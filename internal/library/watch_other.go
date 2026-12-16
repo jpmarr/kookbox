@@ -7,7 +7,6 @@ import (
 	"time"
 )
 
-// defaultWatcher polls: kqueue (macOS/BSD) needs an open descriptor per watched file.
 func defaultWatcher(interval time.Duration, _ *slog.Logger) watcher {
 	return pollWatcher{interval: interval}
 }

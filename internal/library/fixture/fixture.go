@@ -1,6 +1,4 @@
-// Package fixture writes synthetic tagged audio files for scanner tests and benchmarks.
-//
-// Files carry real tag blocks and duration headers but almost no audio, so a 50k-track library stays small.
+// Package fixture writes tagged audio files with duration headers but almost no audio, for scanner tests.
 package fixture
 
 import (

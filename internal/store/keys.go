@@ -16,7 +16,7 @@ func NameKey(s string) string {
 	return strings.Join(strings.Fields(folder.String(norm.NFC.String(s))), " ")
 }
 
-// rekeyLibrary fills name_key/title_key with NameKey and merges rows whose keys now collide into the lowest id.
+// rekeyLibrary merges rows whose recomputed keys collide into the lowest id.
 func rekeyLibrary(ctx context.Context, tx *sql.Tx) error {
 	if err := rekey(ctx, tx, "SELECT id, name FROM artists ORDER BY id", "UPDATE artists SET name_key = ? WHERE id = ?"); err != nil {
 		return err

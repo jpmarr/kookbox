@@ -11,7 +11,6 @@ import (
 	"github.com/jpmarr/kookbox/internal/store"
 )
 
-// startLibrary scans and watches the KOOKBOX_MUSIC roots in the background. The returned stop waits for it to finish.
 func startLibrary(ctx context.Context, logger *slog.Logger, st *store.Store) (stop func(), err error) {
 	roots := filepath.SplitList(os.Getenv("KOOKBOX_MUSIC"))
 	if len(roots) == 0 {

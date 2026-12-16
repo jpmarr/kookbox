@@ -12,7 +12,6 @@ var errNoDuration = errors.New("duration not found")
 
 const mp3SyncWindow = 64 << 10
 
-// headerDuration reads the duration from FLAC STREAMINFO or MP3 Xing/Info/VBRI/CBR headers.
 func headerDuration(r io.ReadSeeker, size int64) (time.Duration, error) {
 	var magic [4]byte
 	if _, err := r.Seek(0, io.SeekStart); err != nil {

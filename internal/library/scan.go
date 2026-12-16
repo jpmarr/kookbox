@@ -130,18 +130,35 @@ func (s *Scanner) scanScope(ctx context.Context, root, scope string) (Result, er
 	if err != nil {
 		return res, err
 	}
+	work, removed := diffFiles(files, known, failedDirs, scopeOK)
+	res.Unchanged = len(files) - len(work)
 
-	var work []string
-	for path, st := range files {
-		if k, ok := known[path]; ok && k == st {
-			res.Unchanged++
-			continue
+	touched := map[int64]bool{}
+	if imageExts[strings.ToLower(filepath.Ext(scope))] {
+		if err := s.touchAlbumsIn(ctx, filepath.Dir(scope), touched); err != nil {
+			return res, err
 		}
-		work = append(work, path)
+	}
+	if err := s.ingest(ctx, root, work, known, touched, &res); err != nil {
+		return res, err
+	}
+	if err := ctx.Err(); err != nil {
+		return res, err
+	}
+	if err := s.removeAll(ctx, removed, touched); err != nil {
+		return res, err
+	}
+	res.Removed += len(removed)
+	return res, s.refreshArt(ctx, touched)
+}
+
+func diffFiles(files, known map[string]fileStat, failedDirs []string, scopeOK bool) (work, removed []string) {
+	for path, st := range files {
+		if k, ok := known[path]; !ok || k != st {
+			work = append(work, path)
+		}
 	}
 	sort.Strings(work)
-
-	var removed []string
 	if scopeOK {
 		for path := range known {
 			if _, ok := files[path]; !ok && !underAny(path, failedDirs) {
@@ -150,15 +167,12 @@ func (s *Scanner) scanScope(ctx context.Context, root, scope string) (Result, er
 		}
 		sort.Strings(removed)
 	}
+	return work, removed
+}
 
-	touched := map[int64]bool{}
-	if imageExts[strings.ToLower(filepath.Ext(scope))] {
-		if err := s.touchAlbumsIn(ctx, filepath.Dir(scope), touched); err != nil {
-			return res, err
-		}
-	}
-
+func (s *Scanner) ingest(ctx context.Context, root string, work []string, known map[string]fileStat, touched map[int64]bool, res *Result) error {
 	results := s.readAll(ctx, root, work)
+	defer drain(results)
 	cache := map[string]int64{}
 	batch := make([]scanned, 0, batchSize)
 	flush := func() error {
@@ -167,15 +181,12 @@ func (s *Scanner) scanScope(ctx context.Context, root, scope string) (Result, er
 		}
 		err := s.st.InTx(ctx, func(q *db.Queries) error {
 			for _, f := range batch {
-				if err := s.upsert(ctx, q, f, known, cache, touched, &res); err != nil {
+				if err := s.upsert(ctx, q, f, known, cache, touched, res); err != nil {
 					return err
 				}
 			}
 			return nil
 		})
-		if err != nil {
-			clear(cache)
-		}
 		batch = batch[:0]
 		return err
 	}
@@ -193,34 +204,26 @@ func (s *Scanner) scanScope(ctx context.Context, root, scope string) (Result, er
 			batch = append(batch, scanned{path: r.path, stat: r.stat, meta: r.meta})
 			if len(batch) == batchSize {
 				if err := flush(); err != nil {
-					drain(results)
-					return res, err
-				}
-			}
-		}
-	}
-	if err := flush(); err != nil {
-		return res, err
-	}
-	if err := ctx.Err(); err != nil {
-		return res, err
-	}
-
-	if len(removed) > 0 {
-		err := s.st.InTx(ctx, func(q *db.Queries) error {
-			for _, path := range removed {
-				if err := s.remove(ctx, q, path, touched); err != nil {
 					return err
 				}
 			}
-			return nil
-		})
-		if err != nil {
-			return res, err
 		}
-		res.Removed += len(removed)
 	}
-	return res, s.refreshArt(ctx, touched)
+	return flush()
+}
+
+func (s *Scanner) removeAll(ctx context.Context, removed []string, touched map[int64]bool) error {
+	if len(removed) == 0 {
+		return nil
+	}
+	return s.st.InTx(ctx, func(q *db.Queries) error {
+		for _, path := range removed {
+			if err := s.remove(ctx, q, path, touched); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func drain[T any](ch <-chan T) {
@@ -237,8 +240,7 @@ func underAny(path string, dirs []string) bool {
 	return false
 }
 
-// walkScope lists audio files under scope. scopeOK is false when nothing may be removed: the root itself is
-// missing or unreadable, or the walk was cut short.
+// scopeOK is false when nothing may be removed: the root is missing or unreadable, or the walk was cut short.
 func walkScope(root, scope string) (files map[string]fileStat, failedDirs []string, scopeOK bool) {
 	files = map[string]fileStat{}
 	if _, err := os.Stat(root); err != nil {

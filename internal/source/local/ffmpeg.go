@@ -91,7 +91,6 @@ func (d *decoder) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// Close stops ffmpeg if it is still running and reaps it.
 func (d *decoder) Close() error {
 	if d.closed {
 		return nil

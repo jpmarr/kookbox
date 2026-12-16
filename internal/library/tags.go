@@ -36,7 +36,6 @@ var (
 	yearPrefix    = regexp.MustCompile(`^(\d{4})\s+-\s+(.+)$`)
 )
 
-// readMeta reads tags and header duration from path, filling gaps from the folder layout below root.
 func readMeta(root, path string) (Meta, error) {
 	f, err := os.Open(path)
 	if err != nil {

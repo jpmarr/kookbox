@@ -18,9 +18,8 @@ var words = []string{
 
 var accented = []string{"Beyoncé", "Sigur Rós", "Mötley Crüe", "Björk", "Céline", "Zoë", "Ólafur", "Røyksopp"}
 
-// Library returns n tracks in a deterministic Artist/Album/NN Title layout of 12-track albums. Every 4th album has
-// an embedded picture of pictureBytes, every 20th is a compilation, every 50th is untagged, and accented artists
-// appear with case variants so identity folding is exercised. Durations alternate between mp3 and flac files.
+// Library returns n deterministic tracks in 12-track albums, including compilations, untagged albums, embedded
+// pictures of pictureBytes and accented artists with case variants.
 func Library(n, pictureBytes int) []Track {
 	rng := rand.New(rand.NewPCG(1, 2))
 	pick := func() string { return words[rng.IntN(len(words))] }

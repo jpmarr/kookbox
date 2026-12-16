@@ -27,7 +27,7 @@ func (c *Changed) add(o Changed) {
 // Options configures a Library. Zero durations take the defaults.
 type Options struct {
 	Roots []string
-	// FFprobe is the ffprobe binary used for durations the header readers cannot provide; empty disables probing.
+	// FFprobe fills durations the header readers cannot; empty disables probing.
 	FFprobe           string
 	Debounce          time.Duration
 	ChangeWindow      time.Duration
@@ -110,6 +110,20 @@ type retry struct {
 	due     time.Time
 }
 
+type follower struct {
+	l         *Library
+	pending   map[string]time.Time
+	retries   map[string]retry
+	wakeProbe chan struct{}
+}
+
+func signal(ch chan struct{}) {
+	select {
+	case ch <- struct{}{}:
+	default:
+	}
+}
+
 // Run watches the roots, performs the initial reconcile and then follows changes until ctx ends.
 func (l *Library) Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
@@ -126,78 +140,18 @@ func (l *Library) Run(ctx context.Context) error {
 
 	events := make(chan string, 4096)
 	resync := make(chan struct{}, 1)
-	signal := func(ch chan struct{}) {
-		select {
-		case ch <- struct{}{}:
-		default:
-		}
-	}
-	notify := func(path string) {
-		select {
-		case events <- path:
-		default:
-			signal(resync)
-		}
-	}
-	watching := make(chan struct{})
-	var watchOnce sync.Once
-	markWatching := func() { watchOnce.Do(func() { close(watching) }) }
-	wg.Go(func() {
-		defer markWatching()
-		if err := l.opts.watcher.watch(ctx, l.opts.Roots, notify, func() { signal(resync) }, markWatching); err != nil {
-			l.log.Warn("library: watcher stopped; relying on periodic reconcile", "err", err)
-		}
-	})
-	select {
-	case <-watching:
-	case <-ctx.Done():
+	if !l.startWatcher(ctx, &wg, events, resync) {
 		return nil
 	}
-
-	wakeProbe := make(chan struct{}, 1)
+	f := &follower{l: l, pending: map[string]time.Time{}, retries: map[string]retry{}, wakeProbe: make(chan struct{}, 1)}
 	if l.opts.FFprobe != "" {
 		p := &prober{st: l.scanner.st, ffprobe: l.opts.FFprobe, workers: max(runtime.NumCPU()/2, 1), log: l.log}
-		wg.Go(func() { p.run(ctx, wakeProbe) })
+		wg.Go(func() { p.run(ctx, f.wakeProbe) })
 	}
 
-	pending := map[string]time.Time{}
-	retries := map[string]retry{}
-	doScan := func(full bool, scopes []string) Result {
-		start := time.Now()
-		res, err := l.scanner.Scan(ctx, scopes...)
-		if err != nil {
-			if ctx.Err() == nil {
-				l.log.Error("library: scan failed", "err", err)
-			}
-			return res
-		}
-		if full || res.Changed() {
-			l.log.Info("library: scanned", "added", res.Added, "updated", res.Updated, "removed", res.Removed,
-				"unchanged", res.Unchanged, "failed", res.Failed, "took", time.Since(start).Round(time.Millisecond))
-		}
-		for _, p := range res.Retry {
-			r := retries[p]
-			r.attempt++
-			if r.attempt > l.opts.MaxRetries {
-				l.log.Warn("library: file kept changing; leaving it for the next reconcile", "path", p)
-				delete(retries, p)
-				continue
-			}
-			r.due = time.Now().Add(l.opts.RetryBackoff << (r.attempt - 1))
-			retries[p] = r
-		}
-		if res.Changed() {
-			l.emit(Changed{Added: res.Added, Updated: res.Updated, Removed: res.Removed})
-		}
-		if res.NeedsProbe > 0 {
-			signal(wakeProbe)
-		}
-		return res
-	}
-
-	doScan(true, l.opts.Roots)
+	f.scan(ctx, true, l.opts.Roots)
 	close(l.ready)
-	signal(wakeProbe)
+	signal(f.wakeProbe)
 
 	tick := time.NewTicker(max(l.opts.Debounce/4, 10*time.Millisecond))
 	defer tick.Stop()
@@ -208,36 +162,99 @@ func (l *Library) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case p := <-events:
-			pending[p] = time.Now()
+			f.pending[p] = time.Now()
 		case <-resync:
-			clear(pending)
-			doScan(true, l.opts.Roots)
+			clear(f.pending)
+			f.scan(ctx, true, l.opts.Roots)
 		case <-reconcile.C:
-			doScan(true, l.opts.Roots)
+			f.scan(ctx, true, l.opts.Roots)
 		case now := <-tick.C:
-			var due []string
-			for p, at := range pending {
-				if now.Sub(at) >= l.opts.Debounce {
-					due = append(due, p)
-					delete(pending, p)
-				}
-			}
-			for p, r := range retries {
-				if _, waiting := pending[p]; !waiting && !now.Before(r.due) {
-					due = append(due, p)
-				}
-			}
-			if len(due) == 0 {
-				continue
-			}
-			res := doScan(false, due)
-			for _, p := range due {
-				if !slices.Contains(res.Retry, p) {
-					delete(retries, p)
+			if due := f.due(now); len(due) > 0 {
+				res := f.scan(ctx, false, due)
+				for _, p := range due {
+					if !slices.Contains(res.Retry, p) {
+						delete(f.retries, p)
+					}
 				}
 			}
 		}
 	}
+}
+
+// startWatcher returns once the watcher is observing, so the initial reconcile cannot miss a change.
+func (l *Library) startWatcher(ctx context.Context, wg *sync.WaitGroup, events chan string, resync chan struct{}) bool {
+	notify := func(path string) {
+		select {
+		case events <- path:
+		default:
+			signal(resync)
+		}
+	}
+	watching := make(chan struct{})
+	var once sync.Once
+	ready := func() { once.Do(func() { close(watching) }) }
+	wg.Go(func() {
+		defer ready()
+		if err := l.opts.watcher.watch(ctx, l.opts.Roots, notify, func() { signal(resync) }, ready); err != nil {
+			l.log.Warn("library: watcher stopped; relying on periodic reconcile", "err", err)
+		}
+	})
+	select {
+	case <-watching:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func (f *follower) due(now time.Time) []string {
+	var due []string
+	for p, at := range f.pending {
+		if now.Sub(at) >= f.l.opts.Debounce {
+			due = append(due, p)
+			delete(f.pending, p)
+		}
+	}
+	for p, r := range f.retries {
+		if _, waiting := f.pending[p]; !waiting && !now.Before(r.due) {
+			due = append(due, p)
+		}
+	}
+	return due
+}
+
+func (f *follower) scan(ctx context.Context, full bool, scopes []string) Result {
+	l := f.l
+	start := time.Now()
+	res, err := l.scanner.Scan(ctx, scopes...)
+	if err != nil {
+		if ctx.Err() == nil {
+			l.log.Error("library: scan failed", "err", err)
+		}
+		return res
+	}
+	if full || res.Changed() {
+		l.log.Info("library: scanned", "added", res.Added, "updated", res.Updated, "removed", res.Removed,
+			"unchanged", res.Unchanged, "failed", res.Failed, "took", time.Since(start).Round(time.Millisecond))
+	}
+	for _, p := range res.Retry {
+		r := f.retries[p]
+		r.attempt++
+		if r.attempt > l.opts.MaxRetries {
+			l.log.Warn("library: file kept changing; leaving it for the next reconcile", "path", p)
+			delete(f.retries, p)
+			continue
+		}
+		r.due = time.Now().Add(l.opts.RetryBackoff << (r.attempt - 1))
+		f.retries[p] = r
+	}
+	if res.Changed() {
+		l.emit(Changed{Added: res.Added, Updated: res.Updated, Removed: res.Removed})
+	}
+	if res.NeedsProbe > 0 {
+		signal(f.wakeProbe)
+	}
+	return res
 }
 
 func (l *Library) emit(c Changed) {

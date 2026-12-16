@@ -24,8 +24,7 @@ const (
 	searchBudget = 20 * time.Millisecond
 )
 
-// TestScan50k is the acceptance benchmark: KOOKBOX_SCAN_BENCH=1 go test -run TestScan50k -v ./internal/library
-// (without -race). KOOKBOX_SCAN_BENCH_TRACKS overrides the track count.
+// Run without -race: KOOKBOX_SCAN_BENCH=1 [KOOKBOX_SCAN_BENCH_TRACKS=n] go test -run TestScan50k -v ./internal/library
 func TestScan50k(t *testing.T) {
 	if os.Getenv("KOOKBOX_SCAN_BENCH") == "" {
 		t.Skip("set KOOKBOX_SCAN_BENCH=1 to run the 50k-track scan benchmark")

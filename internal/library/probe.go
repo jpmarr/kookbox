@@ -18,7 +18,6 @@ const (
 	probeTimeout  = 30 * time.Second
 )
 
-// prober fills in durations the native header readers could not, using ffprobe.
 type prober struct {
 	st       *store.Store
 	ffprobe  string
