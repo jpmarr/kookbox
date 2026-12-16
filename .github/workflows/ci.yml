@@ -29,6 +29,7 @@ jobs:
           cache-dependency-path: |
             go.sum
             tools/go.sum
+      - run: make check-sql
       - run: make test-go
       - run: make lint-go lint-ci
 

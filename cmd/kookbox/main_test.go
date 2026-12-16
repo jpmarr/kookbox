@@ -44,7 +44,7 @@ func TestRunShutsDownOnCancel(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	done := make(chan error, 1)
-	go func() { done <- run(ctx, logger, "127.0.0.1:0") }()
+	go func() { done <- run(ctx, logger, "127.0.0.1:0", t.TempDir()) }()
 	cancel()
 
 	select {

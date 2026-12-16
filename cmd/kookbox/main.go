@@ -11,9 +11,11 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
+	"github.com/jpmarr/kookbox/internal/store"
 	"github.com/jpmarr/kookbox/internal/web"
 )
 
@@ -22,7 +24,7 @@ var version = "dev"
 func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := run(ctx, logger, envOr("KOOKBOX_ADDR", ":8080"))
+	err := run(ctx, logger, envOr("KOOKBOX_ADDR", ":8080"), envOr("KOOKBOX_DATA", "data"))
 	stop()
 	if err != nil {
 		logger.Error("kookbox stopped", "err", err)
@@ -30,7 +32,17 @@ func main() {
 	}
 }
 
-func run(ctx context.Context, logger *slog.Logger, addr string) error {
+func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err error) {
+	st, err := store.Open(ctx, filepath.Join(dataDir, "kookbox.db"))
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
+		return err
+	}
+	defer func() { err = errors.Join(err, st.Close()) }()
+	logger.Info("database ready", "dir", dataDir, "schema", st.SchemaVersion)
+
 	files := web.Dist()
 	if !web.HasClient(files) {
 		logger.Warn("web client not embedded; run make build")

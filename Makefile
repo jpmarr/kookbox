@@ -19,7 +19,7 @@ PROTOS   := $(shell find proto -name '*.proto' 2>/dev/null)
 
 FLUTTER_BUILD_FLAGS := --wasm --web-content-hash --no-web-resources-cdn --release
 
-.PHONY: all doctor tools gen check-gen client embed build build-go cross run smoke \
+.PHONY: all doctor tools gen check-gen gen-sql check-sql client embed build build-go cross run smoke \
 	test test-go test-client lint lint-go lint-proto lint-client lint-ci secrets clean
 
 .NOTPARALLEL:
@@ -51,6 +51,17 @@ check-gen: gen
 	git diff --exit-code -- $(GEN_DIRS)
 	@untracked=$$(git ls-files --others --exclude-standard -- $(GEN_DIRS)); \
 		test -z "$$untracked" || { echo "$$untracked"; echo "generated code is untracked: run make gen and commit it"; exit 1; }
+
+SQLC_OUT := internal/store/db
+
+gen-sql:
+	rm -rf $(SQLC_OUT)
+	$(GOTOOLS) sqlc generate
+
+check-sql: gen-sql
+	git diff --exit-code -- $(SQLC_OUT)
+	@untracked=$$(git ls-files --others --exclude-standard -- $(SQLC_OUT)); \
+		test -z "$$untracked" || { echo "$$untracked"; echo "generated code is untracked: run make gen-sql and commit it"; exit 1; }
 
 client:
 	cd client && "$(FLUTTER)" pub get && "$(FLUTTER)" build web $(FLUTTER_BUILD_FLAGS)

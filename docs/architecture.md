@@ -97,6 +97,8 @@ The details are in [ADR-0003](adr/0003-realtime-protocol.md). Everything is defi
 
 There is one SQLite file in `/data`. It holds tables for users, devices, memberships, rooms, themes, events (theme events), tracks, albums, artists, ratings, bans, policies, invites, the queue (persisted so a restart resumes where it left off), shuffle-bag state, and an **append-only `play_events` log**. Charts and stats are queries over `play_events`, which replaces the legacy stored procedures and counters. Full-text search uses FTS5.
 
+The store lives in `internal/store`. The database is `$KOOKBOX_DATA/kookbox.db` (default `data/`, `/data` in Docker). Migrations are embedded `internal/store/migrations/NNNN_name.sql` files, applied in order at startup and tracked by `PRAGMA user_version`. They are forward-only: never edit a migration that has shipped, add the next number instead. Queries live in `internal/store/queries` and are generated into `internal/store/db` by `make gen-sql` (CI runs `make check-sql`). Tracks are tombstoned (`removed_at`), never deleted, because `play_events` references them.
+
 ## Security
 
 - No secrets in the repo. Configuration comes from env and `/data/config.yaml`, and Spotify client credentials and refresh tokens are stored in the DB, **encrypted** with a key from env.
