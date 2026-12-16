@@ -96,6 +96,9 @@ type Room struct {
 
 	playing    string
 	playingPos *uint64
+	unsaved    int64
+	lastHead   *Entry
+	lastPos    *uint64
 	cued       string
 	graceGen   int
 	failures   int
@@ -120,6 +123,7 @@ type (
 		reply chan requestReply
 	}
 	msgNext struct {
+		ctx   context.Context
 		by    string
 		reply chan error
 	}
@@ -273,7 +277,7 @@ func (r *Room) resolve(ctx context.Context, ref *kookboxv1.TrackRef) (Track, *ko
 // Next skips the current track. It returns once the player has been told.
 func (r *Room) Next(ctx context.Context, by string) error {
 	reply := make(chan error, 1)
-	if !r.mb.post(msgNext{by: by, reply: reply}) {
+	if !r.mb.post(msgNext{ctx: ctx, by: by, reply: reply}) {
 		return ErrClosed
 	}
 	select {
@@ -343,11 +347,13 @@ func (r *Room) restore(ctx context.Context) error {
 	if err := r.reload(ctx); err != nil {
 		return err
 	}
-	if r.headStarted {
-		if err := r.commit(ctx, Change{Order: withHead(r.head, r.upcoming), Drawn: []int64{r.head.Track.ID}}); err != nil {
+	if r.headStarted && r.head.Track.ID == r.unsaved {
+		if err := r.commit(ctx, Change{Order: withHead(r.head, r.upcoming), Drawn: []int64{r.unsaved}}); err != nil {
 			return err
 		}
 	}
+	r.unsaved = 0
+	r.skipping, r.skipBy = false, ""
 	r.resync()
 	r.cued = staleCue
 	if err := r.refill(ctx); err != nil {
@@ -375,6 +381,10 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 	case msgRequest:
 		return r.request(m)
 	case msgNext:
+		if err := m.ctx.Err(); err != nil {
+			m.reply <- err
+			return nil
+		}
 		if r.playing != "" {
 			r.skipping, r.skipBy = true, m.by
 			r.player.Skip()
@@ -425,6 +435,10 @@ func (r *Room) reload(ctx context.Context) error {
 		return err
 	}
 	r.head, r.headStarted, r.headPos, r.upcoming = nil, false, nil, nil
+	moved := false
+	if i := indexOf(entries, r.playing); i > 0 {
+		entries, moved = withHead(entries[i], without(entries, entries[i])), true
+	}
 	if len(entries) > 0 {
 		r.head, entries = entries[0], entries[1:]
 		r.announced = r.head.key()
@@ -434,7 +448,7 @@ func (r *Room) reload(ctx context.Context) error {
 	}
 	up, changed := normalize(entries)
 	r.upcoming = up
-	if changed {
+	if changed || moved {
 		return r.commit(ctx, Change{Order: withHead(r.head, up)})
 	}
 	return nil
@@ -543,9 +557,11 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 		if r.headStarted {
 			return nil
 		}
+		r.unsaved = r.head.Track.ID
 		if err := r.commit(ctx, Change{Order: withHead(r.head, r.upcoming), Drawn: []int64{r.head.Track.ID}}); err != nil {
 			return err
 		}
+		r.unsaved = 0
 		r.headStarted, r.headPos = true, r.playingPos
 		r.publishTrack()
 		r.recue()
@@ -563,9 +579,11 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 	if r.head != nil {
 		removed = []*Entry{r.head}
 	}
+	r.unsaved = e.Track.ID
 	if err := r.commit(ctx, Change{Removed: removed, Order: withHead(e, up), Drawn: []int64{e.Track.ID}}); err != nil {
 		return err
 	}
+	r.unsaved = 0
 	r.head, r.headStarted, r.headPos, r.upcoming = e, true, r.playingPos, up
 	reason, by := kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_PLAYING_CHANGED, ""
 	if r.skipping {
@@ -597,6 +615,7 @@ func (r *Room) ended(ctx context.Context, ev PlayerEvent) error {
 	if err := r.commit(ctx, Change{Removed: []*Entry{r.head}, Order: r.upcoming}); err != nil {
 		return err
 	}
+	r.lastHead, r.lastPos = r.head, r.headPos
 	r.head, r.headStarted, r.headPos = nil, false, nil
 	r.graceGen++
 	gen := r.graceGen

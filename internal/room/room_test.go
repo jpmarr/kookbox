@@ -665,3 +665,93 @@ func TestMetadataChangeRecuesTheCuedEntry(t *testing.T) {
 		}
 	})
 }
+
+func failNextCommit(s *memStore) {
+	s.mu.Lock()
+	s.panicOn = "commit"
+	s.mu.Unlock()
+}
+
+func TestRecoveryPromotesThePlayingEntry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, store, sub := scripted(t, 6, 2)
+		head := startCued(t, r, p)
+		stale := p.lastCue()
+		req := request(t, r, 6)
+		p.send(PlayerEvent{Kind: Ended, EntryID: head})
+		stateOf(t, r)
+		failNextCommit(store)
+		p.send(PlayerEvent{Kind: Started, EntryID: stale, Pos: 7 * time.Second, OnStream: true})
+		st := stateOf(t, r)
+		if st.head != stale || len(st.upcoming) == 0 || st.upcoming[0] != req {
+			t.Fatalf("head %s upcoming %v; want %s then %s", st.head, st.upcoming, stale, req)
+		}
+		var snap *kookboxv1.Snapshot
+		for _, ev := range sub.events {
+			if s := ev.GetSnapshot(); s != nil {
+				snap = s
+			}
+		}
+		if snap.GetNowPlaying().GetId() != stale || snap.GetNowPlayingStartsAtStreamPosMs() != 7000 {
+			t.Fatalf("resync snapshot %v", snap)
+		}
+	})
+}
+
+func TestSnapshotDuringEndGraceShowsEndedTrack(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, _, _ := scripted(t, 6, 2)
+		head := startCued(t, r, p)
+		p.send(PlayerEvent{Kind: Ended, EntryID: head})
+		stateOf(t, r)
+		fresh := &subscriber{}
+		join(t, r, fresh, "", 0)
+		if got := fresh.events[0].GetSnapshot().GetNowPlaying().GetId(); got != head {
+			t.Fatalf("snapshot during grace shows %q, want the ended track %s", got, head)
+		}
+	})
+}
+
+func TestExpiredNextDoesNotSkip(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, _, _ := scripted(t, 6, 2)
+		startCued(t, r, p)
+		release := make(chan struct{})
+		go r.do(func() { <-release })
+		synctest.Wait()
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if err := r.Next(ctx, "dev:amy"); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("Next: %v", err)
+		}
+		close(release)
+		stateOf(t, r)
+		if p.skips != 0 {
+			t.Fatal("an expired Next still skipped")
+		}
+	})
+}
+
+func TestRecoveryClearsSkipAttribution(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, store, sub := scripted(t, 6, 2)
+		head := startCued(t, r, p)
+		next := p.lastCue()
+		if err := r.Next(context.Background(), "dev:amy"); err != nil {
+			t.Fatal(err)
+		}
+		p.send(PlayerEvent{Kind: Ended, EntryID: head})
+		failNextCommit(store)
+		p.send(PlayerEvent{Kind: Started, EntryID: next})
+		stateOf(t, r)
+		after := p.lastCue()
+		p.send(PlayerEvent{Kind: Ended, EntryID: next})
+		p.send(PlayerEvent{Kind: Started, EntryID: after})
+		stateOf(t, r)
+		for _, ev := range sub.events {
+			if q := ev.GetQueueChanged(); q.GetReason() == kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_SKIPPED {
+				t.Fatalf("natural advance reported as skipped by %q", q.GetByUserId())
+			}
+		}
+	})
+}

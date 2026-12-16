@@ -33,6 +33,7 @@ func (r *Room) publishQueue(reason kookboxv1.QueueChangeReason, by string, ops [
 }
 
 func (r *Room) publishTrack() {
+	r.lastHead, r.lastPos = nil, nil
 	r.announced = ""
 	tc := &kookboxv1.TrackChanged{}
 	if r.head != nil {
@@ -44,9 +45,13 @@ func (r *Room) publishTrack() {
 }
 
 func (r *Room) snapshot() *kookboxv1.Event {
-	s := &kookboxv1.Snapshot{Epoch: r.epoch, NowPlaying: r.head.proto(), Queue: make([]*kookboxv1.QueueEntry, 0, len(r.upcoming))}
-	if r.head != nil {
-		s.NowPlayingStartsAtStreamPosMs = r.headPos
+	now, pos := r.head, r.headPos
+	if now == nil && r.lastHead != nil {
+		now, pos = r.lastHead, r.lastPos
+	}
+	s := &kookboxv1.Snapshot{Epoch: r.epoch, NowPlaying: now.proto(), Queue: make([]*kookboxv1.QueueEntry, 0, len(r.upcoming))}
+	if now != nil {
+		s.NowPlayingStartsAtStreamPosMs = pos
 	}
 	for _, e := range r.upcoming {
 		s.Queue = append(s.Queue, e.proto())
