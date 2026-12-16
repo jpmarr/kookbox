@@ -185,6 +185,36 @@ func TestStreamErrors(t *testing.T) {
 	}
 }
 
+func TestClosedStreamsRefuseListeners(t *testing.T) {
+	f := newFanout()
+	f.close()
+	if _, _, _, err := f.subscribe(); err == nil {
+		t.Fatal("subscribe after close")
+	}
+
+	ff := &fakeFactory{}
+	m := New(Config{Encoder: ff.new})
+	streams := NewStreams()
+	streams.Add("r", m)
+	streams.Remove("r")
+	if _, _, _, err := m.fan.subscribe(); err == nil {
+		t.Fatal("subscribe to removed room")
+	}
+}
+
+func TestAnchorReleaseKeepsNewerRegistration(t *testing.T) {
+	var a anchors
+	old := a.set("s", Anchor{FirstFrameStreamPosMs: 1})
+	a.set("s", Anchor{FirstFrameStreamPosMs: 2})
+	a.release("s", old)
+	a.mu.Lock()
+	e := a.m["s"]
+	a.mu.Unlock()
+	if !e.expires.IsZero() || e.FirstFrameStreamPosMs != 2 {
+		t.Fatalf("newer anchor changed: %+v", e)
+	}
+}
+
 func TestEncoderRestartDisconnects(t *testing.T) {
 	ff := &fakeFactory{}
 	m, srv := startStream(t, ff.new)

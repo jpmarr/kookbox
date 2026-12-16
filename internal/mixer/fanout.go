@@ -39,6 +39,9 @@ func newFanout() *fanout { return &fanout{listeners: map[*listener]struct{}{}} }
 func (f *fanout) publish(fr frame) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.closed {
+		return
+	}
 	if len(f.burst) == burstFrames {
 		copy(f.burst, f.burst[1:])
 		f.burst = f.burst[:burstFrames-1]
@@ -54,7 +57,6 @@ func (f *fanout) publish(fr frame) {
 	}
 }
 
-// subscribe registers a listener and returns the burst it must send first, atomically with registration.
 func (f *fanout) subscribe() (*listener, []frame, uint64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -76,10 +78,13 @@ func (f *fanout) unsubscribe(l *listener) {
 	l.drop()
 }
 
-// reset starts a new epoch after an encoder restart: frames from the old encoder no longer line up.
 func (f *fanout) reset() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.disconnectLocked()
+}
+
+func (f *fanout) disconnectLocked() {
 	f.epoch++
 	f.burst = nil
 	for l := range f.listeners {
@@ -89,10 +94,10 @@ func (f *fanout) reset() {
 }
 
 func (f *fanout) close() {
-	f.reset()
 	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.closed = true
-	f.mu.Unlock()
+	f.disconnectLocked()
 }
 
 func (f *fanout) count() int {

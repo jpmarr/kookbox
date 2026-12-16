@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -12,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jpmarr/kookbox/internal/mixer"
@@ -29,8 +32,8 @@ func startDevStream(ctx context.Context, logger *slog.Logger, streams *mixer.Str
 	}
 	crossfade := time.Duration(0)
 	if v := os.Getenv("KOOKBOX_CROSSFADE"); v != "" {
-		if crossfade, err = time.ParseDuration(v); err != nil || crossfade < 0 {
-			return nil, fmt.Errorf("KOOKBOX_CROSSFADE: want a duration like 3s, got %q", v)
+		if crossfade, err = time.ParseDuration(v); err != nil || crossfade < 0 || crossfade > mixer.MaxCrossfade {
+			return nil, fmt.Errorf("KOOKBOX_CROSSFADE: want a duration from 0s to %v, got %q", mixer.MaxCrossfade, v)
 		}
 	}
 	var files []string
@@ -46,7 +49,10 @@ func startDevStream(ctx context.Context, logger *slog.Logger, streams *mixer.Str
 	if len(files) == 0 {
 		return nil, fmt.Errorf("KOOKBOX_DEV_STREAM: no audio files under %s", dir)
 	}
-	ffmpeg := envOr("KOOKBOX_FFMPEG", "ffmpeg")
+	ffmpeg, err := exec.LookPath(envOr("KOOKBOX_FFMPEG", "ffmpeg"))
+	if err != nil {
+		return nil, fmt.Errorf("KOOKBOX_DEV_STREAM needs ffmpeg: %w", err)
+	}
 	next := func() *mixer.Item {
 		p := files[rand.IntN(len(files))]
 		return &mixer.Item{ID: p, Open: func(ctx context.Context, _ time.Duration) (io.ReadCloser, error) {
@@ -54,6 +60,7 @@ func startDevStream(ctx context.Context, logger *slog.Logger, streams *mixer.Str
 		}}
 	}
 	var m *mixer.Mixer
+	failures := 0
 	m = mixer.New(mixer.Config{
 		Crossfade: crossfade,
 		Encoder:   mixer.FFmpegEncoder(ffmpeg),
@@ -61,15 +68,18 @@ func startDevStream(ctx context.Context, logger *slog.Logger, streams *mixer.Str
 		OnEvent: func(e mixer.Event) {
 			switch e.Kind {
 			case mixer.Started:
+				failures = 0
 				logger.Info("dev stream: playing", "file", filepath.Base(e.ItemID), "at", e.StreamPos.Duration().Round(time.Millisecond))
 				m.Cue(next())
 			case mixer.Failed:
+				failures++
 				logger.Warn("dev stream: failed", "file", e.ItemID, "err", e.Err)
-				m.Cue(next())
+				time.AfterFunc(min(time.Duration(failures)*100*time.Millisecond, 10*time.Second), func() { m.Cue(next()) })
 			}
 		},
 	})
 	streams.Add(devRoom, m)
+	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
 		_ = m.Run(ctx)
@@ -77,7 +87,10 @@ func startDevStream(ctx context.Context, logger *slog.Logger, streams *mixer.Str
 	}()
 	m.Cue(next())
 	logger.Warn("dev stream enabled", "url", "/rooms/"+devRoom+"/stream.mp3", "files", len(files), "crossfade", crossfade)
-	return func() { <-done }, nil
+	return func() {
+		cancel()
+		<-done
+	}, nil
 }
 
 func decodeFile(ctx context.Context, ffmpeg, path string) (io.ReadCloser, error) {
@@ -86,6 +99,8 @@ func decodeFile(ctx context.Context, ffmpeg, path string) (io.ReadCloser, error)
 		"-i", "file:"+path, "-map", "0:a:0", "-vn", "-f", "s16le", "-acodec", "pcm_s16le",
 		"-ac", "2", "-ar", strconv.Itoa(mixer.SampleRate), "pipe:1")
 	cmd.WaitDelay = 2 * time.Second
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		cancel()
@@ -95,17 +110,35 @@ func decodeFile(ctx context.Context, ffmpeg, path string) (io.ReadCloser, error)
 		cancel()
 		return nil, err
 	}
-	return &decodeProc{ReadCloser: out, cmd: cmd, cancel: cancel}, nil
+	return &decodeProc{out: out, cmd: cmd, cancel: cancel, stderr: &stderr}, nil
 }
 
 type decodeProc struct {
-	io.ReadCloser
-	cmd    *exec.Cmd
-	cancel context.CancelFunc
+	out     io.Reader
+	cmd     *exec.Cmd
+	cancel  context.CancelFunc
+	stderr  *bytes.Buffer
+	once    sync.Once
+	waitErr error
+}
+
+func (d *decodeProc) wait() error {
+	d.once.Do(func() { d.waitErr = d.cmd.Wait() })
+	return d.waitErr
+}
+
+func (d *decodeProc) Read(p []byte) (int, error) {
+	n, err := d.out.Read(p)
+	if errors.Is(err, io.EOF) {
+		if werr := d.wait(); werr != nil {
+			return n, fmt.Errorf("ffmpeg: %w: %s", werr, bytes.TrimSpace(d.stderr.Bytes()))
+		}
+	}
+	return n, err
 }
 
 func (d *decodeProc) Close() error {
 	d.cancel()
-	_ = d.cmd.Wait()
+	_ = d.wait()
 	return nil
 }

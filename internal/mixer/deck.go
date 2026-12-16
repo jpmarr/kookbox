@@ -42,7 +42,6 @@ type deck struct {
 	stalled   bool
 }
 
-// startDeck opens the item on its own goroutine and fills the deck's ring until the item ends or the deck is retired.
 func startDeck(parent context.Context, it *Item, frames int, slots chan struct{}, wg *sync.WaitGroup) *deck {
 	ctx, cancel := context.WithCancel(parent)
 	d := &deck{item: it, ring: newRing(frames), cancel: cancel}
@@ -108,7 +107,6 @@ func (d *deck) failure() error {
 	return nil
 }
 
-// failedBeforeStart reports a deck that ended without producing any audio.
 func (d *deck) failedBeforeStart() bool {
 	return d.ring.drained() && !d.got.Load()
 }
@@ -137,7 +135,6 @@ func (d *deck) gain() float32 {
 	}
 }
 
-// next returns the deck's next frame with its fade applied; done is set once a fade-out completes.
 func (d *deck) next() (l, r float32, ok, done bool) {
 	sl, sr, ok := d.ring.pop()
 	if !ok {

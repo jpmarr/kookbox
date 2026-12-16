@@ -27,15 +27,17 @@ type Anchor struct {
 
 type anchorEntry struct {
 	Anchor
+	token   uint64
 	expires time.Time
 }
 
 type anchors struct {
-	mu sync.Mutex
-	m  map[string]anchorEntry
+	mu   sync.Mutex
+	m    map[string]anchorEntry
+	next uint64
 }
 
-func (a *anchors) set(sid string, an Anchor) {
+func (a *anchors) set(sid string, an Anchor) uint64 {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.m == nil {
@@ -58,13 +60,15 @@ func (a *anchors) set(sid string, an Anchor) {
 	if len(a.m) >= maxAnchors {
 		delete(a.m, victim)
 	}
-	a.m[sid] = anchorEntry{Anchor: an}
+	a.next++
+	a.m[sid] = anchorEntry{Anchor: an, token: a.next}
+	return a.next
 }
 
-func (a *anchors) release(sid string) {
+func (a *anchors) release(sid string, token uint64) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if e, ok := a.m[sid]; ok {
+	if e, ok := a.m[sid]; ok && e.token == token {
 		e.expires = time.Now().Add(anchorTTL)
 		a.m[sid] = e
 	}
@@ -128,8 +132,8 @@ func (m *Mixer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	an := Anchor{FirstFrameStreamPosMs: burst[0].pos.Millis(), Epoch: epoch}
 	if sid != "" {
-		m.anchors.set(sid, an)
-		defer m.anchors.release(sid)
+		token := m.anchors.set(sid, an)
+		defer m.anchors.release(sid, token)
 	}
 	h := w.Header()
 	streamHeaders(h)
@@ -205,7 +209,7 @@ func (s *Streams) Remove(roomID string) {
 	delete(s.rooms, roomID)
 	s.mu.Unlock()
 	if m != nil {
-		m.fan.reset()
+		m.fan.close()
 	}
 }
 

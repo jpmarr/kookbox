@@ -203,7 +203,7 @@ func TestCrossfade(t *testing.T) {
 
 func TestCrossfadeShortTrack(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		a, b, c := dcItem("a", SampleRate, 1000), dcItem("b", 1000, 1000), dcItem("c", SampleRate, 1000)
+		a, b, c := dcItem("a", SampleRate, 1000), dcItem("b", 960, 2000), dcItem("c", SampleRate, 3000)
 		h := newHarness(t, 100*time.Millisecond, cueChain(a, b, c))
 		h.m.Cue(a)
 		time.Sleep(4 * time.Second)
@@ -212,8 +212,13 @@ func TestCrossfadeShortTrack(t *testing.T) {
 			h.one(Started, id)
 			h.one(Ended, id)
 		}
-		if h.one(Started, "c").StreamPos < h.one(Started, "b").StreamPos {
-			t.Fatal("c started before b")
+		sb, eb, sc := h.one(Started, "b"), h.one(Ended, "b"), h.one(Started, "c")
+		if eb.StreamPos-sb.StreamPos != 960 || sc.StreamPos != eb.StreamPos {
+			t.Fatalf("b=%d..%d c starts %d: b must play out before c", sb.StreamPos, eb.StreamPos, sc.StreamPos)
+		}
+		pcm := h.enc.left()
+		if got := pcm[int(sb.StreamPos)+959]; got < 1990 || got > 2010 {
+			t.Fatalf("end of b = %d, want b at full level", got)
 		}
 	})
 }
@@ -375,6 +380,28 @@ func TestPause(t *testing.T) {
 		}
 		if played != SampleRate {
 			t.Fatalf("played %d frames of a, want %d", played, SampleRate)
+		}
+	})
+}
+
+func TestSkipWhilePaused(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, b := dcItem("a", 10*SampleRate, 100), dcItem("b", SampleRate, 7)
+		h := newHarness(t, 0, cueChain(a, b))
+		h.m.Cue(a)
+		time.Sleep(500 * time.Millisecond)
+		h.m.Pause()
+		time.Sleep(100 * time.Millisecond)
+		h.m.Skip()
+		time.Sleep(100 * time.Millisecond)
+		h.m.Resume()
+		time.Sleep(500 * time.Millisecond)
+		h.stop()
+
+		r := h.one(Resumed, "")
+		pcm := h.enc.left()
+		if got := pcm[r.StreamPos]; got != 7 {
+			t.Fatalf("first frame after resume = %d, want b alone", got)
 		}
 	})
 }

@@ -21,7 +21,6 @@ func newRing(frames int) *ring {
 
 func (r *ring) len() int { return int(r.write.Load() - r.read.Load()) }
 
-// push copies whole frames from samples, blocking for space until ctx ends.
 func (r *ring) push(ctx context.Context, samples []int16) error {
 	for len(samples) > 0 {
 		w := r.write.Load()
@@ -66,5 +65,4 @@ func (r *ring) signal() {
 
 func (r *ring) setEOF() { r.eof.Store(true) }
 
-// drained reports that the producer finished and every frame has been read.
 func (r *ring) drained() bool { return r.eof.Load() && r.len() == 0 }

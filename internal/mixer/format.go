@@ -14,6 +14,9 @@ const (
 	skipFade    = SampleRate / 100
 	ringSeconds = 2
 	maxDecoders = 7
+
+	// MaxCrossfade bounds Config.Crossfade.
+	MaxCrossfade = 12 * time.Second
 )
 
 // StreamPos counts sample frames since the mixer started.
@@ -21,7 +24,7 @@ type StreamPos int64
 
 // Duration converts the position to elapsed stream time.
 func (p StreamPos) Duration() time.Duration {
-	return time.Duration(p) * time.Second / SampleRate
+	return framesDuration(int64(p))
 }
 
 // Millis converts the position to the protocol's milliseconds.

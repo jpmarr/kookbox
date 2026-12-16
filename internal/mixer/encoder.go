@@ -34,7 +34,10 @@ type EncoderFactory func(ctx context.Context) (Encoder, error)
 // ErrEncoderUnavailable means no encoder is running, e.g. because ffmpeg is missing.
 var ErrEncoderUnavailable = errors.New("mixer: encoder unavailable")
 
-var errEncoderStalled = errors.New("mixer: encoder stalled")
+var (
+	errEncoderStalled = errors.New("mixer: encoder stalled")
+	errPCMGap         = errors.New("mixer: PCM dropped before the encoder")
+)
 
 // FFmpegEncoder encodes with ffmpeg's libmp3lame. An empty path means "ffmpeg" on PATH.
 func FFmpegEncoder(path string) EncoderFactory {
@@ -134,7 +137,6 @@ func (c *cappedBuffer) Bytes() []byte {
 	return bytes.Clone(c.buf.Bytes())
 }
 
-// validFrame accepts only the frame header the encoder is configured to produce.
 func validFrame(b []byte) bool {
 	return len(b) >= 4 && b[0] == 0xFF && b[1]&0xFE == 0xFA &&
 		b[2]>>4 == 0xE && (b[2]>>2)&3 == 1 && b[2]&2 == 0
@@ -206,6 +208,9 @@ func (m *Mixer) runEncoder(ctx context.Context, enc Encoder) error {
 	defer func() { _ = enc.Close() }()
 	ectx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	for len(m.pcm) > 0 {
+		<-m.pcm
+	}
 	for len(m.stall) > 0 {
 		<-m.stall
 	}
@@ -215,6 +220,7 @@ func (m *Mixer) runEncoder(ctx context.Context, enc Encoder) error {
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		first := true
+		var want StreamPos
 		for {
 			select {
 			case <-ectx.Done():
@@ -224,7 +230,11 @@ func (m *Mixer) runEncoder(ctx context.Context, enc Encoder) error {
 					base.Store(int64(b.pos))
 					close(started)
 					first = false
+				} else if b.pos != want {
+					errc <- errPCMGap
+					return
 				}
+				want = b.pos + blockFrames
 				if _, err := enc.Write(b.data); err != nil {
 					errc <- err
 					return

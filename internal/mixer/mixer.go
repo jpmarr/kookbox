@@ -140,7 +140,7 @@ func New(cfg Config) *Mixer {
 		log:    cfg.Logger,
 		ctx:    ctx,
 		cancel: cancel,
-		xf:     framesFor(cfg.Crossfade),
+		xf:     framesFor(min(max(cfg.Crossfade, 0), MaxCrossfade)),
 		slots:  make(chan struct{}, maxDecoders),
 		events: newEventQueue(),
 		pcm:    make(chan pcmBlock, 50),
@@ -284,6 +284,17 @@ func (m *Mixer) applyCommands() {
 }
 
 func (m *Mixer) skip() {
+	if m.paused {
+		for _, d := range m.fading {
+			d.retire()
+		}
+		clear(m.fading)
+		m.fading = m.fading[:0]
+		if m.current != nil {
+			m.endCurrent(Skipped, nil, fadeNone, 0)
+		}
+		return
+	}
 	for _, d := range m.fading {
 		d.startFade(fadeCut, skipFade)
 	}
@@ -382,12 +393,18 @@ func (m *Mixer) transition() {
 		m.promote(fadeNone, 0)
 		return
 	}
-	if m.xf > 0 && cur.ring.eof.Load() {
-		if n := cur.ring.len(); n > 0 && n <= m.xf {
-			m.endCurrent(Finished, cur.failure(), fadeOut, n)
-			m.promote(fadeIn, n)
-		}
+	if m.xf == 0 || cur.fade == fadeIn || !cur.ring.eof.Load() {
+		return
 	}
+	n := cur.ring.len()
+	if n == 0 || n > m.xf {
+		return
+	}
+	if c.ring.eof.Load() {
+		n = min(n, c.ring.len())
+	}
+	m.endCurrent(Finished, cur.failure(), fadeOut, n)
+	m.promote(fadeIn, n)
 }
 
 func (m *Mixer) promote(kind fadeKind, frames int) {
