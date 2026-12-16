@@ -1,0 +1,28 @@
+package auth
+
+import (
+	"database/sql"
+	"slices"
+	"strings"
+)
+
+// AvatarIcons are the icon keys an avatar may use.
+var AvatarIcons = []string{
+	"music_note", "headphones", "album", "piano", "mic", "radio", "speaker", "queue_music",
+	"star", "favorite", "bolt", "local_fire_department", "pets", "rocket_launch", "nightlife", "celebration",
+}
+
+// AvatarColours are the colour keys an avatar may use.
+var AvatarColours = []string{"red", "orange", "amber", "green", "teal", "blue", "indigo", "pink"}
+
+func validAvatar(s string) bool {
+	icon, colour, ok := strings.Cut(s, ":")
+	return ok && slices.Contains(AvatarIcons, icon) && slices.Contains(AvatarColours, colour)
+}
+
+func avatarJSON(v sql.NullString) *string {
+	if !v.Valid {
+		return nil
+	}
+	return &v.String
+}

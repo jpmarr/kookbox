@@ -25,6 +25,11 @@ const (
 	maxInviteTTL   = 30 * 24 * time.Hour
 	maxInviteUses  = 1000
 	sweepInterval  = time.Hour
+	pairingTTL     = 5 * time.Minute
+	claimGrace     = time.Minute
+	handoffTTL     = 60 * time.Second
+	joinRequestTTL = 24 * time.Hour
+	staleInviteAge = 24 * time.Hour
 	secureCookie   = "__Host-kookbox_session"
 	insecureCookie = "kookbox_session"
 )
@@ -37,6 +42,8 @@ type Config struct {
 	TrustedProxies  []netip.Prefix
 	Logger          *slog.Logger
 	Now             func() time.Time
+	// PublicURL prefixes the absolute links put in QR codes.
+	PublicURL string
 }
 
 // Service owns users, devices, memberships, invites and stream keys.
@@ -59,9 +66,13 @@ type Service struct {
 	streamsMu sync.Mutex
 	streams   map[*streamConn]struct{}
 
+	joinCodes map[int64]*joinCode
+
 	failures *limiter
 	joins    *limiter
 	actions  *limiter
+	claims   *limiter
+	handoffs *limiter
 }
 
 // New loads the access cache from the store. With dev auth off it revokes every dev device.
@@ -75,7 +86,8 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 	s := &Service{
 		cfg: cfg, st: cfg.Store, access: newAccess(cfg.DevAuth),
 		subs: map[int]func(Revocation){}, memberSubs: map[int]func(int64, string){}, streamKeys: map[int64][]byte{}, streams: map[*streamConn]struct{}{},
-		failures: newLimiter(30, 10), joins: newLimiter(10, 5), actions: newLimiter(60, 20),
+		joinCodes: map[int64]*joinCode{},
+		failures:  newLimiter(30, 10), joins: newLimiter(10, 5), actions: newLimiter(60, 20), claims: newLimiter(60, 30), handoffs: newLimiter(20, 10),
 	}
 	if !cfg.DevAuth {
 		if _, err := s.st.RevokeDevDevices(ctx, s.nowNull()); err != nil {
@@ -130,6 +142,13 @@ func (s *Service) load(ctx context.Context) error {
 	for k, m := range byKey {
 		s.access.setMember(k.room, k.user, m)
 	}
+	displays, err := s.st.ListDisplayUsers(ctx)
+	if err != nil {
+		return err
+	}
+	for _, d := range displays {
+		s.access.setDisplay(d.UserID, d.DisplayRoomID.Int64)
+	}
 	keys, err := s.st.ListStreamKeys(ctx)
 	if err != nil {
 		return err
@@ -150,6 +169,8 @@ func (s *Service) nowNull() sql.NullInt64 {
 }
 
 func nullString(v string) sql.NullString { return sql.NullString{String: v, Valid: v != ""} }
+
+func (s *Service) absURL(path string) string { return strings.TrimSuffix(s.cfg.PublicURL, "/") + path }
 
 func (s *Service) cookieName() string {
 	if s.cfg.InsecureCookies {
@@ -245,7 +266,7 @@ func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Principa
 		return Principal{}, ErrRateLimited
 	}
 	p, err := s.session(r.Context(), w, c.Value, now)
-	if errors.Is(err, ErrUnauthenticated) {
+	if errors.Is(err, ErrUnauthenticated) && !errors.Is(err, errDisplayLapsed) {
 		s.failures.allow(ip, now)
 	}
 	return p, err
@@ -266,6 +287,16 @@ func (s *Service) session(ctx context.Context, w http.ResponseWriter, raw string
 	if row.Dev == 1 && !s.cfg.DevAuth {
 		return Principal{}, ErrUnauthenticated
 	}
+	p := Principal{UserID: row.UserID, Name: row.Name, DeviceID: row.ID, ServerOwner: row.ServerOwner == 1, Display: row.DisplayRoomID.Int64}
+	if p.Display != 0 {
+		ok, err := s.issuerStillMay(ctx, s.st.Queries, p.Display, row.PairedBy.String, rules.RoleListener)
+		if err != nil {
+			return Principal{}, err
+		}
+		if !ok {
+			return Principal{}, errDisplayLapsed
+		}
+	}
 	if now.Sub(time.UnixMilli(row.LastSeenAt)) >= slideEvery {
 		n, err := s.st.TouchDevice(ctx, db.TouchDeviceParams{Now: now.UnixMilli(), ExpiresAt: now.Add(sessionTTL).UnixMilli(), ID: row.ID})
 		if err != nil {
@@ -276,7 +307,7 @@ func (s *Service) session(ctx context.Context, w http.ResponseWriter, raw string
 		}
 		s.setCookie(w, raw, int(sessionTTL.Seconds()))
 	}
-	return Principal{UserID: row.UserID, Name: row.Name, DeviceID: row.ID, ServerOwner: row.ServerOwner == 1}, nil
+	return p, nil
 }
 
 func (s *Service) devName(r *http.Request) (Principal, error) {
@@ -298,6 +329,10 @@ func (s *Service) devName(r *http.Request) (Principal, error) {
 }
 
 func (s *Service) audit(ctx context.Context, q *db.Queries, kind, actor, target string, room int64, data map[string]any) error {
+	return appendAudit(ctx, q, s.now(), kind, actor, target, room, data)
+}
+
+func appendAudit(ctx context.Context, q *db.Queries, at time.Time, kind, actor, target string, room int64, data map[string]any) error {
 	var raw sql.NullString
 	if data != nil {
 		b, _ := json.Marshal(data)
@@ -305,23 +340,27 @@ func (s *Service) audit(ctx context.Context, q *db.Queries, kind, actor, target 
 	}
 	return q.AppendAuthEvent(ctx, db.AppendAuthEventParams{
 		Kind: kind, ActorID: nullString(actor), TargetID: nullString(target),
-		RoomID: sql.NullInt64{Int64: room, Valid: room != 0}, At: s.now().UnixMilli(), Data: raw,
+		RoomID: sql.NullInt64{Int64: room, Valid: room != 0}, At: at.UnixMilli(), Data: raw,
 	})
 }
 
-func (s *Service) newDevice(ctx context.Context, q *db.Queries, userID, label string, dev bool) (id, raw string, err error) {
-	raw, hash := newToken()
-	id = newID("d_")
-	now := s.now()
-	var devFlag int64
-	if dev {
-		devFlag = 1
+func flag(b bool) int64 {
+	if b {
+		return 1
 	}
-	err = q.InsertDevice(ctx, db.InsertDeviceParams{
-		ID: id, UserID: userID, TokenHash: hash, Label: label, Dev: devFlag,
-		CreatedAt: now.UnixMilli(), ExpiresAt: now.Add(sessionTTL).UnixMilli(),
-	})
-	return id, raw, err
+	return 0
+}
+
+func (s *Service) newDevice(ctx context.Context, q *db.Queries, userID, label string, dev bool) (id, raw string, err error) {
+	return s.insertDevice(ctx, q, db.InsertDeviceParams{UserID: userID, Label: label, Dev: flag(dev)})
+}
+
+func (s *Service) insertDevice(ctx context.Context, q *db.Queries, p db.InsertDeviceParams) (id, raw string, err error) {
+	raw, p.TokenHash = newToken()
+	p.ID = newID("d_")
+	now := s.now()
+	p.CreatedAt, p.ExpiresAt = now.UnixMilli(), now.Add(sessionTTL).UnixMilli()
+	return p.ID, raw, q.InsertDevice(ctx, p)
 }
 
 // Sweep publishes devices that expired since the last sweep, every hour until ctx ends.
@@ -345,7 +384,22 @@ func (s *Service) Sweep(ctx context.Context) {
 		for _, id := range ids {
 			s.publish(Revocation{DeviceID: id})
 		}
+		if err := s.cleanup(ctx); err != nil {
+			s.cfg.Logger.Warn("auth cleanup failed", "err", err)
+		}
 	}
+}
+
+func (s *Service) cleanup(ctx context.Context) error {
+	now := s.now()
+	return s.st.InTx(ctx, func(q *db.Queries) error {
+		return errors.Join(
+			q.DeleteStaleDisplayInvites(ctx, now.Add(-staleInviteAge).UnixMilli()),
+			q.DeleteStaleHandoffs(ctx, now.UnixMilli()),
+			q.DeleteStalePairings(ctx, now.UnixMilli()),
+			q.ExpireJoinRequests(ctx, db.ExpireJoinRequestsParams{Now: s.nowNull(), Since: now.Add(-joinRequestTTL).UnixMilli()}),
+		)
+	})
 }
 
 func (s *Service) banned(ctx context.Context, roomID int64, userID string) (bool, error) {

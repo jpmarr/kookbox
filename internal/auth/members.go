@@ -16,6 +16,8 @@ import (
 type Member struct {
 	UserID      string          `json:"userId"`
 	Name        string          `json:"name"`
+	Avatar      *string         `json:"avatar"`
+	Display     bool            `json:"display,omitempty"`
 	Role        string          `json:"role"`
 	Overrides   map[string]bool `json:"overrides,omitempty"`
 	Permissions []string        `json:"permissions"`
@@ -55,6 +57,14 @@ func (s *Service) ListMembers(ctx context.Context, actor Principal, roomID int64
 	if err != nil {
 		return nil, err
 	}
+	users, err := s.st.ListUsers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	avatars := make(map[string]*string, len(users))
+	for _, u := range users {
+		avatars[u.ID] = avatarJSON(u.Avatar)
+	}
 	withDevices := s.access.serverOwner(actor.UserID)
 	var out []Member
 	for _, r := range rows {
@@ -63,7 +73,10 @@ func (s *Service) ListMembers(ctx context.Context, actor Principal, roomID int64
 		}
 		m, _ := s.access.member(roomID, r.UserID)
 		set, _ := s.access.effective(roomID, r.UserID)
-		mem := Member{UserID: r.UserID, Name: s.access.Name(r.UserID), Role: m.role.String(), Permissions: permissionNames(set)}
+		mem := Member{
+			UserID: r.UserID, Name: s.access.Name(r.UserID), Avatar: avatars[r.UserID], Display: s.access.displayRoom(r.UserID) != 0,
+			Role: m.role.String(), Permissions: permissionNames(set),
+		}
 		for _, p := range m.allow.List() {
 			mem.Overrides = setOverride(mem.Overrides, p, true)
 		}
@@ -181,6 +194,7 @@ func (s *Service) SetMember(ctx context.Context, actor Principal, roomID int64, 
 	if old.role != 0 && !rules.Effective(next.role, next.allow, next.deny).Has(rules.Join) {
 		s.publish(lost)
 	}
+	s.endLapsedDisplays(ctx, roomID, userID)
 	return nil
 }
 
@@ -232,6 +246,7 @@ func (s *Service) RemoveMember(ctx context.Context, actor Principal, roomID int6
 	s.access.removeMember(roomID, userID)
 	s.memberChanged(roomID, userID)
 	s.publish(lost)
+	s.endLapsedDisplays(ctx, roomID, userID)
 	return nil
 }
 

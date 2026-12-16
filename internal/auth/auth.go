@@ -3,6 +3,7 @@ package auth
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"unicode"
@@ -10,11 +11,13 @@ import (
 )
 
 // Principal is an authenticated user on one device. DeviceID is empty for dev_name identities.
+// Display is the room of a paired display device, which may only watch that room.
 type Principal struct {
 	UserID      string
 	Name        string
 	DeviceID    string
 	ServerOwner bool
+	Display     int64
 }
 
 // Errors returned by the service.
@@ -25,7 +28,10 @@ var (
 	ErrNotFound        = errors.New("auth: not found")
 	ErrInvalid         = errors.New("auth: invalid request")
 	ErrInviteInvalid   = errors.New("auth: invite expired, used up or revoked")
+	ErrConflict        = errors.New("auth: conflicting state")
 )
+
+var errDisplayLapsed = fmt.Errorf("%w: the display's pairer may no longer invite", ErrUnauthenticated)
 
 // Deny rejects every request.
 type Deny struct{}

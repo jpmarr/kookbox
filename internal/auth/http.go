@@ -21,7 +21,20 @@ func (s *Service) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/join", s.serveJoin)
 	mux.HandleFunc("GET /api/me", s.serveMe)
-	mux.Handle("DELETE /api/session", s.signedIn(s.serveSignOut))
+	mux.HandleFunc("GET /api/avatars", serveAvatars)
+	mux.Handle("DELETE /api/session", s.authed(true, s.serveSignOut))
+	mux.Handle("POST /api/me/handoff", s.signedIn(s.serveCreateHandoff))
+	mux.HandleFunc("POST /api/handoff/preview", s.servePreviewHandoff)
+	mux.HandleFunc("POST /api/handoff", s.serveRedeemHandoff)
+	mux.HandleFunc("POST /api/display/pair", s.serveStartPairing)
+	mux.Handle("POST /api/display/pair/preview", s.signedIn(s.servePreviewPairing))
+	mux.Handle("POST /api/display/pair/approve", s.signedIn(s.serveApprovePairing))
+	mux.HandleFunc("POST /api/display/pair/claim", s.serveClaimPairing)
+	mux.Handle("POST /api/rooms/{room}/join-code", s.roomRoute(true, s.serveJoinCode))
+	mux.Handle("GET /api/rooms/{room}/join-settings", s.inRoom(s.serveGetJoinSettings))
+	mux.Handle("PUT /api/rooms/{room}/join-settings", s.inRoom(s.serveSetJoinSettings))
+	mux.Handle("GET /api/rooms/{room}/join-requests", s.inRoom(s.serveListJoinRequests))
+	mux.Handle("POST /api/rooms/{room}/join-requests/{user}", s.inRoom(s.serveDecideJoinRequest))
 	mux.Handle("GET /api/me/devices", s.signedIn(s.serveMyDevices))
 	mux.Handle("DELETE /api/me/devices/{device}", s.signedIn(s.serveRevokeMyDevice))
 	mux.Handle("DELETE /api/users/{user}/devices/{device}", s.signedIn(s.serveRevokeUserDevice))
@@ -74,6 +87,8 @@ func (s *Service) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, "invalid request")
 	case errors.Is(err, ErrInviteInvalid):
 		writeError(w, http.StatusGone, "this link has expired, been used up or been revoked")
+	case errors.Is(err, ErrConflict):
+		writeError(w, http.StatusConflict, "this has changed in the meantime; reload")
 	default:
 		s.cfg.Logger.Error("auth request failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal error")
@@ -92,11 +107,18 @@ type principalHandler func(w http.ResponseWriter, r *http.Request, p Principal)
 
 type roomHandler func(w http.ResponseWriter, r *http.Request, p Principal, roomID int64)
 
-func (s *Service) signedIn(h principalHandler) http.Handler {
+func (s *Service) signedIn(h principalHandler) http.Handler { return s.authed(false, h) }
+
+// authed admits a signed-in caller; display sessions only when display is set.
+func (s *Service) authed(display bool, h principalHandler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, err := s.Authenticate(w, r)
 		if err != nil {
 			s.fail(w, err)
+			return
+		}
+		if p.Display != 0 && !display {
+			s.fail(w, ErrForbidden)
 			return
 		}
 		if r.Method != http.MethodGet && !s.actions.allow("user:"+p.UserID, s.now()) {
@@ -107,8 +129,10 @@ func (s *Service) signedIn(h principalHandler) http.Handler {
 	})
 }
 
-func (s *Service) inRoom(h roomHandler) http.Handler {
-	return s.signedIn(func(w http.ResponseWriter, r *http.Request, p Principal) {
+func (s *Service) inRoom(h roomHandler) http.Handler { return s.roomRoute(false, h) }
+
+func (s *Service) roomRoute(display bool, h roomHandler) http.Handler {
+	return s.authed(display, func(w http.ResponseWriter, r *http.Request, p Principal) {
 		id, err := s.RoomID(r.Context(), r.PathValue("room"))
 		if err != nil {
 			s.fail(w, err)
@@ -148,10 +172,11 @@ func (s *Service) serveJoin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Token string `json:"token"`
-		Name  string `json:"name"`
-		Label string `json:"label"`
-		As    string `json:"as"`
+		Token  string `json:"token"`
+		Name   string `json:"name"`
+		Label  string `json:"label"`
+		As     string `json:"as"`
+		Avatar string `json:"avatar"`
 	}
 	if err := decode(w, r, &body); err != nil {
 		s.fail(w, err)
@@ -162,11 +187,15 @@ func (s *Service) serveJoin(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	if who != nil && who.Display != 0 {
+		s.fail(w, ErrForbidden)
+		return
+	}
 	if signedInAs(who) != body.As {
 		writeError(w, http.StatusConflict, "you are signed in as someone else now; reload the link")
 		return
 	}
-	j, err := s.Redeem(r.Context(), body.Token, body.Name, body.Label, who)
+	j, err := s.Redeem(r.Context(), Redemption{Token: body.Token, Name: body.Name, Label: body.Label, Avatar: body.Avatar, Existing: who})
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -178,7 +207,7 @@ func (s *Service) serveJoin(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.cfg.Logger.Warn("room slug lookup failed", "room", j.RoomID, "err", err)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"userId": j.Principal.UserID, "name": j.Principal.Name, "room": slug})
+	writeJSON(w, http.StatusOK, map[string]any{"userId": j.Principal.UserID, "name": j.Principal.Name, "room": slug, "pending": j.Pending})
 }
 
 func signedInAs(p *Principal) string {
@@ -198,15 +227,12 @@ func (s *Service) serveMe(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	rooms, err := s.Rooms(r.Context(), p)
+	me, err := s.Me(r.Context(), p)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"userId": p.UserID, "name": p.Name, "deviceId": p.DeviceID, "serverOwner": s.access.serverOwner(p.UserID),
-		"devAuth": s.cfg.DevAuth, "rooms": rooms,
-	})
+	writeJSON(w, http.StatusOK, me)
 }
 
 func (s *Service) serveSignOut(w http.ResponseWriter, r *http.Request, p Principal) {

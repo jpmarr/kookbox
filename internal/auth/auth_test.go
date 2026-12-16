@@ -84,7 +84,7 @@ func (f *fixture) owner() (Principal, string) {
 	if err != nil || !ok {
 		f.t.Fatalf("bootstrap: %v %v", ok, err)
 	}
-	j, err := f.svc.Redeem(f.t.Context(), tok, "Olive", "", nil)
+	j, err := f.svc.Redeem(f.t.Context(), Redemption{Token: tok, Name: "Olive"})
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func (f *fixture) invite(by Principal, room int64, role rules.Role) string {
 
 func (f *fixture) join(token, name string) (Principal, string) {
 	f.t.Helper()
-	j, err := f.svc.Redeem(f.t.Context(), token, name, "", nil)
+	j, err := f.svc.Redeem(f.t.Context(), Redemption{Token: token, Name: name})
 	if err != nil {
 		f.t.Fatalf("redeem: %v", err)
 	}
@@ -156,11 +156,11 @@ func TestBootstrapIsExclusiveAndSingleUse(t *testing.T) {
 	f := newFixture(t)
 	first, _, _ := f.svc.Bootstrap(t.Context(), f.room, false)
 	second, _, _ := f.svc.Bootstrap(t.Context(), f.room, false)
-	if _, err := f.svc.Redeem(t.Context(), first, "A", "", nil); !errors.Is(err, ErrInviteInvalid) {
+	if _, err := f.svc.Redeem(t.Context(), Redemption{Token: first, Name: "A"}); !errors.Is(err, ErrInviteInvalid) {
 		t.Fatalf("superseded bootstrap: %v", err)
 	}
 	f.join(second, "B")
-	if _, err := f.svc.Redeem(t.Context(), second, "C", "", nil); !errors.Is(err, ErrInviteInvalid) {
+	if _, err := f.svc.Redeem(t.Context(), Redemption{Token: second, Name: "C"}); !errors.Is(err, ErrInviteInvalid) {
 		t.Fatalf("reused bootstrap: %v", err)
 	}
 	forced, ok, err := f.svc.Bootstrap(t.Context(), f.room, true)
@@ -176,7 +176,7 @@ func TestBootstrapExpires(t *testing.T) {
 	f := newFixture(t)
 	tok, _, _ := f.svc.Bootstrap(t.Context(), f.room, false)
 	f.clk.Add(bootstrapTTL + time.Second)
-	if _, err := f.svc.Redeem(t.Context(), tok, "Late", "", nil); !errors.Is(err, ErrInviteInvalid) {
+	if _, err := f.svc.Redeem(t.Context(), Redemption{Token: tok, Name: "Late"}); !errors.Is(err, ErrInviteInvalid) {
 		t.Fatalf("expired bootstrap: %v", err)
 	}
 }
@@ -217,7 +217,7 @@ func TestInviteMaxUsesUnderConcurrency(t *testing.T) {
 	ok := 0
 	for range 8 {
 		wg.Go(func() {
-			if _, err := f.svc.Redeem(context.Background(), inv.Token, "Guest", "", nil); err == nil {
+			if _, err := f.svc.Redeem(context.Background(), Redemption{Token: inv.Token, Name: "Guest"}); err == nil {
 				mu.Lock()
 				ok++
 				mu.Unlock()
@@ -239,7 +239,7 @@ func TestInviteRecheckedAgainstIssuer(t *testing.T) {
 	if err := f.svc.SetMember(t.Context(), owner, f.room, mod.UserID, MemberChange{Role: &listener}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.Redeem(t.Context(), pending, "Late", "", nil); !errors.Is(err, ErrInviteInvalid) {
+	if _, err := f.svc.Redeem(t.Context(), Redemption{Token: pending, Name: "Late"}); !errors.Is(err, ErrInviteInvalid) {
 		t.Fatalf("invite from demoted moderator: %v", err)
 	}
 }
@@ -248,14 +248,14 @@ func TestRedeemSignedInAddsMembershipWithoutDevice(t *testing.T) {
 	f := newFixture(t)
 	owner, _ := f.owner()
 	dj, _ := f.join(f.invite(owner, f.room, rules.RoleDJ), "Dee")
-	j, err := f.svc.Redeem(t.Context(), f.invite(owner, f.other, rules.RoleListener), "", "", &dj)
+	j, err := f.svc.Redeem(t.Context(), Redemption{Token: f.invite(owner, f.other, rules.RoleListener), Existing: &dj})
 	if err != nil || j.Token != "" || j.Principal.UserID != dj.UserID {
 		t.Fatalf("redeem signed in: %+v %v", j, err)
 	}
 	if !f.svc.Access().ForRoom(f.other).Allows(dj.UserID, rules.Join) {
 		t.Error("membership not added")
 	}
-	j, err = f.svc.Redeem(t.Context(), f.invite(owner, f.room, rules.RoleListener), "", "", &dj)
+	j, err = f.svc.Redeem(t.Context(), Redemption{Token: f.invite(owner, f.room, rules.RoleListener), Existing: &dj})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -692,7 +692,7 @@ func TestMembershipRevocationEndsOnlyThatRoomsStreams(t *testing.T) {
 	f := newFixture(t)
 	owner, _ := f.owner()
 	lis, lisTok := f.join(f.invite(owner, f.room, rules.RoleListener), "Lee")
-	if _, err := f.svc.Redeem(t.Context(), f.invite(owner, f.other, rules.RoleListener), "", "", &lis); err != nil {
+	if _, err := f.svc.Redeem(t.Context(), Redemption{Token: f.invite(owner, f.other, rules.RoleListener), Existing: &lis}); err != nil {
 		t.Fatal(err)
 	}
 	gate := f.svc.StreamGate(func(ctx context.Context, slug string) (int64, error) { return f.svc.RoomID(ctx, slug) })
@@ -814,7 +814,7 @@ func TestBootstrapOverDevSessionMakesADurableOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	j, err := f.svc.Redeem(t.Context(), tok, "", "", &dev)
+	j, err := f.svc.Redeem(t.Context(), Redemption{Token: tok, Name: "", Existing: &dev})
 	if err != nil {
 		t.Fatal(err)
 	}

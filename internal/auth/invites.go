@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jpmarr/kookbox/internal/rules"
+	"github.com/jpmarr/kookbox/internal/store"
 	"github.com/jpmarr/kookbox/internal/store/db"
 )
 
@@ -22,11 +23,12 @@ type Invite struct {
 	Token     string    `json:"token,omitempty"`
 }
 
-// Joined is the result of redeeming an invite.
+// Joined is the result of redeeming an invite. Pending means the room must approve the join first.
 type Joined struct {
 	Principal Principal
 	RoomID    int64
 	Token     string
+	Pending   bool
 }
 
 // Bootstrap issues a single-use owner link for roomID, revoking earlier ones. Unless forced, it issues
@@ -34,30 +36,31 @@ type Joined struct {
 func (s *Service) Bootstrap(ctx context.Context, roomID int64, force bool) (token string, ok bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	err = s.st.InTx(ctx, func(q *db.Queries) error {
+	return IssueBootstrap(ctx, s.st, roomID, force, s.now())
+}
+
+// IssueBootstrap is Bootstrap on a store with no Service, for the admin command. A forced link adds an
+// owner without removing the others.
+func IssueBootstrap(ctx context.Context, st *store.Store, roomID int64, force bool, now time.Time) (token string, ok bool, err error) {
+	err = st.InTx(ctx, func(q *db.Queries) error {
 		if !force {
 			n, err := q.CountServerOwners(ctx)
 			if err != nil || n > 0 {
 				return err
 			}
 		}
-		if err := q.RevokeBootstrapInvites(ctx, s.nowNull()); err != nil {
+		if err := q.RevokeBootstrapInvites(ctx, sql.NullInt64{Int64: now.UnixMilli(), Valid: true}); err != nil {
 			return err
 		}
 		raw, hash := newToken()
-		now := s.now()
-		var forced int64
-		if force {
-			forced = 1
-		}
 		if err := q.InsertInvite(ctx, db.InsertInviteParams{
-			ID: newID("i_"), TokenHash: hash, RoomID: roomID, Role: rules.RoleOwner.String(), Bootstrap: 1, Forced: forced,
+			ID: newID("i_"), TokenHash: hash, RoomID: roomID, Role: rules.RoleOwner.String(), Bootstrap: 1, Forced: flag(force),
 			MaxUses: sql.NullInt64{Int64: 1, Valid: true}, ExpiresAt: now.Add(bootstrapTTL).UnixMilli(), CreatedAt: now.UnixMilli(),
 		}); err != nil {
 			return err
 		}
 		token, ok = raw, true
-		return s.audit(ctx, q, "bootstrap_issued", "", "", roomID, map[string]any{"forced": force})
+		return appendAudit(ctx, q, now, "bootstrap_issued", "", "", roomID, map[string]any{"forced": force})
 	})
 	return token, ok, err
 }
@@ -126,7 +129,7 @@ func (s *Service) RevokeInvite(ctx context.Context, actor Principal, roomID int6
 		return err
 	}
 	inv, err := s.st.GetInvite(ctx, id)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && (inv.RoomID != roomID || inv.Bootstrap == 1)) {
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && (inv.RoomID != roomID || inv.Bootstrap == 1 || inv.Display == 1)) {
 		return ErrNotFound
 	}
 	if err != nil {
@@ -148,111 +151,174 @@ func (s *Service) RevokeInvite(ctx context.Context, actor Principal, roomID int6
 	})
 }
 
-// Redeem spends one use of an invite. A signed-in caller (existing) gains the membership on their
-// current identity; anyone else becomes a new user on a new device named label.
-func (s *Service) Redeem(ctx context.Context, raw, name, label string, existing *Principal) (Joined, error) {
-	hash, ok := hashToken(raw)
+// Redemption is one use of an invite link. Existing, if set, is the signed-in caller.
+type Redemption struct {
+	Token    string
+	Name     string
+	Label    string
+	Avatar   string
+	Existing *Principal
+}
+
+type redeemed struct {
+	Joined
+	inviteID string
+	stale    bool
+	owner    bool
+	name     string
+	mem      member
+}
+
+// Redeem spends one use of an invite. A signed-in caller gains the membership on their current identity;
+// anyone else becomes a new user on a new device. A display invite to a room that needs approval leaves
+// the user pending instead.
+func (s *Service) Redeem(ctx context.Context, r Redemption) (Joined, error) {
+	hash, ok := hashToken(r.Token)
 	if !ok {
 		return Joined{}, ErrInviteInvalid
 	}
-	if existing == nil {
+	if r.Existing != nil && r.Existing.Display != 0 {
+		return Joined{}, ErrForbidden
+	}
+	if r.Existing == nil {
 		var valid bool
-		if name, valid = validName(name); !valid {
+		if r.Name, valid = validName(r.Name); !valid {
 			return Joined{}, ErrInvalid
 		}
 	}
-	if label, ok = validName(label); !ok {
-		label = "Browser"
+	if r.Avatar != "" && !validAvatar(r.Avatar) {
+		return Joined{}, ErrInvalid
+	}
+	if r.Label, ok = validName(r.Label); !ok {
+		r.Label = "Browser"
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	var (
-		out      Joined
-		inviteID string
-		stale    bool
-		role     rules.Role
-		owner    bool
-		newMem   member
-	)
-	err := s.st.InTx(ctx, func(q *db.Queries) error {
-		inv, err := q.ClaimInvite(ctx, db.ClaimInviteParams{TokenHash: hash, Now: s.now().UnixMilli()})
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrInviteInvalid
-		}
-		if err != nil {
-			return err
-		}
-		inviteID, out.RoomID = inv.ID, inv.RoomID
-		role, _ = rules.ParseRole(inv.Role)
-		owner = inv.Bootstrap == 1
-		if owner && inv.Forced == 0 {
-			n, err := q.CountServerOwners(ctx)
-			if err != nil {
-				return err
-			}
-			if n > 0 {
-				return ErrInviteInvalid
-			}
-		}
-		if !owner {
-			if ok, err := s.issuerStillMay(ctx, q, inv.RoomID, inv.CreatedBy.String, role); err != nil || !ok {
-				stale = err == nil
-				return errors.Join(err, ErrInviteInvalid)
-			}
-		}
-		now := s.now().UnixMilli()
-		who := existing
-		if owner && who != nil && strings.HasPrefix(who.UserID, devPrefix) {
-			name, who = who.Name, nil
-		}
-		if who != nil {
-			out.Principal = *who
-			name = who.Name
-		} else {
-			out.Principal = Principal{UserID: newID("u_"), Name: name}
-		}
-		var ownerFlag int64
-		if owner {
-			ownerFlag = 1
-			out.Principal.ServerOwner = true
-		}
-		if err := q.UpsertUser(ctx, db.UpsertUserParams{ID: out.Principal.UserID, Name: name, ServerOwner: ownerFlag, CreatedAt: now}); err != nil {
-			return err
-		}
-		newMem, err = s.joinedMember(ctx, q, inv.RoomID, out.Principal.UserID, role)
-		if err != nil {
-			return err
-		}
-		if err := q.UpsertMembership(ctx, db.UpsertMembershipParams{RoomID: inv.RoomID, UserID: out.Principal.UserID, Role: newMem.role.String(), CreatedAt: now}); err != nil {
-			return err
-		}
-		if who == nil || who.DeviceID == "" {
-			out.Principal.DeviceID, out.Token, err = s.newDevice(ctx, q, out.Principal.UserID, label, false)
-			if err != nil {
-				return err
-			}
-		}
-		return s.audit(ctx, q, "invite_redeemed", out.Principal.UserID, "", inv.RoomID, map[string]any{"invite": inv.ID, "role": newMem.role.String()})
-	})
-	if stale {
+	var out redeemed
+	err := s.st.InTx(ctx, func(q *db.Queries) error { return s.redeemTx(ctx, q, hash, r, &out) })
+	if out.stale {
 		_ = s.st.InTx(ctx, func(q *db.Queries) error {
-			_, err := q.RevokeInvite(ctx, db.RevokeInviteParams{Now: s.nowNull(), ID: inviteID, RoomID: out.RoomID})
+			_, err := q.RevokeInvite(ctx, db.RevokeInviteParams{Now: s.nowNull(), ID: out.inviteID, RoomID: out.RoomID})
 			return err
 		})
 	}
 	if err != nil {
 		return Joined{}, err
 	}
-	s.access.setUser(out.Principal.UserID, name, owner)
-	s.access.setMember(out.RoomID, out.Principal.UserID, newMem)
+	s.access.setUser(out.Principal.UserID, out.name, out.owner)
+	if out.Pending {
+		s.cfg.Logger.Info("join requested", "invite", out.inviteID, "user", out.Principal.UserID, "room", out.RoomID)
+		return out.Joined, nil
+	}
+	s.access.setMember(out.RoomID, out.Principal.UserID, out.mem)
 	changed := out.RoomID
-	if owner {
+	if out.owner {
 		changed = 0
 	}
 	s.memberChanged(changed, out.Principal.UserID)
-	s.cfg.Logger.Info("invite redeemed", "invite", inviteID, "user", out.Principal.UserID, "room", out.RoomID, "role", newMem.role.String())
-	return out, nil
+	s.cfg.Logger.Info("invite redeemed", "invite", out.inviteID, "user", out.Principal.UserID, "room", out.RoomID, "role", out.mem.role.String())
+	return out.Joined, nil
+}
+
+func (s *Service) redeemTx(ctx context.Context, q *db.Queries, hash []byte, r Redemption, out *redeemed) error {
+	inv, err := q.ClaimInvite(ctx, db.ClaimInviteParams{TokenHash: hash, Now: s.now().UnixMilli()})
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrInviteInvalid
+	}
+	if err != nil {
+		return err
+	}
+	out.inviteID, out.RoomID = inv.ID, inv.RoomID
+	role, _ := rules.ParseRole(inv.Role)
+	out.owner = inv.Bootstrap == 1
+	if err := s.checkInvite(ctx, q, inv, role, out); err != nil {
+		return err
+	}
+	now := s.now().UnixMilli()
+	who, name := r.Existing, r.Name
+	if out.owner && who != nil && strings.HasPrefix(who.UserID, devPrefix) {
+		name, who = who.Name, nil
+	}
+	if who != nil {
+		out.Principal = *who
+		name = who.Name
+	} else {
+		out.Principal = Principal{UserID: newID("u_"), Name: name}
+	}
+	out.name = name
+	out.Principal.ServerOwner = out.Principal.ServerOwner || out.owner
+	if err := q.UpsertUser(ctx, db.UpsertUserParams{ID: out.Principal.UserID, Name: name, ServerOwner: flag(out.owner), Avatar: nullString(r.Avatar), CreatedAt: now}); err != nil {
+		return err
+	}
+	if out.Pending {
+		out.Pending, err = s.needsApproval(ctx, q, inv.RoomID, out.Principal.UserID)
+		if err != nil {
+			return err
+		}
+	}
+	if !out.Pending {
+		if out.mem, err = s.joinedMember(ctx, q, inv.RoomID, out.Principal.UserID, role); err != nil {
+			return err
+		}
+		if err := q.UpsertMembership(ctx, db.UpsertMembershipParams{RoomID: inv.RoomID, UserID: out.Principal.UserID, Role: out.mem.role.String(), CreatedAt: now}); err != nil {
+			return err
+		}
+	} else if err := q.UpsertJoinRequest(ctx, db.UpsertJoinRequestParams{RoomID: inv.RoomID, UserID: out.Principal.UserID, CreatedAt: now}); err != nil {
+		return err
+	}
+	if who == nil || who.DeviceID == "" {
+		if out.Principal.DeviceID, out.Token, err = s.newDevice(ctx, q, out.Principal.UserID, r.Label, false); err != nil {
+			return err
+		}
+	}
+	if out.Pending {
+		return s.audit(ctx, q, "join_requested", out.Principal.UserID, "", inv.RoomID, map[string]any{"invite": inv.ID})
+	}
+	return s.audit(ctx, q, "invite_redeemed", out.Principal.UserID, "", inv.RoomID, map[string]any{"invite": inv.ID, "role": out.mem.role.String()})
+}
+
+// checkInvite rechecks a claimed invite against server owners, its issuer and, for a display invite, the
+// room's join settings, marking out pending when the room needs approval.
+func (s *Service) checkInvite(ctx context.Context, q *db.Queries, inv db.ClaimInviteRow, role rules.Role, out *redeemed) error {
+	if out.owner {
+		if inv.Forced == 1 {
+			return nil
+		}
+		n, err := q.CountServerOwners(ctx)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			return ErrInviteInvalid
+		}
+		return nil
+	}
+	if ok, err := s.issuerStillMay(ctx, q, inv.RoomID, inv.CreatedBy.String, role); err != nil || !ok {
+		out.stale = err == nil
+		return errors.Join(err, ErrInviteInvalid)
+	}
+	if inv.Display == 0 {
+		return nil
+	}
+	set, err := joinSettings(ctx, q, inv.RoomID)
+	if err != nil {
+		return err
+	}
+	if set.Mode == ModeHidden {
+		out.stale = true
+		return ErrInviteInvalid
+	}
+	out.Pending = set.Approval
+	return nil
+}
+
+func (s *Service) needsApproval(ctx context.Context, q *db.Queries, roomID int64, userID string) (bool, error) {
+	_, err := q.GetMembership(ctx, db.GetMembershipParams{RoomID: roomID, UserID: userID})
+	if errors.Is(err, sql.ErrNoRows) {
+		return true, nil
+	}
+	return false, err
 }
 
 // joinedMember is the membership after joining with role: an existing higher role and its overrides stay.

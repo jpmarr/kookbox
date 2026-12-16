@@ -22,6 +22,7 @@ type member struct {
 type user struct {
 	name        string
 	serverOwner bool
+	display     int64
 }
 
 // Access is the in-memory view of users, memberships and overrides that permission checks read.
@@ -59,9 +60,15 @@ func (a *Access) serverOwner(userID string) bool {
 func (a *Access) effective(roomID int64, userID string) (rules.Set, int) {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
+	u := a.users[userID]
 	switch {
-	case a.users[userID].serverOwner:
+	case u.serverOwner:
 		return rules.RoleOwner.Permissions(), rankServerOwner
+	case u.display != 0:
+		if _, ok := a.members[roomID][userID]; ok && roomID == u.display {
+			return rules.SetOf(rules.Join), int(rules.RoleListener)
+		}
+		return 0, rankNone
 	case a.isDev(userID):
 		return rules.RoleOwner.Permissions(), int(rules.RoleOwner)
 	}
@@ -70,6 +77,25 @@ func (a *Access) effective(roomID int64, userID string) (rules.Set, int) {
 		return 0, rankNone
 	}
 	return rules.Effective(m.role, m.allow, m.deny), int(m.role)
+}
+
+// CanSearch reports whether a user may search the library: a member of some room that is not a display.
+func (a *Access) CanSearch(userID string) bool {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	u := a.users[userID]
+	switch {
+	case u.display != 0:
+		return false
+	case u.serverOwner || a.isDev(userID):
+		return true
+	}
+	for _, ms := range a.members {
+		if _, ok := ms[userID]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *Access) member(roomID int64, userID string) (member, bool) {
@@ -98,6 +124,20 @@ func (a *Access) setUser(id, name string, serverOwner bool) {
 	u.name = name
 	u.serverOwner = u.serverOwner || serverOwner
 	a.users[id] = u
+}
+
+func (a *Access) displayRoom(userID string) int64 {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.users[userID].display
+}
+
+func (a *Access) setDisplay(userID string, roomID int64) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	u := a.users[userID]
+	u.display = roomID
+	a.users[userID] = u
 }
 
 func (a *Access) setMember(roomID int64, userID string, m member) {
