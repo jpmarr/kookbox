@@ -70,7 +70,7 @@ func (p *procReader) Close() error {
 }
 
 type timedEncoder struct {
-	captureEncoder
+	*captureEncoder
 	mu    sync.Mutex
 	times []time.Time
 }
@@ -79,6 +79,7 @@ func (e *timedEncoder) Write(p []byte) (int, error) {
 	e.mu.Lock()
 	e.times = append(e.times, time.Now())
 	e.mu.Unlock()
+	e.produced()
 	return len(p), nil
 }
 
@@ -95,7 +96,7 @@ func (e *timedEncoder) blockTime(pos StreamPos) time.Time {
 func TestSkipLatency(t *testing.T) {
 	ffmpeg := ffmpegOrSkip(t)
 	files := makeFixtures(t, ffmpeg, 4, 30, 30)
-	enc := &timedEncoder{captureEncoder: captureEncoder{closed: make(chan struct{})}}
+	enc := &timedEncoder{captureEncoder: newCaptureEncoder()}
 	started := make(chan Event, 16)
 	m := New(Config{
 		Encoder: func(context.Context) (Encoder, error) { return enc, nil },

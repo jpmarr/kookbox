@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// Item is one playable entry. Open must return s16le PCM at SampleRate, interleaved stereo.
+// Item is one playable entry. Open must return s16le PCM at SampleRate, interleaved stereo, from a reader whose Close interrupts a pending Read.
 type Item struct {
 	ID   string
 	Open func(ctx context.Context, offset time.Duration) (io.ReadCloser, error)
@@ -64,7 +64,11 @@ func (d *deck) fill(ctx context.Context) {
 		d.fail(err)
 		return
 	}
-	defer func() { _ = rc.Close() }()
+	var once sync.Once
+	closeRC := func() { once.Do(func() { _ = rc.Close() }) }
+	defer closeRC()
+	stop := context.AfterFunc(ctx, closeRC)
+	defer stop()
 	buf := make([]byte, 16<<10)
 	samples := make([]int16, 0, len(buf)/2)
 	carry := 0

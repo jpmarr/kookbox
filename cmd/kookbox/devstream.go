@@ -99,8 +99,8 @@ func decodeFile(ctx context.Context, ffmpeg, path string) (io.ReadCloser, error)
 		"-i", "file:"+path, "-map", "0:a:0", "-vn", "-f", "s16le", "-acodec", "pcm_s16le",
 		"-ac", "2", "-ar", strconv.Itoa(mixer.SampleRate), "pipe:1")
 	cmd.WaitDelay = 2 * time.Second
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
+	stderr := &cappedWriter{limit: 4 << 10}
+	cmd.Stderr = stderr
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		cancel()
@@ -110,14 +110,14 @@ func decodeFile(ctx context.Context, ffmpeg, path string) (io.ReadCloser, error)
 		cancel()
 		return nil, err
 	}
-	return &decodeProc{out: out, cmd: cmd, cancel: cancel, stderr: &stderr}, nil
+	return &decodeProc{out: out, cmd: cmd, cancel: cancel, stderr: stderr}, nil
 }
 
 type decodeProc struct {
 	out     io.Reader
 	cmd     *exec.Cmd
 	cancel  context.CancelFunc
-	stderr  *bytes.Buffer
+	stderr  *cappedWriter
 	once    sync.Once
 	waitErr error
 }
@@ -142,3 +142,17 @@ func (d *decodeProc) Close() error {
 	_ = d.wait()
 	return nil
 }
+
+type cappedWriter struct {
+	buf   bytes.Buffer
+	limit int
+}
+
+func (c *cappedWriter) Write(p []byte) (int, error) {
+	if room := c.limit - c.buf.Len(); room > 0 {
+		c.buf.Write(p[:min(len(p), room)])
+	}
+	return len(p), nil
+}
+
+func (c *cappedWriter) Bytes() []byte { return c.buf.Bytes() }

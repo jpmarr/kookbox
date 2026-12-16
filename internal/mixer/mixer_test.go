@@ -33,19 +33,42 @@ type captureEncoder struct {
 	mu     sync.Mutex
 	pcm    []byte
 	closed chan struct{}
+	out    chan struct{}
 	once   sync.Once
+}
+
+func newCaptureEncoder() *captureEncoder {
+	return &captureEncoder{closed: make(chan struct{}), out: make(chan struct{}, 1024)}
 }
 
 func (c *captureEncoder) Write(p []byte) (int, error) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	c.pcm = append(c.pcm, p...)
+	c.mu.Unlock()
+	c.produced()
 	return len(p), nil
 }
 
-func (c *captureEncoder) Read([]byte) (int, error) {
-	<-c.closed
-	return 0, io.EOF
+func (c *captureEncoder) produced() {
+	select {
+	case c.out <- struct{}{}:
+	default:
+	}
+}
+
+func (c *captureEncoder) Read(p []byte) (int, error) {
+	select {
+	case <-c.out:
+		return copy(p, mp3Frame()), nil
+	case <-c.closed:
+		return 0, io.EOF
+	}
+}
+
+func mp3Frame() []byte {
+	f := make([]byte, mp3FrameBytes)
+	copy(f, []byte{0xFF, 0xFB, 0xE4, 0x00})
+	return f
 }
 
 func (c *captureEncoder) Close() error {
@@ -77,7 +100,7 @@ type harness struct {
 
 func newHarness(t *testing.T, xf time.Duration, onEv func(h *harness, e Event)) *harness {
 	t.Helper()
-	h := &harness{t: t, enc: &captureEncoder{closed: make(chan struct{})}, done: make(chan struct{})}
+	h := &harness{t: t, enc: newCaptureEncoder(), done: make(chan struct{})}
 	h.m = New(Config{
 		Crossfade: xf,
 		Encoder:   func(context.Context) (Encoder, error) { return h.enc, nil },

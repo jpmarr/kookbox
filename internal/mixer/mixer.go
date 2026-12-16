@@ -397,11 +397,8 @@ func (m *Mixer) transition() {
 		return
 	}
 	n := cur.ring.len()
-	if n == 0 || n > m.xf {
+	if n == 0 || n > m.xf || n > c.ring.len() {
 		return
-	}
-	if c.ring.eof.Load() {
-		n = min(n, c.ring.len())
 	}
 	m.endCurrent(Finished, cur.failure(), fadeOut, n)
 	m.promote(fadeIn, n)

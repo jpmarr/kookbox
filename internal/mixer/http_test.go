@@ -30,9 +30,7 @@ func (f *fakeMP3) Write(p []byte) (int, error) {
 	f.pending += len(p)
 	for f.pending >= mp3FrameSamples*frameBytes {
 		f.pending -= mp3FrameSamples * frameBytes
-		fr := make([]byte, mp3FrameBytes)
-		copy(fr, []byte{0xFF, 0xFB, 0xE4, 0x00})
-		if _, err := f.pw.Write(fr); err != nil {
+		if _, err := f.pw.Write(mp3Frame()); err != nil {
 			return 0, err
 		}
 	}
@@ -70,6 +68,11 @@ func (ff *fakeFactory) last() *fakeMP3 {
 
 func startStream(t *testing.T, factory EncoderFactory) (*Mixer, *httptest.Server) {
 	t.Helper()
+	return startStreamWith(t, factory, nil)
+}
+
+func startStreamWith(t *testing.T, factory EncoderFactory, connState func(net.Conn, http.ConnState)) (*Mixer, *httptest.Server) {
+	t.Helper()
 	m := New(Config{Encoder: factory})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -81,7 +84,9 @@ func startStream(t *testing.T, factory EncoderFactory) (*Mixer, *httptest.Server
 	streams.Add("r1", m)
 	mux := http.NewServeMux()
 	streams.Register(mux)
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewUnstartedServer(mux)
+	srv.Config.ConnState = connState
+	srv.Start()
 	t.Cleanup(func() {
 		streams.Close()
 		srv.Close()
@@ -284,7 +289,11 @@ func TestStalledClientIsDropped(t *testing.T) {
 		t.Skip("fills kernel socket buffers in real time")
 	}
 	ff := &fakeFactory{}
-	m, srv := startStream(t, ff.new)
+	m, srv := startStreamWith(t, ff.new, func(c net.Conn, s http.ConnState) {
+		if tc, ok := c.(*net.TCPConn); ok && s == http.StateNew {
+			_ = tc.SetWriteBuffer(4096)
+		}
+	})
 	d := net.Dialer{Control: func(_, _ string, c syscall.RawConn) error {
 		var serr error
 		err := c.Control(func(fd uintptr) { serr = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_RCVBUF, 4096) })
@@ -309,4 +318,37 @@ func TestStalledClientIsDropped(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	t.Logf("dropped after %v", time.Since(start).Round(time.Millisecond))
+}
+
+type silentEncoder struct{ closed chan struct{} }
+
+func (s *silentEncoder) Write(p []byte) (int, error) { return len(p), nil }
+func (s *silentEncoder) Read([]byte) (int, error) {
+	<-s.closed
+	return 0, io.EOF
+}
+func (s *silentEncoder) Close() error {
+	select {
+	case <-s.closed:
+	default:
+		close(s.closed)
+	}
+	return nil
+}
+func (s *silentEncoder) Delay() int { return 0 }
+
+func TestSilentEncoderIsRestarted(t *testing.T) {
+	if testing.Short() {
+		t.Skip("waits for the output watchdog")
+	}
+	m, _ := startStream(t, func(context.Context) (Encoder, error) {
+		return &silentEncoder{closed: make(chan struct{})}, nil
+	})
+	deadline := time.Now().Add(15 * time.Second)
+	for m.stats.restarts.Load() == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("silent encoder never restarted")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }

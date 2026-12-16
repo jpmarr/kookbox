@@ -17,6 +17,9 @@ const (
 	mp3FrameBytes   = 960
 	mp3FrameSamples = 1152
 	stderrLimit     = 4 << 10
+	encoderStartup  = 5 * time.Second
+	outputTimeout   = 3 * time.Second
+	healthyRun      = time.Minute
 )
 
 // Encoder turns PCM written to it into MP3 frames read from it: 320 kbps CBR, 48 kHz stereo, no bit reservoir.
@@ -153,12 +156,16 @@ func (m *Mixer) superviseEncoder(ctx context.Context) {
 		enc, err := m.cfg.Encoder(ctx)
 		if err == nil {
 			m.setEncoderErr(nil)
-			err = m.runEncoder(ctx, enc)
+			began := time.Now()
+			err = m.runEncoder(ctx, enc, failures > 0)
 			m.fan.reset()
 			if ctx.Err() != nil {
 				return
 			}
 			m.stats.restarts.Add(1)
+			if time.Since(began) > healthyRun {
+				failures = 0
+			}
 		}
 		failures++
 		m.setEncoderErr(fmt.Errorf("%w: %w", ErrEncoderUnavailable, err))
@@ -204,17 +211,18 @@ func (m *Mixer) discardPCM(ctx context.Context, d time.Duration) {
 	}
 }
 
-func (m *Mixer) runEncoder(ctx context.Context, enc Encoder) error {
-	defer func() { _ = enc.Close() }()
+func (m *Mixer) runEncoder(ctx context.Context, enc Encoder, recovering bool) error {
 	ectx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	for len(m.pcm) > 0 {
+	for recovering && len(m.pcm) > 0 {
 		<-m.pcm
 	}
 	for len(m.stall) > 0 {
 		<-m.stall
 	}
 	var base atomic.Int64
+	var lastOutput atomic.Int64
+	lastOutput.Store(time.Now().Add(encoderStartup).UnixNano())
 	started := make(chan struct{})
 	errc := make(chan error, 2)
 	var wg sync.WaitGroup
@@ -259,15 +267,29 @@ func (m *Mixer) runEncoder(ctx context.Context, enc Encoder) error {
 				errc <- fmt.Errorf("mixer: unexpected encoder output % x", buf[:4])
 				return
 			}
+			lastOutput.Store(time.Now().UnixNano())
 			m.fan.publish(frame{data: buf, pos: StreamPos(base.Load()) + k*mp3FrameSamples - delay})
 		}
 	})
+	watchdog := time.NewTicker(time.Second)
+	defer watchdog.Stop()
 	var err error
-	select {
-	case <-ctx.Done():
-	case err = <-errc:
-	case <-m.stall:
-		err = errEncoderStalled
+wait:
+	for {
+		select {
+		case <-ctx.Done():
+			break wait
+		case err = <-errc:
+			break wait
+		case <-m.stall:
+			err = errEncoderStalled
+			break wait
+		case now := <-watchdog.C:
+			if now.UnixNano()-lastOutput.Load() > int64(outputTimeout) {
+				err = errEncoderStalled
+				break wait
+			}
+		}
 	}
 	cancel()
 	_ = enc.Close()
