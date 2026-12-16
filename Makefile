@@ -19,7 +19,7 @@ PROTOS   := $(shell find proto -name '*.proto' 2>/dev/null)
 
 FLUTTER_BUILD_FLAGS := --wasm --web-content-hash --no-web-resources-cdn --release
 
-.PHONY: all doctor tools gen check-gen client embed build build-go cross run smoke \
+.PHONY: all doctor tools gen check-gen golden client embed build build-go cross run smoke \
 	test test-go test-client lint lint-go lint-proto lint-client lint-ci secrets clean
 
 .NOTPARALLEL:
@@ -51,6 +51,9 @@ check-gen: gen
 	git diff --exit-code -- $(GEN_DIRS)
 	@untracked=$$(git ls-files --others --exclude-standard -- $(GEN_DIRS)); \
 		test -z "$$untracked" || { echo "$$untracked"; echo "generated code is untracked: run make gen and commit it"; exit 1; }
+
+golden:
+	go test ./internal/protocol -run Golden -update
 
 client:
 	cd client && "$(FLUTTER)" pub get && "$(FLUTTER)" build web $(FLUTTER_BUILD_FLAGS)
