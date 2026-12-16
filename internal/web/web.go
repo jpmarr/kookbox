@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net/http"
 	"path"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -41,8 +42,7 @@ var noCacheFiles = map[string]bool{
 	"version.json":              true,
 }
 
-// The system MIME database can override Go's table on Linux hosts, so the
-// types the Flutter loader depends on are pinned.
+// Pinned because a host's MIME database can override Go's built-in table.
 var contentTypes = map[string]string{
 	".wasm": "application/wasm",
 	".mjs":  "text/javascript; charset=utf-8",
@@ -50,6 +50,13 @@ var contentTypes = map[string]string{
 	".json": "application/json",
 	".html": "text/html; charset=utf-8",
 }
+
+var contentHashed = regexp.MustCompile(`\.[0-9a-f]{8}(\.[^./]+)?$`)
+
+const (
+	cacheImmutable = "public, max-age=31536000, immutable"
+	cacheShort     = "public, max-age=300"
+)
 
 var reservedPrefixes = []string{"/ws/", "/api/", "/rooms/", "/art/", "/debug/"}
 
@@ -122,12 +129,19 @@ func (h *handler) serveFile(w http.ResponseWriter, r *http.Request, name string,
 	if ct, ok := contentTypes[path.Ext(name)]; ok {
 		header.Set("Content-Type", ct)
 	}
-	if noCacheFiles[name] {
-		header.Set("Cache-Control", "no-cache")
-	} else {
-		header.Set("Cache-Control", "public, max-age=300")
-	}
+	header.Set("Cache-Control", cacheControl(name))
 	http.ServeContent(w, r, name, modTime, content)
+}
+
+func cacheControl(name string) string {
+	switch {
+	case noCacheFiles[name]:
+		return "no-cache"
+	case !strings.HasPrefix(name, "canvaskit/") && contentHashed.MatchString(path.Base(name)):
+		return cacheImmutable
+	default:
+		return cacheShort
+	}
 }
 
 func seekable(f fs.File) (io.ReadSeeker, error) {

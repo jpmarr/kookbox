@@ -12,12 +12,14 @@ const shellHTML = "<!DOCTYPE html><title>kookbox</title>"
 
 func builtClient() fstest.MapFS {
 	return fstest.MapFS{
-		"index.html":            {Data: []byte(shellHTML)},
-		"flutter_bootstrap.js":  {Data: []byte("// bootstrap")},
-		"main.dart.a1b2c3.wasm": {Data: []byte("\x00asm")},
-		"main.dart.a1b2c3.mjs":  {Data: []byte("export {}")},
-		"favicon.png":           {Data: []byte("png")},
-		"assets/fonts/x.otf":    {Data: []byte("font")},
+		"index.html":              {Data: []byte(shellHTML)},
+		"flutter_bootstrap.js":    {Data: []byte("// bootstrap")},
+		"main.dart.a1b2c3d4.wasm": {Data: []byte("\x00asm")},
+		"main.dart.a1b2c3d4.mjs":  {Data: []byte("export {}")},
+		"favicon.png":             {Data: []byte("png")},
+		"assets/fonts/x.otf":      {Data: []byte("font")},
+		"canvaskit/skwasm.wasm":   {Data: []byte("\x00asm")},
+		"NOTICES.add4568b":        {Data: []byte("notices")},
 	}
 }
 
@@ -45,9 +47,12 @@ func TestHandler(t *testing.T) {
 		{name: "spa route falls back to shell", target: "/display", status: 200, cache: "no-cache", body: shellHTML},
 		{name: "nested spa route falls back to shell", target: "/room/abc", status: 200, cache: "no-cache", body: shellHTML},
 		{name: "bootstrap is not cached", target: "/flutter_bootstrap.js", status: 200, contentType: "text/javascript; charset=utf-8", cache: "no-cache"},
-		{name: "wasm mime type", target: "/main.dart.a1b2c3.wasm", status: 200, contentType: "application/wasm", cache: "public, max-age=300"},
-		{name: "mjs mime type", target: "/main.dart.a1b2c3.mjs", status: 200, contentType: "text/javascript; charset=utf-8"},
-		{name: "nested asset", target: "/assets/fonts/x.otf", status: 200},
+		{name: "wasm mime type", target: "/main.dart.a1b2c3d4.wasm", status: 200, contentType: "application/wasm", cache: cacheImmutable},
+		{name: "mjs mime type", target: "/main.dart.a1b2c3d4.mjs", status: 200, contentType: "text/javascript; charset=utf-8"},
+		{name: "nested asset", target: "/assets/fonts/x.otf", status: 200, cache: cacheShort},
+		{name: "unhashed canvaskit is not immutable", target: "/canvaskit/skwasm.wasm", status: 200, contentType: "application/wasm", cache: cacheShort},
+		{name: "hashed file without extension is immutable", target: "/NOTICES.add4568b", status: 200, cache: cacheImmutable},
+		{name: "unhashed asset is short-lived", target: "/favicon.png", status: 200, cache: cacheShort},
 		{name: "missing asset is 404", target: "/missing.js", status: 404},
 		{name: "websocket path is not the shell", target: "/ws", status: 404},
 		{name: "api path is not the shell", target: "/api/rooms", status: 404},

@@ -110,10 +110,11 @@ jobs:
           path: client/build/web
       - run: make embed cross
       - run: scripts/smoke.sh bin/kookbox-linux-amd64
+      - run: tar -czf kookbox-linux.tar.gz -C bin kookbox-linux-amd64 kookbox-linux-arm64
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: kookbox-linux
-          path: bin/kookbox-linux-*
+          path: kookbox-linux.tar.gz
           if-no-files-found: error
           retention-days: 7
 

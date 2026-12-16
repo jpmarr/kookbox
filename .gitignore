@@ -1,4 +1,3 @@
-# Build output
 /bin/
 /internal/web/dist/*
 !/internal/web/dist/.keep
@@ -6,11 +5,9 @@
 *.test
 *.out
 
-# Dart / Flutter
 .dart_tool/
 /client/build/
 
-# Local data and databases
 /data/
 *.db
 *.db-shm
@@ -18,7 +15,6 @@
 *.sqlite
 *.sqlite3
 
-# Secrets and local configuration: never commit
 .env
 .env.*
 !.env.example
@@ -36,7 +32,6 @@ App.config
 *.config.user
 credentials*.json
 
-# Editors and OS
 .idea/
 .vscode/
 *.iml

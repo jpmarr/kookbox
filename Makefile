@@ -58,7 +58,10 @@ embed:
 	find $(DIST) -mindepth 1 -maxdepth 1 ! -name .keep -exec rm -rf {} +
 	cp -R client/build/web/. $(DIST)/
 
-build: client embed build-go
+build:
+	$(MAKE) client
+	$(MAKE) embed
+	$(MAKE) build-go
 
 build-go:
 	go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/kookbox ./cmd/kookbox
