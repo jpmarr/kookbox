@@ -50,24 +50,27 @@ type QueueEntry struct {
 	Position    int64
 	TrackID     int64
 	Kind        string
-	RequestedBy sql.NullInt64
+	RequestedBy sql.NullString
 	Dedication  sql.NullString
 	Locked      int64
+	NonAutoplay int64
 	CreatedAt   int64
 }
 
 type Room struct {
-	ID        int64
-	Slug      string
-	Name      string
-	CreatedAt int64
+	ID           int64
+	Slug         string
+	Name         string
+	CreatedAt    int64
+	ShuffleCycle int64
 }
 
 type ShuffleBag struct {
-	RoomID  int64
-	TrackID int64
-	Cycle   int64
-	DrawnAt sql.NullInt64
+	RoomID          int64
+	TrackID         int64
+	Cycle           int64
+	DrawnAt         sql.NullInt64
+	ReservedEntryID sql.NullInt64
 }
 
 type Track struct {

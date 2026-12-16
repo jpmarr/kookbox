@@ -29,6 +29,28 @@ func (q *Queries) CountUndrawn(ctx context.Context, arg CountUndrawnParams) (int
 	return count, err
 }
 
+const drawFiller = `-- name: DrawFiller :one
+SELECT b.track_id FROM shuffle_bag b
+JOIN tracks t ON t.id = b.track_id
+WHERE b.room_id = ?1 AND b.cycle = ?2 AND b.drawn_at IS NULL AND b.reserved_entry_id IS NULL
+    AND t.autoplay = 1 AND t.removed_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM queue_entries q WHERE q.room_id = b.room_id AND q.track_id = b.track_id)
+ORDER BY random()
+LIMIT 1
+`
+
+type DrawFillerParams struct {
+	RoomID int64
+	Cycle  int64
+}
+
+func (q *Queries) DrawFiller(ctx context.Context, arg DrawFillerParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, drawFiller, arg.RoomID, arg.Cycle)
+	var track_id int64
+	err := row.Scan(&track_id)
+	return track_id, err
+}
+
 const drawRandomFromBag = `-- name: DrawRandomFromBag :one
 SELECT b.track_id FROM shuffle_bag b
 JOIN tracks t ON t.id = b.track_id
@@ -80,5 +102,60 @@ type MarkDrawnParams struct {
 
 func (q *Queries) MarkDrawn(ctx context.Context, arg MarkDrawnParams) error {
 	_, err := q.db.ExecContext(ctx, markDrawn, arg.DrawnAt, arg.RoomID, arg.TrackID)
+	return err
+}
+
+const markPlayed = `-- name: MarkPlayed :exec
+UPDATE shuffle_bag SET drawn_at = ?1, reserved_entry_id = NULL WHERE room_id = ?2 AND track_id = ?3
+`
+
+type MarkPlayedParams struct {
+	At      sql.NullInt64
+	RoomID  int64
+	TrackID int64
+}
+
+func (q *Queries) MarkPlayed(ctx context.Context, arg MarkPlayedParams) error {
+	_, err := q.db.ExecContext(ctx, markPlayed, arg.At, arg.RoomID, arg.TrackID)
+	return err
+}
+
+const releaseOrphanReservations = `-- name: ReleaseOrphanReservations :exec
+UPDATE shuffle_bag SET reserved_entry_id = NULL
+WHERE shuffle_bag.room_id = ?1 AND reserved_entry_id IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM queue_entries q WHERE q.id = shuffle_bag.reserved_entry_id)
+`
+
+func (q *Queries) ReleaseOrphanReservations(ctx context.Context, roomID int64) error {
+	_, err := q.db.ExecContext(ctx, releaseOrphanReservations, roomID)
+	return err
+}
+
+const releaseReservation = `-- name: ReleaseReservation :exec
+UPDATE shuffle_bag SET reserved_entry_id = NULL WHERE room_id = ?1 AND reserved_entry_id = ?2
+`
+
+type ReleaseReservationParams struct {
+	RoomID  int64
+	EntryID sql.NullInt64
+}
+
+func (q *Queries) ReleaseReservation(ctx context.Context, arg ReleaseReservationParams) error {
+	_, err := q.db.ExecContext(ctx, releaseReservation, arg.RoomID, arg.EntryID)
+	return err
+}
+
+const reserveTrack = `-- name: ReserveTrack :exec
+UPDATE shuffle_bag SET reserved_entry_id = ?1 WHERE room_id = ?2 AND track_id = ?3
+`
+
+type ReserveTrackParams struct {
+	EntryID sql.NullInt64
+	RoomID  int64
+	TrackID int64
+}
+
+func (q *Queries) ReserveTrack(ctx context.Context, arg ReserveTrackParams) error {
+	_, err := q.db.ExecContext(ctx, reserveTrack, arg.EntryID, arg.RoomID, arg.TrackID)
 	return err
 }

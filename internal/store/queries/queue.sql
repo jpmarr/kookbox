@@ -16,3 +16,32 @@ ORDER BY q.position;
 
 -- name: DeleteQueueEntry :exec
 DELETE FROM queue_entries WHERE id = ?;
+
+-- name: ListQueueView :many
+SELECT q.id, q.track_id, q.kind, q.requested_by, q.dedication, q.locked, q.non_autoplay, q.created_at,
+    t.source, t.title, t.duration_ms, t.removed_at,
+    ar.name AS artist_name, al.title AS album_title
+FROM queue_entries q
+JOIN tracks t ON t.id = q.track_id
+LEFT JOIN artists ar ON ar.id = t.artist_id
+LEFT JOIN albums al ON al.id = t.album_id
+WHERE q.room_id = ?
+ORDER BY q.position;
+
+-- name: InsertQueueEntry :one
+INSERT INTO queue_entries (room_id, position, track_id, kind, requested_by, dedication, locked, non_autoplay, created_at)
+SELECT @room_id, @position, t.id, @kind, @requested_by, @dedication, @locked, @non_autoplay, @created_at
+FROM tracks t
+WHERE t.id = @track_id AND t.removed_at IS NULL
+RETURNING id;
+
+-- name: ParkQueuePositions :exec
+UPDATE queue_entries SET position = -position WHERE room_id = ? AND position > 0;
+
+-- name: SetQueuePosition :exec
+UPDATE queue_entries SET position = @position WHERE id = @id;
+
+-- name: ListGoneQueueEntries :many
+SELECT q.id FROM queue_entries q
+JOIN tracks t ON t.id = q.track_id
+WHERE q.room_id = ? AND t.removed_at IS NOT NULL;

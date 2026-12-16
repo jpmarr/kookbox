@@ -21,3 +21,26 @@ SELECT count(*) FROM shuffle_bag b
 JOIN tracks t ON t.id = b.track_id
 WHERE b.room_id = @room_id AND b.drawn_at IS NULL AND b.cycle = @cycle
     AND t.autoplay = 1 AND t.removed_at IS NULL;
+
+-- name: DrawFiller :one
+SELECT b.track_id FROM shuffle_bag b
+JOIN tracks t ON t.id = b.track_id
+WHERE b.room_id = @room_id AND b.cycle = @cycle AND b.drawn_at IS NULL AND b.reserved_entry_id IS NULL
+    AND t.autoplay = 1 AND t.removed_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM queue_entries q WHERE q.room_id = b.room_id AND q.track_id = b.track_id)
+ORDER BY random()
+LIMIT 1;
+
+-- name: MarkPlayed :exec
+UPDATE shuffle_bag SET drawn_at = @at, reserved_entry_id = NULL WHERE room_id = @room_id AND track_id = @track_id;
+
+-- name: ReserveTrack :exec
+UPDATE shuffle_bag SET reserved_entry_id = @entry_id WHERE room_id = @room_id AND track_id = @track_id;
+
+-- name: ReleaseReservation :exec
+UPDATE shuffle_bag SET reserved_entry_id = NULL WHERE room_id = @room_id AND reserved_entry_id = @entry_id;
+
+-- name: ReleaseOrphanReservations :exec
+UPDATE shuffle_bag SET reserved_entry_id = NULL
+WHERE shuffle_bag.room_id = @room_id AND reserved_entry_id IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM queue_entries q WHERE q.id = shuffle_bag.reserved_entry_id);

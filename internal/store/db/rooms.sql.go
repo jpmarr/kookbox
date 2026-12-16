@@ -11,7 +11,7 @@ import (
 
 const createRoom = `-- name: CreateRoom :one
 INSERT INTO rooms (slug, name, created_at) VALUES (?, ?, ?)
-RETURNING id, slug, name, created_at
+RETURNING id, slug, name, created_at, shuffle_cycle
 `
 
 type CreateRoomParams struct {
@@ -28,12 +28,13 @@ func (q *Queries) CreateRoom(ctx context.Context, arg CreateRoomParams) (Room, e
 		&i.Slug,
 		&i.Name,
 		&i.CreatedAt,
+		&i.ShuffleCycle,
 	)
 	return i, err
 }
 
 const getRoomBySlug = `-- name: GetRoomBySlug :one
-SELECT id, slug, name, created_at FROM rooms WHERE slug = ?
+SELECT id, slug, name, created_at, shuffle_cycle FROM rooms WHERE slug = ?
 `
 
 func (q *Queries) GetRoomBySlug(ctx context.Context, slug string) (Room, error) {
@@ -44,12 +45,24 @@ func (q *Queries) GetRoomBySlug(ctx context.Context, slug string) (Room, error) 
 		&i.Slug,
 		&i.Name,
 		&i.CreatedAt,
+		&i.ShuffleCycle,
 	)
 	return i, err
 }
 
+const getRoomCycle = `-- name: GetRoomCycle :one
+SELECT shuffle_cycle FROM rooms WHERE id = ?
+`
+
+func (q *Queries) GetRoomCycle(ctx context.Context, id int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getRoomCycle, id)
+	var shuffle_cycle int64
+	err := row.Scan(&shuffle_cycle)
+	return shuffle_cycle, err
+}
+
 const listRooms = `-- name: ListRooms :many
-SELECT id, slug, name, created_at FROM rooms ORDER BY id
+SELECT id, slug, name, created_at, shuffle_cycle FROM rooms ORDER BY id
 `
 
 func (q *Queries) ListRooms(ctx context.Context) ([]Room, error) {
@@ -66,6 +79,7 @@ func (q *Queries) ListRooms(ctx context.Context) ([]Room, error) {
 			&i.Slug,
 			&i.Name,
 			&i.CreatedAt,
+			&i.ShuffleCycle,
 		); err != nil {
 			return nil, err
 		}
@@ -78,4 +92,18 @@ func (q *Queries) ListRooms(ctx context.Context) ([]Room, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const setRoomCycle = `-- name: SetRoomCycle :exec
+UPDATE rooms SET shuffle_cycle = ?1 WHERE id = ?2
+`
+
+type SetRoomCycleParams struct {
+	Cycle int64
+	ID    int64
+}
+
+func (q *Queries) SetRoomCycle(ctx context.Context, arg SetRoomCycleParams) error {
+	_, err := q.db.ExecContext(ctx, setRoomCycle, arg.Cycle, arg.ID)
+	return err
 }

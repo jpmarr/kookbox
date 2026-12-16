@@ -18,13 +18,13 @@ SELECT
     t.id, ?2, ?3, ?4, ?5, ?6
 FROM tracks t
 WHERE t.id = ?7 AND t.removed_at IS NULL
-RETURNING id, room_id, position, track_id, kind, requested_by, dedication, locked, created_at
+RETURNING id, room_id, position, track_id, kind, requested_by, dedication, locked, non_autoplay, created_at
 `
 
 type AppendQueueEntryParams struct {
 	RoomID      int64
 	Kind        string
-	RequestedBy sql.NullInt64
+	RequestedBy sql.NullString
 	Dedication  sql.NullString
 	Locked      int64
 	CreatedAt   int64
@@ -51,6 +51,7 @@ func (q *Queries) AppendQueueEntry(ctx context.Context, arg AppendQueueEntryPara
 		&i.RequestedBy,
 		&i.Dedication,
 		&i.Locked,
+		&i.NonAutoplay,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -65,8 +66,74 @@ func (q *Queries) DeleteQueueEntry(ctx context.Context, id int64) error {
 	return err
 }
 
+const insertQueueEntry = `-- name: InsertQueueEntry :one
+INSERT INTO queue_entries (room_id, position, track_id, kind, requested_by, dedication, locked, non_autoplay, created_at)
+SELECT ?1, ?2, t.id, ?3, ?4, ?5, ?6, ?7, ?8
+FROM tracks t
+WHERE t.id = ?9 AND t.removed_at IS NULL
+RETURNING id
+`
+
+type InsertQueueEntryParams struct {
+	RoomID      int64
+	Position    int64
+	Kind        string
+	RequestedBy sql.NullString
+	Dedication  sql.NullString
+	Locked      int64
+	NonAutoplay int64
+	CreatedAt   int64
+	TrackID     int64
+}
+
+func (q *Queries) InsertQueueEntry(ctx context.Context, arg InsertQueueEntryParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, insertQueueEntry,
+		arg.RoomID,
+		arg.Position,
+		arg.Kind,
+		arg.RequestedBy,
+		arg.Dedication,
+		arg.Locked,
+		arg.NonAutoplay,
+		arg.CreatedAt,
+		arg.TrackID,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const listGoneQueueEntries = `-- name: ListGoneQueueEntries :many
+SELECT q.id FROM queue_entries q
+JOIN tracks t ON t.id = q.track_id
+WHERE q.room_id = ? AND t.removed_at IS NOT NULL
+`
+
+func (q *Queries) ListGoneQueueEntries(ctx context.Context, roomID int64) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listGoneQueueEntries, roomID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listQueue = `-- name: ListQueue :many
-SELECT q.id, q.room_id, q.position, q.track_id, q.kind, q.requested_by, q.dedication, q.locked, q.created_at FROM queue_entries q
+SELECT q.id, q.room_id, q.position, q.track_id, q.kind, q.requested_by, q.dedication, q.locked, q.non_autoplay, q.created_at FROM queue_entries q
 JOIN tracks t ON t.id = q.track_id
 WHERE q.room_id = ? AND t.removed_at IS NULL
 ORDER BY q.position
@@ -90,6 +157,7 @@ func (q *Queries) ListQueue(ctx context.Context, roomID int64) ([]QueueEntry, er
 			&i.RequestedBy,
 			&i.Dedication,
 			&i.Locked,
+			&i.NonAutoplay,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -103,4 +171,94 @@ func (q *Queries) ListQueue(ctx context.Context, roomID int64) ([]QueueEntry, er
 		return nil, err
 	}
 	return items, nil
+}
+
+const listQueueView = `-- name: ListQueueView :many
+SELECT q.id, q.track_id, q.kind, q.requested_by, q.dedication, q.locked, q.non_autoplay, q.created_at,
+    t.source, t.title, t.duration_ms, t.removed_at,
+    ar.name AS artist_name, al.title AS album_title
+FROM queue_entries q
+JOIN tracks t ON t.id = q.track_id
+LEFT JOIN artists ar ON ar.id = t.artist_id
+LEFT JOIN albums al ON al.id = t.album_id
+WHERE q.room_id = ?
+ORDER BY q.position
+`
+
+type ListQueueViewRow struct {
+	ID          int64
+	TrackID     int64
+	Kind        string
+	RequestedBy sql.NullString
+	Dedication  sql.NullString
+	Locked      int64
+	NonAutoplay int64
+	CreatedAt   int64
+	Source      string
+	Title       string
+	DurationMs  int64
+	RemovedAt   sql.NullInt64
+	ArtistName  sql.NullString
+	AlbumTitle  sql.NullString
+}
+
+func (q *Queries) ListQueueView(ctx context.Context, roomID int64) ([]ListQueueViewRow, error) {
+	rows, err := q.db.QueryContext(ctx, listQueueView, roomID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListQueueViewRow{}
+	for rows.Next() {
+		var i ListQueueViewRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TrackID,
+			&i.Kind,
+			&i.RequestedBy,
+			&i.Dedication,
+			&i.Locked,
+			&i.NonAutoplay,
+			&i.CreatedAt,
+			&i.Source,
+			&i.Title,
+			&i.DurationMs,
+			&i.RemovedAt,
+			&i.ArtistName,
+			&i.AlbumTitle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const parkQueuePositions = `-- name: ParkQueuePositions :exec
+UPDATE queue_entries SET position = -position WHERE room_id = ? AND position > 0
+`
+
+func (q *Queries) ParkQueuePositions(ctx context.Context, roomID int64) error {
+	_, err := q.db.ExecContext(ctx, parkQueuePositions, roomID)
+	return err
+}
+
+const setQueuePosition = `-- name: SetQueuePosition :exec
+UPDATE queue_entries SET position = ?1 WHERE id = ?2
+`
+
+type SetQueuePositionParams struct {
+	Position int64
+	ID       int64
+}
+
+func (q *Queries) SetQueuePosition(ctx context.Context, arg SetQueuePositionParams) error {
+	_, err := q.db.ExecContext(ctx, setQueuePosition, arg.Position, arg.ID)
+	return err
 }

@@ -7,3 +7,9 @@ SELECT * FROM rooms WHERE slug = ?;
 
 -- name: ListRooms :many
 SELECT * FROM rooms ORDER BY id;
+
+-- name: GetRoomCycle :one
+SELECT shuffle_cycle FROM rooms WHERE id = ?;
+
+-- name: SetRoomCycle :exec
+UPDATE rooms SET shuffle_cycle = @cycle WHERE id = @id;
