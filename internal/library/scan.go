@@ -639,7 +639,6 @@ func (c sidecarCache) cover(dir string) string {
 	return cover
 }
 
-// holdsUnreadable reports whether dir still holds some of the album's files but can't be read.
 func (c sidecarCache) holdsUnreadable(files []db.ListAlbumFilesRow, dir string) bool {
 	if !slices.ContainsFunc(files, func(f db.ListAlbumFilesRow) bool { return filepath.Dir(f.Path) == dir }) {
 		return false

@@ -11,9 +11,7 @@ import (
 
 var errUnresolvable = errors.New("root can't be resolved")
 
-// canonical resolves symlinks like filepath.EvalSymlinks, but follows dangling links through a missing tail,
-// so a root on an offline disk keeps the path it was indexed under. verified is false when part of the path
-// was missing, since a link inside the missing part can't be seen.
+// canonical is filepath.EvalSymlinks that also follows dangling links; verified is false if part of the path was missing.
 func canonical(path string) (resolved string, verified bool, err error) {
 	if r, err := filepath.EvalSymlinks(path); err == nil {
 		return r, true, nil
