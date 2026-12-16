@@ -1,0 +1,10 @@
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+.widget_preview/
+*.iml
+.idea/
+.DS_Store

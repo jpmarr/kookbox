@@ -1,0 +1,9 @@
+name: kookbox_protoc_dart
+description: Pins protoc-gen-dart for buf generate.
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+dev_dependencies:
+  protoc_plugin: 25.1.0

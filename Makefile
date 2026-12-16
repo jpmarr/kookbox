@@ -1,0 +1,117 @@
+SHELL := /bin/sh
+
+GO_VERSION      := 1.27.5
+BUF_VERSION     := 1.76.0
+FLUTTER_VERSION := 3.50.3
+
+FLUTTER ?= $(shell command -v flutter 2>/dev/null || echo $(HOME)/development/flutter/bin/flutter)
+DART    ?= $(dir $(FLUTTER))dart
+export DART
+
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+LDFLAGS := -s -w -X main.version=$(VERSION)
+GOTOOLS := go tool -modfile=tools/go.mod
+
+BIN      := bin
+DIST     := internal/web/dist
+GEN_DIRS := gen client/lib/proto
+PROTOS   := $(shell find proto -name '*.proto' 2>/dev/null)
+
+FLUTTER_BUILD_FLAGS := --wasm --web-content-hash --no-web-resources-cdn --release
+
+.PHONY: all doctor tools gen check-gen client embed build build-go cross run smoke \
+	test test-go test-client lint lint-go lint-proto lint-client lint-ci secrets clean
+
+.NOTPARALLEL:
+
+all: build
+
+doctor:
+	@echo "go:      $$(go env GOVERSION) (want go$(GO_VERSION))"
+	@echo "buf:     $$(buf --version) (want $(BUF_VERSION))"
+	@echo "flutter: $$($(FLUTTER) --version 2>/dev/null | head -1) (want $(FLUTTER_VERSION))"
+	@test "$$(go env GOVERSION)" = "go$(GO_VERSION)" || echo "WARNING: Go version differs from the pin"
+	@test "$$(buf --version)" = "$(BUF_VERSION)" || echo "WARNING: buf version differs from the pin"
+	@$(FLUTTER) --version 2>/dev/null | head -1 | grep -q "Flutter $(FLUTTER_VERSION) " || echo "WARNING: Flutter version differs from the pin"
+
+tools:
+	cd tools && go mod download
+	cd tools/protoc_dart && "$(DART)" pub get
+
+gen:
+ifeq ($(strip $(PROTOS)),)
+	@echo "no protos yet; removing any generated code"
+	rm -rf $(GEN_DIRS)
+else
+	buf generate
+	"$(DART)" format client/lib/proto
+endif
+
+check-gen: gen
+	git diff --exit-code -- $(GEN_DIRS)
+	@untracked=$$(git ls-files --others --exclude-standard -- $(GEN_DIRS)); \
+		test -z "$$untracked" || { echo "$$untracked"; echo "generated code is untracked: run make gen and commit it"; exit 1; }
+
+client:
+	cd client && "$(FLUTTER)" pub get && "$(FLUTTER)" build web $(FLUTTER_BUILD_FLAGS)
+
+embed:
+	@test -f client/build/web/index.html || { echo "no client build: run make client"; exit 1; }
+	find $(DIST) -mindepth 1 -maxdepth 1 ! -name .keep -exec rm -rf {} +
+	cp -R client/build/web/. $(DIST)/
+
+build:
+	$(MAKE) client
+	$(MAKE) embed
+	$(MAKE) build-go
+
+build-go:
+	go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/kookbox ./cmd/kookbox
+
+cross:
+	@test -f $(DIST)/index.html || { echo "client not embedded: run make client embed"; exit 1; }
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/kookbox-linux-amd64 ./cmd/kookbox
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/kookbox-linux-arm64 ./cmd/kookbox
+
+run: build
+	$(BIN)/kookbox
+
+smoke: build
+	scripts/smoke.sh $(BIN)/kookbox
+
+test: test-go test-client
+
+test-go:
+	go test -race ./...
+
+test-client:
+	cd client && "$(FLUTTER)" test
+
+lint: lint-go lint-proto lint-client lint-ci
+
+lint-go:
+	go vet ./...
+	$(GOTOOLS) golangci-lint run ./...
+
+lint-proto:
+ifeq ($(strip $(PROTOS)),)
+	@echo "no protos yet; skipping buf lint"
+else
+	buf lint
+	buf format --diff --exit-code
+endif
+
+lint-ci:
+	$(GOTOOLS) actionlint
+
+lint-client:
+	cd client && "$(FLUTTER)" analyze
+	cd client && "$(DART)" format --output=none --set-exit-if-changed lib test
+
+secrets:
+	gitleaks git --redact --no-banner .
+	gitleaks dir --redact --no-banner .
+
+clean:
+	rm -rf $(BIN) client/build
+	find $(DIST) -mindepth 1 -maxdepth 1 ! -name .keep -exec rm -rf {} +
