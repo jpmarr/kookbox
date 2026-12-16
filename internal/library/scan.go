@@ -1,0 +1,576 @@
+package library
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jpmarr/kookbox/internal/store"
+	"github.com/jpmarr/kookbox/internal/store/db"
+)
+
+// Source is the tracks.source value for local files.
+const Source = "local"
+
+const batchSize = 500
+
+var (
+	audioExts = map[string]bool{".mp3": true, ".flac": true, ".ogg": true, ".oga": true, ".opus": true, ".m4a": true, ".mp4": true}
+	imageExts = map[string]bool{".jpg": true, ".jpeg": true, ".png": true}
+	coverStem = map[string]bool{"cover": true, "folder": true, "front": true}
+)
+
+// Result counts what one scan changed.
+type Result struct {
+	Added, Updated, Removed, Unchanged, Failed int
+	NeedsProbe                                 int
+	// Retry lists files that changed while being read.
+	Retry []string
+}
+
+// Changed reports whether the scan altered the library.
+func (r Result) Changed() bool { return r.Added+r.Updated+r.Removed > 0 }
+
+type fileStat struct {
+	size    int64
+	mtimeNs int64
+}
+
+type scanned struct {
+	path string
+	stat fileStat
+	meta Meta
+}
+
+// Scanner indexes audio files under a set of roots into the store.
+type Scanner struct {
+	st      *store.Store
+	roots   []string
+	workers int
+	now     func() time.Time
+	log     *slog.Logger
+	mu      sync.Mutex
+}
+
+// NewScanner returns a scanner for the given absolute, cleaned roots.
+func NewScanner(st *store.Store, roots []string, log *slog.Logger) *Scanner {
+	return &Scanner{st: st, roots: roots, workers: runtime.NumCPU(), now: time.Now, log: log}
+}
+
+// Scan reconciles each scope (a root, a directory or a file below a root) with the store.
+func (s *Scanner) Scan(ctx context.Context, scopes ...string) (Result, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var total Result
+	for _, scope := range coalesceScopes(scopes) {
+		root := s.rootOf(scope)
+		if root == "" {
+			continue
+		}
+		r, err := s.scanScope(ctx, root, scope)
+		total.add(r)
+		if err != nil {
+			return total, err
+		}
+	}
+	return total, nil
+}
+
+func (r *Result) add(o Result) {
+	r.Added += o.Added
+	r.Updated += o.Updated
+	r.Removed += o.Removed
+	r.Unchanged += o.Unchanged
+	r.Failed += o.Failed
+	r.NeedsProbe += o.NeedsProbe
+	r.Retry = append(r.Retry, o.Retry...)
+}
+
+func (s *Scanner) rootOf(path string) string {
+	for _, r := range s.roots {
+		if path == r || strings.HasPrefix(path, r+string(filepath.Separator)) {
+			return r
+		}
+	}
+	return ""
+}
+
+func coalesceScopes(scopes []string) []string {
+	sorted := append([]string(nil), scopes...)
+	sort.Strings(sorted)
+	var out []string
+	for _, p := range sorted {
+		if n := len(out); n > 0 && (p == out[n-1] || strings.HasPrefix(p, out[n-1]+string(filepath.Separator))) {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+func rangeOf(dir string) (lo, hi string) {
+	sep := string(filepath.Separator)
+	return dir + sep, dir + string(rune(filepath.Separator)+1)
+}
+
+func (s *Scanner) scanScope(ctx context.Context, root, scope string) (Result, error) {
+	var res Result
+	files, failedDirs, scopeOK := walkScope(root, scope)
+	known, err := s.knownFiles(ctx, scope)
+	if err != nil {
+		return res, err
+	}
+
+	var work []string
+	for path, st := range files {
+		if k, ok := known[path]; ok && k == st {
+			res.Unchanged++
+			continue
+		}
+		work = append(work, path)
+	}
+	sort.Strings(work)
+
+	var removed []string
+	if scopeOK {
+		for path := range known {
+			if _, ok := files[path]; !ok && !underAny(path, failedDirs) {
+				removed = append(removed, path)
+			}
+		}
+		sort.Strings(removed)
+	}
+
+	touched := map[int64]bool{}
+	if imageExts[strings.ToLower(filepath.Ext(scope))] {
+		if err := s.touchAlbumsIn(ctx, filepath.Dir(scope), touched); err != nil {
+			return res, err
+		}
+	}
+
+	results := s.readAll(ctx, root, work)
+	cache := map[string]int64{}
+	batch := make([]scanned, 0, batchSize)
+	flush := func() error {
+		if len(batch) == 0 {
+			return nil
+		}
+		err := s.st.InTx(ctx, func(q *db.Queries) error {
+			for _, f := range batch {
+				if err := s.upsert(ctx, q, f, known, cache, touched, &res); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			clear(cache)
+		}
+		batch = batch[:0]
+		return err
+	}
+	for r := range results {
+		switch {
+		case r.err != nil:
+			res.Failed++
+			s.log.Warn("library: read failed", "path", r.path, "err", r.err)
+		case r.changed:
+			res.Retry = append(res.Retry, r.path)
+		default:
+			if r.meta.TagErr != nil {
+				s.log.Debug("library: unreadable tags, using folder names", "path", r.path, "err", r.meta.TagErr)
+			}
+			batch = append(batch, scanned{path: r.path, stat: r.stat, meta: r.meta})
+			if len(batch) == batchSize {
+				if err := flush(); err != nil {
+					drain(results)
+					return res, err
+				}
+			}
+		}
+	}
+	if err := flush(); err != nil {
+		return res, err
+	}
+	if err := ctx.Err(); err != nil {
+		return res, err
+	}
+
+	if len(removed) > 0 {
+		err := s.st.InTx(ctx, func(q *db.Queries) error {
+			for _, path := range removed {
+				if err := s.remove(ctx, q, path, touched); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return res, err
+		}
+		res.Removed += len(removed)
+	}
+	return res, s.refreshArt(ctx, touched)
+}
+
+func drain[T any](ch <-chan T) {
+	for range ch {
+	}
+}
+
+func underAny(path string, dirs []string) bool {
+	for _, d := range dirs {
+		if strings.HasPrefix(path, d+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
+}
+
+// walkScope lists audio files under scope. scopeOK is false when nothing may be removed: the root itself is
+// missing or unreadable, or the walk was cut short.
+func walkScope(root, scope string) (files map[string]fileStat, failedDirs []string, scopeOK bool) {
+	files = map[string]fileStat{}
+	if _, err := os.Stat(root); err != nil {
+		return files, nil, false
+	}
+	info, err := os.Stat(scope)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return files, nil, true
+	case err != nil:
+		return files, nil, false
+	case !info.IsDir():
+		if isAudio(scope) {
+			files[scope] = statOf(info)
+		}
+		return files, nil, true
+	}
+	err = filepath.WalkDir(scope, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if path == scope {
+				return err
+			}
+			failedDirs = append(failedDirs, path)
+			if d != nil && d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if path != scope && strings.HasPrefix(d.Name(), ".") {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() || !isAudio(path) {
+			return nil
+		}
+		info, err := os.Stat(path)
+		if err != nil || !info.Mode().IsRegular() {
+			return nil
+		}
+		files[path] = statOf(info)
+		return nil
+	})
+	return files, failedDirs, err == nil
+}
+
+func isAudio(path string) bool {
+	return audioExts[strings.ToLower(filepath.Ext(path))]
+}
+
+func statOf(info fs.FileInfo) fileStat {
+	return fileStat{size: info.Size(), mtimeNs: info.ModTime().UnixNano()}
+}
+
+func (s *Scanner) knownFiles(ctx context.Context, scope string) (map[string]fileStat, error) {
+	out := map[string]fileStat{}
+	lo, hi := rangeOf(scope)
+	rows, err := s.st.ListLocalFilesInRange(ctx, db.ListLocalFilesInRangeParams{Lo: lo, Hi: hi})
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		out[r.Path] = fileStat{size: r.Size, mtimeNs: r.MtimeNs}
+	}
+	if f, err := s.st.GetLocalFile(ctx, scope); err == nil {
+		out[f.Path] = fileStat{size: f.Size, mtimeNs: f.MtimeNs}
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	return out, nil
+}
+
+type readResult struct {
+	path    string
+	stat    fileStat
+	meta    Meta
+	err     error
+	changed bool
+}
+
+func (s *Scanner) readAll(ctx context.Context, root string, paths []string) <-chan readResult {
+	jobs := make(chan string)
+	out := make(chan readResult, s.workers)
+	var wg sync.WaitGroup
+	for range s.workers {
+		wg.Go(func() {
+			for path := range jobs {
+				out <- readOne(root, path)
+			}
+		})
+	}
+	go func() {
+		defer close(jobs)
+		for _, p := range paths {
+			select {
+			case jobs <- p:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	go func() {
+		wg.Wait()
+		close(out)
+	}()
+	return out
+}
+
+func readOne(root, path string) readResult {
+	before, err := os.Stat(path)
+	if err != nil {
+		return readResult{path: path, err: err}
+	}
+	meta, err := readMeta(root, path)
+	if err != nil {
+		return readResult{path: path, err: err}
+	}
+	after, err := os.Stat(path)
+	if err != nil || statOf(after) != statOf(before) {
+		return readResult{path: path, changed: true}
+	}
+	return readResult{path: path, stat: statOf(before), meta: meta}
+}
+
+func nullInt(v int) sql.NullInt64 {
+	return sql.NullInt64{Int64: int64(v), Valid: v > 0}
+}
+
+func (s *Scanner) artistID(ctx context.Context, q *db.Queries, name string, cache map[string]int64) (sql.NullInt64, error) {
+	key := store.NameKey(name)
+	if key == "" {
+		return sql.NullInt64{}, nil
+	}
+	if id, ok := cache["a\x00"+key]; ok {
+		return sql.NullInt64{Int64: id, Valid: true}, nil
+	}
+	id, err := store.PutArtist(ctx, q, name)
+	if err != nil {
+		return sql.NullInt64{}, err
+	}
+	cache["a\x00"+key] = id
+	return sql.NullInt64{Int64: id, Valid: true}, nil
+}
+
+func (s *Scanner) albumID(ctx context.Context, q *db.Queries, artist sql.NullInt64, m Meta, cache map[string]int64) (sql.NullInt64, error) {
+	key := store.NameKey(m.Album)
+	if key == "" {
+		return sql.NullInt64{}, nil
+	}
+	ck := "l\x00" + strconv.FormatInt(artist.Int64, 10) + "\x00" + key
+	if id, ok := cache[ck]; ok {
+		return sql.NullInt64{Int64: id, Valid: true}, nil
+	}
+	id, err := store.PutAlbum(ctx, q, artist, m.Album, nullInt(m.Year))
+	if err != nil {
+		return sql.NullInt64{}, err
+	}
+	cache[ck] = id
+	return sql.NullInt64{Int64: id, Valid: true}, nil
+}
+
+func (s *Scanner) upsert(ctx context.Context, q *db.Queries, f scanned, known map[string]fileStat, cache map[string]int64, touched map[int64]bool, res *Result) error {
+	m := f.meta
+	trackArtist := firstNonEmpty(m.Artist, m.AlbumArtist)
+	artist, err := s.artistID(ctx, q, trackArtist, cache)
+	if err != nil {
+		return err
+	}
+	albumArtist := artist
+	if aa := firstNonEmpty(m.AlbumArtist, m.Artist); aa != trackArtist {
+		if albumArtist, err = s.artistID(ctx, q, aa, cache); err != nil {
+			return err
+		}
+	}
+	album, err := s.albumID(ctx, q, albumArtist, m, cache)
+	if err != nil {
+		return err
+	}
+
+	_, existed := known[f.path]
+	if existed {
+		if prev, err := q.GetLocalFile(ctx, f.path); err == nil {
+			if t, err := q.GetTrack(ctx, prev.TrackID); err == nil && t.AlbumID.Valid {
+				touched[t.AlbumID.Int64] = true
+			}
+		}
+	}
+
+	var isrc sql.NullString
+	if m.ISRC != "" {
+		isrc = sql.NullString{String: m.ISRC, Valid: true}
+	}
+	id, err := q.UpsertTrack(ctx, db.UpsertTrackParams{
+		Source: Source, SourceRef: f.path, Title: m.Title,
+		ArtistID: artist, AlbumID: album, DiscNo: nullInt(m.DiscNo), TrackNo: nullInt(m.TrackNo),
+		DurationMs: m.Duration.Milliseconds(), Year: nullInt(m.Year), Isrc: isrc, Now: s.now().UnixMilli(),
+	})
+	if err != nil {
+		return err
+	}
+	if err := q.UpsertLocalFile(ctx, db.UpsertLocalFileParams{
+		Path: f.path, TrackID: id, Size: f.stat.size, MtimeNs: f.stat.mtimeNs,
+		HasPicture: boolInt(m.HasPicture), NeedsProbe: boolInt(m.NeedsProbe), ScannedAt: s.now().UnixMilli(),
+	}); err != nil {
+		return err
+	}
+	if album.Valid {
+		touched[album.Int64] = true
+	}
+	if m.NeedsProbe {
+		res.NeedsProbe++
+	}
+	if existed {
+		res.Updated++
+	} else {
+		res.Added++
+	}
+	return nil
+}
+
+func (s *Scanner) remove(ctx context.Context, q *db.Queries, path string, touched map[int64]bool) error {
+	f, err := q.GetLocalFile(ctx, path)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if t, err := q.GetTrack(ctx, f.TrackID); err == nil && t.AlbumID.Valid {
+		touched[t.AlbumID.Int64] = true
+	}
+	if err := q.RemoveTrack(ctx, db.RemoveTrackParams{ID: f.TrackID, Now: s.now().UnixMilli()}); err != nil {
+		return err
+	}
+	return q.DeleteLocalFile(ctx, path)
+}
+
+func (s *Scanner) touchAlbumsIn(ctx context.Context, dir string, touched map[int64]bool) error {
+	lo, hi := rangeOf(dir)
+	ids, err := s.st.ListAlbumsInRange(ctx, db.ListAlbumsInRangeParams{Lo: lo, Hi: hi})
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		touched[id.Int64] = true
+	}
+	return nil
+}
+
+func (s *Scanner) refreshArt(ctx context.Context, touched map[int64]bool) error {
+	if len(touched) == 0 {
+		return nil
+	}
+	ids := make([]int64, 0, len(touched))
+	for id := range touched {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	sidecars := map[string]string{}
+	art := make(map[int64]sql.NullString, len(ids))
+	for _, id := range ids {
+		files, err := s.st.ListAlbumFiles(ctx, sql.NullInt64{Int64: id, Valid: true})
+		if err != nil {
+			return err
+		}
+		art[id] = chooseArt(files, sidecars)
+	}
+	return s.st.InTx(ctx, func(q *db.Queries) error {
+		for _, id := range ids {
+			if err := q.SetAlbumArt(ctx, db.SetAlbumArtParams{ArtPath: art[id], ID: id}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func chooseArt(files []db.ListAlbumFilesRow, sidecars map[string]string) sql.NullString {
+	for _, f := range files {
+		dir := filepath.Dir(f.Path)
+		cover, ok := sidecars[dir]
+		if !ok {
+			cover = findSidecar(dir)
+			sidecars[dir] = cover
+		}
+		if cover != "" {
+			return sql.NullString{String: cover, Valid: true}
+		}
+	}
+	for _, f := range files {
+		if f.HasPicture != 0 {
+			return sql.NullString{String: f.Path, Valid: true}
+		}
+	}
+	return sql.NullString{}
+}
+
+func findSidecar(dir string) string {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return ""
+	}
+	best := ""
+	for _, e := range entries {
+		name := e.Name()
+		ext := strings.ToLower(filepath.Ext(name))
+		if e.IsDir() || !imageExts[ext] || !coverStem[strings.ToLower(strings.TrimSuffix(name, filepath.Ext(name)))] {
+			continue
+		}
+		if best == "" || name < best {
+			best = name
+		}
+	}
+	if best == "" {
+		return ""
+	}
+	return filepath.Join(dir, best)
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if strings.TrimSpace(v) != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+func boolInt(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
+}
