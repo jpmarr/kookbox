@@ -20,7 +20,7 @@ PROTOS   := $(shell find proto -name '*.proto' 2>/dev/null)
 FLUTTER_BUILD_FLAGS := --wasm --web-content-hash --no-web-resources-cdn --release
 
 .PHONY: all doctor tools gen check-gen golden gen-sql check-sql client embed build build-go cross run smoke \
-	test test-go test-client lint lint-go lint-proto lint-client lint-ci secrets clean
+	test test-go test-timing soak test-client lint lint-go lint-proto lint-client lint-ci secrets clean
 
 .NOTPARALLEL:
 
@@ -98,6 +98,12 @@ test: test-go test-client
 
 test-go:
 	go test -race ./...
+
+test-timing:
+	go test -count=1 -run '^(TestSkipLatency|TestSoak)$$' -v ./internal/mixer
+
+soak:
+	KOOKBOX_SOAK=2h go test -count=1 -timeout=2h15m -run '^TestSoak$$' -v ./internal/mixer
 
 test-client:
 	cd client && "$(FLUTTER)" test

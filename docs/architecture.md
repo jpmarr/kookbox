@@ -85,6 +85,40 @@ The room actor owns a **timeline of segments**. The current segment says which p
 
 Because a networked speaker buffers audio, "now playing" events carry the **stream position** at which a track starts. The `/display` speaker reports its playback offset, so on-screen progress and animations line up with what people actually hear.
 
+### Room stream (`internal/mixer`)
+
+One `mixer.Mixer` per room. The room drives it with `Cue(next)`, `Skip`, `Pause` and `Resume`, and gets events back in order through `OnEvent`:
+- `Started` and `Ended{Finished|Skipped, err}`;
+- `Failed`, for an item that never produced audio;
+- `Paused`/`Resumed`;
+- `Stalled`/`Unstalled`, for a decoder underrun.
+
+The mixer never calls back into the room for work. The room cues the next item after each `Started`.
+
+**Audio path**
+- Each item is decoded into its own ring buffer. A cued item starts decoding at once, so a skip doesn't wait for ffmpeg.
+- One goroutine produces 20 ms blocks against the monotonic clock. After a stall it catches up rather than dropping time, so the stream clock (`StreamPos`: 48 kHz sample frames since start) tracks wall time.
+- Transitions are gapless or an equal-power crossfade. The crossfade starts when the outgoing item has reached EOF and has no more than the crossfade length buffered, so durations are never trusted. A skip fades out over 10 ms.
+- Idle, paused or external segments are silence, and the encoder never stops.
+- Encoding uses one ffmpeg libmp3lame process per room (320 kbps CBR, 48 kHz, no bit reservoir). Every frame is 960 bytes and 1152 samples, and the encoder delay is 1105 samples. If the encoder stalls or dies, it is restarted, every listener is disconnected, and the stream **epoch** is bumped.
+
+**HTTP**
+- `GET /rooms/{id}/stream.mp3[?sid=…]` sends an `audio/mpeg` stream with no ICY metadata and no Content-Length. A new listener gets about 1 s of burst, then live frames.
+- A listener whose 5 s buffer fills, or whose write blocks for 5 s, is dropped. There are at most 32 listeners per room.
+- Response headers: `X-Kookbox-Stream-Pos` (ms) is the stream position of the first byte, and `X-Kookbox-Stream-Epoch` is the stream epoch.
+- An `<audio>` element can't read headers, so `/display` passes a random `sid` and reads `GET /rooms/{id}/stream/anchor?sid=…` → `{firstFrameStreamPosMs, epoch}`. Then the heard position = `audio.currentTime` + `firstFrameStreamPosMs`, and track progress = heard − `startsAtStreamPos` − paused/stalled spans.
+
+**Auth:** the stream is **not authenticated yet**. Until the room actor and device sessions gate it, only the dev stream exists.
+
+**Config**
+- `KOOKBOX_FFMPEG` is also used for encoding.
+- `KOOKBOX_DEV_STREAM=<dir>` plays that directory at random as room `dev`. It is a stand-in until the room actor lands.
+- `KOOKBOX_CROSSFADE` (e.g. `3s`, default gapless) applies to the dev stream.
+
+**Acceptance (dev Mac, M3 Max, 2026-12-16)**
+- `make test-timing` measures skip latency (Skip → first new-track sample handed to the encoder, 50 runs each) and runs a 30 s soak. Skip latency p95 is 4 ms with the next item prefetched, and 45 ms with a cold cue (ffmpeg start-up). The budget is 100 ms.
+- `make soak` runs the 2 h soak: real decode and encode, 3 HTTP listeners (one slow), a 3 s crossfade, and random skips and re-cues. It records drift, goroutines, heap, fds and ffmpeg children. Over 2 h (473 tracks, 107 slow-listener reconnects): max drift 21 ms (one block) with no trend, exactly 40 000 B/s per listener, 0 encoder restarts, 1 brief underrun, and flat goroutines (25–29), heap (5–8 MiB), fds (16–18) and ffmpeg children (≤ 3).
+
 ## Protocol surface
 
 The details are in [ADR-0003](adr/0003-realtime-protocol.md). Everything is defined in `proto/kookbox/v1`.

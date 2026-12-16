@@ -29,8 +29,10 @@ jobs:
           cache-dependency-path: |
             go.sum
             tools/go.sum
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: make check-sql
       - run: make test-go
+      - run: make test-timing
       - run: make lint-go lint-ci
 
   proto:

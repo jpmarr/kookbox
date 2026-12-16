@@ -19,6 +19,7 @@ import (
 
 	"github.com/jpmarr/kookbox/internal/auth"
 	"github.com/jpmarr/kookbox/internal/gateway"
+	"github.com/jpmarr/kookbox/internal/mixer"
 	"github.com/jpmarr/kookbox/internal/store"
 	"github.com/jpmarr/kookbox/internal/web"
 )
@@ -65,11 +66,20 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 		logger.Warn("dev auth enabled: anyone can sign in with any name")
 	}
 
+	streams := mixer.NewStreams()
+	context.AfterFunc(ctx, streams.Close)
+	stopDevStream, err := startDevStream(ctx, logger, streams)
+	if err != nil {
+		return err
+	}
+	defer stopDevStream()
+
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
 	}
 	mux, gw := newMux(files, version, opts)
+	streams.Register(mux)
 	return serve(ctx, logger, ln, mux, gw.Shutdown)
 }
 
