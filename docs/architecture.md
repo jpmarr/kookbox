@@ -106,7 +106,9 @@ There is one SQLite file in `/data`. It holds tables for users, devices, members
 
 ## Non-functional targets
 
-- Runs on a **Raspberry Pi 4/5** (arm64) with 2+ rooms, 30 listeners, and a 50k-track library.
+- **Reference host for now: the dev Mac** (Apple silicon, macOS). The server must also run on a home Linux box or a Raspberry Pi (arm64) with 2+ rooms, 30 listeners and a 50k-track library. CI cross-compiles linux/amd64 and linux/arm64 from day one, and the Pi targets get confirmed when hardware is available.
+- **Toolchain (2026-12-16):** Go 1.27.5, Flutter 3.50.3 (Dart 3.14.3), buf 1.76.0. Flutter is the shared SDK at `~/development/flutter`, also used by wordgame.
+- **Clients are web only:** phones and desktops use the Flutter web (wasm) build in the browser, installable as a PWA. There are no native mobile apps.
 - A skip or vote result is visible on every client within 200 ms on a LAN.
 - A server restart resumes the room within 5 s: same queue, and the current track restarts from its start.
 - `kookbot` soak test: 50 bots for 1 hour, with no goroutine leaks (Go 1.27 goroutine-leak profile) and no unbounded memory.

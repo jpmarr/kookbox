@@ -16,7 +16,7 @@ The legacy client's owner-drawn, eased-animation UI was the product's best featu
 
 ## Consequences
 - Visual-regression goldens run on both renderers. Each effect has a static fallback and an `fx: off|lite|full` setting.
-- A spike validates Flame + shader performance on phones and a Pi 5 before the design system is built out.
+- A spike validates Flame + shader performance on Android and iPhone browsers and the `/display` host before the design system is built out.
 - Native mobile and desktop builds stay possible later at low cost.
 
 ## Sources

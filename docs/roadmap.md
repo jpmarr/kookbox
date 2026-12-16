@@ -21,7 +21,7 @@ Tags: every card carries an area tag (`server`, `client`, `ux`, `protocol`, `juk
 | S1 | **Spike:** Spotify Connect control on a Personal-tier app | M | – |
 | S2 | **Spike:** Flame + fragment-shader layers on skwasm and CanvasKit | M | – |
 
-**Skeleton exit criteria:** on a Pi 5, a room plays a shuffled local library continuously to `/display`; a phone can search and request, and the request jumps the queue on every client in under 200 ms.
+**Skeleton exit criteria:** on the dev Mac (the reference host until a Pi exists), a room plays a shuffled local library continuously to `/display`; a phone can search and request, and the request jumps the queue on every client in under 200 ms.
 
 ## Phase 1: Rules, identity, MVP sources, design system
 

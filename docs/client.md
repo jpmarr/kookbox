@@ -86,13 +86,13 @@ The 2008 feel in a 2026 form:
 - **Quota strip:** live countdowns ("You can request in 12:34").
 - **Sound cues** (optional, off by default on phones): subtle UI clicks and a poll-won sting, played *only on* `/display`.
 
-**Flair budget:** effects target 60 fps on a mid-range phone (Chromium wasm) and a Pi 5 `/display`. Every effect has a static fallback, and a `fx: off | lite | full` setting (auto-detected from frame times).
+**Flair budget:** effects target 60 fps on a mid-range phone (Chromium wasm) and a `/display` screen (the dev Mac for now; a Pi-class device later). Every effect has a static fallback, and a `fx: off | lite | full` setting (auto-detected from frame times).
 
 ## 6. Shaders and Flame: what goes where
 
 - **Fragment shaders** (`CustomPainter` + `FragmentShader`): backgrounds, gel, glow and bloom, the poll pie's countdown sweep, album-art colour washes, transition wipes between themes.
 - **Flame** (`GameWidget` embedded as a layer, **not** the whole app): particle-heavy or simulation-heavy FX such as event weather (snow, petals, fireworks), confetti and poll-win bursts, "new request" comets flying to the queue, and dedication hearts. The FX layer subscribes to the same choreography operations as the UI, so it reacts to real events. Flutter widgets stay in charge of layout, text, input and accessibility.
-- **Spike** ([roadmap](roadmap.md)): a Flame layer over and under Flutter widgets on skwasm (Chromium) and CanvasKit (WebKit), plus one fragment shader background. Measure frame time on a mid-range Android phone, an iPhone and a Pi 5, and confirm that pointer events pass through the FX layers.
+- **Spike** ([roadmap](roadmap.md)): a Flame layer over and under Flutter widgets on skwasm (Chromium) and CanvasKit (WebKit), plus one fragment shader background. Measure frame time on a mid-range Android phone, an iPhone and the Mac `/display` (a Pi later), and confirm that pointer events pass through the FX layers.
 
 ## 7. `/display`: kiosk, speaker and join QR
 
