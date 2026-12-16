@@ -106,12 +106,27 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
       await _becomeDisplay();
     } on ApiError catch (e) {
       if (!mounted) return;
-      if (e.status == 410) return _pair();
+      if (e.status == 410) {
+        if (!await _claimedAnyway()) _pair();
+        return;
+      }
       if (e.status == 409) return _askAgain(e.body['room'] as String?);
-      _after(_retryDelay(), _poll);
+      if (e.status >= 500 && await _claimedAnyway()) return;
+      if (mounted) _after(_retryDelay(), _poll);
     } catch (_) {
+      if (await _claimedAnyway()) return;
       if (mounted) _after(_retryDelay(), _poll);
     }
+  }
+
+  /// Whether an earlier claim already turned this browser into a display.
+  Future<bool> _claimedAnyway() async {
+    try {
+      await ref.read(sessionProvider.notifier).refresh();
+    } catch (_) {
+      return false;
+    }
+    return !mounted || ref.read(sessionProvider).isDisplay;
   }
 
   Future<void> _askAgain(String? room) async {

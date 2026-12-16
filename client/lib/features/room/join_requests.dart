@@ -34,7 +34,7 @@ class JoinRequestsPoller extends ValueNotifier<JoinRequestsState> {
   void drop(JoinRequest r) => value = JoinRequestsState(
     requests: [
       for (final x in value.requests)
-        if (x.userId != r.userId) x,
+        if (r.id == null ? x.userId != r.userId : x.id != r.id) x,
     ],
     failed: value.failed,
   );
@@ -151,6 +151,7 @@ class _JoinRequestsSheetState extends ConsumerState<JoinRequestsSheet> {
     });
     try {
       await ref.read(apiProvider).decideJoinRequest(widget.roomId, r, approve);
+      widget.poller.drop(r);
       if (mounted) {
         setState(
           () => _message = approve

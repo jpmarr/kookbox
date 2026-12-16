@@ -40,6 +40,8 @@ class _JoinPageState extends ConsumerState<JoinPage> {
             avatar: signedIn ? null : _avatar.key,
           );
       if (!mounted) return;
+      final link = ref.read(joinTokenProvider.notifier);
+      if (ref.read(joinTokenProvider) == token) link.set(null);
       final room = joined.room;
       context.go(room.isEmpty ? '/' : '/room/${Uri.encodeComponent(room)}');
     } on ApiError catch (e) {

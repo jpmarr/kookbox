@@ -246,12 +246,14 @@ class _PairPageState extends ConsumerState<PairPage> {
     };
     return Scaffold(
       appBar: AppBar(title: const Text('Add a display')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
-          child: Padding(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(16),
-            child: Column(mainAxisSize: MainAxisSize.min, children: body),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: Column(mainAxisSize: MainAxisSize.min, children: body),
+            ),
           ),
         ),
       ),

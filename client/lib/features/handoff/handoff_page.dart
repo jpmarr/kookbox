@@ -8,7 +8,7 @@ import '../../state/api.dart';
 import '../../state/providers.dart';
 import '../../ui/avatar.dart';
 
-enum _Stage { loading, confirm, redeeming, redeemed, noRooms, failed }
+enum _Stage { loading, retry, confirm, redeeming, redeemed, noRooms, failed }
 
 class HandoffPage extends ConsumerStatefulWidget {
   const HandoffPage({super.key});
@@ -61,17 +61,19 @@ class _HandoffPageState extends ConsumerState<HandoffPage> {
         });
       }
     } on ApiError catch (e) {
-      if (!_stale(gen)) {
-        setState(() {
-          _stage = _Stage.failed;
-          _error = _gone(e);
-        });
-      }
+      if (_stale(gen)) return;
+      final transient = e.status == 429 || e.status >= 500;
+      setState(() {
+        _stage = transient ? _Stage.retry : _Stage.failed;
+        _error = transient
+            ? "Couldn't check the link just now (${e.message})."
+            : _gone(e);
+      });
     } catch (e) {
       if (!_stale(gen)) {
         setState(() {
-          _stage = _Stage.failed;
-          _error = 'Checking the link failed: $e';
+          _stage = _Stage.retry;
+          _error = "Couldn't reach kookbox to check the link.";
         });
       }
     }
@@ -177,6 +179,19 @@ class _HandoffPageState extends ConsumerState<HandoffPage> {
           _error ?? '',
           key: const Key('handoff-failed'),
           textAlign: TextAlign.center,
+        ),
+      ],
+      _Stage.retry => [
+        Text(
+          _error ?? '',
+          key: const Key('handoff-retry-message'),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 12),
+        FilledButton(
+          key: const Key('handoff-retry'),
+          onPressed: () => setState(() => _start(_token)),
+          child: const Text('Try again'),
         ),
       ],
       _Stage.noRooms => [

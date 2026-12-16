@@ -491,6 +491,58 @@ void main() {
       await goLive(tester, browser.transports.single);
     });
 
+    for (final (status, label) in [(410, 'a 410'), (503, 'a 503')]) {
+      testWidgets('$label after an unseen claim checks the session first', (
+        tester,
+      ) async {
+        final browser = await pumpApp(
+          tester,
+          name: null,
+          at: '/display',
+          setUp: (b) {
+            servePairing(b);
+            b.on('POST /api/display/pair/claim', (_) {
+              b
+                ..name = 'Display · main'
+                ..displayRoom = 'main';
+              return ApiResponse(status, const {'error': 'gone'});
+            });
+          },
+        );
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pump();
+        await tester.pump();
+        expect(find.byType(DisplayRoomView), findsOneWidget);
+        expect(browser.count('POST /api/display/pair'), 1);
+        await goLive(tester, browser.transports.single);
+      });
+    }
+
+    testWidgets('a 410 for a browser that is still not a display re-pairs', (
+      tester,
+    ) async {
+      final browser = await pumpApp(
+        tester,
+        name: null,
+        at: '/display',
+        setUp: (b) {
+          servePairing(b);
+          b.on(
+            'POST /api/display/pair/claim',
+            (_) => const ApiResponse(410, {'error': 'gone'}),
+          );
+        },
+      );
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      final claim = browser.calls.lastIndexOf('POST /api/display/pair/claim');
+      expect(browser.calls.sublist(claim), [
+        'POST /api/display/pair/claim',
+        'GET /api/me',
+        'POST /api/display/pair',
+      ]);
+    });
+
     testWidgets('a signed-in person sees the pairing screen', (tester) async {
       await pumpApp(tester, at: '/display', setUp: servePairing);
       await tester.pump();
@@ -587,6 +639,35 @@ void main() {
       expect(browser.bodies['POST /api/display/pair/approve']!.single, {
         'code': 'AB12CD34',
         'room': 'main',
+      });
+    });
+
+    testWidgets('scrolls on a short landscape screen with the keyboard up', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = const Size(640, 320)
+        ..devicePixelRatio = 1
+        ..viewInsets = const FakeViewPadding(bottom: 140);
+      addTearDown(tester.view.reset);
+      final browser = await pumpApp(
+        tester,
+        at: '/pair',
+        setUp: (b) {
+          b.member('main', ['join', 'invite']);
+          servePreview(b);
+        },
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('pair-input')), '7K3M-ZQ9H');
+      final go = find.text('Continue');
+      await tester.ensureVisible(go);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(go).bottom, lessThanOrEqualTo(320 - 140));
+      await tester.tap(go);
+      await tester.pumpAndSettle();
+      expect(browser.bodies['POST /api/display/pair/preview']!.single, {
+        'code': '7K3MZQ9H',
       });
     });
 
@@ -759,6 +840,53 @@ void main() {
       await tester.tap(find.byKey(const Key('join-denied-ok')));
       await tester.pumpAndSettle();
       expect(find.text('kookbox · main'), findsOneWidget);
+      await goLive(tester, browser.transports.single);
+    });
+
+    testWidgets('a successful join forgets its token', (tester) async {
+      final browser = await pumpApp(
+        tester,
+        name: null,
+        devAuth: false,
+        joinToken: 'tok',
+        at: '/join',
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('join-name')), 'Gus');
+      await tester.ensureVisible(find.byKey(const Key('join-submit')));
+      await tester.tap(find.byKey(const Key('join-submit')));
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(KookboxApp)),
+      );
+      expect(container.read(joinTokenProvider), isNull);
+      await goLive(tester, browser.transports.single);
+    });
+
+    testWidgets('a newer token that arrived during the join is kept', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      final browser = await pumpApp(
+        tester,
+        name: null,
+        devAuth: false,
+        joinToken: 'tok',
+        at: '/join',
+        setUp: (b) => b.gates['POST /api/join'] = gate,
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('join-name')), 'Gus');
+      await tester.ensureVisible(find.byKey(const Key('join-submit')));
+      await tester.tap(find.byKey(const Key('join-submit')));
+      await tester.pump();
+      await arrive(tester, browser, t: 'tok2');
+      gate.complete();
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(KookboxApp)),
+      );
+      expect(container.read(joinTokenProvider), 'tok2');
       await goLive(tester, browser.transports.single);
     });
 
@@ -1108,6 +1236,39 @@ void main() {
       expect(browser.transports, isEmpty);
     });
 
+    for (final status in [429, 503, 0]) {
+      testWidgets('a transient preview failure ($status) offers a retry', (
+        tester,
+      ) async {
+        var fail = true;
+        final browser = await pumpApp(
+          tester,
+          name: null,
+          joinToken: 'h1',
+          at: '/handoff',
+          setUp: (b) {
+            serveHandoff(b);
+            final ok = b.handlers['POST /api/handoff/preview']!;
+            b.on('POST /api/handoff/preview', (body) {
+              if (!fail) return ok(body);
+              if (status == 0) throw StateError('offline');
+              return ApiResponse(status, const {'error': 'busy'});
+            });
+          },
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('handoff-failed')), findsNothing);
+        expect(find.byKey(const Key('handoff-retry-message')), findsOneWidget);
+        fail = false;
+        await tester.tap(find.byKey(const Key('handoff-retry')));
+        await tester.pumpAndSettle();
+        expect(find.text('Sign in as Sam on this device?'), findsOneWidget);
+        expect(browser.bodies['POST /api/handoff/preview']!.last, {
+          'token': 'h1',
+        });
+      });
+    }
+
     testWidgets('a used code says so', (tester) async {
       final browser = await pumpApp(
         tester,
@@ -1269,6 +1430,43 @@ void main() {
       expect(find.text('Someone already answered Gus.'), findsOneWidget);
       expect(find.byKey(const Key('deny-u_gus')), findsNothing);
       expect(browser.count('GET /api/rooms/main/join-requests'), gets + 1);
+      browser.gates.remove('GET /api/rooms/main/join-requests');
+      gate.complete();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a decided request leaves the list before the refresh', (
+      tester,
+    ) async {
+      final browser = await pumpApp(
+        tester,
+        setUp: (b) => b
+          ..member('main', ['join', 'invite'])
+          ..on(
+            'GET /api/rooms/main/join-requests',
+            (_) => const ApiResponse(200, {
+              'requests': [
+                {'id': 1, 'userId': 'u_gus', 'name': 'Gus', 'avatar': null},
+                {'id': 2, 'userId': 'u_ana', 'name': 'Ana', 'avatar': null},
+              ],
+            }),
+          )
+          ..on(
+            'POST /api/rooms/main/join-requests/u_gus',
+            (_) => const ApiResponse(204),
+          ),
+      );
+      await tester.pumpAndSettle();
+      await goLive(tester, browser.transports.single);
+      await tester.tap(find.byKey(const Key('join-requests')));
+      await tester.pumpAndSettle();
+      final gate = Completer<void>();
+      browser.gates['GET /api/rooms/main/join-requests'] = gate;
+      await tester.tap(find.byKey(const Key('approve-u_gus')));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const Key('approve-u_gus')), findsNothing);
+      expect(find.byKey(const Key('approve-u_ana')), findsOneWidget);
       browser.gates.remove('GET /api/rooms/main/join-requests');
       gate.complete();
       await tester.pumpAndSettle();
