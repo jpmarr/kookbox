@@ -220,58 +220,11 @@ func (m *Mixer) runEncoder(ctx context.Context, enc Encoder, recovering bool) er
 	for len(m.stall) > 0 {
 		<-m.stall
 	}
-	var base atomic.Int64
-	origin := time.Now()
-	var lastOutput atomic.Int64
-	lastOutput.Store(int64(encoderStartup))
-	started := make(chan struct{})
-	errc := make(chan error, 2)
+	run := &encoderRun{enc: enc, origin: time.Now(), started: make(chan struct{}), errc: make(chan error, 2)}
+	run.lastOutput.Store(int64(encoderStartup))
 	var wg sync.WaitGroup
-	wg.Go(func() {
-		first := true
-		var want StreamPos
-		for {
-			select {
-			case <-ectx.Done():
-				return
-			case b := <-m.pcm:
-				if first {
-					base.Store(int64(b.pos))
-					close(started)
-					first = false
-				} else if b.pos != want {
-					errc <- errPCMGap
-					return
-				}
-				want = b.pos + blockFrames
-				if _, err := enc.Write(b.data); err != nil {
-					errc <- err
-					return
-				}
-			}
-		}
-	})
-	wg.Go(func() {
-		select {
-		case <-ectx.Done():
-			return
-		case <-started:
-		}
-		delay := StreamPos(enc.Delay())
-		for k := StreamPos(0); ; k++ {
-			buf := make([]byte, mp3FrameBytes)
-			if _, err := io.ReadFull(enc, buf); err != nil {
-				errc <- err
-				return
-			}
-			if !validFrame(buf) {
-				errc <- fmt.Errorf("mixer: unexpected encoder output % x", buf[:4])
-				return
-			}
-			lastOutput.Store(int64(time.Since(origin)))
-			m.fan.publish(frame{data: buf, pos: StreamPos(base.Load()) + k*mp3FrameSamples - delay})
-		}
-	})
+	wg.Go(func() { run.write(ectx, m.pcm) })
+	wg.Go(func() { run.read(ectx, m.fan) })
 	watchdog := time.NewTicker(time.Second)
 	defer watchdog.Stop()
 	var err error
@@ -280,13 +233,13 @@ wait:
 		select {
 		case <-ctx.Done():
 			break wait
-		case err = <-errc:
+		case err = <-run.errc:
 			break wait
 		case <-m.stall:
 			err = errEncoderStalled
 			break wait
 		case <-watchdog.C:
-			if time.Since(origin)-time.Duration(lastOutput.Load()) > outputTimeout {
+			if run.silentFor() > outputTimeout {
 				err = errEncoderStalled
 				break wait
 			}
@@ -296,4 +249,63 @@ wait:
 	_ = enc.Close()
 	wg.Wait()
 	return err
+}
+
+type encoderRun struct {
+	enc        Encoder
+	origin     time.Time
+	base       atomic.Int64
+	lastOutput atomic.Int64
+	started    chan struct{}
+	errc       chan error
+}
+
+func (r *encoderRun) silentFor() time.Duration {
+	return time.Since(r.origin) - time.Duration(r.lastOutput.Load())
+}
+
+func (r *encoderRun) write(ctx context.Context, pcm <-chan pcmBlock) {
+	var want StreamPos
+	for first := true; ; first = false {
+		var b pcmBlock
+		select {
+		case <-ctx.Done():
+			return
+		case b = <-pcm:
+		}
+		if first {
+			r.base.Store(int64(b.pos))
+			close(r.started)
+		} else if b.pos != want {
+			r.errc <- errPCMGap
+			return
+		}
+		want = b.pos + blockFrames
+		if _, err := r.enc.Write(b.data); err != nil {
+			r.errc <- err
+			return
+		}
+	}
+}
+
+func (r *encoderRun) read(ctx context.Context, fan *fanout) {
+	select {
+	case <-ctx.Done():
+		return
+	case <-r.started:
+	}
+	delay := StreamPos(r.enc.Delay())
+	for k := StreamPos(0); ; k++ {
+		buf := make([]byte, mp3FrameBytes)
+		if _, err := io.ReadFull(r.enc, buf); err != nil {
+			r.errc <- err
+			return
+		}
+		if !validFrame(buf) {
+			r.errc <- fmt.Errorf("mixer: unexpected encoder output % x", buf[:4])
+			return
+		}
+		r.lastOutput.Store(int64(time.Since(r.origin)))
+		fan.publish(frame{data: buf, pos: StreamPos(r.base.Load()) + k*mp3FrameSamples - delay})
+	}
 }
