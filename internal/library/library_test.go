@@ -21,9 +21,10 @@ type fakeWatcher struct {
 
 func newFakeWatcher() *fakeWatcher { return &fakeWatcher{ready: make(chan struct{})} }
 
-func (f *fakeWatcher) watch(ctx context.Context, _ []string, notify func(string), resync func()) error {
+func (f *fakeWatcher) watch(ctx context.Context, _ []string, notify func(string), resync, ready func()) error {
 	f.notify, f.resync = notify, resync
 	close(f.ready)
+	ready()
 	<-ctx.Done()
 	return nil
 }

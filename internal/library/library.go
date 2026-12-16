@@ -68,6 +68,7 @@ type Library struct {
 	scanner *Scanner
 	log     *slog.Logger
 	changes chan Changed
+	ready   chan struct{}
 
 	mu      sync.Mutex
 	pending Changed
@@ -91,11 +92,15 @@ func New(st *store.Store, opts Options) (*Library, error) {
 		scanner: NewScanner(st, roots, opts.Logger),
 		log:     opts.Logger,
 		changes: make(chan Changed, 1),
+		ready:   make(chan struct{}),
 	}, nil
 }
 
 // Changes delivers coalesced change summaries, at most one per ChangeWindow. Unread summaries are merged.
 func (l *Library) Changes() <-chan Changed { return l.changes }
+
+// Ready is closed once the initial reconcile of every root has finished.
+func (l *Library) Ready() <-chan struct{} { return l.ready }
 
 // Scanner exposes the underlying scanner for one-off scans.
 func (l *Library) Scanner() *Scanner { return l.scanner }
@@ -134,11 +139,20 @@ func (l *Library) Run(ctx context.Context) error {
 			signal(resync)
 		}
 	}
+	watching := make(chan struct{})
+	var watchOnce sync.Once
+	markWatching := func() { watchOnce.Do(func() { close(watching) }) }
 	wg.Go(func() {
-		if err := l.opts.watcher.watch(ctx, l.opts.Roots, notify, func() { signal(resync) }); err != nil {
+		defer markWatching()
+		if err := l.opts.watcher.watch(ctx, l.opts.Roots, notify, func() { signal(resync) }, markWatching); err != nil {
 			l.log.Warn("library: watcher stopped; relying on periodic reconcile", "err", err)
 		}
 	})
+	select {
+	case <-watching:
+	case <-ctx.Done():
+		return nil
+	}
 
 	wakeProbe := make(chan struct{}, 1)
 	if l.opts.FFprobe != "" {
@@ -182,6 +196,7 @@ func (l *Library) Run(ctx context.Context) error {
 	}
 
 	doScan(true, l.opts.Roots)
+	close(l.ready)
 	signal(wakeProbe)
 
 	tick := time.NewTicker(max(l.opts.Debounce/4, 10*time.Millisecond))

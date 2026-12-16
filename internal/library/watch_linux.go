@@ -21,7 +21,7 @@ type inotifyWatcher struct {
 	log *slog.Logger
 }
 
-func (w inotifyWatcher) watch(ctx context.Context, roots []string, notify func(string), resync func()) error {
+func (w inotifyWatcher) watch(ctx context.Context, roots []string, notify func(string), resync, ready func()) error {
 	fw, err := fsnotify.NewBufferedWatcher(4096)
 	if err != nil {
 		return err
@@ -45,6 +45,7 @@ func (w inotifyWatcher) watch(ctx context.Context, roots []string, notify func(s
 	for _, r := range roots {
 		addTree(r)
 	}
+	ready()
 	for {
 		select {
 		case <-ctx.Done():

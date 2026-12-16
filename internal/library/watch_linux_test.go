@@ -13,10 +13,11 @@ func TestInotifyWatcherFollowsNewDirectories(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	seen := make(chan string, 64)
+	ready := make(chan struct{})
 	go func() {
-		_ = inotifyWatcher{log: quiet}.watch(ctx, []string{root}, func(p string) { seen <- p }, func() {})
+		_ = inotifyWatcher{log: quiet}.watch(ctx, []string{root}, func(p string) { seen <- p }, func() {}, func() { close(ready) })
 	}()
-	time.Sleep(100 * time.Millisecond)
+	<-ready
 
 	dir := filepath.Join(root, "New", "Album")
 	if err := os.MkdirAll(dir, 0o755); err != nil {

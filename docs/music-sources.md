@@ -82,6 +82,29 @@ type StreamSink interface { Attach(streamURL string) error; Detach() error; Stat
 - **Policy guard rails built into the product:** (a) no crossfading or ducking across Spotify boundaries; (b) the room setting "venue / commercial use" disables the Spotify source; (c) only the host authorises, so the five-user cap is never hit; (d) a terms-version check in the admin UI linking to the policy, re-reviewed after 7 Jan 2027.
 - **Spike first** ([roadmap](roadmap.md)): register a Personal-tier app; prove device listing, play-on-device, end-of-track detection, and resume after our stream segment; measure the gap between segments. Confirm the 10-result search limit and how pagination behaves.
 
+### Local files
+
+Implemented in `internal/library` (the scanner, watcher and probe queue) and `internal/source/local` (the MusicSource).
+
+- **Tags:** `dhowden/tag` reads ID3v2, FLAC/Ogg Vorbis comments and iTunes-style MP4 atoms. ISRC comes from `TSRC`, `TXXX:ISRC`, Vorbis `ISRC` or the MP4 freeform `ISRC`. Some files have tags that dhowden/tag can't parse: Ogg FLAC, and MP4 written with ffmpeg's `use_metadata_tags`. Those, like untagged files, take their values from the folder layout `Artist/Album (Year)/NN Title.ext`.
+- **Durations:** MP3 (Xing/Info/VBRI, else CBR) and FLAC (STREAMINFO) are read from headers. Other formats are queued and filled in by ffprobe in the background; the queue lives in the DB, so it survives restarts.
+- **Art:** a `cover`/`folder`/`front` `.jpg`/`.png` sidecar wins. Otherwise the album uses the first track (by disc and track number) with an embedded picture. Art is recomputed whenever the album's files change.
+- **Scanning:** each scan reconciles one scope (a root, a directory or a file). It only removes tracks inside that scope. It removes nothing when the root is missing (an unmounted disk), when the walk was cut short, or below a directory it couldn't read.
+- **Watching:** fsnotify (inotify) on Linux. Polling (every 30 s) on macOS, because kqueue needs one open descriptor per file. Paths are debounced for 2 s. Files that change while being read are retried with backoff (5 attempts). An hourly full reconcile, plus one after a watcher overflow, catches anything missed. `Changed` events are coalesced to at most one per second.
+- **Decoding:** `Open` runs `ffmpeg -ss <offset> -i file:<path> -map 0:a:0 -f s16le -ac 2 -ar 48000 pipe:1`. A failed decode surfaces ffmpeg's stderr, and Close or context cancellation kills and reaps the process.
+
+**Scan budget** (acceptance, 50k tracks): `KOOKBOX_SCAN_BENCH=1 go test -run TestScan50k -v ./internal/library`. The fixture is generated: 50k MP3/FLAC files in 12-track albums, a quarter of them with 30 KB embedded art, plus compilations, untagged albums and accented artist case variants.
+
+| Measure | Budget | Dev Mac (M3 Max, 14 cores, 2026-12-16) |
+|---|---|---|
+| Cold scan until searchable | ≤ 60 s | 7.8 s (heap in use 26 MiB) |
+| No-change rescan | ≤ 5 s | 0.45 s |
+| 100-file burst searchable (poll watcher, 1 s interval) | ≤ 5 s | 3.1 s |
+| Search p95, selective (two word prefixes of 3–4 characters) | ≤ 20 ms | 5.1 ms (p50 3.8 ms) |
+| Search, broad one- to five-character prefixes (reported only) | — | 12–14 ms |
+
+Real libraries add disk reads that the freshly written fixture doesn't have (it is in the page cache), plus ffprobe time for m4a/ogg/opus. Re-measure on the Pi when it arrives.
+
 ## 4. Later
 
 - Jellyfin 12, Chromecast (go-chromecast `load` of the room stream URL), Sonos UPnP spike, AirPlay via OwnTone, Audius.

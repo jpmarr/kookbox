@@ -8,9 +8,10 @@ import (
 	"time"
 )
 
-// watcher reports changed paths under roots until ctx ends. resync asks for a full reconcile when events were lost.
+// watcher reports changed paths under roots until ctx ends. It calls ready once it is observing, and resync when
+// events were lost and a full reconcile is needed.
 type watcher interface {
-	watch(ctx context.Context, roots []string, notify func(path string), resync func()) error
+	watch(ctx context.Context, roots []string, notify func(path string), resync, ready func()) error
 }
 
 // pollWatcher diffs periodic stat walks. It is used where per-directory kernel watches are unavailable or costly.
@@ -18,8 +19,9 @@ type pollWatcher struct {
 	interval time.Duration
 }
 
-func (p pollWatcher) watch(ctx context.Context, roots []string, notify func(string), _ func()) error {
+func (p pollWatcher) watch(ctx context.Context, roots []string, notify func(string), _, ready func()) error {
 	prev := snapshot(roots)
+	ready()
 	t := time.NewTicker(p.interval)
 	defer t.Stop()
 	for {
