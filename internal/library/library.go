@@ -91,11 +91,13 @@ func New(st *store.Store, opts Options) (*Library, error) {
 		if err != nil {
 			return nil, err
 		}
-		if resolved, err := canonical(abs); err == nil {
+		resolved, verified, err := canonical(abs)
+		if err == nil {
 			abs = resolved
-		} else {
+		}
+		if !verified {
 			unresolved = true
-			opts.Logger.Warn("library: root unavailable", "root", abs, "err", err)
+			opts.Logger.Warn("library: root unavailable; not pruning removed roots", "root", abs, "err", err)
 		}
 		roots = append(roots, filepath.Clean(abs))
 	}

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -597,7 +598,7 @@ func (s *Scanner) refreshArt(ctx context.Context, touched map[int64]bool) (int, 
 		if err != nil {
 			return 0, err
 		}
-		if cur.Valid && dirs.isUnreadable(filepath.Dir(cur.String)) {
+		if cur.Valid && dirs.holdsUnreadable(files, filepath.Dir(cur.String)) {
 			continue
 		}
 		art[id] = dirs.choose(files)
@@ -638,7 +639,11 @@ func (c sidecarCache) cover(dir string) string {
 	return cover
 }
 
-func (c sidecarCache) isUnreadable(dir string) bool {
+// holdsUnreadable reports whether dir still holds some of the album's files but can't be read.
+func (c sidecarCache) holdsUnreadable(files []db.ListAlbumFilesRow, dir string) bool {
+	if !slices.ContainsFunc(files, func(f db.ListAlbumFilesRow) bool { return filepath.Dir(f.Path) == dir }) {
+		return false
+	}
 	c.cover(dir)
 	return c.unreadable[dir]
 }
@@ -650,7 +655,7 @@ func (c sidecarCache) choose(files []db.ListAlbumFilesRow) sql.NullString {
 		}
 	}
 	for _, f := range files {
-		if f.HasPicture != 0 {
+		if f.HasPicture != 0 && !c.unreadable[filepath.Dir(f.Path)] {
 			return sql.NullString{String: f.Path, Valid: true}
 		}
 	}

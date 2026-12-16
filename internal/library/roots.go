@@ -5,30 +5,39 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 )
 
-// canonical resolves symlinks like filepath.EvalSymlinks, but tolerates a missing tail,
-// so a root on an offline disk keeps the path it was indexed under.
-func canonical(path string) (string, error) {
-	return resolve(filepath.Clean(path), 0)
+var errUnresolvable = errors.New("root can't be resolved")
+
+// canonical resolves symlinks like filepath.EvalSymlinks, but follows dangling links through a missing tail,
+// so a root on an offline disk keeps the path it was indexed under. verified is false when part of the path
+// was missing, since a link inside the missing part can't be seen.
+func canonical(path string) (resolved string, verified bool, err error) {
+	if r, err := filepath.EvalSymlinks(path); err == nil {
+		return r, true, nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return "", false, err
+	}
+	r, err := resolveMissing(filepath.Clean(path), 0)
+	return r, false, err
 }
 
-func resolve(path string, depth int) (string, error) {
+func resolveMissing(path string, depth int) (string, error) {
 	if depth > 255 {
-		return "", errors.New("too many levels of symbolic links")
+		return "", errUnresolvable
 	}
-	resolved, err := filepath.EvalSymlinks(path)
-	if err == nil {
-		return resolved, nil
-	}
-	if !errors.Is(err, fs.ErrNotExist) {
+	if r, err := filepath.EvalSymlinks(path); err == nil {
+		return r, nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
 	parent := filepath.Dir(path)
 	if parent == path {
 		return path, nil
 	}
-	dir, err := resolve(parent, depth+1)
+	dir, err := resolveMissing(parent, depth+1)
 	if err != nil {
 		return "", err
 	}
@@ -46,8 +55,11 @@ func resolve(path string, depth int) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if slices.Contains(strings.Split(filepath.ToSlash(target), "/"), "..") {
+		return "", errUnresolvable
+	}
 	if !filepath.IsAbs(target) {
 		target = filepath.Join(dir, target)
 	}
-	return resolve(target, depth+1)
+	return resolveMissing(filepath.Clean(target), depth+1)
 }

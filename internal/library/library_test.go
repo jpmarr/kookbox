@@ -288,11 +288,35 @@ func TestCanonicalFollowsDanglingLinks(t *testing.T) {
 	if err := os.Symlink("mnt/Music", filepath.Join(base, "link")); err != nil {
 		t.Fatal(err)
 	}
-	got, err := canonical(filepath.Join(base, "link", "Rock"))
+	got, verified, err := canonical(filepath.Join(base, "link", "Rock"))
+	if err != nil || verified {
+		t.Fatal(verified, err)
+	}
+	if want := filepath.Join(base, "disk", "Music", "Rock"); got != want {
+		t.Fatalf("canonical %q, want %q", got, want)
+	}
+}
+
+func TestCanonicalRejectsDotDotInDanglingLinks(t *testing.T) {
+	base := tempRoot(t)
+	if err := os.Symlink("jump/../Music", filepath.Join(base, "link")); err != nil {
+		t.Skip(err)
+	}
+	if _, _, err := canonical(filepath.Join(base, "link")); err == nil {
+		t.Fatal("dangling link through .. resolved lexically")
+	}
+}
+
+func TestCanonicalTrailingSlashTarget(t *testing.T) {
+	base := tempRoot(t)
+	if err := os.Symlink(filepath.Join(base, "disk", "music")+"/", filepath.Join(base, "link")); err != nil {
+		t.Skip(err)
+	}
+	got, _, err := canonical(filepath.Join(base, "link"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := filepath.Join(base, "disk", "Music", "Rock"); got != want {
+	if want := filepath.Join(base, "disk", "music"); got != want {
 		t.Fatalf("canonical %q, want %q", got, want)
 	}
 }
