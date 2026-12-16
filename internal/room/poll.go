@@ -179,7 +179,9 @@ func (r *Room) skip(ctx context.Context, m msgSkip) error {
 		return nil
 	}
 	if r.isCurrent(e) {
-		r.cancelPoll(e.key())
+		if p := r.polls[e.key()]; p != nil && p.outcome == 0 {
+			r.cancelPoll(e.key())
+		}
 		r.skipCurrent(m.by, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_SKIPPED)
 		m.reply <- nil
 		return nil
@@ -360,8 +362,11 @@ func (r *Room) dropVotedOffHead(ctx context.Context) error {
 	if p := r.polls[h.key()]; p == nil || p.outcome != rules.VotedOff {
 		return nil
 	}
-	_, err := r.removeEntry(ctx, h)
-	return err
+	if err := r.commit(ctx, Change{Removed: []*Entry{h}, Order: r.upcoming}); err != nil {
+		return err
+	}
+	r.head = nil
+	return nil
 }
 
 func (r *Room) stopPolls() {

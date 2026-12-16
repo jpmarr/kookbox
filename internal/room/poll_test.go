@@ -597,11 +597,21 @@ func TestVotedOffHeadIsNotReplayedAfterRecovery(t *testing.T) {
 		f := pollRoom(t, Config{})
 		f.mustVote(t, "cat", f.head, skip)
 		f.settle(t, 30*time.Second)
+		if e := f.skip("amy", f.head); e != nil {
+			t.Fatal(e)
+		}
 		f.store.mu.Lock()
 		f.store.panicOn = "commit"
+		delete(f.store.drawn, 1)
 		f.store.mu.Unlock()
 		f.p.send(PlayerEvent{Kind: Ended, EntryID: f.head})
 		st := stateOf(t, f.r)
+		f.store.mu.Lock()
+		redrawn := f.store.drawn[1]
+		f.store.mu.Unlock()
+		if redrawn {
+			t.Fatal("recovery marked the voted-off track played a second time")
+		}
 		if st.head == f.head || f.p.lastCue() == f.head {
 			t.Fatalf("head %s cue %s: the voted-off track is back", st.head, f.p.lastCue())
 		}
