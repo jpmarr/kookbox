@@ -12,9 +12,7 @@ var ErrGone = errors.New("room: track gone")
 // Eligible reports whether a track may be drawn as filler now.
 type Eligible func(trackID int64, now time.Time) bool
 
-// Change is one actor turn's persisted queue mutation. Order is the whole queue, head first; entries with a zero
-// ID are inserted and get their ID assigned. Removed entries release their shuffle-bag reservation. Drawn tracks
-// count as played for the current shuffle cycle.
+// Change is one turn's queue mutation. Order is the whole queue, head first; zero-ID entries are inserted.
 type Change struct {
 	Removed []*Entry
 	Order   []*Entry
@@ -26,8 +24,7 @@ type Store interface {
 	// Load prunes entries whose tracks are gone and returns the queue, head first.
 	Load(ctx context.Context, roomID int64) ([]*Entry, error)
 	Track(ctx context.Context, trackID int64) (Track, error)
-	// Draw picks an unplayed, unreserved, unqueued filler from the current cycle, starting a new cycle when the
-	// current one is used up. ok is false when nothing can be drawn.
+	// Draw picks an unplayed, unqueued filler, starting a new shuffle cycle when the current one is used up.
 	Draw(ctx context.Context, roomID int64, eligible Eligible, now time.Time) (t Track, ok bool, err error)
 	Commit(ctx context.Context, roomID int64, c Change, now time.Time) error
 	// Refresh adds new library tracks to the current cycle and returns entries whose tracks are gone.

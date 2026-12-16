@@ -22,7 +22,7 @@ func startLibrary(ctx context.Context, logger *slog.Logger, st *store.Store, onC
 	}
 	if len(roots) == 0 {
 		logger.Info("no music library configured; set KOOKBOX_MUSIC to scan local files")
-		return func() {}, nil
+		return func() {}, forgetLocalFiles(ctx, logger, st, onChange)
 	}
 	if lookBinary(logger, "KOOKBOX_FFMPEG", "ffmpeg") == "" {
 		logger.Warn("ffmpeg not found; local tracks cannot be played until it is installed or KOOKBOX_FFMPEG is set")
@@ -59,6 +59,24 @@ func startLibrary(ctx context.Context, logger *slog.Logger, st *store.Store, onC
 		cancel()
 		wg.Wait()
 	}, nil
+}
+
+func forgetLocalFiles(ctx context.Context, logger *slog.Logger, st *store.Store, onChange func()) error {
+	lib, err := library.New(st, library.Options{Logger: logger})
+	if err != nil {
+		return err
+	}
+	res, err := lib.Scanner().PruneOutsideRoots(ctx)
+	if err != nil {
+		return err
+	}
+	if res.Removed > 0 {
+		logger.Info("no music roots: local tracks are hidden until they are scanned again", "count", res.Removed)
+		if onChange != nil {
+			onChange()
+		}
+	}
+	return nil
 }
 
 func lookBinary(logger *slog.Logger, env, name string) string {

@@ -10,8 +10,6 @@ import (
 	"github.com/jpmarr/kookbox/internal/store/db"
 )
 
-const maxDrawAttempts = 64
-
 // SQLStore is the SQLite Store.
 type SQLStore struct {
 	st *store.Store
@@ -27,14 +25,16 @@ func (s *SQLStore) tx(ctx context.Context, fn func(q *db.Queries) error) (err er
 	if err != nil {
 		return err
 	}
+	committed := false
 	defer func() {
-		if err != nil {
+		if !committed {
 			err = errors.Join(err, tx.Rollback())
 		}
 	}()
 	if err = fn(s.st.WithTx(tx)); err != nil {
 		return err
 	}
+	committed = true
 	return tx.Commit()
 }
 
@@ -113,7 +113,7 @@ func (s *SQLStore) Draw(ctx context.Context, roomID int64, eligible Eligible, no
 			return err
 		}
 		rolled := false
-		for range maxDrawAttempts {
+		for {
 			id, err := q.DrawFiller(ctx, db.DrawFillerParams{RoomID: roomID, Cycle: cycle})
 			if errors.Is(err, sql.ErrNoRows) {
 				if rolled {
@@ -146,7 +146,6 @@ func (s *SQLStore) Draw(ctx context.Context, roomID int64, eligible Eligible, no
 			ok = err == nil
 			return err
 		}
-		return nil
 	})
 	return t, ok, err
 }

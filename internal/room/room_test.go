@@ -473,3 +473,134 @@ func TestRestartResumesQueue(t *testing.T) {
 	}
 	checkModel(t, r2, sub)
 }
+
+func TestTimelineOneTrackLibraryKeepsPlaying(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _ := startRoom(t, Config{Store: newMemStore(1, song), Upcoming: 3})
+		sub := &subscriber{}
+		join(t, r, sub, "", 0)
+		time.Sleep(4*song - time.Second)
+		synctest.Wait()
+		if st := stateOf(t, r); st.head == "" {
+			t.Fatal("one-track library went silent")
+		}
+		for _, title := range titles(sub.trackChanges()) {
+			if title == "" {
+				t.Fatal("empty TrackChanged with a one-track library")
+			}
+		}
+		if n := len(sub.trackChanges()); n < 3 {
+			t.Fatalf("%d track changes in 4 songs", n)
+		}
+		checkModel(t, r, sub)
+	})
+}
+
+func TestExpiredRequestIsNotQueued(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, _, _ := scripted(t, 5, 2)
+		release := make(chan struct{})
+		go r.do(func() { <-release })
+		synctest.Wait()
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		_, e := r.Request(ctx, auth.Principal{UserID: "dev:amy"},
+			&kookboxv1.Request{Target: &kookboxv1.Request_Track{Track: &kookboxv1.TrackRef{Source: "local", Id: "5"}}})
+		if e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE {
+			t.Fatalf("got %v, want UNAVAILABLE", e)
+		}
+		close(release)
+		if st := stateOf(t, r); slices.Contains(st.kinds, Request) {
+			t.Fatalf("expired request was queued: %v", st.kinds)
+		}
+	})
+}
+
+func TestClosingRoomAnswersPendingMessages(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, _, _ := scripted(t, 3, 2)
+		release := make(chan struct{})
+		go r.do(func() { <-release })
+		synctest.Wait()
+		for range maxPanics {
+			go r.do(func() { panic("boom") })
+			synctest.Wait()
+		}
+		s := &subscriber{}
+		r.Join(s, "", 0)
+		close(release)
+		<-r.Done()
+		if s.err.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE {
+			t.Fatalf("pending join: %v %v", s.result, s.err)
+		}
+	})
+}
+
+func TestPartialDecodeFailuresBackOff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, _, _ := scripted(t, 20, 3)
+		for range DefaultMaxFailures {
+			id := startCued(t, r, p)
+			p.send(PlayerEvent{Kind: Ended, EntryID: id, Err: errors.New("corrupt")})
+			stateOf(t, r)
+		}
+		if p.lastCue() != "" {
+			t.Fatalf("cued %s after %d failed plays", p.lastCue(), DefaultMaxFailures)
+		}
+	})
+}
+
+func TestLibraryUpdateRefreshesQueuedMetadata(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, store, sub := scripted(t, 5, 3)
+		startCued(t, r, p)
+		var e *Entry
+		r.do(func() { e = r.upcoming[1] })
+		updated := e.Track
+		updated.Duration = 4 * time.Minute
+		store.add(updated)
+		r.LibraryChanged()
+		var got *Entry
+		r.do(func() { got = r.upcoming[1] })
+		if got.Track.Duration != 4*time.Minute {
+			t.Fatalf("duration %v after the library update", got.Track.Duration)
+		}
+		var update *kookboxv1.QueueUpdate
+		for _, ev := range sub.events {
+			for _, op := range ev.GetQueueChanged().GetOps() {
+				if u := op.GetUpdate(); u != nil {
+					update = u
+				}
+			}
+		}
+		if update.GetEntry().GetId() != e.key() || update.GetEntry().GetTrack().GetDurationMs() != 240000 {
+			t.Fatalf("update %v", update)
+		}
+		checkModel(t, r, sub)
+	})
+}
+
+func TestRecoveryKeepsStreamPositionAndCue(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, store, sub := scripted(t, 10, 3)
+		startCued(t, r, p)
+		failing := p.lastCue()
+		store.mu.Lock()
+		store.panicOn = "commit"
+		store.mu.Unlock()
+		p.send(PlayerEvent{Kind: Failed, EntryID: failing})
+		stateOf(t, r)
+		if p.lastCue() == "" {
+			t.Fatal("nothing cued after recovering from a failed handler")
+		}
+		var snap *kookboxv1.Snapshot
+		for _, ev := range sub.events {
+			if s := ev.GetSnapshot(); s != nil {
+				snap = s
+			}
+		}
+		if snap.NowPlayingStartsAtStreamPosMs == nil || snap.GetNowPlayingStartsAtStreamPosMs() != 1500 {
+			t.Fatalf("resync snapshot lost the stream position: %v", snap)
+		}
+	})
+}

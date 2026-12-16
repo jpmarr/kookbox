@@ -15,8 +15,6 @@ import (
 	"github.com/jpmarr/kookbox/internal/store"
 )
 
-// startRooms runs every room. Each room drives a mixer streamed at /rooms/{slug}/stream.mp3, or plays silently on a
-// timer when ffmpeg is missing.
 func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, streams *mixer.Streams) (reg *room.Registry, stop func(), err error) {
 	crossfade, err := crossfadeFromEnv()
 	if err != nil {

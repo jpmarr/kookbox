@@ -149,7 +149,7 @@ The store lives in `internal/store`. The database is `$KOOKBOX_DATA/kookbox.db` 
 
 ### Local library
 
-`internal/library` scans the roots in `KOOKBOX_MUSIC` (an OS path list; unset means no local library), and `internal/source/local` serves them as the `local` MusicSource. Details and the measured scan budget are in [music-sources.md](music-sources.md#local-files).
+`internal/library` scans the roots in `KOOKBOX_MUSIC` (an OS path list). Unset means no local library: previously indexed local tracks are tombstoned at startup, so rooms and search stop offering them, and they come back on the next scan, and `internal/source/local` serves them as the `local` MusicSource. Details and the measured scan budget are in [music-sources.md](music-sources.md#local-files).
 
 - `KOOKBOX_FFMPEG` and `KOOKBOX_FFPROBE` override the binaries found on `PATH`. Without ffmpeg, local tracks can't be decoded. Without ffprobe, m4a/ogg/opus durations stay unknown.
 - The server serves immediately and scans in the background. Shutdown waits for the scan to stop.

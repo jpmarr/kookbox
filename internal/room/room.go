@@ -110,6 +110,7 @@ type (
 	}
 	msgLeave   struct{ sub gateway.Subscription }
 	msgRequest struct {
+		ctx   context.Context
 		entry *Entry
 		reply chan requestReply
 	}
@@ -152,7 +153,7 @@ func (r *Room) Done() <-chan struct{} { return r.done }
 // Run loads the queue, starts the player and handles messages until ctx ends.
 func (r *Room) Run(ctx context.Context) (err error) {
 	defer close(r.done)
-	defer func() { r.closeMailbox() }()
+	defer func() { r.reject(r.mb.close()) }()
 	player, stop, err := r.cfg.Players(r.cfg.Slug, func(ev PlayerEvent) { r.mb.post(msgPlayer{ev}) })
 	if err != nil {
 		return fmt.Errorf("room %s: player: %w", r.cfg.Slug, err)
@@ -169,17 +170,19 @@ func (r *Room) Run(ctx context.Context) (err error) {
 			return nil
 		case <-r.mb.wake:
 		}
-		for _, m := range r.mb.drain() {
+		batch := r.mb.drain()
+		for i, m := range batch {
 			if err := r.safeHandle(ctx, m); err != nil {
+				r.reject(batch[i+1:])
 				return err
 			}
 		}
 	}
 }
 
-func (r *Room) closeMailbox() {
-	unavailable := &kookboxv1.Error{Code: kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, Detail: "room closed"}
-	for _, m := range r.mb.close() {
+func (r *Room) reject(msgs []msg) {
+	unavailable := rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room closed")
+	for _, m := range msgs {
 		switch m := m.(type) {
 		case msgJoin:
 			m.sub.Joined(nil, unavailable)
@@ -206,17 +209,17 @@ func (r *Room) Leave(sub gateway.Subscription) { r.mb.post(msgLeave{sub}) }
 // Request implements gateway.Room.
 func (r *Room) Request(ctx context.Context, p auth.Principal, req *kookboxv1.Request) (*kookboxv1.RequestResult, *kookboxv1.Error) {
 	if p.UserID == "" {
-		return nil, invalid(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "sign in to request")
+		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "sign in to request")
 	}
 	if req.GetAlbum() != nil {
-		return nil, invalid(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "album requests are not supported yet")
+		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "album requests are not supported yet")
 	}
 	ref := req.GetTrack()
 	if ref == nil {
-		return nil, invalid(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "nothing to request")
+		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "nothing to request")
 	}
 	if utf8.RuneCountInString(req.GetDedication()) > maxDedication {
-		return nil, invalid(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "dedication is too long")
+		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "dedication is too long")
 	}
 	t, e := r.resolve(ctx, ref)
 	if e != nil {
@@ -224,6 +227,7 @@ func (r *Room) Request(ctx context.Context, p auth.Principal, req *kookboxv1.Req
 	}
 	reply := make(chan requestReply, 1)
 	m := msgRequest{
+		ctx: ctx,
 		entry: &Entry{
 			Track: t, Kind: Request, RequestedBy: p.UserID, Dedication: req.GetDedication(),
 			Locked: req.GetLocked(), NonAutoplay: req.GetNonAutoplay(),
@@ -231,7 +235,7 @@ func (r *Room) Request(ctx context.Context, p auth.Principal, req *kookboxv1.Req
 		reply: reply,
 	}
 	if !r.mb.post(m) {
-		return nil, invalid(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room closed")
+		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room closed")
 	}
 	select {
 	case res := <-reply:
@@ -240,12 +244,12 @@ func (r *Room) Request(ctx context.Context, p auth.Principal, req *kookboxv1.Req
 		}
 		return &kookboxv1.RequestResult{EntryIds: []string{entryKey(res.id)}}, nil
 	case <-ctx.Done():
-		return nil, invalid(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
+		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
 	}
 }
 
 func (r *Room) resolve(ctx context.Context, ref *kookboxv1.TrackRef) (Track, *kookboxv1.Error) {
-	unknown := invalid(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown track")
+	unknown := rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown track")
 	id, err := strconv.ParseInt(ref.GetId(), 10, 64)
 	if err != nil || id <= 0 {
 		return Track{}, unknown
@@ -256,7 +260,7 @@ func (r *Room) resolve(ctx context.Context, ref *kookboxv1.TrackRef) (Track, *ko
 		return Track{}, unknown
 	case err != nil:
 		r.log.Error("resolve track", "id", id, "err", err)
-		return Track{}, invalid(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")
+		return Track{}, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")
 	}
 	return t, nil
 }
@@ -278,7 +282,7 @@ func (r *Room) Next(ctx context.Context, by string) error {
 // LibraryChanged tells the room the library changed.
 func (r *Room) LibraryChanged() { r.mb.post(msgLibrary{}) }
 
-func invalid(code kookboxv1.ErrorCode, detail string) *kookboxv1.Error {
+func rpcError(code kookboxv1.ErrorCode, detail string) *kookboxv1.Error {
 	return &kookboxv1.Error{Code: code, Detail: detail}
 }
 
@@ -304,7 +308,7 @@ func (r *Room) recoverFrom(ctx context.Context, m msg) error {
 	switch m := m.(type) {
 	case msgRequest:
 		select {
-		case m.reply <- requestReply{err: invalid(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")}:
+		case m.reply <- requestReply{err: rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")}:
 		default:
 		}
 	case msgNext:
@@ -325,9 +329,14 @@ func (r *Room) recoverFrom(ctx context.Context, m msg) error {
 		return ErrPanicLoop
 	}
 	if err := r.reload(ctx); err != nil {
-		r.log.Error("reload after failure", "err", err)
+		return fmt.Errorf("reload after failure: %w", err)
 	}
 	r.resync()
+	r.cued = ""
+	if err := r.refill(ctx); err != nil {
+		return fmt.Errorf("refill after failure: %w", err)
+	}
+	r.recue()
 	return nil
 }
 
@@ -389,11 +398,17 @@ func (r *Room) reload(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	var pos *uint64
+	if r.head != nil && r.head.key() == r.playing {
+		pos = r.headPos
+	}
 	r.head, r.headStarted, r.headPos, r.upcoming = nil, false, nil, nil
 	if len(entries) > 0 {
 		r.head, entries = entries[0], entries[1:]
-		r.headStarted = r.head.key() == r.playing
 		r.announced = r.head.key()
+		if r.head.key() == r.playing {
+			r.headStarted, r.headPos = true, pos
+		}
 	}
 	up, changed := normalize(entries)
 	r.upcoming = up
@@ -408,13 +423,17 @@ func (r *Room) commit(ctx context.Context, c Change) error {
 }
 
 func (r *Room) request(ctx context.Context, m msgRequest) error {
+	if m.ctx.Err() != nil {
+		m.reply <- requestReply{err: rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")}
+		return nil
+	}
 	e := m.entry
 	e.CreatedAt = time.Now()
 	idx := requestIndex(r.upcoming)
 	up, trimmed := trimFillers(inserted(r.upcoming, idx, e), r.cfg.Upcoming)
 	err := r.commit(ctx, Change{Removed: trimmed, Order: withHead(r.head, up)})
 	if errors.Is(err, ErrGone) {
-		m.reply <- requestReply{err: invalid(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown track")}
+		m.reply <- requestReply{err: rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown track")}
 		return nil
 	}
 	if err != nil {
@@ -494,7 +513,6 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 		r.cued = ""
 	}
 	r.playing = ev.EntryID
-	r.failures = 0
 	if r.head != nil && r.head.key() == ev.EntryID {
 		if r.headStarted {
 			return nil
@@ -544,6 +562,8 @@ func (r *Room) ended(ctx context.Context, ev PlayerEvent) error {
 	if ev.Err != nil {
 		r.failures++
 		r.log.Warn("track ended with an error", "entry", ev.EntryID, "err", ev.Err)
+	} else {
+		r.failures = 0
 	}
 	if r.head == nil || r.head.key() != ev.EntryID {
 		return nil
@@ -556,6 +576,9 @@ func (r *Room) ended(ctx context.Context, ev PlayerEvent) error {
 	gen := r.graceGen
 	time.AfterFunc(r.cfg.EndGrace, func() { r.mb.post(msgGrace{gen}) })
 	r.checkFailures()
+	if err := r.refill(ctx); err != nil {
+		return err
+	}
 	r.recue()
 	return nil
 }
@@ -636,8 +659,9 @@ func (r *Room) libraryChanged(ctx context.Context) error {
 		if headGone {
 			r.publishTrack()
 		}
-		r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UNSPECIFIED, "", removeOps(queued))
 	}
+	ops := append(removeOps(queued), r.refreshTracks(ctx)...)
+	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UNSPECIFIED, "", ops)
 	if err := r.refill(ctx); err != nil {
 		return err
 	}
@@ -645,7 +669,21 @@ func (r *Room) libraryChanged(ctx context.Context) error {
 	return nil
 }
 
-// do runs fn on the actor goroutine and waits for it.
+func (r *Room) refreshTracks(ctx context.Context) []*kookboxv1.QueueOp {
+	var ops []*kookboxv1.QueueOp
+	for _, e := range withHead(r.head, r.upcoming) {
+		t, err := r.cfg.Store.Track(ctx, e.Track.ID)
+		if err != nil || t == e.Track {
+			continue
+		}
+		e.Track = t
+		if e != r.head {
+			ops = append(ops, updateOp(e))
+		}
+	}
+	return ops
+}
+
 func (r *Room) do(fn func()) bool {
 	reply := make(chan struct{})
 	if !r.mb.post(msgFunc{fn: fn, reply: reply}) {

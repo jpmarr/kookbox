@@ -3,6 +3,7 @@ package room
 
 import (
 	"strconv"
+	"strings"
 	"time"
 
 	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
@@ -42,6 +43,8 @@ type Entry struct {
 	CreatedAt   time.Time
 }
 
+func text(s string) string { return strings.ToValidUTF8(s, "\uFFFD") }
+
 func entryKey(id int64) string { return strconv.FormatInt(id, 10) }
 
 func (e *Entry) key() string { return entryKey(e.ID) }
@@ -54,13 +57,13 @@ func (e *Entry) proto() *kookboxv1.QueueEntry {
 		Id: e.key(),
 		Track: &kookboxv1.Track{
 			Ref:        &kookboxv1.TrackRef{Source: e.Track.Source, Id: e.Track.Ref()},
-			Title:      e.Track.Title,
-			Artist:     e.Track.Artist,
-			Album:      e.Track.Album,
+			Title:      text(e.Track.Title),
+			Artist:     text(e.Track.Artist),
+			Album:      text(e.Track.Album),
 			DurationMs: uint32(e.Track.Duration.Milliseconds()),
 		},
 		RequestedByUserId: e.RequestedBy,
-		Dedication:        e.Dedication,
+		Dedication:        text(e.Dedication),
 		Locked:            e.Locked,
 		NonAutoplay:       e.NonAutoplay,
 	}

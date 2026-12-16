@@ -223,7 +223,6 @@ func (p *scriptedPlayer) send(ev PlayerEvent) {
 	emit(ev)
 }
 
-// subscriber records what a connection would receive and keeps a client-side model of the room.
 type subscriber struct {
 	mu       sync.Mutex
 	budget   int
@@ -353,7 +352,6 @@ func stateOf(t *testing.T, r *Room) roomState {
 	return s
 }
 
-// checkModel asserts the subscriber's model, built only from events, matches the room.
 func checkModel(t *testing.T, r *Room, sub *subscriber) {
 	t.Helper()
 	st := stateOf(t, r)

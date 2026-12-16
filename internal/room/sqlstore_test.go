@@ -63,7 +63,6 @@ func cycleOf(t *testing.T, st *store.Store, roomID int64) int64 {
 	return c
 }
 
-// playOut simulates a filler being queued, starting and finishing.
 func playOut(t *testing.T, s *SQLStore, roomID int64, tr Track) {
 	t.Helper()
 	ctx := context.Background()
@@ -294,5 +293,46 @@ func TestCommitOrdersAndLoadPrunes(t *testing.T) {
 	}
 	if gone.ID != 0 {
 		t.Fatal("failed commit assigned an id")
+	}
+}
+
+func TestDrawPanicReleasesTransaction(t *testing.T) {
+	st := openStore(t)
+	roomID := createRoom(t, st, "r")
+	addTracks(t, st, 3, time.Second)
+	s := NewSQLStore(st)
+	ctx := context.Background()
+	func() {
+		defer func() { _ = recover() }()
+		_, _, _ = s.Draw(ctx, roomID, func(int64, time.Time) bool { panic("boom") }, time.Now())
+	}()
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.Load(ctx, roomID)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("write transaction still held after a panic")
+	}
+}
+
+func TestDrawSkipsManyIneligibleTracks(t *testing.T) {
+	st := openStore(t)
+	roomID := createRoom(t, st, "r")
+	ids := addTracks(t, st, 100, time.Second)
+	s := NewSQLStore(st)
+	ctx := context.Background()
+	if _, err := s.Load(ctx, roomID); err != nil {
+		t.Fatal(err)
+	}
+	only := ids[57]
+	tr, ok, err := s.Draw(ctx, roomID, func(id int64, _ time.Time) bool { return id == only }, time.Now())
+	if err != nil || !ok || tr.ID != only {
+		t.Fatalf("got %d ok=%v err=%v, want %d", tr.ID, ok, err, only)
 	}
 }

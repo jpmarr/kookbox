@@ -29,7 +29,7 @@ const (
 	Failed
 )
 
-// PlayerEvent reports a change in what a player is playing. Pos is the room-stream position when OnStream is set.
+// PlayerEvent reports a change in what a player is playing. Pos is only meaningful when OnStream is set.
 type PlayerEvent struct {
 	Kind     PlayerEventKind
 	EntryID  string
@@ -41,7 +41,6 @@ type PlayerEvent struct {
 // PlayerFactory starts a room's player. emit must not block. stop releases the player.
 type PlayerFactory func(slug string, emit func(PlayerEvent)) (p Player, stop func(), err error)
 
-// unknownDuration stands in for tracks whose length is not known.
 const unknownDuration = 3 * time.Minute
 
 // TimerPlayer "plays" each item for its duration without producing audio.

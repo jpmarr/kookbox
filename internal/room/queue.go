@@ -6,7 +6,6 @@ import (
 	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
 )
 
-// requestIndex is where a new request goes: after the last request, ahead of every filler after it.
 func requestIndex(up []*Entry) int {
 	idx := 0
 	for i, e := range up {
@@ -17,7 +16,6 @@ func requestIndex(up []*Entry) int {
 	return idx
 }
 
-// normalize moves requests ahead of fillers, keeping each group's order.
 func normalize(up []*Entry) ([]*Entry, bool) {
 	out := make([]*Entry, 0, len(up))
 	for _, e := range up {
@@ -33,7 +31,6 @@ func normalize(up []*Entry) ([]*Entry, bool) {
 	return out, !slices.Equal(out, up)
 }
 
-// trimFillers drops trailing fillers while the queue is longer than target.
 func trimFillers(up []*Entry, target int) (kept, removed []*Entry) {
 	kept = up
 	for len(kept) > target && kept[len(kept)-1].Kind == Filler {
@@ -68,6 +65,10 @@ func insertOp(i int, e *Entry) *kookboxv1.QueueOp {
 
 func removeOp(e *Entry) *kookboxv1.QueueOp {
 	return &kookboxv1.QueueOp{Op: &kookboxv1.QueueOp_Remove{Remove: &kookboxv1.QueueRemove{EntryId: e.key()}}}
+}
+
+func updateOp(e *Entry) *kookboxv1.QueueOp {
+	return &kookboxv1.QueueOp{Op: &kookboxv1.QueueOp_Update{Update: &kookboxv1.QueueUpdate{Entry: e.proto()}}}
 }
 
 func removeOps(es []*Entry) []*kookboxv1.QueueOp {

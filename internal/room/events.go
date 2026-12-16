@@ -55,7 +55,6 @@ func (r *Room) snapshot() *kookboxv1.Event {
 		Body: &kookboxv1.Event_Snapshot{Snapshot: s}}
 }
 
-// replayFrom returns the events after lastSeq, or ok=false when some of them have left the ring.
 func (r *Room) replayFrom(lastSeq uint64) (evs []*kookboxv1.Event, ok bool) {
 	if lastSeq == r.seq {
 		return nil, true
