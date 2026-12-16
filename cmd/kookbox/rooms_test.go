@@ -16,6 +16,7 @@ import (
 	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
 	"github.com/jpmarr/kookbox/internal/mixer"
 	"github.com/jpmarr/kookbox/internal/protocol"
+	"github.com/jpmarr/kookbox/internal/source/local"
 	"github.com/jpmarr/kookbox/internal/store"
 	"github.com/jpmarr/kookbox/internal/store/db"
 )
@@ -107,7 +108,7 @@ func TestRoomOverWebSocket(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer stop()
-	mux, gw := newMux(fstest.MapFS{}, "dev", options{devAuth: true, hub: rooms})
+	mux, gw := newMux(fstest.MapFS{}, "dev", options{devAuth: true, hub: rooms, searcher: sourceSearcher{src: local.New(st, "")}})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	defer func() { _ = gw.Shutdown(t.Context()) }()
@@ -129,8 +130,20 @@ func TestRoomOverWebSocket(t *testing.T) {
 		t.Fatalf("snapshot %v", snap)
 	}
 
+	send(t, conn, &kookboxv1.Command{Id: "s", Kind: &kookboxv1.Command_Search{Search: &kookboxv1.Search{Query: "song 2"}}})
+	var found []*kookboxv1.Track
+	for {
+		if r := receive(t, conn).GetResult(); r.GetCommandId() == "s" {
+			found = r.GetSearch().GetTracks()
+			break
+		}
+	}
+	if len(found) != 1 || found[0].GetRef().GetId() != fmt.Sprint(ids[2]) {
+		t.Fatalf("search found %v", found)
+	}
+
 	send(t, conn, &kookboxv1.Command{Id: "2", Kind: &kookboxv1.Command_Request{Request: &kookboxv1.Request{
-		Target: &kookboxv1.Request_Track{Track: &kookboxv1.TrackRef{Source: "local", Id: fmt.Sprint(ids[0])}},
+		Target: &kookboxv1.Request_Track{Track: found[0].GetRef()},
 	}}})
 	var entryID string
 	var requested *kookboxv1.QueueChanged

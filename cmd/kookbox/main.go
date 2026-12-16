@@ -22,6 +22,7 @@ import (
 	"github.com/jpmarr/kookbox/internal/gateway"
 	"github.com/jpmarr/kookbox/internal/mixer"
 	"github.com/jpmarr/kookbox/internal/room"
+	"github.com/jpmarr/kookbox/internal/source/local"
 	"github.com/jpmarr/kookbox/internal/store"
 	"github.com/jpmarr/kookbox/internal/web"
 )
@@ -83,6 +84,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	rooms.Store(reg)
 	reg.LibraryChanged()
 	opts.hub = reg
+	opts.searcher = sourceSearcher{src: local.New(st, "")}
 
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -124,6 +126,7 @@ func serve(ctx context.Context, logger *slog.Logger, ln net.Listener, handler ht
 
 type options struct {
 	hub            gateway.Hub
+	searcher       gateway.Searcher
 	devAuth        bool
 	devProxy       *url.URL
 	allowedOrigins []string
@@ -164,6 +167,7 @@ func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway
 	}
 	gw := gateway.New(gateway.Config{
 		Hub:            hub,
+		Searcher:       opts.searcher,
 		Auth:           authn,
 		AllowedOrigins: opts.allowedOrigins,
 	})
