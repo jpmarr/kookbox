@@ -932,6 +932,9 @@ func TestRolesAndMemberChanges(t *testing.T) {
 	if _, ok := perms.Role(lis.UserID); ok {
 		t.Error("a removed member keeps a role")
 	}
+	if len(changes) == 0 || changes[0] != "0:"+owner.UserID {
+		t.Errorf("becoming server owner should reach every room: %v", changes)
+	}
 	want := fmt.Sprintf("%[1]d:%[2]s", f.room, lis.UserID)
 	if len(changes) < 3 || !slices.Equal(changes[len(changes)-3:], []string{want, want, want}) {
 		t.Errorf("member changes %v", changes)

@@ -128,12 +128,12 @@ func (g *Registry) LibraryChanged() {
 	}
 }
 
-// MemberChanged tells a room that one of its members changed.
+// MemberChanged tells a room, or every room for 0, that one of its members changed.
 func (g *Registry) MemberChanged(roomID int64, userID string) {
 	g.mu.RLock()
 	defer g.mu.RUnlock()
 	for _, r := range g.rooms {
-		if r.cfg.ID == roomID {
+		if roomID == 0 || r.cfg.ID == roomID {
 			r.MemberChanged(userID)
 		}
 	}

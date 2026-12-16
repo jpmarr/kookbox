@@ -22,6 +22,7 @@ var quotaPerms = userPerms{
 	"own": {rules.RequestTrack: true, rules.RequestAlbum: true, rules.Skip: true, rules.Vote: true, rules.ManageRoom: true},
 	"amy": listenerPerms(),
 	"bob": listenerPerms(),
+	"cat": {rules.RequestTrack: true, rules.RequestAlbum: true, rules.Vote: true},
 }
 
 func mustPolicy(t *testing.T, s string) *rules.Policy {
@@ -359,6 +360,46 @@ func TestPolicyWindowDelivery(t *testing.T) {
 		f.r.do(f.r.resync)
 		if n := len(amy.policyWindows()); n != 4 {
 			t.Fatalf("a resync sent %d windows in all", n)
+		}
+	})
+}
+
+func TestPolicyWindowResetSurvivesAnotherCharge(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := quotaRoom(t, listenerPolicy(t, rules.RequestTrack, ";;allow,2,60"))
+		amy := &namedSub{user: "amy", subscriber: subscriber{policy: true}}
+		f.r.Join(amy, "", 0)
+		time.Sleep(30 * time.Minute)
+		if e := f.requestAs("amy", f.free(t, 1)[0]); e != nil {
+			t.Fatal(e)
+		}
+		time.Sleep(40 * time.Minute)
+		synctest.Wait()
+		f.r.do(func() {
+			time.Sleep(20 * time.Minute)
+			f.r.charged([]Charge{{UserID: "bob", Permission: rules.RequestTrack, At: time.Now()}})
+		})
+		synctest.Wait()
+		stateOf(t, f.r)
+		ws := amy.policyWindows()
+		if w := windowFor(ws[len(ws)-1], "request_track"); w.GetRemaining() != 2 {
+			t.Fatalf("amy's reset was lost: %v", w)
+		}
+	})
+}
+
+func TestPolicyWindowCoversMissingPermissions(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := quotaRoom(t, nil)
+		cat := &namedSub{user: "cat", subscriber: subscriber{policy: true}}
+		f.r.Join(cat, "", 0)
+		stateOf(t, f.r)
+		ws := cat.policyWindows()
+		if len(ws) != 1 || len(ws[0].GetWindows()) != len(rules.QuotaPermissions) {
+			t.Fatalf("on join: %v", ws)
+		}
+		if w := windowFor(ws[0], "skip"); w == nil || w.GetAllowed() || w.GetLimited() {
+			t.Fatalf("skip window %v", w)
 		}
 	})
 }

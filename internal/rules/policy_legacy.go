@@ -114,7 +114,8 @@ func parseLegacyEffect(s string) (Effect, *Quota, error) {
 		if err1 != nil || err2 != nil {
 			return 0, nil, fmt.Errorf("bad quota %q", s)
 		}
-		return e, &Quota{Count: n, Window: time.Duration(m) * time.Minute}, nil
+		q, err := quotaOf(n, m)
+		return e, q, err
 	}
 	return 0, nil, fmt.Errorf("want effect or effect,count,windowMinutes, got %q", s)
 }

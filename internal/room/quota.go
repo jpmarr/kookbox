@@ -26,6 +26,7 @@ type quotas struct {
 	set    PolicySet
 	uses   map[quotaKey][]time.Time
 	sent   map[gateway.Subscription]*kookboxv1.PolicyWindow
+	due    map[gateway.Subscription]time.Time
 	timer  *time.Timer
 	gen    int
 	pruned time.Time
@@ -273,10 +274,7 @@ func (r *Room) quota(user string, perm rules.Permission, now time.Time) (rules.W
 		detail = "you have no " + quotaNoun(perm) + " left for now"
 	}
 	e := rpcError(kookboxv1.ErrorCode_ERROR_CODE_QUOTA, detail)
-	if !w.RetryAt.IsZero() {
-		ms := w.RetryAt.UnixMilli()
-		e.RetryAtUnixMs = &ms
-	}
+	e.RetryAtUnixMs = optionalMs(w.RetryAt)
 	return w, e
 }
 
@@ -327,14 +325,15 @@ func optionalMs(t time.Time) *int64 {
 	if t.IsZero() {
 		return nil
 	}
-	ms := t.UnixMilli()
+	ms := t.Add(time.Millisecond - 1).UnixMilli()
 	return &ms
 }
 
-func (r *Room) policyWindow(user string, now time.Time) *kookboxv1.PolicyWindow {
-	pw := &kookboxv1.PolicyWindow{}
+func (r *Room) policyWindow(user string, now time.Time) (pw *kookboxv1.PolicyWindow, due time.Time) {
+	pw = &kookboxv1.PolicyWindow{}
 	for _, perm := range rules.QuotaPermissions {
 		if !r.cfg.Permissions.Allows(user, perm) {
+			pw.Windows = append(pw.Windows, &kookboxv1.PermissionWindow{Permission: perm.String()})
 			continue
 		}
 		w := r.window(user, perm, now)
@@ -349,8 +348,13 @@ func (r *Room) policyWindow(user string, now time.Time) *kookboxv1.PolicyWindow 
 			NextChangeAtUnixMs: optionalMs(w.NextChangeAt),
 			RetryAtUnixMs:      optionalMs(w.RetryAt),
 		})
+		for _, t := range []time.Time{w.ResetsAt, w.NextChangeAt} {
+			if !t.IsZero() && (due.IsZero() || t.Before(due)) {
+				due = t
+			}
+		}
 	}
-	return pw
+	return pw, due
 }
 
 // sendWindow delivers a subscriber's windows if they asked for them and, unless forced, if they changed.
@@ -358,8 +362,9 @@ func (r *Room) sendWindow(sub gateway.Subscription, force bool, now time.Time) {
 	if !sub.PolicyWindows() {
 		return
 	}
-	pw := r.policyWindow(sub.Principal().UserID, now)
+	pw, due := r.policyWindow(sub.Principal().UserID, now)
 	if !force && proto.Equal(r.q.sent[sub], pw) {
+		r.q.due[sub] = due
 		return
 	}
 	ev := &kookboxv1.Event{RoomId: r.cfg.Slug, AtUnixMs: now.UnixMilli(), Body: &kookboxv1.Event_PolicyWindow{PolicyWindow: pw}}
@@ -367,7 +372,7 @@ func (r *Room) sendWindow(sub gateway.Subscription, force bool, now time.Time) {
 		r.dropSub(sub)
 		return
 	}
-	r.q.sent[sub] = pw
+	r.q.sent[sub], r.q.due[sub] = pw, due
 }
 
 // pushWindows sends changed windows to one user's subscribers, or everyone's for "".
@@ -391,29 +396,15 @@ func (r *Room) refreshWindows() {
 func (r *Room) dropSub(sub gateway.Subscription) {
 	delete(r.subs, sub)
 	delete(r.q.sent, sub)
+	delete(r.q.due, sub)
 }
 
 func (r *Room) armPolicyTimer() {
 	r.stopPolicyTimer()
-	now := time.Now()
 	next := r.q.pruned.Add(pruneEvery)
-	seen := map[string]bool{}
-	for sub := range r.subs {
-		user := sub.Principal().UserID
-		if !sub.PolicyWindows() || seen[user] {
-			continue
-		}
-		seen[user] = true
-		for _, perm := range rules.QuotaPermissions {
-			if !r.cfg.Permissions.Allows(user, perm) {
-				continue
-			}
-			w := r.window(user, perm, now)
-			for _, t := range []time.Time{w.ResetsAt, w.NextChangeAt} {
-				if !t.IsZero() && t.Before(next) {
-					next = t
-				}
-			}
+	for _, t := range r.q.due {
+		if !t.IsZero() && t.Before(next) {
+			next = t
 		}
 	}
 	gen := r.q.gen
@@ -496,10 +487,7 @@ func setPolicyIn[K comparable](m map[K]map[rules.Permission]rules.Policy, k K, p
 		}
 		return
 	}
-	if m[k] == nil {
-		m[k] = map[rules.Permission]rules.Policy{}
-	}
-	m[k][perm] = *p
+	putPolicy(m, k, perm, *p)
 }
 
 func (r *Room) setTimeZone(m msgSetTimeZone) *kookboxv1.Error {

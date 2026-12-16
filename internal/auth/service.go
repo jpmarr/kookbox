@@ -188,6 +188,7 @@ func (s *Service) OnRevoke(fn func(Revocation)) (cancel func()) {
 }
 
 // OnMemberChange calls fn after every committed change to a member's role, overrides or membership, until cancel is called.
+// A roomID of 0 means every room.
 func (s *Service) OnMemberChange(fn func(roomID int64, userID string)) (cancel func()) {
 	s.subsMu.Lock()
 	defer s.subsMu.Unlock()

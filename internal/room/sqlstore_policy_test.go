@@ -56,6 +56,12 @@ func TestSQLPolicies(t *testing.T) {
 	if err := s.SetPolicy(ctx, roomID, PolicyScope{UserID: "eve"}, rules.Vote, &deny); !errors.Is(err, ErrNotMember) {
 		t.Fatalf("a non-member's policy: %v", err)
 	}
+	if err := s.SetPolicy(ctx, roomID, PolicyScope{UserID: "eve"}, rules.Vote, nil); !errors.Is(err, ErrNotMember) {
+		t.Fatalf("clearing a non-member's policy: %v", err)
+	}
+	if err := s.SetPolicy(ctx, roomID, PolicyScope{UserID: "amy"}, rules.Skip, nil); err != nil {
+		t.Fatalf("clearing a member's absent policy: %v", err)
+	}
 	if err := s.SetPolicy(ctx, roomID, PolicyScope{}, rules.RequestAlbum, nil); err != nil {
 		t.Fatal(err)
 	}

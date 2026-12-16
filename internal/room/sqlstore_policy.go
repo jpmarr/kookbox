@@ -2,6 +2,7 @@ package room
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -56,14 +57,9 @@ func (s *SQLStore) Policies(ctx context.Context, roomID int64) (PolicySet, error
 				set.Room[perm] = pol
 				continue
 			}
-			role, ok := rules.ParseRole(row.Role)
-			if !ok {
-				continue
+			if role, ok := rules.ParseRole(row.Role); ok {
+				putPolicy(set.Roles, role, perm, pol)
 			}
-			if set.Roles[role] == nil {
-				set.Roles[role] = map[rules.Permission]rules.Policy{}
-			}
-			set.Roles[role][perm] = pol
 		}
 		members, err := q.ListMemberPolicies(ctx, roomID)
 		if err != nil {
@@ -72,13 +68,9 @@ func (s *SQLStore) Policies(ctx context.Context, roomID int64) (PolicySet, error
 		for _, row := range members {
 			perm, pol, err := decodePolicy(row.Permission, row.Policy)
 			bad = append(bad, err)
-			if perm == 0 {
-				continue
+			if perm != 0 {
+				putPolicy(set.Members, row.UserID, perm, pol)
 			}
-			if set.Members[row.UserID] == nil {
-				set.Members[row.UserID] = map[rules.Permission]rules.Policy{}
-			}
-			set.Members[row.UserID][perm] = pol
 		}
 		return nil
 	})
@@ -86,6 +78,13 @@ func (s *SQLStore) Policies(ctx context.Context, roomID int64) (PolicySet, error
 		return PolicySet{}, err
 	}
 	return set, errors.Join(bad...)
+}
+
+func putPolicy[K comparable](m map[K]map[rules.Permission]rules.Policy, k K, perm rules.Permission, pol rules.Policy) {
+	if m[k] == nil {
+		m[k] = map[rules.Permission]rules.Policy{}
+	}
+	m[k][perm] = pol
 }
 
 // MemberPolicies implements Store.
@@ -118,6 +117,13 @@ func (s *SQLStore) SetPolicy(ctx context.Context, roomID int64, scope PolicyScop
 	}
 	if scope.UserID != "" {
 		if p == nil {
+			_, err := s.st.GetMembership(ctx, db.GetMembershipParams{RoomID: roomID, UserID: scope.UserID})
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrNotMember
+			}
+			if err != nil {
+				return err
+			}
 			return s.st.DeleteMemberPolicy(ctx, db.DeleteMemberPolicyParams{RoomID: roomID, UserID: scope.UserID, Permission: perm.String()})
 		}
 		err := s.st.UpsertMemberPolicy(ctx, db.UpsertMemberPolicyParams{RoomID: roomID, UserID: scope.UserID, Permission: perm.String(), Policy: raw})

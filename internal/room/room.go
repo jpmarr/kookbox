@@ -185,7 +185,7 @@ func New(cfg Config) *Room {
 		subs:  map[gateway.Subscription]struct{}{},
 		polls: map[string]*poll{},
 		bans:  map[BanTarget]Ban{},
-		q:     quotas{sent: map[gateway.Subscription]*kookboxv1.PolicyWindow{}},
+		q:     quotas{sent: map[gateway.Subscription]*kookboxv1.PolicyWindow{}, due: map[gateway.Subscription]time.Time{}},
 	}
 }
 

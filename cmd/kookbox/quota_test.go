@@ -105,7 +105,7 @@ func TestQuotaPolicyEndToEnd(t *testing.T) {
 	res, _ := exchange(t, conn, requestTrack("r3", free[2]))
 	e := res.GetError()
 	retry := time.UnixMilli(e.GetRetryAtUnixMs())
-	if e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_QUOTA || retry.Before(start.Add(59*time.Minute)) || retry.After(time.Now().Add(time.Hour)) {
+	if e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_QUOTA || retry.Before(start.Add(59*time.Minute)) || retry.After(time.Now().Add(time.Hour+time.Millisecond)) {
 		t.Fatalf("third request: %v (retry in %v)", e, time.Until(retry))
 	}
 

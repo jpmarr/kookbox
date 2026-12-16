@@ -237,6 +237,7 @@ func TestEvaluateDST(t *testing.T) {
 
 func TestCivilAt(t *testing.T) {
 	ldn, nyc := zone(t, "Europe/London"), zone(t, "America/New_York")
+	akl, kiri := zone(t, "Pacific/Auckland"), zone(t, "Pacific/Kiritimati")
 	utc := func(s string) time.Time { return local(t, time.UTC, s) }
 	tests := []struct {
 		name   string
@@ -251,6 +252,9 @@ func TestCivilAt(t *testing.T) {
 		{"new york gap", nyc, civilDate{2026, 3, 8}, 150, utc("2026-03-08 07:00")},
 		{"london fold", ldn, civilDate{2026, 10, 25}, 90, utc("2026-10-25 00:30")},
 		{"new york fold", nyc, civilDate{2026, 11, 1}, 90, utc("2026-11-01 05:30")},
+		{"auckland fold", akl, civilDate{2026, 4, 5}, 150, utc("2026-04-04 13:30")},
+		{"auckland gap", akl, civilDate{2026, 9, 27}, 150, utc("2026-09-26 14:00")},
+		{"utc+14", kiri, civilDate{2026, 12, 14}, 8 * 60, utc("2026-12-13 18:00")},
 		{"midnight after a short day", ldn, civilDate{2026, 3, 29}, dayMinutes, utc("2026-03-29 23:00")},
 	}
 	for _, tt := range tests {
@@ -293,7 +297,7 @@ func TestParseLegacy(t *testing.T) {
 	bad := []string{
 		"", "Xyz;;allow", "Mon;25:00-26:00;allow", "Mon;08:00;allow", ";;allow,2",
 		";;disallow,2,60", ";;maybe", "Mon;;allow;extra", ";;allow,0,60", ";;allow,2,0", ";;allow,2,1441",
-		"Mon-;;allow", ";8:0-9:00;allow",
+		"Mon-;;allow", ";8:0-9:00;allow", ";;allow,1,9007199254740993",
 	}
 	for _, s := range bad {
 		if _, err := ParseLegacy(s); err == nil {
@@ -327,6 +331,7 @@ func TestPolicyJSON(t *testing.T) {
 		`{"rules":[{"effect":"deny","quota":{"count":1,"windowMinutes":60}}]}`,
 		`{"rules":[{"from":"24:00","to":"01:00","effect":"allow"}]}`,
 		`{"rules":[{"effect":"allow","quota":{"count":1001,"windowMinutes":60}}]}`,
+		`{"rules":[{"effect":"allow","quota":{"count":1,"windowMinutes":9007199254740993}}]}`,
 	}
 	for _, s := range bad {
 		if err := json.Unmarshal([]byte(s), &q); err == nil {

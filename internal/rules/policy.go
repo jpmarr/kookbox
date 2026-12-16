@@ -297,7 +297,17 @@ func (jr jsonRule) rule() (Rule, error) {
 		return r, fmt.Errorf("unknown effect %q", jr.Effect)
 	}
 	if jr.Quota != nil {
-		r.Quota = &Quota{Count: jr.Quota.Count, Window: time.Duration(jr.Quota.WindowMinutes) * time.Minute}
+		var err error
+		if r.Quota, err = quotaOf(jr.Quota.Count, jr.Quota.WindowMinutes); err != nil {
+			return r, err
+		}
 	}
 	return r, nil
+}
+
+func quotaOf(count, minutes int) (*Quota, error) {
+	if minutes < 1 || minutes > int(MaxQuotaWindow/time.Minute) {
+		return nil, fmt.Errorf("a quota window runs from 1 to %d minutes", MaxQuotaWindow/time.Minute)
+	}
+	return &Quota{Count: count, Window: time.Duration(minutes) * time.Minute}, nil
 }

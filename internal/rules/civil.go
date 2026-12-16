@@ -30,7 +30,7 @@ func (c civilDate) at(minute int, loc *time.Location) time.Time {
 	}
 	wall := c.utc().Add(time.Duration(minute) * time.Minute)
 	var best, earliest time.Time
-	for _, probe := range []time.Duration{-12 * time.Hour, 12 * time.Hour} {
+	for _, probe := range []time.Duration{-24 * time.Hour, 24 * time.Hour} {
 		_, off := wall.Add(probe).In(loc).Zone()
 		cand := wall.Add(-time.Duration(off) * time.Second)
 		if earliest.IsZero() || cand.Before(earliest) {
