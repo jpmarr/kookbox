@@ -14,7 +14,6 @@ Future<void> main() async {
   );
 }
 
-/// Takes any invite token from the address bar and loads the session before the first route.
 Future<void> startSession(ProviderContainer container) async {
   container.read(joinTokenProvider);
   try {

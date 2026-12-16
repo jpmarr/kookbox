@@ -409,7 +409,6 @@ class QueueEntry extends $pb.GeneratedMessage {
   @$pb.TagNumber(7)
   Poll ensurePoll() => $_ensure(6);
 
-  /// Display name of requested_by_user_id, when known.
   @$pb.TagNumber(8)
   $core.String get requestedByName => $_getSZ(7);
   @$pb.TagNumber(8)

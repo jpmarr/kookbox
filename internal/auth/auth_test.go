@@ -76,7 +76,6 @@ func newFixture(t *testing.T, mutate ...func(*Config)) *fixture {
 
 func discard() *slog.Logger { return slog.New(slog.DiscardHandler) }
 
-// owner redeems a fresh bootstrap link and returns the owner's principal and cookie token.
 func (f *fixture) owner() (Principal, string) {
 	f.t.Helper()
 	tok, ok, err := f.svc.Bootstrap(f.t.Context(), f.room, false)

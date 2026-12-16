@@ -46,7 +46,6 @@ type identityServer struct {
 	owner *device
 }
 
-// device is one browser: its own cookie jar.
 type device struct {
 	t      *testing.T
 	s      *identityServer
@@ -177,7 +176,6 @@ func (d *device) mustDial() *websocket.Conn {
 	return conn
 }
 
-// command sends cmd and returns its result, skipping events.
 func command(t *testing.T, conn *websocket.Conn, cmd *kookboxv1.Command) *kookboxv1.Result {
 	t.Helper()
 	send(t, conn, cmd)

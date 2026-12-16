@@ -37,14 +37,13 @@ abstract interface class Browser {
   Uri get base;
   Transport connect(Uri url);
 
-  /// Calls a same-origin JSON endpoint with the session cookie.
   Future<ApiResponse> api(
     String method,
     String path, [
     Map<String, Object?>? body,
   ]);
 
-  /// Returns the invite token in the URL fragment (`#t=…`) and removes it from the address bar and history.
+  /// Also strips the `#t=` fragment from the address bar and history.
   String? takeJoinToken();
   String? readSetting(String key);
   void writeSetting(String key, String? value);

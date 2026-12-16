@@ -166,7 +166,6 @@ func (s *Service) SetMember(ctx context.Context, actor Principal, roomID int64, 
 	return nil
 }
 
-// revokeInvitesAbove revokes the member's outstanding invites they could no longer issue.
 func (s *Service) revokeInvitesAbove(ctx context.Context, q *db.Queries, roomID int64, userID string, m member) error {
 	set := rules.Effective(m.role, m.allow, m.deny)
 	capRole, _ := m.role.GrantCap()
@@ -223,7 +222,6 @@ func (s *Service) manage(ctx context.Context, actor Principal, roomID int64, tar
 	return nil
 }
 
-// Devices lists a user's active devices, marking current.
 func (s *Service) devices(ctx context.Context, userID, current string) ([]Device, error) {
 	rows, err := s.st.ListUserDevices(ctx, db.ListUserDevicesParams{UserID: userID, Now: s.now().UnixMilli()})
 	if err != nil {

@@ -327,7 +327,6 @@ func (s *Service) banned(ctx context.Context, roomID int64, userID string) (bool
 	return n > 0, err
 }
 
-// authorize checks that actor holds p in the room and is not banned there.
 func (s *Service) authorize(ctx context.Context, actor Principal, roomID int64, p rules.Permission) error {
 	if set, _ := s.access.effective(roomID, actor.UserID); !set.Has(p) {
 		return ErrForbidden

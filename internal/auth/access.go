@@ -56,7 +56,6 @@ func (a *Access) serverOwner(userID string) bool {
 	return a.users[userID].serverOwner
 }
 
-// effective returns the user's permissions and rank in a room.
 func (a *Access) effective(roomID int64, userID string) (rules.Set, int) {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
@@ -80,7 +79,6 @@ func (a *Access) member(roomID int64, userID string) (member, bool) {
 	return m, ok
 }
 
-// grantCap is the highest role the user may grant in the room and the permissions they may grant by override.
 func (a *Access) grantCap(roomID int64, userID string) (rules.Role, rules.Set) {
 	set, rank := a.effective(roomID, userID)
 	switch rank {

@@ -315,15 +315,14 @@ type QueueEntry struct {
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Track *Track                 `protobuf:"bytes,2,opt,name=track,proto3" json:"track,omitempty"`
 	// Empty for shuffle fillers.
-	RequestedByUserId string `protobuf:"bytes,3,opt,name=requested_by_user_id,json=requestedByUserId,proto3" json:"requested_by_user_id,omitempty"`
-	Dedication        string `protobuf:"bytes,4,opt,name=dedication,proto3" json:"dedication,omitempty"`
-	Locked            bool   `protobuf:"varint,5,opt,name=locked,proto3" json:"locked,omitempty"`
-	NonAutoplay       bool   `protobuf:"varint,6,opt,name=non_autoplay,json=nonAutoplay,proto3" json:"non_autoplay,omitempty"`
-	Poll              *Poll  `protobuf:"bytes,7,opt,name=poll,proto3" json:"poll,omitempty"`
-	// Display name of requested_by_user_id, when known.
-	RequestedByName *string `protobuf:"bytes,8,opt,name=requested_by_name,json=requestedByName,proto3,oneof" json:"requested_by_name,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	RequestedByUserId string  `protobuf:"bytes,3,opt,name=requested_by_user_id,json=requestedByUserId,proto3" json:"requested_by_user_id,omitempty"`
+	Dedication        string  `protobuf:"bytes,4,opt,name=dedication,proto3" json:"dedication,omitempty"`
+	Locked            bool    `protobuf:"varint,5,opt,name=locked,proto3" json:"locked,omitempty"`
+	NonAutoplay       bool    `protobuf:"varint,6,opt,name=non_autoplay,json=nonAutoplay,proto3" json:"non_autoplay,omitempty"`
+	Poll              *Poll   `protobuf:"bytes,7,opt,name=poll,proto3" json:"poll,omitempty"`
+	RequestedByName   *string `protobuf:"bytes,8,opt,name=requested_by_name,json=requestedByName,proto3,oneof" json:"requested_by_name,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *QueueEntry) Reset() {

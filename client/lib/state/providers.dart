@@ -34,7 +34,6 @@ class Session extends Notifier<SessionState> {
 
   Browser get _browser => ref.read(browserProvider);
 
-  /// Reloads the signed-in identity, returning the server's status code.
   Future<int> refresh() async {
     final res = await _browser.api('GET', '/api/me');
     final devAuth = res.body['devAuth'] == true;
@@ -56,7 +55,6 @@ class Session extends Notifier<SessionState> {
     await refresh();
   }
 
-  /// Redeems an invite and returns the room it admits to.
   Future<String> join(String token, String name) async {
     final res = await _browser.api('POST', '/api/join', {
       'token': token,
@@ -82,7 +80,6 @@ class Session extends Notifier<SessionState> {
 
 final sessionProvider = NotifierProvider<Session, SessionState>(Session.new);
 
-/// The invite token taken from the address bar at startup.
 final joinTokenProvider = Provider<String?>(
   (ref) => ref.read(browserProvider).takeJoinToken(),
 );

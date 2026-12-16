@@ -75,7 +75,6 @@ class FakeAudio implements AudioOutput {
 class FakeBrowser implements Browser {
   FakeBrowser({this.name, this.devAuth = true});
 
-  /// The signed-in name, or null when signed out.
   String? name;
   bool devAuth;
   int devStatus = 200;

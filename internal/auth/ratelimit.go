@@ -16,7 +16,6 @@ type bucket struct {
 	at     time.Time
 }
 
-// limiter is a token bucket per key, holding at most maxBuckets keys.
 type limiter struct {
 	perSec float64
 	burst  float64
@@ -59,7 +58,6 @@ func (l *limiter) evict(now time.Time) {
 	}
 }
 
-// allow spends a token, reporting whether one was left.
 func (l *limiter) allow(key string, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
