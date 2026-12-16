@@ -62,7 +62,8 @@ func TestClaimGuardOverHTTP(t *testing.T) {
 	owner, ownerCookie := f.owner()
 	p := f.approvedPairing(owner)
 	body := `{"pollToken":"` + p.PollToken + `"}`
-	if rec := f.do(http.MethodPost, "/api/display/pair/claim", ownerCookie, body); rec.Code != http.StatusConflict {
+	if rec := f.do(http.MethodPost, "/api/display/pair/claim", ownerCookie, body); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), `"room":"`) {
 		t.Fatalf("claim over owner: %d %s", rec.Code, rec.Body)
 	}
 	rec := f.do(http.MethodPost, "/api/display/pair/claim", ownerCookie, `{"pollToken":"`+p.PollToken+`","replace":true}`)

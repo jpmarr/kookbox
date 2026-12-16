@@ -212,7 +212,8 @@ func (s *Service) serveClaimPairing(w http.ResponseWriter, r *http.Request) {
 	}
 	j, waiting, err := s.ClaimPairing(r.Context(), body.PollToken, body.Replace, who)
 	if errors.Is(err, ErrConflict) {
-		writeError(w, http.StatusConflict, "this device is signed in to an account; confirm to replace that session")
+		slug, _ := s.st.GetRoomSlug(r.Context(), j.RoomID)
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "this device is signed in to an account; confirm to replace that session", "room": slug})
 		return
 	}
 	if err != nil {

@@ -318,7 +318,7 @@ func (s *Service) ClaimPairing(ctx context.Context, poll string, replace bool, e
 	case !row.ApprovedBy.Valid:
 		return Joined{}, true, nil
 	case existing != nil && existing.Display == 0 && !replace:
-		return Joined{}, false, ErrConflict
+		return Joined{RoomID: row.RoomID.Int64}, false, ErrConflict
 	}
 	j.RoomID = row.RoomID.Int64
 	var name string
