@@ -136,7 +136,6 @@ class _WebAudio implements AudioOutput {
   _WebAudio() {
     for (final (name, event) in [
       ('playing', AudioEvent.playing),
-      ('stalled', AudioEvent.stalled),
       ('waiting', AudioEvent.stalled),
       ('ended', AudioEvent.ended),
       ('error', AudioEvent.error),

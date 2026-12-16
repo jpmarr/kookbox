@@ -81,10 +81,13 @@ class RoomConnection {
   bool _awaitingSnapshot = false;
   bool _resync = false;
   bool _disposed = false;
+  bool _opening = false;
   int _nextId = 0;
   final _pending = <String, Completer<Result>>{};
 
   RoomView get view => _view;
+
+  bool get _syncing => _joinTimer?.isActive ?? false;
 
   void start() => unawaited(_open());
 
@@ -102,15 +105,18 @@ class RoomConnection {
   }
 
   Future<void> _open() async {
-    if (_disposed || _terminal) return;
+    if (_disposed || _terminal || _opening || _transport != null) return;
     _retry?.cancel();
     _retry = null;
+    _opening = true;
     final DevAuth auth;
     try {
-      auth = await authenticate();
+      auth = await authenticate().timeout(timeout);
     } catch (_) {
+      _opening = false;
       return _scheduleRetry();
     }
+    _opening = false;
     if (_disposed) return;
     switch (auth) {
       case DevAuth.rejected:
@@ -127,7 +133,9 @@ class RoomConnection {
       onDone: () => _onClosed(t),
     );
     try {
-      await t.ready;
+      await t.ready.timeout(timeout);
+    } on TimeoutException {
+      return _drop(t);
     } catch (_) {
       return;
     }
@@ -150,6 +158,7 @@ class RoomConnection {
     _joinTarget = null;
     _awaitingSnapshot = false;
     _write(t, Command(id: id, joinRoom: join));
+    _joinTimer?.cancel();
     _joinTimer = Timer(timeout, () => _drop(t));
   }
 
@@ -268,7 +277,7 @@ class RoomConnection {
     final t = _transport;
     if (t == null) {
       if (_retry != null) start();
-    } else if (_view.status == LinkStatus.live && _joinId == null) {
+    } else if (_view.status == LinkStatus.live && !_syncing) {
       _join(t);
     }
   }

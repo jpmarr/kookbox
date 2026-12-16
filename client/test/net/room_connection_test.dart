@@ -13,7 +13,7 @@ import '../support/fakes.dart';
 const room = 'main';
 
 class Harness {
-  Harness(this.async, {this.auth = DevAuth.ok}) {
+  Harness(this.async, {this.auth = DevAuth.ok, this.authDelay}) {
     conn = RoomConnection(
       roomId: room,
       connect: () {
@@ -21,7 +21,10 @@ class Harness {
         transports.add(t);
         return t;
       },
-      authenticate: () async => auth,
+      authenticate: () async {
+        if (authDelay != null) await Future<void>.delayed(authDelay!);
+        return auth;
+      },
       onChange: views.add,
       wakeups: wakeups.stream,
       backoff: Backoff(random: Random(0)),
@@ -30,6 +33,7 @@ class Harness {
 
   final FakeAsync async;
   DevAuth auth;
+  Duration? authDelay;
   late final RoomConnection conn;
   final transports = <FakeTransport>[];
   final views = <RoomView>[];
@@ -325,6 +329,41 @@ void main() {
       expect(h.transports.first.closed, isTrue);
       expect(h.transports, hasLength(2));
       expect(h.openAndJoin().lastSeq, Int64(5));
+    });
+  });
+
+  test('a hung sign-in or handshake times out and retries', () {
+    fakeAsync((async) {
+      final h = Harness(async, authDelay: const Duration(minutes: 5))
+        ..conn.start();
+      async.elapse(const Duration(seconds: 10));
+      expect(h.status, LinkStatus.reconnecting);
+      expect(h.transports, isEmpty);
+      h.authDelay = null;
+      async.elapse(const Duration(seconds: 1));
+      expect(h.transports, hasLength(1));
+      async.elapse(const Duration(seconds: 10));
+      expect(h.transports.first.closed, isTrue);
+      expect(h.status, LinkStatus.reconnecting);
+    });
+  });
+
+  test('repeated wakeups during a probe do not stack deadlines', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.live(seq: 5);
+      h.wakeups.add(null);
+      h.flush();
+      h.joined(epoch: 'e2', seq: 1);
+      async.elapse(const Duration(seconds: 5));
+      h.wakeups.add(null);
+      h.flush();
+      expect(h.t.sent.where((c) => c.hasJoinRoom()), hasLength(2));
+      h.event(snapshotEvent(room, 1, epoch: 'e2'));
+      async.elapse(const Duration(seconds: 30));
+      expect(h.t.closed, isFalse);
+      expect(h.transports, hasLength(1));
+      expect(h.conn.view.room.epoch, 'e2');
     });
   });
 

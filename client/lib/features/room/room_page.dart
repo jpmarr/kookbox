@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../net/room_connection.dart';
 import '../../state/providers.dart';
+import '../signin/signed_out.dart';
 import 'queue_view.dart';
 import 'search_panel.dart';
 
@@ -17,12 +18,7 @@ class RoomPage extends ConsumerWidget {
     final view = ref.watch(roomProvider(roomId));
     final room = ref.read(roomProvider(roomId).notifier);
     final name = ref.watch(devNameProvider);
-    ref.listen(roomProvider(roomId).select((v) => v.status), (_, status) {
-      if (status == LinkStatus.unauthorized) {
-        ref.read(devNameProvider.notifier).signOut();
-        context.go('/signin?from=${Uri.encodeComponent('/room/$roomId')}');
-      }
-    });
+    redirectWhenSignedOut(ref, context, roomId, '/room/$roomId');
     return Scaffold(
       appBar: AppBar(
         title: Text('kookbox · $roomId'),

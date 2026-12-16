@@ -57,6 +57,7 @@ void main() {
     expect(browser.posted, contains('jo'));
     expect(browser.settings[devNameKey], 'jo');
     expect(find.text('kookbox · main'), findsOneWidget);
+    await goLive(tester, browser.transports.single);
   });
 
   testWidgets('room shows now playing and the queue, then search and request', (
@@ -110,6 +111,20 @@ void main() {
     await tester.pump();
     expect(find.text('Requested Hello Song'), findsOneWidget);
     expect(find.text('Artist — requested by jo'), findsOneWidget);
+  });
+
+  testWidgets('a tab whose stored identity changed is sent to sign in', (
+    tester,
+  ) async {
+    final browser = await pumpApp(tester);
+    await tester.pumpAndSettle();
+    await goLive(tester, browser.transports.single);
+    browser.settings[devNameKey] = 'someone-else';
+    browser.transports.single.serverClose(1006);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Join'), findsOneWidget);
+    expect(browser.posted, ['jo']);
   });
 
   testWidgets('display starts the speaker on a tap', (tester) async {

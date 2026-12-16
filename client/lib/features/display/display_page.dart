@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../state/providers.dart';
 import '../room/queue_view.dart';
+import '../signin/signed_out.dart';
 import 'speaker.dart';
 
 class DisplayPage extends ConsumerStatefulWidget {
@@ -29,6 +30,15 @@ class _DisplayPageState extends ConsumerState<DisplayPage> {
   @override
   Widget build(BuildContext context) {
     final view = ref.watch(roomProvider(widget.roomId));
+    redirectWhenSignedOut(
+      ref,
+      context,
+      widget.roomId,
+      Uri(
+        path: '/display',
+        queryParameters: {'room': widget.roomId},
+      ).toString(),
+    );
     return Scaffold(
       body: SafeArea(
         child: ListView(

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../net/room_connection.dart';
 import '../../protocol/protocol.dart';
 import 'queue_view.dart';
 
@@ -73,8 +74,11 @@ class _SearchPanelState extends State<SearchPanel> {
     try {
       await widget.send(Command(request: Request(track: t.ref)));
       message = 'Requested ${t.title}';
-    } catch (e) {
+    } on CommandError catch (e) {
       message = 'Could not request ${t.title}: $e';
+    } catch (_) {
+      message =
+          'Lost the connection; check the queue before requesting ${t.title} again';
     }
     if (!mounted) return;
     setState(() => _requesting.remove(key));

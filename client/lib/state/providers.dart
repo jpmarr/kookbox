@@ -62,8 +62,10 @@ class Room extends Notifier<RoomView> {
 
   // The dev cookie key is per server process, so re-sign before every connect.
   Future<DevAuth> _authenticate(Browser browser) async {
-    final name = browser.readSetting(devNameKey);
-    if (name == null) return DevAuth.rejected;
+    final name = ref.read(devNameProvider);
+    if (name == null || browser.readSetting(devNameKey) != name) {
+      return DevAuth.rejected;
+    }
     final int status;
     try {
       status = await browser.postDevSession(name);
@@ -71,7 +73,9 @@ class Room extends Notifier<RoomView> {
       return DevAuth.failed;
     }
     if (status == 200) return DevAuth.ok;
-    return status == 400 ? DevAuth.rejected : DevAuth.failed;
+    if (status != 400) return DevAuth.failed;
+    browser.writeSetting(devNameKey, null);
+    return DevAuth.rejected;
   }
 
   Future<Result> send(Command cmd) => _conn.send(cmd);
