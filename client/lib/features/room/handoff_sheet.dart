@@ -55,7 +55,7 @@ class _HandoffSheetState extends ConsumerState<HandoffSheet> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final h = _handoff;
-    final expires = h?.expiresAt;
+    final expires = h?.localExpiresAt;
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),

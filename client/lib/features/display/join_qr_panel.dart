@@ -59,8 +59,7 @@ class JoinCodePoller extends ValueNotifier<JoinCode?> {
     try {
       final raw = await _fetch();
       if (_disposed) return;
-      final skew = raw.serverNow?.difference(clock.now()) ?? Duration.zero;
-      final code = raw.shifted(skew);
+      final code = raw.shifted(serverOffset(raw.serverNow));
       _backoff.reset();
       _show(code);
       _timer = Timer(joinCodeRefetchDelay(code, clock.now()), _poll);

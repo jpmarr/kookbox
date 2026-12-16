@@ -21,6 +21,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       final session = ref.read(sessionProvider);
       if (session.isDisplay) return '/display';
       if (session.signedIn) return null;
+      final room = state.pathParameters['id'];
+      if (room != null && session.wasDenied(room)) return null;
       return Uri(
         path: '/signin',
         queryParameters: {'from': state.uri.toString()},

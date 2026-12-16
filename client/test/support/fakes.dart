@@ -98,6 +98,7 @@ class FakeBrowser implements Browser {
   String? displayRoom;
   List<Map<String, Object?>>? rooms;
   List<String> pending = [];
+  bool? canHandoff = true;
   final handlers = <String, ApiResponse Function(Map<String, Object?>? body)>{};
   final bodies = <String, List<Map<String, Object?>?>>{};
   final gates = <String, Completer<void>>{};
@@ -163,6 +164,7 @@ class FakeBrowser implements Browser {
           'display': displayRoom == null ? null : {'room': displayRoom},
           'rooms': ?rooms,
           'pending': pending,
+          'canHandoff': ?canHandoff,
         });
       case 'POST /api/dev/session':
         posted.add(body!['name']! as String);

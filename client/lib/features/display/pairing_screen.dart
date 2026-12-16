@@ -107,20 +107,35 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
     } on ApiError catch (e) {
       if (!mounted) return;
       if (e.status == 410) return _pair();
-      if (e.status == 409) {
-        _timer?.cancel();
-        setState(() {
-          _confirmedAs = null;
-          _askAs = as;
-          _askRoom = e.body['room'] as String?;
-          _askName = e.body['name'] as String?;
-        });
-        return;
-      }
+      if (e.status == 409) return _askAgain(e.body['room'] as String?);
       _after(_retryDelay(), _poll);
     } catch (_) {
       if (mounted) _after(_retryDelay(), _poll);
     }
+  }
+
+  Future<void> _askAgain(String? room) async {
+    _timer?.cancel();
+    final int status;
+    try {
+      status = await ref.read(sessionProvider.notifier).refresh();
+    } catch (_) {
+      if (mounted) _after(_retryDelay(), _poll);
+      return;
+    }
+    if (!mounted) return;
+    final session = ref.read(sessionProvider);
+    if (status != 200 || !session.signedIn || session.isDisplay) {
+      setState(_resetConsent);
+      _after(status == 401 ? pairPollInterval : _retryDelay(), _poll);
+      return;
+    }
+    setState(() {
+      _confirmedAs = null;
+      _askAs = session.userId;
+      _askRoom = room;
+      _askName = session.name;
+    });
   }
 
   void _confirmReplace() {

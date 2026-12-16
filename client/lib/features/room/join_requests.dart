@@ -10,8 +10,15 @@ import '../../ui/avatar.dart';
 const joinRequestsOpenPoll = Duration(seconds: 10);
 const joinRequestsIdlePoll = Duration(seconds: 30);
 
-class JoinRequestsPoller extends ValueNotifier<List<JoinRequest>> {
-  JoinRequestsPoller(this._fetch) : super(const []);
+class JoinRequestsState {
+  const JoinRequestsState({this.requests = const [], this.failed = false});
+
+  final List<JoinRequest> requests;
+  final bool failed;
+}
+
+class JoinRequestsPoller extends ValueNotifier<JoinRequestsState> {
+  JoinRequestsPoller(this._fetch) : super(const JoinRequestsState());
 
   final Future<List<JoinRequest>> Function() _fetch;
   Timer? _timer;
@@ -27,8 +34,18 @@ class JoinRequestsPoller extends ValueNotifier<List<JoinRequest>> {
     _timer?.cancel();
     try {
       final list = await _fetch();
-      if (!_disposed) value = list;
-    } catch (_) {}
+      if (!_disposed) value = JoinRequestsState(requests: list);
+    } on ApiError catch (e) {
+      if (!_disposed) {
+        value = e.status == 403
+            ? const JoinRequestsState()
+            : JoinRequestsState(requests: value.requests, failed: true);
+      }
+    } catch (_) {
+      if (!_disposed) {
+        value = JoinRequestsState(requests: value.requests, failed: true);
+      }
+    }
     if (_disposed) return;
     _timer?.cancel();
     _timer = Timer(
@@ -85,13 +102,13 @@ class _JoinRequestsButtonState extends ConsumerState<JoinRequestsButton> {
   Widget build(BuildContext context) {
     return ValueListenableBuilder(
       valueListenable: _poller,
-      builder: (context, requests, _) => IconButton(
+      builder: (context, state, _) => IconButton(
         key: const Key('join-requests'),
         tooltip: 'Join requests',
         onPressed: _openSheet,
         icon: Badge.count(
-          count: requests.length,
-          isLabelVisible: requests.isNotEmpty,
+          count: state.requests.length,
+          isLabelVisible: state.requests.isNotEmpty,
           child: const Icon(Icons.person_add_alt),
         ),
       ),
@@ -155,7 +172,7 @@ class _JoinRequestsSheetState extends ConsumerState<JoinRequestsSheet> {
     return SafeArea(
       child: ValueListenableBuilder(
         valueListenable: widget.poller,
-        builder: (context, requests, _) => ListView(
+        builder: (context, state, _) => ListView(
           shrinkWrap: true,
           children: [
             ListTile(title: Text('Waiting to join', style: text.titleLarge)),
@@ -164,9 +181,19 @@ class _JoinRequestsSheetState extends ConsumerState<JoinRequestsSheet> {
                 key: const Key('join-requests-message'),
                 title: Text(_message!),
               ),
-            if (requests.isEmpty)
+            if (state.failed)
+              ListTile(
+                key: const Key('join-requests-failed'),
+                title: const Text("Couldn't load join requests"),
+                trailing: TextButton(
+                  key: const Key('join-requests-retry'),
+                  onPressed: widget.poller.refresh,
+                  child: const Text('Retry'),
+                ),
+              )
+            else if (state.requests.isEmpty)
               const ListTile(title: Text('Nobody is waiting.')),
-            for (final r in requests)
+            for (final r in state.requests)
               ListTile(
                 key: ValueKey('join-request-${r.userId}'),
                 leading: AvatarBadge(avatar: r.avatar, name: r.name),

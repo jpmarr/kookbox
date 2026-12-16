@@ -37,6 +37,7 @@ class SessionState {
     this.devAuth = false,
     this.unreachable = false,
     this.serverOwner = false,
+    this.canHandoff = false,
     this.displayRoom,
     this.rooms = const [],
     this.pending = const [],
@@ -51,6 +52,7 @@ class SessionState {
   final bool devAuth;
   final bool unreachable;
   final bool serverOwner;
+  final bool canHandoff;
   final String? displayRoom;
   final List<RoomAccess> rooms;
   final List<String> pending;
@@ -124,6 +126,7 @@ class Session extends Notifier<SessionState> {
         avatar: b['avatar'] as String?,
         devAuth: devAuth,
         serverOwner: b['serverOwner'] == true,
+        canHandoff: b['canHandoff'] == true,
         displayRoom: display is Map ? display['room'] as String? : null,
         rooms: [
           for (final r in b['rooms'] as List? ?? const [])
@@ -174,7 +177,13 @@ class Session extends Notifier<SessionState> {
       pending: pending && room.isNotEmpty ? [room] : const [],
       denied: {...state.denied}..remove(room),
     );
-    await _quietRefresh();
+    if (pending && room.isNotEmpty) {
+      try {
+        await checkPending(room);
+      } catch (_) {}
+    } else {
+      await _quietRefresh();
+    }
     return JoinResult(room, pending: pending);
   }
 
@@ -196,6 +205,7 @@ class Session extends Notifier<SessionState> {
     avatar: state.avatar,
     devAuth: state.devAuth,
     serverOwner: state.serverOwner,
+    canHandoff: state.canHandoff,
     displayRoom: state.displayRoom,
     rooms: state.rooms,
     pending: state.pending,

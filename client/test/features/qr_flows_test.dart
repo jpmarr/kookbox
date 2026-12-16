@@ -241,25 +241,39 @@ void main() {
       await goLive(tester, browser.transports.single);
     });
 
-    testWidgets('a later 409 naming someone else asks again', (tester) async {
-      var sees = 'u_jo';
+    testWidgets('a 409 rereads the session and names who it found', (
+      tester,
+    ) async {
       final browser = await pumpApp(
         tester,
         at: '/display',
-        setUp: (b) => serveConsentClaim(b, () => true, serverSees: () => sees),
+        setUp: (b) =>
+            serveConsentClaim(b, () => true, serverSees: () => 'u_${b.name}'),
       );
       await tester.pump(const Duration(seconds: 2));
       await tester.pump();
-      sees = 'u_kim';
+      expect(find.text(question('jo')), findsOneWidget);
+
+      browser.name = 'kim';
       await tapVisible(tester, 'pair-replace-confirm');
-      expect(
-        browser.bodies['POST /api/display/pair/claim']!.last?['replace'],
-        true,
-      );
+      expect(browser.bodies['POST /api/display/pair/claim']!.last, {
+        'pollToken': 'poll1',
+        'replace': true,
+        'as': 'u_jo',
+      });
       expect(find.text(question('kim')), findsOneWidget);
       final claims = browser.count('POST /api/display/pair/claim');
       await tester.pump(const Duration(seconds: 10));
       expect(browser.count('POST /api/display/pair/claim'), claims);
+
+      await tapVisible(tester, 'pair-replace-confirm');
+      expect(browser.bodies['POST /api/display/pair/claim']!.last, {
+        'pollToken': 'poll1',
+        'replace': true,
+        'as': 'u_kim',
+      });
+      expect(find.byType(DisplayRoomView), findsOneWidget);
+      await goLive(tester, browser.transports.single);
     });
 
     testWidgets('a new pairing forgets the earlier consent', (tester) async {
@@ -687,6 +701,35 @@ void main() {
       await goLive(tester, browser.transports.single);
     });
 
+    testWidgets('a denial seen right after joining shows at once', (
+      tester,
+    ) async {
+      final browser = await pumpApp(
+        tester,
+        name: null,
+        devAuth: false,
+        joinToken: 'tok',
+        at: '/join',
+        setUp: (b) => b.on(
+          'POST /api/join',
+          (_) => const ApiResponse(200, {
+            'userId': 'u_Gus',
+            'name': 'Gus',
+            'room': 'main',
+            'pending': true,
+          }),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('join-name')), 'Gus');
+      await tester.ensureVisible(find.byKey(const Key('join-submit')));
+      await tester.tap(find.byKey(const Key('join-submit')));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const Key('join-denied')), findsOneWidget);
+      expect(browser.count('GET /api/me'), 2);
+    });
+
     testWidgets('a reload while pending shows the waiting view', (
       tester,
     ) async {
@@ -1013,6 +1056,59 @@ void main() {
       expect(find.text('Nobody is waiting.'), findsOneWidget);
     });
 
+    testWidgets('join requests tell a load failure from an empty list', (
+      tester,
+    ) async {
+      var status = 503;
+      final browser = await pumpApp(
+        tester,
+        setUp: (b) => b
+          ..member('main', ['join', 'invite'])
+          ..on(
+            'GET /api/rooms/main/join-requests',
+            (_) => status == 200
+                ? const ApiResponse(200, {
+                    'requests': [
+                      {'userId': 'u_gus', 'name': 'Gus', 'avatar': null},
+                    ],
+                  })
+                : ApiResponse(status, const {'error': 'no'}),
+          ),
+      );
+      await tester.pumpAndSettle();
+      await goLive(tester, browser.transports.single);
+      await tester.tap(find.byKey(const Key('join-requests')));
+      await tester.pumpAndSettle();
+      expect(find.text("Couldn't load join requests"), findsOneWidget);
+      expect(find.text('Nobody is waiting.'), findsNothing);
+
+      status = 200;
+      await tester.tap(find.byKey(const Key('join-requests-retry')));
+      await tester.pumpAndSettle();
+      expect(find.text("Couldn't load join requests"), findsNothing);
+      expect(find.text('Gus'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('join-requests')),
+          matching: find.text('1'),
+        ),
+        findsOneWidget,
+      );
+
+      status = 403;
+      await tester.pump(const Duration(seconds: 30));
+      await tester.pump();
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('join-requests')),
+          matching: find.text('1'),
+        ),
+        findsNothing,
+      );
+    });
+
     testWidgets('a request someone else answered says so', (tester) async {
       final browser = await pumpApp(
         tester,
@@ -1094,6 +1190,72 @@ void main() {
       );
     });
 
+    testWidgets('join QR settings scroll on a short screen', (tester) async {
+      tester.view
+        ..physicalSize = const Size(640, 360)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final browser = await pumpApp(
+        tester,
+        setUp: (b) => b
+          ..member('main', ['join', 'manage_room'])
+          ..on(
+            'GET /api/rooms/main/join-settings',
+            (_) =>
+                const ApiResponse(200, {'mode': 'rotating', 'approval': false}),
+          )
+          ..on(
+            'PUT /api/rooms/main/join-settings',
+            (_) => const ApiResponse(500, {'error': 'broken'}),
+          ),
+      );
+      await tester.pumpAndSettle();
+      await goLive(tester, browser.transports.single);
+      await tester.tap(find.byKey(const Key('room-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Join QR settings'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('join-approval')));
+      await tester.pumpAndSettle();
+      final error = find.byKey(const Key('join-settings-error'));
+      await tester.ensureVisible(error);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(error).bottom, lessThanOrEqualTo(360));
+      expect(
+        find.ancestor(of: error, matching: find.byType(SingleChildScrollView)),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('no handoff in the menu unless the server allows it', (
+      tester,
+    ) async {
+      final browser = await pumpApp(
+        tester,
+        setUp: (b) => b
+          ..canHandoff = null
+          ..member('main', ['join', 'manage_room']),
+      );
+      await tester.pumpAndSettle();
+      await goLive(tester, browser.transports.single);
+      await tester.tap(find.byKey(const Key('room-menu')));
+      await tester.pumpAndSettle();
+      expect(find.text('Add another device'), findsNothing);
+      expect(find.text('Join QR settings'), findsOneWidget);
+    });
+
+    testWidgets('no menu at all with nothing to offer', (tester) async {
+      final browser = await pumpApp(
+        tester,
+        setUp: (b) => b
+          ..canHandoff = false
+          ..member('main', ['join']),
+      );
+      await tester.pumpAndSettle();
+      await goLive(tester, browser.transports.single);
+      expect(find.byKey(const Key('room-menu')), findsNothing);
+    });
+
     testWidgets('a failed settings save reverts', (tester) async {
       final browser = await pumpApp(
         tester,
@@ -1123,6 +1285,39 @@ void main() {
         findsOneWidget,
       );
     });
+
+    for (final (skew, label) in [
+      (const Duration(minutes: 3), 'ahead'),
+      (const Duration(minutes: -3), 'behind'),
+    ]) {
+      testWidgets('the handoff countdown follows the server clock ($label)', (
+        tester,
+      ) async {
+        final browser = await pumpApp(
+          tester,
+          setUp: (b) => b.on('POST /api/me/handoff', (_) {
+            final server = clock.now().subtract(skew);
+            return ApiResponse(200, {
+              'url': 'https://kookbox.test/handoff#t=hh',
+              'serverNow': server.toIso8601String(),
+              'expiresAt': server
+                  .add(const Duration(seconds: 60))
+                  .toIso8601String(),
+            });
+          }),
+        );
+        await tester.pumpAndSettle();
+        await goLive(tester, browser.transports.single);
+        await tester.tap(find.byKey(const Key('room-menu')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Add another device'));
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('Works once, for 1:00'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 60));
+        expect(find.text('This code has expired'), findsOneWidget);
+      });
+    }
 
     testWidgets('add another device shows a 60 s handoff code', (tester) async {
       final browser = await pumpApp(

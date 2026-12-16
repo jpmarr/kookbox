@@ -50,30 +50,32 @@ class _RoomView extends ConsumerWidget {
             onPressed: () => context.go('/display'),
             child: const Text('Display'),
           ),
-          PopupMenuButton<_MenuItem>(
-            key: const Key('room-menu'),
-            onSelected: (item) => switch (item) {
-              _MenuItem.handoff => showHandoff(context),
-              _MenuItem.joinSettings => showJoinSettings(context, roomId),
-            },
-            itemBuilder: (_) => [
-              const PopupMenuItem(
-                value: _MenuItem.handoff,
-                child: ListTile(
-                  leading: Icon(Icons.devices),
-                  title: Text('Add another device'),
-                ),
-              ),
-              if (session.may(roomId, 'manage_room'))
-                const PopupMenuItem(
-                  value: _MenuItem.joinSettings,
-                  child: ListTile(
-                    leading: Icon(Icons.qr_code),
-                    title: Text('Join QR settings'),
+          if (session.canHandoff || session.may(roomId, 'manage_room'))
+            PopupMenuButton<_MenuItem>(
+              key: const Key('room-menu'),
+              onSelected: (item) => switch (item) {
+                _MenuItem.handoff => showHandoff(context),
+                _MenuItem.joinSettings => showJoinSettings(context, roomId),
+              },
+              itemBuilder: (_) => [
+                if (session.canHandoff)
+                  const PopupMenuItem(
+                    value: _MenuItem.handoff,
+                    child: ListTile(
+                      leading: Icon(Icons.devices),
+                      title: Text('Add another device'),
+                    ),
                   ),
-                ),
-            ],
-          ),
+                if (session.may(roomId, 'manage_room'))
+                  const PopupMenuItem(
+                    value: _MenuItem.joinSettings,
+                    child: ListTile(
+                      leading: Icon(Icons.qr_code),
+                      title: Text('Join QR settings'),
+                    ),
+                  ),
+              ],
+            ),
           IconButton(
             tooltip: 'Sign out ${name ?? ''}',
             icon: const Icon(Icons.logout),

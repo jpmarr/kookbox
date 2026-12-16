@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../platform/browser.dart';
@@ -8,6 +9,10 @@ DateTime? parseTime(Object? v) => switch (v) {
   final int ms => DateTime.fromMillisecondsSinceEpoch(ms),
   _ => null,
 };
+
+/// How far the server clock is ahead of this one, from a `serverNow` field.
+Duration serverOffset(DateTime? serverNow) =>
+    serverNow?.difference(clock.now()) ?? Duration.zero;
 
 String _room(String slug) => '/api/rooms/${Uri.encodeComponent(slug)}';
 
@@ -85,10 +90,13 @@ class JoinRequest {
 }
 
 class Handoff {
-  const Handoff({required this.url, required this.expiresAt});
+  const Handoff({required this.url, required this.expiresAt, this.serverNow});
 
   final String url;
   final DateTime? expiresAt;
+  final DateTime? serverNow;
+
+  DateTime? get localExpiresAt => expiresAt?.subtract(serverOffset(serverNow));
 }
 
 class HandoffPreview {
@@ -210,6 +218,7 @@ class KookboxApi {
     return Handoff(
       url: b['url'] as String? ?? '',
       expiresAt: parseTime(b['expiresAt']),
+      serverNow: parseTime(b['serverNow']),
     );
   }
 

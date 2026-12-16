@@ -7,6 +7,7 @@ Future<void> showJoinSettings(BuildContext context, String roomId) =>
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (_) => JoinSettingsSheet(roomId: roomId),
     );
 
@@ -65,7 +66,7 @@ class _JoinSettingsSheetState extends ConsumerState<JoinSettingsSheet> {
     final text = Theme.of(context).textTheme;
     final s = _settings;
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
