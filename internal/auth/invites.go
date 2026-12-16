@@ -317,6 +317,9 @@ func (s *Service) checkInvite(ctx context.Context, q *db.Queries, inv db.ClaimIn
 }
 
 func (s *Service) needsApproval(ctx context.Context, q *db.Queries, roomID int64, userID string) (bool, error) {
+	if set, _ := s.access.effective(roomID, userID); set.Has(rules.Join) {
+		return false, nil
+	}
 	_, err := q.GetMembership(ctx, db.GetMembershipParams{RoomID: roomID, UserID: userID})
 	if errors.Is(err, sql.ErrNoRows) {
 		return true, nil

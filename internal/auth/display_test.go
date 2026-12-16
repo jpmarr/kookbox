@@ -23,7 +23,7 @@ func (f *fixture) display(approver Principal, room int64) (Principal, string) {
 	if err := f.svc.ApprovePairing(f.t.Context(), approver, p.Code, room); err != nil {
 		f.t.Fatalf("approve: %v", err)
 	}
-	j, waiting, err := f.svc.ClaimPairing(f.t.Context(), p.PollToken, false, nil)
+	j, waiting, err := f.svc.ClaimPairing(f.t.Context(), Claim{PollToken: p.PollToken})
 	if err != nil || waiting {
 		f.t.Fatalf("claim: %v %v", waiting, err)
 	}
@@ -62,7 +62,7 @@ func TestDisplayPairing(t *testing.T) {
 	if len(p.Code) != codeLen || strings.Trim(p.Code, codeAlphabet) != "" || p.URL != "https://kook.example/pair#c="+p.Code {
 		t.Fatalf("pairing %+v", p)
 	}
-	if _, waiting, err := f.svc.ClaimPairing(t.Context(), p.PollToken, false, nil); err != nil || !waiting {
+	if _, waiting, err := f.svc.ClaimPairing(t.Context(), Claim{PollToken: p.PollToken}); err != nil || !waiting {
 		t.Fatalf("claim before approval: %v %v", waiting, err)
 	}
 	lower := strings.ToLower(p.Code[:4]) + "-" + p.Code[4:]
@@ -75,11 +75,11 @@ func TestDisplayPairing(t *testing.T) {
 	if err := f.svc.ApprovePairing(t.Context(), owner, p.Code, f.room); !errors.Is(err, ErrInviteInvalid) {
 		t.Fatalf("second approval: %v", err)
 	}
-	j, waiting, err := f.svc.ClaimPairing(t.Context(), p.PollToken, false, nil)
+	j, waiting, err := f.svc.ClaimPairing(t.Context(), Claim{PollToken: p.PollToken})
 	if err != nil || waiting || j.Token == "" {
 		t.Fatalf("claim: %+v %v %v", j, waiting, err)
 	}
-	if _, _, err := f.svc.ClaimPairing(t.Context(), p.PollToken, false, nil); !errors.Is(err, ErrInviteInvalid) {
+	if _, _, err := f.svc.ClaimPairing(t.Context(), Claim{PollToken: p.PollToken}); !errors.Is(err, ErrInviteInvalid) {
 		t.Fatalf("second claim: %v", err)
 	}
 	d, err := f.authenticate(j.Token)
@@ -127,10 +127,10 @@ func TestPairingRefusals(t *testing.T) {
 	if err := f.svc.ApprovePairing(t.Context(), owner, p.Code, f.room); !errors.Is(err, ErrInviteInvalid) {
 		t.Errorf("expired approval: %v", err)
 	}
-	if _, _, err := f.svc.ClaimPairing(t.Context(), p.PollToken, false, nil); !errors.Is(err, ErrInviteInvalid) {
+	if _, _, err := f.svc.ClaimPairing(t.Context(), Claim{PollToken: p.PollToken}); !errors.Is(err, ErrInviteInvalid) {
 		t.Errorf("expired claim: %v", err)
 	}
-	if _, _, err := f.svc.ClaimPairing(t.Context(), "nonsense", false, nil); !errors.Is(err, ErrInviteInvalid) {
+	if _, _, err := f.svc.ClaimPairing(t.Context(), Claim{PollToken: "nonsense"}); !errors.Is(err, ErrInviteInvalid) {
 		t.Errorf("bad poll token: %v", err)
 	}
 }
@@ -193,20 +193,33 @@ func TestDisplayLapsesWithItsPairer(t *testing.T) {
 	if err := f.svc.SetMember(t.Context(), owner, f.room, mod.UserID, MemberChange{Role: &listener}); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(ended, d.DeviceID) {
-		t.Errorf("display connection not ended: %v", ended)
+	if !slices.Contains(ended, d.DeviceID) || f.svc.DeviceActive(d.DeviceID) {
+		t.Errorf("lapsed display not revoked: ended %v", ended)
 	}
-	for range 40 {
-		if _, err := f.authenticate(cookie); !errors.Is(err, ErrUnauthenticated) {
-			t.Fatalf("lapsed display: %v", err)
-		}
+	if _, err := f.authenticate(cookie); !errors.Is(err, ErrUnauthenticated) {
+		t.Fatalf("lapsed display: %v", err)
 	}
 	moderator := rules.RoleModerator
 	if err := f.svc.SetMember(t.Context(), owner, f.room, mod.UserID, MemberChange{Role: &moderator}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := f.authenticate(cookie); !errors.Is(err, ErrUnauthenticated) {
+		t.Fatalf("revoked display came back: %v", err)
+	}
+	d, cookie = f.display(mod, f.room)
+	if err := f.st.UpsertUserBan(t.Context(), db.UpsertUserBanParams{RoomID: f.room, UserID: nullString(mod.UserID), ByUserID: owner.UserID, CreatedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	for range 40 {
+		if _, err := f.authenticate(cookie); !errors.Is(err, ErrUnauthenticated) {
+			t.Fatalf("display of a banned pairer: %v", err)
+		}
+	}
+	if _, err := f.st.DeleteUserBan(t.Context(), db.DeleteUserBanParams{RoomID: f.room, UserID: nullString(mod.UserID)}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := f.authenticate(cookie); err != nil {
-		t.Fatalf("display after the pairer regained invite (and not rate limited): %v", err)
+		t.Fatalf("display after the ban lifted (and not rate limited): %v", err)
 	}
 	if err := f.svc.RemoveMember(t.Context(), owner, f.room, d.UserID); err != nil {
 		t.Fatal(err)

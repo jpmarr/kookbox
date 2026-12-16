@@ -31,12 +31,12 @@ func TestClaimGuardsAPersonalSession(t *testing.T) {
 	owner, _ := f.owner()
 	lis, lisCookie := f.join(f.invite(owner, f.room, rules.RoleListener), "Lee")
 	p := f.approvedPairing(owner)
-	if _, _, err := f.svc.ClaimPairing(t.Context(), p.PollToken, false, &lis); !errors.Is(err, ErrConflict) {
+	if _, _, err := f.svc.ClaimPairing(t.Context(), Claim{PollToken: p.PollToken, As: lis.UserID, Existing: &lis}); !errors.Is(err, ErrConflict) {
 		t.Fatalf("claim over a personal session: %v", err)
 	}
 	var ended []string
 	defer f.svc.OnRevoke(func(r Revocation) { ended = append(ended, r.DeviceID) })()
-	j, _, err := f.svc.ClaimPairing(t.Context(), p.PollToken, true, &lis)
+	j, _, err := f.svc.ClaimPairing(t.Context(), Claim{PollToken: p.PollToken, Replace: true, As: lis.UserID, Existing: &lis})
 	if err != nil || j.Token == "" {
 		t.Fatalf("replacing claim: %+v %v", j, err)
 	}
@@ -48,7 +48,7 @@ func TestClaimGuardsAPersonalSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	again := f.approvedPairing(owner)
-	j2, _, err := f.svc.ClaimPairing(t.Context(), again.PollToken, false, &d)
+	j2, _, err := f.svc.ClaimPairing(t.Context(), Claim{PollToken: again.PollToken, Existing: &d})
 	if err != nil || j2.Token == "" {
 		t.Fatalf("display over a display: %+v %v", j2, err)
 	}
@@ -66,7 +66,14 @@ func TestClaimGuardOverHTTP(t *testing.T) {
 		!strings.Contains(rec.Body.String(), `"room":"`) {
 		t.Fatalf("claim over owner: %d %s", rec.Code, rec.Body)
 	}
-	rec := f.do(http.MethodPost, "/api/display/pair/claim", ownerCookie, `{"pollToken":"`+p.PollToken+`","replace":true}`)
+	stale := f.do(http.MethodPost, "/api/display/pair/claim", ownerCookie, `{"pollToken":"`+p.PollToken+`","replace":true,"as":"u_someone"}`)
+	if stale.Code != http.StatusConflict || stale.Body.String() != `{"error":"you are signed in as someone else now","name":"Olive","room":"main"}`+"\n" {
+		t.Fatalf("stale replace: %d %s", stale.Code, stale.Body)
+	}
+	if rec := f.do(http.MethodPost, "/api/display/pair/claim", ownerCookie, body); !strings.Contains(rec.Body.String(), `"name":"Olive"`) {
+		t.Fatalf("no name in the 409: %s", rec.Body)
+	}
+	rec := f.do(http.MethodPost, "/api/display/pair/claim", ownerCookie, `{"pollToken":"`+p.PollToken+`","replace":true,"as":"`+owner.UserID+`"}`)
 	if rec.Code != http.StatusOK || cookieOf(t, rec.Result()) == "" {
 		t.Fatalf("replacing claim: %d %s", rec.Code, rec.Body)
 	}
@@ -249,8 +256,8 @@ func TestBanEndsTheDisplaysOfItsPairer(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.svc.UserBanned(f.room, mod.UserID)
-	if !slices.Equal(ended, []string{d.DeviceID}) {
-		t.Errorf("ended %v", ended)
+	if !slices.Equal(ended, []string{d.DeviceID}) || f.svc.DeviceActive(d.DeviceID) {
+		t.Errorf("ended %v, active %v", ended, f.svc.DeviceActive(d.DeviceID))
 	}
 	if _, err := f.authenticate(cookie); !errors.Is(err, ErrUnauthenticated) {
 		t.Errorf("display of a banned pairer: %v", err)
@@ -267,5 +274,96 @@ func TestJoinSettingsReadableWithManageRoom(t *testing.T) {
 	}
 	if _, err := f.svc.GetJoinSettings(t.Context(), co, f.room); err != nil {
 		t.Errorf("manage_room without invite: %v", err)
+	}
+}
+
+func TestBannedDisplayGetsNoJoinCode(t *testing.T) {
+	f := newFixture(t)
+	owner, _ := f.owner()
+	d, cookie := f.display(owner, f.room)
+	if err := f.st.UpsertUserBan(t.Context(), db.UpsertUserBanParams{RoomID: f.room, UserID: nullString(d.UserID), ByUserID: owner.UserID, CreatedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.JoinCode(t.Context(), d, f.room); !errors.Is(err, ErrForbidden) {
+		t.Errorf("banned display: %v", err)
+	}
+	if rec := f.do(http.MethodPost, "/api/rooms/main/join-code", cookie, "{}"); rec.Code != http.StatusForbidden {
+		t.Errorf("banned display over HTTP: %d", rec.Code)
+	}
+}
+
+func TestJoinCodeOfALapsedIssuerIsReplaced(t *testing.T) {
+	f := newFixture(t)
+	owner, _ := f.owner()
+	mod, _ := f.join(f.invite(owner, f.room, rules.RoleModerator), "Mo")
+	modDisplay, _ := f.display(mod, f.room)
+	ownerDisplay, _ := f.display(owner, f.room)
+	stale := f.joinCode(modDisplay)
+	listener := rules.RoleListener
+	if err := f.svc.SetMember(t.Context(), owner, f.room, mod.UserID, MemberChange{Role: &listener}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Redeem(t.Context(), Redemption{Token: tokenOf(t, stale.URL), Name: "Late"}); !errors.Is(err, ErrInviteInvalid) {
+		t.Errorf("code of a demoted issuer: %v", err)
+	}
+	fresh := f.joinCode(ownerDisplay)
+	if fresh.URL == stale.URL {
+		t.Fatal("reused the code of a demoted issuer")
+	}
+	f.join(tokenOf(t, fresh.URL), "Fresh")
+
+	moderator := rules.RoleModerator
+	if err := f.svc.SetMember(t.Context(), owner, f.room, mod.UserID, MemberChange{Role: &moderator}); err != nil {
+		t.Fatal(err)
+	}
+	modDisplay, _ = f.display(mod, f.room)
+	f.clk.Add(rotateEvery)
+	banned := f.joinCode(modDisplay)
+	if err := f.st.UpsertUserBan(t.Context(), db.UpsertUserBanParams{RoomID: f.room, UserID: nullString(mod.UserID), ByUserID: owner.UserID, CreatedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	again := f.joinCode(ownerDisplay)
+	if again.URL == banned.URL {
+		t.Fatal("reused the code of a banned issuer")
+	}
+	f.join(tokenOf(t, again.URL), "Again")
+}
+
+func TestJoinCodeCarriesServerTime(t *testing.T) {
+	f := newFixture(t)
+	owner, _ := f.owner()
+	d, cookie := f.display(owner, f.room)
+	f.clk.Add(1500 * time.Millisecond)
+	if c := f.joinCode(d); !c.ServerNow.Equal(f.clk.Now()) {
+		t.Errorf("serverNow %v, want %v", c.ServerNow, f.clk.Now())
+	}
+	if err := f.svc.SetJoinSettings(t.Context(), owner, f.room, JoinSettings{Mode: ModeHidden}); err != nil {
+		t.Fatal(err)
+	}
+	rec := f.do(http.MethodPost, "/api/rooms/main/join-code", cookie, "{}")
+	if !strings.Contains(rec.Body.String(), `"serverNow":"2026-12-16T12:00:01.5Z"`) {
+		t.Errorf("hidden join code %s", rec.Body)
+	}
+}
+
+func TestUsersWithJoinSkipApproval(t *testing.T) {
+	f := newFixture(t, func(c *Config) { c.DevAuth = true })
+	owner, _ := f.owner()
+	d, _ := f.display(owner, f.other)
+	if err := f.svc.SetJoinSettings(t.Context(), owner, f.other, JoinSettings{Mode: ModeRotating, Approval: true}); err != nil {
+		t.Fatal(err)
+	}
+	dev, _, err := f.svc.DevSignIn(t.Context(), "Dee")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []Principal{owner, dev} {
+		j, err := f.svc.Redeem(t.Context(), Redemption{Token: tokenOf(t, f.joinCode(d).URL), Existing: &p})
+		if err != nil || j.Pending {
+			t.Errorf("%s: %+v %v", p.Name, j, err)
+		}
+	}
+	if reqs, _ := f.svc.ListJoinRequests(t.Context(), owner, f.other); len(reqs) != 0 {
+		t.Errorf("requests %+v", reqs)
 	}
 }

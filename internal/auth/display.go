@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -42,6 +43,7 @@ type JoinSettings struct {
 type JoinCode struct {
 	Mode      string     `json:"mode"`
 	Approval  bool       `json:"approval"`
+	ServerNow time.Time  `json:"serverNow"`
 	URL       string     `json:"url,omitempty"`
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
 	RotatesAt *time.Time `json:"rotatesAt,omitempty"`
@@ -57,6 +59,7 @@ type Pairing struct {
 
 type joinCode struct {
 	mode        string
+	issuer      string
 	raw         string
 	inviteID    string
 	issuedAt    time.Time
@@ -124,16 +127,19 @@ func (s *Service) SetJoinSettings(ctx context.Context, actor Principal, roomID i
 
 // JoinCode returns the join link the display actor shows for its room, minting a new one when due.
 func (s *Service) JoinCode(ctx context.Context, actor Principal, roomID int64) (JoinCode, error) {
-	if actor.Display == 0 || actor.Display != roomID || !s.access.ForRoom(roomID).Allows(actor.UserID, rules.Join) {
+	if actor.Display == 0 || actor.Display != roomID {
 		return JoinCode{}, ErrForbidden
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.authorize(ctx, actor, roomID, rules.Join); err != nil {
+		return JoinCode{}, err
+	}
 	set, err := joinSettings(ctx, s.st.Queries, roomID)
 	if err != nil {
 		return JoinCode{}, err
 	}
-	out := JoinCode{Mode: set.Mode, Approval: set.Approval}
+	out := JoinCode{Mode: set.Mode, Approval: set.Approval, ServerNow: s.now().Truncate(time.Millisecond)}
 	if set.Mode == ModeHidden {
 		delete(s.joinCodes, roomID)
 		return out, s.st.RevokeDisplayInvites(ctx, db.RevokeDisplayInvitesParams{Now: s.nowNull(), RoomID: roomID})
@@ -141,6 +147,11 @@ func (s *Service) JoinCode(ctx context.Context, actor Principal, roomID int64) (
 	d, err := s.st.GetDevice(ctx, actor.DeviceID)
 	if err != nil {
 		return JoinCode{}, err
+	}
+	if c := s.joinCodes[roomID]; c != nil {
+		if err := s.dropJoinCodeIfLapsed(ctx, roomID, c.issuer); err != nil {
+			return JoinCode{}, err
+		}
 	}
 	var c *joinCode
 	if set.Mode == ModeFrozen {
@@ -201,7 +212,7 @@ func (s *Service) frozenCode(ctx context.Context, roomID int64, issuer string) (
 
 func (s *Service) mintJoinCode(ctx context.Context, roomID int64, issuer, mode string, now, expires time.Time, uses int64) (*joinCode, error) {
 	raw, hash := newToken()
-	c := &joinCode{mode: mode, raw: raw, inviteID: newID("i_"), issuedAt: now, firstIssued: now, expiresAt: expires.Truncate(time.Millisecond)}
+	c := &joinCode{mode: mode, issuer: issuer, raw: raw, inviteID: newID("i_"), issuedAt: now, firstIssued: now, expiresAt: expires.Truncate(time.Millisecond)}
 	err := s.st.InsertInvite(ctx, db.InsertInviteParams{
 		ID: c.inviteID, TokenHash: hash, RoomID: roomID, Role: rules.RoleListener.String(), Display: 1,
 		MaxUses: sql.NullInt64{Int64: uses, Valid: true}, ExpiresAt: c.expiresAt.UnixMilli(), CreatedBy: nullString(issuer), CreatedAt: now.UnixMilli(),
@@ -297,10 +308,23 @@ func (s *Service) ApprovePairing(ctx context.Context, actor Principal, code stri
 	return nil
 }
 
+// Claim is a display's poll for its pairing. Existing is the session the device already holds; As is the
+// user the client saw signed in, "" for none.
+type Claim struct {
+	PollToken string
+	Replace   bool
+	As        string
+	Existing  *Principal
+}
+
+var errSignedInChanged = fmt.Errorf("%w: signed in as someone else now", ErrConflict)
+
 // ClaimPairing returns waiting until the pairing is approved, then creates the display user and device once.
-// A personal session on the device (existing) is replaced only with replace set; a display session always is.
-func (s *Service) ClaimPairing(ctx context.Context, poll string, replace bool, existing *Principal) (j Joined, waiting bool, err error) {
-	hash, ok := hashToken(poll)
+// A personal session on the device is replaced only with Replace set and As naming it; a display session
+// always is. On a conflict j.RoomID names the room.
+func (s *Service) ClaimPairing(ctx context.Context, c Claim) (j Joined, waiting bool, err error) {
+	existing := c.Existing
+	hash, ok := hashToken(c.PollToken)
 	if !ok {
 		return Joined{}, false, ErrInviteInvalid
 	}
@@ -317,7 +341,9 @@ func (s *Service) ClaimPairing(ctx context.Context, poll string, replace bool, e
 		return Joined{}, false, ErrInviteInvalid
 	case !row.ApprovedBy.Valid:
 		return Joined{}, true, nil
-	case existing != nil && existing.Display == 0 && !replace:
+	case c.Replace && signedInAs(existing) != c.As:
+		return Joined{RoomID: row.RoomID.Int64}, false, errSignedInChanged
+	case existing != nil && existing.Display == 0 && !c.Replace:
 		return Joined{RoomID: row.RoomID.Int64}, false, ErrConflict
 	}
 	j.RoomID = row.RoomID.Int64
@@ -408,18 +434,56 @@ func (s *Service) UserBanned(roomID int64, userID string) {
 	s.endLapsedDisplays(context.Background(), roomID, userID)
 }
 
-func (s *Service) endLapsedDisplays(ctx context.Context, roomID int64, pairer string) {
-	if ok, err := s.issuerStillMay(ctx, s.st.Queries, roomID, pairer, rules.RoleListener); err != nil || ok {
-		return
+// dropJoinCodeIfLapsed forgets and revokes the room's cached join code when issuer may no longer invite.
+func (s *Service) dropJoinCodeIfLapsed(ctx context.Context, roomID int64, issuer string) error {
+	c := s.joinCodes[roomID]
+	if c == nil || c.issuer != issuer {
+		return nil
 	}
-	ids, err := s.st.ListDisplayDevicesPairedBy(ctx, db.ListDisplayDevicesPairedByParams{
-		RoomID: sql.NullInt64{Int64: roomID, Valid: true}, UserID: nullString(pairer), Now: s.now().UnixMilli(),
+	if ok, err := s.issuerStillMay(ctx, s.st.Queries, roomID, issuer, rules.RoleListener); err != nil || ok {
+		return err
+	}
+	delete(s.joinCodes, roomID)
+	return s.st.RevokeInviteByID(ctx, db.RevokeInviteByIDParams{Now: s.nowNull(), ID: c.inviteID})
+}
+
+func (s *Service) endLapsedDisplays(ctx context.Context, roomID int64, pairer string) {
+	if err := s.revokeLapsedDisplays(ctx, roomID, pairer); err != nil {
+		s.cfg.Logger.Warn("ending lapsed displays failed", "room", roomID, "pairer", pairer, "err", err)
+	}
+}
+
+func (s *Service) revokeLapsedDisplays(ctx context.Context, roomID int64, pairer string) error {
+	if err := s.dropJoinCodeIfLapsed(ctx, roomID, pairer); err != nil {
+		return err
+	}
+	if ok, err := s.issuerStillMay(ctx, s.st.Queries, roomID, pairer, rules.RoleListener); err != nil || ok {
+		return err
+	}
+	var ids []string
+	err := s.st.InTx(ctx, func(q *db.Queries) error {
+		var err error
+		ids, err = q.ListDisplayDevicesPairedBy(ctx, db.ListDisplayDevicesPairedByParams{
+			RoomID: sql.NullInt64{Int64: roomID, Valid: true}, UserID: nullString(pairer), Now: s.now().UnixMilli(),
+		})
+		if err != nil {
+			return err
+		}
+		for _, id := range ids {
+			if _, err := q.RevokeDevice(ctx, db.RevokeDeviceParams{Now: s.nowNull(), ID: id}); err != nil {
+				return err
+			}
+			if err := s.audit(ctx, q, "device_revoked", "", "", roomID, map[string]any{"device": id, "reason": "pairer may no longer invite"}); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
-		s.cfg.Logger.Warn("listing displays failed", "room", roomID, "pairer", pairer, "err", err)
-		return
+		return err
 	}
 	for _, id := range ids {
 		s.publish(Revocation{DeviceID: id})
 	}
+	return nil
 }

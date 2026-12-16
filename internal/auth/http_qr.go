@@ -200,6 +200,7 @@ func (s *Service) serveClaimPairing(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		PollToken string `json:"pollToken"`
 		Replace   bool   `json:"replace"`
+		As        string `json:"as"`
 	}
 	if err := decode(w, r, &body); err != nil {
 		s.fail(w, err)
@@ -210,10 +211,18 @@ func (s *Service) serveClaimPairing(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	j, waiting, err := s.ClaimPairing(r.Context(), body.PollToken, body.Replace, who)
+	j, waiting, err := s.ClaimPairing(r.Context(), Claim{PollToken: body.PollToken, Replace: body.Replace, As: body.As, Existing: who})
 	if errors.Is(err, ErrConflict) {
+		msg := "this device is signed in to an account; confirm to replace that session"
+		if errors.Is(err, errSignedInChanged) {
+			msg = "you are signed in as someone else now"
+		}
 		slug, _ := s.st.GetRoomSlug(r.Context(), j.RoomID)
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "this device is signed in to an account; confirm to replace that session", "room": slug})
+		var name string
+		if who != nil {
+			name = who.Name
+		}
+		writeJSON(w, http.StatusConflict, map[string]string{"error": msg, "room": slug, "name": name})
 		return
 	}
 	if err != nil {
