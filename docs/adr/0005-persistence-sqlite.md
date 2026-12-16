@@ -1,6 +1,6 @@
 # ADR-0005: Persistence uses SQLite with a pure-Go driver, sqlc and an event log
 
-- Status: Proposed
+- Status: Accepted (approved with the plan, 2026-12-16)
 - Date: 2026-12-16
 
 ## Context

@@ -14,18 +14,18 @@ kookbox is a self-hosted **group jukebox**. A server keeps a room playing a no-r
 |---|---|---|
 | [0001](adr/0001-record-architecture-decisions.md) | Record decisions as ADRs | Accepted |
 | [0002](adr/0002-server-language-go.md) | Server in **Go 1.27**, with models shared via a protobuf schema | Accepted (user, 2026-12-16) |
-| [0003](adr/0003-realtime-protocol.md) | **WebSocket + protobuf** envelopes, a versioned schema, `buf` codegen for Go and Dart | Proposed |
-| [0004](adr/0004-room-actor.md) | One **actor (goroutine) per room** owns all room state; sequence-numbered events | Proposed |
-| [0005](adr/0005-persistence-sqlite.md) | **SQLite** (pure-Go driver), WAL mode, `sqlc`, append-only event log | Proposed |
+| [0003](adr/0003-realtime-protocol.md) | **WebSocket + protobuf** envelopes, a versioned schema, `buf` codegen for Go and Dart | Accepted (with plan, 2026-12-16) |
+| [0004](adr/0004-room-actor.md) | One **actor (goroutine) per room** owns all room state; sequence-numbered events | Accepted (with plan, 2026-12-16) |
+| [0005](adr/0005-persistence-sqlite.md) | **SQLite** (pure-Go driver), WAL mode, `sqlc`, append-only event log | Accepted (with plan, 2026-12-16) |
 | [0006](adr/0006-auth-device-links-and-qr.md) | **Device links + QR codes**, device sessions, optional passkeys; no passwords | Accepted (user, 2026-12-16) |
 | [0007](adr/0007-deployment-home-server.md) | **Home server / Pi**: one static binary (web client embedded) + a multi-arch Docker image; HTTPS via Caddy or Tailscale Serve | Accepted (user, 2026-12-16) |
-| [0008](adr/0008-music-source-and-player-abstractions.md) | Separate **MusicSource** (catalogue) from **Player** (where audio comes out); two playback models | Proposed |
+| [0008](adr/0008-music-source-and-player-abstractions.md) | Separate **MusicSource** (catalogue) from **Player** (where audio comes out); two playback models | Accepted (with plan, 2026-12-16) |
 | [0009](adr/0009-mvp-music-sources.md) | MVP sources: **local files + Navidrome/OpenSubsonic + Spotify Connect** | Accepted (user, 2026-12-16) |
-| [0010](adr/0010-flutter-web-client.md) | **Flutter 3.50 web (wasm)**, Riverpod, a custom motion system, shaders + Flame FX | Proposed |
-| [0011](adr/0011-quota-policy.md) | Keep the time-sliced **quota policy** semantics, stored as structured data | Proposed |
+| [0010](adr/0010-flutter-web-client.md) | **Flutter 3.50 web (wasm)**, Riverpod, a custom motion system, shaders + Flame FX | Accepted (with plan, 2026-12-16) |
+| [0011](adr/0011-quota-policy.md) | Keep the time-sliced **quota policy** semantics, stored as structured data | Accepted (with plan, 2026-12-16) |
 | [0012](adr/0012-skins-themes-and-events.md) | **Skinnable** from day one: skin (code) × room theme (data) × time-boxed event overlay | Accepted (user, 2026-12-16) |
 
-"Accepted (user)" marks a decision the user made explicitly during planning. "Proposed" marks the planner's recommendation, which is approved together with this plan.
+"Accepted (user)" marks a decision the user made explicitly. "Accepted (with plan)" marks a planner recommendation that the user approved as part of the plan on 2026-12-16.
 
 ## System context
 

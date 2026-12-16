@@ -1,6 +1,6 @@
 # ADR-0010: Flutter web (wasm) client with Riverpod, a custom motion system, shaders and Flame FX
 
-- Status: Proposed (visual direction accepted by the user, 2026-12-16)
+- Status: Accepted (approved with the plan, 2026-12-16; visual direction chosen by the user)
 - Date: 2026-12-16
 
 ## Context

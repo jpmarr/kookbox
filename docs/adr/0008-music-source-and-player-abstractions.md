@@ -1,6 +1,6 @@
 # ADR-0008: Separate MusicSource (catalogue) from Player (output), with two playback models
 
-- Status: Proposed
+- Status: Accepted (approved with the plan, 2026-12-16)
 - Date: 2026-12-16
 
 ## Context

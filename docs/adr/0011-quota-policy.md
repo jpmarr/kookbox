@@ -1,6 +1,6 @@
 # ADR-0011: Keep the time-sliced quota policy semantics, stored as structured data
 
-- Status: Proposed
+- Status: Accepted (approved with the plan, 2026-12-16)
 - Date: 2026-12-16
 
 ## Context

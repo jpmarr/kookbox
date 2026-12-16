@@ -1,6 +1,6 @@
 # ADR-0004: One actor per room owns all room state
 
-- Status: Proposed
+- Status: Accepted (approved with the plan, 2026-12-16)
 - Date: 2026-12-16
 
 ## Context

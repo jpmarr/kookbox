@@ -1,6 +1,6 @@
 # ADR-0003: Realtime protocol is WebSocket + protobuf, with a versioned schema and codegen
 
-- Status: Proposed
+- Status: Accepted (approved with the plan, 2026-12-16)
 - Date: 2026-12-16
 
 ## Context
