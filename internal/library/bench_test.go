@@ -166,7 +166,9 @@ func burstLatency(t *testing.T, st *store.Store, root string) time.Duration {
 	go func() { done <- lib.Run(ctx) }()
 	defer func() {
 		cancel()
-		<-done
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
 	}()
 	<-lib.Ready()
 

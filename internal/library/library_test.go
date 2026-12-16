@@ -114,10 +114,7 @@ func TestLibraryRetriesFilesChangingDuringRead(t *testing.T) {
 	root := t.TempDir()
 	st := openStore(t)
 	fw := newFakeWatcher()
-	lib := startLibrary(t, st, fastOptions(root, fw))
-	<-fw.ready
-
-	path := write(t, root, fixture.Track{Path: "copying.mp3", Title: "Copying"})
+	path := filepath.Join(root, "copying.mp3")
 	var calls atomic.Int32
 	var once sync.Once
 	afterReadHook = func(p string) {
@@ -131,7 +128,10 @@ func TestLibraryRetriesFilesChangingDuringRead(t *testing.T) {
 		})
 	}
 	t.Cleanup(func() { afterReadHook = nil })
+	lib := startLibrary(t, st, fastOptions(root, fw))
+	<-lib.Ready()
 
+	write(t, root, fixture.Track{Path: "copying.mp3", Title: "Copying"})
 	fw.notify(path)
 	if c := nextChange(t, lib); c.Added != 1 {
 		t.Fatalf("change %+v", c)

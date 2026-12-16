@@ -16,7 +16,7 @@ var words = []string{
 	"Amber", "Crystal", "Desert", "Ember", "Fever", "Harbor", "Jade", "Kite", "Lantern", "Marble", "Orbit", "Pulse",
 }
 
-var accented = []string{"Beyoncé", "Sigur Rós", "Mötley Crüe", "Björk", "Céline", "Zoë", "Ólafur", "Æther"}
+var accented = []string{"Beyoncé", "Sigur Rós", "Mötley Crüe", "Björk", "Céline", "Zoë", "Ólafur", "Røyksopp"}
 
 // Library returns n tracks in a deterministic Artist/Album/NN Title layout of 12-track albums. Every 4th album has
 // an embedded picture of pictureBytes, every 20th is a compilation, every 50th is untagged, and accented artists
