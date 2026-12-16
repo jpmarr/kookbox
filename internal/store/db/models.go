@@ -50,15 +50,38 @@ type DefaultRoomPolicy struct {
 }
 
 type Device struct {
+	ID            string
+	UserID        string
+	TokenHash     []byte
+	Label         string
+	Dev           int64
+	CreatedAt     int64
+	LastSeenAt    int64
+	ExpiresAt     int64
+	RevokedAt     sql.NullInt64
+	DisplayRoomID sql.NullInt64
+	PairedBy      sql.NullString
+}
+
+type DisplayPairing struct {
 	ID         string
-	UserID     string
-	TokenHash  []byte
-	Label      string
-	Dev        int64
+	CodeHash   []byte
+	PollHash   []byte
+	RoomID     sql.NullInt64
+	ApprovedBy sql.NullString
 	CreatedAt  int64
-	LastSeenAt int64
 	ExpiresAt  int64
-	RevokedAt  sql.NullInt64
+	ClaimedAt  sql.NullInt64
+}
+
+type Handoff struct {
+	ID        string
+	TokenHash []byte
+	UserID    string
+	DeviceID  string
+	CreatedAt int64
+	ExpiresAt int64
+	UsedAt    sql.NullInt64
 }
 
 type Invite struct {
@@ -74,6 +97,16 @@ type Invite struct {
 	CreatedBy sql.NullString
 	CreatedAt int64
 	RevokedAt sql.NullInt64
+	Display   int64
+}
+
+type JoinRequest struct {
+	RoomID    int64
+	UserID    string
+	Status    string
+	CreatedAt int64
+	DecidedAt sql.NullInt64
+	DecidedBy sql.NullString
 }
 
 type LocalFile struct {
@@ -147,6 +180,14 @@ type Room struct {
 	TimeZone     string
 }
 
+type RoomJoinSetting struct {
+	RoomID    int64
+	Mode      string
+	Approval  int64
+	UpdatedBy sql.NullString
+	UpdatedAt int64
+}
+
 type RoomPolicy struct {
 	RoomID     int64
 	Role       string
@@ -197,4 +238,5 @@ type User struct {
 	Name        string
 	ServerOwner int64
 	CreatedAt   int64
+	Avatar      sql.NullString
 }

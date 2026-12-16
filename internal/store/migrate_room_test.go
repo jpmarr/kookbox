@@ -2,6 +2,7 @@ package store
 
 import (
 	"io/fs"
+	"os"
 	"path/filepath"
 	"testing"
 	"testing/fstest"
@@ -113,4 +114,99 @@ func TestPolicyMigrationSeedsDefaults(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestQRFlowsMigrationRebuildsAuthEvents(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "k.db")
+	old, err := open(ctx, path, migrationsUpTo(t, 7))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`INSERT INTO rooms (slug, name, created_at) VALUES ('main', 'Main', 1)`,
+		`INSERT INTO users (id, name, server_owner, created_at) VALUES ('u1', 'Olive', 1, 1)`,
+		`INSERT INTO devices (id, user_id, token_hash, label, created_at, last_seen_at, expires_at) VALUES ('d1', 'u1', x'01', 'Phone', 1, 1, 9)`,
+		`INSERT INTO invites (id, token_hash, room_id, role, bootstrap, max_uses, expires_at, created_at) VALUES ('i1', x'02', 1, 'owner', 1, 1, 9, 1)`,
+		`INSERT INTO auth_events (id, kind, actor_id, room_id, at) VALUES (3, 'bootstrap_issued', NULL, 1, 1)`,
+		`INSERT INTO auth_events (id, kind, actor_id, room_id, at, data) VALUES (7, 'invite_redeemed', 'u1', 1, 2, '{"invite":"i1"}')`,
+	} {
+		if _, err := old.DB.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("%s: %v", stmt, err)
+		}
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	evs, err := s.ListAuthEvents(ctx)
+	if err != nil || len(evs) != 2 || evs[0].ID != 3 || evs[1].ID != 7 || evs[1].Data.String != `{"invite":"i1"}` {
+		t.Fatalf("events %+v, %v", evs, err)
+	}
+	if err := s.AppendAuthEvent(ctx, db.AppendAuthEventParams{Kind: "display_paired", At: 3}); err != nil {
+		t.Fatal(err)
+	}
+	evs, _ = s.ListAuthEvents(ctx)
+	if evs[len(evs)-1].ID != 8 {
+		t.Errorf("new event id %d, want 8", evs[len(evs)-1].ID)
+	}
+	for _, stmt := range []string{
+		`UPDATE auth_events SET kind = 'invite_created' WHERE id = 3`,
+		`DELETE FROM auth_events WHERE id = 3`,
+		`INSERT INTO auth_events (kind, at) VALUES ('nonsense', 1)`,
+		`INSERT INTO auth_events (kind, at) VALUES (1, 1)`,
+		`INSERT INTO invites (id, token_hash, room_id, role, display, expires_at, created_by, created_at) VALUES ('i2', x'03', 1, 'dj', 1, 9, 'u1', 1)`,
+		`INSERT INTO invites (id, token_hash, room_id, role, bootstrap, display, expires_at, created_at) VALUES ('i3', x'04', 1, 'listener', 1, 1, 9, 1)`,
+		`INSERT INTO join_requests (room_id, user_id, status, created_at) VALUES (1, 'u1', 'maybe', 1)`,
+		`INSERT INTO room_join_settings (room_id, mode, approval, updated_at) VALUES (1, 'gone', 0, 1)`,
+	} {
+		if _, err := s.DB.ExecContext(ctx, stmt); err == nil {
+			t.Errorf("%s: want an error", stmt)
+		}
+	}
+	if u, err := s.GetUser(ctx, "u1"); err != nil || u.Avatar.Valid {
+		t.Errorf("user %+v, %v", u, err)
+	}
+	if d, err := s.GetDevice(ctx, "d1"); err != nil || d.DisplayRoomID.Valid || d.PairedBy.Valid {
+		t.Errorf("device %+v, %v", d, err)
+	}
+	if inv, err := s.GetInvite(ctx, "i1"); err != nil || inv.Display != 0 || inv.Bootstrap != 1 {
+		t.Errorf("invite %+v, %v", inv, err)
+	}
+}
+
+func TestOpenExistingRefusesMissingOrStale(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "missing", "k.db")
+	if _, err := OpenExisting(ctx, missing); err == nil {
+		t.Fatal("opened a missing database")
+	}
+	if _, err := os.Stat(filepath.Dir(missing)); !os.IsNotExist(err) {
+		t.Errorf("created the directory: %v", err)
+	}
+	stale := filepath.Join(dir, "stale.db")
+	old, err := open(ctx, stale, migrationsUpTo(t, 7))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = old.Close()
+	if _, err := OpenExisting(ctx, stale); err == nil {
+		t.Fatal("opened a stale schema")
+	}
+	live, err := Open(ctx, stale)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = live.Close() }()
+	s, err := OpenExisting(ctx, stale)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = s.Close()
 }

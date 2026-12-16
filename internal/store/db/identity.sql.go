@@ -56,7 +56,7 @@ func (q *Queries) AppendAuthEvent(ctx context.Context, arg AppendAuthEventParams
 const claimInvite = `-- name: ClaimInvite :one
 UPDATE invites SET uses = uses + 1
 WHERE token_hash = ?1 AND revoked_at IS NULL AND expires_at > ?2 AND (max_uses IS NULL OR uses < max_uses)
-RETURNING id, room_id, role, bootstrap, forced, created_by
+RETURNING id, room_id, role, bootstrap, forced, display, created_by
 `
 
 type ClaimInviteParams struct {
@@ -70,6 +70,7 @@ type ClaimInviteRow struct {
 	Role      string
 	Bootstrap int64
 	Forced    int64
+	Display   int64
 	CreatedBy sql.NullString
 }
 
@@ -82,6 +83,7 @@ func (q *Queries) ClaimInvite(ctx context.Context, arg ClaimInviteParams) (Claim
 		&i.Role,
 		&i.Bootstrap,
 		&i.Forced,
+		&i.Display,
 		&i.CreatedBy,
 	)
 	return i, err
@@ -161,7 +163,7 @@ func (q *Queries) DeviceActive(ctx context.Context, arg DeviceActiveParams) (int
 }
 
 const deviceByToken = `-- name: DeviceByToken :one
-SELECT d.id, d.user_id, d.dev, d.expires_at, d.last_seen_at, u.name, u.server_owner
+SELECT d.id, d.user_id, d.dev, d.display_room_id, d.paired_by, d.expires_at, d.last_seen_at, u.name, u.server_owner
 FROM devices d JOIN users u ON u.id = d.user_id
 WHERE d.token_hash = ?1 AND d.revoked_at IS NULL AND d.expires_at > ?2
 `
@@ -172,13 +174,15 @@ type DeviceByTokenParams struct {
 }
 
 type DeviceByTokenRow struct {
-	ID          string
-	UserID      string
-	Dev         int64
-	ExpiresAt   int64
-	LastSeenAt  int64
-	Name        string
-	ServerOwner int64
+	ID            string
+	UserID        string
+	Dev           int64
+	DisplayRoomID sql.NullInt64
+	PairedBy      sql.NullString
+	ExpiresAt     int64
+	LastSeenAt    int64
+	Name          string
+	ServerOwner   int64
 }
 
 func (q *Queries) DeviceByToken(ctx context.Context, arg DeviceByTokenParams) (DeviceByTokenRow, error) {
@@ -188,6 +192,8 @@ func (q *Queries) DeviceByToken(ctx context.Context, arg DeviceByTokenParams) (D
 		&i.ID,
 		&i.UserID,
 		&i.Dev,
+		&i.DisplayRoomID,
+		&i.PairedBy,
 		&i.ExpiresAt,
 		&i.LastSeenAt,
 		&i.Name,
@@ -229,18 +235,20 @@ func (q *Queries) ExpiredDevices(ctx context.Context, arg ExpiredDevicesParams) 
 }
 
 const getDevice = `-- name: GetDevice :one
-SELECT id, user_id, label, dev, created_at, last_seen_at, expires_at, revoked_at FROM devices WHERE id = ?
+SELECT id, user_id, label, dev, display_room_id, paired_by, created_at, last_seen_at, expires_at, revoked_at FROM devices WHERE id = ?
 `
 
 type GetDeviceRow struct {
-	ID         string
-	UserID     string
-	Label      string
-	Dev        int64
-	CreatedAt  int64
-	LastSeenAt int64
-	ExpiresAt  int64
-	RevokedAt  sql.NullInt64
+	ID            string
+	UserID        string
+	Label         string
+	Dev           int64
+	DisplayRoomID sql.NullInt64
+	PairedBy      sql.NullString
+	CreatedAt     int64
+	LastSeenAt    int64
+	ExpiresAt     int64
+	RevokedAt     sql.NullInt64
 }
 
 func (q *Queries) GetDevice(ctx context.Context, id string) (GetDeviceRow, error) {
@@ -251,6 +259,8 @@ func (q *Queries) GetDevice(ctx context.Context, id string) (GetDeviceRow, error
 		&i.UserID,
 		&i.Label,
 		&i.Dev,
+		&i.DisplayRoomID,
+		&i.PairedBy,
 		&i.CreatedAt,
 		&i.LastSeenAt,
 		&i.ExpiresAt,
@@ -260,7 +270,7 @@ func (q *Queries) GetDevice(ctx context.Context, id string) (GetDeviceRow, error
 }
 
 const getInvite = `-- name: GetInvite :one
-SELECT id, room_id, role, bootstrap, created_by FROM invites WHERE id = ?
+SELECT id, room_id, role, bootstrap, display, created_by FROM invites WHERE id = ?
 `
 
 type GetInviteRow struct {
@@ -268,6 +278,7 @@ type GetInviteRow struct {
 	RoomID    int64
 	Role      string
 	Bootstrap int64
+	Display   int64
 	CreatedBy sql.NullString
 }
 
@@ -279,6 +290,7 @@ func (q *Queries) GetInvite(ctx context.Context, id string) (GetInviteRow, error
 		&i.RoomID,
 		&i.Role,
 		&i.Bootstrap,
+		&i.Display,
 		&i.CreatedBy,
 	)
 	return i, err
@@ -306,7 +318,7 @@ func (q *Queries) GetMembership(ctx context.Context, arg GetMembershipParams) (M
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, name, server_owner, created_at FROM users WHERE id = ?
+SELECT id, name, server_owner, created_at, avatar FROM users WHERE id = ?
 `
 
 func (q *Queries) GetUser(ctx context.Context, id string) (User, error) {
@@ -317,23 +329,26 @@ func (q *Queries) GetUser(ctx context.Context, id string) (User, error) {
 		&i.Name,
 		&i.ServerOwner,
 		&i.CreatedAt,
+		&i.Avatar,
 	)
 	return i, err
 }
 
 const insertDevice = `-- name: InsertDevice :exec
-INSERT INTO devices (id, user_id, token_hash, label, dev, created_at, last_seen_at, expires_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7)
+INSERT INTO devices (id, user_id, token_hash, label, dev, display_room_id, paired_by, created_at, last_seen_at, expires_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?9)
 `
 
 type InsertDeviceParams struct {
-	ID        string
-	UserID    string
-	TokenHash []byte
-	Label     string
-	Dev       int64
-	CreatedAt int64
-	ExpiresAt int64
+	ID            string
+	UserID        string
+	TokenHash     []byte
+	Label         string
+	Dev           int64
+	DisplayRoomID sql.NullInt64
+	PairedBy      sql.NullString
+	CreatedAt     int64
+	ExpiresAt     int64
 }
 
 func (q *Queries) InsertDevice(ctx context.Context, arg InsertDeviceParams) error {
@@ -343,6 +358,8 @@ func (q *Queries) InsertDevice(ctx context.Context, arg InsertDeviceParams) erro
 		arg.TokenHash,
 		arg.Label,
 		arg.Dev,
+		arg.DisplayRoomID,
+		arg.PairedBy,
 		arg.CreatedAt,
 		arg.ExpiresAt,
 	)
@@ -350,8 +367,8 @@ func (q *Queries) InsertDevice(ctx context.Context, arg InsertDeviceParams) erro
 }
 
 const insertInvite = `-- name: InsertInvite :exec
-INSERT INTO invites (id, token_hash, room_id, role, bootstrap, forced, max_uses, expires_at, created_by, created_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+INSERT INTO invites (id, token_hash, room_id, role, bootstrap, forced, display, max_uses, expires_at, created_by, created_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
 `
 
 type InsertInviteParams struct {
@@ -361,6 +378,7 @@ type InsertInviteParams struct {
 	Role      string
 	Bootstrap int64
 	Forced    int64
+	Display   int64
 	MaxUses   sql.NullInt64
 	ExpiresAt int64
 	CreatedBy sql.NullString
@@ -375,6 +393,7 @@ func (q *Queries) InsertInvite(ctx context.Context, arg InsertInviteParams) erro
 		arg.Role,
 		arg.Bootstrap,
 		arg.Forced,
+		arg.Display,
 		arg.MaxUses,
 		arg.ExpiresAt,
 		arg.CreatedBy,
@@ -421,7 +440,7 @@ func (q *Queries) ListAuthEvents(ctx context.Context) ([]AuthEvent, error) {
 const listInvites = `-- name: ListInvites :many
 SELECT id, room_id, role, max_uses, uses, expires_at, created_by, created_at
 FROM invites
-WHERE room_id = ?1 AND bootstrap = 0 AND revoked_at IS NULL AND expires_at > ?2
+WHERE room_id = ?1 AND bootstrap = 0 AND display = 0 AND revoked_at IS NULL AND expires_at > ?2
   AND (max_uses IS NULL OR uses < max_uses)
 ORDER BY created_at
 `
@@ -623,7 +642,7 @@ func (q *Queries) ListUserDevices(ctx context.Context, arg ListUserDevicesParams
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, name, server_owner, created_at FROM users ORDER BY id
+SELECT id, name, server_owner, created_at, avatar FROM users ORDER BY id
 `
 
 func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
@@ -640,6 +659,7 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 			&i.Name,
 			&i.ServerOwner,
 			&i.CreatedAt,
+			&i.Avatar,
 		); err != nil {
 			return nil, err
 		}
@@ -850,14 +870,16 @@ func (q *Queries) UpsertMembership(ctx context.Context, arg UpsertMembershipPara
 }
 
 const upsertUser = `-- name: UpsertUser :exec
-INSERT INTO users (id, name, server_owner, created_at) VALUES (?1, ?2, ?3, ?4)
-ON CONFLICT (id) DO UPDATE SET name = excluded.name, server_owner = max(users.server_owner, excluded.server_owner)
+INSERT INTO users (id, name, server_owner, avatar, created_at) VALUES (?1, ?2, ?3, ?4, ?5)
+ON CONFLICT (id) DO UPDATE SET name = excluded.name, server_owner = max(users.server_owner, excluded.server_owner),
+    avatar = coalesce(excluded.avatar, users.avatar)
 `
 
 type UpsertUserParams struct {
 	ID          string
 	Name        string
 	ServerOwner int64
+	Avatar      sql.NullString
 	CreatedAt   int64
 }
 
@@ -866,6 +888,7 @@ func (q *Queries) UpsertUser(ctx context.Context, arg UpsertUserParams) error {
 		arg.ID,
 		arg.Name,
 		arg.ServerOwner,
+		arg.Avatar,
 		arg.CreatedAt,
 	)
 	return err

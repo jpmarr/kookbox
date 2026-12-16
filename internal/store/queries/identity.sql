@@ -1,6 +1,7 @@
 -- name: UpsertUser :exec
-INSERT INTO users (id, name, server_owner, created_at) VALUES (@id, @name, @server_owner, @created_at)
-ON CONFLICT (id) DO UPDATE SET name = excluded.name, server_owner = max(users.server_owner, excluded.server_owner);
+INSERT INTO users (id, name, server_owner, avatar, created_at) VALUES (@id, @name, @server_owner, @avatar, @created_at)
+ON CONFLICT (id) DO UPDATE SET name = excluded.name, server_owner = max(users.server_owner, excluded.server_owner),
+    avatar = coalesce(excluded.avatar, users.avatar);
 
 -- name: GetUser :one
 SELECT * FROM users WHERE id = ?;
@@ -12,11 +13,11 @@ SELECT * FROM users ORDER BY id;
 SELECT count(*) FROM users WHERE server_owner = 1;
 
 -- name: InsertDevice :exec
-INSERT INTO devices (id, user_id, token_hash, label, dev, created_at, last_seen_at, expires_at)
-VALUES (@id, @user_id, @token_hash, @label, @dev, @created_at, @created_at, @expires_at);
+INSERT INTO devices (id, user_id, token_hash, label, dev, display_room_id, paired_by, created_at, last_seen_at, expires_at)
+VALUES (@id, @user_id, @token_hash, @label, @dev, @display_room_id, @paired_by, @created_at, @created_at, @expires_at);
 
 -- name: DeviceByToken :one
-SELECT d.id, d.user_id, d.dev, d.expires_at, d.last_seen_at, u.name, u.server_owner
+SELECT d.id, d.user_id, d.dev, d.display_room_id, d.paired_by, d.expires_at, d.last_seen_at, u.name, u.server_owner
 FROM devices d JOIN users u ON u.id = d.user_id
 WHERE d.token_hash = @token_hash AND d.revoked_at IS NULL AND d.expires_at > @now;
 
@@ -28,7 +29,7 @@ UPDATE devices SET last_seen_at = @now, expires_at = @expires_at
 WHERE id = @id AND revoked_at IS NULL AND expires_at > @now;
 
 -- name: GetDevice :one
-SELECT id, user_id, label, dev, created_at, last_seen_at, expires_at, revoked_at FROM devices WHERE id = ?;
+SELECT id, user_id, label, dev, display_room_id, paired_by, created_at, last_seen_at, expires_at, revoked_at FROM devices WHERE id = ?;
 
 -- name: ListUserDevices :many
 SELECT id, user_id, label, dev, created_at, last_seen_at, expires_at
@@ -71,23 +72,23 @@ DELETE FROM permission_overrides WHERE room_id = @room_id AND user_id = @user_id
 DELETE FROM permission_overrides WHERE room_id = @room_id AND user_id = @user_id;
 
 -- name: InsertInvite :exec
-INSERT INTO invites (id, token_hash, room_id, role, bootstrap, forced, max_uses, expires_at, created_by, created_at)
-VALUES (@id, @token_hash, @room_id, @role, @bootstrap, @forced, @max_uses, @expires_at, @created_by, @created_at);
+INSERT INTO invites (id, token_hash, room_id, role, bootstrap, forced, display, max_uses, expires_at, created_by, created_at)
+VALUES (@id, @token_hash, @room_id, @role, @bootstrap, @forced, @display, @max_uses, @expires_at, @created_by, @created_at);
 
 -- name: ClaimInvite :one
 UPDATE invites SET uses = uses + 1
 WHERE token_hash = @token_hash AND revoked_at IS NULL AND expires_at > @now AND (max_uses IS NULL OR uses < max_uses)
-RETURNING id, room_id, role, bootstrap, forced, created_by;
+RETURNING id, room_id, role, bootstrap, forced, display, created_by;
 
 -- name: ListInvites :many
 SELECT id, room_id, role, max_uses, uses, expires_at, created_by, created_at
 FROM invites
-WHERE room_id = @room_id AND bootstrap = 0 AND revoked_at IS NULL AND expires_at > @now
+WHERE room_id = @room_id AND bootstrap = 0 AND display = 0 AND revoked_at IS NULL AND expires_at > @now
   AND (max_uses IS NULL OR uses < max_uses)
 ORDER BY created_at;
 
 -- name: GetInvite :one
-SELECT id, room_id, role, bootstrap, created_by FROM invites WHERE id = ?;
+SELECT id, room_id, role, bootstrap, display, created_by FROM invites WHERE id = ?;
 
 -- name: RevokeInvite :execrows
 UPDATE invites SET revoked_at = @now WHERE id = @id AND room_id = @room_id AND revoked_at IS NULL;

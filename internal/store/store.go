@@ -67,6 +67,39 @@ func open(ctx context.Context, path string, migrations fs.FS) (*Store, error) {
 	return s, nil
 }
 
+// OpenExisting opens the database at path without creating or migrating it. It refuses a missing file
+// or a schema version other than this binary's.
+func OpenExisting(ctx context.Context, path string) (*Store, error) {
+	migrations, err := fs.Sub(embedded, "migrations")
+	if err != nil {
+		return nil, err
+	}
+	ms, err := loadMigrations(migrations)
+	if err != nil {
+		return nil, err
+	}
+	if path, err = filepath.Abs(path); err != nil {
+		return nil, err
+	}
+	if fi, err := os.Stat(path); err != nil {
+		return nil, err
+	} else if fi.IsDir() {
+		return nil, fmt.Errorf("%s is a directory", path)
+	}
+	sqlDB, err := sql.Open("sqlite", dsn(path))
+	if err != nil {
+		return nil, err
+	}
+	v, err := userVersion(ctx, sqlDB)
+	if err == nil && v != len(ms) {
+		err = fmt.Errorf("database schema version %d, this binary wants %d", v, len(ms))
+	}
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("open %s: %w", path, err), sqlDB.Close())
+	}
+	return &Store{Queries: db.New(sqlDB), DB: sqlDB, SchemaVersion: v}, nil
+}
+
 func setup(ctx context.Context, sqlDB *sql.DB, migrations fs.FS) (*Store, error) {
 	if err := enableWAL(ctx, sqlDB); err != nil {
 		return nil, err
