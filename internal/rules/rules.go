@@ -100,20 +100,35 @@ func Place(playing *Item, upcoming []Item, artistID int64) Placement {
 	return Placement{Index: i, NeedSeparator: true}
 }
 
-// Separates reports whether the filler at i keeps two requests by one artist apart, and that artist.
+// Separates reports whether the filler at i is the only filler by another artist between two requests by one artist, and that artist.
 func Separates(playing *Item, upcoming []Item, i int) (int64, bool) {
-	if i < 0 || i+1 >= len(upcoming) || upcoming[i].Request {
+	if i < 0 || i >= len(upcoming) || upcoming[i].Request {
+		return 0, false
+	}
+	lo, hi := i, i+1
+	for lo > 0 && !upcoming[lo-1].Request {
+		lo--
+	}
+	for hi < len(upcoming) && !upcoming[hi].Request {
+		hi++
+	}
+	if hi == len(upcoming) {
 		return 0, false
 	}
 	prev := playing
-	if i > 0 {
-		prev = &upcoming[i-1]
+	if lo > 0 {
+		prev = &upcoming[lo-1]
 	}
-	next := upcoming[i+1]
-	if !next.Request || !sameArtistRequest(prev, next.ArtistID) {
+	artist := upcoming[hi].ArtistID
+	if !sameArtistRequest(prev, artist) || upcoming[i].ArtistID == artist {
 		return 0, false
 	}
-	return next.ArtistID, true
+	for j := lo; j < hi; j++ {
+		if j != i && upcoming[j].ArtistID != artist {
+			return 0, false
+		}
+	}
+	return artist, true
 }
 
 func sameArtistRequest(prev *Item, artistID int64) bool {

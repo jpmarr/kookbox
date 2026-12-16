@@ -173,7 +173,7 @@ func (m *memStore) Commit(_ context.Context, _ int64, c Change, _ time.Time) err
 			return ErrGone
 		}
 	}
-	for _, e := range c.Removed {
+	for _, e := range slices.Concat(c.Removed, c.Requested) {
 		for t, id := range m.reserve {
 			if id == e.ID {
 				delete(m.reserve, t)

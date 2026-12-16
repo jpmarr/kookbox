@@ -133,8 +133,18 @@ func TestSQLReplacedFillerReleasesReservation(t *testing.T) {
 	r, _ := startRoom(t, Config{ID: roomID, Slug: "r", Store: NewSQLStore(st), Players: p.factory(), Upcoming: 3})
 	startCued(t, r, p)
 	var filler int64
-	r.do(func() { filler = r.upcoming[1].Track.ID })
-	request(t, r, filler)
+	var entry string
+	r.do(func() { filler, entry = r.upcoming[1].Track.ID, r.upcoming[1].key() })
+	if got := request(t, r, filler); got != entry {
+		t.Fatalf("request entry %s, want the filler's entry %s", got, entry)
+	}
+	var kind, by string
+	if err := st.DB.QueryRow(`SELECT kind, requested_by FROM queue_entries WHERE id = ?`, entry).Scan(&kind, &by); err != nil {
+		t.Fatal(err)
+	}
+	if kind != "request" || by != "dev:amy" {
+		t.Fatalf("converted entry kind=%s by=%s", kind, by)
+	}
 	var reserved sql.NullInt64
 	var drawn sql.NullInt64
 	if err := st.DB.QueryRow(`SELECT reserved_entry_id, drawn_at FROM shuffle_bag WHERE room_id = ? AND track_id = ?`,

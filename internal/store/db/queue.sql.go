@@ -242,6 +242,34 @@ func (q *Queries) ListQueueView(ctx context.Context, roomID int64) ([]ListQueueV
 	return items, nil
 }
 
+const makeRequest = `-- name: MakeRequest :exec
+UPDATE queue_entries
+SET kind = 'request', requested_by = ?1, dedication = ?2, locked = ?3,
+    non_autoplay = ?4, created_at = ?5
+WHERE id = ?6
+`
+
+type MakeRequestParams struct {
+	RequestedBy sql.NullString
+	Dedication  sql.NullString
+	Locked      int64
+	NonAutoplay int64
+	CreatedAt   int64
+	ID          int64
+}
+
+func (q *Queries) MakeRequest(ctx context.Context, arg MakeRequestParams) error {
+	_, err := q.db.ExecContext(ctx, makeRequest,
+		arg.RequestedBy,
+		arg.Dedication,
+		arg.Locked,
+		arg.NonAutoplay,
+		arg.CreatedAt,
+		arg.ID,
+	)
+	return err
+}
+
 const parkQueuePositions = `-- name: ParkQueuePositions :exec
 UPDATE queue_entries SET position = -position WHERE room_id = ? AND position > 0
 `

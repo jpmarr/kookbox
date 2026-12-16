@@ -38,7 +38,7 @@ func (ops pendingOps) render() []*kookboxv1.QueueOp {
 type requestPlan struct {
 	up           []*Entry
 	added        []*Entry
-	replaced     []*Entry
+	requested    []*Entry
 	trimmed      []*Entry
 	rejected     rules.Rejection
 	replacedOps  pendingOps
@@ -66,17 +66,18 @@ func (r *Room) playingItem() *rules.Item {
 	return &it
 }
 
-// planRequest removes filler copies of the requested tracks, then places each accepted request.
 func (r *Room) planRequest(ctx context.Context, entries []*Entry, consecutiveOK bool) (*requestPlan, error) {
 	p := &requestPlan{up: slices.Clone(r.upcoming)}
 	for _, e := range entries {
 		p.exclude = append(p.exclude, e.Track.ID)
 	}
 	playing := r.playingItem()
+	items := itemsOf(p.up)
+	seen := map[int64]bool{}
 	var accepted []*Entry
 	for _, e := range entries {
-		why := rules.Check(playing, itemsOf(p.up), e.Track.ID)
-		if why == rules.Accepted && slices.ContainsFunc(accepted, func(a *Entry) bool { return a.Track.ID == e.Track.ID }) {
+		why := rules.Check(playing, items, e.Track.ID)
+		if why == rules.Accepted && seen[e.Track.ID] {
 			why = rules.AlreadyRequested
 		}
 		if why != rules.Accepted {
@@ -85,58 +86,86 @@ func (r *Room) planRequest(ctx context.Context, entries []*Entry, consecutiveOK 
 			}
 			continue
 		}
-		accepted = append(accepted, e)
-		if err := r.replaceCopy(ctx, p, playing, e.Track.ID); err != nil {
+		seen[e.Track.ID] = true
+		e.CreatedAt = time.Now()
+		req, err := r.takeCopy(ctx, p, playing, items, e)
+		if err != nil {
 			return nil, err
 		}
+		if req != e {
+			items = itemsOf(p.up)
+		}
+		accepted = append(accepted, req)
 	}
-	for _, e := range accepted {
-		if err := r.place(ctx, p, playing, e, consecutiveOK); err != nil {
-			return nil, err
+	if consecutiveOK {
+		idx := rules.RequestIndex(items)
+		p.up = slices.Concat(p.up[:idx], accepted, p.up[idx:])
+		for k, e := range accepted {
+			p.requestedOps.insert(idx+k, e)
+		}
+		p.added = accepted
+	} else {
+		for _, e := range accepted {
+			if err := r.place(ctx, p, playing, e); err != nil {
+				return nil, err
+			}
 		}
 	}
 	p.up, p.trimmed = trimFillers(p.up, r.cfg.Upcoming)
 	return p, nil
 }
 
-func (r *Room) replaceCopy(ctx context.Context, p *requestPlan, playing *rules.Item, trackID int64) error {
-	i := rules.FillerCopy(itemsOf(p.up), trackID)
+// takeCopy turns the track's upcoming filler copy, if any, into the request, keeping its entry id for the player.
+func (r *Room) takeCopy(ctx context.Context, p *requestPlan, playing *rules.Item, items []rules.Item, e *Entry) (*Entry, error) {
+	i := rules.FillerCopy(items, e.Track.ID)
 	if i < 0 {
-		return nil
+		return e, nil
 	}
-	artist, separates := rules.Separates(playing, itemsOf(p.up), i)
+	artist, separates := rules.Separates(playing, items, i)
 	c := p.up[i]
+	req := *e
+	req.ID, req.Track = c.ID, c.Track
 	p.up = without(p.up, c)
-	p.replaced = append(p.replaced, c)
+	p.requested = append(p.requested, &req)
 	p.replacedOps.remove(c)
-	if !separates {
-		return nil
+	if separates {
+		return &req, r.reseparate(ctx, p, i, artist)
 	}
-	sep, err := r.separator(ctx, p, artist)
-	if err != nil || sep == nil {
+	return &req, nil
+}
+
+func (r *Room) reseparate(ctx context.Context, p *requestPlan, i int, artistID int64) error {
+	sep, err := r.separator(ctx, p, artistID)
+	if err != nil {
 		return err
+	}
+	if sep == nil {
+		tail := rules.RequestIndex(itemsOf(p.up))
+		j := slices.IndexFunc(p.up[tail:], func(e *Entry) bool { return e.Track.ArtistID != artistID })
+		if j < 0 {
+			return nil
+		}
+		sep = p.up[tail+j]
+		p.up = without(p.up, sep)
+		p.replacedOps.remove(sep)
 	}
 	p.up = inserted(p.up, i, sep)
 	p.replacedOps.insert(i, sep)
 	return nil
 }
 
-func (r *Room) place(ctx context.Context, p *requestPlan, playing *rules.Item, e *Entry, consecutiveOK bool) error {
-	e.CreatedAt = time.Now()
-	idx := rules.RequestIndex(itemsOf(p.up))
-	if !consecutiveOK {
-		pl := rules.Place(playing, itemsOf(p.up), e.Track.ArtistID)
-		idx = pl.Index
-		if pl.NeedSeparator {
-			sep, err := r.separator(ctx, p, e.Track.ArtistID)
-			if err != nil {
-				return err
-			}
-			if sep != nil {
-				p.up = inserted(p.up, idx, sep)
-				p.requestedOps.insert(idx, sep)
-				idx++
-			}
+func (r *Room) place(ctx context.Context, p *requestPlan, playing *rules.Item, e *Entry) error {
+	pl := rules.Place(playing, itemsOf(p.up), e.Track.ArtistID)
+	idx := pl.Index
+	if pl.NeedSeparator {
+		sep, err := r.separator(ctx, p, e.Track.ArtistID)
+		if err != nil {
+			return err
+		}
+		if sep != nil {
+			p.up = inserted(p.up, idx, sep)
+			p.requestedOps.insert(idx, sep)
+			idx++
 		}
 	}
 	p.up = inserted(p.up, idx, e)

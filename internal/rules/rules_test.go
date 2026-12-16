@@ -132,6 +132,10 @@ func TestSeparates(t *testing.T) {
 		{"trailing filler", "", "rA1 fB2", 1, 0, false},
 		{"not a filler", "", "rA1 rB2 rA3", 1, 0, false},
 		{"filler before filler", "", "rA1 fB2 fA3", 1, 0, false},
+		{"after a same-artist filler run", "", "rA1 fA2 fB3 rA4", 2, 1, true},
+		{"before a same-artist filler run", "", "rA1 fB3 fA2 rA4", 1, 1, true},
+		{"same-artist filler is no separator", "", "rA1 fA2 fB3 rA4", 1, 0, false},
+		{"another separator remains", "", "rA1 fB2 fC3 rA4", 1, 0, false},
 		{"playing filler", "fA9", "fB2 rA3", 0, 0, false},
 		{"out of range", "", "rA1", 5, 0, false},
 	} {

@@ -48,8 +48,7 @@ func queueOf(t *testing.T, r *Room) string {
 }
 
 func ask(r *Room, req *kookboxv1.Request) (*kookboxv1.RequestResult, *kookboxv1.Error) {
-	res, e := r.Request(context.Background(), auth.Principal{UserID: "dev:amy"}, req)
-	return res, e
+	return r.Request(context.Background(), auth.Principal{UserID: "dev:amy"}, req)
 }
 
 func trackReq(id int64) *kookboxv1.Request {
@@ -270,5 +269,41 @@ func TestQueueDrainsBackToLengthAfterBigAlbum(t *testing.T) {
 			t.Fatalf("upcoming %v %v", st.upcoming, st.kinds)
 		}
 		checkModel(t, r, sub)
+	})
+}
+
+func TestRequestingTheCuedFillerKeepsItsEntry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, store, sub := scripted(t, 8, 3)
+		startCued(t, r, p)
+		cued := p.lastCue()
+		var track int64
+		r.do(func() { track = r.upcoming[0].Track.ID })
+		ids := mustAsk(t, r, trackReq(track))
+		if ids[0] != cued || p.lastCue() != cued {
+			t.Fatalf("request entry %s, cue %s; want the cued entry %s", ids[0], p.lastCue(), cued)
+		}
+		p.send(PlayerEvent{Kind: Started, EntryID: cued, OnStream: true})
+		if st := stateOf(t, r); st.head != cued || p.skips != 0 {
+			t.Fatalf("head %s skips %d after the cued request started", st.head, p.skips)
+		}
+		store.mu.Lock()
+		reserved := store.reserve[track]
+		store.mu.Unlock()
+		if reserved != 0 {
+			t.Fatalf("requested track still reserved by entry %d", reserved)
+		}
+		checkModel(t, r, sub)
+	})
+}
+
+func TestRequestingTheSeparatorMovesATrailingFiller(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, sub := artistRoom(t, "XBCAA", 4, Config{})
+		mustAsk(t, r, trackReq(4))
+		mustAsk(t, r, trackReq(5))
+		wantQueue(t, r, sub, "rA4 fB2 rA5 fC3")
+		mustAsk(t, r, trackReq(2))
+		wantQueue(t, r, sub, "rA4 fC3 rA5 rB2")
 	})
 }

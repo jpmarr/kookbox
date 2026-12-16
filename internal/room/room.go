@@ -38,13 +38,12 @@ var ErrPanicLoop = errors.New("room: handlers keep panicking")
 
 // Config configures one room.
 type Config struct {
-	ID       int64
-	Slug     string
-	Store    Store
-	Players  PlayerFactory
-	Eligible Eligible
-	Logger   *slog.Logger
-	// Permissions defaults to rules.Listener.
+	ID                      int64
+	Slug                    string
+	Store                   Store
+	Players                 PlayerFactory
+	Eligible                Eligible
+	Logger                  *slog.Logger
 	Permissions             rules.Permissions
 	AllowConsecutiveArtists bool
 
@@ -520,40 +519,43 @@ func (r *Room) request(ctx context.Context, m msgRequest) error {
 			return nil
 		}
 		if err == nil {
-			err = r.commit(m.ctx, Change{Removed: append(p.replaced, p.trimmed...), Order: withHead(r.head, p.up)})
+			err = r.commit(m.ctx, Change{Removed: p.trimmed, Requested: p.requested, Order: withHead(r.head, p.up)})
 		}
 		switch {
 		case err != nil && m.ctx.Err() != nil:
 			m.reply <- requestReply{err: unavailable}
 			return nil
-		case errors.Is(err, ErrGone) && !retried:
-			if entries = r.live(m.ctx, entries); len(entries) > 0 {
-				continue
-			}
-			m.reply <- requestReply{err: rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown track")}
-			return nil
 		case errors.Is(err, ErrGone):
+			if !retried {
+				if entries = r.live(m.ctx, entries); len(entries) > 0 {
+					continue
+				}
+			}
 			m.reply <- requestReply{err: rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown track")}
 			return nil
 		case err != nil:
 			return err
 		}
-		r.upcoming = p.up
-		ids := make([]int64, len(p.added))
-		for i, e := range p.added {
-			ids[i] = e.ID
-		}
-		m.reply <- requestReply{ids: ids}
-		by := entries[0].RequestedBy
-		r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_REPLACED_WITH_REQUEST, by, p.replacedOps.render())
-		r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_REQUESTED, by,
-			append(p.requestedOps.render(), removeOps(p.trimmed)...))
-		if err := r.refill(ctx); err != nil {
-			return err
-		}
-		r.recue()
-		return nil
+		return r.requestCommitted(ctx, m, p)
 	}
+}
+
+func (r *Room) requestCommitted(ctx context.Context, m msgRequest, p *requestPlan) error {
+	r.upcoming = p.up
+	ids := make([]int64, len(p.added))
+	for i, e := range p.added {
+		ids[i] = e.ID
+	}
+	m.reply <- requestReply{ids: ids}
+	by := p.added[0].RequestedBy
+	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_REPLACED_WITH_REQUEST, by, p.replacedOps.render())
+	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_REQUESTED, by,
+		append(p.requestedOps.render(), removeOps(p.trimmed)...))
+	if err := r.refill(ctx); err != nil {
+		return err
+	}
+	r.recue()
+	return nil
 }
 
 func rejection(why rules.Rejection, album bool) *kookboxv1.Error {

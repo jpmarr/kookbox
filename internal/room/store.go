@@ -20,10 +20,12 @@ type DrawOpts struct {
 }
 
 // Change is one turn's queue mutation. Order is the whole queue, head first; zero-ID entries are inserted.
+// Requested are existing fillers that became requests.
 type Change struct {
-	Removed []*Entry
-	Order   []*Entry
-	Drawn   []int64
+	Removed   []*Entry
+	Requested []*Entry
+	Order     []*Entry
+	Drawn     []int64
 }
 
 // Store persists a room's queue and shuffle bag.
