@@ -348,6 +348,8 @@ func (s *Scanner) readAll(ctx context.Context, root string, paths []string) <-ch
 	return out
 }
 
+var afterReadHook func(path string)
+
 func readOne(root, path string) readResult {
 	before, err := os.Stat(path)
 	if err != nil {
@@ -356,6 +358,9 @@ func readOne(root, path string) readResult {
 	meta, err := readMeta(root, path)
 	if err != nil {
 		return readResult{path: path, err: err}
+	}
+	if afterReadHook != nil {
+		afterReadHook(path)
 	}
 	after, err := os.Stat(path)
 	if err != nil || statOf(after) != statOf(before) {

@@ -1,0 +1,206 @@
+package library
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/jpmarr/kookbox/internal/library/fixture"
+	"github.com/jpmarr/kookbox/internal/store"
+)
+
+type fakeWatcher struct {
+	ready  chan struct{}
+	notify func(string)
+	resync func()
+}
+
+func newFakeWatcher() *fakeWatcher { return &fakeWatcher{ready: make(chan struct{})} }
+
+func (f *fakeWatcher) watch(ctx context.Context, _ []string, notify func(string), resync func()) error {
+	f.notify, f.resync = notify, resync
+	close(f.ready)
+	<-ctx.Done()
+	return nil
+}
+
+func fastOptions(root string, w watcher) Options {
+	return Options{
+		Roots:             []string{root},
+		Debounce:          40 * time.Millisecond,
+		ChangeWindow:      60 * time.Millisecond,
+		PollInterval:      30 * time.Millisecond,
+		ReconcileInterval: time.Hour,
+		RetryBackoff:      20 * time.Millisecond,
+		Logger:            quiet,
+		watcher:           w,
+	}
+}
+
+func startLibrary(t *testing.T, st *store.Store, opts Options) *Library {
+	t.Helper()
+	lib, err := New(st, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- lib.Run(ctx) }()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Error(err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Error("library did not stop")
+		}
+	})
+	return lib
+}
+
+func nextChange(t *testing.T, lib *Library) Changed {
+	t.Helper()
+	select {
+	case c := <-lib.Changes():
+		return c
+	case <-time.After(5 * time.Second):
+		t.Fatal("no library change")
+		return Changed{}
+	}
+}
+
+func TestLibraryFollowsChangesWithPolling(t *testing.T) {
+	root := t.TempDir()
+	st := openStore(t)
+	write(t, root, fixture.Track{Path: "A/B/01.mp3", Title: "Initial"})
+	lib := startLibrary(t, st, fastOptions(root, pollWatcher{interval: 30 * time.Millisecond}))
+
+	if c := nextChange(t, lib); c.Added != 1 {
+		t.Fatalf("initial change %+v", c)
+	}
+
+	for i := range 20 {
+		write(t, root, fixture.Track{Path: filepath.Join("Burst", "Album", string(rune('a'+i))+".mp3"), Title: "Burst"})
+	}
+	var got Changed
+	for got.Added < 20 {
+		got.add(nextChange(t, lib))
+	}
+	if got.Added != 20 {
+		t.Fatalf("burst %+v", got)
+	}
+
+	if err := os.RemoveAll(filepath.Join(root, "Burst")); err != nil {
+		t.Fatal(err)
+	}
+	var removed Changed
+	for removed.Removed < 20 {
+		removed.add(nextChange(t, lib))
+	}
+	hits, err := st.SearchTracks(context.Background(), store.SearchOpts{Query: "burst", Limit: 50})
+	if err != nil || len(hits) != 0 {
+		t.Fatalf("removed burst still searchable: %d %v", len(hits), err)
+	}
+}
+
+func TestLibraryRetriesFilesChangingDuringRead(t *testing.T) {
+	root := t.TempDir()
+	st := openStore(t)
+	fw := newFakeWatcher()
+	lib := startLibrary(t, st, fastOptions(root, fw))
+	<-fw.ready
+
+	path := write(t, root, fixture.Track{Path: "copying.mp3", Title: "Copying"})
+	var calls atomic.Int32
+	var once sync.Once
+	afterReadHook = func(p string) {
+		if p != path {
+			return
+		}
+		calls.Add(1)
+		once.Do(func() {
+			at := time.Now().Add(time.Hour)
+			_ = os.Chtimes(path, at, at)
+		})
+	}
+	t.Cleanup(func() { afterReadHook = nil })
+
+	fw.notify(path)
+	if c := nextChange(t, lib); c.Added != 1 {
+		t.Fatalf("change %+v", c)
+	}
+	if n := calls.Load(); n < 2 {
+		t.Fatalf("file read %d times, want a retry", n)
+	}
+}
+
+func TestLibraryResyncReconciles(t *testing.T) {
+	root := t.TempDir()
+	st := openStore(t)
+	fw := newFakeWatcher()
+	lib := startLibrary(t, st, fastOptions(root, fw))
+	<-fw.ready
+
+	write(t, root, fixture.Track{Path: "missed.mp3", Title: "Missed"})
+	fw.resync()
+	if c := nextChange(t, lib); c.Added != 1 {
+		t.Fatalf("resync change %+v", c)
+	}
+}
+
+func TestChangesCoalesce(t *testing.T) {
+	lib := &Library{opts: Options{ChangeWindow: 50 * time.Millisecond}, changes: make(chan Changed, 1)}
+	start := time.Now()
+	for range 5 {
+		lib.emit(Changed{Added: 1})
+	}
+	c := <-lib.Changes()
+	if c.Added != 5 || time.Since(start) < 50*time.Millisecond {
+		t.Fatalf("first window %+v after %v", c, time.Since(start))
+	}
+
+	lib.emit(Changed{Removed: 1})
+	time.Sleep(80 * time.Millisecond)
+	lib.emit(Changed{Updated: 1})
+	time.Sleep(80 * time.Millisecond)
+	if c := <-lib.Changes(); c != (Changed{Removed: 1, Updated: 1}) {
+		t.Fatalf("unread values not merged: %+v", c)
+	}
+	select {
+	case c := <-lib.Changes():
+		t.Fatalf("extra change %+v", c)
+	default:
+	}
+}
+
+func TestProbeBackfill(t *testing.T) {
+	_, ffprobe := ffmpegPaths(t)
+	root := t.TempDir()
+	st := openStore(t)
+	path := filepath.Join(root, "Artist", "Album", "01 Opus.opus")
+	encode(t, path, 4.25)
+	opts := fastOptions(root, newFakeWatcher())
+	opts.FFprobe = ffprobe
+	startLibrary(t, st, opts)
+
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		var ms int64
+		var needs int
+		err := st.DB.QueryRow("SELECT t.duration_ms, lf.needs_probe FROM tracks t JOIN local_files lf ON lf.track_id = t.id WHERE lf.path = ?", path).Scan(&ms, &needs)
+		if err == nil && needs == 0 {
+			if ms < 4200 || ms > 4300 {
+				t.Fatalf("probed duration %d ms", ms)
+			}
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("duration never probed")
+}
