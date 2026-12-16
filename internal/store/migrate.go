@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"path"
 	"regexp"
 	"strconv"
 )
@@ -38,7 +37,7 @@ func loadMigrations(fsys fs.FS) ([]migration, error) {
 		if err != nil {
 			return nil, err
 		}
-		ms = append(ms, migration{version: v, name: path.Base(e.Name()), sql: string(b)})
+		ms = append(ms, migration{version: v, name: e.Name(), sql: string(b)})
 	}
 	return ms, nil
 }

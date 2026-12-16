@@ -15,7 +15,6 @@ type SearchHit struct {
 	DurationMs int64
 }
 
-// sqlc cannot model FTS5's table-name MATCH and hidden rowid, so this query is handwritten.
 const searchTracks = `
 SELECT t.id, t.title, t.artist_id, t.album_id, t.duration_ms
 FROM tracks_fts
