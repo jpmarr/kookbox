@@ -123,7 +123,6 @@ RoomState applyEvent(RoomState state, Event event) {
   }
 }
 
-/// Poll events for an entry that has already left are ignored.
 RoomState _withPoll(
   RoomState state,
   Int64 seq,

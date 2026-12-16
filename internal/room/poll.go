@@ -178,14 +178,18 @@ func (r *Room) skip(ctx context.Context, m msgSkip) error {
 		m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_CONFLICT, "that track is no longer queued")
 		return nil
 	}
-	r.cancelPoll(e.key())
 	if r.isCurrent(e) {
+		r.cancelPoll(e.key())
 		r.skipCurrent(m.by, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_SKIPPED)
 		m.reply <- nil
 		return nil
 	}
-	wasHead, err := r.removeEntry(ctx, e)
-	if err != nil {
+	wasHead, err := r.removeEntry(m.ctx, e)
+	switch {
+	case err != nil && m.ctx.Err() != nil:
+		m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
+		return nil
+	case err != nil:
 		return err
 	}
 	m.reply <- nil
@@ -224,52 +228,42 @@ func (r *Room) entryRemoved(ctx context.Context, e *Entry, wasHead bool, reason 
 	return nil
 }
 
-func (r *Room) vote(m msgVote) {
-	reply := func(started bool, code kookboxv1.ErrorCode, detail string) {
-		var err *kookboxv1.Error
-		if code != kookboxv1.ErrorCode_ERROR_CODE_UNSPECIFIED {
-			err = rpcError(code, detail)
-		}
-		m.reply <- voteReply{started: started, err: err}
-	}
+func voteErr(code kookboxv1.ErrorCode, detail string) voteReply {
+	return voteReply{err: rpcError(code, detail)}
+}
+
+func (r *Room) vote(m msgVote) voteReply {
 	if m.ctx.Err() != nil {
-		reply(false, kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
-		return
+		return voteErr(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
 	}
 	e := r.entry(m.entry)
 	switch {
 	case e == nil:
-		reply(false, kookboxv1.ErrorCode_ERROR_CODE_CONFLICT, "that track is no longer queued")
-		return
+		return voteErr(kookboxv1.ErrorCode_ERROR_CODE_CONFLICT, "that track is no longer queued")
 	case e.Locked:
-		reply(false, kookboxv1.ErrorCode_ERROR_CODE_DENIED, "locked tracks can't be voted on")
-		return
+		return voteErr(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "locked tracks can't be voted on")
+	case r.skipping && r.skipEntry == e.key():
+		return voteErr(kookboxv1.ErrorCode_ERROR_CODE_CONFLICT, "that track is being skipped")
 	}
 	key := e.key()
 	p := r.polls[key]
-	if p == nil {
-		switch {
-		case m.choice != rules.SkipIt:
-			reply(false, kookboxv1.ErrorCode_ERROR_CODE_INVALID, "start a vote with skip")
-		case !m.canStart:
-			reply(false, kookboxv1.ErrorCode_ERROR_CODE_DENIED, "you can't start a vote")
-		default:
-			r.startPoll(e, m.by)
-			reply(true, kookboxv1.ErrorCode_ERROR_CODE_UNSPECIFIED, "")
-		}
-		return
-	}
 	switch {
+	case p == nil && m.choice != rules.SkipIt:
+		return voteErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "start a vote with skip")
+	case p == nil && !m.canStart:
+		return voteErr(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "you can't start a vote")
+	case p == nil:
+		r.startPoll(e, m.by)
+		return voteReply{started: true}
 	case p.outcome != 0 || !time.Now().Before(p.endsAt):
-		reply(false, kookboxv1.ErrorCode_ERROR_CODE_CONFLICT, "the vote has finished")
+		return voteErr(kookboxv1.ErrorCode_ERROR_CODE_CONFLICT, "the vote has finished")
 	case !p.tally.Add(m.by, m.choice):
-		reply(false, kookboxv1.ErrorCode_ERROR_CODE_CONFLICT, "you have already voted")
-	default:
-		reply(false, kookboxv1.ErrorCode_ERROR_CODE_UNSPECIFIED, "")
-		r.publish(func(ev *kookboxv1.Event) {
-			ev.Body = &kookboxv1.Event_PollVote{PollVote: &kookboxv1.PollVote{EntryId: key, UserId: m.by, Choice: choiceProto(m.choice)}}
-		})
+		return voteErr(kookboxv1.ErrorCode_ERROR_CODE_CONFLICT, "you have already voted")
 	}
+	r.publish(func(ev *kookboxv1.Event) {
+		ev.Body = &kookboxv1.Event_PollVote{PollVote: &kookboxv1.PollVote{EntryId: key, UserId: m.by, Choice: choiceProto(m.choice)}}
+	})
+	return voteReply{}
 }
 
 func (r *Room) startPoll(e *Entry, by string) {
@@ -348,13 +342,26 @@ func (r *Room) cancelPoll(key string) {
 	}
 }
 
-// sweepPolls drops the polls of entries that have left the queue.
 func (r *Room) sweepPolls() {
 	for _, key := range slices.Sorted(maps.Keys(r.polls)) {
-		if r.entry(key) == nil {
+		ending := r.lastHead != nil && r.lastHead.key() == key && r.polls[key].outcome != 0
+		if r.entry(key) == nil && !ending {
 			r.cancelPoll(key)
 		}
 	}
+}
+
+// dropVotedOffHead removes a restored head that was voted off before its removal was saved.
+func (r *Room) dropVotedOffHead(ctx context.Context) error {
+	h := r.head
+	if h == nil || r.headStarted {
+		return nil
+	}
+	if p := r.polls[h.key()]; p == nil || p.outcome != rules.VotedOff {
+		return nil
+	}
+	_, err := r.removeEntry(ctx, h)
+	return err
 }
 
 func (r *Room) stopPolls() {

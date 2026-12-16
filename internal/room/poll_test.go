@@ -192,7 +192,6 @@ func livePolls(sub *subscriber) map[string]*kookboxv1.Poll {
 	return polls
 }
 
-// checkPolls checks that the live event stream and a fresh snapshot agree on every poll.
 func checkPolls(t *testing.T, f *pollFixture) map[string]*kookboxv1.Poll {
 	t.Helper()
 	checkModel(t, f.r, f.sub)
@@ -560,5 +559,68 @@ func TestSkipTheUnstartedHead(t *testing.T) {
 			t.Fatal("a skipped head must count as played")
 		}
 		checkModel(t, r, sub)
+	})
+}
+
+func TestNoVoteWhileTheTrackIsBeingSkipped(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := pollRoom(t, Config{})
+		if e := f.skip("amy", f.head); e != nil {
+			t.Fatal(e)
+		}
+		_, e := f.vote("cat", f.head, skip)
+		wantCode(t, e, kookboxv1.ErrorCode_ERROR_CODE_CONFLICT)
+	})
+}
+
+func TestFailedSkipKeepsThePoll(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := pollRoom(t, Config{})
+		target := f.upcoming(t, 0)
+		f.mustVote(t, "cat", target, skip)
+		f.store.mu.Lock()
+		f.store.panicOn = "commit"
+		f.store.mu.Unlock()
+		wantCode(t, f.skip("amy", target), kookboxv1.ErrorCode_ERROR_CODE_INTERNAL)
+		if checkPolls(t, f)[target] == nil {
+			t.Fatal("a failed skip dropped the poll")
+		}
+		f.settle(t, 30*time.Second)
+		if slices.Contains(stateOf(t, f.r).upcoming, target) {
+			t.Fatal("the surviving poll did not vote the filler off")
+		}
+	})
+}
+
+func TestVotedOffHeadIsNotReplayedAfterRecovery(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := pollRoom(t, Config{})
+		f.mustVote(t, "cat", f.head, skip)
+		f.settle(t, 30*time.Second)
+		f.store.mu.Lock()
+		f.store.panicOn = "commit"
+		f.store.mu.Unlock()
+		f.p.send(PlayerEvent{Kind: Ended, EntryID: f.head})
+		st := stateOf(t, f.r)
+		if st.head == f.head || f.p.lastCue() == f.head {
+			t.Fatalf("head %s cue %s: the voted-off track is back", st.head, f.p.lastCue())
+		}
+		checkModel(t, f.r, f.sub)
+	})
+}
+
+func TestEndGraceSnapshotKeepsTheOutcome(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := pollRoom(t, Config{EndGrace: time.Minute})
+		f.mustVote(t, "cat", f.head, skip)
+		f.settle(t, 30*time.Second)
+		f.p.send(PlayerEvent{Kind: Ended, EntryID: f.head})
+		stateOf(t, f.r)
+		fresh := &subscriber{}
+		join(t, f.r, fresh, "", 0)
+		snap, live := livePolls(fresh)[f.head], livePolls(f.sub)[f.head]
+		if snap.GetOutcome() != kookboxv1.PollOutcome_POLL_OUTCOME_VOTED_OFF || !proto.Equal(snap, live) {
+			t.Fatalf("during end grace: snapshot poll %v, live poll %v", snap, live)
+		}
 	})
 }

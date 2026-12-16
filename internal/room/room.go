@@ -432,6 +432,9 @@ func (r *Room) restore(ctx context.Context) error {
 	}
 	r.unsaved = 0
 	r.clearSkip()
+	if err := r.dropVotedOffHead(ctx); err != nil {
+		return err
+	}
 	r.sweepPolls()
 	r.resync()
 	r.cued = staleCue
@@ -471,7 +474,7 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 	case msgSkip:
 		return r.skip(ctx, m)
 	case msgVote:
-		r.vote(m)
+		m.reply <- r.vote(m)
 	case msgPollEnd:
 		return r.pollEnded(ctx, m)
 	case msgPlayer:
