@@ -3,6 +3,7 @@ package room
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -528,10 +529,16 @@ func TestClosingRoomAnswersPendingMessages(t *testing.T) {
 		}
 		s := &subscriber{}
 		r.Join(s, "", 0)
+		next := make(chan error, 1)
+		go func() { next <- r.Next(context.Background(), "dev:amy") }()
+		synctest.Wait()
 		close(release)
 		<-r.Done()
 		if s.err.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE {
 			t.Fatalf("pending join: %v %v", s.result, s.err)
+		}
+		if err := <-next; !errors.Is(err, ErrClosed) {
+			t.Fatalf("pending Next: %v", err)
 		}
 	})
 }
@@ -601,6 +608,60 @@ func TestRecoveryKeepsStreamPositionAndCue(t *testing.T) {
 		}
 		if snap.NowPlayingStartsAtStreamPosMs == nil || snap.GetNowPlayingStartsAtStreamPosMs() != 1500 {
 			t.Fatalf("resync snapshot lost the stream position: %v", snap)
+		}
+	})
+}
+
+func TestPanickingEligibleClosesRoomWithoutCrashing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := New(Config{Slug: "x", Store: newMemStore(3, song), Players: (&scriptedPlayer{}).factory(),
+			Eligible: func(int64, time.Time) bool { panic("boom") }, Logger: slog.New(slog.DiscardHandler)})
+		if err := r.Run(context.Background()); err == nil {
+			t.Fatal("want a load error")
+		}
+		if err := r.Next(context.Background(), "dev:amy"); !errors.Is(err, ErrClosed) {
+			t.Fatalf("Next on a closed room: %v", err)
+		}
+	})
+}
+
+func TestRecoveryRepersistsHeadDraw(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, store, _ := scripted(t, 10, 3)
+		stateOf(t, r)
+		id := p.lastCue()
+		var track int64
+		r.do(func() { track = r.upcoming[0].Track.ID })
+		store.mu.Lock()
+		store.panicOn = "commit"
+		store.mu.Unlock()
+		p.send(PlayerEvent{Kind: Started, EntryID: id, Pos: time.Second, OnStream: true})
+		if st := stateOf(t, r); st.head != id {
+			t.Fatalf("head %s, want %s", st.head, id)
+		}
+		store.mu.Lock()
+		drawn := store.drawn[track]
+		store.mu.Unlock()
+		if !drawn {
+			t.Fatal("the playing track was not marked played after recovery")
+		}
+	})
+}
+
+func TestMetadataChangeRecuesTheCuedEntry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, store, _ := scripted(t, 5, 3)
+		startCued(t, r, p)
+		cued := p.lastCue()
+		var tr Track
+		r.do(func() { tr = r.upcoming[0].Track })
+		before := len(p.cues)
+		tr.Duration = time.Second
+		store.add(tr)
+		r.LibraryChanged()
+		stateOf(t, r)
+		if len(p.cues) != before+1 || p.lastCue() != cued {
+			t.Fatalf("cues %v, want %s re-cued once", p.cues[before:], cued)
 		}
 	})
 }

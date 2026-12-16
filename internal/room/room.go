@@ -25,8 +25,12 @@ const (
 	DefaultMaxFailures    = 5
 	maxDedication         = 280
 	maxPanics             = 5
+	staleCue              = "?"
 	panicWindow           = time.Minute
 )
+
+// ErrClosed means the room has stopped.
+var ErrClosed = errors.New("room: closed")
 
 // ErrPanicLoop means a room closed after its handlers kept panicking.
 var ErrPanicLoop = errors.New("room: handlers keep panicking")
@@ -90,14 +94,15 @@ type Room struct {
 	upcoming    []*Entry
 	announced   string
 
-	playing  string
-	cued     string
-	graceGen int
-	failures int
-	backoff  bool
-	skipping bool
-	skipBy   string
-	panics   []time.Time
+	playing    string
+	playingPos *uint64
+	cued       string
+	graceGen   int
+	failures   int
+	backoff    bool
+	skipping   bool
+	skipBy     string
+	panics     []time.Time
 }
 
 var _ gateway.Room = (*Room)(nil)
@@ -116,7 +121,7 @@ type (
 	}
 	msgNext struct {
 		by    string
-		reply chan struct{}
+		reply chan error
 	}
 	msgPlayer  struct{ ev PlayerEvent }
 	msgLibrary struct{}
@@ -161,7 +166,7 @@ func (r *Room) Run(ctx context.Context) (err error) {
 	defer stop()
 	r.player = player
 	r.epoch = newEpoch()
-	if err := r.load(ctx); err != nil {
+	if err := guard(func() error { return r.load(ctx) }); err != nil {
 		return fmt.Errorf("room %s: load: %w", r.cfg.Slug, err)
 	}
 	for {
@@ -189,7 +194,7 @@ func (r *Room) reject(msgs []msg) {
 		case msgRequest:
 			m.reply <- requestReply{err: unavailable}
 		case msgNext:
-			close(m.reply)
+			m.reply <- ErrClosed
 		case msgFunc:
 			close(m.reply)
 		}
@@ -267,13 +272,13 @@ func (r *Room) resolve(ctx context.Context, ref *kookboxv1.TrackRef) (Track, *ko
 
 // Next skips the current track. It returns once the player has been told.
 func (r *Room) Next(ctx context.Context, by string) error {
-	reply := make(chan struct{}, 1)
+	reply := make(chan error, 1)
 	if !r.mb.post(msgNext{by: by, reply: reply}) {
-		return errors.New("room closed")
+		return ErrClosed
 	}
 	select {
-	case <-reply:
-		return nil
+	case err := <-reply:
+		return err
 	case <-ctx.Done():
 		return ctx.Err()
 	}
@@ -313,7 +318,7 @@ func (r *Room) recoverFrom(ctx context.Context, m msg) error {
 		}
 	case msgNext:
 		select {
-		case m.reply <- struct{}{}:
+		case m.reply <- errors.New("room: skip failed"):
 		default:
 		}
 	case msgFunc:
@@ -328,16 +333,37 @@ func (r *Room) recoverFrom(ctx context.Context, m msg) error {
 		r.log.Error("closing room: handlers keep failing")
 		return ErrPanicLoop
 	}
+	if err := guard(func() error { return r.restore(ctx) }); err != nil {
+		return fmt.Errorf("restore after failure: %w", err)
+	}
+	return nil
+}
+
+func (r *Room) restore(ctx context.Context) error {
 	if err := r.reload(ctx); err != nil {
-		return fmt.Errorf("reload after failure: %w", err)
+		return err
+	}
+	if r.headStarted {
+		if err := r.commit(ctx, Change{Order: withHead(r.head, r.upcoming), Drawn: []int64{r.head.Track.ID}}); err != nil {
+			return err
+		}
 	}
 	r.resync()
-	r.cued = ""
+	r.cued = staleCue
 	if err := r.refill(ctx); err != nil {
-		return fmt.Errorf("refill after failure: %w", err)
+		return err
 	}
 	r.recue()
 	return nil
+}
+
+func guard(fn func() error) (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("panic: %v", p)
+		}
+	}()
+	return fn()
 }
 
 func (r *Room) handle(ctx context.Context, m msg) error {
@@ -347,13 +373,13 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 	case msgLeave:
 		delete(r.subs, m.sub)
 	case msgRequest:
-		return r.request(ctx, m)
+		return r.request(m)
 	case msgNext:
 		if r.playing != "" {
 			r.skipping, r.skipBy = true, m.by
 			r.player.Skip()
 		}
-		m.reply <- struct{}{}
+		m.reply <- nil
 	case msgPlayer:
 		switch m.ev.Kind {
 		case Started:
@@ -398,16 +424,12 @@ func (r *Room) reload(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	var pos *uint64
-	if r.head != nil && r.head.key() == r.playing {
-		pos = r.headPos
-	}
 	r.head, r.headStarted, r.headPos, r.upcoming = nil, false, nil, nil
 	if len(entries) > 0 {
 		r.head, entries = entries[0], entries[1:]
 		r.announced = r.head.key()
 		if r.head.key() == r.playing {
-			r.headStarted, r.headPos = true, pos
+			r.headStarted, r.headPos = true, r.playingPos
 		}
 	}
 	up, changed := normalize(entries)
@@ -422,7 +444,7 @@ func (r *Room) commit(ctx context.Context, c Change) error {
 	return r.cfg.Store.Commit(ctx, r.cfg.ID, c, time.Now())
 }
 
-func (r *Room) request(ctx context.Context, m msgRequest) error {
+func (r *Room) request(m msgRequest) error {
 	if m.ctx.Err() != nil {
 		m.reply <- requestReply{err: rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")}
 		return nil
@@ -431,7 +453,11 @@ func (r *Room) request(ctx context.Context, m msgRequest) error {
 	e.CreatedAt = time.Now()
 	idx := requestIndex(r.upcoming)
 	up, trimmed := trimFillers(inserted(r.upcoming, idx, e), r.cfg.Upcoming)
-	err := r.commit(ctx, Change{Removed: trimmed, Order: withHead(r.head, up)})
+	err := r.commit(m.ctx, Change{Removed: trimmed, Order: withHead(r.head, up)})
+	if err != nil && m.ctx.Err() != nil {
+		m.reply <- requestReply{err: rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")}
+		return nil
+	}
 	if errors.Is(err, ErrGone) {
 		m.reply <- requestReply{err: rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown track")}
 		return nil
@@ -512,7 +538,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 	if ev.EntryID == r.cued {
 		r.cued = ""
 	}
-	r.playing = ev.EntryID
+	r.playing, r.playingPos = ev.EntryID, position(ev)
 	if r.head != nil && r.head.key() == ev.EntryID {
 		if r.headStarted {
 			return nil
@@ -520,7 +546,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 		if err := r.commit(ctx, Change{Order: withHead(r.head, r.upcoming), Drawn: []int64{r.head.Track.ID}}); err != nil {
 			return err
 		}
-		r.headStarted, r.headPos = true, position(ev)
+		r.headStarted, r.headPos = true, r.playingPos
 		r.publishTrack()
 		r.recue()
 		return nil
@@ -540,7 +566,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 	if err := r.commit(ctx, Change{Removed: removed, Order: withHead(e, up), Drawn: []int64{e.Track.ID}}); err != nil {
 		return err
 	}
-	r.head, r.headStarted, r.headPos, r.upcoming = e, true, position(ev), up
+	r.head, r.headStarted, r.headPos, r.upcoming = e, true, r.playingPos, up
 	reason, by := kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_PLAYING_CHANGED, ""
 	if r.skipping {
 		reason, by = kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_SKIPPED, r.skipBy
@@ -557,7 +583,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 
 func (r *Room) ended(ctx context.Context, ev PlayerEvent) error {
 	if r.playing == ev.EntryID {
-		r.playing = ""
+		r.playing, r.playingPos = "", nil
 	}
 	if ev.Err != nil {
 		r.failures++
@@ -671,14 +697,15 @@ func (r *Room) libraryChanged(ctx context.Context) error {
 
 func (r *Room) refreshTracks(ctx context.Context) []*kookboxv1.QueueOp {
 	var ops []*kookboxv1.QueueOp
-	for _, e := range withHead(r.head, r.upcoming) {
+	for _, e := range r.upcoming {
 		t, err := r.cfg.Store.Track(ctx, e.Track.ID)
 		if err != nil || t == e.Track {
 			continue
 		}
 		e.Track = t
-		if e != r.head {
-			ops = append(ops, updateOp(e))
+		ops = append(ops, updateOp(e))
+		if e.key() == r.cued {
+			r.cued = staleCue
 		}
 	}
 	return ops

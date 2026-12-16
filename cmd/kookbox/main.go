@@ -14,12 +14,14 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/jpmarr/kookbox/internal/auth"
 	"github.com/jpmarr/kookbox/internal/gateway"
 	"github.com/jpmarr/kookbox/internal/mixer"
+	"github.com/jpmarr/kookbox/internal/room"
 	"github.com/jpmarr/kookbox/internal/store"
 	"github.com/jpmarr/kookbox/internal/web"
 )
@@ -60,20 +62,27 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 		logger.Warn("dev auth enabled: anyone can sign in with any name")
 	}
 
-	streams := mixer.NewStreams()
-	context.AfterFunc(ctx, streams.Close)
-	rooms, stopRooms, err := startRooms(ctx, logger, st, streams)
-	if err != nil {
-		return err
-	}
-	defer stopRooms()
-	opts.hub = rooms
-
-	stopLibrary, err := startLibrary(ctx, logger, st, rooms.LibraryChanged)
+	var rooms atomic.Pointer[room.Registry]
+	stopLibrary, err := startLibrary(ctx, logger, st, func() {
+		if r := rooms.Load(); r != nil {
+			r.LibraryChanged()
+		}
+	})
 	if err != nil {
 		return err
 	}
 	defer stopLibrary()
+
+	streams := mixer.NewStreams()
+	context.AfterFunc(ctx, streams.Close)
+	reg, stopRooms, err := startRooms(ctx, logger, st, streams)
+	if err != nil {
+		return err
+	}
+	defer stopRooms()
+	rooms.Store(reg)
+	reg.LibraryChanged()
+	opts.hub = reg
 
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
