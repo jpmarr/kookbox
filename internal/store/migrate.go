@@ -51,15 +51,29 @@ func migrate(ctx context.Context, db *sql.DB, fsys fs.FS) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if current > len(ms) {
-		return current, fmt.Errorf("database schema version %d is newer than this binary (%d)", current, len(ms))
+	if err := checkVersion(current, len(ms)); err != nil {
+		return 0, err
 	}
 	for _, m := range ms[current:] {
 		if err := apply(ctx, db, m); err != nil {
 			return 0, fmt.Errorf("migration %s: %w", m.name, err)
 		}
 	}
-	return userVersion(ctx, db)
+	final, err := userVersion(ctx, db)
+	if err != nil {
+		return 0, err
+	}
+	return final, checkVersion(final, len(ms))
+}
+
+func checkVersion(v, latest int) error {
+	switch {
+	case v < 0:
+		return fmt.Errorf("database schema version %d is invalid", v)
+	case v > latest:
+		return fmt.Errorf("database schema version %d is newer than this binary (%d)", v, latest)
+	}
+	return nil
 }
 
 // apply relies on _txlock=immediate: the version is re-read under the write lock so a concurrent migrator is a no-op.

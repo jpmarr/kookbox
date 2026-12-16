@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -61,6 +62,18 @@ func TestOpenMigratesToLatest(t *testing.T) {
 	}
 }
 
+func TestOpenRelativePath(t *testing.T) {
+	t.Chdir(t.TempDir())
+	s, err := Open(t.Context(), filepath.Join("data", "kookbox.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := os.Stat(filepath.Join("data", "kookbox.db")); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestConnectionPragmasOnEveryConnection(t *testing.T) {
 	s := openTemp(t)
 	ctx := t.Context()
@@ -113,19 +126,21 @@ func TestConcurrentOpenMigratesOnce(t *testing.T) {
 	}
 }
 
-func TestMigrateRejectsNewerDatabase(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "kookbox.db")
-	s, err := Open(t.Context(), path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.DB.ExecContext(t.Context(), "PRAGMA user_version = 999"); err != nil {
-		t.Fatal(err)
-	}
-	_ = s.Close()
+func TestMigrateRejectsUnknownVersions(t *testing.T) {
+	for version, want := range map[string]string{"999": "newer", "-1": "invalid"} {
+		path := filepath.Join(t.TempDir(), "kookbox.db")
+		s, err := Open(t.Context(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.DB.ExecContext(t.Context(), "PRAGMA user_version = "+version); err != nil {
+			t.Fatal(err)
+		}
+		_ = s.Close()
 
-	if _, err := Open(t.Context(), path); err == nil || !strings.Contains(err.Error(), "newer") {
-		t.Fatalf("got %v, want newer-schema error", err)
+		if _, err := Open(t.Context(), path); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("user_version %s: got %v, want %q error", version, err, want)
+		}
 	}
 }
 
@@ -369,6 +384,16 @@ func TestQueue(t *testing.T) {
 	if q, _ = s.ListQueue(ctx, room.ID); len(q) != 1 || q[0].TrackID != b {
 		t.Fatalf("after delete queue = %+v", q)
 	}
+	if err := s.DeleteQueueEntry(ctx, q[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	next, err := s.AppendQueueEntry(ctx, db.AppendQueueEntryParams{RoomID: room.ID, TrackID: a, Kind: "filler", CreatedAt: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.ID <= q[0].ID {
+		t.Errorf("queue entry id %d reused (last deleted %d)", next.ID, q[0].ID)
+	}
 	if _, err := s.AppendQueueEntry(ctx, db.AppendQueueEntryParams{RoomID: room.ID, TrackID: 9999, Kind: "request", CreatedAt: 1}); err == nil {
 		t.Error("queue entry for a missing track accepted: foreign keys off?")
 	}
@@ -385,33 +410,50 @@ func TestShuffleBagCycle(t *testing.T) {
 	for _, ref := range []string{"a", "b", "c"} {
 		tracks[seedTrack(t, s, ref, ref, "X", "Y")] = true
 	}
-	removed := seedTrack(t, s, "gone", "gone", "X", "Y")
-	if err := s.RemoveTrack(ctx, db.RemoveTrackParams{ID: removed, Now: 1}); err != nil {
+	removedEarly := seedTrack(t, s, "gone", "gone", "X", "Y")
+	if err := s.RemoveTrack(ctx, db.RemoveTrackParams{ID: removedEarly, Now: 1}); err != nil {
 		t.Fatal(err)
 	}
+	removedLate := seedTrack(t, s, "late", "late", "X", "Y")
 
-	for cycle := int64(1); cycle <= 2; cycle++ {
+	draw := func(cycle int64) int64 {
+		t.Helper()
+		id, err := s.DrawRandomFromBag(ctx, db.DrawRandomFromBagParams{RoomID: room.ID, Cycle: cycle})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.MarkDrawn(ctx, db.MarkDrawnParams{DrawnAt: valid(cycle), RoomID: room.ID, TrackID: id}); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	fill := func(cycle int64) {
+		t.Helper()
 		if err := s.FillBag(ctx, db.FillBagParams{RoomID: room.ID, Cycle: cycle}); err != nil {
 			t.Fatal(err)
 		}
-		drawn := map[int64]bool{}
-		for range tracks {
-			id, err := s.DrawRandomFromBag(ctx, room.ID)
-			if err != nil {
+	}
+
+	for cycle := int64(1); cycle <= 2; cycle++ {
+		fill(cycle)
+		if cycle == 1 {
+			if err := s.RemoveTrack(ctx, db.RemoveTrackParams{ID: removedLate, Now: 2}); err != nil {
 				t.Fatal(err)
 			}
+		}
+		drawn := map[int64]bool{}
+		for range tracks {
+			id := draw(cycle)
 			if !tracks[id] || drawn[id] {
 				t.Fatalf("cycle %d drew %d (drawn so far %v)", cycle, id, drawn)
 			}
 			drawn[id] = true
-			if err := s.MarkDrawn(ctx, db.MarkDrawnParams{DrawnAt: valid(cycle), RoomID: room.ID, TrackID: id}); err != nil {
-				t.Fatal(err)
-			}
+			fill(cycle)
 		}
-		if _, err := s.DrawRandomFromBag(ctx, room.ID); !errors.Is(err, sql.ErrNoRows) {
+		if _, err := s.DrawRandomFromBag(ctx, db.DrawRandomFromBagParams{RoomID: room.ID, Cycle: cycle}); !errors.Is(err, sql.ErrNoRows) {
 			t.Fatalf("cycle %d: exhausted bag returned %v", cycle, err)
 		}
-		if n, err := s.CountUndrawn(ctx, room.ID); err != nil || n != 0 {
+		if n, err := s.CountUndrawn(ctx, db.CountUndrawnParams{RoomID: room.ID, Cycle: cycle}); err != nil || n != 0 {
 			t.Fatalf("undrawn = %d, %v", n, err)
 		}
 	}

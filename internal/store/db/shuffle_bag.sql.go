@@ -11,25 +11,40 @@ import (
 )
 
 const countUndrawn = `-- name: CountUndrawn :one
-SELECT count(*) FROM shuffle_bag WHERE room_id = ? AND drawn_at IS NULL
+SELECT count(*) FROM shuffle_bag b
+JOIN tracks t ON t.id = b.track_id
+WHERE b.room_id = ?1 AND b.drawn_at IS NULL AND b.cycle = ?2
+    AND t.autoplay = 1 AND t.removed_at IS NULL
 `
 
-func (q *Queries) CountUndrawn(ctx context.Context, roomID int64) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countUndrawn, roomID)
+type CountUndrawnParams struct {
+	RoomID int64
+	Cycle  int64
+}
+
+func (q *Queries) CountUndrawn(ctx context.Context, arg CountUndrawnParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countUndrawn, arg.RoomID, arg.Cycle)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
 }
 
 const drawRandomFromBag = `-- name: DrawRandomFromBag :one
-SELECT track_id FROM shuffle_bag
-WHERE room_id = ? AND drawn_at IS NULL
+SELECT b.track_id FROM shuffle_bag b
+JOIN tracks t ON t.id = b.track_id
+WHERE b.room_id = ?1 AND b.drawn_at IS NULL AND b.cycle = ?2
+    AND t.autoplay = 1 AND t.removed_at IS NULL
 ORDER BY random()
 LIMIT 1
 `
 
-func (q *Queries) DrawRandomFromBag(ctx context.Context, roomID int64) (int64, error) {
-	row := q.db.QueryRowContext(ctx, drawRandomFromBag, roomID)
+type DrawRandomFromBagParams struct {
+	RoomID int64
+	Cycle  int64
+}
+
+func (q *Queries) DrawRandomFromBag(ctx context.Context, arg DrawRandomFromBagParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, drawRandomFromBag, arg.RoomID, arg.Cycle)
 	var track_id int64
 	err := row.Scan(&track_id)
 	return track_id, err
@@ -40,6 +55,7 @@ INSERT INTO shuffle_bag (room_id, track_id, cycle)
 SELECT ?1, t.id, ?2 FROM tracks t
 WHERE t.autoplay = 1 AND t.removed_at IS NULL
 ON CONFLICT (room_id, track_id) DO UPDATE SET cycle = excluded.cycle, drawn_at = NULL
+WHERE shuffle_bag.cycle <> excluded.cycle
 `
 
 type FillBagParams struct {
