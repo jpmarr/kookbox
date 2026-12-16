@@ -99,7 +99,40 @@ func goldens() map[string]*kookboxv1.Envelope {
 		ByUserId:    "u-1",
 	}}}
 
+	window := &kookboxv1.Event{RoomId: "room-1", AtUnixMs: atMs}
+	window.Body = &kookboxv1.Event_PolicyWindow{PolicyWindow: &kookboxv1.PolicyWindow{Windows: []*kookboxv1.PermissionWindow{
+		{
+			Permission: "request_track", Limited: true, Limit: 2, WindowMinutes: 60,
+			ResetsAtUnixMs: proto.Int64(atMs), NextChangeAtUnixMs: proto.Int64(bigInt), RetryAtUnixMs: proto.Int64(atMs),
+		},
+		{Permission: "skip", Allowed: true},
+	}}}
+
 	return map[string]*kookboxv1.Envelope{
+		"event_policy_window": event(window),
+		"command_join_room_policy_windows": command(&kookboxv1.Command{Id: "c6", Kind: &kookboxv1.Command_JoinRoom{
+			JoinRoom: &kookboxv1.JoinRoom{RoomId: "room-1", PolicyWindows: true},
+		}}),
+		"command_set_policy": command(&kookboxv1.Command{Id: "c7", Kind: &kookboxv1.Command_SetPolicy{SetPolicy: &kookboxv1.SetPolicy{
+			Permission: "request_track",
+			Scope:      &kookboxv1.SetPolicy_Role{Role: "listener"},
+			Change: &kookboxv1.SetPolicy_Spec{Spec: &kookboxv1.PolicySpec{Rules: []*kookboxv1.PolicyRule{
+				{
+					Days:       []kookboxv1.Weekday{kookboxv1.Weekday_WEEKDAY_MONDAY, kookboxv1.Weekday_WEEKDAY_FRIDAY},
+					FromMinute: proto.Uint32(0), ToMinute: proto.Uint32(1050),
+					QuotaCount: proto.Uint32(2), QuotaWindowMinutes: proto.Uint32(60),
+				},
+				{Deny: true},
+			}}},
+		}}}),
+		"command_set_policy_legacy": command(&kookboxv1.Command{Id: "c8", Kind: &kookboxv1.Command_SetPolicy{SetPolicy: &kookboxv1.SetPolicy{
+			Permission: "skip",
+			Scope:      &kookboxv1.SetPolicy_UserId{UserId: "u-2"},
+			Change:     &kookboxv1.SetPolicy_Legacy{Legacy: "Mon-Fri;08:00-17:30;allow,2,60|;;disallow"},
+		}}}),
+		"command_set_room_time_zone": command(&kookboxv1.Command{Id: "c9", Kind: &kookboxv1.Command_SetRoomTimeZone{
+			SetRoomTimeZone: &kookboxv1.SetRoomTimeZone{TimeZone: "Europe/London"},
+		}}),
 		"command_ban_track": command(&kookboxv1.Command{Id: "c5", Kind: &kookboxv1.Command_Ban{Ban: &kookboxv1.Ban{
 			Target:      &kookboxv1.BanTarget{Target: &kookboxv1.BanTarget_Track{Track: &kookboxv1.TrackRef{Source: "local", Id: "t-42"}}},
 			UntilUnixMs: proto.Int64(atMs),

@@ -23,9 +23,11 @@ class RoomState {
     this.volume,
     this.stalled = false,
     List<BanInfo> bans = const [],
+    Map<String, PermissionWindow> policy = const {},
   }) : seq = seq ?? Int64.ZERO,
        queue = List.unmodifiable(queue),
-       bans = List.unmodifiable(bans);
+       bans = List.unmodifiable(bans),
+       policy = Map.unmodifiable(policy);
 
   final String roomId;
   final String epoch;
@@ -38,6 +40,9 @@ class RoomState {
   final bool stalled;
   final List<BanInfo> bans;
 
+  /// The user's quota windows by permission name; empty until the server sends them.
+  final Map<String, PermissionWindow> policy;
+
   bool get hasSnapshot => epoch.isNotEmpty;
 
   RoomState _with({
@@ -49,6 +54,7 @@ class RoomState {
     int? volume,
     bool? stalled,
     List<BanInfo>? bans,
+    Map<String, PermissionWindow>? policy,
   }) => RoomState(
     roomId: roomId,
     epoch: epoch,
@@ -62,6 +68,7 @@ class RoomState {
     volume: volume ?? this.volume,
     stalled: stalled ?? this.stalled,
     bans: bans ?? this.bans,
+    policy: policy ?? this.policy,
   );
 }
 
@@ -72,6 +79,13 @@ RoomState applyEvent(RoomState state, Event event) {
   }
   if (requiresResync(event)) throw ResyncRequired('unknown event variant');
   event.freeze();
+
+  if (event.whichBody() == Event_Body.policyWindow) {
+    if (!state.hasSnapshot) return state;
+    return state._with(
+      policy: {for (final w in event.policyWindow.windows) w.permission: w},
+    );
+  }
 
   if (event.whichBody() == Event_Body.snapshot) {
     final s = event.snapshot;
@@ -89,6 +103,7 @@ RoomState applyEvent(RoomState state, Event event) {
       volume: s.hasVolume() ? s.volume : null,
       stalled: s.stalled,
       bans: s.bans,
+      policy: state.policy,
     );
   }
 

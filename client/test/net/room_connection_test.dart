@@ -99,6 +99,7 @@ void main() {
       expect(join.roomId, room);
       expect(join.epoch, isEmpty);
       expect(join.lastSeq, Int64.ZERO);
+      expect(join.policyWindows, isTrue);
       h.joined(epoch: 'e1', seq: 3);
       expect(h.status, isNot(LinkStatus.live));
       h.event(snapshotEvent(room, 3, queue: [entry('a')]));
@@ -106,6 +107,17 @@ void main() {
       expect(h.conn.view.room.queue.single.id, 'a');
       h.event(queueEvent(room, 4, [insertOp(0, entry('r'))]));
       expect(h.conn.view.room.queue.map((e) => e.id), ['r', 'a']);
+      h.event(
+        Event(
+          roomId: room,
+          policyWindow: PolicyWindow(
+            windows: [PermissionWindow(permission: 'skip', allowed: true)],
+          ),
+        ),
+      );
+      expect(h.status, LinkStatus.live);
+      expect(h.conn.view.room.policy['skip']!.allowed, isTrue);
+      expect(h.conn.view.room.seq, Int64(4));
     });
   });
 

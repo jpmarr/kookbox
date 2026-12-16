@@ -39,6 +39,69 @@ Envelope event(Event e) => Envelope(protocol: protocolVersion, event: e);
 Event roomEvent(Int64 seq) => Event(roomId: 'room-1', seq: seq, atUnixMs: atMs);
 
 Map<String, Envelope> goldens() => {
+  'event_policy_window': event(
+    Event(
+      roomId: 'room-1',
+      atUnixMs: atMs,
+      policyWindow: PolicyWindow(
+        windows: [
+          PermissionWindow(
+            permission: 'request_track',
+            limited: true,
+            limit: 2,
+            windowMinutes: 60,
+            resetsAtUnixMs: atMs,
+            nextChangeAtUnixMs: bigInt,
+            retryAtUnixMs: atMs,
+          ),
+          PermissionWindow(permission: 'skip', allowed: true),
+        ],
+      ),
+    ),
+  ),
+  'command_join_room_policy_windows': command(
+    Command(
+      id: 'c6',
+      joinRoom: JoinRoom(roomId: 'room-1', policyWindows: true),
+    ),
+  ),
+  'command_set_policy': command(
+    Command(
+      id: 'c7',
+      setPolicy: SetPolicy(
+        permission: 'request_track',
+        role: 'listener',
+        spec: PolicySpec(
+          rules: [
+            PolicyRule(
+              days: [Weekday.WEEKDAY_MONDAY, Weekday.WEEKDAY_FRIDAY],
+              fromMinute: 0,
+              toMinute: 1050,
+              quotaCount: 2,
+              quotaWindowMinutes: 60,
+            ),
+            PolicyRule(deny: true),
+          ],
+        ),
+      ),
+    ),
+  ),
+  'command_set_policy_legacy': command(
+    Command(
+      id: 'c8',
+      setPolicy: SetPolicy(
+        permission: 'skip',
+        userId: 'u-2',
+        legacy: 'Mon-Fri;08:00-17:30;allow,2,60|;;disallow',
+      ),
+    ),
+  ),
+  'command_set_room_time_zone': command(
+    Command(
+      id: 'c9',
+      setRoomTimeZone: SetRoomTimeZone(timeZone: 'Europe/London'),
+    ),
+  ),
   'command_ban_track': command(
     Command(
       id: 'c5',

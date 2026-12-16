@@ -352,4 +352,46 @@ void main() {
       expect(s.seq, Int64(12));
     });
   });
+
+  group('policy windows', () {
+    Event window(int remaining) => Event(
+      roomId: room,
+      policyWindow: PolicyWindow(
+        windows: [
+          PermissionWindow(
+            permission: 'request_track',
+            allowed: remaining > 0,
+            limited: true,
+            remaining: remaining,
+            limit: 2,
+          ),
+          PermissionWindow(permission: 'skip', allowed: true),
+        ],
+      ),
+    );
+
+    test('replace the whole map without touching seq', () {
+      var s = applyEvent(seeded(['a']), window(2));
+      expect(s.seq, Int64(5));
+      expect(s.policy.keys, ['request_track', 'skip']);
+      s = applyEvent(
+        s,
+        Event(
+          roomId: room,
+          policyWindow: PolicyWindow(
+            windows: [PermissionWindow(permission: 'request_track')],
+          ),
+        ),
+      );
+      expect(s.policy.keys, ['request_track']);
+      expect(s.policy['request_track']!.allowed, isFalse);
+    });
+
+    test('are ignored before a snapshot and kept across one', () {
+      expect(applyEvent(RoomState(roomId: room), window(1)).policy, isEmpty);
+      final s = applyEvent(seeded(['a']), window(1));
+      final after = applyEvent(s, snapshotEvent(room, 9));
+      expect(after.policy['request_track']!.remaining, 1);
+    });
+  });
 }
