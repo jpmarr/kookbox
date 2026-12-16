@@ -123,6 +123,9 @@ func (s *SQLStore) Draw(ctx context.Context, roomID int64, eligible Eligible, no
 				if err != nil || undrawn > 0 {
 					return err
 				}
+				if live, err := q.CountBag(ctx, db.CountBagParams{RoomID: roomID, Cycle: cycle}); err != nil || live == 0 {
+					return err
+				}
 				cycle++
 				if err := q.SetRoomCycle(ctx, db.SetRoomCycleParams{Cycle: cycle, ID: roomID}); err != nil {
 					return err

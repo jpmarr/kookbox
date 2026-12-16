@@ -10,6 +10,25 @@ import (
 	"database/sql"
 )
 
+const countBag = `-- name: CountBag :one
+SELECT count(*) FROM shuffle_bag b
+JOIN tracks t ON t.id = b.track_id
+WHERE b.room_id = ?1 AND b.cycle = ?2
+    AND t.autoplay = 1 AND t.removed_at IS NULL
+`
+
+type CountBagParams struct {
+	RoomID int64
+	Cycle  int64
+}
+
+func (q *Queries) CountBag(ctx context.Context, arg CountBagParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countBag, arg.RoomID, arg.Cycle)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countUndrawn = `-- name: CountUndrawn :one
 SELECT count(*) FROM shuffle_bag b
 JOIN tracks t ON t.id = b.track_id

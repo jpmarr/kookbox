@@ -44,3 +44,9 @@ UPDATE shuffle_bag SET reserved_entry_id = NULL WHERE room_id = @room_id AND res
 UPDATE shuffle_bag SET reserved_entry_id = NULL
 WHERE shuffle_bag.room_id = @room_id AND reserved_entry_id IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM queue_entries q WHERE q.id = shuffle_bag.reserved_entry_id);
+
+-- name: CountBag :one
+SELECT count(*) FROM shuffle_bag b
+JOIN tracks t ON t.id = b.track_id
+WHERE b.room_id = @room_id AND b.cycle = @cycle
+    AND t.autoplay = 1 AND t.removed_at IS NULL;

@@ -153,8 +153,24 @@ func TestBagEmptyLibrary(t *testing.T) {
 	st := openStore(t)
 	roomID := createRoom(t, st, "r")
 	s := NewSQLStore(st)
-	if _, ok, err := s.Draw(context.Background(), roomID, nil, time.Now()); ok || err != nil {
-		t.Fatalf("ok=%v err=%v", ok, err)
+	ctx := context.Background()
+	for range 3 {
+		if _, ok, err := s.Draw(ctx, roomID, nil, time.Now()); ok || err != nil {
+			t.Fatalf("ok=%v err=%v", ok, err)
+		}
+	}
+	if c := cycleOf(t, st, roomID); c != 1 {
+		t.Fatalf("empty library advanced the cycle to %d", c)
+	}
+	addTracks(t, st, 2, time.Second)
+	if _, err := s.Refresh(ctx, roomID); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := s.Draw(ctx, roomID, nil, time.Now()); !ok || err != nil {
+		t.Fatalf("draw after tracks arrived: ok=%v err=%v", ok, err)
+	}
+	if c := cycleOf(t, st, roomID); c != 1 {
+		t.Fatalf("first draw happened in cycle %d", c)
 	}
 }
 
