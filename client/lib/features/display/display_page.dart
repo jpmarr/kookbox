@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../net/backoff.dart';
 import '../../net/room_connection.dart';
 import '../../state/providers.dart';
 import '../room/queue_view.dart';
@@ -13,11 +16,71 @@ class DisplayPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final room = ref.watch(sessionProvider.select((s) => s.displayRoom));
+    final session = ref.watch(sessionProvider);
+    if (session.unreachable) return const SessionRetry();
+    final room = session.displayRoom;
     if (room == null) return const PairingScreen();
     return DisplayRoomView(key: ValueKey(room), roomId: room);
   }
 }
+
+class SessionRetry extends ConsumerStatefulWidget {
+  const SessionRetry({super.key});
+
+  @override
+  ConsumerState<SessionRetry> createState() => _SessionRetryState();
+}
+
+class _SessionRetryState extends ConsumerState<SessionRetry> {
+  final _backoff = Backoff(
+    initial: const Duration(seconds: 2),
+    max: const Duration(seconds: 30),
+  );
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _schedule();
+  }
+
+  void _schedule() {
+    final d = _backoff.next();
+    _timer = Timer(d < sessionRetryFloor ? sessionRetryFloor : d, _retry);
+  }
+
+  Future<void> _retry() async {
+    await ref.read(sessionProvider.notifier).start();
+    if (mounted && ref.read(sessionProvider).unreachable) _schedule();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              "Can't reach kookbox right now.",
+              key: Key('display-link-down'),
+            ),
+            SizedBox(height: 16),
+            CircularProgressIndicator(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+const sessionRetryFloor = Duration(seconds: 1);
 
 class DisplayRoomView extends ConsumerStatefulWidget {
   const DisplayRoomView({super.key, required this.roomId});

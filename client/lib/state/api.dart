@@ -55,6 +55,8 @@ class JoinCode {
   final String? url;
   final DateTime? expiresAt;
   final DateTime? rotatesAt;
+
+  bool expired(DateTime now) => expiresAt != null && !now.isBefore(expiresAt!);
 }
 
 class JoinRequest {
@@ -79,8 +81,9 @@ class Handoff {
 }
 
 class HandoffPreview {
-  const HandoffPreview({required this.name, this.avatar});
+  const HandoffPreview({required this.userId, required this.name, this.avatar});
 
+  final String userId;
   final String name;
   final String? avatar;
 }
@@ -98,7 +101,7 @@ class KookboxApi {
   ]) async {
     final res = await _browser.api(method, path, body);
     if (!ok.contains(res.status)) {
-      throw ApiError(res.status, apiErrorMessage(res));
+      throw ApiError(res.status, apiErrorMessage(res), res.body);
     }
     return res;
   }
@@ -114,11 +117,11 @@ class KookboxApi {
   }
 
   /// Returns the paired room once approved, or null while still waiting.
-  Future<String?> claimPairing(String pollToken) async {
+  Future<String?> claimPairing(String pollToken, {bool replace = false}) async {
     final res = await _call(
       'POST',
       '/api/display/pair/claim',
-      {'pollToken': pollToken},
+      {'pollToken': pollToken, 'replace': replace},
       const {200, 202},
     );
     return res.status == 200 ? res.body['room'] as String? ?? '' : null;
@@ -199,6 +202,7 @@ class KookboxApi {
       'token': token,
     })).body;
     return HandoffPreview(
+      userId: b['userId'] as String? ?? '',
       name: b['name'] as String? ?? '',
       avatar: b['avatar'] as String?,
     );

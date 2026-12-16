@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:clock/clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../net/backoff.dart';
@@ -30,6 +30,9 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
   PairingCode? _code;
   String? _error;
   Timer? _timer;
+  bool _replace = false;
+  bool _asking = false;
+  String? _askRoom;
 
   KookboxApi get _api => ref.read(apiProvider);
 
@@ -79,10 +82,8 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
   Future<void> _poll() async {
     final code = _code;
     if (code == null) return _pair();
-    final expires = code.expiresAt;
-    if (expires != null && !clock.now().isBefore(expires)) return _pair();
     try {
-      final room = await _api.claimPairing(code.pollToken);
+      final room = await _api.claimPairing(code.pollToken, replace: _replace);
       if (!mounted) return;
       _backoff.reset();
       if (room == null) return _after(pairPollInterval, _poll);
@@ -90,10 +91,26 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
     } on ApiError catch (e) {
       if (!mounted) return;
       if (e.status == 410) return _pair();
+      if (e.status == 409) {
+        _timer?.cancel();
+        setState(() {
+          _asking = true;
+          _askRoom = e.body['room'] as String?;
+        });
+        return;
+      }
       _after(_retryDelay(), _poll);
     } catch (_) {
       if (mounted) _after(_retryDelay(), _poll);
     }
+  }
+
+  void _confirmReplace() {
+    setState(() {
+      _asking = false;
+      _replace = true;
+    });
+    _poll();
   }
 
   Future<void> _becomeDisplay() async {
@@ -108,6 +125,13 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final code = _code;
+    final session = ref.watch(sessionProvider);
+    final person = session.signedIn && !session.isDisplay
+        ? session.name ?? 'The signed-in person'
+        : null;
+    final question = _askRoom == null
+        ? 'Turn this browser into a display?'
+        : 'Turn this browser into a display for $_askRoom?';
     return Scaffold(
       body: SafeArea(
         child: LayoutBuilder(
@@ -152,10 +176,40 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                       ),
                     ],
                     const SizedBox(height: 16),
-                    Text(
-                      "Scan with a moderator's phone",
-                      style: text.titleLarge,
-                    ),
+                    if (_asking) ...[
+                      Text(
+                        '$question ${person ?? 'The signed-in person'} '
+                        'will be signed out here.',
+                        key: const Key('pair-replace-question'),
+                        textAlign: TextAlign.center,
+                        style: text.titleLarge,
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton(
+                        key: const Key('pair-replace-confirm'),
+                        onPressed: _confirmReplace,
+                        child: const Text('Turn into a display'),
+                      ),
+                      TextButton(
+                        onPressed: () => context.go('/'),
+                        child: const Text('Cancel'),
+                      ),
+                    ] else ...[
+                      Text(
+                        "Scan with a moderator's phone",
+                        style: text.titleLarge,
+                      ),
+                      if (person != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                            '$person is signed in on this browser. '
+                            "You'll be asked before they're signed out.",
+                            key: const Key('pair-personal-note'),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                    ],
                   ],
                 ),
               ),

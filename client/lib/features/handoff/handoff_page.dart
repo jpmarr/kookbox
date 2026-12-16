@@ -3,11 +3,12 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/router.dart';
+import '../../net/backoff.dart';
 import '../../state/api.dart';
 import '../../state/providers.dart';
 import '../../ui/avatar.dart';
 
-enum _Stage { loading, confirm, redeeming, noRooms, failed }
+enum _Stage { loading, confirm, redeeming, redeemed, noRooms, failed }
 
 class HandoffPage extends ConsumerStatefulWidget {
   const HandoffPage({super.key});
@@ -67,8 +68,8 @@ class _HandoffPageState extends ConsumerState<HandoffPage> {
   }
 
   Future<void> _confirm() async {
-    final token = _token!;
-    final replace = ref.read(sessionProvider).signedIn;
+    final session = ref.read(sessionProvider);
+    final replace = session.signedIn && session.userId != _preview!.userId;
     setState(() {
       _stage = _Stage.redeeming;
       _error = null;
@@ -76,21 +77,29 @@ class _HandoffPageState extends ConsumerState<HandoffPage> {
     try {
       await ref
           .read(sessionProvider.notifier)
-          .redeemHandoff(token, replace: replace);
-      if (!mounted) return;
-      final home = ref.read(sessionProvider).homeRoom(defaultRoom);
-      if (home == null) {
-        setState(() => _stage = _Stage.noRooms);
-      } else {
-        context.go('/room/${Uri.encodeComponent(home)}');
-      }
+          .redeemHandoff(_token!, replace: replace);
     } on ApiError catch (e) {
+      if (e.status == 409) {
+        try {
+          await ref.read(sessionProvider.notifier).refresh();
+        } catch (_) {}
+        if (mounted) {
+          setState(() {
+            _stage = _Stage.confirm;
+            _error =
+                'Who is signed in on this device changed. '
+                'Check and confirm again.';
+          });
+        }
+        return;
+      }
       if (mounted) {
         setState(() {
           _stage = _Stage.failed;
           _error = _gone(e);
         });
       }
+      return;
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -98,6 +107,39 @@ class _HandoffPageState extends ConsumerState<HandoffPage> {
           _error = 'Signing in failed: $e';
         });
       }
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _stage = _Stage.redeemed);
+    await _settle();
+  }
+
+  Future<void> _settle() async {
+    final backoff = Backoff(
+      initial: const Duration(seconds: 1),
+      max: const Duration(seconds: 15),
+    );
+    while (mounted) {
+      try {
+        final status = await ref.read(sessionProvider.notifier).refresh();
+        if (status == 200 || status == 401) break;
+      } catch (_) {}
+      await Future<void>.delayed(backoff.next());
+    }
+    if (!mounted) return;
+    final session = ref.read(sessionProvider);
+    if (!session.signedIn) {
+      setState(() {
+        _stage = _Stage.failed;
+        _error = "Signing in didn't stick on this browser. Make a new code.";
+      });
+      return;
+    }
+    final home = session.homeRoom(defaultRoom);
+    if (home == null) {
+      setState(() => _stage = _Stage.noRooms);
+    } else {
+      context.go('/room/${Uri.encodeComponent(home)}');
     }
   }
 
@@ -108,7 +150,7 @@ class _HandoffPageState extends ConsumerState<HandoffPage> {
     final p = _preview;
     final errorStyle = TextStyle(color: Theme.of(context).colorScheme.error);
     final children = switch (_stage) {
-      _Stage.loading => [const CircularProgressIndicator()],
+      _Stage.loading || _Stage.redeemed => [const CircularProgressIndicator()],
       _Stage.failed => [
         Text(
           _error ?? '',
@@ -138,7 +180,15 @@ class _HandoffPageState extends ConsumerState<HandoffPage> {
           textAlign: TextAlign.center,
           style: text.titleLarge,
         ),
-        if (session.signedIn && session.name != p.name) ...[
+        if (session.signedIn && session.userId == p.userId) ...[
+          const SizedBox(height: 12),
+          Text(
+            "You're already signed in as ${p.name} here.",
+            key: const Key('handoff-same-user'),
+            textAlign: TextAlign.center,
+          ),
+        ],
+        if (session.signedIn && session.userId != p.userId) ...[
           const SizedBox(height: 12),
           Text(
             'This device is signed in as ${session.name}. '

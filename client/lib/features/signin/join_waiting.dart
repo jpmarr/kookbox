@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/router.dart';
 import '../../state/providers.dart';
 import '../../ui/avatar.dart';
 
@@ -84,7 +85,17 @@ class _JoinWaitingViewState extends ConsumerState<JoinWaitingView> {
                   ),
                   const SizedBox(height: 12),
                   TextButton(
-                    onPressed: () => context.go('/signin'),
+                    key: const Key('join-denied-ok'),
+                    onPressed: () {
+                      final home = session.signedIn
+                          ? session.homeRoom(defaultRoom)
+                          : null;
+                      context.go(
+                        home == null
+                            ? '/signin'
+                            : '/room/${Uri.encodeComponent(home)}',
+                      );
+                    },
                     child: const Text('OK'),
                   ),
                 ] else ...[

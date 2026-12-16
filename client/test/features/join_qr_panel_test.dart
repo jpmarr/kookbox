@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/features/display/join_qr_panel.dart';
 import 'package:kookbox_client/net/backoff.dart';
 import 'package:kookbox_client/state/api.dart';
+import 'package:kookbox_client/state/providers.dart';
 
 import '../support/fakes.dart';
 
@@ -120,6 +121,72 @@ void main() {
       expect(fetches, 5);
       async.elapse(const Duration(seconds: 1));
       expect(fetches, 6);
+      poller.dispose();
+    });
+  });
+
+  test('a code disappears at expiry while the server is down', () {
+    fakeAsync((async) {
+      var fail = false;
+      final poller = JoinCodePoller(
+        () async {
+          if (fail) throw StateError('down');
+          return JoinCode(
+            mode: JoinMode.rotating,
+            url: 'a',
+            rotatesAt: clock.now().add(const Duration(minutes: 2)),
+            expiresAt: clock.now().add(const Duration(minutes: 3)),
+          );
+        },
+        backoff: Backoff(
+          initial: const Duration(seconds: 8),
+          max: const Duration(seconds: 64),
+          random: FixedRandom(),
+        ),
+      )..start();
+      async.flushMicrotasks();
+      fail = true;
+      async.elapse(const Duration(minutes: 2, seconds: 59));
+      expect(poller.value?.url, 'a');
+      async.elapse(const Duration(seconds: 1));
+      expect(poller.value, isNull);
+      poller.dispose();
+    });
+  });
+
+  test('a 403 or 404 clears the code at once', () {
+    for (final status in [403, 404]) {
+      fakeAsync((async) {
+        var fail = false;
+        final poller = JoinCodePoller(() async {
+          if (fail) throw ApiError(status, 'no');
+          return JoinCode(
+            mode: JoinMode.frozen,
+            url: 'a',
+            expiresAt: clock.now().add(const Duration(minutes: 10)),
+          );
+        })..start();
+        async.flushMicrotasks();
+        expect(poller.value?.url, 'a');
+        fail = true;
+        async.elapse(const Duration(seconds: 60));
+        expect(poller.value, isNull);
+        poller.dispose();
+      });
+    }
+  });
+
+  test('an already expired code is never shown', () {
+    fakeAsync((async) {
+      final poller = JoinCodePoller(
+        () async => JoinCode(
+          mode: JoinMode.frozen,
+          url: 'a',
+          expiresAt: clock.now().subtract(const Duration(seconds: 1)),
+        ),
+      )..start();
+      async.flushMicrotasks();
+      expect(poller.value, isNull);
       poller.dispose();
     });
   });

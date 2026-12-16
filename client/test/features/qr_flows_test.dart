@@ -73,6 +73,7 @@ void main() {
       expect(browser.count('POST /api/display/pair/claim'), 2);
       expect(browser.bodies['POST /api/display/pair/claim']!.last, {
         'pollToken': 'poll1',
+        'replace': false,
       });
 
       approved = true;
@@ -89,9 +90,10 @@ void main() {
       await goLive(tester, browser.transports.single);
     });
 
-    testWidgets('re-pairs when the claim is gone or the code expires', (
+    testWidgets('keeps claiming past expiry and re-pairs only on 410', (
       tester,
     ) async {
+      var gone = {'poll1'};
       final browser = await pumpApp(
         tester,
         name: null,
@@ -100,7 +102,7 @@ void main() {
           servePairing(b, ttl: const Duration(seconds: 5));
           b.on(
             'POST /api/display/pair/claim',
-            (body) => body!['pollToken'] == 'poll1'
+            (body) => gone.contains(body!['pollToken'])
                 ? const ApiResponse(410, {'error': 'gone'})
                 : const ApiResponse(202, {'status': 'waiting'}),
           );
@@ -113,12 +115,93 @@ void main() {
       expect(browser.count('POST /api/display/pair'), 2);
       expect(find.text('AB12-CD34'), findsOneWidget);
 
-      await tester.pump(const Duration(seconds: 2));
-      await tester.pump(const Duration(seconds: 2));
+      final claims = browser.count('POST /api/display/pair/claim');
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(seconds: 2));
+      }
       expect(browser.count('POST /api/display/pair'), 2);
+      expect(browser.count('POST /api/display/pair/claim'), claims + 5);
+
+      gone = {'poll1', 'poll2'};
       await tester.pump(const Duration(seconds: 2));
       await tester.pump();
       expect(browser.count('POST /api/display/pair'), 3);
+    });
+
+    testWidgets('asks before replacing a personal session', (tester) async {
+      var approved = false;
+      final browser = await pumpApp(
+        tester,
+        at: '/display',
+        setUp: (b) {
+          servePairing(b);
+          b.on('POST /api/display/pair/claim', (body) {
+            if (!approved) return const ApiResponse(202, {'status': 'waiting'});
+            if (body!['replace'] != true) {
+              return const ApiResponse(409, {'error': 'signed in'});
+            }
+            b
+              ..name = 'Display · main'
+              ..displayRoom = 'main';
+            return const ApiResponse(200, {'room': 'main'});
+          });
+        },
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('pair-personal-note')), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      expect(browser.bodies['POST /api/display/pair/claim']!.last, {
+        'pollToken': 'poll1',
+        'replace': false,
+      });
+
+      approved = true;
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(
+        find.text(
+          'Turn this browser into a display? jo will be signed out here.',
+        ),
+        findsOneWidget,
+      );
+      final claims = browser.count('POST /api/display/pair/claim');
+      await tester.pump(const Duration(seconds: 10));
+      expect(browser.count('POST /api/display/pair/claim'), claims);
+      expect(find.byType(DisplayRoomView), findsNothing);
+
+      await tester.ensureVisible(find.byKey(const Key('pair-replace-confirm')));
+      await tester.tap(find.byKey(const Key('pair-replace-confirm')));
+      await tester.pump();
+      await tester.pump();
+      expect(browser.bodies['POST /api/display/pair/claim']!.last, {
+        'pollToken': 'poll1',
+        'replace': true,
+      });
+      expect(find.byType(DisplayRoomView), findsOneWidget);
+      await goLive(tester, browser.transports.single);
+    });
+
+    testWidgets('an unreachable server retries instead of pairing', (
+      tester,
+    ) async {
+      final browser = await pumpApp(
+        tester,
+        name: 'Display · main',
+        displayRoom: 'main',
+        meFailure: 503,
+        at: '/display',
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('display-link-down')), findsOneWidget);
+      expect(browser.count('POST /api/display/pair'), 0);
+      browser.meFailure = null;
+      for (var i = 0; i < 10 && browser.transports.isEmpty; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      await tester.pump();
+      expect(find.byType(DisplayRoomView), findsOneWidget);
+      expect(browser.count('POST /api/display/pair'), 0);
+      await goLive(tester, browser.transports.single);
     });
 
     testWidgets('a signed-in person sees the pairing screen', (tester) async {
@@ -228,17 +311,18 @@ void main() {
   });
 
   group('join with approval', () {
-    Future<FakeBrowser> joinPending(WidgetTester tester) async {
+    Future<FakeBrowser> joinPending(
+      WidgetTester tester, {
+      String room = 'main',
+    }) async {
       final browser = await pumpApp(
         tester,
         name: null,
         devAuth: false,
         joinToken: 'tok',
         at: '/join',
-        setUp: (b) => b.joinResponse = const ApiResponse(200, {
-          'room': 'main',
-          'pending': true,
-        }),
+        setUp: (b) =>
+            b.joinResponse = ApiResponse(200, {'room': room, 'pending': true}),
       );
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('join-name')), 'Gus');
@@ -285,6 +369,20 @@ void main() {
       expect(browser.transports, isEmpty);
     });
 
+    testWidgets('denied but still in another room goes there', (tester) async {
+      final browser = await joinPending(tester, room: 'other');
+      browser
+        ..pending = []
+        ..member('main', ['join']);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump();
+      expect(find.byKey(const Key('join-denied')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('join-denied-ok')));
+      await tester.pumpAndSettle();
+      expect(find.text('kookbox · main'), findsOneWidget);
+      await goLive(tester, browser.transports.single);
+    });
+
     testWidgets('a reload while pending shows the waiting view', (
       tester,
     ) async {
@@ -316,12 +414,19 @@ void main() {
   });
 
   group('handoff', () {
-    void serveHandoff(FakeBrowser b, {bool withRooms = true}) {
+    void serveHandoff(
+      FakeBrowser b, {
+      bool withRooms = true,
+      String userId = 'u_Sam',
+    }) {
       b
         ..on(
           'POST /api/handoff/preview',
-          (_) =>
-              const ApiResponse(200, {'name': 'Sam', 'avatar': 'bolt:amber'}),
+          (_) => ApiResponse(200, {
+            'userId': userId,
+            'name': 'Sam',
+            'avatar': 'bolt:amber',
+          }),
         )
         ..on('POST /api/handoff', (_) {
           b
@@ -354,6 +459,7 @@ void main() {
       expect(browser.bodies['POST /api/handoff']!.single, {
         'token': 'h1',
         'label': 'Test',
+        'as': '',
         'replace': false,
       });
       expect(find.text('kookbox · main'), findsOneWidget);
@@ -373,7 +479,121 @@ void main() {
       expect(find.textContaining('signed in as jo'), findsOneWidget);
       await tester.tap(find.byKey(const Key('handoff-confirm')));
       await tester.pumpAndSettle();
+      expect(browser.bodies['POST /api/handoff']!.single, {
+        'token': 'h1',
+        'label': 'Test',
+        'as': 'u_jo',
+        'replace': true,
+      });
+      await goLive(tester, browser.transports.single);
+    });
+
+    testWidgets('compares accounts by id, not name', (tester) async {
+      final browser = await pumpApp(
+        tester,
+        name: 'Sam',
+        joinToken: 'h1',
+        at: '/handoff',
+        setUp: (b) => serveHandoff(b, userId: 'u_other_sam'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('handoff-replace-warning')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('handoff-confirm')));
+      await tester.pumpAndSettle();
       expect(browser.bodies['POST /api/handoff']!.single?['replace'], true);
+      await goLive(tester, browser.transports.single);
+    });
+
+    testWidgets('the same account needs no replace', (tester) async {
+      final browser = await pumpApp(
+        tester,
+        name: 'Sam',
+        joinToken: 'h1',
+        at: '/handoff',
+        setUp: serveHandoff,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('handoff-replace-warning')), findsNothing);
+      expect(find.byKey(const Key('handoff-same-user')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('handoff-confirm')));
+      await tester.pumpAndSettle();
+      expect(browser.bodies['POST /api/handoff']!.single, {
+        'token': 'h1',
+        'label': 'Test',
+        'as': 'u_Sam',
+        'replace': false,
+      });
+      await goLive(tester, browser.transports.single);
+    });
+
+    testWidgets('a 409 refreshes the session and asks again', (tester) async {
+      var conflicts = 1;
+      final browser = await pumpApp(
+        tester,
+        name: null,
+        joinToken: 'h1',
+        at: '/handoff',
+        setUp: (b) {
+          serveHandoff(b);
+          final redeem = b.handlers['POST /api/handoff']!;
+          b.on('POST /api/handoff', (body) {
+            if (conflicts-- > 0) {
+              b.name = 'kim';
+              return const ApiResponse(409, {'error': 'someone else'});
+            }
+            return redeem(body);
+          });
+        },
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('handoff-replace-warning')), findsNothing);
+      await tester.tap(find.byKey(const Key('handoff-confirm')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('handoff-replace-warning')), findsOneWidget);
+      expect(find.textContaining('signed in as kim'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('handoff-confirm')));
+      await tester.pumpAndSettle();
+      expect(browser.bodies['POST /api/handoff']!.last, {
+        'token': 'h1',
+        'label': 'Test',
+        'as': 'u_kim',
+        'replace': true,
+      });
+      expect(find.text('kookbox · main'), findsOneWidget);
+      await goLive(tester, browser.transports.single);
+    });
+
+    testWidgets('after redeeming it retries the session, never re-asks', (
+      tester,
+    ) async {
+      final browser = await pumpApp(
+        tester,
+        name: null,
+        joinToken: 'h1',
+        at: '/handoff',
+        setUp: (b) {
+          serveHandoff(b);
+          final redeem = b.handlers['POST /api/handoff']!;
+          b.on('POST /api/handoff', (body) {
+            b.meFailure = 503;
+            return redeem(body);
+          });
+        },
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('handoff-confirm')));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const Key('handoff-confirm')), findsNothing);
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.byKey(const Key('handoff-confirm')), findsNothing);
+      browser.meFailure = null;
+      for (var i = 0; i < 20 && browser.transports.isEmpty; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('kookbox · main'), findsOneWidget);
+      expect(browser.count('POST /api/handoff'), 1);
       await goLive(tester, browser.transports.single);
     });
 

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../net/backoff.dart';
 import '../../state/api.dart';
+import '../../state/providers.dart';
 import '../../ui/countdown.dart';
 import '../../ui/qr_view.dart';
 
@@ -36,9 +37,21 @@ class JoinCodePoller extends ValueNotifier<JoinCode?> {
   final Future<JoinCode> Function() _fetch;
   final Backoff _backoff;
   Timer? _timer;
+  Timer? _expiry;
   bool _disposed = false;
 
   void start() => _poll();
+
+  void _show(JoinCode? code) {
+    _expiry?.cancel();
+    final now = clock.now();
+    if (code != null && code.expired(now)) code = null;
+    value = code;
+    final expires = code?.expiresAt;
+    if (expires != null) {
+      _expiry = Timer(expires.difference(now), () => value = null);
+    }
+  }
 
   Future<void> _poll() async {
     _timer?.cancel();
@@ -46,10 +59,11 @@ class JoinCodePoller extends ValueNotifier<JoinCode?> {
       final code = await _fetch();
       if (_disposed) return;
       _backoff.reset();
-      value = code;
+      _show(code);
       _timer = Timer(joinCodeRefetchDelay(code, clock.now()), _poll);
-    } catch (_) {
+    } catch (e) {
       if (_disposed) return;
+      if (e is ApiError && (e.status == 403 || e.status == 404)) _show(null);
       final wait = _backoff.next();
       _timer = Timer(
         wait < joinCodeMinRefetch ? joinCodeMinRefetch : wait,
@@ -62,6 +76,7 @@ class JoinCodePoller extends ValueNotifier<JoinCode?> {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    _expiry?.cancel();
     super.dispose();
   }
 }

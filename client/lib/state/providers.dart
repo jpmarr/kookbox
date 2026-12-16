@@ -86,10 +86,11 @@ class SessionState {
 }
 
 class ApiError implements Exception {
-  ApiError(this.status, this.message);
+  ApiError(this.status, this.message, [this.body = const {}]);
 
   final int status;
   final String message;
+  final Map<String, Object?> body;
 
   @override
   String toString() => message;
@@ -201,14 +202,20 @@ class Session extends Notifier<SessionState> {
     denied: {...state.denied, room},
   );
 
+  /// Redeems a handoff without reloading the session; callers refresh after.
   Future<void> redeemHandoff(String token, {required bool replace}) async {
     final res = await _browser.api('POST', '/api/handoff', {
       'token': token,
       'label': _browser.deviceLabel,
+      'as': state.userId ?? '',
       'replace': replace,
     });
     if (res.status != 200) throw ApiError(res.status, apiErrorMessage(res));
-    await refresh();
+    state = SessionState(
+      userId: res.body['userId'] as String?,
+      name: res.body['name'] as String?,
+      devAuth: state.devAuth,
+    );
   }
 
   Future<void> _quietRefresh() async {

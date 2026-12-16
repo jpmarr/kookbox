@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../state/providers.dart';
 import '../../ui/avatar.dart';
-import 'join_waiting.dart';
 
 class JoinPage extends ConsumerStatefulWidget {
   const JoinPage({super.key});
@@ -56,9 +55,6 @@ class _JoinPageState extends ConsumerState<JoinPage> {
   Widget build(BuildContext context) {
     final token = ref.watch(joinTokenProvider);
     final session = ref.watch(sessionProvider);
-    if ((token == null || token.isEmpty) && session.pending.isNotEmpty) {
-      return JoinWaitingView(room: session.pending.first);
-    }
     return Scaffold(
       body: Center(
         child: SingleChildScrollView(

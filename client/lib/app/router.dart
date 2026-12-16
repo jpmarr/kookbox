@@ -43,7 +43,18 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/display', builder: (_, _) => const DisplayPage()),
       GoRoute(path: '/pair', builder: (_, _) => const PairPage()),
-      GoRoute(path: '/join', builder: (_, _) => const JoinPage()),
+      GoRoute(
+        path: '/join',
+        redirect: (_, _) {
+          final token = ref.read(joinTokenProvider);
+          final pending = ref.read(sessionProvider).pending;
+          if ((token == null || token.isEmpty) && pending.isNotEmpty) {
+            return '/room/${Uri.encodeComponent(pending.first)}';
+          }
+          return null;
+        },
+        builder: (_, _) => const JoinPage(),
+      ),
       GoRoute(path: '/handoff', builder: (_, _) => const HandoffPage()),
       GoRoute(
         path: '/signin',
