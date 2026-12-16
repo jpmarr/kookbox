@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+cd -- "$(dirname -- "$0")"
+exec "${DART:-dart}" run protoc_plugin:protoc_plugin "$@"
