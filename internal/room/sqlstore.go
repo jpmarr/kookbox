@@ -112,12 +112,19 @@ func (s *SQLStore) Draw(ctx context.Context, roomID int64, eligible Eligible, no
 		if err != nil {
 			return err
 		}
-		rolled := false
+		filled, rolled := false, false
 		for {
 			id, err := q.DrawFiller(ctx, db.DrawFillerParams{RoomID: roomID, Cycle: cycle})
 			if errors.Is(err, sql.ErrNoRows) {
 				if rolled {
 					return nil
+				}
+				if !filled {
+					filled = true
+					if err := q.FillBag(ctx, db.FillBagParams{RoomID: roomID, Cycle: cycle}); err != nil {
+						return err
+					}
+					continue
 				}
 				undrawn, err := q.CountUndrawn(ctx, db.CountUndrawnParams{RoomID: roomID, Cycle: cycle})
 				if err != nil || undrawn > 0 {

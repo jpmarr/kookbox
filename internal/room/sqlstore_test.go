@@ -163,9 +163,6 @@ func TestBagEmptyLibrary(t *testing.T) {
 		t.Fatalf("empty library advanced the cycle to %d", c)
 	}
 	addTracks(t, st, 2, time.Second)
-	if _, err := s.Refresh(ctx, roomID); err != nil {
-		t.Fatal(err)
-	}
 	if _, ok, err := s.Draw(ctx, roomID, nil, time.Now()); !ok || err != nil {
 		t.Fatalf("draw after tracks arrived: ok=%v err=%v", ok, err)
 	}
@@ -318,10 +315,14 @@ func TestDrawPanicReleasesTransaction(t *testing.T) {
 	addTracks(t, st, 3, time.Second)
 	s := NewSQLStore(st)
 	ctx := context.Background()
+	panicked := false
 	func() {
-		defer func() { _ = recover() }()
+		defer func() { panicked = recover() != nil }()
 		_, _, _ = s.Draw(ctx, roomID, func(int64, time.Time) bool { panic("boom") }, time.Now())
 	}()
+	if !panicked {
+		t.Fatal("eligible hook was never called")
+	}
 	done := make(chan error, 1)
 	go func() {
 		_, err := s.Load(ctx, roomID)
