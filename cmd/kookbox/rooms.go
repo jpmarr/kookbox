@@ -84,6 +84,10 @@ func forwardMixerEvent(e mixer.Event, emit func(room.PlayerEvent)) {
 		ev.Kind = room.Ended
 	case mixer.Failed:
 		ev.Kind = room.Failed
+	case mixer.Stalled:
+		ev.Kind = room.Stalled
+	case mixer.Unstalled:
+		ev.Kind = room.Unstalled
 	default:
 		return
 	}
@@ -107,3 +111,9 @@ func (p *mixerPlayer) Cue(it *room.Item) {
 }
 
 func (p *mixerPlayer) Skip(entryID string) { p.m.SkipItem(entryID) }
+
+func (p *mixerPlayer) Pause() { p.m.Pause() }
+
+func (p *mixerPlayer) Resume() { p.m.Resume() }
+
+func (p *mixerPlayer) SetVolume(v int) { p.m.SetVolume(v) }

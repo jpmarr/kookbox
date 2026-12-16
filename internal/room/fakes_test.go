@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"sync"
 	"testing"
@@ -26,11 +27,14 @@ type memStore struct {
 	onAlbum func()
 	nextID  int64
 	panicOn string
+	bans    map[BanTarget]Ban
+	volume  int
 }
 
 func newMemStore(n int, dur time.Duration) *memStore {
 	m := &memStore{tracks: map[int64]Track{}, removed: map[int64]bool{}, cycle: 1, bag: map[int64]int64{},
-		drawn: map[int64]bool{}, reserve: map[int64]int64{}, albums: map[int64]int64{}}
+		drawn: map[int64]bool{}, reserve: map[int64]int64{}, albums: map[int64]int64{},
+		bans: map[BanTarget]Ban{}, volume: 50}
 	for i := range n {
 		m.add(Track{ID: int64(i + 1), Source: "local", Title: fmt.Sprintf("T%d", i+1), Duration: dur})
 	}
@@ -59,6 +63,11 @@ func (m *memStore) fill() {
 }
 
 func (m *memStore) live(id int64) bool { _, ok := m.tracks[id]; return ok && !m.removed[id] }
+
+func (m *memStore) banned(id int64, now time.Time) bool {
+	b, ok := m.bans[BanTarget{TrackID: id}]
+	return ok && b.Active(now)
+}
 
 func (m *memStore) Load(_ context.Context, _ int64) ([]*Entry, error) {
 	m.mu.Lock()
@@ -123,7 +132,7 @@ func (m *memStore) AlbumTracks(_ context.Context, source string, albumID int64) 
 func (m *memStore) candidate(opts DrawOpts, now time.Time) (int64, bool) {
 	var ids []int64
 	for id, c := range m.bag {
-		if c == m.cycle && !m.drawn[id] && m.reserve[id] == 0 && m.live(id) && !m.queued(id) &&
+		if c == m.cycle && !m.drawn[id] && m.reserve[id] == 0 && m.live(id) && !m.queued(id) && !m.banned(id, now) &&
 			(opts.ExcludeArtist == 0 || m.tracks[id].ArtistID != opts.ExcludeArtist) && !slices.Contains(opts.ExcludeTracks, id) {
 			ids = append(ids, id)
 		}
@@ -148,16 +157,25 @@ func (m *memStore) Draw(_ context.Context, _ int64, opts DrawOpts, now time.Time
 	if opts.ExcludeArtist != 0 || len(opts.ExcludeTracks) > 0 {
 		return Track{}, false, nil
 	}
+	live := false
 	for id, c := range m.bag {
-		if c == m.cycle && !m.drawn[id] && m.live(id) {
-			return Track{}, false, nil
+		if c == m.cycle && m.live(id) && !m.banned(id, now) {
+			if !m.drawn[id] {
+				return Track{}, false, nil
+			}
+			live = true
 		}
 	}
+	if !live {
+		return Track{}, false, nil
+	}
+	bag, drawn := maps.Clone(m.bag), maps.Clone(m.drawn)
 	m.cycle++
 	m.fill()
 	if id, ok := m.candidate(opts, now); ok {
 		return m.tracks[id], true, nil
 	}
+	m.cycle, m.bag, m.drawn = m.cycle-1, bag, drawn
 	return Track{}, false, nil
 }
 
@@ -196,6 +214,38 @@ func (m *memStore) Commit(_ context.Context, _ int64, c Change, _ time.Time) err
 		m.drawn[id] = true
 		delete(m.reserve, id)
 	}
+	for _, t := range c.Unbans {
+		delete(m.bans, t)
+	}
+	for _, b := range c.Bans {
+		if b.Target.TrackID != 0 {
+			b.TrackSource = m.tracks[b.Target.TrackID].Source
+		}
+		m.bans[b.Target] = b
+	}
+	return nil
+}
+
+func (m *memStore) Bans(_ context.Context, _ int64) ([]Ban, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]Ban, 0, len(m.bans))
+	for _, b := range m.bans {
+		out = append(out, b)
+	}
+	return out, nil
+}
+
+func (m *memStore) Volume(_ context.Context, _ int64) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.volume, nil
+}
+
+func (m *memStore) SetVolume(_ context.Context, _ int64, v int) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.volume = v
 	return nil
 }
 
@@ -219,7 +269,33 @@ type scriptedPlayer struct {
 	cue     string
 	skips   int
 	skipped []string
+	paused  bool
+	volume  int
 	emit    func(PlayerEvent)
+}
+
+func (p *scriptedPlayer) Pause() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.paused = true
+}
+
+func (p *scriptedPlayer) Resume() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.paused = false
+}
+
+func (p *scriptedPlayer) SetVolume(v int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.volume = v
+}
+
+func (p *scriptedPlayer) state() (paused bool, volume int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.paused, p.volume
 }
 
 func (p *scriptedPlayer) Cue(it *Item) {

@@ -122,6 +122,13 @@ type Room struct {
 
 	polls   map[string]*poll
 	pollSeq uint64
+
+	paused   bool
+	volume   int
+	stalled  bool
+	bans     map[BanTarget]Ban
+	banTimer *time.Timer
+	banGen   int
 }
 
 var _ gateway.Room = (*Room)(nil)
@@ -172,6 +179,7 @@ func New(cfg Config) *Room {
 		done:  make(chan struct{}),
 		subs:  map[gateway.Subscription]struct{}{},
 		polls: map[string]*poll{},
+		bans:  map[BanTarget]Ban{},
 	}
 }
 
@@ -188,6 +196,7 @@ func (r *Room) Run(ctx context.Context) (err error) {
 	}
 	defer stop()
 	defer r.stopPolls()
+	defer r.stopBanTimer()
 	r.player = player
 	r.epoch = newEpoch()
 	if err := guard(func() error { return r.load(ctx) }); err != nil {
@@ -223,6 +232,8 @@ func (r *Room) reject(msgs []msg) {
 			m.reply <- unavailable
 		case msgVote:
 			m.reply <- voteReply{err: unavailable}
+		case errReplier:
+			m.errReply() <- unavailable
 		case msgFunc:
 			close(m.reply)
 		}
@@ -403,6 +414,11 @@ func (r *Room) recoverFrom(ctx context.Context, m msg) error {
 		case m.reply <- voteReply{err: rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")}:
 		default:
 		}
+	case errReplier:
+		select {
+		case m.errReply() <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, ""):
+		default:
+		}
 	case msgFunc:
 		close(m.reply)
 	}
@@ -433,6 +449,9 @@ func (r *Room) restore(ctx context.Context) error {
 	r.unsaved = 0
 	r.clearSkip()
 	if err := r.dropVotedOffHead(ctx); err != nil {
+		return err
+	}
+	if err := r.loadControls(ctx); err != nil {
 		return err
 	}
 	r.sweepPolls()
@@ -477,6 +496,16 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 		m.reply <- r.vote(m)
 	case msgPollEnd:
 		return r.pollEnded(ctx, m)
+	case msgTransport:
+		m.reply <- r.transport(m)
+	case msgVolume:
+		return r.setVolume(m)
+	case msgBan:
+		return r.ban(ctx, m)
+	case msgUnban:
+		return r.unban(ctx, m)
+	case msgBanExpiry:
+		return r.banExpired(ctx, m)
 	case msgPlayer:
 		switch m.ev.Kind {
 		case Started:
@@ -485,6 +514,8 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 			return r.ended(ctx, m.ev)
 		case Failed:
 			return r.failed(ctx, m.ev)
+		case Stalled, Unstalled:
+			r.stall(m.ev)
 		}
 	case msgLibrary:
 		return r.libraryChanged(ctx)
@@ -507,6 +538,9 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 
 func (r *Room) load(ctx context.Context) error {
 	if err := r.reload(ctx); err != nil {
+		return err
+	}
+	if err := r.loadControls(ctx); err != nil {
 		return err
 	}
 	if err := r.refill(ctx); err != nil {
@@ -546,7 +580,15 @@ func (r *Room) commit(ctx context.Context, c Change) error {
 
 func (r *Room) request(ctx context.Context, m msgRequest) error {
 	unavailable := rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
-	entries := m.entries
+	if e := r.userBanned(m.entries[0].RequestedBy); e != nil {
+		m.reply <- requestReply{err: e}
+		return nil
+	}
+	entries, e := r.unbannedTracks(m.entries)
+	if e != nil {
+		m.reply <- requestReply{err: e}
+		return nil
+	}
 	for retried := false; ; retried = true {
 		if m.ctx.Err() != nil {
 			m.reply <- requestReply{err: unavailable}
@@ -684,6 +726,9 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 	if ev.EntryID == r.cued {
 		r.cued = ""
 	}
+	if r.playing != ev.EntryID {
+		r.clearStall(r.playing)
+	}
 	r.playing, r.playingPos = ev.EntryID, position(ev)
 	if r.head != nil && r.head.key() == ev.EntryID {
 		if r.headStarted {
@@ -734,6 +779,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 
 func (r *Room) ended(ctx context.Context, ev PlayerEvent) error {
 	if r.playing == ev.EntryID {
+		r.clearStall(r.playing)
 		r.playing, r.playingPos = "", nil
 	}
 	if ev.Err != nil {

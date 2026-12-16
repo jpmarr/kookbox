@@ -21,7 +21,11 @@ func NewSQLStore(st *store.Store) *SQLStore { return &SQLStore{st: st} }
 
 var _ Store = (*SQLStore)(nil)
 
-func (s *SQLStore) tx(ctx context.Context, fn func(q *db.Queries) error) (err error) {
+func (s *SQLStore) tx(ctx context.Context, fn func(q *db.Queries) error) error {
+	return s.txExec(ctx, func(_ *sql.Tx, q *db.Queries) error { return fn(q) })
+}
+
+func (s *SQLStore) txExec(ctx context.Context, fn func(tx *sql.Tx, q *db.Queries) error) (err error) {
 	tx, err := s.st.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -32,7 +36,7 @@ func (s *SQLStore) tx(ctx context.Context, fn func(q *db.Queries) error) (err er
 			err = errors.Join(err, tx.Rollback())
 		}
 	}()
-	if err = fn(s.st.WithTx(tx)); err != nil {
+	if err = fn(tx, s.st.WithTx(tx)); err != nil {
 		return err
 	}
 	committed = true
@@ -112,63 +116,93 @@ func (s *SQLStore) Draw(ctx context.Context, roomID int64, opts DrawOpts, now ti
 	if err != nil {
 		return Track{}, false, err
 	}
+	d := drawer{roomID: roomID, opts: opts, exclude: string(exclude), now: now}
 	narrowed := opts.ExcludeArtist != 0 || len(opts.ExcludeTracks) > 0
-	err = s.tx(ctx, func(q *db.Queries) error {
+	err = s.txExec(ctx, func(tx *sql.Tx, q *db.Queries) error {
 		cycle, err := q.GetRoomCycle(ctx, roomID)
 		if err != nil {
 			return err
 		}
-		filled, rolled := false, false
-		for {
-			id, err := q.DrawFiller(ctx, db.DrawFillerParams{
-				RoomID: roomID, Cycle: cycle, ExcludeArtist: opts.ExcludeArtist, ExcludeTracks: string(exclude),
-			})
-			if errors.Is(err, sql.ErrNoRows) {
-				if rolled {
-					return nil
-				}
-				if !filled {
-					filled = true
-					if err := q.FillBag(ctx, db.FillBagParams{RoomID: roomID, Cycle: cycle}); err != nil {
-						return err
-					}
-					continue
-				}
-				if narrowed {
-					return nil
-				}
-				undrawn, err := q.CountUndrawn(ctx, db.CountUndrawnParams{RoomID: roomID, Cycle: cycle})
-				if err != nil || undrawn > 0 {
-					return err
-				}
-				if live, err := q.CountBag(ctx, db.CountBagParams{RoomID: roomID, Cycle: cycle}); err != nil || live == 0 {
-					return err
-				}
-				cycle++
-				if err := q.SetRoomCycle(ctx, db.SetRoomCycleParams{Cycle: cycle, ID: roomID}); err != nil {
-					return err
-				}
-				if err := q.FillBag(ctx, db.FillBagParams{RoomID: roomID, Cycle: cycle}); err != nil {
-					return err
-				}
-				rolled = true
-				continue
+		id, found, err := d.pick(ctx, q, cycle)
+		if err == nil && !found {
+			if err = q.FillBag(ctx, db.FillBagParams{RoomID: roomID, Cycle: cycle}); err == nil {
+				id, found, err = d.pick(ctx, q, cycle)
 			}
-			if err != nil {
-				return err
-			}
-			if opts.Eligible != nil && !opts.Eligible(id, now) {
-				if err := markPlayed(ctx, q, roomID, id, now); err != nil {
-					return err
-				}
-				continue
-			}
-			t, err = track(ctx, q, id)
-			ok = err == nil
+		}
+		if err == nil && !found && !narrowed {
+			id, found, err = d.roll(ctx, tx, q, cycle)
+		}
+		if err != nil || !found {
 			return err
 		}
+		t, err = track(ctx, q, id)
+		ok = err == nil
+		return err
 	})
 	return t, ok, err
+}
+
+type drawer struct {
+	roomID  int64
+	opts    DrawOpts
+	exclude string
+	now     time.Time
+}
+
+// pick draws from cycle, marking tracks the Eligible hook rejects as played.
+func (d drawer) pick(ctx context.Context, q *db.Queries, cycle int64) (int64, bool, error) {
+	for {
+		id, err := q.DrawFiller(ctx, db.DrawFillerParams{
+			RoomID: d.roomID, Cycle: cycle, ExcludeArtist: d.opts.ExcludeArtist, ExcludeTracks: d.exclude, Now: d.now.UnixMilli(),
+		})
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			return 0, false, nil
+		case err != nil:
+			return 0, false, err
+		case d.opts.Eligible == nil || d.opts.Eligible(id, d.now):
+			return id, true, nil
+		}
+		if err := markPlayed(ctx, q, d.roomID, id, d.now); err != nil {
+			return 0, false, err
+		}
+	}
+}
+
+// roll starts the next cycle once the current one is used up, undoing it when nothing in the new cycle is eligible.
+func (d drawer) roll(ctx context.Context, tx *sql.Tx, q *db.Queries, cycle int64) (int64, bool, error) {
+	undrawn, err := q.CountUndrawn(ctx, db.CountUndrawnParams{RoomID: d.roomID, Cycle: cycle, Now: d.now.UnixMilli()})
+	if err != nil || undrawn > 0 {
+		return 0, false, err
+	}
+	if live, err := q.CountBag(ctx, db.CountBagParams{RoomID: d.roomID, Cycle: cycle, Now: d.now.UnixMilli()}); err != nil || live == 0 {
+		return 0, false, err
+	}
+	if _, err := tx.ExecContext(ctx, "SAVEPOINT roll"); err != nil {
+		return 0, false, err
+	}
+	next := cycle + 1
+	err = q.SetRoomCycle(ctx, db.SetRoomCycleParams{Cycle: next, ID: d.roomID})
+	if err == nil {
+		err = q.FillBag(ctx, db.FillBagParams{RoomID: d.roomID, Cycle: next})
+	}
+	var (
+		id    int64
+		found bool
+	)
+	if err == nil {
+		id, found, err = d.pick(ctx, q, next)
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	if !found {
+		if _, err := tx.ExecContext(ctx, "ROLLBACK TO roll"); err != nil {
+			return 0, false, err
+		}
+	}
+	_, err = tx.ExecContext(ctx, "RELEASE roll")
+	return id, found && err == nil, err
 }
 
 // AlbumTracks implements Store.
@@ -251,7 +285,7 @@ func (s *SQLStore) Commit(ctx context.Context, roomID int64, c Change, now time.
 				return err
 			}
 		}
-		return nil
+		return saveBans(ctx, q, roomID, c, now)
 	})
 	if err != nil {
 		return err
@@ -302,6 +336,64 @@ func (s *SQLStore) Refresh(ctx context.Context, roomID int64) (gone []int64, err
 		return err
 	})
 	return gone, err
+}
+
+func saveBans(ctx context.Context, q *db.Queries, roomID int64, c Change, now time.Time) error {
+	for _, t := range c.Unbans {
+		var err error
+		if t.UserID != "" {
+			_, err = q.DeleteUserBan(ctx, db.DeleteUserBanParams{RoomID: roomID, UserID: sql.NullString{String: t.UserID, Valid: true}})
+		} else {
+			_, err = q.DeleteTrackBan(ctx, db.DeleteTrackBanParams{RoomID: roomID, TrackID: sql.NullInt64{Int64: t.TrackID, Valid: true}})
+		}
+		if err != nil {
+			return err
+		}
+	}
+	for _, b := range c.Bans {
+		until := sql.NullInt64{Int64: b.Until.UnixMilli(), Valid: !b.Until.IsZero()}
+		var err error
+		if b.Target.UserID != "" {
+			err = q.UpsertUserBan(ctx, db.UpsertUserBanParams{
+				RoomID: roomID, UserID: sql.NullString{String: b.Target.UserID, Valid: true}, Until: until, ByUserID: b.By, CreatedAt: now.UnixMilli(),
+			})
+		} else {
+			err = q.UpsertTrackBan(ctx, db.UpsertTrackBanParams{
+				RoomID: roomID, TrackID: sql.NullInt64{Int64: b.Target.TrackID, Valid: true}, Until: until, ByUserID: b.By, CreatedAt: now.UnixMilli(),
+			})
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Bans implements Store.
+func (s *SQLStore) Bans(ctx context.Context, roomID int64) ([]Ban, error) {
+	rows, err := s.st.ListBans(ctx, roomID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Ban, len(rows))
+	for i, r := range rows {
+		out[i] = Ban{Target: BanTarget{UserID: r.UserID.String, TrackID: r.TrackID.Int64}, TrackSource: r.TrackSource.String, By: r.ByUserID}
+		if r.Until.Valid {
+			out[i].Until = time.UnixMilli(r.Until.Int64)
+		}
+	}
+	return out, nil
+}
+
+// Volume implements Store.
+func (s *SQLStore) Volume(ctx context.Context, roomID int64) (int, error) {
+	v, err := s.st.GetRoomVolume(ctx, roomID)
+	return int(v), err
+}
+
+// SetVolume implements Store.
+func (s *SQLStore) SetVolume(ctx context.Context, roomID int64, volume int) error {
+	return s.st.SetRoomVolume(ctx, db.SetRoomVolumeParams{Volume: int64(volume), ID: roomID})
 }
 
 func boolInt(b bool) int64 {

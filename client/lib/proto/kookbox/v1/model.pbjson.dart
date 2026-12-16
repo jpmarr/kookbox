@@ -175,3 +175,62 @@ final $typed_data.Uint8List pollDescriptor = $convert.base64Decode(
     'UgpkdXJhdGlvbk1zEiIKDWtlZXBfdXNlcl9pZHMYBCADKAlSC2tlZXBVc2VySWRzEiIKDXNraX'
     'BfdXNlcl9pZHMYBSADKAlSC3NraXBVc2VySWRzEjEKB291dGNvbWUYBiABKA4yFy5rb29rYm94'
     'LnYxLlBvbGxPdXRjb21lUgdvdXRjb21l');
+
+@$core.Deprecated('Use banTargetDescriptor instead')
+const BanTarget$json = {
+  '1': 'BanTarget',
+  '2': [
+    {'1': 'user_id', '3': 1, '4': 1, '5': 9, '9': 0, '10': 'userId'},
+    {
+      '1': 'track',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.TrackRef',
+      '9': 0,
+      '10': 'track'
+    },
+  ],
+  '8': [
+    {'1': 'target'},
+  ],
+};
+
+/// Descriptor for `BanTarget`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List banTargetDescriptor = $convert.base64Decode(
+    'CglCYW5UYXJnZXQSGQoHdXNlcl9pZBgBIAEoCUgAUgZ1c2VySWQSLAoFdHJhY2sYAiABKAsyFC'
+    '5rb29rYm94LnYxLlRyYWNrUmVmSABSBXRyYWNrQggKBnRhcmdldA==');
+
+@$core.Deprecated('Use banInfoDescriptor instead')
+const BanInfo$json = {
+  '1': 'BanInfo',
+  '2': [
+    {
+      '1': 'target',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.BanTarget',
+      '10': 'target'
+    },
+    {
+      '1': 'until_unix_ms',
+      '3': 2,
+      '4': 1,
+      '5': 3,
+      '9': 0,
+      '10': 'untilUnixMs',
+      '17': true
+    },
+    {'1': 'by_user_id', '3': 3, '4': 1, '5': 9, '10': 'byUserId'},
+  ],
+  '8': [
+    {'1': '_until_unix_ms'},
+  ],
+};
+
+/// Descriptor for `BanInfo`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List banInfoDescriptor = $convert.base64Decode(
+    'CgdCYW5JbmZvEi0KBnRhcmdldBgBIAEoCzIVLmtvb2tib3gudjEuQmFuVGFyZ2V0UgZ0YXJnZX'
+    'QSJwoNdW50aWxfdW5peF9tcxgCIAEoA0gAUgt1bnRpbFVuaXhNc4gBARIcCgpieV91c2VyX2lk'
+    'GAMgASgJUghieVVzZXJJZEIQCg5fdW50aWxfdW5peF9tcw==');

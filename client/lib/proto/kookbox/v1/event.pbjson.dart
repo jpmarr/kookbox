@@ -29,6 +29,7 @@ const QueueChangeReason$json = {
     {'1': 'QUEUE_CHANGE_REASON_UPCOMING_TRACK_VOTED', '2': 7},
     {'1': 'QUEUE_CHANGE_REASON_FILLER', '2': 8},
     {'1': 'QUEUE_CHANGE_REASON_UPCOMING_REPLACED_WITH_REQUEST', '2': 9},
+    {'1': 'QUEUE_CHANGE_REASON_TRACK_BANNED', '2': 10},
   ],
 };
 
@@ -41,7 +42,8 @@ final $typed_data.Uint8List queueChangeReasonDescriptor = $convert.base64Decode(
     'UVVFVUVfQ0hBTkdFX1JFQVNPTl9UUkFDS19SRVFVRVNURUQQBRIuCipRVUVVRV9DSEFOR0VfUk'
     'VBU09OX1VQQ09NSU5HX1RSQUNLX1NLSVBQRUQQBhIsCihRVUVVRV9DSEFOR0VfUkVBU09OX1VQ'
     'Q09NSU5HX1RSQUNLX1ZPVEVEEAcSHgoaUVVFVUVfQ0hBTkdFX1JFQVNPTl9GSUxMRVIQCBI2Cj'
-    'JRVUVVRV9DSEFOR0VfUkVBU09OX1VQQ09NSU5HX1JFUExBQ0VEX1dJVEhfUkVRVUVTVBAJ');
+    'JRVUVVRV9DSEFOR0VfUkVBU09OX1VQQ09NSU5HX1JFUExBQ0VEX1dJVEhfUkVRVUVTVBAJEiQK'
+    'IFFVRVVFX0NIQU5HRV9SRUFTT05fVFJBQ0tfQkFOTkVEEAo=');
 
 @$core.Deprecated('Use eventDescriptor instead')
 const Event$json = {
@@ -122,6 +124,51 @@ const Event$json = {
       '9': 0,
       '10': 'pollCancelled'
     },
+    {
+      '1': 'transport_changed',
+      '3': 18,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.TransportChanged',
+      '9': 0,
+      '10': 'transportChanged'
+    },
+    {
+      '1': 'volume_changed',
+      '3': 19,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.VolumeChanged',
+      '9': 0,
+      '10': 'volumeChanged'
+    },
+    {
+      '1': 'stall_changed',
+      '3': 20,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.StallChanged',
+      '9': 0,
+      '10': 'stallChanged'
+    },
+    {
+      '1': 'banned',
+      '3': 21,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.Banned',
+      '9': 0,
+      '10': 'banned'
+    },
+    {
+      '1': 'unbanned',
+      '3': 22,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.Unbanned',
+      '9': 0,
+      '10': 'unbanned'
+    },
   ],
   '8': [
     {'1': 'body'},
@@ -139,7 +186,13 @@ final $typed_data.Uint8List eventDescriptor = $convert.base64Decode(
     'a29va2JveC52MS5Qb2xsU3RhcnRlZEgAUgtwb2xsU3RhcnRlZBIzCglwb2xsX3ZvdGUYDyABKA'
     'syFC5rb29rYm94LnYxLlBvbGxWb3RlSABSCHBvbGxWb3RlEjYKCnBvbGxfZW5kZWQYECABKAsy'
     'FS5rb29rYm94LnYxLlBvbGxFbmRlZEgAUglwb2xsRW5kZWQSQgoOcG9sbF9jYW5jZWxsZWQYES'
-    'ABKAsyGS5rb29rYm94LnYxLlBvbGxDYW5jZWxsZWRIAFINcG9sbENhbmNlbGxlZEIGCgRib2R5');
+    'ABKAsyGS5rb29rYm94LnYxLlBvbGxDYW5jZWxsZWRIAFINcG9sbENhbmNlbGxlZBJLChF0cmFu'
+    'c3BvcnRfY2hhbmdlZBgSIAEoCzIcLmtvb2tib3gudjEuVHJhbnNwb3J0Q2hhbmdlZEgAUhB0cm'
+    'Fuc3BvcnRDaGFuZ2VkEkIKDnZvbHVtZV9jaGFuZ2VkGBMgASgLMhkua29va2JveC52MS5Wb2x1'
+    'bWVDaGFuZ2VkSABSDXZvbHVtZUNoYW5nZWQSPwoNc3RhbGxfY2hhbmdlZBgUIAEoCzIYLmtvb2'
+    'tib3gudjEuU3RhbGxDaGFuZ2VkSABSDHN0YWxsQ2hhbmdlZBIsCgZiYW5uZWQYFSABKAsyEi5r'
+    'b29rYm94LnYxLkJhbm5lZEgAUgZiYW5uZWQSMgoIdW5iYW5uZWQYFiABKAsyFC5rb29rYm94Ln'
+    'YxLlVuYmFubmVkSABSCHVuYmFubmVkQgYKBGJvZHk=');
 
 @$core.Deprecated('Use snapshotDescriptor instead')
 const Snapshot$json = {
@@ -180,10 +233,30 @@ const Snapshot$json = {
       '6': '.kookbox.v1.QueueEntry',
       '10': 'queue'
     },
+    {'1': 'paused', '3': 6, '4': 1, '5': 8, '10': 'paused'},
+    {
+      '1': 'volume',
+      '3': 7,
+      '4': 1,
+      '5': 13,
+      '9': 2,
+      '10': 'volume',
+      '17': true
+    },
+    {'1': 'stalled', '3': 8, '4': 1, '5': 8, '10': 'stalled'},
+    {
+      '1': 'bans',
+      '3': 9,
+      '4': 3,
+      '5': 11,
+      '6': '.kookbox.v1.BanInfo',
+      '10': 'bans'
+    },
   ],
   '8': [
     {'1': '_now_playing_starts_at_stream_pos_ms'},
     {'1': '_now_playing_my_rating'},
+    {'1': '_volume'},
   ],
 };
 
@@ -193,9 +266,11 @@ final $typed_data.Uint8List snapshotDescriptor = $convert.base64Decode(
     '5rb29rYm94LnYxLlF1ZXVlRW50cnlSCm5vd1BsYXlpbmcSTwojbm93X3BsYXlpbmdfc3RhcnRz'
     'X2F0X3N0cmVhbV9wb3NfbXMYAyABKARIAFIdbm93UGxheWluZ1N0YXJ0c0F0U3RyZWFtUG9zTX'
     'OIAQESNgoVbm93X3BsYXlpbmdfbXlfcmF0aW5nGAQgASgNSAFSEm5vd1BsYXlpbmdNeVJhdGlu'
-    'Z4gBARIsCgVxdWV1ZRgFIAMoCzIWLmtvb2tib3gudjEuUXVldWVFbnRyeVIFcXVldWVCJgokX2'
-    '5vd19wbGF5aW5nX3N0YXJ0c19hdF9zdHJlYW1fcG9zX21zQhgKFl9ub3dfcGxheWluZ19teV9y'
-    'YXRpbmc=');
+    'Z4gBARIsCgVxdWV1ZRgFIAMoCzIWLmtvb2tib3gudjEuUXVldWVFbnRyeVIFcXVldWUSFgoGcG'
+    'F1c2VkGAYgASgIUgZwYXVzZWQSGwoGdm9sdW1lGAcgASgNSAJSBnZvbHVtZYgBARIYCgdzdGFs'
+    'bGVkGAggASgIUgdzdGFsbGVkEicKBGJhbnMYCSADKAsyEy5rb29rYm94LnYxLkJhbkluZm9SBG'
+    'JhbnNCJgokX25vd19wbGF5aW5nX3N0YXJ0c19hdF9zdHJlYW1fcG9zX21zQhgKFl9ub3dfcGxh'
+    'eWluZ19teV9yYXRpbmdCCQoHX3ZvbHVtZQ==');
 
 @$core.Deprecated('Use trackChangedDescriptor instead')
 const TrackChanged$json = {
@@ -478,3 +553,98 @@ const PollCancelled$json = {
 /// Descriptor for `PollCancelled`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List pollCancelledDescriptor = $convert
     .base64Decode('Cg1Qb2xsQ2FuY2VsbGVkEhkKCGVudHJ5X2lkGAEgASgJUgdlbnRyeUlk');
+
+@$core.Deprecated('Use transportChangedDescriptor instead')
+const TransportChanged$json = {
+  '1': 'TransportChanged',
+  '2': [
+    {'1': 'paused', '3': 1, '4': 1, '5': 8, '10': 'paused'},
+    {'1': 'by_user_id', '3': 2, '4': 1, '5': 9, '10': 'byUserId'},
+  ],
+};
+
+/// Descriptor for `TransportChanged`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List transportChangedDescriptor = $convert.base64Decode(
+    'ChBUcmFuc3BvcnRDaGFuZ2VkEhYKBnBhdXNlZBgBIAEoCFIGcGF1c2VkEhwKCmJ5X3VzZXJfaW'
+    'QYAiABKAlSCGJ5VXNlcklk');
+
+@$core.Deprecated('Use volumeChangedDescriptor instead')
+const VolumeChanged$json = {
+  '1': 'VolumeChanged',
+  '2': [
+    {'1': 'volume', '3': 1, '4': 1, '5': 13, '10': 'volume'},
+    {'1': 'by_user_id', '3': 2, '4': 1, '5': 9, '10': 'byUserId'},
+  ],
+};
+
+/// Descriptor for `VolumeChanged`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List volumeChangedDescriptor = $convert.base64Decode(
+    'Cg1Wb2x1bWVDaGFuZ2VkEhYKBnZvbHVtZRgBIAEoDVIGdm9sdW1lEhwKCmJ5X3VzZXJfaWQYAi'
+    'ABKAlSCGJ5VXNlcklk');
+
+@$core.Deprecated('Use stallChangedDescriptor instead')
+const StallChanged$json = {
+  '1': 'StallChanged',
+  '2': [
+    {'1': 'entry_id', '3': 1, '4': 1, '5': 9, '10': 'entryId'},
+    {'1': 'stalled', '3': 2, '4': 1, '5': 8, '10': 'stalled'},
+    {
+      '1': 'at_stream_pos_ms',
+      '3': 3,
+      '4': 1,
+      '5': 4,
+      '9': 0,
+      '10': 'atStreamPosMs',
+      '17': true
+    },
+  ],
+  '8': [
+    {'1': '_at_stream_pos_ms'},
+  ],
+};
+
+/// Descriptor for `StallChanged`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List stallChangedDescriptor = $convert.base64Decode(
+    'CgxTdGFsbENoYW5nZWQSGQoIZW50cnlfaWQYASABKAlSB2VudHJ5SWQSGAoHc3RhbGxlZBgCIA'
+    'EoCFIHc3RhbGxlZBIsChBhdF9zdHJlYW1fcG9zX21zGAMgASgESABSDWF0U3RyZWFtUG9zTXOI'
+    'AQFCEwoRX2F0X3N0cmVhbV9wb3NfbXM=');
+
+@$core.Deprecated('Use bannedDescriptor instead')
+const Banned$json = {
+  '1': 'Banned',
+  '2': [
+    {
+      '1': 'ban',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.BanInfo',
+      '10': 'ban'
+    },
+  ],
+};
+
+/// Descriptor for `Banned`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List bannedDescriptor = $convert.base64Decode(
+    'CgZCYW5uZWQSJQoDYmFuGAEgASgLMhMua29va2JveC52MS5CYW5JbmZvUgNiYW4=');
+
+@$core.Deprecated('Use unbannedDescriptor instead')
+const Unbanned$json = {
+  '1': 'Unbanned',
+  '2': [
+    {
+      '1': 'target',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.BanTarget',
+      '10': 'target'
+    },
+    {'1': 'by_user_id', '3': 2, '4': 1, '5': 9, '10': 'byUserId'},
+  ],
+};
+
+/// Descriptor for `Unbanned`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List unbannedDescriptor = $convert.base64Decode(
+    'CghVbmJhbm5lZBItCgZ0YXJnZXQYASABKAsyFS5rb29rYm94LnYxLkJhblRhcmdldFIGdGFyZ2'
+    'V0EhwKCmJ5X3VzZXJfaWQYAiABKAlSCGJ5VXNlcklk');

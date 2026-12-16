@@ -275,6 +275,22 @@ func (s *session) handle(cmd *kookboxv1.Command) {
 		roomCommand(s, id, kind.Vote, Room.Vote, func(ok *kookboxv1.VoteResult) *kookboxv1.Result {
 			return &kookboxv1.Result{Outcome: &kookboxv1.Result_Vote{Vote: ok}}
 		})
+	case *kookboxv1.Command_SetTransport:
+		roomCommand(s, id, kind.SetTransport, Room.SetTransport, func(ok *kookboxv1.SetTransportResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_SetTransport{SetTransport: ok}}
+		})
+	case *kookboxv1.Command_SetVolume:
+		roomCommand(s, id, kind.SetVolume, Room.SetVolume, func(ok *kookboxv1.SetVolumeResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_SetVolume{SetVolume: ok}}
+		})
+	case *kookboxv1.Command_Ban:
+		roomCommand(s, id, kind.Ban, Room.Ban, func(ok *kookboxv1.BanResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_Ban{Ban: ok}}
+		})
+	case *kookboxv1.Command_Unban:
+		roomCommand(s, id, kind.Unban, Room.Unban, func(ok *kookboxv1.UnbanResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_Unban{Unban: ok}}
+		})
 	case *kookboxv1.Command_Search:
 		if s.g.cfg.Searcher == nil {
 			s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "search is not available"))

@@ -48,6 +48,9 @@ class QueueChangeReason extends $pb.ProtobufEnum {
           _omitEnumNames
               ? ''
               : 'QUEUE_CHANGE_REASON_UPCOMING_REPLACED_WITH_REQUEST');
+  static const QueueChangeReason QUEUE_CHANGE_REASON_TRACK_BANNED =
+      QueueChangeReason._(
+          10, _omitEnumNames ? '' : 'QUEUE_CHANGE_REASON_TRACK_BANNED');
 
   static const $core.List<QueueChangeReason> values = <QueueChangeReason>[
     QUEUE_CHANGE_REASON_UNSPECIFIED,
@@ -60,10 +63,11 @@ class QueueChangeReason extends $pb.ProtobufEnum {
     QUEUE_CHANGE_REASON_UPCOMING_TRACK_VOTED,
     QUEUE_CHANGE_REASON_FILLER,
     QUEUE_CHANGE_REASON_UPCOMING_REPLACED_WITH_REQUEST,
+    QUEUE_CHANGE_REASON_TRACK_BANNED,
   ];
 
   static final $core.List<QueueChangeReason?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 9);
+      $pb.ProtobufEnum.$_initByValueList(values, 10);
   static QueueChangeReason? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 

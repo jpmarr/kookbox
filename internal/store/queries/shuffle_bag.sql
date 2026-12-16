@@ -20,7 +20,9 @@ UPDATE shuffle_bag SET drawn_at = ? WHERE room_id = ? AND track_id = ?;
 SELECT count(*) FROM shuffle_bag b
 JOIN tracks t ON t.id = b.track_id
 WHERE b.room_id = @room_id AND b.drawn_at IS NULL AND b.cycle = @cycle
-    AND t.autoplay = 1 AND t.removed_at IS NULL;
+    AND t.autoplay = 1 AND t.removed_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM bans x WHERE x.room_id = b.room_id AND x.track_id = b.track_id
+        AND (x.until IS NULL OR x.until > CAST(@now AS INTEGER)));
 
 -- name: DrawFiller :one
 SELECT b.track_id FROM shuffle_bag b
@@ -30,6 +32,8 @@ WHERE b.room_id = @room_id AND b.cycle = @cycle AND b.drawn_at IS NULL AND b.res
     AND NOT EXISTS (SELECT 1 FROM queue_entries q WHERE q.room_id = b.room_id AND q.track_id = b.track_id)
     AND (CAST(@exclude_artist AS INTEGER) = 0 OR t.artist_id IS NOT @exclude_artist)
     AND b.track_id NOT IN (SELECT value FROM json_each(CAST(@exclude_tracks AS TEXT)))
+    AND NOT EXISTS (SELECT 1 FROM bans x WHERE x.room_id = b.room_id AND x.track_id = b.track_id
+        AND (x.until IS NULL OR x.until > CAST(@now AS INTEGER)))
 ORDER BY random()
 LIMIT 1;
 
@@ -51,4 +55,6 @@ WHERE shuffle_bag.room_id = @room_id AND reserved_entry_id IS NOT NULL
 SELECT count(*) FROM shuffle_bag b
 JOIN tracks t ON t.id = b.track_id
 WHERE b.room_id = @room_id AND b.cycle = @cycle
-    AND t.autoplay = 1 AND t.removed_at IS NULL;
+    AND t.autoplay = 1 AND t.removed_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM bans x WHERE x.room_id = b.room_id AND x.track_id = b.track_id
+        AND (x.until IS NULL OR x.until > CAST(@now AS INTEGER)));

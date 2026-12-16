@@ -11,7 +11,7 @@ import (
 
 const createRoom = `-- name: CreateRoom :one
 INSERT INTO rooms (slug, name, created_at) VALUES (?, ?, ?)
-RETURNING id, slug, name, created_at, shuffle_cycle
+RETURNING id, slug, name, created_at, shuffle_cycle, volume
 `
 
 type CreateRoomParams struct {
@@ -29,12 +29,13 @@ func (q *Queries) CreateRoom(ctx context.Context, arg CreateRoomParams) (Room, e
 		&i.Name,
 		&i.CreatedAt,
 		&i.ShuffleCycle,
+		&i.Volume,
 	)
 	return i, err
 }
 
 const getRoomBySlug = `-- name: GetRoomBySlug :one
-SELECT id, slug, name, created_at, shuffle_cycle FROM rooms WHERE slug = ?
+SELECT id, slug, name, created_at, shuffle_cycle, volume FROM rooms WHERE slug = ?
 `
 
 func (q *Queries) GetRoomBySlug(ctx context.Context, slug string) (Room, error) {
@@ -46,6 +47,7 @@ func (q *Queries) GetRoomBySlug(ctx context.Context, slug string) (Room, error) 
 		&i.Name,
 		&i.CreatedAt,
 		&i.ShuffleCycle,
+		&i.Volume,
 	)
 	return i, err
 }
@@ -61,8 +63,19 @@ func (q *Queries) GetRoomCycle(ctx context.Context, id int64) (int64, error) {
 	return shuffle_cycle, err
 }
 
+const getRoomVolume = `-- name: GetRoomVolume :one
+SELECT volume FROM rooms WHERE id = ?
+`
+
+func (q *Queries) GetRoomVolume(ctx context.Context, id int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getRoomVolume, id)
+	var volume int64
+	err := row.Scan(&volume)
+	return volume, err
+}
+
 const listRooms = `-- name: ListRooms :many
-SELECT id, slug, name, created_at, shuffle_cycle FROM rooms ORDER BY id
+SELECT id, slug, name, created_at, shuffle_cycle, volume FROM rooms ORDER BY id
 `
 
 func (q *Queries) ListRooms(ctx context.Context) ([]Room, error) {
@@ -80,6 +93,7 @@ func (q *Queries) ListRooms(ctx context.Context) ([]Room, error) {
 			&i.Name,
 			&i.CreatedAt,
 			&i.ShuffleCycle,
+			&i.Volume,
 		); err != nil {
 			return nil, err
 		}
@@ -105,5 +119,19 @@ type SetRoomCycleParams struct {
 
 func (q *Queries) SetRoomCycle(ctx context.Context, arg SetRoomCycleParams) error {
 	_, err := q.db.ExecContext(ctx, setRoomCycle, arg.Cycle, arg.ID)
+	return err
+}
+
+const setRoomVolume = `-- name: SetRoomVolume :exec
+UPDATE rooms SET volume = ?1 WHERE id = ?2
+`
+
+type SetRoomVolumeParams struct {
+	Volume int64
+	ID     int64
+}
+
+func (q *Queries) SetRoomVolume(ctx context.Context, arg SetRoomVolumeParams) error {
+	_, err := q.db.ExecContext(ctx, setRoomVolume, arg.Volume, arg.ID)
 	return err
 }

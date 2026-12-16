@@ -461,3 +461,30 @@ func TestPositionTracksClock(t *testing.T) {
 		h.stop()
 	})
 }
+
+func TestVolumeRampsWithoutSteps(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := dcItem("a", 2*SampleRate, 8000)
+		h := newHarness(t, 0, nil)
+		h.m.SetVolume(50)
+		h.m.Cue(a)
+		time.Sleep(time.Second)
+		h.m.SetVolume(0)
+		time.Sleep(500 * time.Millisecond)
+		h.stop()
+
+		start := h.one(Started, "a").StreamPos
+		pcm := h.enc.left()[start:]
+		if pcm[0] != 2000 {
+			t.Fatalf("first sample at volume 50 = %d, want 2000", pcm[0])
+		}
+		for i := 1; i < len(pcm); i++ {
+			if d := int(pcm[i-1]) - int(pcm[i]); d < 0 || d > 3 {
+				t.Fatalf("sample %d: %d -> %d", i, pcm[i-1], pcm[i])
+			}
+		}
+		if last := pcm[len(pcm)-1]; last != 0 {
+			t.Fatalf("last sample at volume 0 = %d", last)
+		}
+	})
+}

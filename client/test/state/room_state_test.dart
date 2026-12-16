@@ -281,4 +281,68 @@ void main() {
       );
     });
   });
+
+  group('room controls', () {
+    BanTarget user(String id) => BanTarget(userId: id);
+    BanTarget track(String id) =>
+        BanTarget(track: TrackRef(source: 'local', id: id));
+
+    test('snapshot carries transport, volume, stall and bans', () {
+      final s = applyEvent(
+        RoomState(roomId: room),
+        Event(
+          roomId: room,
+          seq: Int64(3),
+          snapshot: Snapshot(
+            epoch: 'e',
+            paused: true,
+            volume: 0,
+            stalled: true,
+            bans: [BanInfo(target: user('bob'))],
+          ),
+        ),
+      );
+      expect(s.paused, isTrue);
+      expect(s.volume, 0);
+      expect(s.stalled, isTrue);
+      expect(s.bans.single.target.userId, 'bob');
+      final legacy = applyEvent(
+        RoomState(roomId: room),
+        snapshotEvent(room, 1),
+      );
+      expect(legacy.volume, isNull);
+    });
+
+    test('control events update state in order', () {
+      var s = seeded([]);
+      final events = [
+        Event(transportChanged: TransportChanged(paused: true, byUserId: 'amy')),
+        Event(volumeChanged: VolumeChanged(volume: 30, byUserId: 'amy')),
+        Event(stallChanged: StallChanged(entryId: 'np', stalled: true)),
+        Event(banned: Banned(ban: BanInfo(target: user('bob')))),
+        Event(banned: Banned(ban: BanInfo(target: track('t1')))),
+        Event(
+          banned: Banned(
+            ban: BanInfo(target: user('bob'), untilUnixMs: Int64(99)),
+          ),
+        ),
+        Event(unbanned: Unbanned(target: track('t1'))),
+      ];
+      for (final (i, ev) in events.indexed) {
+        s = applyEvent(
+          s,
+          ev
+            ..roomId = room
+            ..seq = Int64(6 + i),
+        );
+      }
+      expect(s.paused, isTrue);
+      expect(s.volume, 30);
+      expect(s.stalled, isTrue);
+      expect(s.bans, hasLength(1));
+      expect(s.bans.single.target.userId, 'bob');
+      expect(s.bans.single.untilUnixMs, Int64(99));
+      expect(s.seq, Int64(12));
+    });
+  });
 }

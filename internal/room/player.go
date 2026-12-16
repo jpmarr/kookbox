@@ -17,6 +17,11 @@ type Player interface {
 	Cue(*Item)
 	// Skip ends the current item, but only if it is still the given entry.
 	Skip(entryID string)
+	// Pause holds the current item; a cue waits for Resume.
+	Pause()
+	Resume()
+	// SetVolume sets the output level, 0 to 100.
+	SetVolume(volume int)
 }
 
 // PlayerEventKind identifies a player event.
@@ -28,6 +33,8 @@ const (
 	Ended
 	// Failed means the cued item never started.
 	Failed
+	Stalled
+	Unstalled
 )
 
 // PlayerEvent reports a change in what a player is playing. Pos is only meaningful when OnStream is set.
@@ -48,12 +55,15 @@ const unknownDuration = 3 * time.Minute
 type TimerPlayer struct {
 	emit func(PlayerEvent)
 
-	mu      sync.Mutex
-	current string
-	cue     *Item
-	timer   *time.Timer
-	gen     int
-	stopped bool
+	mu       sync.Mutex
+	current  string
+	cue      *Item
+	timer    *time.Timer
+	deadline time.Time
+	left     time.Duration
+	gen      int
+	paused   bool
+	stopped  bool
 }
 
 // NewTimerPlayer returns a player that reports Started and Ended on wall-clock timers.
@@ -70,7 +80,7 @@ func (p *TimerPlayer) Cue(it *Item) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.cue = it
-	if p.current == "" {
+	if p.current == "" && !p.paused {
 		p.startCue()
 	}
 }
@@ -84,24 +94,56 @@ func (p *TimerPlayer) Skip(entryID string) {
 	}
 }
 
+// Pause implements Player.
+func (p *TimerPlayer) Pause() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.paused {
+		return
+	}
+	p.paused = true
+	if p.timer != nil {
+		p.left = time.Until(p.deadline)
+		p.disarm()
+	}
+}
+
+// Resume implements Player.
+func (p *TimerPlayer) Resume() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.paused {
+		return
+	}
+	p.paused = false
+	if p.current == "" {
+		p.startCue()
+		return
+	}
+	p.arm(p.left)
+}
+
+// SetVolume implements Player.
+func (p *TimerPlayer) SetVolume(int) {}
+
 // Stop cancels any timer; no more events are emitted.
 func (p *TimerPlayer) Stop() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.stopped = true
-	if p.timer != nil {
-		p.timer.Stop()
-	}
+	p.disarm()
 }
 
 func (p *TimerPlayer) end() {
 	if p.stopped || p.current == "" {
 		return
 	}
-	p.timer.Stop()
+	p.disarm()
 	p.emit(PlayerEvent{Kind: Ended, EntryID: p.current})
 	p.current = ""
-	p.startCue()
+	if !p.paused {
+		p.startCue()
+	}
 }
 
 func (p *TimerPlayer) startCue() {
@@ -111,13 +153,18 @@ func (p *TimerPlayer) startCue() {
 	it := p.cue
 	p.cue = nil
 	p.current = it.EntryID
-	p.gen++
-	gen := p.gen
 	d := it.Track.Duration
 	if d <= 0 {
 		d = unknownDuration
 	}
 	p.emit(PlayerEvent{Kind: Started, EntryID: it.EntryID})
+	p.arm(d)
+}
+
+func (p *TimerPlayer) arm(d time.Duration) {
+	p.gen++
+	gen := p.gen
+	p.deadline = time.Now().Add(d)
 	p.timer = time.AfterFunc(d, func() {
 		p.mu.Lock()
 		defer p.mu.Unlock()
@@ -125,4 +172,12 @@ func (p *TimerPlayer) startCue() {
 			p.end()
 		}
 	})
+}
+
+func (p *TimerPlayer) disarm() {
+	p.gen++
+	if p.timer != nil {
+		p.timer.Stop()
+		p.timer = nil
+	}
 }

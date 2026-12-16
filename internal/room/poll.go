@@ -173,6 +173,10 @@ func (r *Room) skip(ctx context.Context, m msgSkip) error {
 		m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
 		return nil
 	}
+	if e := r.userBanned(m.by); e != nil {
+		m.reply <- e
+		return nil
+	}
 	e := r.entry(m.entry)
 	if e == nil {
 		m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_CONFLICT, "that track is no longer queued")
@@ -237,6 +241,9 @@ func voteErr(code kookboxv1.ErrorCode, detail string) voteReply {
 func (r *Room) vote(m msgVote) voteReply {
 	if m.ctx.Err() != nil {
 		return voteErr(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
+	}
+	if e := r.userBanned(m.by); e != nil {
+		return voteReply{err: e}
 	}
 	e := r.entry(m.entry)
 	switch {

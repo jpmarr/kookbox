@@ -24,6 +24,16 @@ type Artist struct {
 	NameKey  string
 }
 
+type Ban struct {
+	ID        int64
+	RoomID    int64
+	UserID    sql.NullString
+	TrackID   sql.NullInt64
+	Until     sql.NullInt64
+	ByUserID  string
+	CreatedAt int64
+}
+
 type LocalFile struct {
 	Path       string
 	TrackID    int64
@@ -63,6 +73,7 @@ type Room struct {
 	Name         string
 	CreatedAt    int64
 	ShuffleCycle int64
+	Volume       int64
 }
 
 type ShuffleBag struct {

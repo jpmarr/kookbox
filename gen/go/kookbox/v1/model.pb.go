@@ -489,6 +489,149 @@ func (x *Poll) GetOutcome() PollOutcome {
 	return PollOutcome_POLL_OUTCOME_UNSPECIFIED
 }
 
+type BanTarget struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Target:
+	//
+	//	*BanTarget_UserId
+	//	*BanTarget_Track
+	Target        isBanTarget_Target `protobuf_oneof:"target"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BanTarget) Reset() {
+	*x = BanTarget{}
+	mi := &file_kookbox_v1_model_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BanTarget) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BanTarget) ProtoMessage() {}
+
+func (x *BanTarget) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_model_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BanTarget.ProtoReflect.Descriptor instead.
+func (*BanTarget) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *BanTarget) GetTarget() isBanTarget_Target {
+	if x != nil {
+		return x.Target
+	}
+	return nil
+}
+
+func (x *BanTarget) GetUserId() string {
+	if x != nil {
+		if x, ok := x.Target.(*BanTarget_UserId); ok {
+			return x.UserId
+		}
+	}
+	return ""
+}
+
+func (x *BanTarget) GetTrack() *TrackRef {
+	if x != nil {
+		if x, ok := x.Target.(*BanTarget_Track); ok {
+			return x.Track
+		}
+	}
+	return nil
+}
+
+type isBanTarget_Target interface {
+	isBanTarget_Target()
+}
+
+type BanTarget_UserId struct {
+	UserId string `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3,oneof"`
+}
+
+type BanTarget_Track struct {
+	Track *TrackRef `protobuf:"bytes,2,opt,name=track,proto3,oneof"`
+}
+
+func (*BanTarget_UserId) isBanTarget_Target() {}
+
+func (*BanTarget_Track) isBanTarget_Target() {}
+
+// Unset until_unix_ms: permanent.
+type BanInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Target        *BanTarget             `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
+	UntilUnixMs   *int64                 `protobuf:"varint,2,opt,name=until_unix_ms,json=untilUnixMs,proto3,oneof" json:"until_unix_ms,omitempty"`
+	ByUserId      string                 `protobuf:"bytes,3,opt,name=by_user_id,json=byUserId,proto3" json:"by_user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BanInfo) Reset() {
+	*x = BanInfo{}
+	mi := &file_kookbox_v1_model_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BanInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BanInfo) ProtoMessage() {}
+
+func (x *BanInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_model_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BanInfo.ProtoReflect.Descriptor instead.
+func (*BanInfo) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *BanInfo) GetTarget() *BanTarget {
+	if x != nil {
+		return x.Target
+	}
+	return nil
+}
+
+func (x *BanInfo) GetUntilUnixMs() int64 {
+	if x != nil && x.UntilUnixMs != nil {
+		return *x.UntilUnixMs
+	}
+	return 0
+}
+
+func (x *BanInfo) GetByUserId() string {
+	if x != nil {
+		return x.ByUserId
+	}
+	return ""
+}
+
 var File_kookbox_v1_model_proto protoreflect.FileDescriptor
 
 const file_kookbox_v1_model_proto_rawDesc = "" +
@@ -527,7 +670,17 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"durationMs\x12\"\n" +
 	"\rkeep_user_ids\x18\x04 \x03(\tR\vkeepUserIds\x12\"\n" +
 	"\rskip_user_ids\x18\x05 \x03(\tR\vskipUserIds\x121\n" +
-	"\aoutcome\x18\x06 \x01(\x0e2\x17.kookbox.v1.PollOutcomeR\aoutcome*U\n" +
+	"\aoutcome\x18\x06 \x01(\x0e2\x17.kookbox.v1.PollOutcomeR\aoutcome\"^\n" +
+	"\tBanTarget\x12\x19\n" +
+	"\auser_id\x18\x01 \x01(\tH\x00R\x06userId\x12,\n" +
+	"\x05track\x18\x02 \x01(\v2\x14.kookbox.v1.TrackRefH\x00R\x05trackB\b\n" +
+	"\x06target\"\x91\x01\n" +
+	"\aBanInfo\x12-\n" +
+	"\x06target\x18\x01 \x01(\v2\x15.kookbox.v1.BanTargetR\x06target\x12'\n" +
+	"\runtil_unix_ms\x18\x02 \x01(\x03H\x00R\vuntilUnixMs\x88\x01\x01\x12\x1c\n" +
+	"\n" +
+	"by_user_id\x18\x03 \x01(\tR\bbyUserIdB\x10\n" +
+	"\x0e_until_unix_ms*U\n" +
 	"\n" +
 	"VoteChoice\x12\x1b\n" +
 	"\x17VOTE_CHOICE_UNSPECIFIED\x10\x00\x12\x14\n" +
@@ -552,7 +705,7 @@ func file_kookbox_v1_model_proto_rawDescGZIP() []byte {
 }
 
 var file_kookbox_v1_model_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_kookbox_v1_model_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_kookbox_v1_model_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_kookbox_v1_model_proto_goTypes = []any{
 	(VoteChoice)(0),    // 0: kookbox.v1.VoteChoice
 	(PollOutcome)(0),   // 1: kookbox.v1.PollOutcome
@@ -561,17 +714,21 @@ var file_kookbox_v1_model_proto_goTypes = []any{
 	(*Track)(nil),      // 4: kookbox.v1.Track
 	(*QueueEntry)(nil), // 5: kookbox.v1.QueueEntry
 	(*Poll)(nil),       // 6: kookbox.v1.Poll
+	(*BanTarget)(nil),  // 7: kookbox.v1.BanTarget
+	(*BanInfo)(nil),    // 8: kookbox.v1.BanInfo
 }
 var file_kookbox_v1_model_proto_depIdxs = []int32{
 	2, // 0: kookbox.v1.Track.ref:type_name -> kookbox.v1.TrackRef
 	4, // 1: kookbox.v1.QueueEntry.track:type_name -> kookbox.v1.Track
 	6, // 2: kookbox.v1.QueueEntry.poll:type_name -> kookbox.v1.Poll
 	1, // 3: kookbox.v1.Poll.outcome:type_name -> kookbox.v1.PollOutcome
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	2, // 4: kookbox.v1.BanTarget.track:type_name -> kookbox.v1.TrackRef
+	7, // 5: kookbox.v1.BanInfo.target:type_name -> kookbox.v1.BanTarget
+	6, // [6:6] is the sub-list for method output_type
+	6, // [6:6] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_kookbox_v1_model_proto_init() }
@@ -579,13 +736,18 @@ func file_kookbox_v1_model_proto_init() {
 	if File_kookbox_v1_model_proto != nil {
 		return
 	}
+	file_kookbox_v1_model_proto_msgTypes[5].OneofWrappers = []any{
+		(*BanTarget_UserId)(nil),
+		(*BanTarget_Track)(nil),
+	}
+	file_kookbox_v1_model_proto_msgTypes[6].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kookbox_v1_model_proto_rawDesc), len(file_kookbox_v1_model_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   5,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -39,6 +39,25 @@ Envelope event(Event e) => Envelope(protocol: protocolVersion, event: e);
 Event roomEvent(Int64 seq) => Event(roomId: 'room-1', seq: seq, atUnixMs: atMs);
 
 Map<String, Envelope> goldens() => {
+  'command_ban_track': command(
+    Command(
+      id: 'c5',
+      ban: Ban(
+        target: BanTarget(track: TrackRef(source: 'local', id: 't-42')),
+        untilUnixMs: atMs,
+      ),
+    ),
+  ),
+  'event_banned': event(
+    roomEvent(Int64(10))
+      ..banned = Banned(
+        ban: BanInfo(
+          target: BanTarget(userId: 'u-2'),
+          untilUnixMs: bigInt,
+          byUserId: 'u-1',
+        ),
+      ),
+  ),
   'command_join_room': command(
     Command(
       id: 'c1',

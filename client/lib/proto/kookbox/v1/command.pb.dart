@@ -22,7 +22,18 @@ export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
 
 export 'command.pbenum.dart';
 
-enum Command_Kind { joinRoom, request, search, skip, vote, notSet }
+enum Command_Kind {
+  joinRoom,
+  request,
+  search,
+  skip,
+  vote,
+  setTransport,
+  setVolume,
+  ban,
+  unban,
+  notSet
+}
 
 class Command extends $pb.GeneratedMessage {
   factory Command({
@@ -32,6 +43,10 @@ class Command extends $pb.GeneratedMessage {
     Search? search,
     Skip? skip,
     Vote? vote,
+    SetTransport? setTransport,
+    SetVolume? setVolume,
+    Ban? ban,
+    Unban? unban,
   }) {
     final result = Command._();
     if (id != null) result.id = id;
@@ -40,6 +55,10 @@ class Command extends $pb.GeneratedMessage {
     if (search != null) result.search = search;
     if (skip != null) result.skip = skip;
     if (vote != null) result.vote = vote;
+    if (setTransport != null) result.setTransport = setTransport;
+    if (setVolume != null) result.setVolume = setVolume;
+    if (ban != null) result.ban = ban;
+    if (unban != null) result.unban = unban;
     return result;
   }
 
@@ -58,13 +77,17 @@ class Command extends $pb.GeneratedMessage {
     12: Command_Kind.search,
     13: Command_Kind.skip,
     14: Command_Kind.vote,
+    15: Command_Kind.setTransport,
+    16: Command_Kind.setVolume,
+    17: Command_Kind.ban,
+    18: Command_Kind.unban,
     0: Command_Kind.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Command',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
       createEmptyInstance: Command.$_createMessage)
-    ..oo(0, [10, 11, 12, 13, 14])
+    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18])
     ..aOS(1, _omitFieldNames ? '' : 'id')
     ..aOM<JoinRoom>(10, _omitFieldNames ? '' : 'joinRoom',
         subBuilder: JoinRoom.$_createMessage)
@@ -76,6 +99,14 @@ class Command extends $pb.GeneratedMessage {
         subBuilder: Skip.$_createMessage)
     ..aOM<Vote>(14, _omitFieldNames ? '' : 'vote',
         subBuilder: Vote.$_createMessage)
+    ..aOM<SetTransport>(15, _omitFieldNames ? '' : 'setTransport',
+        subBuilder: SetTransport.$_createMessage)
+    ..aOM<SetVolume>(16, _omitFieldNames ? '' : 'setVolume',
+        subBuilder: SetVolume.$_createMessage)
+    ..aOM<Ban>(17, _omitFieldNames ? '' : 'ban',
+        subBuilder: Ban.$_createMessage)
+    ..aOM<Unban>(18, _omitFieldNames ? '' : 'unban',
+        subBuilder: Unban.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -103,12 +134,20 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(12)
   @$pb.TagNumber(13)
   @$pb.TagNumber(14)
+  @$pb.TagNumber(15)
+  @$pb.TagNumber(16)
+  @$pb.TagNumber(17)
+  @$pb.TagNumber(18)
   Command_Kind whichKind() => _Command_KindByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
   @$pb.TagNumber(12)
   @$pb.TagNumber(13)
   @$pb.TagNumber(14)
+  @$pb.TagNumber(15)
+  @$pb.TagNumber(16)
+  @$pb.TagNumber(17)
+  @$pb.TagNumber(18)
   void clearKind() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -174,6 +213,50 @@ class Command extends $pb.GeneratedMessage {
   void clearVote() => $_clearField(14);
   @$pb.TagNumber(14)
   Vote ensureVote() => $_ensure(5);
+
+  @$pb.TagNumber(15)
+  SetTransport get setTransport => $_getN(6);
+  @$pb.TagNumber(15)
+  set setTransport(SetTransport value) => $_setField(15, value);
+  @$pb.TagNumber(15)
+  $core.bool hasSetTransport() => $_has(6);
+  @$pb.TagNumber(15)
+  void clearSetTransport() => $_clearField(15);
+  @$pb.TagNumber(15)
+  SetTransport ensureSetTransport() => $_ensure(6);
+
+  @$pb.TagNumber(16)
+  SetVolume get setVolume => $_getN(7);
+  @$pb.TagNumber(16)
+  set setVolume(SetVolume value) => $_setField(16, value);
+  @$pb.TagNumber(16)
+  $core.bool hasSetVolume() => $_has(7);
+  @$pb.TagNumber(16)
+  void clearSetVolume() => $_clearField(16);
+  @$pb.TagNumber(16)
+  SetVolume ensureSetVolume() => $_ensure(7);
+
+  @$pb.TagNumber(17)
+  Ban get ban => $_getN(8);
+  @$pb.TagNumber(17)
+  set ban(Ban value) => $_setField(17, value);
+  @$pb.TagNumber(17)
+  $core.bool hasBan() => $_has(8);
+  @$pb.TagNumber(17)
+  void clearBan() => $_clearField(17);
+  @$pb.TagNumber(17)
+  Ban ensureBan() => $_ensure(8);
+
+  @$pb.TagNumber(18)
+  Unban get unban => $_getN(9);
+  @$pb.TagNumber(18)
+  set unban(Unban value) => $_setField(18, value);
+  @$pb.TagNumber(18)
+  $core.bool hasUnban() => $_has(9);
+  @$pb.TagNumber(18)
+  void clearUnban() => $_clearField(18);
+  @$pb.TagNumber(18)
+  Unban ensureUnban() => $_ensure(9);
 }
 
 /// An empty epoch or a zero last_seq asks for a Snapshot.
@@ -584,7 +667,261 @@ class Vote extends $pb.GeneratedMessage {
   void clearChoice() => $_clearField(2);
 }
 
-enum Result_Outcome { error, joinRoom, request, search, skip, vote, notSet }
+class SetTransport extends $pb.GeneratedMessage {
+  factory SetTransport({
+    $core.bool? paused,
+  }) {
+    final result = SetTransport._();
+    if (paused != null) result.paused = paused;
+    return result;
+  }
+
+  SetTransport._();
+
+  factory SetTransport.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetTransport()..mergeFromBuffer(data, registry);
+  factory SetTransport.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetTransport()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SetTransport',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: SetTransport.$_createMessage)
+    ..aOB(1, _omitFieldNames ? '' : 'paused')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetTransport clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetTransport copyWith(void Function(SetTransport) updates) =>
+      super.copyWith((message) => updates(message as SetTransport))
+          as SetTransport;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SetTransport() / SetTransport.new instead')
+  static SetTransport create() => SetTransport._();
+  static $pb.GeneratedMessage $_createMessage() => SetTransport._();
+  @$core.override
+  SetTransport createEmptyInstance() => SetTransport._();
+  @$core.pragma('dart2js:noInline')
+  static SetTransport getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SetTransport>(
+          SetTransport.$_createMessage);
+  static SetTransport? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get paused => $_getBF(0);
+  @$pb.TagNumber(1)
+  set paused($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasPaused() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearPaused() => $_clearField(1);
+}
+
+/// volume: 0 to 100.
+class SetVolume extends $pb.GeneratedMessage {
+  factory SetVolume({
+    $core.int? volume,
+  }) {
+    final result = SetVolume._();
+    if (volume != null) result.volume = volume;
+    return result;
+  }
+
+  SetVolume._();
+
+  factory SetVolume.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetVolume()..mergeFromBuffer(data, registry);
+  factory SetVolume.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetVolume()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SetVolume',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: SetVolume.$_createMessage)
+    ..aI(1, _omitFieldNames ? '' : 'volume', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetVolume clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetVolume copyWith(void Function(SetVolume) updates) =>
+      super.copyWith((message) => updates(message as SetVolume)) as SetVolume;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SetVolume() / SetVolume.new instead')
+  static SetVolume create() => SetVolume._();
+  static $pb.GeneratedMessage $_createMessage() => SetVolume._();
+  @$core.override
+  SetVolume createEmptyInstance() => SetVolume._();
+  @$core.pragma('dart2js:noInline')
+  static SetVolume getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SetVolume>(SetVolume.$_createMessage);
+  static SetVolume? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get volume => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set volume($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasVolume() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearVolume() => $_clearField(1);
+}
+
+/// Unset until_unix_ms: permanent. Banning again replaces the expiry.
+class Ban extends $pb.GeneratedMessage {
+  factory Ban({
+    $0.BanTarget? target,
+    $fixnum.Int64? untilUnixMs,
+  }) {
+    final result = Ban._();
+    if (target != null) result.target = target;
+    if (untilUnixMs != null) result.untilUnixMs = untilUnixMs;
+    return result;
+  }
+
+  Ban._();
+
+  factory Ban.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Ban()..mergeFromBuffer(data, registry);
+  factory Ban.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Ban()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Ban',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: Ban.$_createMessage)
+    ..aOM<$0.BanTarget>(1, _omitFieldNames ? '' : 'target',
+        subBuilder: $0.BanTarget.$_createMessage)
+    ..aInt64(2, _omitFieldNames ? '' : 'untilUnixMs')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Ban clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Ban copyWith(void Function(Ban) updates) =>
+      super.copyWith((message) => updates(message as Ban)) as Ban;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use Ban() / Ban.new instead')
+  static Ban create() => Ban._();
+  static $pb.GeneratedMessage $_createMessage() => Ban._();
+  @$core.override
+  Ban createEmptyInstance() => Ban._();
+  @$core.pragma('dart2js:noInline')
+  static Ban getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<Ban>(Ban.$_createMessage);
+  static Ban? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $0.BanTarget get target => $_getN(0);
+  @$pb.TagNumber(1)
+  set target($0.BanTarget value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasTarget() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearTarget() => $_clearField(1);
+  @$pb.TagNumber(1)
+  $0.BanTarget ensureTarget() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  $fixnum.Int64 get untilUnixMs => $_getI64(1);
+  @$pb.TagNumber(2)
+  set untilUnixMs($fixnum.Int64 value) => $_setInt64(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasUntilUnixMs() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearUntilUnixMs() => $_clearField(2);
+}
+
+class Unban extends $pb.GeneratedMessage {
+  factory Unban({
+    $0.BanTarget? target,
+  }) {
+    final result = Unban._();
+    if (target != null) result.target = target;
+    return result;
+  }
+
+  Unban._();
+
+  factory Unban.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Unban()..mergeFromBuffer(data, registry);
+  factory Unban.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Unban()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Unban',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: Unban.$_createMessage)
+    ..aOM<$0.BanTarget>(1, _omitFieldNames ? '' : 'target',
+        subBuilder: $0.BanTarget.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Unban clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Unban copyWith(void Function(Unban) updates) =>
+      super.copyWith((message) => updates(message as Unban)) as Unban;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use Unban() / Unban.new instead')
+  static Unban create() => Unban._();
+  static $pb.GeneratedMessage $_createMessage() => Unban._();
+  @$core.override
+  Unban createEmptyInstance() => Unban._();
+  @$core.pragma('dart2js:noInline')
+  static Unban getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<Unban>(Unban.$_createMessage);
+  static Unban? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $0.BanTarget get target => $_getN(0);
+  @$pb.TagNumber(1)
+  set target($0.BanTarget value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasTarget() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearTarget() => $_clearField(1);
+  @$pb.TagNumber(1)
+  $0.BanTarget ensureTarget() => $_ensure(0);
+}
+
+enum Result_Outcome {
+  error,
+  joinRoom,
+  request,
+  search,
+  skip,
+  vote,
+  setTransport,
+  setVolume,
+  ban,
+  unban,
+  notSet
+}
 
 class Result extends $pb.GeneratedMessage {
   factory Result({
@@ -595,6 +932,10 @@ class Result extends $pb.GeneratedMessage {
     SearchResult? search,
     SkipResult? skip,
     VoteResult? vote,
+    SetTransportResult? setTransport,
+    SetVolumeResult? setVolume,
+    BanResult? ban,
+    UnbanResult? unban,
   }) {
     final result = Result._();
     if (commandId != null) result.commandId = commandId;
@@ -604,6 +945,10 @@ class Result extends $pb.GeneratedMessage {
     if (search != null) result.search = search;
     if (skip != null) result.skip = skip;
     if (vote != null) result.vote = vote;
+    if (setTransport != null) result.setTransport = setTransport;
+    if (setVolume != null) result.setVolume = setVolume;
+    if (ban != null) result.ban = ban;
+    if (unban != null) result.unban = unban;
     return result;
   }
 
@@ -623,13 +968,17 @@ class Result extends $pb.GeneratedMessage {
     13: Result_Outcome.search,
     14: Result_Outcome.skip,
     15: Result_Outcome.vote,
+    16: Result_Outcome.setTransport,
+    17: Result_Outcome.setVolume,
+    18: Result_Outcome.ban,
+    19: Result_Outcome.unban,
     0: Result_Outcome.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Result',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
       createEmptyInstance: Result.$_createMessage)
-    ..oo(0, [10, 11, 12, 13, 14, 15])
+    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19])
     ..aOS(1, _omitFieldNames ? '' : 'commandId')
     ..aOM<Error>(10, _omitFieldNames ? '' : 'error',
         subBuilder: Error.$_createMessage)
@@ -643,6 +992,14 @@ class Result extends $pb.GeneratedMessage {
         subBuilder: SkipResult.$_createMessage)
     ..aOM<VoteResult>(15, _omitFieldNames ? '' : 'vote',
         subBuilder: VoteResult.$_createMessage)
+    ..aOM<SetTransportResult>(16, _omitFieldNames ? '' : 'setTransport',
+        subBuilder: SetTransportResult.$_createMessage)
+    ..aOM<SetVolumeResult>(17, _omitFieldNames ? '' : 'setVolume',
+        subBuilder: SetVolumeResult.$_createMessage)
+    ..aOM<BanResult>(18, _omitFieldNames ? '' : 'ban',
+        subBuilder: BanResult.$_createMessage)
+    ..aOM<UnbanResult>(19, _omitFieldNames ? '' : 'unban',
+        subBuilder: UnbanResult.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -671,6 +1028,10 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(13)
   @$pb.TagNumber(14)
   @$pb.TagNumber(15)
+  @$pb.TagNumber(16)
+  @$pb.TagNumber(17)
+  @$pb.TagNumber(18)
+  @$pb.TagNumber(19)
   Result_Outcome whichOutcome() => _Result_OutcomeByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -678,6 +1039,10 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(13)
   @$pb.TagNumber(14)
   @$pb.TagNumber(15)
+  @$pb.TagNumber(16)
+  @$pb.TagNumber(17)
+  @$pb.TagNumber(18)
+  @$pb.TagNumber(19)
   void clearOutcome() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -754,6 +1119,50 @@ class Result extends $pb.GeneratedMessage {
   void clearVote() => $_clearField(15);
   @$pb.TagNumber(15)
   VoteResult ensureVote() => $_ensure(6);
+
+  @$pb.TagNumber(16)
+  SetTransportResult get setTransport => $_getN(7);
+  @$pb.TagNumber(16)
+  set setTransport(SetTransportResult value) => $_setField(16, value);
+  @$pb.TagNumber(16)
+  $core.bool hasSetTransport() => $_has(7);
+  @$pb.TagNumber(16)
+  void clearSetTransport() => $_clearField(16);
+  @$pb.TagNumber(16)
+  SetTransportResult ensureSetTransport() => $_ensure(7);
+
+  @$pb.TagNumber(17)
+  SetVolumeResult get setVolume => $_getN(8);
+  @$pb.TagNumber(17)
+  set setVolume(SetVolumeResult value) => $_setField(17, value);
+  @$pb.TagNumber(17)
+  $core.bool hasSetVolume() => $_has(8);
+  @$pb.TagNumber(17)
+  void clearSetVolume() => $_clearField(17);
+  @$pb.TagNumber(17)
+  SetVolumeResult ensureSetVolume() => $_ensure(8);
+
+  @$pb.TagNumber(18)
+  BanResult get ban => $_getN(9);
+  @$pb.TagNumber(18)
+  set ban(BanResult value) => $_setField(18, value);
+  @$pb.TagNumber(18)
+  $core.bool hasBan() => $_has(9);
+  @$pb.TagNumber(18)
+  void clearBan() => $_clearField(18);
+  @$pb.TagNumber(18)
+  BanResult ensureBan() => $_ensure(9);
+
+  @$pb.TagNumber(19)
+  UnbanResult get unban => $_getN(10);
+  @$pb.TagNumber(19)
+  set unban(UnbanResult value) => $_setField(19, value);
+  @$pb.TagNumber(19)
+  $core.bool hasUnban() => $_has(10);
+  @$pb.TagNumber(19)
+  void clearUnban() => $_clearField(19);
+  @$pb.TagNumber(19)
+  UnbanResult ensureUnban() => $_ensure(10);
 }
 
 /// resumed: missed events follow; otherwise a Snapshot follows.
@@ -982,6 +1391,168 @@ class VoteResult extends $pb.GeneratedMessage {
   $core.bool hasStarted() => $_has(0);
   @$pb.TagNumber(1)
   void clearStarted() => $_clearField(1);
+}
+
+class SetTransportResult extends $pb.GeneratedMessage {
+  factory SetTransportResult() => SetTransportResult._();
+
+  SetTransportResult._();
+
+  factory SetTransportResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetTransportResult()..mergeFromBuffer(data, registry);
+  factory SetTransportResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetTransportResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SetTransportResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: SetTransportResult.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetTransportResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetTransportResult copyWith(void Function(SetTransportResult) updates) =>
+      super.copyWith((message) => updates(message as SetTransportResult))
+          as SetTransportResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SetTransportResult() / SetTransportResult.new instead')
+  static SetTransportResult create() => SetTransportResult._();
+  static $pb.GeneratedMessage $_createMessage() => SetTransportResult._();
+  @$core.override
+  SetTransportResult createEmptyInstance() => SetTransportResult._();
+  @$core.pragma('dart2js:noInline')
+  static SetTransportResult getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SetTransportResult>(
+          SetTransportResult.$_createMessage);
+  static SetTransportResult? _defaultInstance;
+}
+
+class SetVolumeResult extends $pb.GeneratedMessage {
+  factory SetVolumeResult() => SetVolumeResult._();
+
+  SetVolumeResult._();
+
+  factory SetVolumeResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetVolumeResult()..mergeFromBuffer(data, registry);
+  factory SetVolumeResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetVolumeResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SetVolumeResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: SetVolumeResult.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetVolumeResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetVolumeResult copyWith(void Function(SetVolumeResult) updates) =>
+      super.copyWith((message) => updates(message as SetVolumeResult))
+          as SetVolumeResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SetVolumeResult() / SetVolumeResult.new instead')
+  static SetVolumeResult create() => SetVolumeResult._();
+  static $pb.GeneratedMessage $_createMessage() => SetVolumeResult._();
+  @$core.override
+  SetVolumeResult createEmptyInstance() => SetVolumeResult._();
+  @$core.pragma('dart2js:noInline')
+  static SetVolumeResult getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SetVolumeResult>(
+          SetVolumeResult.$_createMessage);
+  static SetVolumeResult? _defaultInstance;
+}
+
+class BanResult extends $pb.GeneratedMessage {
+  factory BanResult() => BanResult._();
+
+  BanResult._();
+
+  factory BanResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BanResult()..mergeFromBuffer(data, registry);
+  factory BanResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BanResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'BanResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: BanResult.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BanResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BanResult copyWith(void Function(BanResult) updates) =>
+      super.copyWith((message) => updates(message as BanResult)) as BanResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use BanResult() / BanResult.new instead')
+  static BanResult create() => BanResult._();
+  static $pb.GeneratedMessage $_createMessage() => BanResult._();
+  @$core.override
+  BanResult createEmptyInstance() => BanResult._();
+  @$core.pragma('dart2js:noInline')
+  static BanResult getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<BanResult>(BanResult.$_createMessage);
+  static BanResult? _defaultInstance;
+}
+
+class UnbanResult extends $pb.GeneratedMessage {
+  factory UnbanResult() => UnbanResult._();
+
+  UnbanResult._();
+
+  factory UnbanResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      UnbanResult()..mergeFromBuffer(data, registry);
+  factory UnbanResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      UnbanResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'UnbanResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: UnbanResult.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  UnbanResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  UnbanResult copyWith(void Function(UnbanResult) updates) =>
+      super.copyWith((message) => updates(message as UnbanResult))
+          as UnbanResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use UnbanResult() / UnbanResult.new instead')
+  static UnbanResult create() => UnbanResult._();
+  static $pb.GeneratedMessage $_createMessage() => UnbanResult._();
+  @$core.override
+  UnbanResult createEmptyInstance() => UnbanResult._();
+  @$core.pragma('dart2js:noInline')
+  static UnbanResult getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<UnbanResult>(
+          UnbanResult.$_createMessage);
+  static UnbanResult? _defaultInstance;
 }
 
 class SearchResult extends $pb.GeneratedMessage {

@@ -14,6 +14,10 @@ message Command {
     Search search = 12;
     Skip skip = 13;
     Vote vote = 14;
+    SetTransport set_transport = 15;
+    SetVolume set_volume = 16;
+    Ban ban = 17;
+    Unban unban = 18;
   }
 }
 
@@ -50,6 +54,25 @@ message Vote {
   VoteChoice choice = 2;
 }
 
+message SetTransport {
+  bool paused = 1;
+}
+
+// volume: 0 to 100.
+message SetVolume {
+  uint32 volume = 1;
+}
+
+// Unset until_unix_ms: permanent. Banning again replaces the expiry.
+message Ban {
+  BanTarget target = 1;
+  optional int64 until_unix_ms = 2;
+}
+
+message Unban {
+  BanTarget target = 1;
+}
+
 message Result {
   string command_id = 1;
   oneof outcome {
@@ -59,6 +82,10 @@ message Result {
     SearchResult search = 13;
     SkipResult skip = 14;
     VoteResult vote = 15;
+    SetTransportResult set_transport = 16;
+    SetVolumeResult set_volume = 17;
+    BanResult ban = 18;
+    UnbanResult unban = 19;
   }
 }
 
@@ -78,6 +105,14 @@ message SkipResult {}
 message VoteResult {
   bool started = 1;
 }
+
+message SetTransportResult {}
+
+message SetVolumeResult {}
+
+message BanResult {}
+
+message UnbanResult {}
 
 message SearchResult {
   repeated Track tracks = 1;

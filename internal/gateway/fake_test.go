@@ -39,6 +39,7 @@ type fakeRoom struct {
 	requests []auth.Principal
 	skips    []string
 	votes    []*kookboxv1.Vote
+	controls []proto.Message
 	deny     *kookboxv1.Error
 	block    chan struct{}
 }
@@ -113,6 +114,32 @@ func (f *fakeRoom) Vote(_ context.Context, _ auth.Principal, req *kookboxv1.Vote
 		return nil, f.deny
 	}
 	return &kookboxv1.VoteResult{Started: true}, nil
+}
+
+func control[Res any](f *fakeRoom, req proto.Message, ok *Res) (*Res, *kookboxv1.Error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.controls = append(f.controls, req)
+	if f.deny != nil {
+		return nil, f.deny
+	}
+	return ok, nil
+}
+
+func (f *fakeRoom) SetTransport(_ context.Context, _ auth.Principal, req *kookboxv1.SetTransport) (*kookboxv1.SetTransportResult, *kookboxv1.Error) {
+	return control(f, req, &kookboxv1.SetTransportResult{})
+}
+
+func (f *fakeRoom) SetVolume(_ context.Context, _ auth.Principal, req *kookboxv1.SetVolume) (*kookboxv1.SetVolumeResult, *kookboxv1.Error) {
+	return control(f, req, &kookboxv1.SetVolumeResult{})
+}
+
+func (f *fakeRoom) Ban(_ context.Context, _ auth.Principal, req *kookboxv1.Ban) (*kookboxv1.BanResult, *kookboxv1.Error) {
+	return control(f, req, &kookboxv1.BanResult{})
+}
+
+func (f *fakeRoom) Unban(_ context.Context, _ auth.Principal, req *kookboxv1.Unban) (*kookboxv1.UnbanResult, *kookboxv1.Error) {
+	return control(f, req, &kookboxv1.UnbanResult{})
 }
 
 func (f *fakeRoom) publish(body func(*kookboxv1.Event)) *kookboxv1.Event {

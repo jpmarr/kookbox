@@ -513,6 +513,174 @@ class Poll extends $pb.GeneratedMessage {
   void clearOutcome() => $_clearField(6);
 }
 
+enum BanTarget_Target { userId, track, notSet }
+
+class BanTarget extends $pb.GeneratedMessage {
+  factory BanTarget({
+    $core.String? userId,
+    TrackRef? track,
+  }) {
+    final result = BanTarget._();
+    if (userId != null) result.userId = userId;
+    if (track != null) result.track = track;
+    return result;
+  }
+
+  BanTarget._();
+
+  factory BanTarget.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BanTarget()..mergeFromBuffer(data, registry);
+  factory BanTarget.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BanTarget()..mergeFromJson(json, registry);
+
+  static const $core.Map<$core.int, BanTarget_Target> _BanTarget_TargetByTag = {
+    1: BanTarget_Target.userId,
+    2: BanTarget_Target.track,
+    0: BanTarget_Target.notSet
+  };
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'BanTarget',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: BanTarget.$_createMessage)
+    ..oo(0, [1, 2])
+    ..aOS(1, _omitFieldNames ? '' : 'userId')
+    ..aOM<TrackRef>(2, _omitFieldNames ? '' : 'track',
+        subBuilder: TrackRef.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BanTarget clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BanTarget copyWith(void Function(BanTarget) updates) =>
+      super.copyWith((message) => updates(message as BanTarget)) as BanTarget;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use BanTarget() / BanTarget.new instead')
+  static BanTarget create() => BanTarget._();
+  static $pb.GeneratedMessage $_createMessage() => BanTarget._();
+  @$core.override
+  BanTarget createEmptyInstance() => BanTarget._();
+  @$core.pragma('dart2js:noInline')
+  static BanTarget getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<BanTarget>(BanTarget.$_createMessage);
+  static BanTarget? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  BanTarget_Target whichTarget() => _BanTarget_TargetByTag[$_whichOneof(0)]!;
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  void clearTarget() => $_clearField($_whichOneof(0));
+
+  @$pb.TagNumber(1)
+  $core.String get userId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set userId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasUserId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearUserId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  TrackRef get track => $_getN(1);
+  @$pb.TagNumber(2)
+  set track(TrackRef value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasTrack() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearTrack() => $_clearField(2);
+  @$pb.TagNumber(2)
+  TrackRef ensureTrack() => $_ensure(1);
+}
+
+/// Unset until_unix_ms: permanent.
+class BanInfo extends $pb.GeneratedMessage {
+  factory BanInfo({
+    BanTarget? target,
+    $fixnum.Int64? untilUnixMs,
+    $core.String? byUserId,
+  }) {
+    final result = BanInfo._();
+    if (target != null) result.target = target;
+    if (untilUnixMs != null) result.untilUnixMs = untilUnixMs;
+    if (byUserId != null) result.byUserId = byUserId;
+    return result;
+  }
+
+  BanInfo._();
+
+  factory BanInfo.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BanInfo()..mergeFromBuffer(data, registry);
+  factory BanInfo.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BanInfo()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'BanInfo',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: BanInfo.$_createMessage)
+    ..aOM<BanTarget>(1, _omitFieldNames ? '' : 'target',
+        subBuilder: BanTarget.$_createMessage)
+    ..aInt64(2, _omitFieldNames ? '' : 'untilUnixMs')
+    ..aOS(3, _omitFieldNames ? '' : 'byUserId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BanInfo clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BanInfo copyWith(void Function(BanInfo) updates) =>
+      super.copyWith((message) => updates(message as BanInfo)) as BanInfo;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use BanInfo() / BanInfo.new instead')
+  static BanInfo create() => BanInfo._();
+  static $pb.GeneratedMessage $_createMessage() => BanInfo._();
+  @$core.override
+  BanInfo createEmptyInstance() => BanInfo._();
+  @$core.pragma('dart2js:noInline')
+  static BanInfo getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<BanInfo>(BanInfo.$_createMessage);
+  static BanInfo? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  BanTarget get target => $_getN(0);
+  @$pb.TagNumber(1)
+  set target(BanTarget value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasTarget() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearTarget() => $_clearField(1);
+  @$pb.TagNumber(1)
+  BanTarget ensureTarget() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  $fixnum.Int64 get untilUnixMs => $_getI64(1);
+  @$pb.TagNumber(2)
+  set untilUnixMs($fixnum.Int64 value) => $_setInt64(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasUntilUnixMs() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearUntilUnixMs() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get byUserId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set byUserId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasByUserId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearByUserId() => $_clearField(3);
+}
+
 const $core.bool _omitFieldNames =
     $core.bool.fromEnvironment('protobuf.omit_field_names');
 const $core.bool _omitMessageNames =

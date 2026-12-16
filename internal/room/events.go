@@ -49,7 +49,9 @@ func (r *Room) snapshot() *kookboxv1.Event {
 	if now == nil && r.lastHead != nil {
 		now, pos = r.lastHead, r.lastPos
 	}
-	s := &kookboxv1.Snapshot{Epoch: r.epoch, NowPlaying: r.render(now), Queue: make([]*kookboxv1.QueueEntry, 0, len(r.upcoming))}
+	vol := uint32(r.volume)
+	s := &kookboxv1.Snapshot{Epoch: r.epoch, NowPlaying: r.render(now), Queue: make([]*kookboxv1.QueueEntry, 0, len(r.upcoming)),
+		Paused: r.paused, Volume: &vol, Stalled: r.stalled, Bans: r.activeBans()}
 	if now != nil {
 		s.NowPlayingStartsAtStreamPosMs = pos
 	}

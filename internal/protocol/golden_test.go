@@ -92,7 +92,19 @@ func goldens() map[string]*kookboxv1.Envelope {
 		},
 	}}
 
+	banned := roomEvent(10)
+	banned.Body = &kookboxv1.Event_Banned{Banned: &kookboxv1.Banned{Ban: &kookboxv1.BanInfo{
+		Target:      &kookboxv1.BanTarget{Target: &kookboxv1.BanTarget_UserId{UserId: "u-2"}},
+		UntilUnixMs: proto.Int64(bigInt),
+		ByUserId:    "u-1",
+	}}}
+
 	return map[string]*kookboxv1.Envelope{
+		"command_ban_track": command(&kookboxv1.Command{Id: "c5", Kind: &kookboxv1.Command_Ban{Ban: &kookboxv1.Ban{
+			Target:      &kookboxv1.BanTarget{Target: &kookboxv1.BanTarget_Track{Track: &kookboxv1.TrackRef{Source: "local", Id: "t-42"}}},
+			UntilUnixMs: proto.Int64(atMs),
+		}}}),
+		"event_banned": event(banned),
 		"command_join_room": command(&kookboxv1.Command{Id: "c1", Kind: &kookboxv1.Command_JoinRoom{
 			JoinRoom: &kookboxv1.JoinRoom{RoomId: "room-1", Epoch: "ep-ä", LastSeq: uint64(bigInt)},
 		}}),

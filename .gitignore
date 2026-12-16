@@ -36,3 +36,4 @@ credentials*.json
 .vscode/
 *.iml
 .DS_Store
+/kookbox

@@ -13,3 +13,9 @@ SELECT shuffle_cycle FROM rooms WHERE id = ?;
 
 -- name: SetRoomCycle :exec
 UPDATE rooms SET shuffle_cycle = @cycle WHERE id = @id;
+
+-- name: GetRoomVolume :one
+SELECT volume FROM rooms WHERE id = ?;
+
+-- name: SetRoomVolume :exec
+UPDATE rooms SET volume = @volume WHERE id = @id;

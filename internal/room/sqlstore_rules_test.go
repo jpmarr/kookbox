@@ -192,3 +192,132 @@ func TestSQLPromotingARemovedFillerIsGone(t *testing.T) {
 		t.Fatalf("promoting a removed filler: %v", err)
 	}
 }
+
+func TestSQLIneligibleLibraryNeverRollsTheCycle(t *testing.T) {
+	st := openStore(t)
+	roomID := createRoom(t, st, "r")
+	ids := addTracks(t, st, 3, time.Second)
+	s := NewSQLStore(st)
+	ctx := context.Background()
+	if _, err := s.Load(ctx, roomID); err != nil {
+		t.Fatal(err)
+	}
+	tr, ok, err := s.Draw(ctx, roomID, DrawOpts{}, time.Now())
+	if err != nil || !ok {
+		t.Fatalf("first draw: ok=%v err=%v", ok, err)
+	}
+	playOut(t, s, roomID, tr)
+	none := func(int64, time.Time) bool { return false }
+	for range 3 {
+		if _, ok, err := s.Draw(ctx, roomID, DrawOpts{Eligible: none}, time.Now()); ok || err != nil {
+			t.Fatalf("nothing eligible: ok=%v err=%v", ok, err)
+		}
+	}
+	if c := cycleOf(t, st, roomID); c != 1 {
+		t.Fatalf("cycle %d, want 1", c)
+	}
+	only := ids[2]
+	if tr.ID == only {
+		only = ids[1]
+	}
+	tr, ok, err = s.Draw(ctx, roomID, DrawOpts{Eligible: func(id int64, _ time.Time) bool { return id == only }}, time.Now())
+	if err != nil || !ok || tr.ID != only {
+		t.Fatalf("draw after a burned roll: %+v ok=%v err=%v", tr, ok, err)
+	}
+	if c := cycleOf(t, st, roomID); c != 2 {
+		t.Fatalf("cycle %d, want 2", c)
+	}
+}
+
+func TestSQLBannedTracksAreNotDrawnOrMarkedPlayed(t *testing.T) {
+	st := openStore(t)
+	roomID := createRoom(t, st, "r")
+	ids := addTracks(t, st, 3, time.Second)
+	s := NewSQLStore(st)
+	ctx := context.Background()
+	if _, err := s.Load(ctx, roomID); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	ban := Ban{Target: BanTarget{TrackID: ids[0]}, Until: now.Add(time.Minute), By: "amy"}
+	if err := s.Commit(ctx, roomID, Change{Bans: []Ban{ban}}, now); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		tr, ok, err := s.Draw(ctx, roomID, DrawOpts{}, now)
+		if err != nil || !ok || tr.ID == ids[0] {
+			t.Fatalf("draw with one banned: %+v ok=%v err=%v", tr, ok, err)
+		}
+		playOut(t, s, roomID, tr)
+	}
+	tr, ok, err := s.Draw(ctx, roomID, DrawOpts{}, now.Add(time.Minute))
+	if err != nil || !ok || tr.ID != ids[0] {
+		t.Fatalf("draw after the ban lapsed: %+v ok=%v err=%v", tr, ok, err)
+	}
+	if c := cycleOf(t, st, roomID); c != 1 {
+		t.Fatalf("cycle %d, want 1", c)
+	}
+}
+
+func TestSQLWhollyBannedLibraryNeverRolls(t *testing.T) {
+	st := openStore(t)
+	roomID := createRoom(t, st, "r")
+	ids := addTracks(t, st, 2, time.Second)
+	s := NewSQLStore(st)
+	ctx := context.Background()
+	if _, err := s.Load(ctx, roomID); err != nil {
+		t.Fatal(err)
+	}
+	var bans []Ban
+	for _, id := range ids {
+		bans = append(bans, Ban{Target: BanTarget{TrackID: id}, By: "amy"})
+	}
+	if err := s.Commit(ctx, roomID, Change{Bans: bans}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		if _, ok, err := s.Draw(ctx, roomID, DrawOpts{}, time.Now()); ok || err != nil {
+			t.Fatalf("all banned: ok=%v err=%v", ok, err)
+		}
+	}
+	if c := cycleOf(t, st, roomID); c != 1 {
+		t.Fatalf("cycle %d, want 1", c)
+	}
+}
+
+func TestSQLBansAndVolumeRoundTrip(t *testing.T) {
+	st := openStore(t)
+	roomID := createRoom(t, st, "r")
+	ids := addTracks(t, st, 1, time.Second)
+	s := NewSQLStore(st)
+	ctx := context.Background()
+	if v, err := s.Volume(ctx, roomID); err != nil || v != 50 {
+		t.Fatalf("default volume %d err=%v", v, err)
+	}
+	if err := s.SetVolume(ctx, roomID, 0); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := s.Volume(ctx, roomID); v != 0 {
+		t.Fatalf("volume %d, want 0", v)
+	}
+	until := time.UnixMilli(time.Now().Add(time.Hour).UnixMilli())
+	user := Ban{Target: BanTarget{UserID: "bob"}, By: "amy"}
+	track := Ban{Target: BanTarget{TrackID: ids[0]}, TrackSource: "local", Until: until, By: "amy"}
+	if err := s.Commit(ctx, roomID, Change{Bans: []Ban{user, track}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	user.By = "cat"
+	if err := s.Commit(ctx, roomID, Change{Bans: []Ban{user}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Bans(ctx, roomID)
+	if err != nil || !slices.Equal(got, []Ban{user, track}) {
+		t.Fatalf("bans %+v err=%v", got, err)
+	}
+	if err := s.Commit(ctx, roomID, Change{Unbans: []BanTarget{user.Target, track.Target}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.Bans(ctx, roomID); len(got) != 0 {
+		t.Fatalf("bans after unban %+v", got)
+	}
+}

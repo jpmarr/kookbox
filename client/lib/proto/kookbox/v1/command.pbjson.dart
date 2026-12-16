@@ -87,6 +87,42 @@ const Command$json = {
       '9': 0,
       '10': 'vote'
     },
+    {
+      '1': 'set_transport',
+      '3': 15,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.SetTransport',
+      '9': 0,
+      '10': 'setTransport'
+    },
+    {
+      '1': 'set_volume',
+      '3': 16,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.SetVolume',
+      '9': 0,
+      '10': 'setVolume'
+    },
+    {
+      '1': 'ban',
+      '3': 17,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.Ban',
+      '9': 0,
+      '10': 'ban'
+    },
+    {
+      '1': 'unban',
+      '3': 18,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.Unban',
+      '9': 0,
+      '10': 'unban'
+    },
   ],
   '8': [
     {'1': 'kind'},
@@ -99,7 +135,11 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     'YxLkpvaW5Sb29tSABSCGpvaW5Sb29tEi8KB3JlcXVlc3QYCyABKAsyEy5rb29rYm94LnYxLlJl'
     'cXVlc3RIAFIHcmVxdWVzdBIsCgZzZWFyY2gYDCABKAsyEi5rb29rYm94LnYxLlNlYXJjaEgAUg'
     'ZzZWFyY2gSJgoEc2tpcBgNIAEoCzIQLmtvb2tib3gudjEuU2tpcEgAUgRza2lwEiYKBHZvdGUY'
-    'DiABKAsyEC5rb29rYm94LnYxLlZvdGVIAFIEdm90ZUIGCgRraW5k');
+    'DiABKAsyEC5rb29rYm94LnYxLlZvdGVIAFIEdm90ZRI/Cg1zZXRfdHJhbnNwb3J0GA8gASgLMh'
+    'gua29va2JveC52MS5TZXRUcmFuc3BvcnRIAFIMc2V0VHJhbnNwb3J0EjYKCnNldF92b2x1bWUY'
+    'ECABKAsyFS5rb29rYm94LnYxLlNldFZvbHVtZUgAUglzZXRWb2x1bWUSIwoDYmFuGBEgASgLMg'
+    '8ua29va2JveC52MS5CYW5IAFIDYmFuEikKBXVuYmFuGBIgASgLMhEua29va2JveC52MS5VbmJh'
+    'bkgAUgV1bmJhbkIGCgRraW5k');
 
 @$core.Deprecated('Use joinRoomDescriptor instead')
 const JoinRoom$json = {
@@ -202,6 +242,81 @@ final $typed_data.Uint8List voteDescriptor = $convert.base64Decode(
     'CgRWb3RlEhkKCGVudHJ5X2lkGAEgASgJUgdlbnRyeUlkEi4KBmNob2ljZRgCIAEoDjIWLmtvb2'
     'tib3gudjEuVm90ZUNob2ljZVIGY2hvaWNl');
 
+@$core.Deprecated('Use setTransportDescriptor instead')
+const SetTransport$json = {
+  '1': 'SetTransport',
+  '2': [
+    {'1': 'paused', '3': 1, '4': 1, '5': 8, '10': 'paused'},
+  ],
+};
+
+/// Descriptor for `SetTransport`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List setTransportDescriptor = $convert
+    .base64Decode('CgxTZXRUcmFuc3BvcnQSFgoGcGF1c2VkGAEgASgIUgZwYXVzZWQ=');
+
+@$core.Deprecated('Use setVolumeDescriptor instead')
+const SetVolume$json = {
+  '1': 'SetVolume',
+  '2': [
+    {'1': 'volume', '3': 1, '4': 1, '5': 13, '10': 'volume'},
+  ],
+};
+
+/// Descriptor for `SetVolume`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List setVolumeDescriptor =
+    $convert.base64Decode('CglTZXRWb2x1bWUSFgoGdm9sdW1lGAEgASgNUgZ2b2x1bWU=');
+
+@$core.Deprecated('Use banDescriptor instead')
+const Ban$json = {
+  '1': 'Ban',
+  '2': [
+    {
+      '1': 'target',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.BanTarget',
+      '10': 'target'
+    },
+    {
+      '1': 'until_unix_ms',
+      '3': 2,
+      '4': 1,
+      '5': 3,
+      '9': 0,
+      '10': 'untilUnixMs',
+      '17': true
+    },
+  ],
+  '8': [
+    {'1': '_until_unix_ms'},
+  ],
+};
+
+/// Descriptor for `Ban`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List banDescriptor = $convert.base64Decode(
+    'CgNCYW4SLQoGdGFyZ2V0GAEgASgLMhUua29va2JveC52MS5CYW5UYXJnZXRSBnRhcmdldBInCg'
+    '11bnRpbF91bml4X21zGAIgASgDSABSC3VudGlsVW5peE1ziAEBQhAKDl91bnRpbF91bml4X21z');
+
+@$core.Deprecated('Use unbanDescriptor instead')
+const Unban$json = {
+  '1': 'Unban',
+  '2': [
+    {
+      '1': 'target',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.BanTarget',
+      '10': 'target'
+    },
+  ],
+};
+
+/// Descriptor for `Unban`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List unbanDescriptor = $convert.base64Decode(
+    'CgVVbmJhbhItCgZ0YXJnZXQYASABKAsyFS5rb29rYm94LnYxLkJhblRhcmdldFIGdGFyZ2V0');
+
 @$core.Deprecated('Use resultDescriptor instead')
 const Result$json = {
   '1': 'Result',
@@ -261,6 +376,42 @@ const Result$json = {
       '9': 0,
       '10': 'vote'
     },
+    {
+      '1': 'set_transport',
+      '3': 16,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.SetTransportResult',
+      '9': 0,
+      '10': 'setTransport'
+    },
+    {
+      '1': 'set_volume',
+      '3': 17,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.SetVolumeResult',
+      '9': 0,
+      '10': 'setVolume'
+    },
+    {
+      '1': 'ban',
+      '3': 18,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.BanResult',
+      '9': 0,
+      '10': 'ban'
+    },
+    {
+      '1': 'unban',
+      '3': 19,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.UnbanResult',
+      '9': 0,
+      '10': 'unban'
+    },
   ],
   '8': [
     {'1': 'outcome'},
@@ -275,7 +426,11 @@ final $typed_data.Uint8List resultDescriptor = $convert.base64Decode(
     '94LnYxLlJlcXVlc3RSZXN1bHRIAFIHcmVxdWVzdBIyCgZzZWFyY2gYDSABKAsyGC5rb29rYm94'
     'LnYxLlNlYXJjaFJlc3VsdEgAUgZzZWFyY2gSLAoEc2tpcBgOIAEoCzIWLmtvb2tib3gudjEuU2'
     'tpcFJlc3VsdEgAUgRza2lwEiwKBHZvdGUYDyABKAsyFi5rb29rYm94LnYxLlZvdGVSZXN1bHRI'
-    'AFIEdm90ZUIJCgdvdXRjb21l');
+    'AFIEdm90ZRJFCg1zZXRfdHJhbnNwb3J0GBAgASgLMh4ua29va2JveC52MS5TZXRUcmFuc3Bvcn'
+    'RSZXN1bHRIAFIMc2V0VHJhbnNwb3J0EjwKCnNldF92b2x1bWUYESABKAsyGy5rb29rYm94LnYx'
+    'LlNldFZvbHVtZVJlc3VsdEgAUglzZXRWb2x1bWUSKQoDYmFuGBIgASgLMhUua29va2JveC52MS'
+    '5CYW5SZXN1bHRIAFIDYmFuEi8KBXVuYmFuGBMgASgLMhcua29va2JveC52MS5VbmJhblJlc3Vs'
+    'dEgAUgV1bmJhbkIJCgdvdXRjb21l');
 
 @$core.Deprecated('Use joinRoomResultDescriptor instead')
 const JoinRoomResult$json = {
@@ -324,6 +479,42 @@ const VoteResult$json = {
 /// Descriptor for `VoteResult`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List voteResultDescriptor = $convert
     .base64Decode('CgpWb3RlUmVzdWx0EhgKB3N0YXJ0ZWQYASABKAhSB3N0YXJ0ZWQ=');
+
+@$core.Deprecated('Use setTransportResultDescriptor instead')
+const SetTransportResult$json = {
+  '1': 'SetTransportResult',
+};
+
+/// Descriptor for `SetTransportResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List setTransportResultDescriptor =
+    $convert.base64Decode('ChJTZXRUcmFuc3BvcnRSZXN1bHQ=');
+
+@$core.Deprecated('Use setVolumeResultDescriptor instead')
+const SetVolumeResult$json = {
+  '1': 'SetVolumeResult',
+};
+
+/// Descriptor for `SetVolumeResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List setVolumeResultDescriptor =
+    $convert.base64Decode('Cg9TZXRWb2x1bWVSZXN1bHQ=');
+
+@$core.Deprecated('Use banResultDescriptor instead')
+const BanResult$json = {
+  '1': 'BanResult',
+};
+
+/// Descriptor for `BanResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List banResultDescriptor =
+    $convert.base64Decode('CglCYW5SZXN1bHQ=');
+
+@$core.Deprecated('Use unbanResultDescriptor instead')
+const UnbanResult$json = {
+  '1': 'UnbanResult',
+};
+
+/// Descriptor for `UnbanResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List unbanResultDescriptor =
+    $convert.base64Decode('CgtVbmJhblJlc3VsdA==');
 
 @$core.Deprecated('Use searchResultDescriptor instead')
 const SearchResult$json = {

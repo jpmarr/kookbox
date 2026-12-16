@@ -20,6 +20,11 @@ message Event {
     PollVote poll_vote = 15;
     PollEnded poll_ended = 16;
     PollCancelled poll_cancelled = 17;
+    TransportChanged transport_changed = 18;
+    VolumeChanged volume_changed = 19;
+    StallChanged stall_changed = 20;
+    Banned banned = 21;
+    Unbanned unbanned = 22;
   }
 }
 
@@ -30,6 +35,11 @@ message Snapshot {
   optional uint64 now_playing_starts_at_stream_pos_ms = 3;
   optional uint32 now_playing_my_rating = 4;
   repeated QueueEntry queue = 5;
+  bool paused = 6;
+  optional uint32 volume = 7;
+  // The now-playing entry is stalled.
+  bool stalled = 8;
+  repeated BanInfo bans = 9;
 }
 
 // Unset starts_at_stream_pos_ms: the track is not on the room stream.
@@ -50,6 +60,7 @@ enum QueueChangeReason {
   QUEUE_CHANGE_REASON_UPCOMING_TRACK_VOTED = 7;
   QUEUE_CHANGE_REASON_FILLER = 8;
   QUEUE_CHANGE_REASON_UPCOMING_REPLACED_WITH_REQUEST = 9;
+  QUEUE_CHANGE_REASON_TRACK_BANNED = 10;
 }
 
 // Ops apply in order.
@@ -111,4 +122,31 @@ message PollEnded {
 // Sent before the change that removes the entry, or when a filler becomes a request.
 message PollCancelled {
   string entry_id = 1;
+}
+
+message TransportChanged {
+  bool paused = 1;
+  string by_user_id = 2;
+}
+
+message VolumeChanged {
+  uint32 volume = 1;
+  string by_user_id = 2;
+}
+
+message StallChanged {
+  string entry_id = 1;
+  bool stalled = 2;
+  optional uint64 at_stream_pos_ms = 3;
+}
+
+// Sent before the QueueChanged that removes a banned track's entries.
+message Banned {
+  BanInfo ban = 1;
+}
+
+// Empty by_user_id: the ban expired.
+message Unbanned {
+  BanTarget target = 1;
+  string by_user_id = 2;
 }

@@ -19,8 +19,13 @@ class RoomState {
     this.nowPlaying,
     this.nowPlayingStartsAtStreamPosMs,
     List<QueueEntry> queue = const [],
+    this.paused = false,
+    this.volume,
+    this.stalled = false,
+    List<BanInfo> bans = const [],
   }) : seq = seq ?? Int64.ZERO,
-       queue = List.unmodifiable(queue);
+       queue = List.unmodifiable(queue),
+       bans = List.unmodifiable(bans);
 
   final String roomId;
   final String epoch;
@@ -28,6 +33,10 @@ class RoomState {
   final QueueEntry? nowPlaying;
   final Int64? nowPlayingStartsAtStreamPosMs;
   final List<QueueEntry> queue;
+  final bool paused;
+  final int? volume;
+  final bool stalled;
+  final List<BanInfo> bans;
 
   bool get hasSnapshot => epoch.isNotEmpty;
 
@@ -36,6 +45,10 @@ class RoomState {
     List<QueueEntry>? queue,
     QueueEntry? Function()? nowPlaying,
     Int64? Function()? startsAt,
+    bool? paused,
+    int? volume,
+    bool? stalled,
+    List<BanInfo>? bans,
   }) => RoomState(
     roomId: roomId,
     epoch: epoch,
@@ -45,6 +58,10 @@ class RoomState {
         ? startsAt()
         : nowPlayingStartsAtStreamPosMs,
     queue: queue ?? this.queue,
+    paused: paused ?? this.paused,
+    volume: volume ?? this.volume,
+    stalled: stalled ?? this.stalled,
+    bans: bans ?? this.bans,
   );
 }
 
@@ -68,6 +85,10 @@ RoomState applyEvent(RoomState state, Event event) {
           ? s.nowPlayingStartsAtStreamPosMs
           : null,
       queue: s.queue,
+      paused: s.paused,
+      volume: s.hasVolume() ? s.volume : null,
+      stalled: s.stalled,
+      bans: s.bans,
     );
   }
 
@@ -118,10 +139,46 @@ RoomState applyEvent(RoomState state, Event event) {
         event.pollCancelled.entryId,
         (_) => null,
       );
+    case Event_Body.transportChanged:
+      return state._with(
+        seq: event.seq,
+        paused: event.transportChanged.paused,
+      );
+    case Event_Body.volumeChanged:
+      return state._with(seq: event.seq, volume: event.volumeChanged.volume);
+    case Event_Body.stallChanged:
+      return state._with(seq: event.seq, stalled: event.stallChanged.stalled);
+    case Event_Body.banned:
+      final ban = event.banned.ban;
+      return state._with(
+        seq: event.seq,
+        bans: [
+          ...state.bans.where((b) => !sameBanTarget(b.target, ban.target)),
+          ban,
+        ],
+      );
+    case Event_Body.unbanned:
+      final target = event.unbanned.target;
+      return state._with(
+        seq: event.seq,
+        bans: [
+          ...state.bans.where((b) => !sameBanTarget(b.target, target)),
+        ],
+      );
     default:
       throw ResyncRequired('unexpected ${event.whichBody()}');
   }
 }
+
+bool sameBanTarget(BanTarget a, BanTarget b) => switch (a.whichTarget()) {
+  BanTarget_Target.userId =>
+    b.whichTarget() == BanTarget_Target.userId && a.userId == b.userId,
+  BanTarget_Target.track =>
+    b.whichTarget() == BanTarget_Target.track &&
+        a.track.source == b.track.source &&
+        a.track.id == b.track.id,
+  BanTarget_Target.notSet => false,
+};
 
 RoomState _withPoll(
   RoomState state,

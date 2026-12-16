@@ -221,6 +221,45 @@ func TestSkipAndVote(t *testing.T) {
 	}
 }
 
+func TestControlCommands(t *testing.T) {
+	room := newFakeRoom("r1")
+	_, url := newServer(t, Config{Hub: fakeHub{"r1": room}})
+	c := mustDial(t, userURL(url, "alice"))
+	c.join("1", "r1", "", 0)
+	c.result()
+	c.event()
+
+	user := &kookboxv1.BanTarget{Target: &kookboxv1.BanTarget_UserId{UserId: "bob"}}
+	cmds := []*kookboxv1.Command{
+		{Id: "t", Kind: &kookboxv1.Command_SetTransport{SetTransport: &kookboxv1.SetTransport{Paused: true}}},
+		{Id: "v", Kind: &kookboxv1.Command_SetVolume{SetVolume: &kookboxv1.SetVolume{Volume: 30}}},
+		{Id: "b", Kind: &kookboxv1.Command_Ban{Ban: &kookboxv1.Ban{Target: user}}},
+		{Id: "u", Kind: &kookboxv1.Command_Unban{Unban: &kookboxv1.Unban{Target: user}}},
+	}
+	for _, cmd := range cmds {
+		c.send(cmd)
+		res := c.result()
+		ok := res.GetSetTransport() != nil || res.GetSetVolume() != nil || res.GetBan() != nil || res.GetUnban() != nil
+		if res.GetCommandId() != cmd.GetId() || !ok {
+			t.Fatalf("%s: %v", cmd.GetId(), res)
+		}
+	}
+
+	room.mu.Lock()
+	room.deny = &kookboxv1.Error{Code: kookboxv1.ErrorCode_ERROR_CODE_BANNED}
+	room.mu.Unlock()
+	c.send(cmds[1])
+	if res := c.result(); res.GetError().GetCode() != kookboxv1.ErrorCode_ERROR_CODE_BANNED {
+		t.Fatalf("banned volume: %v", res)
+	}
+
+	room.mu.Lock()
+	defer room.mu.Unlock()
+	if len(room.controls) != 5 || !proto.Equal(room.controls[1], cmds[1].GetSetVolume()) {
+		t.Fatalf("controls %v", room.controls)
+	}
+}
+
 func TestInvalidCommands(t *testing.T) {
 	rejecting := newFakeRoom("banned")
 	rejecting.reject = &kookboxv1.Error{Code: kookboxv1.ErrorCode_ERROR_CODE_BANNED}

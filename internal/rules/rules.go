@@ -4,7 +4,7 @@ package rules
 // Permission is one action a user may be allowed to take.
 type Permission int
 
-// Permissions the request rules consult.
+// Permissions a user may hold.
 const (
 	RequestTrack Permission = iota + 1
 	RequestAlbum
@@ -12,6 +12,10 @@ const (
 	RequestConsecutiveArtistTracks
 	Skip
 	Vote
+	Transport
+	Volume
+	BanUser
+	BanTrack
 )
 
 // Permissions decides what a user may do.

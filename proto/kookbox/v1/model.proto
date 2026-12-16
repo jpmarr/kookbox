@@ -57,3 +57,17 @@ message Poll {
   // Unspecified while the poll runs.
   PollOutcome outcome = 6;
 }
+
+message BanTarget {
+  oneof target {
+    string user_id = 1;
+    TrackRef track = 2;
+  }
+}
+
+// Unset until_unix_ms: permanent.
+message BanInfo {
+  BanTarget target = 1;
+  optional int64 until_unix_ms = 2;
+  string by_user_id = 3;
+}

@@ -150,6 +150,7 @@ func TestListener(t *testing.T) {
 	l := Listener{}
 	for p, want := range map[Permission]bool{
 		RequestTrack: true, RequestAlbum: true, RequestLocked: false, RequestConsecutiveArtistTracks: false,
+		Transport: false, Volume: false, BanUser: false, BanTrack: false,
 	} {
 		if got := l.Allows("u", p); got != want {
 			t.Errorf("Listener.Allows(%d) = %v, want %v", p, got, want)

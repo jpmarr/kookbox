@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"log/slog"
+	"math"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -105,6 +106,8 @@ type Mixer struct {
 	slots chan struct{}
 
 	pos      atomic.Int64
+	target   atomic.Uint32
+	gain     float32
 	framePos StreamPos
 	current  *deck
 	cue      *deck
@@ -136,7 +139,7 @@ func New(cfg Config) *Mixer {
 		cfg.OnEvent = func(Event) {}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Mixer{
+	m := &Mixer{
 		cfg:    cfg,
 		log:    cfg.Logger,
 		ctx:    ctx,
@@ -147,7 +150,10 @@ func New(cfg Config) *Mixer {
 		pcm:    make(chan pcmBlock, 50),
 		stall:  make(chan struct{}, 1),
 		fan:    newFanout(),
+		gain:   1,
 	}
+	m.target.Store(math.Float32bits(1))
+	return m
 }
 
 // Cue sets the item to start when the current one ends, replacing any earlier cue; nil clears it. Decoding starts at once.
@@ -181,6 +187,12 @@ func (m *Mixer) Pause() { m.post(cmdPause) }
 
 // Resume continues after Pause.
 func (m *Mixer) Resume() { m.post(cmdResume) }
+
+// SetVolume sets the output level from 0 to 100 on a square-law curve; the default is full level.
+func (m *Mixer) SetVolume(volume int) {
+	v := float32(min(max(volume, 0), 100)) / 100
+	m.target.Store(math.Float32bits(v * v))
+}
 
 // Position is the stream clock: frames produced since Run started.
 func (m *Mixer) Position() StreamPos { return StreamPos(m.pos.Load()) }
@@ -316,15 +328,22 @@ func (m *Mixer) skip() {
 }
 
 func (m *Mixer) mixBlock(out []byte) {
+	from, to := m.gain, math.Float32frombits(m.target.Load())
+	if m.current == nil && len(m.fading) == 0 {
+		from = to
+	}
 	for f := range blockFrames {
 		var l, r float32
 		if !m.paused {
 			l, r = m.mixFrame()
 		}
+		g := from + (to-from)*float32(f+1)/blockFrames
+		l, r = l*g, r*g
 		binary.LittleEndian.PutUint16(out[f*frameBytes:], uint16(clamp(l)))
 		binary.LittleEndian.PutUint16(out[f*frameBytes+2:], uint16(clamp(r)))
 		m.framePos++
 	}
+	m.gain = to
 	m.pos.Store(int64(m.framePos))
 	for _, d := range m.fading {
 		d.ring.signal()
