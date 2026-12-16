@@ -70,7 +70,7 @@ type Library struct {
 	log     *slog.Logger
 	changes chan Changed
 	ready   chan struct{}
-	// unresolved roots may be symlinks to offline storage, so their indexed paths can't be matched.
+	// An unresolved root's indexed paths can't be matched, so nothing is pruned.
 	unresolved bool
 
 	mu      sync.Mutex
@@ -91,7 +91,7 @@ func New(st *store.Store, opts Options) (*Library, error) {
 		if err != nil {
 			return nil, err
 		}
-		if resolved, err := filepath.EvalSymlinks(abs); err == nil {
+		if resolved, err := canonical(abs); err == nil {
 			abs = resolved
 		} else {
 			unresolved = true

@@ -268,11 +268,31 @@ func TestOfflineSymlinkRootIsNotPruned(t *testing.T) {
 	}
 	lib := startLibrary(t, st, fastOptions(link, newFakeWatcher()))
 	<-lib.Ready()
+	if len(lib.opts.Roots) != 1 || lib.opts.Roots[0] != target {
+		t.Fatalf("offline root resolved to %v, want [%s]", lib.opts.Roots, target)
+	}
 	var removed sql.NullInt64
 	if err := st.DB.QueryRow("SELECT removed_at FROM tracks WHERE source_ref = ?", path).Scan(&removed); err != nil {
 		t.Fatal(err)
 	}
 	if removed.Valid {
 		t.Fatal("track under an offline symlinked root was tombstoned")
+	}
+}
+
+func TestCanonicalFollowsDanglingLinks(t *testing.T) {
+	base := tempRoot(t)
+	if err := os.Symlink(filepath.Join(base, "disk"), filepath.Join(base, "mnt")); err != nil {
+		t.Skip(err)
+	}
+	if err := os.Symlink("mnt/Music", filepath.Join(base, "link")); err != nil {
+		t.Fatal(err)
+	}
+	got, err := canonical(filepath.Join(base, "link", "Rock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(base, "disk", "Music", "Rock"); got != want {
+		t.Fatalf("canonical %q, want %q", got, want)
 	}
 }

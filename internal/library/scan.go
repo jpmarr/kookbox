@@ -586,24 +586,30 @@ func (s *Scanner) refreshArt(ctx context.Context, touched map[int64]bool) (int, 
 		ids = append(ids, id)
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
-	sidecars := map[string]string{}
+	dirs := sidecarCache{covers: map[string]string{}, unreadable: map[string]bool{}}
 	art := make(map[int64]sql.NullString, len(ids))
 	for _, id := range ids {
 		files, err := s.st.ListAlbumFiles(ctx, sql.NullInt64{Int64: id, Valid: true})
 		if err != nil {
 			return 0, err
 		}
-		if a, ok := chooseArt(files, sidecars); ok {
-			art[id] = a
+		cur, err := s.st.GetAlbumArt(ctx, id)
+		if err != nil {
+			return 0, err
 		}
+		if cur.Valid && dirs.isUnreadable(filepath.Dir(cur.String)) {
+			continue
+		}
+		art[id] = dirs.choose(files)
 	}
 	changed := 0
 	err := s.st.InTx(ctx, func(q *db.Queries) error {
 		for _, id := range ids {
-			if _, ok := art[id]; !ok {
+			a, ok := art[id]
+			if !ok {
 				continue
 			}
-			n, err := q.SetAlbumArt(ctx, db.SetAlbumArtParams{ArtPath: art[id], ID: id})
+			n, err := q.SetAlbumArt(ctx, db.SetAlbumArtParams{ArtPath: a, ID: id})
 			if err != nil {
 				return err
 			}
@@ -614,28 +620,41 @@ func (s *Scanner) refreshArt(ctx context.Context, touched map[int64]bool) (int, 
 	return changed, err
 }
 
-// chooseArt reports false when a directory could not be read, so the current art should be kept.
-func chooseArt(files []db.ListAlbumFilesRow, sidecars map[string]string) (sql.NullString, bool) {
+type sidecarCache struct {
+	covers     map[string]string
+	unreadable map[string]bool
+}
+
+func (c sidecarCache) cover(dir string) string {
+	if cover, ok := c.covers[dir]; ok || c.unreadable[dir] {
+		return cover
+	}
+	cover, err := findSidecar(dir)
+	if err != nil {
+		c.unreadable[dir] = true
+		return ""
+	}
+	c.covers[dir] = cover
+	return cover
+}
+
+func (c sidecarCache) isUnreadable(dir string) bool {
+	c.cover(dir)
+	return c.unreadable[dir]
+}
+
+func (c sidecarCache) choose(files []db.ListAlbumFilesRow) sql.NullString {
 	for _, f := range files {
-		dir := filepath.Dir(f.Path)
-		cover, ok := sidecars[dir]
-		if !ok {
-			var err error
-			if cover, err = findSidecar(dir); err != nil {
-				return sql.NullString{}, false
-			}
-			sidecars[dir] = cover
-		}
-		if cover != "" {
-			return sql.NullString{String: cover, Valid: true}, true
+		if cover := c.cover(filepath.Dir(f.Path)); cover != "" {
+			return sql.NullString{String: cover, Valid: true}
 		}
 	}
 	for _, f := range files {
 		if f.HasPicture != 0 {
-			return sql.NullString{String: f.Path, Valid: true}, true
+			return sql.NullString{String: f.Path, Valid: true}
 		}
 	}
-	return sql.NullString{}, true
+	return sql.NullString{}
 }
 
 func findSidecar(dir string) (string, error) {

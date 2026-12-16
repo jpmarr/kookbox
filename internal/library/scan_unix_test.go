@@ -84,3 +84,59 @@ func TestProbeSkipsUnreadableFiles(t *testing.T) {
 		t.Fatalf("unreadable file dropped from the probe queue: %+v %v", f, err)
 	}
 }
+
+func TestMultiDirAlbumArtSkipsUnreadableDir(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores permissions")
+	}
+	root := t.TempDir()
+	st := openStore(t)
+	s := NewScanner(st, []string{root}, quiet)
+	write(t, root, fixture.Track{Path: "A/B/CD1/01.mp3", Title: "1", Artist: "A", Album: "B", DiscNo: 1})
+	second := write(t, root, fixture.Track{Path: "A/B/CD2/01.mp3", Title: "2", Artist: "A", Album: "B", DiscNo: 2})
+	cover := filepath.Join(root, "A", "B", "CD2", "cover.jpg")
+	if err := os.WriteFile(cover, []byte{0xff, 0xd8}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	scan(t, s, root)
+	cd1 := filepath.Join(root, "A", "B", "CD1")
+	if err := os.Chmod(cd1, 0o300); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(cd1, 0o755) })
+	front := filepath.Join(filepath.Dir(cover), "front.png")
+	if err := os.Rename(cover, front); err != nil {
+		t.Fatal(err)
+	}
+	scan(t, s, root)
+	if got := artOf(t, st, second); got != front {
+		t.Fatalf("art %q, want %q", got, front)
+	}
+}
+
+func TestProbeSkipsFIFO(t *testing.T) {
+	st := openStore(t)
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "a.opus")
+	if err := syscall.Mkfifo(path, 0o644); err != nil {
+		t.Skip(err)
+	}
+	id, err := st.UpsertTrack(ctx, db.UpsertTrackParams{Source: Source, SourceRef: path, Title: "A", Now: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertLocalFile(ctx, db.UpsertLocalFileParams{Path: path, TrackID: id, Size: 1, MtimeNs: 1, NeedsProbe: 1, ScannedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	p := &prober{st: st, ffprobe: "/nonexistent/ffprobe", workers: 1, log: quiet, attempts: map[string]int{}}
+	done := make(chan error, 1)
+	go func() { _, err := p.drainOnce(ctx, ""); done <- err }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("probing a FIFO blocked")
+	}
+}
