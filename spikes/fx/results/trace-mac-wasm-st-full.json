@@ -1,0 +1,23 @@
+{
+  "mode": "trace",
+  "url": "http://localhost:8642/?level=full&scroll=1&st=1",
+  "viewport": [
+    1440,
+    813
+  ],
+  "crossOriginIsolated": true,
+  "trace": {
+    "seconds": 10,
+    "pipelineReporterStates": {
+      "unknown": 2400
+    },
+    "droppedFrame": 0,
+    "beginFrame": 1200,
+    "drawFrame": 1200,
+    "events": 293019
+  },
+  "logs": [
+    "error: Null check operator used on a null value",
+    "error: at M (http://localhost:8642/main.dart.54b06d64.wasm:wasm-function[4478]:0x1260d1)\n    at M (http://localhost:8642/main.dart.54b06d64.wasm:wasm-function[9897]:0x1ad8b4)\n    at M (http://localhost:8642/main.dart.54b06d64.wasm:wasm-function[3949]:0x1166dc)\n    at M (http://localhost:8642/main.dart.54b06d64.wasm:wasm-function[2122]:0xe757e)\n    at M (http://localhost:8642/main.dart.54b06d64.wasm:wasm-function[2130]:0xe77d8)\n    at M (http://localhost:8642/main.dart.54b06d64.wasm:wasm-function[1435]:0xd7841)"
+  ]
+}
