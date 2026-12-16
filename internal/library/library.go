@@ -65,13 +65,13 @@ func (o *Options) defaults() {
 
 // Library scans its roots, watches them for changes and reports what changed.
 type Library struct {
-	opts    Options
-	scanner *Scanner
-	log     *slog.Logger
-	changes chan Changed
-	ready   chan struct{}
-	// An unresolved root's indexed paths can't be matched, so nothing is pruned.
-	unresolved bool
+	opts       Options
+	scanner    *Scanner
+	log        *slog.Logger
+	changes    chan Changed
+	ready      chan struct{}
+	configured []string
+	unverified bool
 
 	mu      sync.Mutex
 	pending Changed
@@ -81,8 +81,7 @@ type Library struct {
 // New returns a Library over opts.Roots. Empty entries are dropped; the rest are made absolute with symlinks resolved.
 func New(st *store.Store, opts Options) (*Library, error) {
 	opts.defaults()
-	roots := make([]string, 0, len(opts.Roots))
-	unresolved := false
+	configured := make([]string, 0, len(opts.Roots))
 	for _, r := range opts.Roots {
 		if strings.TrimSpace(r) == "" {
 			continue
@@ -91,20 +90,14 @@ func New(st *store.Store, opts Options) (*Library, error) {
 		if err != nil {
 			return nil, err
 		}
-		resolved, verified, err := canonical(abs)
-		if err == nil {
-			abs = resolved
-		}
-		if !verified {
-			unresolved = true
-			opts.Logger.Warn("library: root unavailable; not pruning removed roots", "root", abs, "err", err)
-		}
-		roots = append(roots, filepath.Clean(abs))
+		configured = append(configured, abs)
 	}
+	roots, verified := resolveRoots(configured, opts.Logger)
 	opts.Roots = roots
 	return &Library{
 		opts:       opts,
-		unresolved: unresolved,
+		configured: configured,
+		unverified: !verified,
 		scanner:    NewScanner(st, roots, opts.Logger),
 		log:        opts.Logger,
 		changes:    make(chan Changed, 1),
@@ -112,9 +105,34 @@ func New(st *store.Store, opts Options) (*Library, error) {
 	}, nil
 }
 
+func resolveRoots(configured []string, log *slog.Logger) (roots []string, allVerified bool) {
+	allVerified = true
+	for _, abs := range configured {
+		resolved, verified, err := canonical(abs)
+		if err != nil {
+			resolved = abs
+		}
+		if !verified {
+			allVerified = false
+			log.Warn("library: root unavailable; not pruning removed roots", "root", resolved, "err", err)
+		}
+		roots = append(roots, filepath.Clean(resolved))
+	}
+	return roots, allVerified
+}
+
+// prune tombstones tracks outside the roots once every root has been verified.
 func (l *Library) prune(ctx context.Context) {
-	if l.unresolved {
-		return
+	if l.unverified {
+		roots, verified := resolveRoots(l.configured, l.log)
+		if !verified {
+			return
+		}
+		if !slices.Equal(roots, l.opts.Roots) {
+			l.log.Error("library: a root now resolves elsewhere; restart to pick it up", "now", roots, "was", l.opts.Roots)
+			return
+		}
+		l.unverified = false
 	}
 	if n, err := l.scanner.PruneOutsideRoots(ctx); err != nil {
 		l.log.Error("library: pruning removed roots failed", "err", err)
@@ -197,8 +215,10 @@ func (l *Library) Run(ctx context.Context) error {
 			f.pending[p] = time.Now()
 		case <-resync:
 			clear(f.pending)
+			l.prune(ctx)
 			f.scan(ctx, true, l.opts.Roots)
 		case <-reconcile.C:
+			l.prune(ctx)
 			f.scan(ctx, true, l.opts.Roots)
 		case now := <-tick.C:
 			if due := f.due(now); len(due) > 0 {

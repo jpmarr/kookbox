@@ -320,3 +320,34 @@ func TestCanonicalTrailingSlashTarget(t *testing.T) {
 		t.Fatalf("canonical %q, want %q", got, want)
 	}
 }
+
+func TestPruneDeferredUntilRootsReturn(t *testing.T) {
+	old, present := tempRoot(t), tempRoot(t)
+	missing := filepath.Join(tempRoot(t), "later")
+	st := openStore(t)
+	stale := write(t, old, fixture.Track{Path: "A/01.mp3", Title: "Stale"})
+	scan(t, NewScanner(st, []string{old}, quiet), old)
+	isLive := func() bool {
+		var removed sql.NullInt64
+		if err := st.DB.QueryRow("SELECT removed_at FROM tracks WHERE source_ref = ?", stale).Scan(&removed); err != nil {
+			t.Fatal(err)
+		}
+		return !removed.Valid
+	}
+
+	fw := newFakeWatcher()
+	opts := fastOptions(present, fw)
+	opts.Roots = append(opts.Roots, missing)
+	lib := startLibrary(t, st, opts)
+	<-lib.Ready()
+	if !isLive() {
+		t.Fatal("pruned while a root was missing")
+	}
+	if err := os.Mkdir(missing, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fw.resync()
+	if c := nextChange(t, lib); c.Removed != 1 || isLive() {
+		t.Fatalf("deferred prune change %+v", c)
+	}
+}

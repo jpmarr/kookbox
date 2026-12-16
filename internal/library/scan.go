@@ -598,7 +598,7 @@ func (s *Scanner) refreshArt(ctx context.Context, touched map[int64]bool) (int, 
 		if err != nil {
 			return 0, err
 		}
-		if cur.Valid && dirs.holdsUnreadable(files, filepath.Dir(cur.String)) {
+		if dirs.keep(cur, files) {
 			continue
 		}
 		art[id] = dirs.choose(files)
@@ -639,8 +639,19 @@ func (c sidecarCache) cover(dir string) string {
 	return cover
 }
 
-func (c sidecarCache) holdsUnreadable(files []db.ListAlbumFilesRow, dir string) bool {
-	if !slices.ContainsFunc(files, func(f db.ListAlbumFilesRow) bool { return filepath.Dir(f.Path) == dir }) {
+// keep reports whether the current art lives in an album directory that can't be read right now.
+func (c sidecarCache) keep(cur sql.NullString, files []db.ListAlbumFilesRow) bool {
+	if !cur.Valid {
+		return false
+	}
+	dir := filepath.Dir(cur.String)
+	holds := slices.ContainsFunc(files, func(f db.ListAlbumFilesRow) bool {
+		if isImage(cur.String) {
+			return filepath.Dir(f.Path) == dir
+		}
+		return f.Path == cur.String && f.HasPicture != 0
+	})
+	if !holds {
 		return false
 	}
 	c.cover(dir)
@@ -663,9 +674,6 @@ func (c sidecarCache) choose(files []db.ListAlbumFilesRow) sql.NullString {
 
 func findSidecar(dir string) (string, error) {
 	entries, err := os.ReadDir(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
-	}
 	if err != nil {
 		return "", err
 	}

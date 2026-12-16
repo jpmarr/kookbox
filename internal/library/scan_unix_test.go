@@ -139,4 +139,7 @@ func TestProbeSkipsFIFO(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("probing a FIFO blocked")
 	}
+	if p.attempts[path] != 0 {
+		t.Fatalf("FIFO used %d probe attempts", p.attempts[path])
+	}
 }
