@@ -129,7 +129,7 @@ Map<String, Envelope> goldens() => {
       ..trackChanged = TrackChanged(
         entry: entry('e2', 'u-2', 2),
         startsAtStreamPosMs: bigInt,
-        myRating: 4,
+        myRating: 3,
       ),
   ),
   'event_track_changed_filler': event(

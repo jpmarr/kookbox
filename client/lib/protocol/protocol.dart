@@ -12,8 +12,7 @@ bool needsReload(Envelope env) =>
     env.protocol != protocolVersion ||
     (env.hasEvent() && env.event.whichBody() == Event_Body.reload);
 
-/// True when a room event carries a change this client cannot apply, so it
-/// must rejoin for a fresh Snapshot.
+/// True when a room event has a variant this client can't apply; rejoin for a Snapshot.
 bool requiresResync(Event event) {
   if (event.roomId.isEmpty) return false;
   return switch (event.whichBody()) {

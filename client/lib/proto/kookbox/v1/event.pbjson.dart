@@ -237,7 +237,7 @@ const QueueOp$json = {
   '2': [
     {
       '1': 'insert',
-      '3': 1,
+      '3': 10,
       '4': 1,
       '5': 11,
       '6': '.kookbox.v1.QueueInsert',
@@ -246,7 +246,7 @@ const QueueOp$json = {
     },
     {
       '1': 'remove',
-      '3': 2,
+      '3': 11,
       '4': 1,
       '5': 11,
       '6': '.kookbox.v1.QueueRemove',
@@ -255,7 +255,7 @@ const QueueOp$json = {
     },
     {
       '1': 'move',
-      '3': 3,
+      '3': 12,
       '4': 1,
       '5': 11,
       '6': '.kookbox.v1.QueueMove',
@@ -264,7 +264,7 @@ const QueueOp$json = {
     },
     {
       '1': 'update',
-      '3': 4,
+      '3': 13,
       '4': 1,
       '5': 11,
       '6': '.kookbox.v1.QueueUpdate',
@@ -279,10 +279,10 @@ const QueueOp$json = {
 
 /// Descriptor for `QueueOp`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List queueOpDescriptor = $convert.base64Decode(
-    'CgdRdWV1ZU9wEjEKBmluc2VydBgBIAEoCzIXLmtvb2tib3gudjEuUXVldWVJbnNlcnRIAFIGaW'
-    '5zZXJ0EjEKBnJlbW92ZRgCIAEoCzIXLmtvb2tib3gudjEuUXVldWVSZW1vdmVIAFIGcmVtb3Zl'
-    'EisKBG1vdmUYAyABKAsyFS5rb29rYm94LnYxLlF1ZXVlTW92ZUgAUgRtb3ZlEjEKBnVwZGF0ZR'
-    'gEIAEoCzIXLmtvb2tib3gudjEuUXVldWVVcGRhdGVIAFIGdXBkYXRlQgQKAm9w');
+    'CgdRdWV1ZU9wEjEKBmluc2VydBgKIAEoCzIXLmtvb2tib3gudjEuUXVldWVJbnNlcnRIAFIGaW'
+    '5zZXJ0EjEKBnJlbW92ZRgLIAEoCzIXLmtvb2tib3gudjEuUXVldWVSZW1vdmVIAFIGcmVtb3Zl'
+    'EisKBG1vdmUYDCABKAsyFS5rb29rYm94LnYxLlF1ZXVlTW92ZUgAUgRtb3ZlEjEKBnVwZGF0ZR'
+    'gNIAEoCzIXLmtvb2tib3gudjEuUXVldWVVcGRhdGVIAFIGdXBkYXRlQgQKAm9w');
 
 @$core.Deprecated('Use queueInsertDescriptor instead')
 const QueueInsert$json = {

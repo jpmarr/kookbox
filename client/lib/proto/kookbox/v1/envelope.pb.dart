@@ -23,7 +23,6 @@ export 'envelope.pbenum.dart';
 
 enum Envelope_Body { command, result, event, notSet }
 
-/// Field numbers 1 (protocol) and 12 (event) are frozen across major versions.
 class Envelope extends $pb.GeneratedMessage {
   factory Envelope({
     $core.int? protocol,

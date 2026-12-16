@@ -12,7 +12,6 @@ enum ProtocolVersion {
   PROTOCOL_VERSION_V1 = 1;
 }
 
-// Field numbers 1 (protocol) and 12 (event) are frozen across major versions.
 message Envelope {
   uint32 protocol = 1;
   oneof body {

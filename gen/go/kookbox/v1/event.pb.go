@@ -218,7 +218,7 @@ type Event_QueueChanged struct {
 }
 
 type Event_Reload struct {
-	// Connection-scoped: empty room_id, zero seq. Field number frozen across major versions.
+	// Connection-scoped: empty room_id, zero seq.
 	Reload *Reload `protobuf:"bytes,13,opt,name=reload,proto3,oneof"`
 }
 
@@ -520,19 +520,19 @@ type isQueueOp_Op interface {
 }
 
 type QueueOp_Insert struct {
-	Insert *QueueInsert `protobuf:"bytes,1,opt,name=insert,proto3,oneof"`
+	Insert *QueueInsert `protobuf:"bytes,10,opt,name=insert,proto3,oneof"`
 }
 
 type QueueOp_Remove struct {
-	Remove *QueueRemove `protobuf:"bytes,2,opt,name=remove,proto3,oneof"`
+	Remove *QueueRemove `protobuf:"bytes,11,opt,name=remove,proto3,oneof"`
 }
 
 type QueueOp_Move struct {
-	Move *QueueMove `protobuf:"bytes,3,opt,name=move,proto3,oneof"`
+	Move *QueueMove `protobuf:"bytes,12,opt,name=move,proto3,oneof"`
 }
 
 type QueueOp_Update struct {
-	Update *QueueUpdate `protobuf:"bytes,4,opt,name=update,proto3,oneof"`
+	Update *QueueUpdate `protobuf:"bytes,13,opt,name=update,proto3,oneof"`
 }
 
 func (*QueueOp_Insert) isQueueOp_Op() {}
@@ -819,10 +819,11 @@ const file_kookbox_v1_event_proto_rawDesc = "" +
 	"by_user_id\x18\x02 \x01(\tR\bbyUserId\x12%\n" +
 	"\x03ops\x18\x03 \x03(\v2\x13.kookbox.v1.QueueOpR\x03ops\"\xd5\x01\n" +
 	"\aQueueOp\x121\n" +
-	"\x06insert\x18\x01 \x01(\v2\x17.kookbox.v1.QueueInsertH\x00R\x06insert\x121\n" +
-	"\x06remove\x18\x02 \x01(\v2\x17.kookbox.v1.QueueRemoveH\x00R\x06remove\x12+\n" +
-	"\x04move\x18\x03 \x01(\v2\x15.kookbox.v1.QueueMoveH\x00R\x04move\x121\n" +
-	"\x06update\x18\x04 \x01(\v2\x17.kookbox.v1.QueueUpdateH\x00R\x06updateB\x04\n" +
+	"\x06insert\x18\n" +
+	" \x01(\v2\x17.kookbox.v1.QueueInsertH\x00R\x06insert\x121\n" +
+	"\x06remove\x18\v \x01(\v2\x17.kookbox.v1.QueueRemoveH\x00R\x06remove\x12+\n" +
+	"\x04move\x18\f \x01(\v2\x15.kookbox.v1.QueueMoveH\x00R\x04move\x121\n" +
+	"\x06update\x18\r \x01(\v2\x17.kookbox.v1.QueueUpdateH\x00R\x06updateB\x04\n" +
 	"\x02op\"Q\n" +
 	"\vQueueInsert\x12\x14\n" +
 	"\x05index\x18\x01 \x01(\rR\x05index\x12,\n" +

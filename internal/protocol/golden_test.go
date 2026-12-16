@@ -74,7 +74,7 @@ func goldens() map[string]*kookboxv1.Envelope {
 	tc.Body = &kookboxv1.Event_TrackChanged{TrackChanged: &kookboxv1.TrackChanged{
 		Entry:               entry("e2", "u-2", 2),
 		StartsAtStreamPosMs: proto.Uint64(uint64(bigInt)),
-		MyRating:            proto.Uint32(4),
+		MyRating:            proto.Uint32(3),
 	}}
 
 	tcFiller := roomEvent(8)
@@ -169,7 +169,6 @@ func eventEnvelopeBytes(t *testing.T, ev []byte) []byte {
 	return protowire.AppendBytes(b, ev)
 }
 
-// Fixtures whose bytes carry a field this schema does not know.
 func unknownGoldens(t *testing.T) map[string][]byte {
 	body := eventEnvelopeBytes(t, withUnknown(mustMarshal(t, roomEvent(10))))
 

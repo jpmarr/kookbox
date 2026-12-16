@@ -171,7 +171,7 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(12)
   QueueChanged ensureQueueChanged() => $_ensure(5);
 
-  /// Connection-scoped: empty room_id, zero seq. Field number frozen across major versions.
+  /// Connection-scoped: empty room_id, zero seq.
   @$pb.TagNumber(13)
   Reload get reload => $_getN(6);
   @$pb.TagNumber(13)
@@ -487,24 +487,24 @@ class QueueOp extends $pb.GeneratedMessage {
       QueueOp()..mergeFromJson(json, registry);
 
   static const $core.Map<$core.int, QueueOp_Op> _QueueOp_OpByTag = {
-    1: QueueOp_Op.insert,
-    2: QueueOp_Op.remove,
-    3: QueueOp_Op.move,
-    4: QueueOp_Op.update,
+    10: QueueOp_Op.insert,
+    11: QueueOp_Op.remove,
+    12: QueueOp_Op.move,
+    13: QueueOp_Op.update,
     0: QueueOp_Op.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'QueueOp',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
       createEmptyInstance: QueueOp.$_createMessage)
-    ..oo(0, [1, 2, 3, 4])
-    ..aOM<QueueInsert>(1, _omitFieldNames ? '' : 'insert',
+    ..oo(0, [10, 11, 12, 13])
+    ..aOM<QueueInsert>(10, _omitFieldNames ? '' : 'insert',
         subBuilder: QueueInsert.$_createMessage)
-    ..aOM<QueueRemove>(2, _omitFieldNames ? '' : 'remove',
+    ..aOM<QueueRemove>(11, _omitFieldNames ? '' : 'remove',
         subBuilder: QueueRemove.$_createMessage)
-    ..aOM<QueueMove>(3, _omitFieldNames ? '' : 'move',
+    ..aOM<QueueMove>(12, _omitFieldNames ? '' : 'move',
         subBuilder: QueueMove.$_createMessage)
-    ..aOM<QueueUpdate>(4, _omitFieldNames ? '' : 'update',
+    ..aOM<QueueUpdate>(13, _omitFieldNames ? '' : 'update',
         subBuilder: QueueUpdate.$_createMessage)
     ..hasRequiredFields = false;
 
@@ -528,59 +528,59 @@ class QueueOp extends $pb.GeneratedMessage {
       $pb.GeneratedMessage.$_defaultFor<QueueOp>(QueueOp.$_createMessage);
   static QueueOp? _defaultInstance;
 
-  @$pb.TagNumber(1)
-  @$pb.TagNumber(2)
-  @$pb.TagNumber(3)
-  @$pb.TagNumber(4)
+  @$pb.TagNumber(10)
+  @$pb.TagNumber(11)
+  @$pb.TagNumber(12)
+  @$pb.TagNumber(13)
   QueueOp_Op whichOp() => _QueueOp_OpByTag[$_whichOneof(0)]!;
-  @$pb.TagNumber(1)
-  @$pb.TagNumber(2)
-  @$pb.TagNumber(3)
-  @$pb.TagNumber(4)
+  @$pb.TagNumber(10)
+  @$pb.TagNumber(11)
+  @$pb.TagNumber(12)
+  @$pb.TagNumber(13)
   void clearOp() => $_clearField($_whichOneof(0));
 
-  @$pb.TagNumber(1)
+  @$pb.TagNumber(10)
   QueueInsert get insert => $_getN(0);
-  @$pb.TagNumber(1)
-  set insert(QueueInsert value) => $_setField(1, value);
-  @$pb.TagNumber(1)
+  @$pb.TagNumber(10)
+  set insert(QueueInsert value) => $_setField(10, value);
+  @$pb.TagNumber(10)
   $core.bool hasInsert() => $_has(0);
-  @$pb.TagNumber(1)
-  void clearInsert() => $_clearField(1);
-  @$pb.TagNumber(1)
+  @$pb.TagNumber(10)
+  void clearInsert() => $_clearField(10);
+  @$pb.TagNumber(10)
   QueueInsert ensureInsert() => $_ensure(0);
 
-  @$pb.TagNumber(2)
+  @$pb.TagNumber(11)
   QueueRemove get remove => $_getN(1);
-  @$pb.TagNumber(2)
-  set remove(QueueRemove value) => $_setField(2, value);
-  @$pb.TagNumber(2)
+  @$pb.TagNumber(11)
+  set remove(QueueRemove value) => $_setField(11, value);
+  @$pb.TagNumber(11)
   $core.bool hasRemove() => $_has(1);
-  @$pb.TagNumber(2)
-  void clearRemove() => $_clearField(2);
-  @$pb.TagNumber(2)
+  @$pb.TagNumber(11)
+  void clearRemove() => $_clearField(11);
+  @$pb.TagNumber(11)
   QueueRemove ensureRemove() => $_ensure(1);
 
-  @$pb.TagNumber(3)
+  @$pb.TagNumber(12)
   QueueMove get move => $_getN(2);
-  @$pb.TagNumber(3)
-  set move(QueueMove value) => $_setField(3, value);
-  @$pb.TagNumber(3)
+  @$pb.TagNumber(12)
+  set move(QueueMove value) => $_setField(12, value);
+  @$pb.TagNumber(12)
   $core.bool hasMove() => $_has(2);
-  @$pb.TagNumber(3)
-  void clearMove() => $_clearField(3);
-  @$pb.TagNumber(3)
+  @$pb.TagNumber(12)
+  void clearMove() => $_clearField(12);
+  @$pb.TagNumber(12)
   QueueMove ensureMove() => $_ensure(2);
 
-  @$pb.TagNumber(4)
+  @$pb.TagNumber(13)
   QueueUpdate get update => $_getN(3);
-  @$pb.TagNumber(4)
-  set update(QueueUpdate value) => $_setField(4, value);
-  @$pb.TagNumber(4)
+  @$pb.TagNumber(13)
+  set update(QueueUpdate value) => $_setField(13, value);
+  @$pb.TagNumber(13)
   $core.bool hasUpdate() => $_has(3);
-  @$pb.TagNumber(4)
-  void clearUpdate() => $_clearField(4);
-  @$pb.TagNumber(4)
+  @$pb.TagNumber(13)
+  void clearUpdate() => $_clearField(13);
+  @$pb.TagNumber(13)
   QueueUpdate ensureUpdate() => $_ensure(3);
 }
 

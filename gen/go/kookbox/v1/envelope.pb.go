@@ -67,7 +67,6 @@ func (ProtocolVersion) EnumDescriptor() ([]byte, []int) {
 	return file_kookbox_v1_envelope_proto_rawDescGZIP(), []int{0}
 }
 
-// Field numbers 1 (protocol) and 12 (event) are frozen across major versions.
 type Envelope struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Protocol uint32                 `protobuf:"varint,1,opt,name=protocol,proto3" json:"protocol,omitempty"`

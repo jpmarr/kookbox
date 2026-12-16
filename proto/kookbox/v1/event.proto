@@ -14,7 +14,7 @@ message Event {
     Snapshot snapshot = 10;
     TrackChanged track_changed = 11;
     QueueChanged queue_changed = 12;
-    // Connection-scoped: empty room_id, zero seq. Field number frozen across major versions.
+    // Connection-scoped: empty room_id, zero seq.
     Reload reload = 13;
   }
 }
@@ -57,10 +57,10 @@ message QueueChanged {
 
 message QueueOp {
   oneof op {
-    QueueInsert insert = 1;
-    QueueRemove remove = 2;
-    QueueMove move = 3;
-    QueueUpdate update = 4;
+    QueueInsert insert = 10;
+    QueueRemove remove = 11;
+    QueueMove move = 12;
+    QueueUpdate update = 13;
   }
 }
 
