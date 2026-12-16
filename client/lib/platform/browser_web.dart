@@ -1,0 +1,177 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:js_interop';
+import 'dart:typed_data';
+
+import 'package:web/web.dart' as web;
+
+import 'browser.dart';
+
+Browser createPlatformBrowser() => _WebBrowser();
+
+class _WebBrowser implements Browser {
+  @override
+  Uri get base => Uri.base;
+
+  @override
+  Transport connect(Uri url) => _WebTransport(url);
+
+  @override
+  Future<int> postDevSession(String name) async {
+    final headers = web.Headers()..append('Content-Type', 'application/json');
+    final res = await web.window
+        .fetch(
+          '/api/dev/session'.toJS,
+          web.RequestInit(
+            method: 'POST',
+            headers: headers,
+            body: jsonEncode({'name': name}).toJS,
+            credentials: 'same-origin',
+          ),
+        )
+        .toDart;
+    return res.status;
+  }
+
+  @override
+  Future<void> deleteDevSession() async {
+    await web.window
+        .fetch(
+          '/api/dev/session'.toJS,
+          web.RequestInit(method: 'DELETE', credentials: 'same-origin'),
+        )
+        .toDart;
+  }
+
+  @override
+  String? readSetting(String key) => web.window.localStorage.getItem(key);
+
+  @override
+  void writeSetting(String key, String? value) {
+    if (value == null) {
+      web.window.localStorage.removeItem(key);
+    } else {
+      web.window.localStorage.setItem(key, value);
+    }
+  }
+
+  @override
+  Stream<void> get wakeups {
+    late final StreamController<void> controller;
+    final online = ((web.Event _) => controller.add(null)).toJS;
+    final visible = ((web.Event _) {
+      if (web.document.visibilityState == 'visible') controller.add(null);
+    }).toJS;
+    controller = StreamController<void>.broadcast(
+      onListen: () {
+        web.window.addEventListener('online', online);
+        web.document.addEventListener('visibilitychange', visible);
+      },
+      onCancel: () {
+        web.window.removeEventListener('online', online);
+        web.document.removeEventListener('visibilitychange', visible);
+      },
+    );
+    return controller.stream;
+  }
+
+  @override
+  AudioOutput createAudio() => _WebAudio();
+
+  @override
+  void reload() => web.window.location.reload();
+}
+
+class _WebTransport implements Transport {
+  _WebTransport(Uri url) : _ws = web.WebSocket(url.toString()) {
+    _ws.binaryType = 'arraybuffer';
+    _ws.addEventListener(
+      'open',
+      ((web.Event _) {
+        if (!_ready.isCompleted) _ready.complete();
+      }).toJS,
+    );
+    _ws.addEventListener(
+      'message',
+      ((web.MessageEvent e) {
+        final data = e.data;
+        if (data.isA<JSArrayBuffer>()) {
+          _frames.add((data as JSArrayBuffer).toDart.asUint8List());
+        }
+      }).toJS,
+    );
+    _ws.addEventListener(
+      'close',
+      ((web.CloseEvent e) {
+        closeCode = e.code;
+        if (!_ready.isCompleted) {
+          _ready.completeError(StateError('socket closed (${e.code})'));
+        }
+        _frames.close();
+      }).toJS,
+    );
+  }
+
+  final web.WebSocket _ws;
+  final _ready = Completer<void>();
+  final _frames = StreamController<Uint8List>();
+
+  @override
+  int? closeCode;
+
+  @override
+  Future<void> get ready => _ready.future;
+
+  @override
+  Stream<Uint8List> get frames => _frames.stream;
+
+  @override
+  void send(Uint8List data) => _ws.send(data.toJS);
+
+  @override
+  void close([int code = 1000]) => _ws.close(code);
+}
+
+class _WebAudio implements AudioOutput {
+  _WebAudio() {
+    for (final (name, event) in [
+      ('playing', AudioEvent.playing),
+      ('stalled', AudioEvent.stalled),
+      ('waiting', AudioEvent.stalled),
+      ('ended', AudioEvent.ended),
+      ('error', AudioEvent.error),
+    ]) {
+      _el.addEventListener(
+        name,
+        ((web.Event _) {
+          if (_el.src.isNotEmpty) _events.add(event);
+        }).toJS,
+      );
+    }
+  }
+
+  final _el = web.HTMLAudioElement();
+  final _events = StreamController<AudioEvent>.broadcast();
+
+  @override
+  Stream<AudioEvent> get events => _events.stream;
+
+  @override
+  Future<void> play(String url) async {
+    _el.src = url;
+    await _el.play().toDart;
+  }
+
+  @override
+  void stop() {
+    _el.pause();
+    _el.removeAttribute('src');
+    _el.load();
+  }
+
+  @override
+  void dispose() {
+    stop();
+    _events.close();
+  }
+}

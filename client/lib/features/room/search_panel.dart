@@ -1,0 +1,128 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../protocol/protocol.dart';
+import 'queue_view.dart';
+
+/// A debounced search box whose results can be requested.
+class SearchPanel extends StatefulWidget {
+  const SearchPanel({super.key, required this.send, this.enabled = true});
+
+  final Future<Result> Function(Command) send;
+  final bool enabled;
+
+  @override
+  State<SearchPanel> createState() => _SearchPanelState();
+}
+
+class _SearchPanelState extends State<SearchPanel> {
+  static const debounce = Duration(milliseconds: 250);
+
+  final _controller = TextEditingController();
+  Timer? _debounce;
+  int _generation = 0;
+  List<Track> _results = const [];
+  String? _error;
+  final _requesting = <String>{};
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onChanged(String text) {
+    _debounce?.cancel();
+    _debounce = Timer(debounce, () => _search(text));
+  }
+
+  Future<void> _search(String text) async {
+    final generation = ++_generation;
+    if (text.trim().isEmpty) {
+      setState(() {
+        _results = const [];
+        _error = null;
+      });
+      return;
+    }
+    try {
+      final res = await widget.send(
+        Command(search: Search(query: text, pageSize: 20)),
+      );
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _results = res.search.tracks;
+        _error = null;
+      });
+    } catch (e) {
+      if (!mounted || generation != _generation) return;
+      setState(() => _error = '$e');
+    }
+  }
+
+  Future<void> _request(Track t) async {
+    final key = '${t.ref.source}/${t.ref.id}';
+    setState(() => _requesting.add(key));
+    final messenger = ScaffoldMessenger.of(context);
+    String message;
+    try {
+      await widget.send(Command(request: Request(track: t.ref)));
+      message = 'Requested ${t.title}';
+    } catch (e) {
+      message = 'Could not request ${t.title}: $e';
+    }
+    if (!mounted) return;
+    setState(() => _requesting.remove(key));
+    messenger.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: TextField(
+            key: const Key('search'),
+            controller: _controller,
+            enabled: widget.enabled,
+            decoration: const InputDecoration(
+              labelText: 'Search the library',
+              prefixIcon: Icon(Icons.search),
+            ),
+            onChanged: _onChanged,
+            onSubmitted: (text) {
+              _debounce?.cancel();
+              _search(text);
+            },
+          ),
+        ),
+        if (_error != null)
+          ListTile(
+            title: Text(
+              _error!,
+              style: const TextStyle(color: Colors.redAccent),
+            ),
+          ),
+        for (final t in _results)
+          ListTile(
+            key: ValueKey('result-${t.ref.source}/${t.ref.id}'),
+            dense: true,
+            title: Text(t.title),
+            subtitle: Text(describeTrack(t)),
+            trailing: FilledButton(
+              onPressed:
+                  widget.enabled &&
+                      !_requesting.contains('${t.ref.source}/${t.ref.id}')
+                  ? () => _request(t)
+                  : null,
+              child: const Text('Request'),
+            ),
+          ),
+      ],
+    );
+  }
+}

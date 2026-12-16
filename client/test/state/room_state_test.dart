@@ -1,0 +1,160 @@
+import 'dart:math';
+
+import 'package:fixnum/fixnum.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kookbox_client/protocol/protocol.dart';
+import 'package:kookbox_client/state/room_state.dart';
+
+import '../support/fakes.dart';
+
+const room = 'main';
+
+List<String> ids(RoomState s) => [for (final e in s.queue) e.id];
+
+RoomState seeded(List<String> queue, {int seq = 5}) => applyEvent(
+  RoomState(roomId: room),
+  snapshotEvent(
+    room,
+    seq,
+    now: entry('np'),
+    queue: [for (final id in queue) entry(id)],
+  ),
+);
+
+void main() {
+  test('snapshot replaces everything', () {
+    final s = applyEvent(
+      seeded(['a']),
+      Event(
+        roomId: room,
+        seq: Int64(9),
+        snapshot: Snapshot(
+          epoch: 'e2',
+          nowPlaying: entry('x'),
+          nowPlayingStartsAtStreamPosMs: Int64(1234),
+          queue: [entry('b'), entry('c')],
+        ),
+      ),
+    );
+    expect(s.epoch, 'e2');
+    expect(s.seq, Int64(9));
+    expect(s.nowPlaying!.id, 'x');
+    expect(s.nowPlayingStartsAtStreamPosMs, Int64(1234));
+    expect(ids(s), ['b', 'c']);
+  });
+
+  test('a snapshot with a new epoch at the same seq still applies', () {
+    final s = applyEvent(seeded(['a']), snapshotEvent(room, 5, epoch: 'e2'));
+    expect(s.epoch, 'e2');
+    expect(s.nowPlaying, isNull);
+    expect(s.queue, isEmpty);
+  });
+
+  test('track changed, including silence', () {
+    var s = applyEvent(
+      seeded([]),
+      Event(
+        roomId: room,
+        seq: Int64(6),
+        trackChanged: TrackChanged(
+          entry: entry('t'),
+          startsAtStreamPosMs: Int64(500),
+        ),
+      ),
+    );
+    expect(s.nowPlaying!.id, 't');
+    expect(s.nowPlayingStartsAtStreamPosMs, Int64(500));
+    s = applyEvent(
+      s,
+      Event(roomId: room, seq: Int64(7), trackChanged: TrackChanged()),
+    );
+    expect(s.nowPlaying, isNull);
+    expect(s.nowPlayingStartsAtStreamPosMs, isNull);
+    expect(s.seq, Int64(7));
+  });
+
+  test('queue ops apply in order', () {
+    final s = applyEvent(
+      seeded(['a', 'b', 'c']),
+      queueEvent(room, 6, [
+        insertOp(1, entry('r', by: 'dev:jo')),
+        removeOp('c'),
+        moveOp('a', 2),
+        updateOp(entry('b', title: 'New B')),
+      ]),
+    );
+    expect(ids(s), ['r', 'b', 'a']);
+    expect(s.queue[1].track.title, 'New B');
+    expect(s.seq, Int64(6));
+  });
+
+  test('stale events are ignored', () {
+    final s = seeded(['a']);
+    expect(
+      identical(applyEvent(s, queueEvent(room, 5, [removeOp('a')])), s),
+      isTrue,
+    );
+  });
+
+  test('inconsistent events require a resync', () {
+    final s = seeded(['a', 'b']);
+    final bad = <String, Event>{
+      'gap': queueEvent(room, 7, []),
+      'other room': queueEvent('other', 6, []),
+      'unknown id': queueEvent(room, 6, [removeOp('zz')]),
+      'insert past end': queueEvent(room, 6, [insertOp(3, entry('x'))]),
+      'duplicate insert': queueEvent(room, 6, [insertOp(0, entry('a'))]),
+      'move past end': queueEvent(room, 6, [moveOp('a', 2)]),
+      'unknown op': queueEvent(room, 6, [QueueOp()]),
+      'unknown body': Event(roomId: room, seq: Int64(6)),
+    };
+    for (final MapEntry(:key, :value) in bad.entries) {
+      expect(
+        () => applyEvent(s, value),
+        throwsA(isA<ResyncRequired>()),
+        reason: key,
+      );
+    }
+    expect(
+      () => applyEvent(RoomState(roomId: room), queueEvent(room, 1, [])),
+      throwsA(isA<ResyncRequired>()),
+      reason: 'event before snapshot',
+    );
+  });
+
+  test('randomised ops match a reference list model', () {
+    final rnd = Random(42);
+    var s = seeded([]);
+    final model = <String>[];
+    var next = 0;
+    for (var seq = 6; seq < 2000; seq++) {
+      final ops = <QueueOp>[];
+      final work = List.of(model);
+      for (var n = rnd.nextInt(4); n > 0; n--) {
+        final kind = work.isEmpty ? 0 : rnd.nextInt(4);
+        switch (kind) {
+          case 0:
+            final id = 'e${next++}';
+            final at = rnd.nextInt(work.length + 1);
+            work.insert(at, id);
+            ops.add(insertOp(at, entry(id)));
+          case 1:
+            final id = work.removeAt(rnd.nextInt(work.length));
+            ops.add(removeOp(id));
+          case 2:
+            final id = work.removeAt(rnd.nextInt(work.length));
+            final to = rnd.nextInt(work.length + 1);
+            work.insert(to, id);
+            ops.add(moveOp(id, to));
+          default:
+            ops.add(updateOp(entry(work[rnd.nextInt(work.length)])));
+        }
+      }
+      model
+        ..clear()
+        ..addAll(work);
+      s = applyEvent(s, queueEvent(room, seq, ops));
+      expect(ids(s), model);
+    }
+  });
+}

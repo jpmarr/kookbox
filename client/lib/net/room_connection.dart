@@ -1,0 +1,309 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:fixnum/fixnum.dart';
+
+import '../platform/browser.dart';
+import '../protocol/protocol.dart';
+import '../state/room_state.dart';
+import 'backoff.dart';
+
+enum LinkStatus {
+  connecting,
+  live,
+  reconnecting,
+  unauthorized,
+  roomNotFound,
+  reloadRequired,
+}
+
+class RoomView {
+  const RoomView(this.status, this.room);
+
+  final LinkStatus status;
+  final RoomState room;
+}
+
+enum DevAuth { ok, rejected, failed }
+
+class Disconnected implements Exception {
+  @override
+  String toString() => 'Not connected to the room';
+}
+
+class CommandTimeout implements Exception {
+  @override
+  String toString() => 'The server did not answer in time';
+}
+
+class CommandError implements Exception {
+  CommandError(this.error);
+
+  final Error error;
+
+  @override
+  String toString() => error.detail.isEmpty
+      ? error.code.name
+      : '${error.code.name}: ${error.detail}';
+}
+
+const closeProtocol = 4002;
+
+/// One room over one WebSocket at a time: join, resume, resync and reconnect.
+class RoomConnection {
+  RoomConnection({
+    required this.roomId,
+    required this.connect,
+    required this.authenticate,
+    required this.onChange,
+    Stream<void>? wakeups,
+    Backoff? backoff,
+    this.timeout = const Duration(seconds: 10),
+  }) : _backoff = backoff ?? Backoff(),
+       _view = RoomView(LinkStatus.connecting, RoomState(roomId: roomId)) {
+    _wakeups = wakeups?.listen((_) => _wake());
+  }
+
+  final String roomId;
+  final Transport Function() connect;
+  final Future<DevAuth> Function() authenticate;
+  final void Function(RoomView) onChange;
+  final Duration timeout;
+  final Backoff _backoff;
+
+  RoomView _view;
+  Transport? _transport;
+  StreamSubscription<Uint8List>? _frames;
+  StreamSubscription<void>? _wakeups;
+  Timer? _retry;
+  Timer? _joinTimer;
+  String? _joinId;
+  Int64? _joinTarget;
+  bool _awaitingSnapshot = false;
+  bool _resync = false;
+  bool _disposed = false;
+  int _nextId = 0;
+  final _pending = <String, Completer<Result>>{};
+
+  RoomView get view => _view;
+
+  void start() => unawaited(_open());
+
+  bool get _terminal => switch (_view.status) {
+    LinkStatus.unauthorized ||
+    LinkStatus.roomNotFound ||
+    LinkStatus.reloadRequired => true,
+    _ => false,
+  };
+
+  void _set(LinkStatus status, [RoomState? room]) {
+    if (_disposed) return;
+    _view = RoomView(status, room ?? _view.room);
+    onChange(_view);
+  }
+
+  Future<void> _open() async {
+    if (_disposed || _terminal) return;
+    _retry?.cancel();
+    _retry = null;
+    final DevAuth auth;
+    try {
+      auth = await authenticate();
+    } catch (_) {
+      return _scheduleRetry();
+    }
+    if (_disposed) return;
+    switch (auth) {
+      case DevAuth.rejected:
+        return _set(LinkStatus.unauthorized);
+      case DevAuth.failed:
+        return _scheduleRetry();
+      case DevAuth.ok:
+    }
+
+    final t = connect();
+    _transport = t;
+    _frames = t.frames.listen(
+      (data) => _onFrame(t, data),
+      onDone: () => _onClosed(t),
+    );
+    try {
+      await t.ready;
+    } catch (_) {
+      return;
+    }
+    if (_transport != t || _disposed) return;
+    _join(t);
+  }
+
+  void _join(Transport t) {
+    final room = _view.room;
+    final resume = !_resync && room.hasSnapshot;
+    _resync = false;
+    final join = JoinRoom(roomId: roomId);
+    if (resume) {
+      join
+        ..epoch = room.epoch
+        ..lastSeq = room.seq;
+    }
+    final id = _newId();
+    _joinId = id;
+    _joinTarget = null;
+    _awaitingSnapshot = false;
+    _write(t, Command(id: id, joinRoom: join));
+    _joinTimer = Timer(timeout, () => _drop(t));
+  }
+
+  void _onFrame(Transport t, Uint8List data) {
+    if (_transport != t || _disposed) return;
+    final Envelope env;
+    try {
+      env = Envelope.fromBuffer(data);
+    } catch (_) {
+      return _drop(t);
+    }
+    if (needsReload(env)) {
+      _set(LinkStatus.reloadRequired);
+      t.close();
+      return;
+    }
+    switch (env.whichBody()) {
+      case Envelope_Body.result:
+        _onResult(t, env.result);
+      case Envelope_Body.event:
+        _onEvent(t, env.event);
+      default:
+    }
+  }
+
+  void _onResult(Transport t, Result res) {
+    if (res.commandId != _joinId) {
+      _pending.remove(res.commandId)?.complete(res);
+      return;
+    }
+    _joinId = null;
+    _joinTimer?.cancel();
+    switch (res.whichOutcome()) {
+      case Result_Outcome.joinRoom:
+        final j = res.joinRoom;
+        _joinTarget = j.seq;
+        final resumed = j.resumed && j.epoch == _view.room.epoch;
+        _awaitingSnapshot = !resumed;
+        if (resumed && _view.room.seq >= j.seq) _goLive();
+      case Result_Outcome.error
+          when res.error.code == ErrorCode.ERROR_CODE_INVALID:
+        _set(LinkStatus.roomNotFound);
+        t.close();
+      default:
+        _drop(t);
+    }
+  }
+
+  void _onEvent(Transport t, Event ev) {
+    if (_joinTarget == null) return;
+    final isSnapshot = ev.whichBody() == Event_Body.snapshot;
+    if (_awaitingSnapshot && !isSnapshot) return;
+    final RoomState next;
+    try {
+      next = applyEvent(_view.room, ev);
+    } on ResyncRequired {
+      _resync = true;
+      return _drop(t, retryNow: true);
+    }
+    _awaitingSnapshot = false;
+    if (_view.status == LinkStatus.live) {
+      _set(LinkStatus.live, next);
+    } else if (isSnapshot || next.seq >= _joinTarget!) {
+      _goLive(next);
+    } else {
+      _view = RoomView(_view.status, next);
+    }
+  }
+
+  void _goLive([RoomState? room]) {
+    _backoff.reset();
+    _set(LinkStatus.live, room);
+  }
+
+  void _drop(Transport t, {bool retryNow = false}) {
+    if (_transport != t) return;
+    _teardown(t);
+    t.close();
+    if (retryNow) {
+      _set(LinkStatus.reconnecting);
+      start();
+    } else {
+      _scheduleRetry();
+    }
+  }
+
+  void _onClosed(Transport t) {
+    if (_transport != t) return;
+    _teardown(t);
+    if (t.closeCode == closeProtocol) return _set(LinkStatus.reloadRequired);
+    _scheduleRetry();
+  }
+
+  void _teardown(Transport t) {
+    _transport = null;
+    _joinId = null;
+    _joinTarget = null;
+    _joinTimer?.cancel();
+    unawaited(_frames?.cancel());
+    _frames = null;
+    for (final c in _pending.values) {
+      c.completeError(Disconnected());
+    }
+    _pending.clear();
+  }
+
+  void _scheduleRetry() {
+    if (_disposed || _terminal) return;
+    _set(LinkStatus.reconnecting);
+    _retry?.cancel();
+    _retry = Timer(_backoff.next(), start);
+  }
+
+  void _wake() {
+    if (_retry != null && _transport == null) start();
+  }
+
+  String _newId() => 'c${_nextId++}';
+
+  void _write(Transport t, Command cmd) => t.send(
+    (Envelope(protocol: protocolVersion, command: cmd)).writeToBuffer(),
+  );
+
+  /// Sends [cmd] and completes with its ok Result, or throws
+  /// [CommandError], [CommandTimeout] or [Disconnected].
+  Future<Result> send(Command cmd) async {
+    final t = _transport;
+    if (t == null || _view.status != LinkStatus.live) throw Disconnected();
+    final id = _newId();
+    final done = Completer<Result>();
+    _pending[id] = done;
+    _write(t, cmd..id = id);
+    final Result res;
+    try {
+      res = await done.future.timeout(timeout);
+    } on TimeoutException {
+      _pending.remove(id);
+      throw CommandTimeout();
+    }
+    if (res.whichOutcome() == Result_Outcome.error) {
+      throw CommandError(res.error);
+    }
+    return res;
+  }
+
+  void dispose() {
+    _disposed = true;
+    _retry?.cancel();
+    unawaited(_wakeups?.cancel());
+    final t = _transport;
+    if (t != null) {
+      _teardown(t);
+      t.close();
+    }
+  }
+}

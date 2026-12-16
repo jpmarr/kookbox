@@ -1,15 +1,20 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'app/router.dart';
+
 void main() {
-  runApp(const KookboxApp());
+  usePathUrlStrategy();
+  runApp(const ProviderScope(child: KookboxApp()));
 }
 
-class KookboxApp extends StatelessWidget {
+class KookboxApp extends ConsumerWidget {
   const KookboxApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
+  Widget build(BuildContext context, WidgetRef ref) {
+    return MaterialApp.router(
       title: 'kookbox',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
@@ -18,28 +23,7 @@ class KookboxApp extends StatelessWidget {
           brightness: Brightness.dark,
         ),
       ),
-      home: const HelloPage(),
-    );
-  }
-}
-
-class HelloPage extends StatelessWidget {
-  const HelloPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('kookbox', style: textTheme.displayLarge),
-            const SizedBox(height: 12),
-            Text('social jukebox', style: textTheme.titleMedium),
-          ],
-        ),
-      ),
+      routerConfig: ref.watch(routerProvider),
     );
   }
 }

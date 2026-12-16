@@ -1,0 +1,82 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../net/room_connection.dart';
+import '../platform/browser.dart';
+import '../protocol/protocol.dart';
+
+final browserProvider = Provider<Browser>((ref) => createBrowser());
+
+const devNameKey = 'kookbox.devName';
+
+class DevName extends Notifier<String?> {
+  @override
+  String? build() => ref.read(browserProvider).readSetting(devNameKey);
+
+  /// Throws a [FormatException] when the server rejects [name].
+  Future<void> signIn(String name) async {
+    final browser = ref.read(browserProvider);
+    final status = await browser.postDevSession(name);
+    if (status != 200) throw FormatException('The server rejected "$name"');
+    browser.writeSetting(devNameKey, name);
+    state = name;
+  }
+
+  Future<void> signOut() async {
+    final browser = ref.read(browserProvider);
+    browser.writeSetting(devNameKey, null);
+    state = null;
+    try {
+      await browser.deleteDevSession();
+    } catch (_) {}
+  }
+}
+
+final devNameProvider = NotifierProvider<DevName, String?>(DevName.new);
+
+class Room extends Notifier<RoomView> {
+  Room(this.roomId);
+
+  final String roomId;
+  late RoomConnection _conn;
+
+  @override
+  RoomView build() {
+    final browser = ref.read(browserProvider);
+    final base = browser.base;
+    final wsUrl = Uri(
+      scheme: base.scheme == 'https' ? 'wss' : 'ws',
+      host: base.host,
+      port: base.port,
+      path: '/ws',
+    );
+    _conn = RoomConnection(
+      roomId: roomId,
+      connect: () => browser.connect(wsUrl),
+      authenticate: () => _authenticate(browser),
+      onChange: (v) => state = v,
+      wakeups: browser.wakeups,
+    );
+    ref.onDispose(_conn.dispose);
+    _conn.start();
+    return _conn.view;
+  }
+
+  // The dev cookie is signed with a per-process key, so re-sign before every connect.
+  Future<DevAuth> _authenticate(Browser browser) async {
+    final name = ref.read(devNameProvider);
+    if (name == null) return DevAuth.rejected;
+    final int status;
+    try {
+      status = await browser.postDevSession(name);
+    } catch (_) {
+      return DevAuth.failed;
+    }
+    if (status == 200) return DevAuth.ok;
+    return status == 400 ? DevAuth.rejected : DevAuth.failed;
+  }
+
+  Future<Result> send(Command cmd) => _conn.send(cmd);
+}
+
+final roomProvider = NotifierProvider.autoDispose
+    .family<Room, RoomView, String>(Room.new);
