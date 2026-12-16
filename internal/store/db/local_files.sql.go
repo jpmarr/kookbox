@@ -132,6 +132,33 @@ func (q *Queries) ListAlbumsInRange(ctx context.Context, arg ListAlbumsInRangePa
 	return items, nil
 }
 
+const listLocalFilePaths = `-- name: ListLocalFilePaths :many
+SELECT path FROM local_files ORDER BY path
+`
+
+func (q *Queries) ListLocalFilePaths(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listLocalFilePaths)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var path string
+		if err := rows.Scan(&path); err != nil {
+			return nil, err
+		}
+		items = append(items, path)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLocalFilesInRange = `-- name: ListLocalFilesInRange :many
 SELECT path, track_id, size, mtime_ns FROM local_files WHERE path > ?1 AND path < ?2
 `
@@ -177,8 +204,13 @@ func (q *Queries) ListLocalFilesInRange(ctx context.Context, arg ListLocalFilesI
 }
 
 const listProbeQueue = `-- name: ListProbeQueue :many
-SELECT path, track_id, size, mtime_ns FROM local_files WHERE needs_probe = 1 ORDER BY path LIMIT ?
+SELECT path, track_id, size, mtime_ns FROM local_files WHERE needs_probe = 1 AND path > ?1 ORDER BY path LIMIT ?2
 `
+
+type ListProbeQueueParams struct {
+	After string
+	Lim   int64
+}
 
 type ListProbeQueueRow struct {
 	Path    string
@@ -187,8 +219,8 @@ type ListProbeQueueRow struct {
 	MtimeNs int64
 }
 
-func (q *Queries) ListProbeQueue(ctx context.Context, limit int64) ([]ListProbeQueueRow, error) {
-	rows, err := q.db.QueryContext(ctx, listProbeQueue, limit)
+func (q *Queries) ListProbeQueue(ctx context.Context, arg ListProbeQueueParams) ([]ListProbeQueueRow, error) {
+	rows, err := q.db.QueryContext(ctx, listProbeQueue, arg.After, arg.Lim)
 	if err != nil {
 		return nil, err
 	}

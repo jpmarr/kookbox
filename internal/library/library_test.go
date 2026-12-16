@@ -11,6 +11,7 @@ import (
 
 	"github.com/jpmarr/kookbox/internal/library/fixture"
 	"github.com/jpmarr/kookbox/internal/store"
+	"github.com/jpmarr/kookbox/internal/store/db"
 )
 
 type fakeWatcher struct {
@@ -27,6 +28,15 @@ func (f *fakeWatcher) watch(ctx context.Context, _ []string, notify func(string)
 	ready()
 	<-ctx.Done()
 	return nil
+}
+
+func tempRoot(t *testing.T) string {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return root
 }
 
 func fastOptions(root string, w watcher) Options {
@@ -77,7 +87,7 @@ func nextChange(t *testing.T, lib *Library) Changed {
 }
 
 func TestLibraryFollowsChangesWithPolling(t *testing.T) {
-	root := t.TempDir()
+	root := tempRoot(t)
 	st := openStore(t)
 	write(t, root, fixture.Track{Path: "A/B/01.mp3", Title: "Initial"})
 	lib := startLibrary(t, st, fastOptions(root, pollWatcher{interval: 30 * time.Millisecond}))
@@ -111,7 +121,7 @@ func TestLibraryFollowsChangesWithPolling(t *testing.T) {
 }
 
 func TestLibraryRetriesFilesChangingDuringRead(t *testing.T) {
-	root := t.TempDir()
+	root := tempRoot(t)
 	st := openStore(t)
 	fw := newFakeWatcher()
 	path := filepath.Join(root, "copying.mp3")
@@ -142,7 +152,7 @@ func TestLibraryRetriesFilesChangingDuringRead(t *testing.T) {
 }
 
 func TestLibraryResyncReconciles(t *testing.T) {
-	root := t.TempDir()
+	root := tempRoot(t)
 	st := openStore(t)
 	fw := newFakeWatcher()
 	lib := startLibrary(t, st, fastOptions(root, fw))
@@ -182,7 +192,7 @@ func TestChangesCoalesce(t *testing.T) {
 
 func TestProbeBackfill(t *testing.T) {
 	_, ffprobe := ffmpegPaths(t)
-	root := t.TempDir()
+	root := tempRoot(t)
 	st := openStore(t)
 	path := filepath.Join(root, "Artist", "Album", "01 Opus.opus")
 	encode(t, path, 4.25)
@@ -204,4 +214,41 @@ func TestProbeBackfill(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatal("duration never probed")
+}
+
+func TestProbeKeepsUnavailableFilesQueued(t *testing.T) {
+	st := openStore(t)
+	ctx := context.Background()
+	id, err := st.UpsertTrack(ctx, db.UpsertTrackParams{Source: Source, SourceRef: "/offline/a.opus", Title: "A", Now: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertLocalFile(ctx, db.UpsertLocalFileParams{Path: "/offline/a.opus", TrackID: id, Size: 1, MtimeNs: 1, NeedsProbe: 1, ScannedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	p := &prober{st: st, ffprobe: "/nonexistent/ffprobe", workers: 1, log: quiet, attempts: map[string]int{}}
+	for range probeAttempts + 1 {
+		if _, err := p.drainOnce(ctx, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := st.GetLocalFile(ctx, "/offline/a.opus")
+	if err != nil || f.NeedsProbe != 1 {
+		t.Fatalf("offline file dropped from the probe queue: %+v %v", f, err)
+	}
+}
+
+func TestNewResolvesRoots(t *testing.T) {
+	target := tempRoot(t)
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skip(err)
+	}
+	lib, err := New(openStore(t), Options{Roots: []string{"", link, " "}, Logger: quiet})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(lib.opts.Roots) != 1 || lib.opts.Roots[0] != target {
+		t.Fatalf("roots %v, want [%s]", lib.opts.Roots, target)
+	}
 }

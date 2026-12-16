@@ -146,7 +146,7 @@ func probeSeconds(t *testing.T, path string) time.Duration {
 
 func TestRealEncodedFiles(t *testing.T) {
 	root := t.TempDir()
-	tags := []string{"-metadata", "title=Real", "-metadata", "artist=Encoder", "-metadata", "album=Lab", "-metadata", "track=4/12", "-metadata", "ISRC=GBAYE0000351"}
+	tags := []string{"-metadata", "title=Real", "-metadata", "artist=Encoder", "-metadata", "album=Lab", "-metadata", "track=4/12", "-metadata", "ACOUSTID=abc", "-metadata", "ISRC=GBAYE0000351"}
 	cases := []struct {
 		name      string
 		args      []string

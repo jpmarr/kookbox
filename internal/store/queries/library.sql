@@ -49,7 +49,7 @@ LEFT JOIN artists ar ON ar.id = t.artist_id
 LEFT JOIN albums al ON al.id = t.album_id
 WHERE t.id = ?;
 
--- name: SetAlbumArt :exec
+-- name: SetAlbumArt :execrows
 UPDATE albums SET art_path = @art_path WHERE id = @id AND art_path IS NOT @art_path;
 
 -- name: GetAlbumArt :one

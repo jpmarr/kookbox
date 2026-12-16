@@ -96,23 +96,23 @@ func (q *Queries) ListAlbumsForArtist(ctx context.Context, arg ListAlbumsForArti
 }
 
 const listArtistsForSource = `-- name: ListArtistsForSource :many
+WITH live AS (
+    SELECT DISTINCT CASE WHEN t.album_id IS NULL THEN t.artist_id ELSE al.artist_id END AS artist_id
+    FROM tracks t
+    LEFT JOIN albums al ON al.id = t.album_id
+    WHERE t.source = ?3 AND t.removed_at IS NULL
+)
 SELECT ar.id, ar.name
 FROM artists ar
-WHERE EXISTS (
-    SELECT 1 FROM albums al JOIN tracks t ON t.album_id = al.id
-    WHERE al.artist_id = ar.id AND t.source = ?1 AND t.removed_at IS NULL
-) OR EXISTS (
-    SELECT 1 FROM tracks t
-    WHERE t.album_id IS NULL AND t.artist_id = ar.id AND t.source = ?1 AND t.removed_at IS NULL
-)
+JOIN live ON live.artist_id = ar.id
 ORDER BY ar.name_key, ar.id
-LIMIT ?3 OFFSET ?2
+LIMIT ?2 OFFSET ?1
 `
 
 type ListArtistsForSourceParams struct {
-	Source string
 	Off    int64
 	Lim    int64
+	Source string
 }
 
 type ListArtistsForSourceRow struct {
@@ -121,7 +121,7 @@ type ListArtistsForSourceRow struct {
 }
 
 func (q *Queries) ListArtistsForSource(ctx context.Context, arg ListArtistsForSourceParams) ([]ListArtistsForSourceRow, error) {
-	rows, err := q.db.QueryContext(ctx, listArtistsForSource, arg.Source, arg.Off, arg.Lim)
+	rows, err := q.db.QueryContext(ctx, listArtistsForSource, arg.Off, arg.Lim, arg.Source)
 	if err != nil {
 		return nil, err
 	}

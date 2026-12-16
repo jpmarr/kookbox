@@ -7,13 +7,14 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/jpmarr/kookbox/internal/store"
 )
 
-// Changed summarises library changes over one coalescing window.
+// Changed summarises library changes over one coalescing window. Updated includes duration and album-art changes.
 type Changed struct {
 	Added, Updated, Removed int
 }
@@ -75,14 +76,20 @@ type Library struct {
 	timer   *time.Timer
 }
 
-// New returns a Library over opts.Roots, which are made absolute and cleaned.
+// New returns a Library over opts.Roots. Empty entries are dropped; the rest are made absolute with symlinks resolved.
 func New(st *store.Store, opts Options) (*Library, error) {
 	opts.defaults()
 	roots := make([]string, 0, len(opts.Roots))
 	for _, r := range opts.Roots {
+		if strings.TrimSpace(r) == "" {
+			continue
+		}
 		abs, err := filepath.Abs(r)
 		if err != nil {
 			return nil, err
+		}
+		if resolved, err := filepath.EvalSymlinks(abs); err == nil {
+			abs = resolved
 		}
 		roots = append(roots, filepath.Clean(abs))
 	}
@@ -145,10 +152,19 @@ func (l *Library) Run(ctx context.Context) error {
 	}
 	f := &follower{l: l, pending: map[string]time.Time{}, retries: map[string]retry{}, wakeProbe: make(chan struct{}, 1)}
 	if l.opts.FFprobe != "" {
-		p := &prober{st: l.scanner.st, ffprobe: l.opts.FFprobe, workers: max(runtime.NumCPU()/2, 1), log: l.log}
+		p := &prober{
+			st: l.scanner.st, ffprobe: l.opts.FFprobe, workers: max(runtime.NumCPU()/2, 1), log: l.log,
+			onUpdated: func(n int) { l.emit(Changed{Updated: n}) },
+		}
 		wg.Go(func() { p.run(ctx, f.wakeProbe) })
 	}
 
+	if n, err := l.scanner.PruneOutsideRoots(ctx); err != nil {
+		l.log.Error("library: pruning removed roots failed", "err", err)
+	} else if n > 0 {
+		l.log.Info("library: removed tracks outside the configured roots", "count", n)
+		l.emit(Changed{Removed: n})
+	}
 	f.scan(ctx, true, l.opts.Roots)
 	close(l.ready)
 	signal(f.wakeProbe)
@@ -249,7 +265,7 @@ func (f *follower) scan(ctx context.Context, full bool, scopes []string) Result 
 		f.retries[p] = r
 	}
 	if res.Changed() {
-		l.emit(Changed{Added: res.Added, Updated: res.Updated, Removed: res.Removed})
+		l.emit(Changed{Added: res.Added, Updated: res.Updated + res.ArtChanged, Removed: res.Removed})
 	}
 	if res.NeedsProbe > 0 {
 		signal(f.wakeProbe)

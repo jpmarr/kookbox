@@ -19,7 +19,7 @@ DELETE FROM local_files WHERE path = ?;
 SELECT path, track_id, size, mtime_ns, has_picture, needs_probe FROM local_files WHERE path = ?;
 
 -- name: ListProbeQueue :many
-SELECT path, track_id, size, mtime_ns FROM local_files WHERE needs_probe = 1 ORDER BY path LIMIT ?;
+SELECT path, track_id, size, mtime_ns FROM local_files WHERE needs_probe = 1 AND path > @after ORDER BY path LIMIT @lim;
 
 -- name: SetProbedDuration :execrows
 UPDATE tracks SET duration_ms = @duration_ms
@@ -43,3 +43,6 @@ SELECT DISTINCT t.album_id
 FROM local_files lf
 JOIN tracks t ON t.id = lf.track_id
 WHERE lf.path > @lo AND lf.path < @hi AND t.album_id IS NOT NULL AND t.removed_at IS NULL;
+
+-- name: ListLocalFilePaths :many
+SELECT path FROM local_files ORDER BY path;

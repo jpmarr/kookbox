@@ -59,7 +59,9 @@ func startDecoder(ctx context.Context, ffmpeg, path string, offset time.Duration
 		cancel()
 		return nil, err
 	}
-	return &decoder{cmd: cmd, stdout: stdout, stderr: stderr, cancel: cancel}, nil
+	d := &decoder{cmd: cmd, stdout: stdout, stderr: stderr, cancel: cancel}
+	context.AfterFunc(ctx, func() { _ = d.wait() })
+	return d, nil
 }
 
 type decoder struct {

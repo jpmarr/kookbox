@@ -2,11 +2,15 @@ package library
 
 import (
 	"context"
+	"database/sql"
+	"encoding/binary"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
+	"syscall"
 	"testing"
 	"time"
 
@@ -183,6 +187,15 @@ func TestScanNeverRemovesOnMissingRootOrUnreadableDir(t *testing.T) {
 		if r.Removed != 0 {
 			t.Fatalf("unreadable dir caused removals: %+v", r)
 		}
+
+		if err := os.Chmod(locked, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		r = scan(t, s, root)
+		_ = os.Chmod(locked, 0o755)
+		if r.Removed != 0 {
+			t.Fatalf("listable but unsearchable dir caused removals: %+v", r)
+		}
 	}
 
 	moved := root + ".unmounted"
@@ -294,5 +307,127 @@ func TestAlbumArt(t *testing.T) {
 	scan(t, s, cover)
 	if got := artOf(t, st, first); got != third {
 		t.Fatalf("art after removing sidecar %q", got)
+	}
+}
+
+func TestFIFOScopeDoesNotBlock(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no FIFOs")
+	}
+	root := t.TempDir()
+	st := openStore(t)
+	s := NewScanner(st, []string{root}, quiet)
+	fifo := filepath.Join(root, "pipe.mp3")
+	if err := syscall.Mkfifo(fifo, 0o644); err != nil {
+		t.Skip(err)
+	}
+	done := make(chan Result, 1)
+	go func() { done <- scan(t, s, fifo) }()
+	select {
+	case r := <-done:
+		if r.Added != 0 || r.Failed != 0 {
+			t.Errorf("fifo scanned as a track: %+v", r)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("scanning a FIFO blocked")
+	}
+}
+
+func TestHiddenScopeIgnored(t *testing.T) {
+	root := t.TempDir()
+	st := openStore(t)
+	s := NewScanner(st, []string{root}, quiet)
+	hiddenFile := write(t, root, fixture.Track{Path: ".cache/a.mp3", Title: "Hidden"})
+	dotFile := write(t, root, fixture.Track{Path: "A/.b.mp3", Title: "Dot"})
+	if r := scan(t, s, hiddenFile, filepath.Dir(hiddenFile), dotFile); r.Added != 0 {
+		t.Fatalf("hidden scopes indexed: %+v", r)
+	}
+}
+
+func TestFullScanRefreshesSidecarArt(t *testing.T) {
+	root := t.TempDir()
+	st := openStore(t)
+	s := NewScanner(st, []string{root}, quiet)
+	track := write(t, root, fixture.Track{Path: "A/B/01.mp3", Title: "1", Artist: "A", Album: "B"})
+	scan(t, s, root)
+	cover := filepath.Join(root, "A", "B", "cover.jpg")
+	if err := os.WriteFile(cover, []byte{0xff, 0xd8}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := scan(t, s, root)
+	if r.ArtChanged != 1 || !r.Changed() {
+		t.Fatalf("full scan after adding a sidecar: %+v", r)
+	}
+	if got := artOf(t, st, track); got != cover {
+		t.Fatalf("art %q, want %q", got, cover)
+	}
+}
+
+func TestAlbumYearFromAnyTrack(t *testing.T) {
+	root := t.TempDir()
+	st := openStore(t)
+	s := NewScanner(st, []string{root}, quiet)
+	for i := range 8 {
+		year := 0
+		if i == 5 {
+			year = 2001
+		}
+		write(t, root, fixture.Track{Path: filepath.Join("A", "B", strconv.Itoa(i)+".mp3"), Title: "T", Artist: "A", Album: "B", Year: year})
+	}
+	scan(t, s, root)
+	var year sql.NullInt64
+	if err := st.DB.QueryRow("SELECT year FROM albums").Scan(&year); err != nil {
+		t.Fatal(err)
+	}
+	if year.Int64 != 2001 {
+		t.Errorf("album year %v, want 2001", year)
+	}
+}
+
+func TestPruneOutsideRoots(t *testing.T) {
+	a, b := t.TempDir(), t.TempDir()
+	st := openStore(t)
+	write(t, a, fixture.Track{Path: "a.mp3", Title: "A"})
+	gone := write(t, b, fixture.Track{Path: "b.mp3", Title: "B"})
+	scan(t, NewScanner(st, []string{a, b}, quiet), a, b)
+
+	n, err := NewScanner(st, []string{a}, quiet).PruneOutsideRoots(context.Background())
+	if err != nil || n != 1 {
+		t.Fatalf("pruned %d, %v", n, err)
+	}
+	live := liveTracks(t, st)
+	if _, ok := live[gone]; ok || len(live) != 1 {
+		t.Fatalf("live after prune: %v", live)
+	}
+}
+
+func TestMalformedMP4DoesNotPanic(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "Artist", "Album", "01 Broken.m4a")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	atom := func(name string, body ...[]byte) []byte {
+		b := []byte{0, 0, 0, 0}
+		b = append(b, name...)
+		for _, x := range body {
+			b = append(b, x...)
+		}
+		binary.BigEndian.PutUint32(b, uint32(len(b)))
+		return b
+	}
+	data := atom("data", []byte{0, 0, 0, 21, 0, 0, 0, 0, 7})
+	ilst := atom("ilst", atom("\xa9nam", data))
+	meta := atom("meta", []byte{0, 0, 0, 0}, ilst)
+	file := append(atom("ftyp", []byte("M4A \x00\x00\x00\x00")), atom("moov", atom("udta", meta))...)
+	if err := os.WriteFile(path, file, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, err := readMeta(root, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Title != "Broken" || m.Album != "Album" || m.TagErr == nil {
+		t.Errorf("malformed mp4 fallback: %+v", m)
 	}
 }

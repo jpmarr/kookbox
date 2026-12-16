@@ -143,7 +143,7 @@ func (q *Queries) RenameArtist(ctx context.Context, arg RenameArtistParams) erro
 	return err
 }
 
-const setAlbumArt = `-- name: SetAlbumArt :exec
+const setAlbumArt = `-- name: SetAlbumArt :execrows
 UPDATE albums SET art_path = ?1 WHERE id = ?2 AND art_path IS NOT ?1
 `
 
@@ -152,9 +152,12 @@ type SetAlbumArtParams struct {
 	ID      int64
 }
 
-func (q *Queries) SetAlbumArt(ctx context.Context, arg SetAlbumArtParams) error {
-	_, err := q.db.ExecContext(ctx, setAlbumArt, arg.ArtPath, arg.ID)
-	return err
+func (q *Queries) SetAlbumArt(ctx context.Context, arg SetAlbumArtParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setAlbumArt, arg.ArtPath, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const upsertAlbum = `-- name: UpsertAlbum :one

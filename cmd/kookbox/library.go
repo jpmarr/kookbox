@@ -6,13 +6,19 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 
 	"github.com/jpmarr/kookbox/internal/library"
 	"github.com/jpmarr/kookbox/internal/store"
 )
 
 func startLibrary(ctx context.Context, logger *slog.Logger, st *store.Store) (stop func(), err error) {
-	roots := filepath.SplitList(os.Getenv("KOOKBOX_MUSIC"))
+	var roots []string
+	for _, r := range filepath.SplitList(os.Getenv("KOOKBOX_MUSIC")) {
+		if strings.TrimSpace(r) != "" {
+			roots = append(roots, r)
+		}
+	}
 	if len(roots) == 0 {
 		logger.Info("no music library configured; set KOOKBOX_MUSIC to scan local files")
 		return func() {}, nil

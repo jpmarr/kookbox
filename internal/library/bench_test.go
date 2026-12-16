@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/jpmarr/kookbox/internal/library/fixture"
 	"github.com/jpmarr/kookbox/internal/store"
+	"github.com/jpmarr/kookbox/internal/store/db"
 )
 
 const (
@@ -22,6 +24,7 @@ const (
 	rescanBudget = 5 * time.Second
 	burstBudget  = 5 * time.Second
 	searchBudget = 20 * time.Millisecond
+	browseBudget = 100 * time.Millisecond
 )
 
 // Run without -race: KOOKBOX_SCAN_BENCH=1 [KOOKBOX_SCAN_BENCH_TRACKS=n] go test -run TestScan50k -v ./internal/library
@@ -73,6 +76,9 @@ func TestScan50k(t *testing.T) {
 	p50, p95, broad := searchLatency(t, st, tracks)
 	t.Logf("selective search: p50 %v, p95 %v; broad prefixes: %s", p50, p95, broad)
 
+	browse := browseLatency(t, st)
+	t.Logf("browse: slowest root page or artist/album step %v", browse.Round(100*time.Microsecond))
+
 	burst := burstLatency(t, st, root)
 	t.Logf("100-file burst visible in search after %v", burst.Round(time.Millisecond))
 
@@ -84,6 +90,7 @@ func TestScan50k(t *testing.T) {
 		{"no-change rescan", rescan, rescanBudget},
 		{"burst", burst, burstBudget},
 		{"selective search p95", p95, searchBudget},
+		{"browse", browse, browseBudget},
 	} {
 		if c.got > c.want {
 			t.Errorf("%s took %v, budget %v", c.name, c.got, c.want)
@@ -147,6 +154,47 @@ func searchLatency(t *testing.T, st *store.Store, tracks []fixture.Track) (p50, 
 		parts = append(parts, fmt.Sprintf("%q %v", q, timeQuery(q).Round(100*time.Microsecond)))
 	}
 	return p50.Round(10 * time.Microsecond), p95.Round(10 * time.Microsecond), strings.Join(parts, ", ")
+}
+
+func browseLatency(t *testing.T, st *store.Store) time.Duration {
+	t.Helper()
+	ctx := context.Background()
+	var worst time.Duration
+	timed := func(f func() error) {
+		start := time.Now()
+		if err := f(); err != nil {
+			t.Fatal(err)
+		}
+		worst = max(worst, time.Since(start))
+	}
+	var artists []db.ListArtistsForSourceRow
+	for off := int64(0); ; off += 500 {
+		var rows []db.ListArtistsForSourceRow
+		timed(func() (err error) {
+			rows, err = st.ListArtistsForSource(ctx, db.ListArtistsForSourceParams{Source: Source, Off: off, Lim: 500})
+			return err
+		})
+		artists = append(artists, rows...)
+		if len(rows) < 500 {
+			break
+		}
+	}
+	timed(func() error { _, err := st.HasUnknownArtist(ctx, Source); return err })
+	for i := 0; i < len(artists); i += max(len(artists)/50, 1) {
+		id := sql.NullInt64{Int64: artists[i].ID, Valid: true}
+		timed(func() error {
+			if _, err := st.HasLooseTracks(ctx, db.HasLooseTracksParams{ArtistID: id, Source: Source}); err != nil {
+				return err
+			}
+			albums, err := st.ListAlbumsForArtist(ctx, db.ListAlbumsForArtistParams{ArtistID: id, Source: Source, Lim: 500})
+			if err != nil || len(albums) == 0 {
+				return err
+			}
+			_, err = st.ListTracksForAlbum(ctx, db.ListTracksForAlbumParams{AlbumID: sql.NullInt64{Int64: albums[0].ID, Valid: true}, Source: Source, Lim: 500})
+			return err
+		})
+	}
+	return worst
 }
 
 func prefix(s string, n int) string {

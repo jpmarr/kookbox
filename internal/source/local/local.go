@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"os"
@@ -92,6 +93,9 @@ func (s *Source) Search(ctx context.Context, q source.Query, page source.Page) (
 
 // Browse lists artists (root), an artist's albums, or an album's tracks.
 func (s *Source) Browse(ctx context.Context, node source.NodeRef, page source.Page) (source.Results, error) {
+	if node.Source != library.Source {
+		return source.Results{}, source.ErrNotFound
+	}
 	page = clampPage(page)
 	switch node.Kind {
 	case source.NodeRoot:
@@ -304,11 +308,10 @@ func embeddedPicture(path string) (io.ReadCloser, string, error) {
 		return nil, "", err
 	}
 	defer f.Close()
-	md, err := tag.ReadFrom(f)
+	pic, err := readPicture(f)
 	if err != nil {
 		return nil, "", errors.Join(source.ErrNotFound, err)
 	}
-	pic := md.Picture()
 	if pic == nil || len(pic.Data) == 0 {
 		return nil, "", source.ErrNotFound
 	}
@@ -320,4 +323,17 @@ func embeddedPicture(path string) (io.ReadCloser, string, error) {
 		typ = "application/octet-stream"
 	}
 	return io.NopCloser(bytes.NewReader(pic.Data)), typ, nil
+}
+
+func readPicture(r io.ReadSeeker) (pic *tag.Picture, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			pic, err = nil, fmt.Errorf("tag parser panic: %v", p)
+		}
+	}()
+	md, err := tag.ReadFrom(r)
+	if err != nil {
+		return nil, err
+	}
+	return md.Picture(), nil
 }

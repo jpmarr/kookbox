@@ -2,6 +2,8 @@ package library
 
 import (
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -47,12 +49,8 @@ func readMeta(root, path string) (Meta, error) {
 		return Meta{}, err
 	}
 
-	var m Meta
-	md, err := tag.ReadFrom(f)
-	switch {
-	case err == nil:
-		m = fromTags(md)
-	case !errors.Is(err, tag.ErrNoTagsFound):
+	m, err := safeTags(f)
+	if err != nil && !errors.Is(err, tag.ErrNoTagsFound) {
 		m.TagErr = err
 	}
 	fillFromPath(&m, root, path)
@@ -72,6 +70,20 @@ func isNativeDuration(path string) bool {
 		return true
 	}
 	return false
+}
+
+// safeTags converts parser panics on malformed files into errors.
+func safeTags(r io.ReadSeeker) (m Meta, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			m, err = Meta{}, fmt.Errorf("tag parser panic: %v", p)
+		}
+	}()
+	md, err := tag.ReadFrom(r)
+	if err != nil {
+		return Meta{}, err
+	}
+	return fromTags(md), nil
 }
 
 func fromTags(md tag.Metadata) Meta {
@@ -104,8 +116,12 @@ func findISRC(raw map[string]any) string {
 			return v
 		}
 	}
-	if c, ok := raw["TXXX"].(*tag.Comm); ok && strings.EqualFold(c.Description, "ISRC") {
-		return normaliseISRC(c.Text)
+	for k, v := range raw {
+		if c, ok := v.(*tag.Comm); ok && strings.HasPrefix(k, "TXXX") && strings.EqualFold(c.Description, "ISRC") {
+			if isrc := normaliseISRC(c.Text); isrc != "" {
+				return isrc
+			}
+		}
 	}
 	return ""
 }

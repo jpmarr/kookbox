@@ -34,12 +34,13 @@ var (
 type Result struct {
 	Added, Updated, Removed, Unchanged, Failed int
 	NeedsProbe                                 int
+	ArtChanged                                 int
 	// Retry lists files that changed while being read.
 	Retry []string
 }
 
 // Changed reports whether the scan altered the library.
-func (r Result) Changed() bool { return r.Added+r.Updated+r.Removed > 0 }
+func (r Result) Changed() bool { return r.Added+r.Updated+r.Removed+r.ArtChanged > 0 }
 
 type fileStat struct {
 	size    int64
@@ -86,6 +87,28 @@ func (s *Scanner) Scan(ctx context.Context, scopes ...string) (Result, error) {
 	return total, nil
 }
 
+// PruneOutsideRoots tombstones indexed files that no longer sit under any configured root.
+func (s *Scanner) PruneOutsideRoots(ctx context.Context) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	paths, err := s.st.ListLocalFilePaths(ctx)
+	if err != nil {
+		return 0, err
+	}
+	var outside []string
+	for _, p := range paths {
+		if s.rootOf(p) == "" {
+			outside = append(outside, p)
+		}
+	}
+	touched := map[int64]bool{}
+	if err := s.removeAll(ctx, outside, touched); err != nil {
+		return 0, err
+	}
+	_, err = s.refreshArt(ctx, touched)
+	return len(outside), err
+}
+
 func (r *Result) add(o Result) {
 	r.Added += o.Added
 	r.Updated += o.Updated
@@ -93,11 +116,14 @@ func (r *Result) add(o Result) {
 	r.Unchanged += o.Unchanged
 	r.Failed += o.Failed
 	r.NeedsProbe += o.NeedsProbe
+	r.ArtChanged += o.ArtChanged
 	r.Retry = append(r.Retry, o.Retry...)
 }
 
-func (s *Scanner) rootOf(path string) string {
-	for _, r := range s.roots {
+func (s *Scanner) rootOf(path string) string { return rootFor(s.roots, path) }
+
+func rootFor(roots []string, path string) string {
+	for _, r := range roots {
 		if path == r || strings.HasPrefix(path, r+string(filepath.Separator)) {
 			return r
 		}
@@ -125,17 +151,21 @@ func rangeOf(dir string) (lo, hi string) {
 
 func (s *Scanner) scanScope(ctx context.Context, root, scope string) (Result, error) {
 	var res Result
-	files, failedDirs, scopeOK := walkScope(root, scope)
+	files, failed, scopeOK := walkScope(root, scope)
 	known, err := s.knownFiles(ctx, scope)
 	if err != nil {
 		return res, err
 	}
-	work, removed := diffFiles(files, known, failedDirs, scopeOK)
+	work, removed := diffFiles(files, known, failed, scopeOK)
 	res.Unchanged = len(files) - len(work)
 
 	touched := map[int64]bool{}
-	if imageExts[strings.ToLower(filepath.Ext(scope))] {
-		if err := s.touchAlbumsIn(ctx, filepath.Dir(scope), touched); err != nil {
+	artScope := scope
+	if !isDir(scope) {
+		artScope = filepath.Dir(scope)
+	}
+	if isDir(scope) || isImage(scope) {
+		if err := s.touchAlbumsIn(ctx, artScope, touched); err != nil {
 			return res, err
 		}
 	}
@@ -149,10 +179,11 @@ func (s *Scanner) scanScope(ctx context.Context, root, scope string) (Result, er
 		return res, err
 	}
 	res.Removed += len(removed)
-	return res, s.refreshArt(ctx, touched)
+	res.ArtChanged, err = s.refreshArt(ctx, touched)
+	return res, err
 }
 
-func diffFiles(files, known map[string]fileStat, failedDirs []string, scopeOK bool) (work, removed []string) {
+func diffFiles(files, known map[string]fileStat, failed []string, scopeOK bool) (work, removed []string) {
 	for path, st := range files {
 		if k, ok := known[path]; !ok || k != st {
 			work = append(work, path)
@@ -161,7 +192,7 @@ func diffFiles(files, known map[string]fileStat, failedDirs []string, scopeOK bo
 	sort.Strings(work)
 	if scopeOK {
 		for path := range known {
-			if _, ok := files[path]; !ok && !underAny(path, failedDirs) {
+			if _, ok := files[path]; !ok && !underAny(path, failed) {
 				removed = append(removed, path)
 			}
 		}
@@ -233,7 +264,7 @@ func drain[T any](ch <-chan T) {
 
 func underAny(path string, dirs []string) bool {
 	for _, d := range dirs {
-		if strings.HasPrefix(path, d+string(filepath.Separator)) {
+		if path == d || strings.HasPrefix(path, d+string(filepath.Separator)) {
 			return true
 		}
 	}
@@ -241,9 +272,9 @@ func underAny(path string, dirs []string) bool {
 }
 
 // scopeOK is false when nothing may be removed: the root is missing or unreadable, or the walk was cut short.
-func walkScope(root, scope string) (files map[string]fileStat, failedDirs []string, scopeOK bool) {
+func walkScope(root, scope string) (files map[string]fileStat, failed []string, scopeOK bool) {
 	files = map[string]fileStat{}
-	if _, err := os.Stat(root); err != nil {
+	if _, err := os.Stat(root); err != nil || hidden(root, scope) {
 		return files, nil, false
 	}
 	info, err := os.Stat(scope)
@@ -253,7 +284,7 @@ func walkScope(root, scope string) (files map[string]fileStat, failedDirs []stri
 	case err != nil:
 		return files, nil, false
 	case !info.IsDir():
-		if isAudio(scope) {
+		if isAudio(scope) && info.Mode().IsRegular() {
 			files[scope] = statOf(info)
 		}
 		return files, nil, true
@@ -263,7 +294,7 @@ func walkScope(root, scope string) (files map[string]fileStat, failedDirs []stri
 			if path == scope {
 				return err
 			}
-			failedDirs = append(failedDirs, path)
+			failed = append(failed, path)
 			if d != nil && d.IsDir() {
 				return fs.SkipDir
 			}
@@ -279,13 +310,39 @@ func walkScope(root, scope string) (files map[string]fileStat, failedDirs []stri
 			return nil
 		}
 		info, err := os.Stat(path)
-		if err != nil || !info.Mode().IsRegular() {
-			return nil
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+		case err != nil:
+			failed = append(failed, path)
+		case info.Mode().IsRegular():
+			files[path] = statOf(info)
 		}
-		files[path] = statOf(info)
 		return nil
 	})
-	return files, failedDirs, err == nil
+	return files, failed, err == nil
+}
+
+// hidden reports whether any component of path below root starts with a dot.
+func hidden(root, path string) bool {
+	rel, err := filepath.Rel(root, path)
+	if err != nil || rel == "." {
+		return false
+	}
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		if strings.HasPrefix(part, ".") {
+			return true
+		}
+	}
+	return false
+}
+
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
+}
+
+func isImage(path string) bool {
+	return imageExts[strings.ToLower(filepath.Ext(path))]
 }
 
 func isAudio(path string) bool {
@@ -397,7 +454,8 @@ func (s *Scanner) albumID(ctx context.Context, q *db.Queries, artist sql.NullInt
 		return sql.NullInt64{}, nil
 	}
 	ck := "l\x00" + strconv.FormatInt(artist.Int64, 10) + "\x00" + key
-	if id, ok := cache[ck]; ok {
+	_, dated := cache[ck+"\x00dated"]
+	if id, ok := cache[ck]; ok && (dated || m.Year == 0) {
 		return sql.NullInt64{Int64: id, Valid: true}, nil
 	}
 	id, err := store.PutAlbum(ctx, q, artist, m.Album, nullInt(m.Year))
@@ -405,6 +463,9 @@ func (s *Scanner) albumID(ctx context.Context, q *db.Queries, artist sql.NullInt
 		return sql.NullInt64{}, err
 	}
 	cache[ck] = id
+	if m.Year > 0 {
+		cache[ck+"\x00dated"] = 1
+	}
 	return sql.NullInt64{Int64: id, Valid: true}, nil
 }
 
@@ -496,9 +557,9 @@ func (s *Scanner) touchAlbumsIn(ctx context.Context, dir string, touched map[int
 	return nil
 }
 
-func (s *Scanner) refreshArt(ctx context.Context, touched map[int64]bool) error {
+func (s *Scanner) refreshArt(ctx context.Context, touched map[int64]bool) (int, error) {
 	if len(touched) == 0 {
-		return nil
+		return 0, nil
 	}
 	ids := make([]int64, 0, len(touched))
 	for id := range touched {
@@ -510,18 +571,22 @@ func (s *Scanner) refreshArt(ctx context.Context, touched map[int64]bool) error 
 	for _, id := range ids {
 		files, err := s.st.ListAlbumFiles(ctx, sql.NullInt64{Int64: id, Valid: true})
 		if err != nil {
-			return err
+			return 0, err
 		}
 		art[id] = chooseArt(files, sidecars)
 	}
-	return s.st.InTx(ctx, func(q *db.Queries) error {
+	changed := 0
+	err := s.st.InTx(ctx, func(q *db.Queries) error {
 		for _, id := range ids {
-			if err := q.SetAlbumArt(ctx, db.SetAlbumArtParams{ArtPath: art[id], ID: id}); err != nil {
+			n, err := q.SetAlbumArt(ctx, db.SetAlbumArtParams{ArtPath: art[id], ID: id})
+			if err != nil {
 				return err
 			}
+			changed += int(n)
 		}
 		return nil
 	})
+	return changed, err
 }
 
 func chooseArt(files []db.ListAlbumFilesRow, sidecars map[string]string) sql.NullString {

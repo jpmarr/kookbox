@@ -1,13 +1,13 @@
 -- name: ListArtistsForSource :many
+WITH live AS (
+    SELECT DISTINCT CASE WHEN t.album_id IS NULL THEN t.artist_id ELSE al.artist_id END AS artist_id
+    FROM tracks t
+    LEFT JOIN albums al ON al.id = t.album_id
+    WHERE t.source = @source AND t.removed_at IS NULL
+)
 SELECT ar.id, ar.name
 FROM artists ar
-WHERE EXISTS (
-    SELECT 1 FROM albums al JOIN tracks t ON t.album_id = al.id
-    WHERE al.artist_id = ar.id AND t.source = @source AND t.removed_at IS NULL
-) OR EXISTS (
-    SELECT 1 FROM tracks t
-    WHERE t.album_id IS NULL AND t.artist_id = ar.id AND t.source = @source AND t.removed_at IS NULL
-)
+JOIN live ON live.artist_id = ar.id
 ORDER BY ar.name_key, ar.id
 LIMIT @lim OFFSET @off;
 
