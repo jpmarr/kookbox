@@ -71,7 +71,7 @@ type Library struct {
 	changes    chan Changed
 	ready      chan struct{}
 	configured []string
-	unverified bool
+	pruned     bool
 
 	mu      sync.Mutex
 	pending Changed
@@ -92,13 +92,11 @@ func New(st *store.Store, opts Options) (*Library, error) {
 		}
 		configured = append(configured, abs)
 	}
-	roots, verified := resolveRoots(configured, opts.Logger)
-	opts.Roots = roots
+	opts.Roots, _ = resolveRoots(configured, opts.Logger)
 	return &Library{
 		opts:       opts,
 		configured: configured,
-		unverified: !verified,
-		scanner:    NewScanner(st, roots, opts.Logger),
+		scanner:    NewScanner(st, opts.Roots, opts.Logger),
 		log:        opts.Logger,
 		changes:    make(chan Changed, 1),
 		ready:      make(chan struct{}),
@@ -121,24 +119,30 @@ func resolveRoots(configured []string, log *slog.Logger) (roots []string, allVer
 	return roots, allVerified
 }
 
-// prune tombstones tracks outside the roots once every root has been verified.
+// prune tombstones tracks outside the roots, once, after every root has resolved to where it did at startup.
 func (l *Library) prune(ctx context.Context) {
-	if l.unverified {
-		roots, verified := resolveRoots(l.configured, l.log)
-		if !verified {
-			return
-		}
-		if !slices.Equal(roots, l.opts.Roots) {
-			l.log.Error("library: a root now resolves elsewhere; restart to pick it up", "now", roots, "was", l.opts.Roots)
-			return
-		}
-		l.unverified = false
+	if l.pruned {
+		return
 	}
-	if n, err := l.scanner.PruneOutsideRoots(ctx); err != nil {
+	roots, verified := resolveRoots(l.configured, l.log)
+	if !verified {
+		return
+	}
+	if !slices.Equal(roots, l.opts.Roots) {
+		l.log.Error("library: a root now resolves elsewhere; restart to pick it up", "now", roots, "was", l.opts.Roots)
+		return
+	}
+	res, err := l.scanner.PruneOutsideRoots(ctx)
+	if err != nil {
 		l.log.Error("library: pruning removed roots failed", "err", err)
-	} else if n > 0 {
-		l.log.Info("library: removed tracks outside the configured roots", "count", n)
-		l.emit(Changed{Removed: n})
+		return
+	}
+	l.pruned = true
+	if res.Removed > 0 {
+		l.log.Info("library: removed tracks outside the configured roots", "count", res.Removed)
+	}
+	if res.Changed() {
+		l.emit(Changed{Removed: res.Removed, Updated: res.ArtChanged})
 	}
 }
 

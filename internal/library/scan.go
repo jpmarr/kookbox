@@ -89,12 +89,13 @@ func (s *Scanner) Scan(ctx context.Context, scopes ...string) (Result, error) {
 }
 
 // PruneOutsideRoots tombstones indexed files that no longer sit under any configured root.
-func (s *Scanner) PruneOutsideRoots(ctx context.Context) (int, error) {
+func (s *Scanner) PruneOutsideRoots(ctx context.Context) (Result, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	var res Result
 	paths, err := s.st.ListLocalFilePaths(ctx)
 	if err != nil {
-		return 0, err
+		return res, err
 	}
 	var outside []string
 	for _, p := range paths {
@@ -104,10 +105,11 @@ func (s *Scanner) PruneOutsideRoots(ctx context.Context) (int, error) {
 	}
 	touched := map[int64]bool{}
 	if err := s.removeAll(ctx, outside, touched); err != nil {
-		return 0, err
+		return res, err
 	}
-	_, err = s.refreshArt(ctx, touched)
-	return len(outside), err
+	res.Removed = len(outside)
+	res.ArtChanged, err = s.refreshArt(ctx, touched)
+	return res, err
 }
 
 func (r *Result) add(o Result) {

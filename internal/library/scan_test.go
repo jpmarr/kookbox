@@ -367,9 +367,9 @@ func TestPruneOutsideRoots(t *testing.T) {
 	gone := write(t, b, fixture.Track{Path: "b.mp3", Title: "B"})
 	scan(t, NewScanner(st, []string{a, b}, quiet), a, b)
 
-	n, err := NewScanner(st, []string{a}, quiet).PruneOutsideRoots(context.Background())
-	if err != nil || n != 1 {
-		t.Fatalf("pruned %d, %v", n, err)
+	res, err := NewScanner(st, []string{a}, quiet).PruneOutsideRoots(context.Background())
+	if err != nil || res.Removed != 1 {
+		t.Fatalf("pruned %+v, %v", res, err)
 	}
 	live := liveTracks(t, st)
 	if _, ok := live[gone]; ok || len(live) != 1 {

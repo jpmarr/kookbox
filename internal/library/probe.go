@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"log/slog"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -156,6 +157,9 @@ func (p *prober) probe(ctx context.Context, path string) (time.Duration, error) 
 }
 
 func readable(path string) bool {
+	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+		return false
+	}
 	f, err := openNonblocking(path)
 	if err != nil {
 		return false
