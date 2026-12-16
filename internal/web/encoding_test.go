@@ -158,6 +158,12 @@ func TestETags(t *testing.T) {
 			t.Errorf("%q: 304 without Vary", enc)
 		}
 	}
+	if rec := request(h, http.MethodGet, wasm, http.Header{"Accept-Encoding": {"br"}, "If-Match": {`"stale"`}}); rec.Code != http.StatusPreconditionFailed {
+		t.Errorf("stale If-Match on encoded: %d", rec.Code)
+	}
+	if rec := request(h, http.MethodGet, wasm, http.Header{"Accept-Encoding": {"br"}, "If-Match": {tags["br"]}}); rec.Code != http.StatusOK {
+		t.Errorf("matching If-Match on encoded: %d", rec.Code)
+	}
 	cross := request(h, http.MethodGet, wasm, http.Header{"Accept-Encoding": {"br"}, "If-None-Match": {tags["gzip"]}})
 	if cross.Code != 200 {
 		t.Errorf("cross-variant etag matched: %d", cross.Code)
@@ -215,6 +221,7 @@ func TestDevProxy(t *testing.T) {
 			return
 		}
 		seen = r.Clone(r.Context())
+		seen.Host = r.Host
 		w.Header().Set("Set-Cookie", "upstream=1")
 		w.Header().Set("Cross-Origin-Embedder-Policy", "unsafe-none")
 		_, _ = w.Write([]byte("from flutter " + r.URL.Path))
@@ -234,6 +241,9 @@ func TestDevProxy(t *testing.T) {
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status %d", resp.StatusCode)
+	}
+	if seen.Host != strings.TrimPrefix(proxy.URL, "http://") || seen.Header.Get("X-Forwarded-Host") == "" {
+		t.Errorf("public host not preserved: Host=%q X-Forwarded-Host=%q", seen.Host, seen.Header.Get("X-Forwarded-Host"))
 	}
 	if seen.Header.Get("Cookie") != "" || seen.Header.Get("Authorization") != "" {
 		t.Errorf("credentials forwarded: %v", seen.Header)

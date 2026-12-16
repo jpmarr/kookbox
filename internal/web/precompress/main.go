@@ -4,6 +4,7 @@ package main
 import (
 	"bytes"
 	"compress/gzip"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -49,7 +50,7 @@ func precompress(root string) (int, error) {
 			return err
 		}
 		if len(data) < minSize {
-			return nil
+			return removeSiblings(path)
 		}
 		wrote := false
 		for _, enc := range []struct {
@@ -62,7 +63,7 @@ func precompress(root string) (int, error) {
 			}
 			target := path + enc.suffix
 			if len(out) >= len(data) {
-				if err := os.Remove(target); err != nil && !os.IsNotExist(err) {
+				if err := removeIfExists(target); err != nil {
 					return err
 				}
 				continue
@@ -78,6 +79,17 @@ func precompress(root string) (int, error) {
 		return nil
 	})
 	return count, err
+}
+
+func removeSiblings(path string) error {
+	return errors.Join(removeIfExists(path+".br"), removeIfExists(path+".gz"))
+}
+
+func removeIfExists(path string) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 func shouldCompress(name string) bool {

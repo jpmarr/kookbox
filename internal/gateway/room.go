@@ -19,6 +19,8 @@ type Hub interface {
 // Room answers Join within one actor turn: Joined(ok, nil), then a replay of
 // at most ReplayBudget events or one Snapshot, then live events; or
 // Joined(nil, err) alone. Drop sub once Joined or Deliver returns false.
+// Join and Leave must not block; a later Join on the same connection
+// supersedes an earlier one.
 type Room interface {
 	Join(sub Subscription, epoch string, lastSeq uint64)
 	Leave(sub Subscription)

@@ -51,6 +51,19 @@ func TestPrecompress(t *testing.T) {
 	for _, name := range []string{"main.dart.a1b2c3d4.mjs", "assets/NOTICES", "canvaskit/skwasm.js"} {
 		checkRoundTrip(t, filepath.Join(dir, name), big)
 	}
+
+	shrunk := filepath.Join(dir, "main.dart.a1b2c3d4.mjs")
+	if err := os.WriteFile(shrunk, []byte("tiny"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := precompress(dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, suffix := range []string{".br", ".gz"} {
+		if _, err := os.Stat(shrunk + suffix); err == nil {
+			t.Errorf("stale %s left after the source shrank", suffix)
+		}
+	}
 	for _, name := range []string{"small.js", "icon.png", "noise.wasm", "already.js.gz", "canvaskit/skwasm.js.old"} {
 		for _, suffix := range []string{".br", ".gz"} {
 			if _, err := os.Stat(filepath.Join(dir, name+suffix)); err == nil {

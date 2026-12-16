@@ -4,6 +4,7 @@ package gateway
 import (
 	"context"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -130,10 +131,14 @@ func (g *Gateway) Shutdown(ctx context.Context) error {
 		return nil
 	case <-ctx.Done():
 		g.mu.Lock()
+		remaining := make([]*session, 0, len(g.sessions))
 		for s := range g.sessions {
-			_ = s.conn.CloseNow()
+			remaining = append(remaining, s)
 		}
 		g.mu.Unlock()
+		for _, s := range remaining {
+			go func() { _ = s.conn.CloseNow() }()
+		}
 		return ctx.Err()
 	}
 }
@@ -181,9 +186,27 @@ func (g *Gateway) originAllowed(r *http.Request) bool {
 	if g.allowed[origin] {
 		return true
 	}
-	_, host, _ := strings.Cut(origin, "://")
-	return host == stripDefaultPort(strings.ToLower(r.Host))
+	return sameHost(origin, r.Host)
 }
+
+// sameHost treats a request Host without a port as the origin scheme's default port.
+func sameHost(origin, requestHost string) bool {
+	u, err := url.Parse(origin)
+	if err != nil {
+		return false
+	}
+	port := u.Port()
+	if port == "" {
+		port = defaultPorts[u.Scheme]
+	}
+	host, reqPort, err := net.SplitHostPort(requestHost)
+	if err != nil {
+		host, reqPort = requestHost, defaultPorts[u.Scheme]
+	}
+	return strings.EqualFold(host, u.Hostname()) && reqPort == port
+}
+
+var defaultPorts = map[string]string{"http": "80", "https": "443"}
 
 // ParseOrigins parses a comma-separated list of http(s) origins.
 func ParseOrigins(list string) ([]string, error) {
@@ -217,14 +240,4 @@ func normaliseOrigin(s string) (string, error) {
 		host = strings.TrimSuffix(host, ":"+p)
 	}
 	return scheme + "://" + host, nil
-}
-
-func stripDefaultPort(host string) string {
-	if h, ok := strings.CutSuffix(host, ":80"); ok {
-		return h
-	}
-	if h, ok := strings.CutSuffix(host, ":443"); ok {
-		return h
-	}
-	return host
 }

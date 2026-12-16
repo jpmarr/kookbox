@@ -239,7 +239,11 @@ func (h *handler) serveIdentity(w http.ResponseWriter, r *http.Request, name str
 // serveEncoded ignores Range.
 func (h *handler) serveEncoded(w http.ResponseWriter, r *http.Request, v *variant) {
 	header := w.Header()
-	if etagMatches(r.Header.Get("If-None-Match"), v.etag) {
+	if im := r.Header.Get("If-Match"); im != "" && !etagMatches(im, v.etag, true) {
+		http.Error(w, http.StatusText(http.StatusPreconditionFailed), http.StatusPreconditionFailed)
+		return
+	}
+	if etagMatches(r.Header.Get("If-None-Match"), v.etag, false) {
 		header.Del("Content-Type")
 		w.WriteHeader(http.StatusNotModified)
 		return
@@ -259,9 +263,12 @@ func (h *handler) serveEncoded(w http.ResponseWriter, r *http.Request, v *varian
 	}
 }
 
-func etagMatches(ifNoneMatch, etag string) bool {
-	for candidate := range strings.SplitSeq(ifNoneMatch, ",") {
-		candidate = strings.TrimPrefix(strings.TrimSpace(candidate), "W/")
+func etagMatches(header, etag string, strong bool) bool {
+	for candidate := range strings.SplitSeq(header, ",") {
+		candidate = strings.TrimSpace(candidate)
+		if !strong {
+			candidate = strings.TrimPrefix(candidate, "W/")
+		}
 		if candidate == "*" || candidate == etag {
 			return true
 		}

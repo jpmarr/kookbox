@@ -244,12 +244,45 @@ func TestSwitchingRoomsLeavesTheOldOne(t *testing.T) {
 type gate struct {
 	mu      sync.Mutex
 	blocked chan struct{}
+	entered chan struct{}
 }
 
 func (g *gate) close() {
 	g.mu.Lock()
 	g.blocked = make(chan struct{})
+	g.entered = make(chan struct{}, 1)
 	g.mu.Unlock()
+}
+
+func (g *gate) waitEntered(t *testing.T) {
+	t.Helper()
+	g.mu.Lock()
+	entered := g.entered
+	g.mu.Unlock()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("writer never reached the gate")
+	}
+}
+
+func waitEnded(t *testing.T, gw *Gateway) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		gw.mu.Lock()
+		for s := range gw.sessions {
+			select {
+			case <-s.ended:
+				gw.mu.Unlock()
+				return
+			default:
+			}
+		}
+		gw.mu.Unlock()
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("session did not end")
 }
 
 func (g *gate) open() {
@@ -263,11 +296,16 @@ func (g *gate) open() {
 
 func (g *gate) wait() {
 	g.mu.Lock()
-	ch := g.blocked
+	ch, entered := g.blocked, g.entered
 	g.mu.Unlock()
-	if ch != nil {
-		<-ch
+	if ch == nil {
+		return
 	}
+	select {
+	case entered <- struct{}{}:
+	default:
+	}
+	<-ch
 }
 
 func TestOverflowClosesWithResync(t *testing.T) {
@@ -281,7 +319,9 @@ func TestOverflowClosesWithResync(t *testing.T) {
 	slow.event()
 
 	g.close()
-	for range 6 {
+	room.publish(nil)
+	g.waitEntered(t)
+	for range 5 {
 		room.publish(nil)
 	}
 	if room.subCount() != 0 {
@@ -303,18 +343,23 @@ func TestOverflowClosesWithResync(t *testing.T) {
 func TestProtocolMismatchSendsReloadEvenWhenQueueIsFull(t *testing.T) {
 	room := newFakeRoom("r1")
 	var g gate
-	_, url := newServer(t, Config{Hub: fakeHub{"r1": room}, SendBuffer: 4, beforeWrite: g.wait})
+	gw, url := newServer(t, Config{Hub: fakeHub{"r1": room}, SendBuffer: 4, beforeWrite: g.wait})
 	c := mustDial(t, userURL(url, "a"))
 	c.join("j", "r1", "", 0)
 	c.result()
 	c.event()
 
 	g.close()
-	for range 5 {
+	room.publish(nil)
+	g.waitEntered(t)
+	for range 4 {
 		room.publish(nil)
 	}
+	if room.subCount() != 1 {
+		t.Fatal("queue overflowed before the mismatch")
+	}
 	c.sendEnvelope(&kookboxv1.Envelope{Protocol: 99})
-	time.Sleep(50 * time.Millisecond)
+	waitEnded(t, gw)
 	g.open()
 
 	var reload *kookboxv1.Reload
@@ -429,6 +474,11 @@ func TestOriginAllowed(t *testing.T) {
 		{"box:8080", []string{"https://box:8080"}, true},
 		{"BOX:8080", []string{"http://box:8080"}, true},
 		{"box", []string{"https://box:443"}, true},
+		{"box", []string{"https://box"}, true},
+		{"box", []string{"http://box"}, true},
+		{"box:443", []string{"http://box:443"}, true},
+		{"box:8080", []string{"http://box"}, false},
+		{"box", []string{"http://box:8080"}, false},
 		{"box:8080", []string{"http://box:9090"}, false},
 		{"box:8080", []string{"http://evil.example"}, false},
 		{"box:8080", []string{"null"}, false},

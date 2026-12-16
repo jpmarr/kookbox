@@ -6,11 +6,13 @@ import (
 	"net/url"
 )
 
-// NewDevProxy never forwards credentials or accepts upstream cookies.
+// NewDevProxy keeps the public Host and never forwards credentials or upstream cookies.
 func NewDevProxy(target *url.URL) http.Handler {
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(target)
+			r.Out.Host = r.In.Host
+			r.SetXForwarded()
 			r.Out.Header.Del("Cookie")
 			r.Out.Header.Del("Authorization")
 		},

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -43,22 +42,27 @@ type session struct {
 	out  chan outbound
 	cmds chan *kookboxv1.Command
 
-	endOnce sync.Once
-	end     endReason
-	ended   chan struct{}
+	endOnce    sync.Once
+	end        endReason
+	ended      chan struct{}
+	cmdCtx     context.Context
+	cancelCmds context.CancelFunc
 
 	room Room
 	sub  *subscription
 }
 
 func newSession(g *Gateway, conn *websocket.Conn, p auth.Principal) *session {
+	cmdCtx, cancelCmds := context.WithCancel(context.Background())
 	return &session{
-		g:         g,
-		conn:      conn,
-		principal: p,
-		out:       make(chan outbound, g.cfg.SendBuffer),
-		cmds:      make(chan *kookboxv1.Command, commandBuffer),
-		ended:     make(chan struct{}),
+		g:          g,
+		conn:       conn,
+		principal:  p,
+		out:        make(chan outbound, g.cfg.SendBuffer),
+		cmds:       make(chan *kookboxv1.Command, commandBuffer),
+		ended:      make(chan struct{}),
+		cmdCtx:     cmdCtx,
+		cancelCmds: cancelCmds,
 	}
 }
 
@@ -79,6 +83,7 @@ func (s *session) terminate(r endReason) {
 	s.endOnce.Do(func() {
 		s.end = r
 		close(s.ended)
+		s.cancelCmds()
 	})
 }
 
@@ -239,6 +244,11 @@ func (s *session) dispatch() {
 		case <-s.ended:
 			return
 		case cmd := <-s.cmds:
+			select {
+			case <-s.ended:
+				return
+			default:
+			}
 			s.handle(cmd)
 		}
 	}
@@ -258,7 +268,7 @@ func (s *session) handle(cmd *kookboxv1.Command) {
 			s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_INVALID, "join a room first"))
 			return
 		}
-		ctx, cancel := context.WithTimeout(s.ctx, commandTimeout)
+		ctx, cancel := context.WithTimeout(s.cmdCtx, commandTimeout)
 		ok, e := s.room.Request(ctx, s.principal, kind.Request)
 		cancel()
 		if res := failure(id, e, ok == nil); res != nil {
@@ -271,7 +281,7 @@ func (s *session) handle(cmd *kookboxv1.Command) {
 			s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "search is not available"))
 			return
 		}
-		ctx, cancel := context.WithTimeout(s.ctx, commandTimeout)
+		ctx, cancel := context.WithTimeout(s.cmdCtx, commandTimeout)
 		ok, e := s.g.cfg.Searcher.Search(ctx, s.principal, kind.Search)
 		cancel()
 		if res := failure(id, e, ok == nil); res != nil {
@@ -305,14 +315,14 @@ func (s *session) join(id string, j *kookboxv1.JoinRoom) {
 	select {
 	case joined = <-sub.answered:
 	case <-timer.C:
-		if sub.state.CompareAndSwap(statePending, stateDead) {
+		if sub.abandon() {
 			room.Leave(sub)
 			s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer"))
 			return
 		}
 		joined = <-sub.answered
 	case <-s.ended:
-		sub.state.Store(stateDead)
+		sub.kill()
 		room.Leave(sub)
 		return
 	}
@@ -325,22 +335,42 @@ func (s *session) leave() {
 	if s.sub == nil {
 		return
 	}
-	s.sub.state.Store(stateDead)
+	s.sub.kill()
 	s.room.Leave(s.sub)
 	s.room, s.sub = nil, nil
 }
 
 const (
-	statePending int32 = iota
+	statePending = iota
 	stateActive
 	stateDead
 )
 
+// mu makes kill wait for any Deliver in progress, so no event from a room
+// can be enqueued after the session has left it.
 type subscription struct {
 	s         *session
 	commandID string
-	state     atomic.Int32
 	answered  chan bool
+
+	mu    sync.Mutex
+	state int
+}
+
+func (sub *subscription) kill() {
+	sub.mu.Lock()
+	sub.state = stateDead
+	sub.mu.Unlock()
+}
+
+func (sub *subscription) abandon() bool {
+	sub.mu.Lock()
+	defer sub.mu.Unlock()
+	if sub.state != statePending {
+		return false
+	}
+	sub.state = stateDead
+	return true
 }
 
 func (sub *subscription) Principal() auth.Principal { return sub.s.principal }
@@ -348,11 +378,9 @@ func (sub *subscription) Principal() auth.Principal { return sub.s.principal }
 func (sub *subscription) ReplayBudget() int { return cap(sub.s.out) / 2 }
 
 func (sub *subscription) Joined(ok *kookboxv1.JoinRoomResult, e *kookboxv1.Error) bool {
-	next := stateActive
-	if ok == nil {
-		next = stateDead
-	}
-	if !sub.state.CompareAndSwap(statePending, next) {
+	sub.mu.Lock()
+	defer sub.mu.Unlock()
+	if sub.state != statePending {
 		return false
 	}
 	res := failure(sub.commandID, e, ok == nil)
@@ -360,18 +388,18 @@ func (sub *subscription) Joined(ok *kookboxv1.JoinRoomResult, e *kookboxv1.Error
 		res = &kookboxv1.Result{CommandId: sub.commandID, Outcome: &kookboxv1.Result_JoinRoom{JoinRoom: ok}}
 	}
 	accepted := sub.s.reply(res) && ok != nil
-	if !accepted {
-		sub.state.Store(stateDead)
+	sub.state = stateDead
+	if accepted {
+		sub.state = stateActive
 	}
 	sub.answered <- accepted
 	return accepted
 }
 
 func (sub *subscription) Deliver(ev *kookboxv1.Event) bool {
-	if sub.state.Load() != stateActive {
-		return false
-	}
-	return sub.s.enqueue(outbound{ev: ev})
+	sub.mu.Lock()
+	defer sub.mu.Unlock()
+	return sub.state == stateActive && sub.s.enqueue(outbound{ev: ev})
 }
 
 func failure(id string, e *kookboxv1.Error, missing bool) *kookboxv1.Result {
