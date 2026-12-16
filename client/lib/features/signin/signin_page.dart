@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../state/providers.dart';
 
-/// Dev sign-in: a name only, until device sessions land.
 class SignInPage extends ConsumerStatefulWidget {
   const SignInPage({super.key, this.from});
 
@@ -26,6 +25,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
   }
 
   Future<void> _submit() async {
+    if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;

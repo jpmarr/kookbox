@@ -49,7 +49,6 @@ class CommandError implements Exception {
 
 const closeProtocol = 4002;
 
-/// One room over one WebSocket at a time: join, resume, resync and reconnect.
 class RoomConnection {
   RoomConnection({
     required this.roomId,
@@ -182,7 +181,6 @@ class RoomConnection {
       return;
     }
     _joinId = null;
-    _joinTimer?.cancel();
     switch (res.whichOutcome()) {
       case Result_Outcome.joinRoom:
         final j = res.joinRoom;
@@ -211,16 +209,17 @@ class RoomConnection {
       return _drop(t, retryNow: true);
     }
     _awaitingSnapshot = false;
-    if (_view.status == LinkStatus.live) {
-      _set(LinkStatus.live, next);
-    } else if (isSnapshot || next.seq >= _joinTarget!) {
+    if (isSnapshot || next.seq >= _joinTarget!) {
       _goLive(next);
+    } else if (_view.status == LinkStatus.live) {
+      _set(LinkStatus.live, next);
     } else {
       _view = RoomView(_view.status, next);
     }
   }
 
   void _goLive([RoomState? room]) {
+    _joinTimer?.cancel();
     _backoff.reset();
     _set(LinkStatus.live, room);
   }
@@ -264,8 +263,14 @@ class RoomConnection {
     _retry = Timer(_backoff.next(), start);
   }
 
+  // A socket can look open after the device sleeps; rejoining on it proves it.
   void _wake() {
-    if (_retry != null && _transport == null) start();
+    final t = _transport;
+    if (t == null) {
+      if (_retry != null) start();
+    } else if (_view.status == LinkStatus.live && _joinId == null) {
+      _join(t);
+    }
   }
 
   String _newId() => 'c${_nextId++}';
@@ -274,8 +279,7 @@ class RoomConnection {
     (Envelope(protocol: protocolVersion, command: cmd)).writeToBuffer(),
   );
 
-  /// Sends [cmd] and completes with its ok Result, or throws
-  /// [CommandError], [CommandTimeout] or [Disconnected].
+  /// Throws [CommandError], [CommandTimeout] or [Disconnected].
   Future<Result> send(Command cmd) async {
     final t = _transport;
     if (t == null || _view.status != LinkStatus.live) throw Disconnected();
@@ -288,6 +292,7 @@ class RoomConnection {
       res = await done.future.timeout(timeout);
     } on TimeoutException {
       _pending.remove(id);
+      if (_transport == t) _drop(t, retryNow: true);
       throw CommandTimeout();
     }
     if (res.whichOutcome() == Result_Outcome.error) {

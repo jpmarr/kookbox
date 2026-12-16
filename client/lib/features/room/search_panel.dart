@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../protocol/protocol.dart';
 import 'queue_view.dart';
 
-/// A debounced search box whose results can be requested.
 class SearchPanel extends StatefulWidget {
   const SearchPanel({super.key, required this.send, this.enabled = true});
 
@@ -34,6 +33,7 @@ class _SearchPanelState extends State<SearchPanel> {
   }
 
   void _onChanged(String text) {
+    _generation++;
     _debounce?.cancel();
     _debounce = Timer(debounce, () => _search(text));
   }
@@ -58,7 +58,10 @@ class _SearchPanelState extends State<SearchPanel> {
       });
     } catch (e) {
       if (!mounted || generation != _generation) return;
-      setState(() => _error = '$e');
+      setState(() {
+        _results = const [];
+        _error = '$e';
+      });
     }
   }
 

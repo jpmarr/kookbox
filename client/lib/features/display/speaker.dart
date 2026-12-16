@@ -8,7 +8,6 @@ import '../../platform/browser.dart';
 
 enum SpeakerStatus { off, connecting, playing, retrying, blocked }
 
-/// Plays the room stream, reconnecting with a fresh sid whenever it stops.
 class Speaker extends ValueNotifier<SpeakerStatus> {
   Speaker({
     required this.roomId,
@@ -31,6 +30,7 @@ class Speaker extends ValueNotifier<SpeakerStatus> {
   Timer? _retry;
   Timer? _stall;
   int _attempt = 0;
+  bool _disposed = false;
   String? sid;
 
   /// Must first be called from a user gesture so the browser allows playback.
@@ -48,11 +48,13 @@ class Speaker extends ValueNotifier<SpeakerStatus> {
       await _audio.play(
         '/rooms/${Uri.encodeComponent(roomId)}/stream.mp3?sid=$sid',
       );
-    } catch (_) {
-      if (attempt == _attempt && value != SpeakerStatus.off) {
+    } on PlaybackBlocked {
+      if (attempt == _attempt && !_disposed) {
         _audio.stop();
         value = SpeakerStatus.blocked;
       }
+    } catch (_) {
+      if (attempt == _attempt && !_disposed) _reconnect();
     }
   }
 
@@ -97,6 +99,8 @@ class Speaker extends ValueNotifier<SpeakerStatus> {
 
   @override
   void dispose() {
+    _disposed = true;
+    _attempt++;
     _retry?.cancel();
     _stall?.cancel();
     unawaited(_events.cancel());

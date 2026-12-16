@@ -263,6 +263,71 @@ void main() {
     });
   });
 
+  test('a join that never completes its snapshot times out', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.openAndJoin();
+      h.joined(epoch: 'e1', seq: 3);
+      async.elapse(const Duration(seconds: 10));
+      expect(h.t.closed, isTrue);
+      expect(h.status, LinkStatus.reconnecting);
+    });
+  });
+
+  test('a replay that stalls part way times out', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.live(seq: 5);
+      h.t.serverClose(1006);
+      async.elapse(const Duration(seconds: 1));
+      h.openAndJoin();
+      h.joined(epoch: 'e1', seq: 8, resumed: true);
+      h.event(queueEvent(room, 6, []));
+      async.elapse(const Duration(seconds: 10));
+      expect(h.transports, hasLength(2));
+      expect(h.t.closed, isTrue);
+    });
+  });
+
+  test('a wakeup while live probes the socket by rejoining on it', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.live(seq: 5);
+      h.wakeups.add(null);
+      h.flush();
+      final probe = h.t.sent.last.joinRoom;
+      expect(probe.epoch, 'e1');
+      expect(probe.lastSeq, Int64(5));
+      expect(h.status, LinkStatus.live);
+      h.joined(epoch: 'e1', seq: 5, resumed: true);
+      async.elapse(const Duration(seconds: 30));
+      expect(h.transports, hasLength(1));
+
+      h.wakeups.add(null);
+      h.flush();
+      async.elapse(const Duration(seconds: 10));
+      expect(
+        h.transports.first.closed,
+        isTrue,
+        reason: 'a half-open socket never answers',
+      );
+    });
+  });
+
+  test('a command timeout reconnects', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.live();
+      h.conn
+          .send(Command(request: Request()))
+          .catchError((Object _) => Result());
+      async.elapse(const Duration(seconds: 11));
+      expect(h.transports.first.closed, isTrue);
+      expect(h.transports, hasLength(2));
+      expect(h.openAndJoin().lastSeq, Int64(5));
+    });
+  });
+
   test('a wakeup retries immediately', () {
     fakeAsync((async) {
       final h = Harness(async)..conn.start();
@@ -318,17 +383,20 @@ void main() {
         err = e;
         return Result();
       });
-      async.elapse(const Duration(seconds: 11));
-      expect(err, isA<CommandTimeout>());
-
-      h.conn.send(Command(request: Request())).catchError((Object e) {
-        err = e;
-        return Result();
-      });
       h.flush();
       h.t.serverClose(1006);
       h.flush();
       expect(err, isA<Disconnected>());
+
+      async.elapse(const Duration(seconds: 1));
+      h.openAndJoin();
+      h.joined(epoch: 'e1', seq: 5, resumed: true);
+      h.conn.send(Command(request: Request())).catchError((Object e) {
+        err = e;
+        return Result();
+      });
+      async.elapse(const Duration(seconds: 11));
+      expect(err, isA<CommandTimeout>());
     });
   });
 

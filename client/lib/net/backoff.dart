@@ -1,6 +1,5 @@
 import 'dart:math';
 
-/// Exponential backoff with full jitter.
 class Backoff {
   Backoff({
     this.initial = const Duration(milliseconds: 500),

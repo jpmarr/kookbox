@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -26,9 +27,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/display',
-        builder: (_, state) => DisplayPage(
-          roomId: state.uri.queryParameters['room'] ?? defaultRoom,
-        ),
+        builder: (_, state) {
+          final room = state.uri.queryParameters['room'] ?? defaultRoom;
+          return DisplayPage(key: ValueKey(room), roomId: room);
+        },
       ),
       GoRoute(
         path: '/signin',

@@ -35,6 +35,7 @@ func TestSourceSearcher(t *testing.T) {
 		wantPage  source.Page
 		wantTotal uint32
 		wantCode  kookboxv1.ErrorCode
+		wantTitle string
 	}{
 		{name: "default page", q: &kookboxv1.Search{Query: " t "}, res: source.Results{Tracks: []source.Track{track}},
 			wantPage: source.Page{Offset: 0, Limit: 20}, wantTotal: 1},
@@ -42,6 +43,9 @@ func TestSourceSearcher(t *testing.T) {
 			wantPage: source.Page{Offset: 20, Limit: 10}, wantTotal: 22},
 		{name: "page size capped", q: &kookboxv1.Search{Query: "t", PageSize: 500},
 			wantPage: source.Page{Offset: 0, Limit: 50}, wantTotal: 0},
+		{name: "invalid utf-8 replaced", q: &kookboxv1.Search{Query: "t"},
+			res:      source.Results{Tracks: []source.Track{{Ref: track.Ref, Title: "a\xffb", Artist: "A", Album: "B", Duration: track.Duration}}},
+			wantPage: source.Page{Limit: 20}, wantTotal: 1, wantTitle: "a\uFFFDb"},
 		{name: "empty query", q: &kookboxv1.Search{Query: "  "}, wantCode: kookboxv1.ErrorCode_ERROR_CODE_INVALID},
 		{name: "source error", q: &kookboxv1.Search{Query: "t"}, err: errors.New("boom"),
 			wantPage: source.Page{Limit: 20}, wantCode: kookboxv1.ErrorCode_ERROR_CODE_INTERNAL},
@@ -67,7 +71,11 @@ func TestSourceSearcher(t *testing.T) {
 			}
 			if len(c.res.Tracks) > 0 {
 				got := out.GetTracks()[0]
-				if got.GetRef().GetId() != "7" || got.GetRef().GetSource() != "local" || got.GetTitle() != "T" ||
+				want := c.wantTitle
+				if want == "" {
+					want = "T"
+				}
+				if got.GetRef().GetId() != "7" || got.GetRef().GetSource() != "local" || got.GetTitle() != want ||
 					got.GetArtist() != "A" || got.GetAlbum() != "B" || got.GetDurationMs() != 61500 {
 					t.Fatalf("track %v", got)
 				}

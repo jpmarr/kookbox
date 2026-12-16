@@ -12,7 +12,6 @@ class DevName extends Notifier<String?> {
   @override
   String? build() => ref.read(browserProvider).readSetting(devNameKey);
 
-  /// Throws a [FormatException] when the server rejects [name].
   Future<void> signIn(String name) async {
     final browser = ref.read(browserProvider);
     final status = await browser.postDevSession(name);
@@ -61,9 +60,9 @@ class Room extends Notifier<RoomView> {
     return _conn.view;
   }
 
-  // The dev cookie is signed with a per-process key, so re-sign before every connect.
+  // The dev cookie key is per server process, so re-sign before every connect.
   Future<DevAuth> _authenticate(Browser browser) async {
-    final name = ref.read(devNameProvider);
+    final name = browser.readSetting(devNameKey);
     if (name == null) return DevAuth.rejected;
     final int status;
     try {

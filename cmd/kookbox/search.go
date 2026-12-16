@@ -21,7 +21,7 @@ type sourceSearcher struct {
 
 var _ gateway.Searcher = sourceSearcher{}
 
-// Search pages are 0-based; total is a lower bound because sources only report whether more exist.
+// Total is a lower bound: sources only report whether more results exist.
 func (s sourceSearcher) Search(ctx context.Context, _ auth.Principal, q *kookboxv1.Search) (*kookboxv1.SearchResult, *kookboxv1.Error) {
 	text := strings.TrimSpace(q.GetQuery())
 	if text == "" {
@@ -41,9 +41,9 @@ func (s sourceSearcher) Search(ctx context.Context, _ auth.Principal, q *kookbox
 	for _, t := range res.Tracks {
 		out.Tracks = append(out.Tracks, &kookboxv1.Track{
 			Ref:        &kookboxv1.TrackRef{Source: t.Ref.Source, Id: t.Ref.ID},
-			Title:      t.Title,
-			Artist:     t.Artist,
-			Album:      t.Album,
+			Title:      validUTF8(t.Title),
+			Artist:     validUTF8(t.Artist),
+			Album:      validUTF8(t.Album),
 			DurationMs: uint32(t.Duration.Milliseconds()),
 		})
 	}
@@ -55,3 +55,5 @@ func (s sourceSearcher) Search(ctx context.Context, _ auth.Principal, q *kookbox
 	}
 	return out, nil
 }
+
+func validUTF8(s string) string { return strings.ToValidUTF8(s, "\uFFFD") }

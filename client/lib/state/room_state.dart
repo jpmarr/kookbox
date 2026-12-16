@@ -11,7 +11,6 @@ class ResyncRequired implements Exception {
   String toString() => 'ResyncRequired: $reason';
 }
 
-/// The client's projection of one room, rebuilt from a Snapshot plus ordered events.
 class RoomState {
   RoomState({
     required this.roomId,
@@ -49,7 +48,7 @@ class RoomState {
   );
 }
 
-/// Applies one room event. Events at or below the current seq are ignored.
+/// Events at or below the current seq are ignored.
 RoomState applyEvent(RoomState state, Event event) {
   if (event.roomId != state.roomId) {
     throw ResyncRequired('event for room ${event.roomId}');

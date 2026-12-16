@@ -32,12 +32,13 @@ class RoomPage extends ConsumerWidget {
                 context.go('/display?room=${Uri.encodeComponent(roomId)}'),
             child: const Text('Display'),
           ),
-          TextButton(
+          IconButton(
+            tooltip: 'Sign out ${name ?? ''}',
+            icon: const Icon(Icons.logout),
             onPressed: () async {
               await ref.read(devNameProvider.notifier).signOut();
               if (context.mounted) context.go('/signin');
             },
-            child: Text('Sign out ${name ?? ''}'),
           ),
         ],
       ),

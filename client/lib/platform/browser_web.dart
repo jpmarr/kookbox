@@ -159,7 +159,12 @@ class _WebAudio implements AudioOutput {
   @override
   Future<void> play(String url) async {
     _el.src = url;
-    await _el.play().toDart;
+    try {
+      await _el.play().toDart;
+    } catch (e) {
+      if ('$e'.contains('NotAllowedError')) throw PlaybackBlocked();
+      rethrow;
+    }
   }
 
   @override

@@ -68,7 +68,7 @@ void main() {
 
   test('a refused play() asks for a tap; stop is final', () {
     fakeAsync((async) {
-      final audio = FakeAudio()..refuse = StateError('NotAllowedError');
+      final audio = FakeAudio()..refuse = PlaybackBlocked();
       final s = make(audio)..start();
       async.flushMicrotasks();
       expect(s.value, SpeakerStatus.blocked);
@@ -81,6 +81,29 @@ void main() {
       audio.emit(AudioEvent.error);
       async.elapse(const Duration(minutes: 1));
       expect(audio.played, hasLength(2));
+    });
+  });
+
+  test('other play() failures reconnect without a tap', () {
+    fakeAsync((async) {
+      final audio = FakeAudio()..refuse = StateError('network');
+      final s = make(audio)..start();
+      async.flushMicrotasks();
+      expect(s.value, SpeakerStatus.retrying);
+      audio.refuse = null;
+      async.elapse(const Duration(seconds: 1));
+      expect(audio.played, hasLength(2));
+    });
+  });
+
+  test('dispose during a pending play() is quiet', () {
+    fakeAsync((async) {
+      final audio = FakeAudio()..refuse = PlaybackBlocked();
+      final s = make(audio)..start();
+      s.dispose();
+      async.flushMicrotasks();
+      async.elapse(const Duration(minutes: 1));
+      expect(audio.played, hasLength(1));
     });
   });
 }
