@@ -190,4 +190,82 @@ void main() {
       poller.dispose();
     });
   });
+
+  for (final (skew, label) in [
+    (const Duration(minutes: 3), 'ahead of'),
+    (const Duration(minutes: -3), 'behind'),
+  ]) {
+    test('a kiosk clock 3 minutes $label the server keeps time', () {
+      fakeAsync((async) {
+        var fetches = 0;
+        final poller = JoinCodePoller(() async {
+          fetches++;
+          final server = clock.now().subtract(skew);
+          return JoinCode(
+            mode: JoinMode.rotating,
+            url: 'u$fetches',
+            serverNow: server,
+            rotatesAt: server.add(const Duration(minutes: 2)),
+            expiresAt: server.add(const Duration(minutes: 3)),
+          );
+        })..start();
+        async.flushMicrotasks();
+        expect(poller.value?.url, 'u1');
+        async.elapse(const Duration(seconds: 119));
+        expect(fetches, 1);
+        expect(poller.value?.url, 'u1');
+        async.elapse(const Duration(seconds: 1));
+        expect(fetches, 2);
+        expect(poller.value?.url, 'u2');
+        poller.dispose();
+      });
+    });
+
+    test('expiry follows the server clock with the kiosk $label it', () {
+      fakeAsync((async) {
+        var fail = false;
+        final poller = JoinCodePoller(
+          () async {
+            if (fail) throw StateError('down');
+            final server = clock.now().subtract(skew);
+            return JoinCode(
+              mode: JoinMode.frozen,
+              url: 'a',
+              serverNow: server,
+              expiresAt: server.add(const Duration(minutes: 2)),
+            );
+          },
+          backoff: Backoff(
+            initial: const Duration(seconds: 8),
+            random: FixedRandom(),
+          ),
+        )..start();
+        async.flushMicrotasks();
+        expect(poller.value?.url, 'a');
+        fail = true;
+        async.elapse(const Duration(seconds: 119));
+        expect(poller.value?.url, 'a');
+        async.elapse(const Duration(seconds: 1));
+        expect(poller.value, isNull);
+        poller.dispose();
+      });
+    });
+  }
+
+  test('a 401 clears the code and reports the lost session', () {
+    fakeAsync((async) {
+      var fail = false;
+      var lost = 0;
+      final poller = JoinCodePoller(() async {
+        if (fail) throw ApiError(401, 'sign in first');
+        return const JoinCode(mode: JoinMode.frozen, url: 'a');
+      }, onUnauthorized: () => lost++)..start();
+      async.flushMicrotasks();
+      fail = true;
+      async.elapse(const Duration(seconds: 60));
+      expect(poller.value, isNull);
+      expect(lost, 1);
+      poller.dispose();
+    });
+  });
 }

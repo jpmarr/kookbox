@@ -92,7 +92,10 @@ class AvatarBadge extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final bg = a?.color ?? colors.secondaryContainer;
     final fg = a == null ? colors.onSecondaryContainer : _foregroundOn(bg);
-    final initial = name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase();
+    final trimmed = name.trim();
+    final initial = trimmed.isEmpty
+        ? '?'
+        : trimmed.characters.first.toUpperCase();
     return Semantics(
       label: name,
       excludeSemantics: true,

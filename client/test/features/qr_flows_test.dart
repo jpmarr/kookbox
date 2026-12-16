@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/features/display/display_page.dart';
+import 'package:kookbox_client/main.dart';
 import 'package:kookbox_client/platform/browser.dart';
+import 'package:kookbox_client/state/providers.dart';
 import 'package:kookbox_client/ui/avatar.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -74,6 +79,7 @@ void main() {
       expect(browser.bodies['POST /api/display/pair/claim']!.last, {
         'pollToken': 'poll1',
         'replace': false,
+        'as': '',
       });
 
       approved = true;
@@ -128,24 +134,47 @@ void main() {
       expect(browser.count('POST /api/display/pair'), 3);
     });
 
+    void serveConsentClaim(
+      FakeBrowser b,
+      bool Function() approved, {
+      String Function()? serverSees,
+    }) {
+      servePairing(b);
+      b.on('POST /api/display/pair/claim', (body) {
+        if (!approved()) return const ApiResponse(202, {'status': 'waiting'});
+        final sees = serverSees?.call() ?? body!['as'];
+        if (body!['replace'] != true || body['as'] != sees) {
+          final name = (sees as String).replaceFirst('u_', '');
+          return ApiResponse(409, {
+            'error': 'signed in',
+            'room': 'main',
+            'name': name,
+          });
+        }
+        b
+          ..name = 'Display · main'
+          ..displayRoom = 'main';
+        return const ApiResponse(200, {'room': 'main'});
+      });
+    }
+
+    Future<void> tapVisible(WidgetTester tester, String key) async {
+      await tester.ensureVisible(find.byKey(Key(key)));
+      await tester.tap(find.byKey(Key(key)));
+      await tester.pump();
+      await tester.pump();
+    }
+
+    String question(String name) =>
+        'Turn this browser into a display for main? '
+        '$name will be signed out here.';
+
     testWidgets('asks before replacing a personal session', (tester) async {
       var approved = false;
       final browser = await pumpApp(
         tester,
         at: '/display',
-        setUp: (b) {
-          servePairing(b);
-          b.on('POST /api/display/pair/claim', (body) {
-            if (!approved) return const ApiResponse(202, {'status': 'waiting'});
-            if (body!['replace'] != true) {
-              return const ApiResponse(409, {'error': 'signed in'});
-            }
-            b
-              ..name = 'Display · main'
-              ..displayRoom = 'main';
-            return const ApiResponse(200, {'room': 'main'});
-          });
-        },
+        setUp: (b) => serveConsentClaim(b, () => approved),
       );
       await tester.pump();
       expect(find.byKey(const Key('pair-personal-note')), findsOneWidget);
@@ -153,33 +182,266 @@ void main() {
       expect(browser.bodies['POST /api/display/pair/claim']!.last, {
         'pollToken': 'poll1',
         'replace': false,
+        'as': 'u_jo',
       });
 
       approved = true;
       await tester.pump(const Duration(seconds: 2));
       await tester.pump();
-      expect(
-        find.text(
-          'Turn this browser into a display? jo will be signed out here.',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text(question('jo')), findsOneWidget);
       final claims = browser.count('POST /api/display/pair/claim');
       await tester.pump(const Duration(seconds: 10));
       expect(browser.count('POST /api/display/pair/claim'), claims);
       expect(find.byType(DisplayRoomView), findsNothing);
 
-      await tester.ensureVisible(find.byKey(const Key('pair-replace-confirm')));
-      await tester.tap(find.byKey(const Key('pair-replace-confirm')));
-      await tester.pump();
-      await tester.pump();
+      await tapVisible(tester, 'pair-replace-confirm');
       expect(browser.bodies['POST /api/display/pair/claim']!.last, {
         'pollToken': 'poll1',
         'replace': true,
+        'as': 'u_jo',
       });
       expect(find.byType(DisplayRoomView), findsOneWidget);
       await goLive(tester, browser.transports.single);
     });
+
+    testWidgets('consent is bound to the identity that was confirmed', (
+      tester,
+    ) async {
+      var sees = 'u_jo';
+      final browser = await pumpApp(
+        tester,
+        at: '/display',
+        setUp: (b) => serveConsentClaim(b, () => true, serverSees: () => sees),
+      );
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(find.text(question('jo')), findsOneWidget);
+
+      browser.name = 'kim';
+      sees = 'u_kim';
+      await ProviderScope.containerOf(tester.element(find.byType(KookboxApp)))
+          .read(sessionProvider.notifier)
+          .refresh();
+      await tapVisible(tester, 'pair-replace-confirm');
+      expect(browser.bodies['POST /api/display/pair/claim']!.last, {
+        'pollToken': 'poll1',
+        'replace': false,
+        'as': 'u_kim',
+      });
+      expect(find.text(question('kim')), findsOneWidget);
+      expect(find.byType(DisplayRoomView), findsNothing);
+
+      await tapVisible(tester, 'pair-replace-confirm');
+      expect(browser.bodies['POST /api/display/pair/claim']!.last, {
+        'pollToken': 'poll1',
+        'replace': true,
+        'as': 'u_kim',
+      });
+      expect(find.byType(DisplayRoomView), findsOneWidget);
+      await goLive(tester, browser.transports.single);
+    });
+
+    testWidgets('a later 409 naming someone else asks again', (tester) async {
+      var sees = 'u_jo';
+      final browser = await pumpApp(
+        tester,
+        at: '/display',
+        setUp: (b) => serveConsentClaim(b, () => true, serverSees: () => sees),
+      );
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      sees = 'u_kim';
+      await tapVisible(tester, 'pair-replace-confirm');
+      expect(
+        browser.bodies['POST /api/display/pair/claim']!.last?['replace'],
+        true,
+      );
+      expect(find.text(question('kim')), findsOneWidget);
+      final claims = browser.count('POST /api/display/pair/claim');
+      await tester.pump(const Duration(seconds: 10));
+      expect(browser.count('POST /api/display/pair/claim'), claims);
+    });
+
+    testWidgets('a new pairing forgets the earlier consent', (tester) async {
+      var expired = false;
+      final browser = await pumpApp(
+        tester,
+        at: '/display',
+        setUp: (b) {
+          serveConsentClaim(b, () => false);
+          b.on('POST /api/display/pair/claim', (body) {
+            if (expired && body!['pollToken'] == 'poll1') {
+              return const ApiResponse(410, {'error': 'gone'});
+            }
+            if (body!['pollToken'] == 'poll1' && body['replace'] != true) {
+              return const ApiResponse(409, {
+                'error': 'signed in',
+                'room': 'main',
+                'name': 'jo',
+              });
+            }
+            return const ApiResponse(202, {'status': 'waiting'});
+          });
+        },
+      );
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(find.text(question('jo')), findsOneWidget);
+      expired = true;
+      await tapVisible(tester, 'pair-replace-confirm');
+      await tester.pump();
+      expect(browser.count('POST /api/display/pair'), 2);
+      expect(find.byKey(const Key('pair-replace-question')), findsNothing);
+      await tester.pump(const Duration(seconds: 2));
+      expect(browser.bodies['POST /api/display/pair/claim']!.last, {
+        'pollToken': 'poll2',
+        'replace': false,
+        'as': 'u_jo',
+      });
+    });
+
+    testWidgets('a claim the browser did not keep offers to start again', (
+      tester,
+    ) async {
+      final browser = await pumpApp(
+        tester,
+        name: null,
+        at: '/display',
+        setUp: (b) {
+          servePairing(b);
+          b.on(
+            'POST /api/display/pair/claim',
+            (_) => const ApiResponse(200, {'room': 'main'}),
+          );
+        },
+      );
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const Key('pair-failure')), findsOneWidget);
+      expect(find.textContaining('KOOKBOX_INSECURE_COOKIES=1'), findsOneWidget);
+      expect(find.byKey(const Key('pair-code')), findsNothing);
+      final claims = browser.count('POST /api/display/pair/claim');
+      await tester.pump(const Duration(seconds: 10));
+      expect(browser.count('POST /api/display/pair/claim'), claims);
+
+      await tapVisible(tester, 'pair-start-again');
+      expect(browser.count('POST /api/display/pair'), 2);
+      expect(find.text('AB12-CD34'), findsOneWidget);
+    });
+
+    testWidgets('a transient failure after the claim retries', (tester) async {
+      final browser = await pumpApp(
+        tester,
+        name: null,
+        at: '/display',
+        setUp: (b) {
+          servePairing(b);
+          b.on('POST /api/display/pair/claim', (_) {
+            b
+              ..meFailure = 503
+              ..name = 'Display · main'
+              ..displayRoom = 'main';
+            return const ApiResponse(200, {'room': 'main'});
+          });
+        },
+      );
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(find.byKey(const Key('pair-failure')), findsNothing);
+      browser.meFailure = null;
+      for (var i = 0; i < 10 && browser.transports.isEmpty; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(find.byType(DisplayRoomView), findsOneWidget);
+      await goLive(tester, browser.transports.single);
+    });
+
+    testWidgets('a 401 for the join code falls back to pairing', (
+      tester,
+    ) async {
+      var revoked = false;
+      final browser = await pumpApp(
+        tester,
+        name: 'Display · main',
+        displayRoom: 'main',
+        at: '/display',
+        setUp: (b) {
+          servePairing(b);
+          b.on('POST /api/rooms/main/join-code', (_) {
+            if (!revoked) {
+              return const ApiResponse(200, {
+                'mode': 'frozen',
+                'approval': false,
+                'url': 'https://kookbox.test/join#t=abc',
+              });
+            }
+            b
+              ..name = null
+              ..displayRoom = null;
+            return const ApiResponse(401, {'error': 'sign in first'});
+          });
+        },
+      );
+      await tester.pump();
+      await goLive(tester, browser.transports.single);
+      expect(find.byKey(const Key('join-qr')), findsOneWidget);
+      revoked = true;
+      await tester.pump(const Duration(seconds: 60));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(DisplayRoomView), findsNothing);
+      expect(find.text('7K3M-ZQ9H'), findsOneWidget);
+    });
+
+    for (final (size, label) in [
+      (const Size(568, 320), 'landscape'),
+      (const Size(360, 640), 'portrait'),
+    ]) {
+      testWidgets('the join QR leaves the speaker reachable ($label)', (
+        tester,
+      ) async {
+        tester.view
+          ..physicalSize = size
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final browser = await pumpApp(
+          tester,
+          name: 'Display · main',
+          displayRoom: 'main',
+          at: '/display',
+          setUp: (b) => b.on(
+            'POST /api/rooms/main/join-code',
+            (_) => ApiResponse(200, {
+              'mode': 'frozen',
+              'approval': false,
+              'url': 'https://kookbox.test/join#t=abc',
+              'expiresAt': clock
+                  .now()
+                  .add(const Duration(minutes: 10))
+                  .toIso8601String(),
+            }),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        await goLive(tester, browser.transports.single);
+        final qr = tester.getRect(find.byKey(const Key('join-qr')));
+        final speaker = find.byKey(const Key('start-speaker'));
+        await tester.ensureVisible(speaker);
+        await tester.pump();
+        expect(
+          tester
+              .getRect(find.byKey(const Key('join-qr')))
+              .overlaps(tester.getRect(speaker)),
+          isFalse,
+        );
+        expect(qr.width, lessThanOrEqualTo(size.width));
+        await tester.tap(speaker);
+        await tester.pump();
+        expect(browser.audio.played, hasLength(1));
+      });
+    }
 
     testWidgets('an unreachable server retries instead of pairing', (
       tester,
@@ -268,6 +530,48 @@ void main() {
         'room': 'main',
       });
       expect(find.byKey(const Key('pair-done')), findsOneWidget);
+    });
+
+    testWidgets('locks the room while approving and keeps the submitted one', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      final browser = await pumpApp(
+        tester,
+        at: '/pair',
+        setUp: (b) {
+          b
+            ..pairCode = '7K3MZQ9H'
+            ..member('main', ['join', 'invite'])
+            ..member('party', ['join', 'invite'])
+            ..gates['POST /api/display/pair/approve'] = gate;
+          servePreview(b);
+        },
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('pair-room')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('party').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('pair-approve')));
+      await tester.pump();
+      expect(
+        tester
+            .widget<DropdownMenu<String>>(find.byKey(const Key('pair-room')))
+            .enabled,
+        isFalse,
+      );
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(
+        browser.bodies['POST /api/display/pair/approve']!.single?['room'],
+        'party',
+      );
+      expect(find.text('party is on the screen now.'), findsOneWidget);
+      await tester.tap(find.text('Back to the room'));
+      await tester.pumpAndSettle();
+      expect(find.text('kookbox · party'), findsOneWidget);
+      await goLive(tester, browser.transports.single, room: 'party');
     });
 
     testWidgets('says so when the user may not invite anywhere', (
@@ -609,6 +913,33 @@ void main() {
       await tester.tap(find.byKey(const Key('handoff-confirm')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('handoff-no-rooms')), findsOneWidget);
+    });
+
+    testWidgets('the confirmation scrolls on a small screen with big text', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = const Size(320, 420)
+        ..devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final browser = await pumpApp(
+        tester,
+        name: 'jo',
+        joinToken: 'h1',
+        at: '/handoff',
+        setUp: serveHandoff,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(SafeArea), findsWidgets);
+      final confirm = find.byKey(const Key('handoff-confirm'));
+      await tester.ensureVisible(confirm);
+      await tester.pumpAndSettle();
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(browser.count('POST /api/handoff'), 1);
+      await goLive(tester, browser.transports.single);
     });
 
     testWidgets('a used code says so', (tester) async {

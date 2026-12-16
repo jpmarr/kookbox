@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -120,38 +121,56 @@ class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
         ref.read(sessionProvider.notifier).signedOutByServer();
       }
     });
+    final content = [
+      LinkBanner(
+        status: view.status,
+        onReload: () => ref.read(browserProvider).reload(),
+      ),
+      if (view.status != LinkStatus.roomNotFound &&
+          view.status != LinkStatus.notMember)
+        ValueListenableBuilder(
+          valueListenable: _speaker,
+          builder: (context, status, _) => SpeakerControl(
+            status: status,
+            onStart: _speaker.start,
+            onStop: _speaker.stop,
+          ),
+        ),
+      NowPlaying(entry: view.room.nowPlaying, large: true),
+      const Divider(),
+      QueueList(queue: view.room.queue, large: true),
+    ];
     return Scaffold(
       body: SafeArea(
-        child: Stack(
-          children: [
-            ListView(
-              padding: const EdgeInsets.all(24),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final side = box.maxWidth >= 720 || box.maxWidth > box.maxHeight;
+            if (!side) {
+              return ListView(
+                padding: const EdgeInsets.all(24),
+                children: [
+                  Center(child: JoinQrPanel(roomId: widget.roomId)),
+                  ...content,
+                ],
+              );
+            }
+            final qr = min(200.0, min(box.maxWidth * 0.3, box.maxHeight * 0.5));
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                LinkBanner(
-                  status: view.status,
-                  onReload: () => ref.read(browserProvider).reload(),
-                ),
-                if (view.status != LinkStatus.roomNotFound &&
-                    view.status != LinkStatus.notMember)
-                  ValueListenableBuilder(
-                    valueListenable: _speaker,
-                    builder: (context, status, _) => SpeakerControl(
-                      status: status,
-                      onStart: _speaker.start,
-                      onStop: _speaker.stop,
-                    ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.all(24),
+                    children: content,
                   ),
-                NowPlaying(entry: view.room.nowPlaying, large: true),
-                const Divider(),
-                QueueList(queue: view.room.queue, large: true),
+                ),
+                SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(0, 16, 16, 16),
+                  child: JoinQrPanel(roomId: widget.roomId, qrSize: qr),
+                ),
               ],
-            ),
-            Positioned(
-              right: 24,
-              bottom: 24,
-              child: JoinQrPanel(roomId: widget.roomId),
-            ),
-          ],
+            );
+          },
         ),
       ),
     );

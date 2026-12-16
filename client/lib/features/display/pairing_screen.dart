@@ -30,9 +30,11 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
   PairingCode? _code;
   String? _error;
   Timer? _timer;
-  bool _replace = false;
-  bool _asking = false;
+  String? _confirmedAs;
+  String? _askAs;
   String? _askRoom;
+  String? _askName;
+  String? _failure;
 
   KookboxApi get _api => ref.read(apiProvider);
 
@@ -58,8 +60,17 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
     return d < pairPollInterval ? pairPollInterval : d;
   }
 
+  void _resetConsent() {
+    _confirmedAs = null;
+    _askAs = null;
+    _askRoom = null;
+    _askName = null;
+  }
+
   Future<void> _pair() async {
     _timer?.cancel();
+    _resetConsent();
+    _failure = null;
     try {
       final code = await _api.startPairing();
       if (!mounted) return;
@@ -82,8 +93,13 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
   Future<void> _poll() async {
     final code = _code;
     if (code == null) return _pair();
+    final as = ref.read(sessionProvider).userId ?? '';
     try {
-      final room = await _api.claimPairing(code.pollToken, replace: _replace);
+      final room = await _api.claimPairing(
+        code.pollToken,
+        as: as,
+        replace: _confirmedAs == as,
+      );
       if (!mounted) return;
       _backoff.reset();
       if (room == null) return _after(pairPollInterval, _poll);
@@ -94,8 +110,10 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
       if (e.status == 409) {
         _timer?.cancel();
         setState(() {
-          _asking = true;
+          _confirmedAs = null;
+          _askAs = as;
           _askRoom = e.body['room'] as String?;
+          _askName = e.body['name'] as String?;
         });
         return;
       }
@@ -107,17 +125,32 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
 
   void _confirmReplace() {
     setState(() {
-      _asking = false;
-      _replace = true;
+      _confirmedAs = _askAs;
+      _askAs = null;
     });
     _poll();
   }
 
   Future<void> _becomeDisplay() async {
+    final int status;
     try {
-      await ref.read(sessionProvider.notifier).refresh();
-    } catch (_) {}
-    if (!mounted || ref.read(sessionProvider).isDisplay) return;
+      status = await ref.read(sessionProvider.notifier).refresh();
+    } catch (_) {
+      if (mounted) _after(_retryDelay(), _becomeDisplay);
+      return;
+    }
+    if (!mounted) return;
+    if (status == 200 && ref.read(sessionProvider).isDisplay) return;
+    if (status == 200 || status == 401) {
+      _timer?.cancel();
+      setState(() {
+        _code = null;
+        _failure =
+            "This browser didn't keep the display sign-in. If you're on "
+            'plain HTTP, set KOOKBOX_INSECURE_COOKIES=1 or use HTTPS.';
+      });
+      return;
+    }
     _after(_retryDelay(), _becomeDisplay);
   }
 
@@ -129,9 +162,11 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
     final person = session.signedIn && !session.isDisplay
         ? session.name ?? 'The signed-in person'
         : null;
+    final asking = _askAs != null;
     final question = _askRoom == null
         ? 'Turn this browser into a display?'
         : 'Turn this browser into a display for $_askRoom?';
+    final who = _askName ?? person ?? 'The signed-in person';
     return Scaffold(
       body: SafeArea(
         child: LayoutBuilder(
@@ -150,7 +185,23 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                       style: text.headlineSmall,
                     ),
                     const SizedBox(height: 24),
-                    if (code == null)
+                    if (_failure != null) ...[
+                      Text(
+                        _failure!,
+                        key: const Key('pair-failure'),
+                        textAlign: TextAlign.center,
+                        style: text.titleMedium,
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton(
+                        key: const Key('pair-start-again'),
+                        onPressed: () {
+                          setState(() => _failure = null);
+                          _pair();
+                        },
+                        child: const Text('Start again'),
+                      ),
+                    ] else if (code == null)
                       SizedBox.square(
                         dimension: side,
                         child: Center(
@@ -176,10 +227,9 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                       ),
                     ],
                     const SizedBox(height: 16),
-                    if (_asking) ...[
+                    if (asking) ...[
                       Text(
-                        '$question ${person ?? 'The signed-in person'} '
-                        'will be signed out here.',
+                        '$question $who will be signed out here.',
                         key: const Key('pair-replace-question'),
                         textAlign: TextAlign.center,
                         style: text.titleLarge,

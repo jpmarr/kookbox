@@ -104,4 +104,19 @@ void main() {
     );
     expect(find.text('G'), findsOneWidget);
   });
+
+  testWidgets('the initial is the first grapheme', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Column(
+          children: [
+            AvatarBadge(avatar: null, name: '👩‍👩‍👧 crew'),
+            AvatarBadge(avatar: null, name: ' émile'),
+          ],
+        ),
+      ),
+    );
+    expect(find.text('👩‍👩‍👧'), findsOneWidget);
+    expect(find.text('É'), findsOneWidget);
+  });
 }

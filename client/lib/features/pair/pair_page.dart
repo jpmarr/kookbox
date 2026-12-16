@@ -25,6 +25,7 @@ class _PairPageState extends ConsumerState<PairPage> {
   _Stage _stage = _Stage.enter;
   String? _code;
   String? _room;
+  String? _pairedRoom;
   String? _error;
 
   @override
@@ -92,7 +93,12 @@ class _PairPageState extends ConsumerState<PairPage> {
     });
     try {
       await ref.read(apiProvider).approvePairing(code, room);
-      if (mounted) setState(() => _stage = _Stage.done);
+      if (mounted) {
+        setState(() {
+          _stage = _Stage.done;
+          _pairedRoom = room;
+        });
+      }
     } on ApiError catch (e) {
       if (!mounted) return;
       setState(() {
@@ -163,12 +169,13 @@ class _PairPageState extends ConsumerState<PairPage> {
       ],
       _Stage.done => [
         Text(
-          '${_roomName(_room!)} is on the screen now.',
+          '${_roomName(_pairedRoom!)} is on the screen now.',
           key: const Key('pair-done'),
         ),
         const SizedBox(height: 12),
         FilledButton(
-          onPressed: () => context.go('/room/${Uri.encodeComponent(_room!)}'),
+          onPressed: () =>
+              context.go('/room/${Uri.encodeComponent(_pairedRoom!)}'),
           child: const Text('Back to the room'),
         ),
       ],
@@ -190,6 +197,7 @@ class _PairPageState extends ConsumerState<PairPage> {
                     key: const Key('pair-room'),
                     label: const Text('Room'),
                     initialSelection: _room,
+                    enabled: _stage != _Stage.approving,
                     onSelected: (r) => setState(() => _room = r),
                     dropdownMenuEntries: [
                       for (final r in rooms)

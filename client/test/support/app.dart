@@ -36,7 +36,11 @@ Future<FakeBrowser> pumpApp(
   return browser;
 }
 
-Future<void> goLive(WidgetTester tester, FakeTransport t) async {
+Future<void> goLive(
+  WidgetTester tester,
+  FakeTransport t, {
+  String room = 'main',
+}) async {
   t.open();
   await tester.pump();
   t.pushResult(
@@ -47,7 +51,7 @@ Future<void> goLive(WidgetTester tester, FakeTransport t) async {
   );
   t.pushEvent(
     snapshotEvent(
-      'main',
+      room,
       1,
       now: entry('np', title: 'Now Song'),
       queue: [entry('f1', title: 'Filler One')],

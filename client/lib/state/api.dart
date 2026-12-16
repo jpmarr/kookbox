@@ -48,6 +48,7 @@ class JoinCode {
     this.url,
     this.expiresAt,
     this.rotatesAt,
+    this.serverNow,
   });
 
   final JoinMode mode;
@@ -55,6 +56,16 @@ class JoinCode {
   final String? url;
   final DateTime? expiresAt;
   final DateTime? rotatesAt;
+  final DateTime? serverNow;
+
+  /// The same code with its times moved onto a clock [by] behind the server's.
+  JoinCode shifted(Duration by) => JoinCode(
+    mode: mode,
+    approval: approval,
+    url: url,
+    expiresAt: expiresAt?.subtract(by),
+    rotatesAt: rotatesAt?.subtract(by),
+  );
 
   bool expired(DateTime now) => expiresAt != null && !now.isBefore(expiresAt!);
 }
@@ -117,11 +128,15 @@ class KookboxApi {
   }
 
   /// Returns the paired room once approved, or null while still waiting.
-  Future<String?> claimPairing(String pollToken, {bool replace = false}) async {
+  Future<String?> claimPairing(
+    String pollToken, {
+    required String as,
+    bool replace = false,
+  }) async {
     final res = await _call(
       'POST',
       '/api/display/pair/claim',
-      {'pollToken': pollToken, 'replace': replace},
+      {'pollToken': pollToken, 'replace': replace, 'as': as},
       const {200, 202},
     );
     return res.status == 200 ? res.body['room'] as String? ?? '' : null;
@@ -149,6 +164,7 @@ class KookboxApi {
       url: b['url'] as String?,
       expiresAt: parseTime(b['expiresAt']),
       rotatesAt: parseTime(b['rotatesAt']),
+      serverNow: parseTime(b['serverNow']),
     );
   }
 

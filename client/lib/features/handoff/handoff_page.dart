@@ -215,18 +215,20 @@ class _HandoffPageState extends ConsumerState<HandoffPage> {
       ],
     };
     return Scaffold(
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
-          child: Padding(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('kookbox', style: text.displaySmall),
-                const SizedBox(height: 16),
-                ...children,
-              ],
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('kookbox', style: text.displaySmall),
+                  const SizedBox(height: 16),
+                  ...children,
+                ],
+              ),
             ),
           ),
         ),

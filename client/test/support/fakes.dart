@@ -100,6 +100,7 @@ class FakeBrowser implements Browser {
   List<String> pending = [];
   final handlers = <String, ApiResponse Function(Map<String, Object?>? body)>{};
   final bodies = <String, List<Map<String, Object?>?>>{};
+  final gates = <String, Completer<void>>{};
   final calls = <String>[];
   final settings = <String, String>{};
   final transports = <FakeTransport>[];
@@ -147,6 +148,7 @@ class FakeBrowser implements Browser {
     final route = '$method $path';
     calls.add(route);
     (bodies[route] ??= []).add(body);
+    if (gates[route] case final gate?) await gate.future;
     if (handlers[route] case final handler?) return handler(body);
     switch (route) {
       case 'GET /api/me':

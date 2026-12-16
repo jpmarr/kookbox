@@ -25,7 +25,7 @@ Duration joinCodeRefetchDelay(JoinCode code, DateTime now) {
 }
 
 class JoinCodePoller extends ValueNotifier<JoinCode?> {
-  JoinCodePoller(this._fetch, {Backoff? backoff})
+  JoinCodePoller(this._fetch, {Backoff? backoff, this.onUnauthorized})
     : _backoff =
           backoff ??
           Backoff(
@@ -35,6 +35,7 @@ class JoinCodePoller extends ValueNotifier<JoinCode?> {
       super(null);
 
   final Future<JoinCode> Function() _fetch;
+  final void Function()? onUnauthorized;
   final Backoff _backoff;
   Timer? _timer;
   Timer? _expiry;
@@ -56,14 +57,19 @@ class JoinCodePoller extends ValueNotifier<JoinCode?> {
   Future<void> _poll() async {
     _timer?.cancel();
     try {
-      final code = await _fetch();
+      final raw = await _fetch();
       if (_disposed) return;
+      final skew = raw.serverNow?.difference(clock.now()) ?? Duration.zero;
+      final code = raw.shifted(skew);
       _backoff.reset();
       _show(code);
       _timer = Timer(joinCodeRefetchDelay(code, clock.now()), _poll);
     } catch (e) {
       if (_disposed) return;
-      if (e is ApiError && (e.status == 403 || e.status == 404)) _show(null);
+      if (e is ApiError && const {401, 403, 404}.contains(e.status)) {
+        _show(null);
+        if (e.status == 401) onUnauthorized?.call();
+      }
       final wait = _backoff.next();
       _timer = Timer(
         wait < joinCodeMinRefetch ? joinCodeMinRefetch : wait,
@@ -82,9 +88,10 @@ class JoinCodePoller extends ValueNotifier<JoinCode?> {
 }
 
 class JoinQrPanel extends ConsumerStatefulWidget {
-  const JoinQrPanel({super.key, required this.roomId});
+  const JoinQrPanel({super.key, required this.roomId, this.qrSize = 200});
 
   final String roomId;
+  final double qrSize;
 
   @override
   ConsumerState<JoinQrPanel> createState() => _JoinQrPanelState();
@@ -97,7 +104,16 @@ class _JoinQrPanelState extends ConsumerState<JoinQrPanel> {
   void initState() {
     super.initState();
     final api = ref.read(apiProvider);
-    _poller = JoinCodePoller(() => api.joinCode(widget.roomId))..start();
+    _poller = JoinCodePoller(
+      () => api.joinCode(widget.roomId),
+      onUnauthorized: _sessionEnded,
+    )..start();
+  }
+
+  Future<void> _sessionEnded() async {
+    try {
+      await ref.read(sessionProvider.notifier).refresh();
+    } catch (_) {}
   }
 
   @override
@@ -123,7 +139,7 @@ class _JoinQrPanelState extends ConsumerState<JoinQrPanel> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                QrView(url, size: 200, semanticLabel: 'Scan to join'),
+                QrView(url, size: widget.qrSize, semanticLabel: 'Scan to join'),
                 const SizedBox(height: 8),
                 Text('Scan to join', style: text.titleMedium),
                 if (code.approval)
