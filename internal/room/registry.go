@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jpmarr/kookbox/internal/gateway"
+	"github.com/jpmarr/kookbox/internal/rules"
 	"github.com/jpmarr/kookbox/internal/store/db"
 )
 
@@ -28,6 +29,9 @@ type RegistryConfig struct {
 	Eligible Eligible
 	Upcoming int
 	Logger   *slog.Logger
+
+	Permissions             rules.Permissions
+	AllowConsecutiveArtists bool
 }
 
 // Registry runs every room and finds them by slug for the gateway.
@@ -72,6 +76,7 @@ func (g *Registry) start(ctx context.Context, row db.Room) {
 	r := New(Config{
 		ID: row.ID, Slug: row.Slug, Store: g.cfg.Store, Players: g.cfg.Players, Eligible: g.cfg.Eligible,
 		Upcoming: g.cfg.Upcoming, Logger: g.cfg.Logger,
+		Permissions: g.cfg.Permissions, AllowConsecutiveArtists: g.cfg.AllowConsecutiveArtists,
 	})
 	g.mu.Lock()
 	g.rooms[row.Slug] = r

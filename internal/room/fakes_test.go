@@ -22,13 +22,15 @@ type memStore struct {
 	drawn   map[int64]bool
 	reserve map[int64]int64
 	queue   []*Entry
+	albums  map[int64]int64
+	onAlbum func()
 	nextID  int64
 	panicOn string
 }
 
 func newMemStore(n int, dur time.Duration) *memStore {
 	m := &memStore{tracks: map[int64]Track{}, removed: map[int64]bool{}, cycle: 1, bag: map[int64]int64{},
-		drawn: map[int64]bool{}, reserve: map[int64]int64{}}
+		drawn: map[int64]bool{}, reserve: map[int64]int64{}, albums: map[int64]int64{}}
 	for i := range n {
 		m.add(Track{ID: int64(i + 1), Source: "local", Title: fmt.Sprintf("T%d", i+1), Duration: dur})
 	}
@@ -84,16 +86,51 @@ func (m *memStore) queued(id int64) bool {
 	return slices.ContainsFunc(m.queue, func(e *Entry) bool { return e.Track.ID == id })
 }
 
-func (m *memStore) candidate(eligible Eligible, now time.Time) (int64, bool) {
+func (m *memStore) setArtist(artist int64, ids ...int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, id := range ids {
+		t := m.tracks[id]
+		t.ArtistID = artist
+		m.tracks[id] = t
+	}
+}
+
+func (m *memStore) setAlbum(album int64, ids ...int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, id := range ids {
+		m.albums[id] = album
+	}
+}
+
+func (m *memStore) AlbumTracks(_ context.Context, source string, albumID int64) ([]Track, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []Track
+	for id, a := range m.albums {
+		if a == albumID && m.live(id) && m.tracks[id].Source == source {
+			out = append(out, m.tracks[id])
+		}
+	}
+	slices.SortFunc(out, func(a, b Track) int { return int(a.ID - b.ID) })
+	if m.onAlbum != nil {
+		m.onAlbum()
+	}
+	return out, nil
+}
+
+func (m *memStore) candidate(opts DrawOpts, now time.Time) (int64, bool) {
 	var ids []int64
 	for id, c := range m.bag {
-		if c == m.cycle && !m.drawn[id] && m.reserve[id] == 0 && m.live(id) && !m.queued(id) {
+		if c == m.cycle && !m.drawn[id] && m.reserve[id] == 0 && m.live(id) && !m.queued(id) &&
+			(opts.ExcludeArtist == 0 || m.tracks[id].ArtistID != opts.ExcludeArtist) && !slices.Contains(opts.ExcludeTracks, id) {
 			ids = append(ids, id)
 		}
 	}
 	slices.Sort(ids)
 	for _, id := range ids {
-		if eligible != nil && !eligible(id, now) {
+		if opts.Eligible != nil && !opts.Eligible(id, now) {
 			m.drawn[id] = true
 			continue
 		}
@@ -102,11 +139,14 @@ func (m *memStore) candidate(eligible Eligible, now time.Time) (int64, bool) {
 	return 0, false
 }
 
-func (m *memStore) Draw(_ context.Context, _ int64, eligible Eligible, now time.Time) (Track, bool, error) {
+func (m *memStore) Draw(_ context.Context, _ int64, opts DrawOpts, now time.Time) (Track, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if id, ok := m.candidate(eligible, now); ok {
+	if id, ok := m.candidate(opts, now); ok {
 		return m.tracks[id], true, nil
+	}
+	if opts.ExcludeArtist != 0 || len(opts.ExcludeTracks) > 0 {
+		return Track{}, false, nil
 	}
 	for id, c := range m.bag {
 		if c == m.cycle && !m.drawn[id] && m.live(id) {
@@ -115,7 +155,7 @@ func (m *memStore) Draw(_ context.Context, _ int64, eligible Eligible, now time.
 	}
 	m.cycle++
 	m.fill()
-	if id, ok := m.candidate(eligible, now); ok {
+	if id, ok := m.candidate(opts, now); ok {
 		return m.tracks[id], true, nil
 	}
 	return Track{}, false, nil
@@ -399,4 +439,20 @@ func request(t *testing.T, r *Room, trackID int64) string {
 	}
 	stateOf(t, r)
 	return res.GetEntryIds()[0]
+}
+
+func notPlaying(t *testing.T, r *Room, a, b int64) int64 {
+	t.Helper()
+	var head int64
+	if !r.do(func() {
+		if r.head != nil {
+			head = r.head.Track.ID
+		}
+	}) {
+		t.Fatal("room closed")
+	}
+	if head == a {
+		return b
+	}
+	return a
 }

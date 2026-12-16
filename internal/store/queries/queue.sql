@@ -19,7 +19,7 @@ DELETE FROM queue_entries WHERE id = ?;
 
 -- name: ListQueueView :many
 SELECT q.id, q.track_id, q.kind, q.requested_by, q.dedication, q.locked, q.non_autoplay, q.created_at,
-    t.source, t.title, t.duration_ms, t.removed_at,
+    t.source, t.title, t.artist_id, t.duration_ms, t.removed_at,
     ar.name AS artist_name, al.title AS album_title
 FROM queue_entries q
 JOIN tracks t ON t.id = q.track_id

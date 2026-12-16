@@ -14,6 +14,7 @@ type Track struct {
 	ID       int64
 	Source   string
 	Title    string
+	ArtistID int64
 	Artist   string
 	Album    string
 	Duration time.Duration

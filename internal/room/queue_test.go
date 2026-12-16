@@ -31,41 +31,6 @@ func formatQueue(es []*Entry) string {
 	return strings.Join(parts, " ")
 }
 
-func TestRequestIndex(t *testing.T) {
-	for _, tc := range []struct {
-		queue string
-		want  int
-	}{
-		{"", 0},
-		{"f1 f2 f3", 0},
-		{"r1", 1},
-		{"r1 r2", 2},
-		{"r1 r2 f3 f4", 2},
-		{"f1 r2 f3", 2},
-	} {
-		if got := requestIndex(parseQueue(tc.queue)); got != tc.want {
-			t.Errorf("requestIndex(%q) = %d, want %d", tc.queue, got, tc.want)
-		}
-	}
-}
-
-func TestNormalize(t *testing.T) {
-	for _, tc := range []struct {
-		in, want string
-		changed  bool
-	}{
-		{"", "", false},
-		{"r1 r2 f3", "r1 r2 f3", false},
-		{"f1 r2 f3 r4", "r2 r4 f1 f3", true},
-		{"f1 f2", "f1 f2", false},
-	} {
-		got, changed := normalize(parseQueue(tc.in))
-		if formatQueue(got) != tc.want || changed != tc.changed {
-			t.Errorf("normalize(%q) = %q, %v; want %q, %v", tc.in, formatQueue(got), changed, tc.want, tc.changed)
-		}
-	}
-}
-
 func TestTrimFillers(t *testing.T) {
 	for _, tc := range []struct {
 		in           string

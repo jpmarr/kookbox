@@ -6,31 +6,6 @@ import (
 	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
 )
 
-func requestIndex(up []*Entry) int {
-	idx := 0
-	for i, e := range up {
-		if e.Kind == Request {
-			idx = i + 1
-		}
-	}
-	return idx
-}
-
-func normalize(up []*Entry) ([]*Entry, bool) {
-	out := make([]*Entry, 0, len(up))
-	for _, e := range up {
-		if e.Kind == Request {
-			out = append(out, e)
-		}
-	}
-	for _, e := range up {
-		if e.Kind != Request {
-			out = append(out, e)
-		}
-	}
-	return out, !slices.Equal(out, up)
-}
-
 func trimFillers(up []*Entry, target int) (kept, removed []*Entry) {
 	kept = up
 	for len(kept) > target && kept[len(kept)-1].Kind == Filler {

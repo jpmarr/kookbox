@@ -54,17 +54,26 @@ JOIN tracks t ON t.id = b.track_id
 WHERE b.room_id = ?1 AND b.cycle = ?2 AND b.drawn_at IS NULL AND b.reserved_entry_id IS NULL
     AND t.autoplay = 1 AND t.removed_at IS NULL
     AND NOT EXISTS (SELECT 1 FROM queue_entries q WHERE q.room_id = b.room_id AND q.track_id = b.track_id)
+    AND (CAST(?3 AS INTEGER) = 0 OR t.artist_id IS NOT ?3)
+    AND b.track_id NOT IN (SELECT value FROM json_each(CAST(?4 AS TEXT)))
 ORDER BY random()
 LIMIT 1
 `
 
 type DrawFillerParams struct {
-	RoomID int64
-	Cycle  int64
+	RoomID        int64
+	Cycle         int64
+	ExcludeArtist int64
+	ExcludeTracks string
 }
 
 func (q *Queries) DrawFiller(ctx context.Context, arg DrawFillerParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, drawFiller, arg.RoomID, arg.Cycle)
+	row := q.db.QueryRowContext(ctx, drawFiller,
+		arg.RoomID,
+		arg.Cycle,
+		arg.ExcludeArtist,
+		arg.ExcludeTracks,
+	)
 	var track_id int64
 	err := row.Scan(&track_id)
 	return track_id, err

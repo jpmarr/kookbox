@@ -99,6 +99,62 @@ func (q *Queries) GetTrackView(ctx context.Context, id int64) (GetTrackViewRow, 
 	return i, err
 }
 
+const listAlbumTrackViews = `-- name: ListAlbumTrackViews :many
+SELECT t.id, t.source, t.title, t.artist_id, t.duration_ms,
+    ar.name AS artist_name, al.title AS album_title
+FROM tracks t
+LEFT JOIN artists ar ON ar.id = t.artist_id
+LEFT JOIN albums al ON al.id = t.album_id
+WHERE t.album_id = ?1 AND t.source = ?2 AND t.removed_at IS NULL
+ORDER BY ifnull(t.disc_no, 0), ifnull(t.track_no, 0), t.title, t.id
+`
+
+type ListAlbumTrackViewsParams struct {
+	AlbumID sql.NullInt64
+	Source  string
+}
+
+type ListAlbumTrackViewsRow struct {
+	ID         int64
+	Source     string
+	Title      string
+	ArtistID   sql.NullInt64
+	DurationMs int64
+	ArtistName sql.NullString
+	AlbumTitle sql.NullString
+}
+
+func (q *Queries) ListAlbumTrackViews(ctx context.Context, arg ListAlbumTrackViewsParams) ([]ListAlbumTrackViewsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAlbumTrackViews, arg.AlbumID, arg.Source)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAlbumTrackViewsRow{}
+	for rows.Next() {
+		var i ListAlbumTrackViewsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Source,
+			&i.Title,
+			&i.ArtistID,
+			&i.DurationMs,
+			&i.ArtistName,
+			&i.AlbumTitle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const removeTrack = `-- name: RemoveTrack :exec
 UPDATE tracks SET updated_at = ?1, removed_at = ?1 WHERE id = ?2 AND removed_at IS NULL
 `

@@ -449,7 +449,7 @@ func TestRestartResumesQueue(t *testing.T) {
 	p1 := &scriptedPlayer{}
 	r1, stop := startRoom(t, cfg(p1))
 	startCued(t, r1, p1)
-	req := request(t, r1, 6)
+	req := request(t, r1, notPlaying(t, r1, 5, 6))
 	s1 := stateOf(t, r1)
 	stop()
 	<-r1.Done()

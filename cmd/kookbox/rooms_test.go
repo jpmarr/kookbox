@@ -142,20 +142,41 @@ func TestRoomOverWebSocket(t *testing.T) {
 		t.Fatalf("search found %v", found)
 	}
 
-	send(t, conn, &kookboxv1.Command{Id: "2", Kind: &kookboxv1.Command_Request{Request: &kookboxv1.Request{
-		Target: &kookboxv1.Request_Track{Track: found[0].GetRef()},
-	}}})
+	refs := []*kookboxv1.TrackRef{found[0].GetRef()}
+	for _, i := range []int{0, 1, 3} {
+		refs = append(refs, &kookboxv1.TrackRef{Source: "local", Id: fmt.Sprint(ids[i])})
+	}
 	var entryID string
 	var requested *kookboxv1.QueueChanged
-	for entryID == "" || requested == nil {
-		env := receive(t, conn)
-		if r := env.GetResult(); r != nil {
-			if len(r.GetRequest().GetEntryIds()) != 1 {
-				t.Fatalf("request result %v", r)
+	for n, ref := range refs {
+		cmd := fmt.Sprintf("req-%d", n)
+		send(t, conn, &kookboxv1.Command{Id: cmd, Kind: &kookboxv1.Command_Request{Request: &kookboxv1.Request{
+			Target: &kookboxv1.Request_Track{Track: ref},
+		}}})
+		var res *kookboxv1.Result
+		for res == nil {
+			env := receive(t, conn)
+			if r := env.GetResult(); r.GetCommandId() == cmd {
+				res = r
 			}
-			entryID = r.GetRequest().GetEntryIds()[0]
+			if q := env.GetEvent().GetQueueChanged(); q.GetReason() == kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_REQUESTED {
+				requested = q
+			}
 		}
-		if q := env.GetEvent().GetQueueChanged(); q.GetReason() == kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_REQUESTED {
+		if res.GetError().GetCode() == kookboxv1.ErrorCode_ERROR_CODE_CONFLICT {
+			continue
+		}
+		if len(res.GetRequest().GetEntryIds()) != 1 {
+			t.Fatalf("request result %v", res)
+		}
+		entryID = res.GetRequest().GetEntryIds()[0]
+		break
+	}
+	if entryID == "" {
+		t.Fatal("every request conflicted")
+	}
+	for requested == nil {
+		if q := receive(t, conn).GetEvent().GetQueueChanged(); q.GetReason() == kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_REQUESTED {
 			requested = q
 		}
 	}

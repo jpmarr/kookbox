@@ -14,6 +14,7 @@ import (
 	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
 	"github.com/jpmarr/kookbox/internal/auth"
 	"github.com/jpmarr/kookbox/internal/gateway"
+	"github.com/jpmarr/kookbox/internal/rules"
 )
 
 // Defaults for Config.
@@ -43,6 +44,9 @@ type Config struct {
 	Players  PlayerFactory
 	Eligible Eligible
 	Logger   *slog.Logger
+	// Permissions defaults to rules.Listener.
+	Permissions             rules.Permissions
+	AllowConsecutiveArtists bool
 
 	Upcoming       int
 	ReplayRing     int
@@ -54,6 +58,9 @@ type Config struct {
 func (c *Config) defaults() {
 	if c.Logger == nil {
 		c.Logger = slog.Default()
+	}
+	if c.Permissions == nil {
+		c.Permissions = rules.Listener{}
 	}
 	if c.Players == nil {
 		c.Players = TimerPlayers
@@ -118,9 +125,11 @@ type (
 	}
 	msgLeave   struct{ sub gateway.Subscription }
 	msgRequest struct {
-		ctx   context.Context
-		entry *Entry
-		reply chan requestReply
+		ctx     context.Context
+		entries []*Entry
+		album   bool
+		bypass  bool
+		reply   chan requestReply
 	}
 	msgNext struct {
 		ctx   context.Context
@@ -140,7 +149,7 @@ type (
 type msg any
 
 type requestReply struct {
-	id  int64
+	ids []int64
 	err *kookboxv1.Error
 }
 
@@ -220,41 +229,81 @@ func (r *Room) Request(ctx context.Context, p auth.Principal, req *kookboxv1.Req
 	if p.UserID == "" {
 		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "sign in to request")
 	}
-	if req.GetAlbum() != nil {
-		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "album requests are not supported yet")
-	}
-	ref := req.GetTrack()
-	if ref == nil {
-		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "nothing to request")
-	}
 	if utf8.RuneCountInString(req.GetDedication()) > maxDedication {
 		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "dedication is too long")
 	}
-	t, e := r.resolve(ctx, ref)
+	if req.GetLocked() && !r.cfg.Permissions.Allows(p.UserID, rules.RequestLocked) {
+		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "you can't lock requests")
+	}
+	tracks, e := r.requested(ctx, p.UserID, req)
 	if e != nil {
 		return nil, e
 	}
-	reply := make(chan requestReply, 1)
 	m := msgRequest{
-		ctx: ctx,
-		entry: &Entry{
+		ctx:    ctx,
+		album:  req.GetAlbum() != nil,
+		bypass: r.cfg.AllowConsecutiveArtists || r.cfg.Permissions.Allows(p.UserID, rules.RequestConsecutiveArtistTracks),
+		reply:  make(chan requestReply, 1),
+	}
+	for _, t := range tracks {
+		m.entries = append(m.entries, &Entry{
 			Track: t, Kind: Request, RequestedBy: p.UserID, Dedication: req.GetDedication(),
 			Locked: req.GetLocked(), NonAutoplay: req.GetNonAutoplay(),
-		},
-		reply: reply,
+		})
 	}
 	if !r.mb.post(m) {
 		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room closed")
 	}
 	select {
-	case res := <-reply:
+	case res := <-m.reply:
 		if res.err != nil {
 			return nil, res.err
 		}
-		return &kookboxv1.RequestResult{EntryIds: []string{entryKey(res.id)}}, nil
+		ids := make([]string, len(res.ids))
+		for i, id := range res.ids {
+			ids[i] = entryKey(id)
+		}
+		return &kookboxv1.RequestResult{EntryIds: ids}, nil
 	case <-ctx.Done():
 		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
 	}
+}
+
+func (r *Room) requested(ctx context.Context, userID string, req *kookboxv1.Request) ([]Track, *kookboxv1.Error) {
+	switch {
+	case req.GetTrack() != nil:
+		if !r.cfg.Permissions.Allows(userID, rules.RequestTrack) {
+			return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "you can't request tracks")
+		}
+		t, e := r.resolve(ctx, req.GetTrack())
+		if e != nil {
+			return nil, e
+		}
+		return []Track{t}, nil
+	case req.GetAlbum() != nil:
+		if !r.cfg.Permissions.Allows(userID, rules.RequestAlbum) {
+			return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "you can't request albums")
+		}
+		return r.resolveAlbum(ctx, req.GetAlbum())
+	}
+	return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "nothing to request")
+}
+
+func (r *Room) resolveAlbum(ctx context.Context, ref *kookboxv1.AlbumRef) ([]Track, *kookboxv1.Error) {
+	unknown := rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown album")
+	id, err := strconv.ParseInt(ref.GetId(), 10, 64)
+	if err != nil || id <= 0 {
+		return nil, unknown
+	}
+	tracks, err := r.cfg.Store.AlbumTracks(ctx, ref.GetSource(), id)
+	switch {
+	case err != nil:
+		r.log.Error("resolve album", "id", id, "err", err)
+		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")
+	case len(tracks) == 0:
+		return nil, unknown
+	}
+	return tracks, nil
 }
 
 func (r *Room) resolve(ctx context.Context, ref *kookboxv1.TrackRef) (Track, *kookboxv1.Error) {
@@ -379,7 +428,7 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 	case msgLeave:
 		delete(r.subs, m.sub)
 	case msgRequest:
-		return r.request(m)
+		return r.request(ctx, m)
 	case msgNext:
 		if err := m.ctx.Err(); err != nil {
 			m.reply <- err
@@ -446,10 +495,9 @@ func (r *Room) reload(ctx context.Context) error {
 			r.headStarted, r.headPos = true, r.playingPos
 		}
 	}
-	up, changed := normalize(entries)
-	r.upcoming = up
-	if changed || moved {
-		return r.commit(ctx, Change{Order: withHead(r.head, up)})
+	r.upcoming = entries
+	if moved {
+		return r.commit(ctx, Change{Order: withHead(r.head, entries)})
 	}
 	return nil
 }
@@ -458,33 +506,72 @@ func (r *Room) commit(ctx context.Context, c Change) error {
 	return r.cfg.Store.Commit(ctx, r.cfg.ID, c, time.Now())
 }
 
-func (r *Room) request(m msgRequest) error {
-	if m.ctx.Err() != nil {
-		m.reply <- requestReply{err: rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")}
+func (r *Room) request(ctx context.Context, m msgRequest) error {
+	unavailable := rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
+	entries := m.entries
+	for retried := false; ; retried = true {
+		if m.ctx.Err() != nil {
+			m.reply <- requestReply{err: unavailable}
+			return nil
+		}
+		p, err := r.planRequest(m.ctx, entries, m.album || m.bypass)
+		if err == nil && len(p.added) == 0 {
+			m.reply <- requestReply{err: rejection(p.rejected, m.album)}
+			return nil
+		}
+		if err == nil {
+			err = r.commit(m.ctx, Change{Removed: append(p.replaced, p.trimmed...), Order: withHead(r.head, p.up)})
+		}
+		switch {
+		case err != nil && m.ctx.Err() != nil:
+			m.reply <- requestReply{err: unavailable}
+			return nil
+		case errors.Is(err, ErrGone) && !retried:
+			if entries = r.live(m.ctx, entries); len(entries) > 0 {
+				continue
+			}
+			m.reply <- requestReply{err: rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown track")}
+			return nil
+		case errors.Is(err, ErrGone):
+			m.reply <- requestReply{err: rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown track")}
+			return nil
+		case err != nil:
+			return err
+		}
+		r.upcoming = p.up
+		ids := make([]int64, len(p.added))
+		for i, e := range p.added {
+			ids[i] = e.ID
+		}
+		m.reply <- requestReply{ids: ids}
+		by := entries[0].RequestedBy
+		r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_REPLACED_WITH_REQUEST, by, p.replacedOps.render())
+		r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_REQUESTED, by,
+			append(p.requestedOps.render(), removeOps(p.trimmed)...))
+		if err := r.refill(ctx); err != nil {
+			return err
+		}
+		r.recue()
 		return nil
 	}
-	e := m.entry
-	e.CreatedAt = time.Now()
-	idx := requestIndex(r.upcoming)
-	up, trimmed := trimFillers(inserted(r.upcoming, idx, e), r.cfg.Upcoming)
-	err := r.commit(m.ctx, Change{Removed: trimmed, Order: withHead(r.head, up)})
-	if err != nil && m.ctx.Err() != nil {
-		m.reply <- requestReply{err: rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")}
-		return nil
+}
+
+func rejection(why rules.Rejection, album bool) *kookboxv1.Error {
+	detail := "that track is already requested"
+	switch {
+	case album:
+		detail = "every track on that album is already playing or requested"
+	case why == rules.Playing:
+		detail = "that track is playing now"
 	}
-	if errors.Is(err, ErrGone) {
-		m.reply <- requestReply{err: rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown track")}
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	r.upcoming = up
-	m.reply <- requestReply{id: e.ID}
-	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_REQUESTED, e.RequestedBy,
-		append([]*kookboxv1.QueueOp{insertOp(idx, e)}, removeOps(trimmed)...))
-	r.recue()
-	return nil
+	return rpcError(kookboxv1.ErrorCode_ERROR_CODE_CONFLICT, detail)
+}
+
+func (r *Room) live(ctx context.Context, entries []*Entry) []*Entry {
+	return slices.DeleteFunc(slices.Clone(entries), func(e *Entry) bool {
+		_, err := r.cfg.Store.Track(ctx, e.Track.ID)
+		return errors.Is(err, ErrGone)
+	})
 }
 
 func (r *Room) refill(ctx context.Context) error {
@@ -493,7 +580,7 @@ func (r *Room) refill(ctx context.Context) error {
 		r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_FILLER, "", ops)
 	}()
 	for len(r.upcoming) < r.cfg.Upcoming {
-		t, ok, err := r.cfg.Store.Draw(ctx, r.cfg.ID, r.cfg.Eligible, time.Now())
+		t, ok, err := r.cfg.Store.Draw(ctx, r.cfg.ID, DrawOpts{Eligible: r.cfg.Eligible}, time.Now())
 		if err != nil || !ok {
 			return err
 		}

@@ -49,6 +49,15 @@ LEFT JOIN artists ar ON ar.id = t.artist_id
 LEFT JOIN albums al ON al.id = t.album_id
 WHERE t.id = ?;
 
+-- name: ListAlbumTrackViews :many
+SELECT t.id, t.source, t.title, t.artist_id, t.duration_ms,
+    ar.name AS artist_name, al.title AS album_title
+FROM tracks t
+LEFT JOIN artists ar ON ar.id = t.artist_id
+LEFT JOIN albums al ON al.id = t.album_id
+WHERE t.album_id = @album_id AND t.source = @source AND t.removed_at IS NULL
+ORDER BY ifnull(t.disc_no, 0), ifnull(t.track_no, 0), t.title, t.id;
+
 -- name: SetAlbumArt :execrows
 UPDATE albums SET art_path = @art_path WHERE id = @id AND art_path IS NOT @art_path;
 

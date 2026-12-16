@@ -1,0 +1,121 @@
+// Package rules holds the jukebox request rules as pure functions over a queue view.
+package rules
+
+// Permission is one action a user may be allowed to take.
+type Permission int
+
+// Permissions the request rules consult.
+const (
+	RequestTrack Permission = iota + 1
+	RequestAlbum
+	RequestLocked
+	RequestConsecutiveArtistTracks
+)
+
+// Permissions decides what a user may do.
+type Permissions interface {
+	Allows(userID string, p Permission) bool
+}
+
+// Listener grants a plain listener's rights: requesting tracks and albums.
+type Listener struct{}
+
+// Allows implements Permissions.
+func (Listener) Allows(_ string, p Permission) bool {
+	return p == RequestTrack || p == RequestAlbum
+}
+
+// Item is one queue entry as the rules see it. ArtistID 0 means unknown.
+type Item struct {
+	TrackID  int64
+	ArtistID int64
+	Request  bool
+}
+
+// Rejection says why a track can't be requested.
+type Rejection int
+
+// Rejections.
+const (
+	Accepted Rejection = iota
+	Playing
+	AlreadyRequested
+)
+
+// Check rejects the playing track and tracks already requested.
+func Check(playing *Item, upcoming []Item, trackID int64) Rejection {
+	if playing != nil && playing.TrackID == trackID {
+		return Playing
+	}
+	for _, it := range upcoming {
+		if it.Request && it.TrackID == trackID {
+			return AlreadyRequested
+		}
+	}
+	return Accepted
+}
+
+// FillerCopy returns the index of the track's upcoming filler copy, or -1.
+func FillerCopy(upcoming []Item, trackID int64) int {
+	for i, it := range upcoming {
+		if !it.Request && it.TrackID == trackID {
+			return i
+		}
+	}
+	return -1
+}
+
+// RequestIndex is where the next request goes: after the last request.
+func RequestIndex(upcoming []Item) int {
+	idx := 0
+	for i, it := range upcoming {
+		if it.Request {
+			idx = i + 1
+		}
+	}
+	return idx
+}
+
+// Placement is where a request goes. With NeedSeparator, a filler by another artist must go at Index and the request after it.
+type Placement struct {
+	Index         int
+	NeedSeparator bool
+}
+
+// Place puts a request after the last request, pushed past the next filler by another artist when the request before it is by the same artist.
+func Place(playing *Item, upcoming []Item, artistID int64) Placement {
+	i := RequestIndex(upcoming)
+	prev := playing
+	if i > 0 {
+		prev = &upcoming[i-1]
+	}
+	if !sameArtistRequest(prev, artistID) {
+		return Placement{Index: i}
+	}
+	for j := i; j < len(upcoming); j++ {
+		if upcoming[j].ArtistID != artistID {
+			return Placement{Index: j + 1}
+		}
+	}
+	return Placement{Index: i, NeedSeparator: true}
+}
+
+// Separates reports whether the filler at i keeps two requests by one artist apart, and that artist.
+func Separates(playing *Item, upcoming []Item, i int) (int64, bool) {
+	if i < 0 || i+1 >= len(upcoming) || upcoming[i].Request {
+		return 0, false
+	}
+	prev := playing
+	if i > 0 {
+		prev = &upcoming[i-1]
+	}
+	next := upcoming[i+1]
+	if !next.Request || !sameArtistRequest(prev, next.ArtistID) {
+		return 0, false
+	}
+	return next.ArtistID, true
+}
+
+func sameArtistRequest(prev *Item, artistID int64) bool {
+	return artistID != 0 && prev != nil && prev.Request && prev.ArtistID == artistID
+}

@@ -92,7 +92,7 @@ func TestBagNoRepeatsWithinCycle(t *testing.T) {
 			for cycle := int64(1); cycle <= 3; cycle++ {
 				seen := map[int64]bool{}
 				for range n {
-					tr, ok, err := s.Draw(ctx, roomID, nil, time.Now())
+					tr, ok, err := s.Draw(ctx, roomID, DrawOpts{}, time.Now())
 					if err != nil || !ok {
 						t.Fatalf("cycle %d draw: ok=%v err=%v", cycle, ok, err)
 					}
@@ -121,7 +121,7 @@ func TestBagSmallLibraryDoesNotBurnCycles(t *testing.T) {
 	}
 	var queue []*Entry
 	for {
-		tr, ok, err := s.Draw(ctx, roomID, nil, time.Now())
+		tr, ok, err := s.Draw(ctx, roomID, DrawOpts{}, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -140,7 +140,7 @@ func TestBagSmallLibraryDoesNotBurnCycles(t *testing.T) {
 		t.Fatalf("queued %d, want 2", len(queue))
 	}
 	for range 5 {
-		if _, ok, err := s.Draw(ctx, roomID, nil, time.Now()); ok || err != nil {
+		if _, ok, err := s.Draw(ctx, roomID, DrawOpts{}, time.Now()); ok || err != nil {
 			t.Fatalf("draw with everything queued: ok=%v err=%v", ok, err)
 		}
 	}
@@ -155,7 +155,7 @@ func TestBagEmptyLibrary(t *testing.T) {
 	s := NewSQLStore(st)
 	ctx := context.Background()
 	for range 3 {
-		if _, ok, err := s.Draw(ctx, roomID, nil, time.Now()); ok || err != nil {
+		if _, ok, err := s.Draw(ctx, roomID, DrawOpts{}, time.Now()); ok || err != nil {
 			t.Fatalf("ok=%v err=%v", ok, err)
 		}
 	}
@@ -163,7 +163,7 @@ func TestBagEmptyLibrary(t *testing.T) {
 		t.Fatalf("empty library advanced the cycle to %d", c)
 	}
 	addTracks(t, st, 2, time.Second)
-	if _, ok, err := s.Draw(ctx, roomID, nil, time.Now()); !ok || err != nil {
+	if _, ok, err := s.Draw(ctx, roomID, DrawOpts{}, time.Now()); !ok || err != nil {
 		t.Fatalf("draw after tracks arrived: ok=%v err=%v", ok, err)
 	}
 	if c := cycleOf(t, st, roomID); c != 1 {
@@ -183,7 +183,7 @@ func TestBagEligibleHook(t *testing.T) {
 	banned := ids[1]
 	eligible := func(id int64, _ time.Time) bool { return id != banned }
 	for range 6 {
-		tr, ok, err := s.Draw(ctx, roomID, eligible, time.Now())
+		tr, ok, err := s.Draw(ctx, roomID, DrawOpts{Eligible: eligible}, time.Now())
 		if err != nil || !ok {
 			t.Fatalf("ok=%v err=%v", ok, err)
 		}
@@ -203,13 +203,13 @@ func TestBagNewTracksJoinCurrentCycle(t *testing.T) {
 	if _, err := s.Load(ctx, roomID); err != nil {
 		t.Fatal(err)
 	}
-	first, _, _ := s.Draw(ctx, roomID, nil, time.Now())
+	first, _, _ := s.Draw(ctx, roomID, DrawOpts{}, time.Now())
 	playOut(t, s, roomID, first)
 	added := addTracks(t, st, 1, time.Second)[0]
 	if _, err := s.Refresh(ctx, roomID); err != nil {
 		t.Fatal(err)
 	}
-	tr, ok, err := s.Draw(ctx, roomID, nil, time.Now())
+	tr, ok, err := s.Draw(ctx, roomID, DrawOpts{}, time.Now())
 	if err != nil || !ok || tr.ID != added {
 		t.Fatalf("got %d ok=%v err=%v, want the new track %d", tr.ID, ok, err, added)
 	}
@@ -227,18 +227,18 @@ func TestTrimmedFillerReturnsToBag(t *testing.T) {
 	if _, err := s.Load(ctx, roomID); err != nil {
 		t.Fatal(err)
 	}
-	tr, _, _ := s.Draw(ctx, roomID, nil, time.Now())
+	tr, _, _ := s.Draw(ctx, roomID, DrawOpts{}, time.Now())
 	e := &Entry{Track: tr, Kind: Filler, CreatedAt: time.Now()}
 	if err := s.Commit(ctx, roomID, Change{Order: []*Entry{e}}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, _ := s.Draw(ctx, roomID, nil, time.Now()); ok {
+	if _, ok, _ := s.Draw(ctx, roomID, DrawOpts{}, time.Now()); ok {
 		t.Fatal("reserved track drawn again")
 	}
 	if err := s.Commit(ctx, roomID, Change{Removed: []*Entry{e}}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	again, ok, err := s.Draw(ctx, roomID, nil, time.Now())
+	again, ok, err := s.Draw(ctx, roomID, DrawOpts{}, time.Now())
 	if err != nil || !ok || again.ID != tr.ID {
 		t.Fatalf("got %d ok=%v err=%v, want %d back in the bag", again.ID, ok, err, tr.ID)
 	}
@@ -318,7 +318,7 @@ func TestDrawPanicReleasesTransaction(t *testing.T) {
 	panicked := false
 	func() {
 		defer func() { panicked = recover() != nil }()
-		_, _, _ = s.Draw(ctx, roomID, func(int64, time.Time) bool { panic("boom") }, time.Now())
+		_, _, _ = s.Draw(ctx, roomID, DrawOpts{Eligible: func(int64, time.Time) bool { panic("boom") }}, time.Now())
 	}()
 	if !panicked {
 		t.Fatal("eligible hook was never called")
@@ -348,7 +348,7 @@ func TestDrawSkipsManyIneligibleTracks(t *testing.T) {
 		t.Fatal(err)
 	}
 	only := ids[57]
-	tr, ok, err := s.Draw(ctx, roomID, func(id int64, _ time.Time) bool { return id == only }, time.Now())
+	tr, ok, err := s.Draw(ctx, roomID, DrawOpts{Eligible: func(id int64, _ time.Time) bool { return id == only }}, time.Now())
 	if err != nil || !ok || tr.ID != only {
 		t.Fatalf("got %d ok=%v err=%v, want %d", tr.ID, ok, err, only)
 	}

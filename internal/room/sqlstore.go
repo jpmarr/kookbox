@@ -3,6 +3,7 @@ package room
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -70,7 +71,7 @@ func (s *SQLStore) Load(ctx context.Context, roomID int64) ([]*Entry, error) {
 			out = append(out, &Entry{
 				ID: r.ID,
 				Track: Track{
-					ID: r.TrackID, Source: r.Source, Title: r.Title, Artist: r.ArtistName.String,
+					ID: r.TrackID, Source: r.Source, Title: r.Title, ArtistID: r.ArtistID.Int64, Artist: r.ArtistName.String,
 					Album: r.AlbumTitle.String, Duration: time.Duration(r.DurationMs) * time.Millisecond,
 				},
 				Kind:        Kind(r.Kind),
@@ -100,13 +101,18 @@ func track(ctx context.Context, q *db.Queries, id int64) (Track, error) {
 		return Track{}, err
 	}
 	return Track{
-		ID: v.ID, Source: v.Source, Title: v.Title, Artist: v.ArtistName.String, Album: v.AlbumTitle.String,
+		ID: v.ID, Source: v.Source, Title: v.Title, ArtistID: v.ArtistID.Int64, Artist: v.ArtistName.String, Album: v.AlbumTitle.String,
 		Duration: time.Duration(v.DurationMs) * time.Millisecond,
 	}, nil
 }
 
 // Draw implements Store.
-func (s *SQLStore) Draw(ctx context.Context, roomID int64, eligible Eligible, now time.Time) (t Track, ok bool, err error) {
+func (s *SQLStore) Draw(ctx context.Context, roomID int64, opts DrawOpts, now time.Time) (t Track, ok bool, err error) {
+	exclude, err := json.Marshal(append([]int64{}, opts.ExcludeTracks...))
+	if err != nil {
+		return Track{}, false, err
+	}
+	narrowed := opts.ExcludeArtist != 0 || len(opts.ExcludeTracks) > 0
 	err = s.tx(ctx, func(q *db.Queries) error {
 		cycle, err := q.GetRoomCycle(ctx, roomID)
 		if err != nil {
@@ -114,7 +120,9 @@ func (s *SQLStore) Draw(ctx context.Context, roomID int64, eligible Eligible, no
 		}
 		filled, rolled := false, false
 		for {
-			id, err := q.DrawFiller(ctx, db.DrawFillerParams{RoomID: roomID, Cycle: cycle})
+			id, err := q.DrawFiller(ctx, db.DrawFillerParams{
+				RoomID: roomID, Cycle: cycle, ExcludeArtist: opts.ExcludeArtist, ExcludeTracks: string(exclude),
+			})
 			if errors.Is(err, sql.ErrNoRows) {
 				if rolled {
 					return nil
@@ -125,6 +133,9 @@ func (s *SQLStore) Draw(ctx context.Context, roomID int64, eligible Eligible, no
 						return err
 					}
 					continue
+				}
+				if narrowed {
+					return nil
 				}
 				undrawn, err := q.CountUndrawn(ctx, db.CountUndrawnParams{RoomID: roomID, Cycle: cycle})
 				if err != nil || undrawn > 0 {
@@ -146,7 +157,7 @@ func (s *SQLStore) Draw(ctx context.Context, roomID int64, eligible Eligible, no
 			if err != nil {
 				return err
 			}
-			if eligible != nil && !eligible(id, now) {
+			if opts.Eligible != nil && !opts.Eligible(id, now) {
 				if err := markPlayed(ctx, q, roomID, id, now); err != nil {
 					return err
 				}
@@ -158,6 +169,24 @@ func (s *SQLStore) Draw(ctx context.Context, roomID int64, eligible Eligible, no
 		}
 	})
 	return t, ok, err
+}
+
+// AlbumTracks implements Store.
+func (s *SQLStore) AlbumTracks(ctx context.Context, source string, albumID int64) ([]Track, error) {
+	rows, err := s.st.ListAlbumTrackViews(ctx, db.ListAlbumTrackViewsParams{
+		AlbumID: sql.NullInt64{Int64: albumID, Valid: true}, Source: source,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Track, len(rows))
+	for i, r := range rows {
+		out[i] = Track{
+			ID: r.ID, Source: r.Source, Title: r.Title, ArtistID: r.ArtistID.Int64, Artist: r.ArtistName.String,
+			Album: r.AlbumTitle.String, Duration: time.Duration(r.DurationMs) * time.Millisecond,
+		}
+	}
+	return out, nil
 }
 
 func markPlayed(ctx context.Context, q *db.Queries, roomID, trackID int64, now time.Time) error {

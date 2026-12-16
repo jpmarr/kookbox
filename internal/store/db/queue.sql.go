@@ -175,7 +175,7 @@ func (q *Queries) ListQueue(ctx context.Context, roomID int64) ([]QueueEntry, er
 
 const listQueueView = `-- name: ListQueueView :many
 SELECT q.id, q.track_id, q.kind, q.requested_by, q.dedication, q.locked, q.non_autoplay, q.created_at,
-    t.source, t.title, t.duration_ms, t.removed_at,
+    t.source, t.title, t.artist_id, t.duration_ms, t.removed_at,
     ar.name AS artist_name, al.title AS album_title
 FROM queue_entries q
 JOIN tracks t ON t.id = q.track_id
@@ -196,6 +196,7 @@ type ListQueueViewRow struct {
 	CreatedAt   int64
 	Source      string
 	Title       string
+	ArtistID    sql.NullInt64
 	DurationMs  int64
 	RemovedAt   sql.NullInt64
 	ArtistName  sql.NullString
@@ -222,6 +223,7 @@ func (q *Queries) ListQueueView(ctx context.Context, roomID int64) ([]ListQueueV
 			&i.CreatedAt,
 			&i.Source,
 			&i.Title,
+			&i.ArtistID,
 			&i.DurationMs,
 			&i.RemovedAt,
 			&i.ArtistName,

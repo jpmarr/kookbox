@@ -1,0 +1,154 @@
+package rules
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// item parses "rA3": r = request / f = filler, artist letter (- = unknown), track id.
+func item(s string) Item {
+	id, _ := strconv.ParseInt(s[2:], 10, 64)
+	var artist int64
+	if s[1] != '-' {
+		artist = int64(s[1]-'A') + 1
+	}
+	return Item{TrackID: id, ArtistID: artist, Request: s[0] == 'r'}
+}
+
+func items(s string) []Item {
+	var out []Item
+	for _, f := range strings.Fields(s) {
+		out = append(out, item(f))
+	}
+	return out
+}
+
+func playing(s string) *Item {
+	if s == "" {
+		return nil
+	}
+	it := item(s)
+	return &it
+}
+
+func artist(c byte) int64 {
+	if c == '-' {
+		return 0
+	}
+	return int64(c-'A') + 1
+}
+
+func TestCheck(t *testing.T) {
+	for _, tc := range []struct {
+		name, playing, queue string
+		track                int64
+		want                 Rejection
+	}{
+		{"empty room", "", "", 1, Accepted},
+		{"playing request", "rA1", "fB2", 1, Playing},
+		{"playing filler", "fA1", "fB2", 1, Playing},
+		{"already requested", "fA1", "rB2 fC3", 2, AlreadyRequested},
+		{"upcoming filler is fine", "fA1", "rB2 fC3", 3, Accepted},
+		{"new track", "fA1", "rB2 fC3", 9, Accepted},
+	} {
+		if got := Check(playing(tc.playing), items(tc.queue), tc.track); got != tc.want {
+			t.Errorf("%s: Check = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestFillerCopy(t *testing.T) {
+	for _, tc := range []struct {
+		queue string
+		track int64
+		want  int
+	}{
+		{"", 1, -1},
+		{"rA1 fB2 fC3", 3, 2},
+		{"rA1 fB2 fC3", 1, -1},
+		{"rA1 fB2 fC3", 9, -1},
+	} {
+		if got := FillerCopy(items(tc.queue), tc.track); got != tc.want {
+			t.Errorf("FillerCopy(%q, %d) = %d, want %d", tc.queue, tc.track, got, tc.want)
+		}
+	}
+}
+
+func TestRequestIndex(t *testing.T) {
+	for _, tc := range []struct {
+		queue string
+		want  int
+	}{
+		{"", 0},
+		{"fA1 fB2", 0},
+		{"rA1", 1},
+		{"rA1 rB2 fC3", 2},
+		{"rA1 fB2 rA3 fC4", 3},
+	} {
+		if got := RequestIndex(items(tc.queue)); got != tc.want {
+			t.Errorf("RequestIndex(%q) = %d, want %d", tc.queue, got, tc.want)
+		}
+	}
+}
+
+func TestPlace(t *testing.T) {
+	for _, tc := range []struct {
+		name, playing, queue string
+		artist               byte
+		want                 Placement
+	}{
+		{"empty queue", "", "", 'A', Placement{Index: 0}},
+		{"ahead of fillers", "fB9", "fA1 fB2", 'A', Placement{Index: 0}},
+		{"fifo among requests", "", "rB1 rC2 fD3", 'A', Placement{Index: 2}},
+		{"same artist pushed past next filler", "", "rA1 fB2 fC3", 'A', Placement{Index: 2}},
+		{"pushed past same-artist fillers", "", "rA1 fA2 fA3 fB4 fC5", 'A', Placement{Index: 4}},
+		{"unknown-artist filler separates", "", "rA1 f-2", 'A', Placement{Index: 2}},
+		{"no different filler needs a separator", "", "rA1 fA2", 'A', Placement{Index: 1, NeedSeparator: true}},
+		{"no fillers needs a separator", "", "rA1", 'A', Placement{Index: 1, NeedSeparator: true}},
+		{"playing request counts as neighbour", "rA9", "fB1 fC2", 'A', Placement{Index: 1}},
+		{"playing filler does not count", "fA9", "fB1", 'A', Placement{Index: 0}},
+		{"only the last request counts", "", "rA1 rB2 fC3", 'A', Placement{Index: 2}},
+		{"after a separator", "", "rA1 fB2 rA3 fC4", 'A', Placement{Index: 4}},
+		{"unknown request artist is never pushed", "", "r-1 fB2", '-', Placement{Index: 1}},
+		{"unknown neighbour artist is never matched", "", "r-1 fB2", 'A', Placement{Index: 1}},
+	} {
+		if got := Place(playing(tc.playing), items(tc.queue), artist(tc.artist)); got != tc.want {
+			t.Errorf("%s: Place = %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestSeparates(t *testing.T) {
+	for _, tc := range []struct {
+		name, playing, queue string
+		i                    int
+		artist               int64
+		ok                   bool
+	}{
+		{"separator", "", "rA1 fB2 rA3", 1, 1, true},
+		{"separator after playing request", "rA9", "fB2 rA3", 0, 1, true},
+		{"different artists", "", "rA1 fB2 rC3", 1, 0, false},
+		{"trailing filler", "", "rA1 fB2", 1, 0, false},
+		{"not a filler", "", "rA1 rB2 rA3", 1, 0, false},
+		{"filler before filler", "", "rA1 fB2 fA3", 1, 0, false},
+		{"playing filler", "fA9", "fB2 rA3", 0, 0, false},
+		{"out of range", "", "rA1", 5, 0, false},
+	} {
+		a, ok := Separates(playing(tc.playing), items(tc.queue), tc.i)
+		if a != tc.artist || ok != tc.ok {
+			t.Errorf("%s: Separates = %d, %v; want %d, %v", tc.name, a, ok, tc.artist, tc.ok)
+		}
+	}
+}
+
+func TestListener(t *testing.T) {
+	l := Listener{}
+	for p, want := range map[Permission]bool{
+		RequestTrack: true, RequestAlbum: true, RequestLocked: false, RequestConsecutiveArtistTracks: false,
+	} {
+		if got := l.Allows("u", p); got != want {
+			t.Errorf("Listener.Allows(%d) = %v, want %v", p, got, want)
+		}
+	}
+}
