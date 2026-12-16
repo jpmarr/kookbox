@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"sync"
@@ -250,5 +251,28 @@ func TestNewResolvesRoots(t *testing.T) {
 	}
 	if len(lib.opts.Roots) != 1 || lib.opts.Roots[0] != target {
 		t.Fatalf("roots %v, want [%s]", lib.opts.Roots, target)
+	}
+}
+
+func TestOfflineSymlinkRootIsNotPruned(t *testing.T) {
+	target := tempRoot(t)
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skip(err)
+	}
+	st := openStore(t)
+	path := write(t, target, fixture.Track{Path: "A/B/01.mp3", Title: "One"})
+	scan(t, NewScanner(st, []string{target}, quiet), target)
+	if err := os.Rename(target, target+".offline"); err != nil {
+		t.Fatal(err)
+	}
+	lib := startLibrary(t, st, fastOptions(link, newFakeWatcher()))
+	<-lib.Ready()
+	var removed sql.NullInt64
+	if err := st.DB.QueryRow("SELECT removed_at FROM tracks WHERE source_ref = ?", path).Scan(&removed); err != nil {
+		t.Fatal(err)
+	}
+	if removed.Valid {
+		t.Fatal("track under an offline symlinked root was tombstoned")
 	}
 }

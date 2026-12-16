@@ -111,7 +111,7 @@ func (p *prober) probeAll(ctx context.Context, rows []db.ListProbeQueueRow) ([]p
 	for range max(p.workers, 1) {
 		go func() {
 			for r := range jobs {
-				if _, err := os.Stat(r.Path); err != nil {
+				if !readable(r.Path) {
 					results <- probeOutcome{row: r, missing: true}
 					continue
 				}
@@ -154,4 +154,13 @@ func (p *prober) probe(ctx context.Context, path string) (time.Duration, error) 
 		return 0, err
 	}
 	return time.Duration(secs * float64(time.Second)), nil
+}
+
+func readable(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	_ = f.Close()
+	return true
 }

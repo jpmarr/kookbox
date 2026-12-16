@@ -183,7 +183,7 @@ func (s *Scanner) scanScope(ctx context.Context, root, scope string) (Result, er
 	return res, err
 }
 
-func diffFiles(files, known map[string]fileStat, failed []string, scopeOK bool) (work, removed []string) {
+func diffFiles(files, known map[string]fileStat, failed failures, scopeOK bool) (work, removed []string) {
 	for path, st := range files {
 		if k, ok := known[path]; !ok || k != st {
 			work = append(work, path)
@@ -192,7 +192,7 @@ func diffFiles(files, known map[string]fileStat, failed []string, scopeOK bool) 
 	sort.Strings(work)
 	if scopeOK {
 		for path := range known {
-			if _, ok := files[path]; !ok && !underAny(path, failed) {
+			if _, ok := files[path]; !ok && !failed.covers(path) {
 				removed = append(removed, path)
 			}
 		}
@@ -262,8 +262,28 @@ func drain[T any](ch <-chan T) {
 	}
 }
 
-func underAny(path string, dirs []string) bool {
-	for _, d := range dirs {
+type failures struct {
+	dirs  []string
+	files map[string]bool
+}
+
+func (f failures) add(path string, dir bool) failures {
+	if dir {
+		f.dirs = append(f.dirs, path)
+		return f
+	}
+	if f.files == nil {
+		f.files = map[string]bool{}
+	}
+	f.files[path] = true
+	return f
+}
+
+func (f failures) covers(path string) bool {
+	if f.files[path] {
+		return true
+	}
+	for _, d := range f.dirs {
 		if path == d || strings.HasPrefix(path, d+string(filepath.Separator)) {
 			return true
 		}
@@ -272,30 +292,31 @@ func underAny(path string, dirs []string) bool {
 }
 
 // scopeOK is false when nothing may be removed: the root is missing or unreadable, or the walk was cut short.
-func walkScope(root, scope string) (files map[string]fileStat, failed []string, scopeOK bool) {
+func walkScope(root, scope string) (files map[string]fileStat, failed failures, scopeOK bool) {
 	files = map[string]fileStat{}
 	if _, err := os.Stat(root); err != nil || hidden(root, scope) {
-		return files, nil, false
+		return files, failed, false
 	}
 	info, err := os.Stat(scope)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return files, nil, true
+		return files, failed, true
 	case err != nil:
-		return files, nil, false
+		return files, failed, false
 	case !info.IsDir():
 		if isAudio(scope) && info.Mode().IsRegular() {
 			files[scope] = statOf(info)
 		}
-		return files, nil, true
+		return files, failed, true
 	}
 	err = filepath.WalkDir(scope, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			if path == scope {
 				return err
 			}
-			failed = append(failed, path)
-			if d != nil && d.IsDir() {
+			isDir := d == nil || d.IsDir()
+			failed = failed.add(path, isDir)
+			if isDir {
 				return fs.SkipDir
 			}
 			return nil
@@ -313,7 +334,7 @@ func walkScope(root, scope string) (files map[string]fileStat, failed []string, 
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 		case err != nil:
-			failed = append(failed, path)
+			failed = failed.add(path, false)
 		case info.Mode().IsRegular():
 			files[path] = statOf(info)
 		}
@@ -322,7 +343,6 @@ func walkScope(root, scope string) (files map[string]fileStat, failed []string, 
 	return files, failed, err == nil
 }
 
-// hidden reports whether any component of path below root starts with a dot.
 func hidden(root, path string) bool {
 	rel, err := filepath.Rel(root, path)
 	if err != nil || rel == "." {
@@ -573,11 +593,16 @@ func (s *Scanner) refreshArt(ctx context.Context, touched map[int64]bool) (int, 
 		if err != nil {
 			return 0, err
 		}
-		art[id] = chooseArt(files, sidecars)
+		if a, ok := chooseArt(files, sidecars); ok {
+			art[id] = a
+		}
 	}
 	changed := 0
 	err := s.st.InTx(ctx, func(q *db.Queries) error {
 		for _, id := range ids {
+			if _, ok := art[id]; !ok {
+				continue
+			}
 			n, err := q.SetAlbumArt(ctx, db.SetAlbumArtParams{ArtPath: art[id], ID: id})
 			if err != nil {
 				return err
@@ -589,30 +614,37 @@ func (s *Scanner) refreshArt(ctx context.Context, touched map[int64]bool) (int, 
 	return changed, err
 }
 
-func chooseArt(files []db.ListAlbumFilesRow, sidecars map[string]string) sql.NullString {
+// chooseArt reports false when a directory could not be read, so the current art should be kept.
+func chooseArt(files []db.ListAlbumFilesRow, sidecars map[string]string) (sql.NullString, bool) {
 	for _, f := range files {
 		dir := filepath.Dir(f.Path)
 		cover, ok := sidecars[dir]
 		if !ok {
-			cover = findSidecar(dir)
+			var err error
+			if cover, err = findSidecar(dir); err != nil {
+				return sql.NullString{}, false
+			}
 			sidecars[dir] = cover
 		}
 		if cover != "" {
-			return sql.NullString{String: cover, Valid: true}
+			return sql.NullString{String: cover, Valid: true}, true
 		}
 	}
 	for _, f := range files {
 		if f.HasPicture != 0 {
-			return sql.NullString{String: f.Path, Valid: true}
+			return sql.NullString{String: f.Path, Valid: true}, true
 		}
 	}
-	return sql.NullString{}
+	return sql.NullString{}, true
 }
 
-func findSidecar(dir string) string {
+func findSidecar(dir string) (string, error) {
 	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
 	if err != nil {
-		return ""
+		return "", err
 	}
 	best := ""
 	for _, e := range entries {
@@ -626,9 +658,9 @@ func findSidecar(dir string) string {
 		}
 	}
 	if best == "" {
-		return ""
+		return "", nil
 	}
-	return filepath.Join(dir, best)
+	return filepath.Join(dir, best), nil
 }
 
 func firstNonEmpty(vals ...string) string {

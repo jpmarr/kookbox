@@ -70,6 +70,8 @@ type Library struct {
 	log     *slog.Logger
 	changes chan Changed
 	ready   chan struct{}
+	// unresolved roots may be symlinks to offline storage, so their indexed paths can't be matched.
+	unresolved bool
 
 	mu      sync.Mutex
 	pending Changed
@@ -80,6 +82,7 @@ type Library struct {
 func New(st *store.Store, opts Options) (*Library, error) {
 	opts.defaults()
 	roots := make([]string, 0, len(opts.Roots))
+	unresolved := false
 	for _, r := range opts.Roots {
 		if strings.TrimSpace(r) == "" {
 			continue
@@ -90,17 +93,33 @@ func New(st *store.Store, opts Options) (*Library, error) {
 		}
 		if resolved, err := filepath.EvalSymlinks(abs); err == nil {
 			abs = resolved
+		} else {
+			unresolved = true
+			opts.Logger.Warn("library: root unavailable", "root", abs, "err", err)
 		}
 		roots = append(roots, filepath.Clean(abs))
 	}
 	opts.Roots = roots
 	return &Library{
-		opts:    opts,
-		scanner: NewScanner(st, roots, opts.Logger),
-		log:     opts.Logger,
-		changes: make(chan Changed, 1),
-		ready:   make(chan struct{}),
+		opts:       opts,
+		unresolved: unresolved,
+		scanner:    NewScanner(st, roots, opts.Logger),
+		log:        opts.Logger,
+		changes:    make(chan Changed, 1),
+		ready:      make(chan struct{}),
 	}, nil
+}
+
+func (l *Library) prune(ctx context.Context) {
+	if l.unresolved {
+		return
+	}
+	if n, err := l.scanner.PruneOutsideRoots(ctx); err != nil {
+		l.log.Error("library: pruning removed roots failed", "err", err)
+	} else if n > 0 {
+		l.log.Info("library: removed tracks outside the configured roots", "count", n)
+		l.emit(Changed{Removed: n})
+	}
 }
 
 // Changes delivers coalesced change summaries, at most one per ChangeWindow. Unread summaries are merged.
@@ -159,12 +178,7 @@ func (l *Library) Run(ctx context.Context) error {
 		wg.Go(func() { p.run(ctx, f.wakeProbe) })
 	}
 
-	if n, err := l.scanner.PruneOutsideRoots(ctx); err != nil {
-		l.log.Error("library: pruning removed roots failed", "err", err)
-	} else if n > 0 {
-		l.log.Info("library: removed tracks outside the configured roots", "count", n)
-		l.emit(Changed{Removed: n})
-	}
+	l.prune(ctx)
 	f.scan(ctx, true, l.opts.Roots)
 	close(l.ready)
 	signal(f.wakeProbe)

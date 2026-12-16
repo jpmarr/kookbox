@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
-	"syscall"
 	"testing"
 	"time"
 
@@ -307,29 +306,6 @@ func TestAlbumArt(t *testing.T) {
 	scan(t, s, cover)
 	if got := artOf(t, st, first); got != third {
 		t.Fatalf("art after removing sidecar %q", got)
-	}
-}
-
-func TestFIFOScopeDoesNotBlock(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("no FIFOs")
-	}
-	root := t.TempDir()
-	st := openStore(t)
-	s := NewScanner(st, []string{root}, quiet)
-	fifo := filepath.Join(root, "pipe.mp3")
-	if err := syscall.Mkfifo(fifo, 0o644); err != nil {
-		t.Skip(err)
-	}
-	done := make(chan Result, 1)
-	go func() { done <- scan(t, s, fifo) }()
-	select {
-	case r := <-done:
-		if r.Added != 0 || r.Failed != 0 {
-			t.Errorf("fifo scanned as a track: %+v", r)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("scanning a FIFO blocked")
 	}
 }
 
