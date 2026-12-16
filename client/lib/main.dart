@@ -3,10 +3,23 @@ import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app/router.dart';
+import 'state/providers.dart';
 
-void main() {
+Future<void> main() async {
   usePathUrlStrategy();
-  runApp(const ProviderScope(child: KookboxApp()));
+  final container = ProviderContainer();
+  await startSession(container);
+  runApp(
+    UncontrolledProviderScope(container: container, child: const KookboxApp()),
+  );
+}
+
+/// Takes any invite token from the address bar and loads the session before the first route.
+Future<void> startSession(ProviderContainer container) async {
+  container.read(joinTokenProvider);
+  try {
+    await container.read(sessionProvider.notifier).refresh();
+  } catch (_) {}
 }
 
 class KookboxApp extends ConsumerWidget {

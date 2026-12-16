@@ -71,6 +71,7 @@ func Guard(next http.Handler) http.Handler {
 		header.Set("Cross-Origin-Opener-Policy", "same-origin")
 		header.Set("Cross-Origin-Embedder-Policy", "require-corp")
 		header.Set("Cross-Origin-Resource-Policy", "same-origin")
+		header.Set("Referrer-Policy", "no-referrer")
 
 		if isReserved(path.Clean("/" + r.URL.Path)) {
 			http.NotFound(w, r)

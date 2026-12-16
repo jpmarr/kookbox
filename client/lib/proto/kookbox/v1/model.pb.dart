@@ -282,6 +282,7 @@ class QueueEntry extends $pb.GeneratedMessage {
     $core.bool? locked,
     $core.bool? nonAutoplay,
     Poll? poll,
+    $core.String? requestedByName,
   }) {
     final result = QueueEntry._();
     if (id != null) result.id = id;
@@ -291,6 +292,7 @@ class QueueEntry extends $pb.GeneratedMessage {
     if (locked != null) result.locked = locked;
     if (nonAutoplay != null) result.nonAutoplay = nonAutoplay;
     if (poll != null) result.poll = poll;
+    if (requestedByName != null) result.requestedByName = requestedByName;
     return result;
   }
 
@@ -316,6 +318,7 @@ class QueueEntry extends $pb.GeneratedMessage {
     ..aOB(6, _omitFieldNames ? '' : 'nonAutoplay')
     ..aOM<Poll>(7, _omitFieldNames ? '' : 'poll',
         subBuilder: Poll.$_createMessage)
+    ..aOS(8, _omitFieldNames ? '' : 'requestedByName')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -405,6 +408,16 @@ class QueueEntry extends $pb.GeneratedMessage {
   void clearPoll() => $_clearField(7);
   @$pb.TagNumber(7)
   Poll ensurePoll() => $_ensure(6);
+
+  /// Display name of requested_by_user_id, when known.
+  @$pb.TagNumber(8)
+  $core.String get requestedByName => $_getSZ(7);
+  @$pb.TagNumber(8)
+  set requestedByName($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasRequestedByName() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearRequestedByName() => $_clearField(8);
 }
 
 /// Clients count down to ends_at_unix_ms; there are no tick events.

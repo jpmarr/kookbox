@@ -5,6 +5,7 @@ import (
 
 	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
 	"github.com/jpmarr/kookbox/internal/gateway"
+	"github.com/jpmarr/kookbox/internal/rules"
 )
 
 func (r *Room) publish(body func(*kookboxv1.Event)) {
@@ -74,6 +75,10 @@ func (r *Room) replayFrom(lastSeq uint64) (evs []*kookboxv1.Event, ok bool) {
 
 func (r *Room) join(sub gateway.Subscription, epoch string, lastSeq uint64) {
 	delete(r.subs, sub)
+	if !r.cfg.Permissions.Allows(sub.Principal().UserID, rules.Join) {
+		sub.Joined(nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "you aren't a member of this room"))
+		return
+	}
 	var replay []*kookboxv1.Event
 	resumed := epoch == r.epoch && lastSeq > 0 && lastSeq <= r.seq && r.seq-lastSeq <= uint64(max(sub.ReplayBudget(), 0))
 	if resumed {

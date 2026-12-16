@@ -38,7 +38,9 @@ class _DisplayPageState extends ConsumerState<DisplayPage> {
   Widget build(BuildContext context) {
     final view = ref.watch(roomProvider(widget.roomId));
     ref.listen(roomProvider(widget.roomId).select((v) => v.status), (_, s) {
-      if (s == LinkStatus.roomNotFound) _speaker.stop();
+      if (s == LinkStatus.roomNotFound || s == LinkStatus.notMember) {
+        _speaker.stop();
+      }
     });
     redirectWhenSignedOut(
       ref,
@@ -58,7 +60,8 @@ class _DisplayPageState extends ConsumerState<DisplayPage> {
               status: view.status,
               onReload: () => ref.read(browserProvider).reload(),
             ),
-            if (view.status != LinkStatus.roomNotFound)
+            if (view.status != LinkStatus.roomNotFound &&
+                view.status != LinkStatus.notMember)
               ValueListenableBuilder(
                 valueListenable: _speaker,
                 builder: (context, status, _) => SpeakerControl(

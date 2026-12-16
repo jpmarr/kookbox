@@ -5,9 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../state/providers.dart';
 
 class SignInPage extends ConsumerStatefulWidget {
-  const SignInPage({super.key, this.from});
+  const SignInPage({super.key, this.from, this.reason});
 
   final String? from;
+  final String? reason;
 
   @override
   ConsumerState<SignInPage> createState() => _SignInPageState();
@@ -31,7 +32,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
       _error = null;
     });
     try {
-      await ref.read(devNameProvider.notifier).signIn(_name.text.trim());
+      await ref.read(sessionProvider.notifier).devSignIn(_name.text.trim());
       if (!mounted) return;
       final from = widget.from;
       context.go(from != null && from.startsWith('/') ? from : '/');
@@ -44,6 +45,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
 
   @override
   Widget build(BuildContext context) {
+    final devAuth = ref.watch(sessionProvider).devAuth;
     return Scaffold(
       body: Center(
         child: ConstrainedBox(
@@ -52,21 +54,36 @@ class _SignInPageState extends ConsumerState<SignInPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text('kookbox', style: Theme.of(context).textTheme.displaySmall),
-              TextField(
-                key: const Key('name'),
-                controller: _name,
-                autofocus: true,
-                decoration: InputDecoration(
-                  labelText: 'Your name',
-                  errorText: _error,
+              if (widget.reason == 'signed-out')
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Text('This device was signed out.'),
                 ),
-                onSubmitted: (_) => _submit(),
-              ),
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: _busy ? null : _submit,
-                child: const Text('Join'),
-              ),
+              if (!devAuth)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    'Ask someone in the room for an invite link or QR code.',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              if (devAuth) ...[
+                TextField(
+                  key: const Key('name'),
+                  controller: _name,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    labelText: 'Your name',
+                    errorText: _error,
+                  ),
+                  onSubmitted: (_) => _submit(),
+                ),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: _busy ? null : _submit,
+                  child: const Text('Join'),
+                ),
+              ],
             ],
           ),
         ),

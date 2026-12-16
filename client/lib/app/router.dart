@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../features/display/display_page.dart';
 import '../features/room/room_page.dart';
+import '../features/signin/join_page.dart';
 import '../features/signin/signin_page.dart';
 import '../state/providers.dart';
 
@@ -12,8 +13,9 @@ const defaultRoom = 'main';
 final routerProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
     redirect: (context, state) {
-      if (state.matchedLocation == '/signin') return null;
-      if (ref.read(devNameProvider) != null) return null;
+      final open = {'/signin', '/join'};
+      if (open.contains(state.matchedLocation)) return null;
+      if (ref.read(sessionProvider).signedIn) return null;
       return Uri(
         path: '/signin',
         queryParameters: {'from': state.uri.toString()},
@@ -32,10 +34,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           return DisplayPage(key: ValueKey(room), roomId: room);
         },
       ),
+      GoRoute(path: '/join', builder: (_, _) => const JoinPage()),
       GoRoute(
         path: '/signin',
-        builder: (_, state) =>
-            SignInPage(from: state.uri.queryParameters['from']),
+        builder: (_, state) => SignInPage(
+          from: state.uri.queryParameters['from'],
+          reason: state.uri.queryParameters['reason'],
+        ),
       ),
     ],
   );

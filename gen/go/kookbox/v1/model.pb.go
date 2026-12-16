@@ -320,8 +320,10 @@ type QueueEntry struct {
 	Locked            bool   `protobuf:"varint,5,opt,name=locked,proto3" json:"locked,omitempty"`
 	NonAutoplay       bool   `protobuf:"varint,6,opt,name=non_autoplay,json=nonAutoplay,proto3" json:"non_autoplay,omitempty"`
 	Poll              *Poll  `protobuf:"bytes,7,opt,name=poll,proto3" json:"poll,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Display name of requested_by_user_id, when known.
+	RequestedByName *string `protobuf:"bytes,8,opt,name=requested_by_name,json=requestedByName,proto3,oneof" json:"requested_by_name,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *QueueEntry) Reset() {
@@ -401,6 +403,13 @@ func (x *QueueEntry) GetPoll() *Poll {
 		return x.Poll
 	}
 	return nil
+}
+
+func (x *QueueEntry) GetRequestedByName() string {
+	if x != nil && x.RequestedByName != nil {
+		return *x.RequestedByName
+	}
+	return ""
 }
 
 // Clients count down to ends_at_unix_ms; there are no tick events.
@@ -651,7 +660,7 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"\x05album\x18\x04 \x01(\tR\x05album\x12\x1f\n" +
 	"\vduration_ms\x18\x05 \x01(\rR\n" +
 	"durationMs\x12\x17\n" +
-	"\aart_url\x18\x06 \x01(\tR\x06artUrl\"\xf7\x01\n" +
+	"\aart_url\x18\x06 \x01(\tR\x06artUrl\"\xbe\x02\n" +
 	"\n" +
 	"QueueEntry\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12'\n" +
@@ -662,7 +671,9 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"dedication\x12\x16\n" +
 	"\x06locked\x18\x05 \x01(\bR\x06locked\x12!\n" +
 	"\fnon_autoplay\x18\x06 \x01(\bR\vnonAutoplay\x12$\n" +
-	"\x04poll\x18\a \x01(\v2\x10.kookbox.v1.PollR\x04poll\"\xf6\x01\n" +
+	"\x04poll\x18\a \x01(\v2\x10.kookbox.v1.PollR\x04poll\x12/\n" +
+	"\x11requested_by_name\x18\b \x01(\tH\x00R\x0frequestedByName\x88\x01\x01B\x14\n" +
+	"\x12_requested_by_name\"\xf6\x01\n" +
 	"\x04Poll\x12+\n" +
 	"\x12started_by_user_id\x18\x01 \x01(\tR\x0fstartedByUserId\x12%\n" +
 	"\x0fends_at_unix_ms\x18\x02 \x01(\x03R\fendsAtUnixMs\x12\x1f\n" +
@@ -736,6 +747,7 @@ func file_kookbox_v1_model_proto_init() {
 	if File_kookbox_v1_model_proto != nil {
 		return
 	}
+	file_kookbox_v1_model_proto_msgTypes[3].OneofWrappers = []any{}
 	file_kookbox_v1_model_proto_msgTypes[5].OneofWrappers = []any{
 		(*BanTarget_UserId)(nil),
 		(*BanTarget_Track)(nil),

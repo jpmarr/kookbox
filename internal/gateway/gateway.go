@@ -3,6 +3,7 @@ package gateway
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -20,6 +21,8 @@ import (
 const (
 	closeResync   websocket.StatusCode = 4001
 	closeProtocol websocket.StatusCode = 4002
+	closeRevoked  websocket.StatusCode = 4003
+	closeAccess   websocket.StatusCode = 4004
 )
 
 const (
@@ -33,9 +36,15 @@ const (
 	pingTimeout       = 10 * time.Second
 )
 
-// Authenticator identifies the user behind an upgrade request.
+// Authenticator identifies the user behind an upgrade request and may refresh their session cookie on w.
 type Authenticator interface {
-	Authenticate(r *http.Request) (auth.Principal, error)
+	Authenticate(w http.ResponseWriter, r *http.Request) (auth.Principal, error)
+}
+
+// Revocations reports ended device sessions and lost room access.
+type Revocations interface {
+	OnRevoke(fn func(auth.Revocation)) (cancel func())
+	DeviceActive(deviceID string) bool
 }
 
 // Projector must clone an event before changing it.
@@ -46,6 +55,8 @@ type Config struct {
 	Hub      Hub
 	Searcher Searcher
 	Auth     Authenticator
+	// Revocations, if set, closes revoked devices' sockets with 4003 and sockets of users who lost access with 4004.
+	Revocations Revocations
 	// AllowedOrigins come from ParseOrigins.
 	AllowedOrigins []string
 	SendBuffer     int
@@ -63,6 +74,8 @@ type Gateway struct {
 	closing  bool
 	sessions map[*session]struct{}
 	wg       sync.WaitGroup
+
+	stopRevocations func()
 }
 
 // New returns a Gateway for cfg.
@@ -77,7 +90,29 @@ func New(cfg Config) *Gateway {
 	for _, o := range cfg.AllowedOrigins {
 		allowed[o] = true
 	}
-	return &Gateway{cfg: cfg, allowed: allowed, sessions: make(map[*session]struct{})}
+	g := &Gateway{cfg: cfg, allowed: allowed, sessions: make(map[*session]struct{}), stopRevocations: func() {}}
+	if cfg.Revocations != nil {
+		g.stopRevocations = cfg.Revocations.OnRevoke(g.revoke)
+	}
+	return g
+}
+
+func (g *Gateway) revoke(rv auth.Revocation) {
+	g.mu.Lock()
+	var hit []*session
+	for s := range g.sessions {
+		if (rv.DeviceID != "" && s.principal.DeviceID == rv.DeviceID) || (rv.DeviceID == "" && rv.UserID != "" && s.principal.UserID == rv.UserID) {
+			hit = append(hit, s)
+		}
+	}
+	g.mu.Unlock()
+	reason := endRevoked
+	if rv.DeviceID == "" {
+		reason = endAccess
+	}
+	for _, s := range hit {
+		s.terminate(reason)
+	}
 }
 
 func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -85,7 +120,11 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "origin not allowed", http.StatusForbidden)
 		return
 	}
-	p, err := g.cfg.Auth.Authenticate(r)
+	p, err := g.cfg.Auth.Authenticate(w, r)
+	if errors.Is(err, auth.ErrRateLimited) {
+		http.Error(w, http.StatusText(http.StatusTooManyRequests), http.StatusTooManyRequests)
+		return
+	}
 	if err != nil {
 		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
 		return
@@ -108,6 +147,9 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer g.unregister(s)
+	if p.DeviceID != "" && g.cfg.Revocations != nil && !g.cfg.Revocations.DeviceActive(p.DeviceID) {
+		s.terminate(endRevoked)
+	}
 	s.run()
 }
 
@@ -121,6 +163,7 @@ func (g *Gateway) Shutdown(ctx context.Context) error {
 	}
 	g.mu.Unlock()
 
+	g.stopRevocations()
 	for _, s := range sessions {
 		s.terminate(endShutdown)
 	}

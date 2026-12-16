@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -72,4 +73,22 @@ func conflict(err error) error {
 		return ErrConflict
 	}
 	return err
+}
+
+// EnsureRoom creates a room with slug when there are no rooms, and returns the first room.
+func (s *Store) EnsureRoom(ctx context.Context, slug, name string) (db.Room, error) {
+	var room db.Room
+	err := s.InTx(ctx, func(q *db.Queries) error {
+		rows, err := q.ListRooms(ctx)
+		if err != nil {
+			return err
+		}
+		if len(rows) > 0 {
+			room = rows[0]
+			return nil
+		}
+		room, err = q.CreateRoom(ctx, db.CreateRoomParams{Slug: slug, Name: name, CreatedAt: time.Now().UnixMilli()})
+		return err
+	})
+	return room, err
 }

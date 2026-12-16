@@ -16,7 +16,13 @@ import (
 	"github.com/jpmarr/kookbox/internal/store"
 )
 
-func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, streams *mixer.Streams, perms rules.Permissions) (reg *room.Registry, stop func(), err error) {
+// roomAccess supplies each room's permissions and users' display names.
+type roomAccess interface {
+	ForRoom(roomID int64) rules.Permissions
+	Name(userID string) string
+}
+
+func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, streams *mixer.Streams, access roomAccess) (reg *room.Registry, stop func(), err error) {
 	crossfade, err := crossfadeFromEnv()
 	if err != nil {
 		return nil, nil, err
@@ -28,7 +34,8 @@ func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, strea
 	} else {
 		logger.Warn("ffmpeg not found; rooms advance on a timer without a stream")
 	}
-	reg = room.NewRegistry(room.RegistryConfig{Rooms: st, Store: room.NewSQLStore(st), Players: players, Logger: logger, Permissions: perms})
+	reg = room.NewRegistry(room.RegistryConfig{Rooms: st, Store: room.NewSQLStore(st), Players: players, Logger: logger,
+		PermissionsFor: access.ForRoom, Names: access.Name})
 	stop = func() {
 		cancel()
 		reg.Wait()

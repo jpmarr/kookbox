@@ -113,6 +113,27 @@ func (r *Room) allowed(p auth.Principal, perm rules.Permission, denied string) *
 	return nil
 }
 
+// still rechecks a permission inside the actor, where it can't change before the command applies.
+func (r *Room) still(by string, perm rules.Permission, denied string) *kookboxv1.Error {
+	if !r.cfg.Permissions.Allows(by, perm) {
+		return rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, denied)
+	}
+	return r.userBanned(by)
+}
+
+func (r *Room) mayBan(by string, t BanTarget) *kookboxv1.Error {
+	if t.UserID == "" {
+		return r.still(by, rules.BanTrack, "you can't ban tracks")
+	}
+	if e := r.still(by, rules.BanUser, "you can't ban users"); e != nil {
+		return e
+	}
+	if !r.cfg.Permissions.Outranks(by, t.UserID) {
+		return rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "you can't ban someone of your rank or above")
+	}
+	return nil
+}
+
 func (r *Room) banTarget(ctx context.Context, p auth.Principal, t *kookboxv1.BanTarget, resolve bool) (Ban, *kookboxv1.Error) {
 	switch {
 	case t.GetUserId() != "":
@@ -121,6 +142,9 @@ func (r *Room) banTarget(ctx context.Context, p auth.Principal, t *kookboxv1.Ban
 		}
 		if t.GetUserId() == p.UserID {
 			return Ban{}, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "you can't ban yourself")
+		}
+		if !r.cfg.Permissions.Outranks(p.UserID, t.GetUserId()) {
+			return Ban{}, rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "you can't ban someone of your rank or above")
 		}
 		return Ban{Target: BanTarget{UserID: t.GetUserId()}}, nil
 	case t.GetTrack() != nil:
@@ -204,7 +228,7 @@ func (r *Room) transport(m msgTransport) *kookboxv1.Error {
 	if m.ctx.Err() != nil {
 		return rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
 	}
-	if e := r.userBanned(m.by); e != nil {
+	if e := r.still(m.by, rules.Transport, "you can't pause or play"); e != nil {
 		return e
 	}
 	if m.paused == r.paused {
@@ -227,7 +251,7 @@ func (r *Room) setVolume(m msgVolume) error {
 		m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
 		return nil
 	}
-	if e := r.userBanned(m.by); e != nil {
+	if e := r.still(m.by, rules.Volume, "you can't change the volume"); e != nil {
 		m.reply <- e
 		return nil
 	}
@@ -256,7 +280,7 @@ func (r *Room) ban(ctx context.Context, m msgBan) error {
 		m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
 		return nil
 	}
-	if e := r.userBanned(m.ban.By); e != nil {
+	if e := r.mayBan(m.ban.By, m.ban.Target); e != nil {
 		m.reply <- e
 		return nil
 	}
@@ -305,7 +329,7 @@ func (r *Room) unban(ctx context.Context, m msgUnban) error {
 		m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
 		return nil
 	}
-	if e := r.userBanned(m.by); e != nil {
+	if e := r.mayBan(m.by, m.target); e != nil {
 		m.reply <- e
 		return nil
 	}

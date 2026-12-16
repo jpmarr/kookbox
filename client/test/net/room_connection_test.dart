@@ -13,7 +13,7 @@ import '../support/fakes.dart';
 const room = 'main';
 
 class Harness {
-  Harness(this.async, {this.auth = DevAuth.ok, this.authDelay}) {
+  Harness(this.async, {this.auth = AuthCheck.ok, this.authDelay}) {
     conn = RoomConnection(
       roomId: room,
       connect: () {
@@ -32,7 +32,7 @@ class Harness {
   }
 
   final FakeAsync async;
-  DevAuth auth;
+  AuthCheck auth;
   Duration? authDelay;
   late final RoomConnection conn;
   final transports = <FakeTransport>[];
@@ -270,18 +270,54 @@ void main() {
 
   test('auth: rejected is terminal, failures retry', () {
     fakeAsync((async) {
-      final h = Harness(async, auth: DevAuth.rejected)..conn.start();
+      final h = Harness(async, auth: AuthCheck.rejected)..conn.start();
       h.flush();
       expect(h.status, LinkStatus.unauthorized);
       expect(h.transports, isEmpty);
     });
     fakeAsync((async) {
-      final h = Harness(async, auth: DevAuth.failed)..conn.start();
+      final h = Harness(async, auth: AuthCheck.failed)..conn.start();
       h.flush();
       expect(h.status, LinkStatus.reconnecting);
-      h.auth = DevAuth.ok;
+      h.auth = AuthCheck.ok;
       async.elapse(const Duration(seconds: 1));
       expect(h.transports, hasLength(1));
+    });
+  });
+
+  test('a denied join is terminal: not a member', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.openAndJoin();
+      h.t.pushResult(
+        Result(
+          commandId: h.t.sent.last.id,
+          error: Error(code: ErrorCode.ERROR_CODE_DENIED),
+        ),
+      );
+      h.flush();
+      expect(h.status, LinkStatus.notMember);
+      async.elapse(const Duration(minutes: 1));
+      expect(h.transports, hasLength(1));
+    });
+  });
+
+  test('close 4003 signs the device out; 4004 reconnects', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.openAndJoin();
+      h.joined(epoch: 'e1', seq: 0);
+      h.t.serverClose(4004);
+      h.flush();
+      expect(h.status, LinkStatus.reconnecting);
+      async.elapse(const Duration(seconds: 2));
+      expect(h.transports, hasLength(2));
+      h.openAndJoin();
+      h.t.serverClose(closeRevoked);
+      h.flush();
+      expect(h.status, LinkStatus.unauthorized);
+      async.elapse(const Duration(minutes: 1));
+      expect(h.transports, hasLength(2));
     });
   });
 

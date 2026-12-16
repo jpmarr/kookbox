@@ -13,9 +13,12 @@ void redirectWhenSignedOut(
 ) {
   ref.listen(roomProvider(roomId).select((v) => v.status), (_, status) {
     if (status != LinkStatus.unauthorized) return;
-    ref.invalidate(devNameProvider);
+    ref.read(sessionProvider.notifier).signedOutByServer();
     context.go(
-      Uri(path: '/signin', queryParameters: {'from': from}).toString(),
+      Uri(
+        path: '/signin',
+        queryParameters: {'from': from, 'reason': 'signed-out'},
+      ).toString(),
     );
   });
 }

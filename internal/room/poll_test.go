@@ -18,7 +18,16 @@ import (
 
 type userPerms map[string]perms
 
-func (u userPerms) Allows(user string, p rules.Permission) bool { return u[user][p] }
+func (u userPerms) Allows(user string, p rules.Permission) bool {
+	if _, known := u[user]; p == rules.Join && (known || user == "dev:test") {
+		return true
+	}
+	return u[user][p]
+}
+
+func (u userPerms) Outranks(actor, target string) bool {
+	return actor != target && !u[target][rules.ManageRoom]
+}
 
 var pollPerms = userPerms{
 	"amy": {rules.RequestTrack: true, rules.RequestLocked: true, rules.Skip: true, rules.Vote: true},

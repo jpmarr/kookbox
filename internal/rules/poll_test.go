@@ -67,7 +67,4 @@ func TestListenerVotesButCannotSkip(t *testing.T) {
 	if !(Listener{}).Allows("amy", Vote) || (Listener{}).Allows("amy", Skip) {
 		t.Fatal("Listener: want Vote allowed and Skip denied")
 	}
-	if !(Everything{}).Allows("amy", Skip) {
-		t.Fatal("Everything: want Skip allowed")
-	}
 }

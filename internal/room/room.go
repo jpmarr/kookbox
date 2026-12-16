@@ -46,6 +46,7 @@ type Config struct {
 	Eligible                Eligible
 	Logger                  *slog.Logger
 	Permissions             rules.Permissions
+	Names                   func(userID string) string
 	AllowConsecutiveArtists bool
 
 	Upcoming       int
@@ -62,6 +63,9 @@ func (c *Config) defaults() {
 	}
 	if c.Permissions == nil {
 		c.Permissions = rules.Listener{}
+	}
+	if c.Names == nil {
+		c.Names = func(string) string { return "" }
 	}
 	if c.Players == nil {
 		c.Players = TimerPlayers
@@ -144,7 +148,6 @@ type (
 		ctx     context.Context
 		entries []*Entry
 		album   bool
-		bypass  bool
 		reply   chan requestReply
 	}
 	msgNext struct {
@@ -266,10 +269,9 @@ func (r *Room) Request(ctx context.Context, p auth.Principal, req *kookboxv1.Req
 		return nil, e
 	}
 	m := msgRequest{
-		ctx:    ctx,
-		album:  req.GetAlbum() != nil,
-		bypass: r.cfg.AllowConsecutiveArtists || r.cfg.Permissions.Allows(p.UserID, rules.RequestConsecutiveArtistTracks),
-		reply:  make(chan requestReply, 1),
+		ctx:   ctx,
+		album: req.GetAlbum() != nil,
+		reply: make(chan requestReply, 1),
 	}
 	for _, t := range tracks {
 		m.entries = append(m.entries, &Entry{
@@ -580,10 +582,16 @@ func (r *Room) commit(ctx context.Context, c Change) error {
 
 func (r *Room) request(ctx context.Context, m msgRequest) error {
 	unavailable := rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
-	if e := r.userBanned(m.entries[0].RequestedBy); e != nil {
+	by := m.entries[0].RequestedBy
+	if e := r.userBanned(by); e != nil {
 		m.reply <- requestReply{err: e}
 		return nil
 	}
+	if e := r.requestAllowed(by, m); e != nil {
+		m.reply <- requestReply{err: e}
+		return nil
+	}
+	bypass := r.cfg.AllowConsecutiveArtists || r.cfg.Permissions.Allows(by, rules.RequestConsecutiveArtistTracks)
 	entries, e := r.unbannedTracks(m.entries)
 	if e != nil {
 		m.reply <- requestReply{err: e}
@@ -594,7 +602,7 @@ func (r *Room) request(ctx context.Context, m msgRequest) error {
 			m.reply <- requestReply{err: unavailable}
 			return nil
 		}
-		p, err := r.planRequest(m.ctx, entries, m.album || m.bypass)
+		p, err := r.planRequest(m.ctx, entries, m.album || bypass)
 		if err == nil && len(p.added) == 0 {
 			m.reply <- requestReply{err: rejection(p.rejected, m.album)}
 			return nil
@@ -619,6 +627,20 @@ func (r *Room) request(ctx context.Context, m msgRequest) error {
 		}
 		return r.requestCommitted(ctx, m, p)
 	}
+}
+
+func (r *Room) requestAllowed(by string, m msgRequest) *kookboxv1.Error {
+	perm, what := rules.RequestTrack, "you can't request tracks"
+	if m.album {
+		perm, what = rules.RequestAlbum, "you can't request albums"
+	}
+	switch {
+	case !r.cfg.Permissions.Allows(by, perm):
+		return rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, what)
+	case m.entries[0].Locked && !r.cfg.Permissions.Allows(by, rules.RequestLocked):
+		return rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "you can't lock requests")
+	}
+	return nil
 }
 
 func (r *Room) requestCommitted(ctx context.Context, m msgRequest, p *requestPlan) error {
@@ -680,7 +702,7 @@ func (r *Room) refill(ctx context.Context) error {
 			return err
 		}
 		r.upcoming = up
-		ops = append(ops, insertOp(len(up)-1, e.proto()))
+		ops = append(ops, insertOp(len(up)-1, r.render(e)))
 	}
 	return nil
 }

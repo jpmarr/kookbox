@@ -1,0 +1,137 @@
+package auth
+
+import (
+	"strings"
+	"sync"
+
+	"github.com/jpmarr/kookbox/internal/rules"
+)
+
+const devPrefix = "dev:"
+
+const (
+	rankNone        = 0
+	rankServerOwner = int(rules.RoleOwner) + 1
+)
+
+type member struct {
+	role        rules.Role
+	allow, deny rules.Set
+}
+
+type user struct {
+	name        string
+	serverOwner bool
+}
+
+// Access is the in-memory view of users, memberships and overrides that permission checks read.
+// Only the Service writes to it, after each commit.
+type Access struct {
+	devMode bool
+
+	mu      sync.RWMutex
+	users   map[string]user
+	members map[int64]map[string]member
+}
+
+func newAccess(devMode bool) *Access {
+	return &Access{devMode: devMode, users: map[string]user{}, members: map[int64]map[string]member{}}
+}
+
+// ForRoom returns the permissions of every user in one room.
+func (a *Access) ForRoom(roomID int64) rules.Permissions { return roomAccess{a: a, room: roomID} }
+
+// Name returns a user's display name, or "" if unknown.
+func (a *Access) Name(userID string) string {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.users[userID].name
+}
+
+func (a *Access) isDev(userID string) bool { return a.devMode && strings.HasPrefix(userID, devPrefix) }
+
+func (a *Access) serverOwner(userID string) bool {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.users[userID].serverOwner
+}
+
+// effective returns the user's permissions and rank in a room.
+func (a *Access) effective(roomID int64, userID string) (rules.Set, int) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	switch {
+	case a.users[userID].serverOwner:
+		return rules.RoleOwner.Permissions(), rankServerOwner
+	case a.isDev(userID):
+		return rules.RoleOwner.Permissions(), int(rules.RoleOwner)
+	}
+	m, ok := a.members[roomID][userID]
+	if !ok {
+		return 0, rankNone
+	}
+	return rules.Effective(m.role, m.allow, m.deny), int(m.role)
+}
+
+func (a *Access) member(roomID int64, userID string) (member, bool) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	m, ok := a.members[roomID][userID]
+	return m, ok
+}
+
+// grantCap is the highest role the user may grant in the room and the permissions they may grant by override.
+func (a *Access) grantCap(roomID int64, userID string) (rules.Role, rules.Set) {
+	set, rank := a.effective(roomID, userID)
+	switch rank {
+	case rankServerOwner:
+		return rules.RoleOwner.GrantCap()
+	case rankNone:
+		return 0, 0
+	}
+	role, perms := rules.Role(rank).GrantCap()
+	return role, perms & set
+}
+
+func (a *Access) setUser(id, name string, serverOwner bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	u := a.users[id]
+	u.name = name
+	u.serverOwner = u.serverOwner || serverOwner
+	a.users[id] = u
+}
+
+func (a *Access) setMember(roomID int64, userID string, m member) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.members[roomID] == nil {
+		a.members[roomID] = map[string]member{}
+	}
+	a.members[roomID][userID] = m
+}
+
+func (a *Access) removeMember(roomID int64, userID string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	delete(a.members[roomID], userID)
+}
+
+type roomAccess struct {
+	a    *Access
+	room int64
+}
+
+func (r roomAccess) Allows(userID string, p rules.Permission) bool {
+	set, _ := r.a.effective(r.room, userID)
+	return set.Has(p)
+}
+
+func (r roomAccess) Outranks(actorID, targetID string) bool {
+	if actorID == targetID {
+		return false
+	}
+	_, ra := r.a.effective(r.room, actorID)
+	_, rt := r.a.effective(r.room, targetID)
+	return ra > rt
+}

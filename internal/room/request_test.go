@@ -15,7 +15,9 @@ import (
 
 type perms map[rules.Permission]bool
 
-func (p perms) Allows(_ string, perm rules.Permission) bool { return p[perm] }
+func (p perms) Allows(_ string, perm rules.Permission) bool { return perm == rules.Join || p[perm] }
+
+func (p perms) Outranks(actor, target string) bool { return actor != target }
 
 var everything = perms{rules.RequestTrack: true, rules.RequestAlbum: true, rules.RequestLocked: true, rules.RequestConsecutiveArtistTracks: true}
 

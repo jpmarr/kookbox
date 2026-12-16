@@ -13,6 +13,7 @@ enum LinkStatus {
   live,
   reconnecting,
   unauthorized,
+  notMember,
   roomNotFound,
   reloadRequired,
 }
@@ -24,7 +25,7 @@ class RoomView {
   final RoomState room;
 }
 
-enum DevAuth { ok, rejected, failed }
+enum AuthCheck { ok, rejected, failed }
 
 class Disconnected implements Exception {
   @override
@@ -48,6 +49,7 @@ class CommandError implements Exception {
 }
 
 const closeProtocol = 4002;
+const closeRevoked = 4003;
 
 class RoomConnection {
   RoomConnection({
@@ -65,7 +67,7 @@ class RoomConnection {
 
   final String roomId;
   final Transport Function() connect;
-  final Future<DevAuth> Function() authenticate;
+  final Future<AuthCheck> Function() authenticate;
   final void Function(RoomView) onChange;
   final Duration timeout;
   final Backoff _backoff;
@@ -93,6 +95,7 @@ class RoomConnection {
 
   bool get _terminal => switch (_view.status) {
     LinkStatus.unauthorized ||
+    LinkStatus.notMember ||
     LinkStatus.roomNotFound ||
     LinkStatus.reloadRequired => true,
     _ => false,
@@ -109,7 +112,7 @@ class RoomConnection {
     _retry?.cancel();
     _retry = null;
     _opening = true;
-    final DevAuth auth;
+    final AuthCheck auth;
     try {
       auth = await authenticate().timeout(timeout);
     } catch (_) {
@@ -119,11 +122,11 @@ class RoomConnection {
     _opening = false;
     if (_disposed) return;
     switch (auth) {
-      case DevAuth.rejected:
+      case AuthCheck.rejected:
         return _set(LinkStatus.unauthorized);
-      case DevAuth.failed:
+      case AuthCheck.failed:
         return _scheduleRetry();
-      case DevAuth.ok:
+      case AuthCheck.ok:
     }
 
     final t = connect();
@@ -200,6 +203,10 @@ class RoomConnection {
           when res.error.code == ErrorCode.ERROR_CODE_INVALID:
         _set(LinkStatus.roomNotFound);
         t.close();
+      case Result_Outcome.error
+          when res.error.code == ErrorCode.ERROR_CODE_DENIED:
+        _set(LinkStatus.notMember);
+        t.close();
       default:
         _drop(t);
     }
@@ -249,6 +256,7 @@ class RoomConnection {
     if (_transport != t) return;
     _teardown(t);
     if (t.closeCode == closeProtocol) return _set(LinkStatus.reloadRequired);
+    if (t.closeCode == closeRevoked) return _set(LinkStatus.unauthorized);
     _scheduleRetry();
   }
 

@@ -2,6 +2,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,10 +11,12 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -22,7 +25,6 @@ import (
 	"github.com/jpmarr/kookbox/internal/gateway"
 	"github.com/jpmarr/kookbox/internal/mixer"
 	"github.com/jpmarr/kookbox/internal/room"
-	"github.com/jpmarr/kookbox/internal/rules"
 	"github.com/jpmarr/kookbox/internal/source/local"
 	"github.com/jpmarr/kookbox/internal/store"
 	"github.com/jpmarr/kookbox/internal/web"
@@ -42,7 +44,7 @@ func main() {
 }
 
 func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err error) {
-	opts, err := optionsFromEnv()
+	opts, err := optionsFromEnv(addr)
 	if err != nil {
 		return err
 	}
@@ -60,11 +62,31 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	if opts.devProxy == nil && !web.HasClient(files) {
 		logger.Warn("web client not embedded; run make build")
 	}
-	var perms rules.Permissions = rules.Listener{}
-	if opts.devAuth {
-		logger.Warn("dev auth enabled: anyone can sign in with any name and has every permission")
-		perms = rules.Everything{}
+	defaultRoom, err := st.EnsureRoom(ctx, room.DefaultSlug, "Main")
+	if err != nil {
+		return err
 	}
+	if opts.devAuth {
+		logger.Warn("dev auth enabled: anyone can sign in with any name and owns every room")
+	}
+	if opts.insecureCookies {
+		logger.Warn("session cookies are not Secure (KOOKBOX_INSECURE_COOKIES=1); use only on a trusted LAN")
+	} else if !strings.HasPrefix(opts.publicURL, "https://") && !isLocalhost(opts.publicURL) {
+		logger.Warn("session cookies are Secure but KOOKBOX_PUBLIC_URL is not https; browsers will not keep them", "url", opts.publicURL)
+	}
+	authn, err := auth.New(ctx, auth.Config{
+		Store: st, InsecureCookies: opts.insecureCookies, DevAuth: opts.devAuth, TrustedProxies: opts.trustedProxies, Logger: logger,
+	})
+	if err != nil {
+		return err
+	}
+	go authn.Sweep(ctx)
+	if token, ok, err := authn.Bootstrap(ctx, defaultRoom.ID, opts.forceBootstrap); err != nil {
+		return err
+	} else if ok {
+		logger.Warn("open this single-use link within 30 minutes to become the owner", "url", strings.TrimSuffix(opts.publicURL, "/")+auth.JoinPath(token))
+	}
+	opts.auth = authn
 
 	var rooms atomic.Pointer[room.Registry]
 	stopLibrary, err := startLibrary(ctx, logger, st, func() {
@@ -79,7 +101,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 
 	streams := mixer.NewStreams()
 	context.AfterFunc(ctx, streams.Close)
-	reg, stopRooms, err := startRooms(ctx, logger, st, streams, perms)
+	reg, stopRooms, err := startRooms(ctx, logger, st, streams, authn.Access())
 	if err != nil {
 		return err
 	}
@@ -94,7 +116,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 		return err
 	}
 	mux, gw := newMux(files, version, opts)
-	streams.Register(mux)
+	streams.Register(mux, authn.StreamGate(authn.RoomID))
 	return serve(ctx, logger, ln, mux, gw.Shutdown)
 }
 
@@ -128,19 +150,37 @@ func serve(ctx context.Context, logger *slog.Logger, ln net.Listener, handler ht
 }
 
 type options struct {
-	hub            gateway.Hub
-	searcher       gateway.Searcher
-	devAuth        bool
-	devProxy       *url.URL
-	allowedOrigins []string
-	secureCookies  bool
+	hub             gateway.Hub
+	searcher        gateway.Searcher
+	auth            *auth.Service
+	devAuth         bool
+	devProxy        *url.URL
+	allowedOrigins  []string
+	insecureCookies bool
+	forceBootstrap  bool
+	publicURL       string
+	trustedProxies  []netip.Prefix
 }
 
-func optionsFromEnv() (options, error) {
+func optionsFromEnv(addr string) (options, error) {
 	opts := options{
-		devAuth:       os.Getenv("KOOKBOX_DEV_AUTH") == "1",
-		secureCookies: os.Getenv("KOOKBOX_SECURE_COOKIES") == "1",
+		devAuth:         os.Getenv("KOOKBOX_DEV_AUTH") == "1",
+		insecureCookies: os.Getenv("KOOKBOX_INSECURE_COOKIES") == "1",
+		forceBootstrap:  os.Getenv("KOOKBOX_BOOTSTRAP") == "1",
+		publicURL:       os.Getenv("KOOKBOX_PUBLIC_URL"),
 	}
+	if opts.publicURL == "" {
+		_, port, _ := net.SplitHostPort(addr)
+		opts.publicURL = "http://localhost:" + cmp.Or(port, "8080")
+	}
+	if u, err := url.Parse(opts.publicURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return opts, fmt.Errorf("KOOKBOX_PUBLIC_URL: want http(s)://host[:port], got %q", opts.publicURL)
+	}
+	proxies, err := auth.ParseProxies(os.Getenv("KOOKBOX_TRUSTED_PROXIES"))
+	if err != nil {
+		return opts, fmt.Errorf("KOOKBOX_TRUSTED_PROXIES: %w", err)
+	}
+	opts.trustedProxies = proxies
 	if raw := os.Getenv("KOOKBOX_DEV_PROXY"); raw != "" {
 		u, err := url.Parse(raw)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
@@ -158,11 +198,11 @@ func optionsFromEnv() (options, error) {
 
 func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway.Gateway) {
 	var authn gateway.Authenticator = auth.Deny{}
+	var revocations gateway.Revocations
 	mux := http.NewServeMux()
-	if opts.devAuth {
-		dev := auth.NewDev(opts.secureCookies)
-		authn = dev
-		mux.Handle("/api/dev/session", dev.Handler())
+	if opts.auth != nil {
+		authn, revocations = opts.auth, opts.auth
+		mux.Handle("/api/", opts.auth.Handler())
 	}
 	var hub gateway.Hub = gateway.NoRooms{}
 	if opts.hub != nil {
@@ -172,6 +212,7 @@ func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway
 		Hub:            hub,
 		Searcher:       opts.searcher,
 		Auth:           authn,
+		Revocations:    revocations,
 		AllowedOrigins: opts.allowedOrigins,
 	})
 	mux.Handle("GET /ws", gw)
@@ -186,6 +227,11 @@ func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway
 		mux.Handle("/", web.NewHandler(files))
 	}
 	return mux, gw
+}
+
+func isLocalhost(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1")
 }
 
 func envOr(key, fallback string) string {

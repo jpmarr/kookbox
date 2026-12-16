@@ -34,9 +34,14 @@ Configuration (environment):
 | `KOOKBOX_ADDR` | `:8080` | Listen address |
 | `KOOKBOX_DATA` | `data` | Data directory (SQLite database) |
 | `KOOKBOX_ALLOWED_ORIGINS` | – | Extra origins allowed to open `/ws`, comma-separated (e.g. `https://kookbox.example.ts.net`). Same-host origins are always allowed |
-| `KOOKBOX_SECURE_COOKIES` | – | `1` marks cookies `Secure`; set it behind an HTTPS proxy |
-| `KOOKBOX_DEV_AUTH` | – | `1` enables name-only sign-in (`POST /api/dev/session`, or `/ws?dev_name=` for scripts) and grants every user every permission. Development only |
+| `KOOKBOX_PUBLIC_URL` | `http://localhost:<port>` | The address people use, printed in the first-boot owner link |
+| `KOOKBOX_INSECURE_COOKIES` | – | `1` drops `Secure` from the session cookie, for plain-http LAN testing only. Browsers keep `Secure` cookies on `https://` and on `http://localhost` |
+| `KOOKBOX_TRUSTED_PROXIES` | – | Comma-separated proxy addresses or CIDRs (e.g. `127.0.0.1`) whose `X-Forwarded-For` is trusted for rate limiting |
+| `KOOKBOX_BOOTSTRAP` | – | `1` issues a new single-use owner link at startup even when an owner exists (recovery) |
+| `KOOKBOX_DEV_AUTH` | – | `1` enables name-only sign-in (`POST /api/dev/session`, or `/ws?dev_name=` for scripts); dev users own every room. Their sessions stop working when it is off. Development only |
 | `KOOKBOX_DEV_PROXY` | – | Serve the client from a `flutter run` web server instead of the embedded build |
+
+Signing in: on first boot the server logs a single-use link (valid 30 minutes) that makes you the owner. Owners and moderators create invite links with `POST /api/rooms/{room}/invites` `{"role":"listener|dj|moderator|owner","ttlSeconds":3600,"maxUses":10}`; the link is `<public URL>/join#t=<token>`. Each device gets a 180-day sliding session; `GET /api/me/devices` and `DELETE /api/me/devices/{id}` manage them, and a revoked device's sockets close with 4003. Room streams need a member's cookie or the room's stream key (`POST /api/rooms/{room}/stream-key`, then `/rooms/{room}/stream.mp3?k=<key>`).
 
 Client development against a live server: run the Flutter web server, then point kookbox at it, so `/ws` and the client share an origin and stay cross-origin isolated.
 

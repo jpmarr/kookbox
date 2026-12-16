@@ -131,6 +131,18 @@ const QueueEntry$json = {
       '6': '.kookbox.v1.Poll',
       '10': 'poll'
     },
+    {
+      '1': 'requested_by_name',
+      '3': 8,
+      '4': 1,
+      '5': 9,
+      '9': 0,
+      '10': 'requestedByName',
+      '17': true
+    },
+  ],
+  '8': [
+    {'1': '_requested_by_name'},
   ],
 };
 
@@ -140,7 +152,8 @@ final $typed_data.Uint8List queueEntryDescriptor = $convert.base64Decode(
     'EuVHJhY2tSBXRyYWNrEi8KFHJlcXVlc3RlZF9ieV91c2VyX2lkGAMgASgJUhFyZXF1ZXN0ZWRC'
     'eVVzZXJJZBIeCgpkZWRpY2F0aW9uGAQgASgJUgpkZWRpY2F0aW9uEhYKBmxvY2tlZBgFIAEoCF'
     'IGbG9ja2VkEiEKDG5vbl9hdXRvcGxheRgGIAEoCFILbm9uQXV0b3BsYXkSJAoEcG9sbBgHIAEo'
-    'CzIQLmtvb2tib3gudjEuUG9sbFIEcG9sbA==');
+    'CzIQLmtvb2tib3gudjEuUG9sbFIEcG9sbBIvChFyZXF1ZXN0ZWRfYnlfbmFtZRgIIAEoCUgAUg'
+    '9yZXF1ZXN0ZWRCeU5hbWWIAQFCFAoSX3JlcXVlc3RlZF9ieV9uYW1l');
 
 @$core.Deprecated('Use pollDescriptor instead')
 const Poll$json = {

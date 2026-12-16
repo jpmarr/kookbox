@@ -1,0 +1,343 @@
+package auth
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/netip"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jpmarr/kookbox/internal/rules"
+	"github.com/jpmarr/kookbox/internal/store"
+	"github.com/jpmarr/kookbox/internal/store/db"
+)
+
+const (
+	sessionTTL     = 180 * 24 * time.Hour
+	slideEvery     = time.Hour
+	bootstrapTTL   = 30 * time.Minute
+	minInviteTTL   = time.Minute
+	maxInviteTTL   = 30 * 24 * time.Hour
+	maxInviteUses  = 1000
+	sweepInterval  = time.Hour
+	secureCookie   = "__Host-kookbox_session"
+	insecureCookie = "kookbox_session"
+)
+
+// Config configures a Service.
+type Config struct {
+	Store           *store.Store
+	InsecureCookies bool
+	DevAuth         bool
+	TrustedProxies  []netip.Prefix
+	Logger          *slog.Logger
+	Now             func() time.Time
+}
+
+// Service owns users, devices, memberships, invites and stream keys.
+type Service struct {
+	cfg    Config
+	st     *store.Store
+	access *Access
+
+	// mu orders every write: commit, then the cache update and notifications.
+	mu sync.Mutex
+
+	subsMu sync.Mutex
+	subs   map[int]func(Revocation)
+	nextID int
+
+	keysMu     sync.RWMutex
+	streamKeys map[int64][]byte
+
+	streamsMu sync.Mutex
+	streams   map[*streamConn]struct{}
+
+	failures *limiter
+	joins    *limiter
+	actions  *limiter
+}
+
+// New loads the access cache from the store. With dev auth off it revokes every dev device.
+func New(ctx context.Context, cfg Config) (*Service, error) {
+	if cfg.Logger == nil {
+		cfg.Logger = slog.Default()
+	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	s := &Service{
+		cfg: cfg, st: cfg.Store, access: newAccess(cfg.DevAuth),
+		subs: map[int]func(Revocation){}, streamKeys: map[int64][]byte{}, streams: map[*streamConn]struct{}{},
+		failures: newLimiter(30, 10), joins: newLimiter(10, 5), actions: newLimiter(60, 20),
+	}
+	if !cfg.DevAuth {
+		if _, err := s.st.RevokeDevDevices(ctx, s.nowNull()); err != nil {
+			return nil, err
+		}
+	}
+	return s, s.load(ctx)
+}
+
+func (s *Service) load(ctx context.Context) error {
+	users, err := s.st.ListUsers(ctx)
+	if err != nil {
+		return err
+	}
+	for _, u := range users {
+		s.access.setUser(u.ID, u.Name, u.ServerOwner == 1)
+	}
+	members, err := s.st.ListMemberships(ctx)
+	if err != nil {
+		return err
+	}
+	overrides, err := s.st.ListOverrides(ctx)
+	if err != nil {
+		return err
+	}
+	type key struct {
+		room int64
+		user string
+	}
+	byKey := map[key]member{}
+	for _, m := range members {
+		role, ok := rules.ParseRole(m.Role)
+		if !ok {
+			continue
+		}
+		byKey[key{m.RoomID, m.UserID}] = member{role: role}
+	}
+	for _, o := range overrides {
+		k := key{o.RoomID, o.UserID}
+		m, ok := byKey[k]
+		p, pok := rules.ParsePermission(o.Permission)
+		if !ok || !pok {
+			continue
+		}
+		if o.Allow == 1 {
+			m.allow = m.allow.With(p)
+		} else {
+			m.deny = m.deny.With(p)
+		}
+		byKey[k] = m
+	}
+	for k, m := range byKey {
+		s.access.setMember(k.room, k.user, m)
+	}
+	keys, err := s.st.ListStreamKeys(ctx)
+	if err != nil {
+		return err
+	}
+	for _, k := range keys {
+		s.streamKeys[k.RoomID] = k.KeyHash
+	}
+	return nil
+}
+
+// Access returns the permission cache.
+func (s *Service) Access() *Access { return s.access }
+
+func (s *Service) now() time.Time { return s.cfg.Now() }
+
+func (s *Service) nowNull() sql.NullInt64 {
+	return sql.NullInt64{Int64: s.now().UnixMilli(), Valid: true}
+}
+
+func nullString(v string) sql.NullString { return sql.NullString{String: v, Valid: v != ""} }
+
+func (s *Service) cookieName() string {
+	if s.cfg.InsecureCookies {
+		return insecureCookie
+	}
+	return secureCookie
+}
+
+func (s *Service) setCookie(w http.ResponseWriter, value string, maxAge int) {
+	if w == nil {
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     s.cookieName(),
+		Value:    value,
+		Path:     "/",
+		MaxAge:   maxAge,
+		HttpOnly: true,
+		Secure:   !s.cfg.InsecureCookies,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// OnRevoke calls fn for every revocation until cancel is called.
+func (s *Service) OnRevoke(fn func(Revocation)) (cancel func()) {
+	s.subsMu.Lock()
+	defer s.subsMu.Unlock()
+	id := s.nextID
+	s.nextID++
+	s.subs[id] = fn
+	return func() {
+		s.subsMu.Lock()
+		delete(s.subs, id)
+		s.subsMu.Unlock()
+	}
+}
+
+func (s *Service) publish(r Revocation) {
+	s.subsMu.Lock()
+	fns := make([]func(Revocation), 0, len(s.subs))
+	for _, fn := range s.subs {
+		fns = append(fns, fn)
+	}
+	s.subsMu.Unlock()
+	for _, fn := range fns {
+		fn(r)
+	}
+	s.endStreams(func(c *streamConn) bool {
+		return (r.DeviceID != "" && c.deviceID == r.DeviceID) || (r.DeviceID == "" && r.UserID != "" && c.userID == r.UserID)
+	})
+}
+
+// DeviceActive reports whether a device session is still valid.
+func (s *Service) DeviceActive(id string) bool {
+	n, err := s.st.DeviceActive(context.Background(), db.DeviceActiveParams{ID: id, Now: s.now().UnixMilli()})
+	return err == nil && n > 0
+}
+
+// Authenticate identifies the request's device session, sliding its expiry and refreshing the cookie on w.
+func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Principal, error) {
+	c, err := r.Cookie(s.cookieName())
+	if err != nil {
+		return s.devName(r)
+	}
+	ip := ClientIP(r, s.cfg.TrustedProxies)
+	now := s.now()
+	if s.failures.blocked(ip, now) {
+		return Principal{}, ErrRateLimited
+	}
+	p, err := s.session(r.Context(), w, c.Value, now)
+	if errors.Is(err, ErrUnauthenticated) {
+		s.failures.allow(ip, now)
+	}
+	return p, err
+}
+
+func (s *Service) session(ctx context.Context, w http.ResponseWriter, raw string, now time.Time) (Principal, error) {
+	hash, ok := hashToken(raw)
+	if !ok {
+		return Principal{}, ErrUnauthenticated
+	}
+	row, err := s.st.DeviceByToken(ctx, db.DeviceByTokenParams{TokenHash: hash, Now: now.UnixMilli()})
+	if errors.Is(err, sql.ErrNoRows) {
+		return Principal{}, ErrUnauthenticated
+	}
+	if err != nil {
+		return Principal{}, err
+	}
+	if row.Dev == 1 && !s.cfg.DevAuth {
+		return Principal{}, ErrUnauthenticated
+	}
+	if now.Sub(time.UnixMilli(row.LastSeenAt)) >= slideEvery {
+		n, err := s.st.TouchDevice(ctx, db.TouchDeviceParams{Now: now.UnixMilli(), ExpiresAt: now.Add(sessionTTL).UnixMilli(), ID: row.ID})
+		if err != nil {
+			return Principal{}, err
+		}
+		if n == 0 {
+			return Principal{}, ErrUnauthenticated
+		}
+		s.setCookie(w, raw, int(sessionTTL.Seconds()))
+	}
+	return Principal{UserID: row.UserID, Name: row.Name, DeviceID: row.ID, ServerOwner: row.ServerOwner == 1}, nil
+}
+
+func (s *Service) devName(r *http.Request) (Principal, error) {
+	if !s.cfg.DevAuth || r.Header.Get("Origin") != "" {
+		return Principal{}, ErrUnauthenticated
+	}
+	name, ok := validName(r.URL.Query().Get("dev_name"))
+	if !ok {
+		return Principal{}, ErrUnauthenticated
+	}
+	p := Principal{UserID: devPrefix + strings.ToLower(name), Name: name}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.st.UpsertUser(r.Context(), db.UpsertUserParams{ID: p.UserID, Name: name, CreatedAt: s.now().UnixMilli()}); err != nil {
+		return Principal{}, err
+	}
+	s.access.setUser(p.UserID, name, false)
+	return p, nil
+}
+
+func (s *Service) audit(ctx context.Context, q *db.Queries, kind, actor, target string, room int64, data map[string]any) error {
+	var raw sql.NullString
+	if data != nil {
+		b, _ := json.Marshal(data)
+		raw = sql.NullString{String: string(b), Valid: true}
+	}
+	return q.AppendAuthEvent(ctx, db.AppendAuthEventParams{
+		Kind: kind, ActorID: nullString(actor), TargetID: nullString(target),
+		RoomID: sql.NullInt64{Int64: room, Valid: room != 0}, At: s.now().UnixMilli(), Data: raw,
+	})
+}
+
+func (s *Service) newDevice(ctx context.Context, q *db.Queries, userID, label string, dev bool) (id, raw string, err error) {
+	raw, hash := newToken()
+	id = newID("d_")
+	now := s.now()
+	var devFlag int64
+	if dev {
+		devFlag = 1
+	}
+	err = q.InsertDevice(ctx, db.InsertDeviceParams{
+		ID: id, UserID: userID, TokenHash: hash, Label: label, Dev: devFlag,
+		CreatedAt: now.UnixMilli(), ExpiresAt: now.Add(sessionTTL).UnixMilli(),
+	})
+	return id, raw, err
+}
+
+// Sweep publishes devices that expired since the last sweep, every hour until ctx ends.
+func (s *Service) Sweep(ctx context.Context) {
+	since := s.now().UnixMilli()
+	t := time.NewTicker(sweepInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		now := s.now().UnixMilli()
+		ids, err := s.st.ExpiredDevices(ctx, db.ExpiredDevicesParams{Now: now, Since: since})
+		if err != nil {
+			s.cfg.Logger.Warn("device sweep failed", "err", err)
+			continue
+		}
+		since = now
+		for _, id := range ids {
+			s.publish(Revocation{DeviceID: id})
+		}
+	}
+}
+
+func (s *Service) banned(ctx context.Context, roomID int64, userID string) (bool, error) {
+	n, err := s.st.ActiveUserBan(ctx, db.ActiveUserBanParams{RoomID: roomID, UserID: nullString(userID), Now: s.nowNull()})
+	return n > 0, err
+}
+
+// authorize checks that actor holds p in the room and is not banned there.
+func (s *Service) authorize(ctx context.Context, actor Principal, roomID int64, p rules.Permission) error {
+	if set, _ := s.access.effective(roomID, actor.UserID); !set.Has(p) {
+		return ErrForbidden
+	}
+	banned, err := s.banned(ctx, roomID, actor.UserID)
+	if err != nil {
+		return err
+	}
+	if banned {
+		return ErrForbidden
+	}
+	return nil
+}

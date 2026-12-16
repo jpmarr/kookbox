@@ -241,7 +241,7 @@ func TestSoak(t *testing.T) {
 	streams := NewStreams()
 	streams.Add("soak", m)
 	mux := http.NewServeMux()
-	streams.Register(mux)
+	streams.Register(mux, nil)
 	srv := httptest.NewServer(mux)
 
 	ctx, cancel := context.WithCancel(context.Background())

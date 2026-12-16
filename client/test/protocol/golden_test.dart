@@ -43,7 +43,9 @@ Map<String, Envelope> goldens() => {
     Command(
       id: 'c5',
       ban: Ban(
-        target: BanTarget(track: TrackRef(source: 'local', id: 't-42')),
+        target: BanTarget(
+          track: TrackRef(source: 'local', id: 't-42'),
+        ),
         untilUnixMs: atMs,
       ),
     ),

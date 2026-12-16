@@ -32,6 +32,8 @@ message QueueEntry {
   bool locked = 5;
   bool non_autoplay = 6;
   Poll poll = 7;
+  // Display name of requested_by_user_id, when known.
+  optional string requested_by_name = 8;
 }
 
 enum VoteChoice {

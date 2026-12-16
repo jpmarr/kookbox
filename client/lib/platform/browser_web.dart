@@ -16,35 +16,50 @@ class _WebBrowser implements Browser {
   @override
   Transport connect(Uri url) => _WebTransport(url);
 
-  @override
-  Future<int> postDevSession(String name) async {
-    final headers = web.Headers()..append('Content-Type', 'application/json');
-    final res = await _session(
-      web.RequestInit(
-        method: 'POST',
-        headers: headers,
-        body: jsonEncode({'name': name}).toJS,
-        credentials: 'same-origin',
-      ),
-    );
-    return res.status;
-  }
-
-  @override
-  Future<void> deleteDevSession() =>
-      _session(web.RequestInit(method: 'DELETE', credentials: 'same-origin'));
-
   // Aborting, not just ceasing to wait, stops a late response setting the cookie.
-  Future<web.Response> _session(web.RequestInit init) async {
+  @override
+  Future<ApiResponse> api(
+    String method,
+    String path, [
+    Map<String, Object?>? body,
+  ]) async {
     final abort = web.AbortController();
     final timer = Timer(sessionRequestTimeout, () => abort.abort());
+    final init = web.RequestInit(
+      method: method,
+      credentials: 'same-origin',
+      signal: abort.signal,
+    );
+    if (body != null) {
+      init
+        ..headers = (web.Headers()..append('Content-Type', 'application/json'))
+        ..body = jsonEncode(body).toJS;
+    }
     try {
-      return await web.window
-          .fetch('/api/dev/session'.toJS, init..signal = abort.signal)
-          .toDart;
+      final res = await web.window.fetch(path.toJS, init).toDart;
+      final text = (await res.text().toDart).toDart;
+      Map<String, Object?> decoded = const {};
+      if (text.isNotEmpty) {
+        try {
+          final v = jsonDecode(text);
+          if (v is Map<String, Object?>) decoded = v;
+        } on FormatException {
+          decoded = const {};
+        }
+      }
+      return ApiResponse(res.status, decoded);
     } finally {
       timer.cancel();
     }
+  }
+
+  @override
+  String? takeJoinToken() {
+    final hash = web.window.location.hash;
+    if (!hash.startsWith('#t=')) return null;
+    final loc = web.window.location;
+    web.window.history.replaceState(null, '', '${loc.pathname}${loc.search}');
+    return Uri.decodeComponent(hash.substring(3));
   }
 
   @override

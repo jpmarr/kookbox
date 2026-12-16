@@ -26,12 +26,26 @@ abstract interface class AudioOutput {
   void dispose();
 }
 
+class ApiResponse {
+  const ApiResponse(this.status, [this.body = const {}]);
+
+  final int status;
+  final Map<String, Object?> body;
+}
+
 abstract interface class Browser {
   Uri get base;
   Transport connect(Uri url);
 
-  Future<int> postDevSession(String name);
-  Future<void> deleteDevSession();
+  /// Calls a same-origin JSON endpoint with the session cookie.
+  Future<ApiResponse> api(
+    String method,
+    String path, [
+    Map<String, Object?>? body,
+  ]);
+
+  /// Returns the invite token in the URL fragment (`#t=…`) and removes it from the address bar and history.
+  String? takeJoinToken();
   String? readSetting(String key);
   void writeSetting(String key, String? value);
 

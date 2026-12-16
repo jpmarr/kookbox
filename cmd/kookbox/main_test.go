@@ -117,7 +117,8 @@ func TestWebSocketRequiresAuth(t *testing.T) {
 }
 
 func TestDevAuthJoinsUnknownRoom(t *testing.T) {
-	mux, gw := newMux(fstest.MapFS{}, "dev", options{devAuth: true})
+	_, svc := testAuth(t, true)
+	mux, gw := newMux(fstest.MapFS{}, "dev", options{devAuth: true, auth: svc})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	defer func() { _ = gw.Shutdown(context.Background()) }()
@@ -180,18 +181,28 @@ func TestOptionsFromEnv(t *testing.T) {
 	t.Setenv("KOOKBOX_DEV_AUTH", "1")
 	t.Setenv("KOOKBOX_DEV_PROXY", "http://localhost:5050")
 	t.Setenv("KOOKBOX_ALLOWED_ORIGINS", "https://box.example.ts.net")
-	opts, err := optionsFromEnv()
-	if err != nil || !opts.devAuth || opts.devProxy.Host != "localhost:5050" || len(opts.allowedOrigins) != 1 {
+	t.Setenv("KOOKBOX_TRUSTED_PROXIES", "127.0.0.1")
+	opts, err := optionsFromEnv(":9090")
+	if err != nil || !opts.devAuth || opts.devProxy.Host != "localhost:5050" || len(opts.allowedOrigins) != 1 ||
+		opts.publicURL != "http://localhost:9090" || len(opts.trustedProxies) != 1 || opts.insecureCookies {
 		t.Fatalf("opts=%+v err=%v", opts, err)
 	}
-	t.Setenv("KOOKBOX_DEV_PROXY", "localhost:5050")
-	if _, err := optionsFromEnv(); err == nil {
-		t.Error("bad proxy accepted")
+	t.Setenv("KOOKBOX_PUBLIC_URL", "https://box.example.ts.net")
+	if opts, _ := optionsFromEnv(":9090"); opts.publicURL != "https://box.example.ts.net" {
+		t.Errorf("public url %q", opts.publicURL)
 	}
-	t.Setenv("KOOKBOX_DEV_PROXY", "")
-	t.Setenv("KOOKBOX_ALLOWED_ORIGINS", "not an origin")
-	if _, err := optionsFromEnv(); err == nil {
-		t.Error("bad origin accepted")
+	for key, bad := range map[string]string{
+		"KOOKBOX_DEV_PROXY":       "localhost:5050",
+		"KOOKBOX_ALLOWED_ORIGINS": "not an origin",
+		"KOOKBOX_PUBLIC_URL":      "box.example",
+		"KOOKBOX_TRUSTED_PROXIES": "nope",
+	} {
+		t.Run(key, func(t *testing.T) {
+			t.Setenv(key, bad)
+			if _, err := optionsFromEnv(":9090"); err == nil {
+				t.Errorf("bad %s accepted", key)
+			}
+		})
 	}
 }
 

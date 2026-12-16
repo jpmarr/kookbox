@@ -284,8 +284,9 @@ void main() {
 
   group('room controls', () {
     BanTarget user(String id) => BanTarget(userId: id);
-    BanTarget track(String id) =>
-        BanTarget(track: TrackRef(source: 'local', id: id));
+    BanTarget track(String id) => BanTarget(
+      track: TrackRef(source: 'local', id: id),
+    );
 
     test('snapshot carries transport, volume, stall and bans', () {
       final s = applyEvent(
@@ -316,11 +317,17 @@ void main() {
     test('control events update state in order', () {
       var s = seeded([]);
       final events = [
-        Event(transportChanged: TransportChanged(paused: true, byUserId: 'amy')),
+        Event(
+          transportChanged: TransportChanged(paused: true, byUserId: 'amy'),
+        ),
         Event(volumeChanged: VolumeChanged(volume: 30, byUserId: 'amy')),
         Event(stallChanged: StallChanged(entryId: 'np', stalled: true)),
-        Event(banned: Banned(ban: BanInfo(target: user('bob')))),
-        Event(banned: Banned(ban: BanInfo(target: track('t1')))),
+        Event(
+          banned: Banned(ban: BanInfo(target: user('bob'))),
+        ),
+        Event(
+          banned: Banned(ban: BanInfo(target: track('t1'))),
+        ),
         Event(
           banned: Banned(
             ban: BanInfo(target: user('bob'), untilUnixMs: Int64(99)),

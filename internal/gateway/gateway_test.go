@@ -19,12 +19,15 @@ import (
 
 type queryAuth struct{}
 
-func (queryAuth) Authenticate(r *http.Request) (auth.Principal, error) {
+func (queryAuth) Authenticate(_ http.ResponseWriter, r *http.Request) (auth.Principal, error) {
 	u := r.URL.Query().Get("user")
-	if u == "" {
+	switch u {
+	case "":
 		return auth.Principal{}, auth.ErrUnauthenticated
+	case "flood":
+		return auth.Principal{}, auth.ErrRateLimited
 	}
-	return auth.Principal{UserID: u, Name: u}, nil
+	return auth.Principal{UserID: u, Name: u, DeviceID: r.URL.Query().Get("device")}, nil
 }
 
 func newServer(t *testing.T, cfg Config) (*Gateway, string) {

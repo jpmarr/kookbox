@@ -59,12 +59,11 @@ type (
 		reply chan *kookboxv1.Error
 	}
 	msgVote struct {
-		ctx      context.Context
-		entry    string
-		by       string
-		choice   rules.Choice
-		canStart bool
-		reply    chan voteReply
+		ctx    context.Context
+		entry  string
+		by     string
+		choice rules.Choice
+		reply  chan voteReply
 	}
 	msgPollEnd struct {
 		entry string
@@ -119,8 +118,7 @@ func (r *Room) Vote(ctx context.Context, p auth.Principal, req *kookboxv1.Vote) 
 	case req.GetEntryId() == "":
 		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "no entry to vote on")
 	}
-	m := msgVote{ctx: ctx, entry: req.GetEntryId(), by: p.UserID, choice: choice,
-		canStart: r.cfg.Permissions.Allows(p.UserID, rules.Vote), reply: make(chan voteReply, 1)}
+	m := msgVote{ctx: ctx, entry: req.GetEntryId(), by: p.UserID, choice: choice, reply: make(chan voteReply, 1)}
 	if !r.mb.post(m) {
 		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room closed")
 	}
@@ -140,6 +138,9 @@ func (r *Room) render(e *Entry) *kookboxv1.QueueEntry {
 		return nil
 	}
 	qe := e.proto()
+	if name := r.cfg.Names(e.RequestedBy); e.RequestedBy != "" && name != "" {
+		qe.RequestedByName = &name
+	}
 	if p := r.polls[e.key()]; p != nil {
 		qe.Poll = p.proto()
 	}
@@ -173,7 +174,7 @@ func (r *Room) skip(ctx context.Context, m msgSkip) error {
 		m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
 		return nil
 	}
-	if e := r.userBanned(m.by); e != nil {
+	if e := r.still(m.by, rules.Skip, "you can't skip tracks"); e != nil {
 		m.reply <- e
 		return nil
 	}
@@ -242,9 +243,10 @@ func (r *Room) vote(m msgVote) voteReply {
 	if m.ctx.Err() != nil {
 		return voteErr(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
 	}
-	if e := r.userBanned(m.by); e != nil {
+	if e := r.still(m.by, rules.Join, "you aren't a member of this room"); e != nil {
 		return voteReply{err: e}
 	}
+	canStart := r.cfg.Permissions.Allows(m.by, rules.Vote)
 	e := r.entry(m.entry)
 	switch {
 	case e == nil:
@@ -259,7 +261,7 @@ func (r *Room) vote(m msgVote) voteReply {
 	switch {
 	case p == nil && m.choice != rules.SkipIt:
 		return voteErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "start a vote with skip")
-	case p == nil && !m.canStart:
+	case p == nil && !canStart:
 		return voteErr(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "you can't start a vote")
 	case p == nil:
 		r.startPoll(e, m.by)

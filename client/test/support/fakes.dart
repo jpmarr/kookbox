@@ -73,9 +73,15 @@ class FakeAudio implements AudioOutput {
 }
 
 class FakeBrowser implements Browser {
-  FakeBrowser({this.devStatus = 200});
+  FakeBrowser({this.name, this.devAuth = true});
 
-  int devStatus;
+  /// The signed-in name, or null when signed out.
+  String? name;
+  bool devAuth;
+  int devStatus = 200;
+  ApiResponse joinResponse = const ApiResponse(200, {'room': 'main'});
+  String? joinToken;
+  final calls = <String>[];
   final settings = <String, String>{};
   final transports = <FakeTransport>[];
   final audio = FakeAudio();
@@ -94,13 +100,42 @@ class FakeBrowser implements Browser {
   }
 
   @override
-  Future<int> postDevSession(String name) async {
-    posted.add(name);
-    return devStatus;
+  Future<ApiResponse> api(
+    String method,
+    String path, [
+    Map<String, Object?>? body,
+  ]) async {
+    calls.add('$method $path');
+    switch ('$method $path') {
+      case 'GET /api/me':
+        final n = name;
+        if (n == null) return ApiResponse(401, {'devAuth': devAuth});
+        return ApiResponse(200, {
+          'userId': 'u_$n',
+          'name': n,
+          'devAuth': devAuth,
+        });
+      case 'POST /api/dev/session':
+        posted.add(body!['name']! as String);
+        if (devStatus == 200) name = body['name']! as String;
+        return ApiResponse(devStatus);
+      case 'POST /api/join':
+        posted.add('join:${body!['token']}:${body['name']}');
+        if (joinResponse.status == 200) name ??= body['name']! as String;
+        return joinResponse;
+      case 'DELETE /api/session':
+        name = null;
+        return const ApiResponse(204);
+    }
+    return const ApiResponse(404);
   }
 
   @override
-  Future<void> deleteDevSession() async {}
+  String? takeJoinToken() {
+    final t = joinToken;
+    joinToken = null;
+    return t;
+  }
 
   @override
   String? readSetting(String key) => settings[key];

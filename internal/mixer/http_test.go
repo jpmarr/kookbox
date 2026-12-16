@@ -83,7 +83,7 @@ func startStreamWith(t *testing.T, factory EncoderFactory, connState func(net.Co
 	streams := NewStreams()
 	streams.Add("r1", m)
 	mux := http.NewServeMux()
-	streams.Register(mux)
+	streams.Register(mux, nil)
 	srv := httptest.NewUnstartedServer(mux)
 	srv.Config.ConnState = connState
 	srv.Start()

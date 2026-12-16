@@ -28,6 +28,7 @@ The protobuf schema is the source of truth for the server and the client ([ADR-0
   - The server answers a `Command` with no known `kind` with `ERROR_CODE_INVALID`.
   - A client that sees a room `Event` with no known `body`, or a `QueueOp` with no known `op`, rejoins with an empty cursor to get a fresh `Snapshot`.
 - Resume cursor: `(epoch, last_seq)`. The server replies with a `Snapshot` when the epoch differs, the seq is zero or in the future, or the seq has fallen out of the replay ring. A `Snapshot`'s event `seq` is the boundary: the next event is `seq + 1`.
+- WebSocket close codes: 4001 resync (reconnect and rejoin with an empty cursor), 4002 protocol mismatch (after `Reload`), 4003 device signed out (don't reconnect; sign in again), 4004 access changed (reconnect; a `JoinRoom` the user may no longer make fails with `ERROR_CODE_DENIED`).
 - `QueueChanged.ops` apply in order. `QueueMove.to_index` is the position after the entry has been removed.
 
 ## Golden fixtures

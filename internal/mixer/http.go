@@ -232,16 +232,19 @@ func (s *Streams) lookup(w http.ResponseWriter, r *http.Request) *Mixer {
 	return m
 }
 
-// Register mounts GET /rooms/{id}/stream.mp3 and GET /rooms/{id}/stream/anchor on mux.
-func (s *Streams) Register(mux *http.ServeMux) {
-	mux.HandleFunc("GET /rooms/{id}/stream.mp3", func(w http.ResponseWriter, r *http.Request) {
+// Register mounts GET /rooms/{id}/stream.mp3 and GET /rooms/{id}/stream/anchor on mux, each wrapped by gate.
+func (s *Streams) Register(mux *http.ServeMux, gate func(http.Handler) http.Handler) {
+	if gate == nil {
+		gate = func(h http.Handler) http.Handler { return h }
+	}
+	mux.Handle("GET /rooms/{id}/stream.mp3", gate(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if m := s.lookup(w, r); m != nil {
 			m.ServeHTTP(w, r)
 		}
-	})
-	mux.HandleFunc("GET /rooms/{id}/stream/anchor", func(w http.ResponseWriter, r *http.Request) {
+	})))
+	mux.Handle("GET /rooms/{id}/stream/anchor", gate(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if m := s.lookup(w, r); m != nil {
 			m.serveAnchor(w, r)
 		}
-	})
+	})))
 }

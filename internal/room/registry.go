@@ -30,7 +30,9 @@ type RegistryConfig struct {
 	Upcoming int
 	Logger   *slog.Logger
 
-	Permissions             rules.Permissions
+	// PermissionsFor returns a room's permissions; nil denies everything.
+	PermissionsFor          func(roomID int64) rules.Permissions
+	Names                   func(userID string) string
 	AllowConsecutiveArtists bool
 	PollDuration            time.Duration
 }
@@ -77,7 +79,7 @@ func (g *Registry) start(ctx context.Context, row db.Room) {
 	r := New(Config{
 		ID: row.ID, Slug: row.Slug, Store: g.cfg.Store, Players: g.cfg.Players, Eligible: g.cfg.Eligible,
 		Upcoming: g.cfg.Upcoming, Logger: g.cfg.Logger,
-		Permissions: g.cfg.Permissions, AllowConsecutiveArtists: g.cfg.AllowConsecutiveArtists,
+		Permissions: g.permissions(row.ID), Names: g.cfg.Names, AllowConsecutiveArtists: g.cfg.AllowConsecutiveArtists,
 		PollDuration: g.cfg.PollDuration,
 	})
 	g.mu.Lock()
@@ -93,6 +95,18 @@ func (g *Registry) start(ctx context.Context, row db.Room) {
 		}
 	})
 }
+
+func (g *Registry) permissions(roomID int64) rules.Permissions {
+	if g.cfg.PermissionsFor == nil {
+		return denyAll{}
+	}
+	return g.cfg.PermissionsFor(roomID)
+}
+
+type denyAll struct{}
+
+func (denyAll) Allows(string, rules.Permission) bool { return false }
+func (denyAll) Outranks(string, string) bool         { return false }
 
 // Room implements gateway.Hub.
 func (g *Registry) Room(slug string) (gateway.Room, error) {

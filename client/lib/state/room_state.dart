@@ -140,10 +140,7 @@ RoomState applyEvent(RoomState state, Event event) {
         (_) => null,
       );
     case Event_Body.transportChanged:
-      return state._with(
-        seq: event.seq,
-        paused: event.transportChanged.paused,
-      );
+      return state._with(seq: event.seq, paused: event.transportChanged.paused);
     case Event_Body.volumeChanged:
       return state._with(seq: event.seq, volume: event.volumeChanged.volume);
     case Event_Body.stallChanged:
@@ -161,9 +158,7 @@ RoomState applyEvent(RoomState state, Event event) {
       final target = event.unbanned.target;
       return state._with(
         seq: event.seq,
-        bans: [
-          ...state.bans.where((b) => !sameBanTarget(b.target, target)),
-        ],
+        bans: [...state.bans.where((b) => !sameBanTarget(b.target, target))],
       );
     default:
       throw ResyncRequired('unexpected ${event.whichBody()}');

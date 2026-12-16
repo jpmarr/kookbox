@@ -16,26 +16,28 @@ const (
 	Volume
 	BanUser
 	BanTrack
+	Join
+	Invite
+	ManageMembers
+	ManageRoom
+	lastPermission = ManageRoom
 )
 
-// Permissions decides what a user may do.
+// Permissions decides what a user may do in one room.
 type Permissions interface {
 	Allows(userID string, p Permission) bool
+	// Outranks reports whether actor may act on target: ban, change role or remove.
+	Outranks(actorID, targetID string) bool
 }
 
-// Listener grants a plain listener's rights: requesting tracks and albums and starting votes.
+// Listener grants a plain listener's rights to everyone and outranks no one.
 type Listener struct{}
 
 // Allows implements Permissions.
-func (Listener) Allows(_ string, p Permission) bool {
-	return p == RequestTrack || p == RequestAlbum || p == Vote
-}
+func (Listener) Allows(_ string, p Permission) bool { return RoleListener.Permissions().Has(p) }
 
-// Everything grants every permission.
-type Everything struct{}
-
-// Allows implements Permissions.
-func (Everything) Allows(string, Permission) bool { return true }
+// Outranks implements Permissions.
+func (Listener) Outranks(string, string) bool { return false }
 
 // Item is one queue entry as the rules see it. ArtistID 0 means unknown.
 type Item struct {

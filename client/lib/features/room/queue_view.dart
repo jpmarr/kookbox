@@ -9,8 +9,9 @@ String describeTrack(Track t) =>
 String requester(QueueEntry e) {
   final id = e.requestedByUserId;
   if (id.isEmpty) return 'shuffle';
+  if (e.hasRequestedByName()) return 'requested by ${e.requestedByName}';
   final i = id.indexOf(':');
-  return 'requested by ${i < 0 ? id : id.substring(i + 1)}';
+  return 'requested by ${i < 0 ? 'someone' : id.substring(i + 1)}';
 }
 
 class LinkBanner extends StatelessWidget {
@@ -26,6 +27,7 @@ class LinkBanner extends StatelessWidget {
       LinkStatus.connecting => 'Connecting…',
       LinkStatus.reconnecting => 'Reconnecting…',
       LinkStatus.unauthorized => 'Signed out',
+      LinkStatus.notMember => "You aren't a member of this room",
       LinkStatus.roomNotFound => 'No such room',
       LinkStatus.reloadRequired => 'A new version is available',
     };

@@ -6,31 +6,86 @@ import '../protocol/protocol.dart';
 
 final browserProvider = Provider<Browser>((ref) => createBrowser());
 
-const devNameKey = 'kookbox.devName';
+class SessionState {
+  const SessionState({this.userId, this.name, this.devAuth = false});
 
-class DevName extends Notifier<String?> {
+  static const signedOut = SessionState();
+
+  final String? userId;
+  final String? name;
+  final bool devAuth;
+
+  bool get signedIn => userId != null;
+}
+
+class ApiError implements Exception {
+  ApiError(this.status, this.message);
+
+  final int status;
+  final String message;
+
   @override
-  String? build() => ref.read(browserProvider).readSetting(devNameKey);
+  String toString() => message;
+}
 
-  Future<void> signIn(String name) async {
-    final browser = ref.read(browserProvider);
-    final status = await browser.postDevSession(name);
-    if (status != 200) throw FormatException('The server rejected "$name"');
-    browser.writeSetting(devNameKey, name);
-    state = name;
+class Session extends Notifier<SessionState> {
+  @override
+  SessionState build() => SessionState.signedOut;
+
+  Browser get _browser => ref.read(browserProvider);
+
+  /// Reloads the signed-in identity, returning the server's status code.
+  Future<int> refresh() async {
+    final res = await _browser.api('GET', '/api/me');
+    final devAuth = res.body['devAuth'] == true;
+    if (res.status == 200) {
+      state = SessionState(
+        userId: res.body['userId'] as String?,
+        name: res.body['name'] as String?,
+        devAuth: devAuth,
+      );
+    } else if (res.status == 401) {
+      state = SessionState(devAuth: devAuth);
+    }
+    return res.status;
+  }
+
+  Future<void> devSignIn(String name) async {
+    final res = await _browser.api('POST', '/api/dev/session', {'name': name});
+    if (res.status != 200) throw ApiError(res.status, _message(res));
+    await refresh();
+  }
+
+  /// Redeems an invite and returns the room it admits to.
+  Future<String> join(String token, String name) async {
+    final res = await _browser.api('POST', '/api/join', {
+      'token': token,
+      'name': name,
+    });
+    if (res.status != 200) throw ApiError(res.status, _message(res));
+    await refresh();
+    return res.body['room'] as String? ?? '';
   }
 
   Future<void> signOut() async {
-    final browser = ref.read(browserProvider);
-    browser.writeSetting(devNameKey, null);
-    state = null;
     try {
-      await browser.deleteDevSession();
+      await _browser.api('DELETE', '/api/session');
     } catch (_) {}
+    signedOutByServer();
   }
+
+  void signedOutByServer() => state = SessionState(devAuth: state.devAuth);
+
+  static String _message(ApiResponse res) =>
+      res.body['error'] as String? ?? 'The server said ${res.status}';
 }
 
-final devNameProvider = NotifierProvider<DevName, String?>(DevName.new);
+final sessionProvider = NotifierProvider<Session, SessionState>(Session.new);
+
+/// The invite token taken from the address bar at startup.
+final joinTokenProvider = Provider<String?>(
+  (ref) => ref.read(browserProvider).takeJoinToken(),
+);
 
 class Room extends Notifier<RoomView> {
   Room(this.roomId);
@@ -51,7 +106,7 @@ class Room extends Notifier<RoomView> {
     _conn = RoomConnection(
       roomId: roomId,
       connect: () => browser.connect(wsUrl),
-      authenticate: () => _authenticate(browser),
+      authenticate: _authenticate,
       onChange: (v) => state = v,
       wakeups: browser.wakeups,
     );
@@ -60,22 +115,19 @@ class Room extends Notifier<RoomView> {
     return _conn.view;
   }
 
-  // The dev cookie key is per server process, so re-sign before every connect.
-  Future<DevAuth> _authenticate(Browser browser) async {
-    final name = ref.read(devNameProvider);
-    if (name == null || browser.readSetting(devNameKey) != name) {
-      return DevAuth.rejected;
-    }
+  // The WebSocket handshake hides a 401, so check the session before each connect.
+  Future<AuthCheck> _authenticate() async {
     final int status;
     try {
-      status = await browser.postDevSession(name);
+      status = await ref.read(sessionProvider.notifier).refresh();
     } catch (_) {
-      return DevAuth.failed;
+      return AuthCheck.failed;
     }
-    if (status == 200) return DevAuth.ok;
-    if (status != 400) return DevAuth.failed;
-    browser.writeSetting(devNameKey, null);
-    return DevAuth.rejected;
+    return switch (status) {
+      200 => AuthCheck.ok,
+      401 => AuthCheck.rejected,
+      _ => AuthCheck.failed,
+    };
   }
 
   Future<Result> send(Command cmd) => _conn.send(cmd);

@@ -10,14 +10,23 @@ import 'package:kookbox_client/state/providers.dart';
 
 import 'support/fakes.dart';
 
-Future<FakeBrowser> pumpApp(WidgetTester tester, {String? name = 'jo'}) async {
-  final browser = FakeBrowser();
-  if (name != null) browser.settings[devNameKey] = name;
+Future<FakeBrowser> pumpApp(
+  WidgetTester tester, {
+  String? name = 'jo',
+  bool devAuth = true,
+  String? joinToken,
+  String? at,
+}) async {
+  final browser = FakeBrowser(name: name, devAuth: devAuth)
+    ..joinToken = joinToken;
+  final container = ProviderContainer(
+    overrides: [browserProvider.overrideWithValue(browser)],
+  );
+  addTearDown(container.dispose);
+  await tester.runAsync(() => startSession(container));
+  if (at != null) container.read(routerProvider).go(at);
   await tester.pumpWidget(
-    ProviderScope(
-      overrides: [browserProvider.overrideWithValue(browser)],
-      child: const KookboxApp(),
-    ),
+    UncontrolledProviderScope(container: container, child: const KookboxApp()),
   );
   await tester.pump();
   return browser;
@@ -55,7 +64,6 @@ void main() {
     await tester.tap(find.text('Join'));
     await tester.pumpAndSettle();
     expect(browser.posted, contains('jo'));
-    expect(browser.settings[devNameKey], 'jo');
     expect(find.text('kookbox · main'), findsOneWidget);
     await goLive(tester, browser.transports.single);
   });
@@ -113,18 +121,91 @@ void main() {
     expect(find.text('Artist — requested by jo'), findsOneWidget);
   });
 
-  testWidgets('a tab whose stored identity changed is sent to sign in', (
+  testWidgets('a device whose session ended is sent to sign in', (
     tester,
   ) async {
     final browser = await pumpApp(tester);
     await tester.pumpAndSettle();
     await goLive(tester, browser.transports.single);
-    browser.settings[devNameKey] = 'someone-else';
+    browser.name = null;
     browser.transports.single.serverClose(1006);
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(find.text('Join'), findsOneWidget);
-    expect(browser.posted, ['jo']);
+    expect(browser.posted, isEmpty);
+  });
+
+  testWidgets('a revoked device (4003) is told it was signed out', (
+    tester,
+  ) async {
+    final browser = await pumpApp(tester, devAuth: false);
+    await tester.pumpAndSettle();
+    await goLive(tester, browser.transports.single);
+    browser.transports.single.serverClose(4003);
+    await tester.pumpAndSettle();
+    expect(find.text('This device was signed out.'), findsOneWidget);
+    expect(
+      find.text('Ask someone in the room for an invite link or QR code.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('name')), findsNothing);
+  });
+
+  testWidgets('an invite link signs a new device in and opens its room', (
+    tester,
+  ) async {
+    final browser = await pumpApp(
+      tester,
+      name: null,
+      devAuth: false,
+      joinToken: 'tok',
+      at: '/join',
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('join-name')), 'Gus');
+    await tester.tap(find.byKey(const Key('join-submit')));
+    await tester.pumpAndSettle();
+    expect(browser.posted, ['join:tok:Gus']);
+    expect(find.text('kookbox · main'), findsOneWidget);
+    await goLive(tester, browser.transports.single);
+  });
+
+  testWidgets('a used-up invite shows the server message', (tester) async {
+    final browser =
+        await pumpApp(
+            tester,
+            name: null,
+            devAuth: false,
+            joinToken: 'tok',
+            at: '/join',
+          )
+          ..joinResponse = const ApiResponse(410, {
+            'error': 'this link has expired',
+          });
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('join-name')), 'Gus');
+    await tester.tap(find.byKey(const Key('join-submit')));
+    await tester.pumpAndSettle();
+    expect(find.text('this link has expired'), findsOneWidget);
+    expect(browser.transports, isEmpty);
+  });
+
+  testWidgets('requester names come from the server', (tester) async {
+    final browser = await pumpApp(tester);
+    await tester.pumpAndSettle();
+    final t = browser.transports.single;
+    await goLive(tester, t);
+    t.pushEvent(
+      queueEvent('main', 2, [
+        insertOp(
+          0,
+          entry('r1', title: 'Named', by: 'u_abc')..requestedByName = 'Gus',
+        ),
+      ]),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Artist — requested by Gus'), findsOneWidget);
   });
 
   testWidgets('display offers no speaker for an unknown room', (tester) async {

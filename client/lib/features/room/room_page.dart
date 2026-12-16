@@ -17,7 +17,7 @@ class RoomPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final view = ref.watch(roomProvider(roomId));
     final room = ref.read(roomProvider(roomId).notifier);
-    final name = ref.watch(devNameProvider);
+    final name = ref.watch(sessionProvider).name;
     redirectWhenSignedOut(ref, context, roomId, '/room/$roomId');
     return Scaffold(
       appBar: AppBar(
@@ -32,7 +32,7 @@ class RoomPage extends ConsumerWidget {
             tooltip: 'Sign out ${name ?? ''}',
             icon: const Icon(Icons.logout),
             onPressed: () async {
-              await ref.read(devNameProvider.notifier).signOut();
+              await ref.read(sessionProvider.notifier).signOut();
               if (context.mounted) context.go('/signin');
             },
           ),

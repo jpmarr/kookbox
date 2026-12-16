@@ -24,6 +24,16 @@ type Artist struct {
 	NameKey  string
 }
 
+type AuthEvent struct {
+	ID       int64
+	Kind     string
+	ActorID  sql.NullString
+	TargetID sql.NullString
+	RoomID   sql.NullInt64
+	At       int64
+	Data     sql.NullString
+}
+
 type Ban struct {
 	ID        int64
 	RoomID    int64
@@ -34,6 +44,33 @@ type Ban struct {
 	CreatedAt int64
 }
 
+type Device struct {
+	ID         string
+	UserID     string
+	TokenHash  []byte
+	Label      string
+	Dev        int64
+	CreatedAt  int64
+	LastSeenAt int64
+	ExpiresAt  int64
+	RevokedAt  sql.NullInt64
+}
+
+type Invite struct {
+	ID        string
+	TokenHash []byte
+	RoomID    int64
+	Role      string
+	Bootstrap int64
+	Forced    int64
+	MaxUses   sql.NullInt64
+	Uses      int64
+	ExpiresAt int64
+	CreatedBy sql.NullString
+	CreatedAt int64
+	RevokedAt sql.NullInt64
+}
+
 type LocalFile struct {
 	Path       string
 	TrackID    int64
@@ -42,6 +79,20 @@ type LocalFile struct {
 	HasPicture int64
 	NeedsProbe int64
 	ScannedAt  int64
+}
+
+type Membership struct {
+	RoomID    int64
+	UserID    string
+	Role      string
+	CreatedAt int64
+}
+
+type PermissionOverride struct {
+	RoomID     int64
+	UserID     string
+	Permission string
+	Allow      int64
 }
 
 type PlayEvent struct {
@@ -76,6 +127,12 @@ type Room struct {
 	Volume       int64
 }
 
+type RoomStreamKey struct {
+	RoomID    int64
+	KeyHash   []byte
+	RotatedAt int64
+}
+
 type ShuffleBag struct {
 	RoomID          int64
 	TrackID         int64
@@ -106,4 +163,11 @@ type TracksFt struct {
 	Title  string
 	Artist string
 	Album  string
+}
+
+type User struct {
+	ID          string
+	Name        string
+	ServerOwner int64
+	CreatedAt   int64
 }

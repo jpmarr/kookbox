@@ -24,6 +24,8 @@ const (
 	endUnsupported
 	endInvalid
 	endFlood
+	endRevoked
+	endAccess
 )
 
 const reloadTimeout = 5 * time.Second
@@ -172,6 +174,10 @@ func (s *session) finish() {
 		_ = s.conn.Close(websocket.StatusInvalidFramePayloadData, "malformed envelope")
 	case endFlood:
 		_ = s.conn.Close(websocket.StatusPolicyViolation, "too many pending commands")
+	case endRevoked:
+		_ = s.conn.Close(closeRevoked, "signed out")
+	case endAccess:
+		_ = s.conn.Close(closeAccess, "access changed")
 	default:
 		_ = s.conn.CloseNow()
 	}

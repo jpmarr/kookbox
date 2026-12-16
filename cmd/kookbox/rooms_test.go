@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
+	"github.com/jpmarr/kookbox/internal/auth"
 	"github.com/jpmarr/kookbox/internal/mixer"
 	"github.com/jpmarr/kookbox/internal/protocol"
 	"github.com/jpmarr/kookbox/internal/rules"
@@ -24,13 +25,18 @@ import (
 
 func TestStreamRoutes(t *testing.T) {
 	mux, _ := newMux(fstest.MapFS{"index.html": {Data: []byte("shell")}}, "dev", options{})
-	mixer.NewStreams().Register(mux)
+	mixer.NewStreams().Register(mux, nil)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/rooms/nope/stream.mp3", nil))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("unknown room stream = %d", rec.Code)
 	}
 }
+
+type listenerAccess struct{}
+
+func (listenerAccess) ForRoom(int64) rules.Permissions { return rules.Listener{} }
+func (listenerAccess) Name(string) string              { return "" }
 
 func TestCrossfadeFromEnv(t *testing.T) {
 	for v, ok := range map[string]bool{"": true, "1s": true, "soon": false, "-1s": false, "1h": false} {
@@ -40,7 +46,7 @@ func TestCrossfadeFromEnv(t *testing.T) {
 		}
 	}
 	t.Setenv("KOOKBOX_CROSSFADE", "soon")
-	if _, _, err := startRooms(t.Context(), discard(), nil, mixer.NewStreams(), rules.Listener{}); err == nil {
+	if _, _, err := startRooms(t.Context(), discard(), nil, mixer.NewStreams(), listenerAccess{}); err == nil {
 		t.Fatal("bad crossfade: want error")
 	}
 }
@@ -104,12 +110,16 @@ func TestRoomOverWebSocket(t *testing.T) {
 		}
 		ids = append(ids, id)
 	}
-	rooms, stop, err := startRooms(t.Context(), discard(), st, mixer.NewStreams(), rules.Listener{})
+	svc, err := auth.New(t.Context(), auth.Config{Store: st, DevAuth: true, InsecureCookies: true, Logger: discard()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rooms, stop, err := startRooms(t.Context(), discard(), st, mixer.NewStreams(), svc.Access())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer stop()
-	mux, gw := newMux(fstest.MapFS{}, "dev", options{devAuth: true, hub: rooms, searcher: sourceSearcher{src: local.New(st, "")}})
+	mux, gw := newMux(fstest.MapFS{}, "dev", options{devAuth: true, auth: svc, hub: rooms, searcher: sourceSearcher{src: local.New(st, "")}})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	defer func() { _ = gw.Shutdown(t.Context()) }()
@@ -182,7 +192,7 @@ func TestRoomOverWebSocket(t *testing.T) {
 		}
 	}
 	if ins := requested.GetOps()[0].GetInsert(); ins == nil || ins.GetEntry().GetId() != entryID ||
-		ins.GetEntry().GetRequestedByUserId() != "dev:bot" {
+		ins.GetEntry().GetRequestedByUserId() != "dev:bot" || ins.GetEntry().GetRequestedByName() != "bot" {
 		t.Fatalf("requested %v, entry %s", requested, entryID)
 	}
 	if err := conn.Close(websocket.StatusNormalClosure, ""); err != nil {
