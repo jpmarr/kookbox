@@ -143,6 +143,9 @@ func TestDevAuthJoinsUnknownRoom(t *testing.T) {
 	if env.GetResult().GetError().GetCode() != kookboxv1.ErrorCode_ERROR_CODE_INVALID {
 		t.Errorf("result %v", env.GetResult())
 	}
+	if err := conn.Close(websocket.StatusNormalClosure, ""); err != nil {
+		t.Errorf("close: %v", err)
+	}
 
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/dev/session", strings.NewReader(`{"name":"Jim"}`))

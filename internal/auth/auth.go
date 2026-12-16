@@ -21,7 +21,7 @@ type Principal struct {
 	Name   string
 }
 
-// ErrUnauthenticated means the request carries no valid identity.
+// ErrUnauthenticated means the request has no valid identity.
 var ErrUnauthenticated = errors.New("auth: unauthenticated")
 
 // Deny rejects every request.
@@ -33,30 +33,27 @@ func (Deny) Authenticate(*http.Request) (Principal, error) {
 }
 
 const (
-	// DevCookie holds the signed display name for dev sessions.
-	DevCookie = "kookbox_dev"
-	// DevNameParam lets scripted clients without cookies or an Origin name themselves.
-	DevNameParam = "dev_name"
+	devCookie    = "kookbox_dev"
+	devNameParam = "dev_name"
 	maxNameRunes = 40
 )
 
-// Dev is a name-only identity for development, signed with a per-process key.
+// Dev is a name-only identity for development.
 type Dev struct {
 	key           []byte
 	secureCookies bool
 }
 
-// NewDev returns a Dev authenticator with a fresh random signing key.
+// NewDev returns a Dev with a random per-process signing key.
 func NewDev(secureCookies bool) *Dev {
 	key := make([]byte, 32)
 	_, _ = rand.Read(key)
 	return &Dev{key: key, secureCookies: secureCookies}
 }
 
-// Authenticate accepts a valid dev cookie, or the dev_name query parameter
-// on requests that carry neither a cookie nor an Origin header.
+// Authenticate honours dev_name only on requests with no cookie and no Origin.
 func (d *Dev) Authenticate(r *http.Request) (Principal, error) {
-	if c, err := r.Cookie(DevCookie); err == nil {
+	if c, err := r.Cookie(devCookie); err == nil {
 		name, ok := d.verify(c.Value)
 		if !ok {
 			return Principal{}, ErrUnauthenticated
@@ -66,14 +63,14 @@ func (d *Dev) Authenticate(r *http.Request) (Principal, error) {
 	if r.Header.Get("Origin") != "" {
 		return Principal{}, ErrUnauthenticated
 	}
-	name, ok := ValidName(r.URL.Query().Get(DevNameParam))
+	name, ok := validName(r.URL.Query().Get(devNameParam))
 	if !ok {
 		return Principal{}, ErrUnauthenticated
 	}
 	return devPrincipal(name), nil
 }
 
-// Handler serves POST (sign in) and DELETE (sign out) for dev sessions.
+// Handler serves sign-in (POST) and sign-out (DELETE).
 func (d *Dev) Handler() http.Handler {
 	return http.NewCrossOriginProtection().Handler(http.HandlerFunc(d.serveSession))
 }
@@ -82,7 +79,7 @@ func (d *Dev) serveSession(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	switch r.Method {
 	case http.MethodPost:
-		name, ok := ValidName(requestName(w, r))
+		name, ok := validName(requestName(w, r))
 		if !ok {
 			http.Error(w, "name must be 1-40 printable characters", http.StatusBadRequest)
 			return
@@ -116,7 +113,7 @@ func requestName(w http.ResponseWriter, r *http.Request) string {
 
 func (d *Dev) cookie(r *http.Request, value string, maxAge int) *http.Cookie {
 	return &http.Cookie{
-		Name:     DevCookie,
+		Name:     devCookie,
 		Value:    value,
 		Path:     "/",
 		MaxAge:   maxAge,
@@ -151,11 +148,10 @@ func (d *Dev) verify(value string) (string, bool) {
 	if err != nil || !hmac.Equal(tag, d.mac(string(name))) {
 		return "", false
 	}
-	return ValidName(string(name))
+	return validName(string(name))
 }
 
-// ValidName trims s and reports whether it is a usable display name.
-func ValidName(s string) (string, bool) {
+func validName(s string) (string, bool) {
 	s = strings.TrimSpace(s)
 	n := utf8.RuneCountInString(s)
 	if n == 0 || n > maxNameRunes || !utf8.ValidString(s) {

@@ -218,7 +218,6 @@ func (c *client) event() *kookboxv1.Event {
 	return env.GetEvent()
 }
 
-// closeStatus reads until the connection closes and returns the close code.
 func (c *client) closeStatus() websocket.StatusCode {
 	c.t.Helper()
 	for {

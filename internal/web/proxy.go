@@ -6,10 +6,7 @@ import (
 	"net/url"
 )
 
-// NewDevProxy serves the client from a `flutter run -d web-server` instance
-// at target, with the same guard as the embedded client. Credentials stay
-// on this server: cookies and Authorization are not forwarded, and upstream
-// cookies are dropped.
+// NewDevProxy never forwards credentials or accepts upstream cookies.
 func NewDevProxy(target *url.URL) http.Handler {
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {

@@ -1,8 +1,4 @@
 // Package web serves the embedded Flutter web client.
-//
-// Responses are cross-origin isolated (COOP same-origin, COEP require-corp),
-// so anything the client loads from another origin must send CORP or CORS
-// headers; cover art goes through the same-origin /art proxy.
 package web
 
 import (
@@ -68,8 +64,7 @@ const (
 
 var reservedPrefixes = []string{"/ws/", "/api/", "/rooms/", "/art/", "/debug/"}
 
-// Guard sets the cross-origin isolation headers, allows only GET and HEAD,
-// and answers 404 for paths reserved for the server's own endpoints.
+// Guard sets isolation headers, allows GET and HEAD, and 404s reserved paths.
 func Guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		header := w.Header()
@@ -91,8 +86,7 @@ func Guard(next http.Handler) http.Handler {
 }
 
 // NewHandler serves files as a single-page app: real files as themselves,
-// extensionless paths as the shell, and everything else as 404. Files with
-// precompressed siblings (name.br, name.gz) are served by content negotiation.
+// extensionless paths as the shell, and everything else as 404.
 func NewHandler(files fs.FS) http.Handler {
 	return Guard(&handler{files: files, index: indexFiles(files)})
 }
@@ -242,8 +236,7 @@ func (h *handler) serveIdentity(w http.ResponseWriter, r *http.Request, name str
 	http.ServeContent(w, r, name, time.Time{}, content)
 }
 
-// serveEncoded ignores Range: byte ranges of a compressed representation
-// are rarely what a client wants.
+// serveEncoded ignores Range.
 func (h *handler) serveEncoded(w http.ResponseWriter, r *http.Request, v *variant) {
 	header := w.Header()
 	if etagMatches(r.Header.Get("If-None-Match"), v.etag) {
@@ -276,9 +269,7 @@ func etagMatches(ifNoneMatch, etag string) bool {
 	return false
 }
 
-// negotiate picks the representation with the highest quality in the
-// Accept-Encoding header, preferring br, then gzip, then identity on ties.
-// A nil variant means identity; false means nothing is acceptable.
+// negotiate returns nil for identity and false when nothing is acceptable.
 func negotiate(accept []string, variants []variant) (*variant, bool) {
 	if len(accept) == 0 {
 		return nil, true

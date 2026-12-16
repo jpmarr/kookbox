@@ -1,9 +1,4 @@
 // Package gateway serves the realtime protocol over WebSocket at /ws.
-//
-// Each Command gets exactly one Result, in command order. A JoinRoom Result
-// is followed by replayed events or a Snapshot, then live events. A session
-// that falls behind is closed with CloseResync; the client reconnects and
-// rejoins with its (epoch, last_seq) cursor.
 package gateway
 
 import (
@@ -21,11 +16,9 @@ import (
 	"github.com/jpmarr/kookbox/internal/auth"
 )
 
-// Close codes sent by the server.
 const (
-	CloseResync      websocket.StatusCode = 4001
-	CloseProtocol    websocket.StatusCode = 4002
-	CloseAuthRevoked websocket.StatusCode = 4003
+	closeResync   websocket.StatusCode = 4001
+	closeProtocol websocket.StatusCode = 4002
 )
 
 const (
@@ -44,17 +37,15 @@ type Authenticator interface {
 	Authenticate(r *http.Request) (auth.Principal, error)
 }
 
-// Projector adapts a shared event for one connection. It must clone
-// before changing anything.
+// Projector must clone an event before changing it.
 type Projector func(p auth.Principal, ev *kookboxv1.Event) *kookboxv1.Event
 
-// Config configures a Gateway. Hub and Auth are required.
+// Config requires Hub and Auth.
 type Config struct {
 	Hub      Hub
 	Searcher Searcher
 	Auth     Authenticator
-	// AllowedOrigins are normalised origins (see ParseOrigins) accepted in
-	// addition to same-host origins.
+	// AllowedOrigins come from ParseOrigins.
 	AllowedOrigins []string
 	SendBuffer     int
 	Projector      Projector
@@ -62,7 +53,7 @@ type Config struct {
 	beforeWrite func()
 }
 
-// Gateway is the /ws handler.
+// Gateway serves /ws.
 type Gateway struct {
 	cfg     Config
 	allowed map[string]bool
@@ -119,8 +110,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.run()
 }
 
-// Shutdown closes every session with StatusGoingAway and refuses new ones.
-// When ctx expires first, the remaining connections are dropped.
+// Shutdown drops any sessions still open when ctx expires.
 func (g *Gateway) Shutdown(ctx context.Context) error {
 	g.mu.Lock()
 	g.closing = true
@@ -174,8 +164,7 @@ func (g *Gateway) unregister(s *session) {
 	g.mu.Unlock()
 }
 
-// The same-host match ignores the scheme because TLS usually terminates at
-// a reverse proxy, so the server cannot see the public scheme.
+// Same-host matching ignores the scheme: TLS may terminate at a reverse proxy.
 func (g *Gateway) originAllowed(r *http.Request) bool {
 	values := r.Header.Values("Origin")
 	switch len(values) {
@@ -196,8 +185,7 @@ func (g *Gateway) originAllowed(r *http.Request) bool {
 	return host == stripDefaultPort(strings.ToLower(r.Host))
 }
 
-// ParseOrigins parses a comma-separated list of origins such as
-// "https://kookbox.example.ts.net,http://localhost:5050".
+// ParseOrigins parses a comma-separated list of http(s) origins.
 func ParseOrigins(list string) ([]string, error) {
 	var out []string
 	for item := range strings.SplitSeq(list, ",") {

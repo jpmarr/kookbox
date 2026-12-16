@@ -62,8 +62,7 @@ func newSession(g *Gateway, conn *websocket.Conn, p auth.Principal) *session {
 	}
 }
 
-// The context is cancelled only after the writer has closed the connection,
-// because cancelling a pending conn.Read closes the socket without a status.
+// Cancelling ctx during conn.Read drops the socket without a close status.
 func (s *session) run() {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.ctx = ctx
@@ -157,9 +156,9 @@ func (s *session) finish() {
 			_ = s.conn.CloseNow()
 			return
 		}
-		_ = s.conn.Close(CloseProtocol, "protocol version mismatch")
+		_ = s.conn.Close(closeProtocol, "protocol version mismatch")
 	case endResync:
-		_ = s.conn.Close(CloseResync, "resync")
+		_ = s.conn.Close(closeResync, "resync")
 	case endShutdown:
 		_ = s.conn.Close(websocket.StatusGoingAway, "server shutting down")
 	case endUnsupported:
@@ -262,11 +261,11 @@ func (s *session) handle(cmd *kookboxv1.Command) {
 		ctx, cancel := context.WithTimeout(s.ctx, commandTimeout)
 		ok, e := s.room.Request(ctx, s.principal, kind.Request)
 		cancel()
-		res := outcome(id, e, ok != nil)
-		if res.Outcome == nil {
-			res.Outcome = &kookboxv1.Result_Request{Request: ok}
+		if res := failure(id, e, ok == nil); res != nil {
+			s.reply(res)
+			return
 		}
-		s.reply(res)
+		s.reply(&kookboxv1.Result{CommandId: id, Outcome: &kookboxv1.Result_Request{Request: ok}})
 	case *kookboxv1.Command_Search:
 		if s.g.cfg.Searcher == nil {
 			s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "search is not available"))
@@ -275,11 +274,11 @@ func (s *session) handle(cmd *kookboxv1.Command) {
 		ctx, cancel := context.WithTimeout(s.ctx, commandTimeout)
 		ok, e := s.g.cfg.Searcher.Search(ctx, s.principal, kind.Search)
 		cancel()
-		res := outcome(id, e, ok != nil)
-		if res.Outcome == nil {
-			res.Outcome = &kookboxv1.Result_Search{Search: ok}
+		if res := failure(id, e, ok == nil); res != nil {
+			s.reply(res)
+			return
 		}
-		s.reply(res)
+		s.reply(&kookboxv1.Result{CommandId: id, Outcome: &kookboxv1.Result_Search{Search: ok}})
 	default:
 		s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown command"))
 	}
@@ -356,9 +355,9 @@ func (sub *subscription) Joined(ok *kookboxv1.JoinRoomResult, e *kookboxv1.Error
 	if !sub.state.CompareAndSwap(statePending, next) {
 		return false
 	}
-	res := outcome(sub.commandID, e, ok != nil)
-	if res.Outcome == nil {
-		res.Outcome = &kookboxv1.Result_JoinRoom{JoinRoom: ok}
+	res := failure(sub.commandID, e, ok == nil)
+	if res == nil {
+		res = &kookboxv1.Result{CommandId: sub.commandID, Outcome: &kookboxv1.Result_JoinRoom{JoinRoom: ok}}
 	}
 	accepted := sub.s.reply(res) && ok != nil
 	if !accepted {
@@ -375,16 +374,14 @@ func (sub *subscription) Deliver(ev *kookboxv1.Event) bool {
 	return sub.s.enqueue(outbound{ev: ev})
 }
 
-// outcome returns a Result carrying e, or an INTERNAL error when there is
-// neither an error nor an ok payload, or an empty outcome for the caller to fill.
-func outcome(id string, e *kookboxv1.Error, hasOK bool) *kookboxv1.Result {
+func failure(id string, e *kookboxv1.Error, missing bool) *kookboxv1.Result {
 	switch {
 	case e != nil:
 		return &kookboxv1.Result{CommandId: id, Outcome: &kookboxv1.Result_Error{Error: e}}
-	case !hasOK:
+	case missing:
 		return errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "no result")
 	default:
-		return &kookboxv1.Result{CommandId: id}
+		return nil
 	}
 }
 

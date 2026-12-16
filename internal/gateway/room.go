@@ -8,7 +8,7 @@ import (
 	"github.com/jpmarr/kookbox/internal/auth"
 )
 
-// ErrNoRoom is returned by Hub.Room for an unknown room id.
+// ErrNoRoom is returned by Hub.Room for an unknown id.
 var ErrNoRoom = errors.New("gateway: no such room")
 
 // Hub finds rooms by id.
@@ -16,13 +16,9 @@ type Hub interface {
 	Room(id string) (Room, error)
 }
 
-// Room is the gateway's view of a room actor.
-//
-// Join must answer on the actor goroutine within one actor turn: either
-// sub.Joined(ok, nil) followed by the replayed events (when the gap fits
-// sub.ReplayBudget()) or a single Snapshot, then live events; or
-// sub.Joined(nil, err) and nothing else. The actor drops sub as soon as
-// Joined or Deliver returns false.
+// Room answers Join within one actor turn: Joined(ok, nil), then a replay of
+// at most ReplayBudget events or one Snapshot, then live events; or
+// Joined(nil, err) alone. Drop sub once Joined or Deliver returns false.
 type Room interface {
 	Join(sub Subscription, epoch string, lastSeq uint64)
 	Leave(sub Subscription)
@@ -34,7 +30,7 @@ type Subscription interface {
 	Principal() auth.Principal
 	ReplayBudget() int
 	Joined(ok *kookboxv1.JoinRoomResult, err *kookboxv1.Error) bool
-	// Deliver never blocks. Events are shared between subscribers and must not be mutated.
+	// Deliver never blocks; events are shared and must not be mutated.
 	Deliver(ev *kookboxv1.Event) bool
 }
 

@@ -288,7 +288,7 @@ func TestOverflowClosesWithResync(t *testing.T) {
 		t.Fatal("overflowed subscriber was not dropped")
 	}
 	g.open()
-	if code := slow.closeStatus(); code != CloseResync {
+	if code := slow.closeStatus(); code != closeResync {
 		t.Fatalf("close status %d", code)
 	}
 
@@ -321,7 +321,7 @@ func TestProtocolMismatchSendsReloadEvenWhenQueueIsFull(t *testing.T) {
 	for {
 		env, err := c.recv()
 		if err != nil {
-			if code := websocket.CloseStatus(err); code != CloseProtocol {
+			if code := websocket.CloseStatus(err); code != closeProtocol {
 				t.Fatalf("close status %d (%v)", code, err)
 			}
 			break

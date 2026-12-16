@@ -1,7 +1,4 @@
-// Command precompress writes brotli (.br) and gzip (.gz) siblings for the
-// compressible files under a directory, keeping each only when it is smaller.
-//
-//	go run ./internal/web/precompress internal/web/dist
+// Command precompress writes smaller .br and .gz siblings of compressible files.
 package main
 
 import (

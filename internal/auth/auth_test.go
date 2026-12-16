@@ -18,7 +18,7 @@ func signIn(t *testing.T, d *Dev, contentType, body string) *http.Cookie {
 		t.Fatalf("sign in: status %d: %s", rec.Code, rec.Body.String())
 	}
 	cookies := rec.Result().Cookies()
-	if len(cookies) != 1 || cookies[0].Name != DevCookie || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteLaxMode {
+	if len(cookies) != 1 || cookies[0].Name != devCookie || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteLaxMode {
 		t.Fatalf("cookies = %+v", cookies)
 	}
 	return cookies[0]
@@ -51,14 +51,14 @@ func TestDevCookieTamperingRejected(t *testing.T) {
 	d := NewDev(false)
 	c := signIn(t, d, "application/json", `{"name":"alice"}`)
 	_, tag, _ := strings.Cut(c.Value, ".")
-	forged := &http.Cookie{Name: DevCookie, Value: "Ym9i." + tag}
+	forged := &http.Cookie{Name: devCookie, Value: "Ym9i." + tag}
 	if _, err := d.Authenticate(withCookie(forged)); !errors.Is(err, ErrUnauthenticated) {
 		t.Errorf("forged name accepted: %v", err)
 	}
 	if _, err := NewDev(false).Authenticate(withCookie(c)); err == nil {
 		t.Error("cookie from another key accepted")
 	}
-	if _, err := d.Authenticate(withCookie(&http.Cookie{Name: DevCookie, Value: "garbage"})); err == nil {
+	if _, err := d.Authenticate(withCookie(&http.Cookie{Name: devCookie, Value: "garbage"})); err == nil {
 		t.Error("garbage cookie accepted")
 	}
 }
@@ -77,7 +77,7 @@ func TestDevNameParam(t *testing.T) {
 	}
 
 	withBad := httptest.NewRequest(http.MethodGet, "/ws?dev_name=bot1", nil)
-	withBad.AddCookie(&http.Cookie{Name: DevCookie, Value: "bad"})
+	withBad.AddCookie(&http.Cookie{Name: devCookie, Value: "bad"})
 	if _, err := d.Authenticate(withBad); err == nil {
 		t.Error("dev_name used to bypass an invalid cookie")
 	}
@@ -98,8 +98,8 @@ func TestValidName(t *testing.T) {
 		"tab\there":             false,
 		"bad\xffutf8":           false,
 	} {
-		if _, ok := ValidName(in); ok != want {
-			t.Errorf("ValidName(%q) = %v, want %v", in, ok, want)
+		if _, ok := validName(in); ok != want {
+			t.Errorf("validName(%q) = %v, want %v", in, ok, want)
 		}
 	}
 }
