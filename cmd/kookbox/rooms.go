@@ -1,0 +1,110 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"time"
+
+	"github.com/jpmarr/kookbox/internal/mixer"
+	"github.com/jpmarr/kookbox/internal/room"
+	"github.com/jpmarr/kookbox/internal/source"
+	"github.com/jpmarr/kookbox/internal/source/local"
+	"github.com/jpmarr/kookbox/internal/store"
+)
+
+// startRooms runs every room. Each room drives a mixer streamed at /rooms/{slug}/stream.mp3, or plays silently on a
+// timer when ffmpeg is missing.
+func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, streams *mixer.Streams) (reg *room.Registry, stop func(), err error) {
+	crossfade, err := crossfadeFromEnv()
+	if err != nil {
+		return nil, nil, err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	players := room.TimerPlayers
+	if ffmpeg := lookBinary(logger, "KOOKBOX_FFMPEG", "ffmpeg"); ffmpeg != "" {
+		players = mixerPlayers(ctx, logger, streams, local.New(st, ffmpeg), ffmpeg, crossfade)
+	} else {
+		logger.Warn("ffmpeg not found; rooms advance on a timer without a stream")
+	}
+	reg = room.NewRegistry(room.RegistryConfig{Rooms: st, Store: room.NewSQLStore(st), Players: players, Logger: logger})
+	stop = func() {
+		cancel()
+		reg.Wait()
+	}
+	if err := reg.Start(ctx); err != nil {
+		stop()
+		return nil, nil, err
+	}
+	return reg, stop, nil
+}
+
+func crossfadeFromEnv() (time.Duration, error) {
+	v := os.Getenv("KOOKBOX_CROSSFADE")
+	if v == "" {
+		return 0, nil
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d < 0 || d > mixer.MaxCrossfade {
+		return 0, fmt.Errorf("KOOKBOX_CROSSFADE: want a duration from 0s to %v, got %q", mixer.MaxCrossfade, v)
+	}
+	return d, nil
+}
+
+func mixerPlayers(ctx context.Context, logger *slog.Logger, streams *mixer.Streams, src source.AudioStreamSource, ffmpeg string, crossfade time.Duration) room.PlayerFactory {
+	return func(slug string, emit func(room.PlayerEvent)) (room.Player, func(), error) {
+		m := mixer.New(mixer.Config{
+			Crossfade: crossfade,
+			Encoder:   mixer.FFmpegEncoder(ffmpeg),
+			Logger:    logger.With("room", slug),
+			OnEvent:   func(e mixer.Event) { forwardMixerEvent(e, emit) },
+		})
+		streams.Add(slug, m)
+		ctx, cancel := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			_ = m.Run(ctx)
+		}()
+		return &mixerPlayer{m: m, src: src}, func() {
+			streams.Remove(slug)
+			cancel()
+			<-done
+		}, nil
+	}
+}
+
+func forwardMixerEvent(e mixer.Event, emit func(room.PlayerEvent)) {
+	ev := room.PlayerEvent{EntryID: e.ItemID, Pos: e.StreamPos.Duration(), OnStream: true, Err: e.Err}
+	switch e.Kind {
+	case mixer.Started:
+		ev.Kind = room.Started
+	case mixer.Ended:
+		ev.Kind = room.Ended
+	case mixer.Failed:
+		ev.Kind = room.Failed
+	default:
+		return
+	}
+	emit(ev)
+}
+
+type mixerPlayer struct {
+	m   *mixer.Mixer
+	src source.AudioStreamSource
+}
+
+func (p *mixerPlayer) Cue(it *room.Item) {
+	if it == nil {
+		p.m.Cue(nil)
+		return
+	}
+	ref := source.TrackRef{Source: it.Track.Source, ID: it.Track.Ref()}
+	p.m.Cue(&mixer.Item{ID: it.EntryID, Open: func(ctx context.Context, offset time.Duration) (io.ReadCloser, error) {
+		return p.src.Open(ctx, ref, offset)
+	}})
+}
+
+func (p *mixerPlayer) Skip() { p.m.Skip() }

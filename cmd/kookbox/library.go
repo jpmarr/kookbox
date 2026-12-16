@@ -7,12 +7,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/jpmarr/kookbox/internal/library"
 	"github.com/jpmarr/kookbox/internal/store"
 )
 
-func startLibrary(ctx context.Context, logger *slog.Logger, st *store.Store) (stop func(), err error) {
+func startLibrary(ctx context.Context, logger *slog.Logger, st *store.Store, onChange func()) (stop func(), err error) {
 	var roots []string
 	for _, r := range filepath.SplitList(os.Getenv("KOOKBOX_MUSIC")) {
 		if strings.TrimSpace(r) != "" {
@@ -35,17 +36,28 @@ func startLibrary(ctx context.Context, logger *slog.Logger, st *store.Store) (st
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
+	var wg sync.WaitGroup
+	wg.Go(func() {
 		if err := lib.Run(ctx); err != nil {
 			logger.Error("library stopped", "err", err)
 		}
-	}()
+	})
+	wg.Go(func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-lib.Changes():
+				if onChange != nil {
+					onChange()
+				}
+			}
+		}
+	})
 	logger.Info("music library watching", "roots", roots)
 	return func() {
 		cancel()
-		<-done
+		wg.Wait()
 	}, nil
 }
 

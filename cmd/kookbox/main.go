@@ -52,12 +52,6 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	defer func() { err = errors.Join(err, st.Close()) }()
 	logger.Info("database ready", "dir", dataDir, "schema", st.SchemaVersion)
 
-	stopLibrary, err := startLibrary(ctx, logger, st)
-	if err != nil {
-		return err
-	}
-	defer stopLibrary()
-
 	files := web.Dist()
 	if opts.devProxy == nil && !web.HasClient(files) {
 		logger.Warn("web client not embedded; run make build")
@@ -68,11 +62,18 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 
 	streams := mixer.NewStreams()
 	context.AfterFunc(ctx, streams.Close)
-	stopDevStream, err := startDevStream(ctx, logger, streams)
+	rooms, stopRooms, err := startRooms(ctx, logger, st, streams)
 	if err != nil {
 		return err
 	}
-	defer stopDevStream()
+	defer stopRooms()
+	opts.hub = rooms
+
+	stopLibrary, err := startLibrary(ctx, logger, st, rooms.LibraryChanged)
+	if err != nil {
+		return err
+	}
+	defer stopLibrary()
 
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -113,6 +114,7 @@ func serve(ctx context.Context, logger *slog.Logger, ln net.Listener, handler ht
 }
 
 type options struct {
+	hub            gateway.Hub
 	devAuth        bool
 	devProxy       *url.URL
 	allowedOrigins []string
@@ -147,8 +149,12 @@ func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway
 		authn = dev
 		mux.Handle("/api/dev/session", dev.Handler())
 	}
+	var hub gateway.Hub = gateway.NoRooms{}
+	if opts.hub != nil {
+		hub = opts.hub
+	}
 	gw := gateway.New(gateway.Config{
-		Hub:            gateway.NoRooms{},
+		Hub:            hub,
 		Auth:           authn,
 		AllowedOrigins: opts.allowedOrigins,
 	})

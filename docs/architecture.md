@@ -76,6 +76,21 @@ internal/
 - Gateway sessions subscribe to the room's event stream with a bounded buffer. A session that falls behind is dropped back to **snapshot + resume**, so a slow phone never blocks the room.
 - The rules live in `internal/rules` as pure functions, so the legacy behaviours (request insertion, consecutive-artist push-down, poll resolution, quota windows) are covered by table tests ported from [legacy-spec.md](legacy-spec.md).
 
+### Room actor (`internal/room`)
+
+- **Rooms.** A `room.Registry` is the gateway's `Hub`. The wire room id is the room's slug, and a room `main` is created on first start.
+- **Mailbox.** Each room's mailbox is unbounded, so `Join`, `Leave` and player callbacks never block. `Request` waits for its reply.
+- **Queue.** The persisted queue is the now-playing entry followed by the upcoming entries. Requests go after the last request and ahead of every filler. The room keeps 20 upcoming: a request trims the last filler instead of growing the queue, and that filler returns to the bag.
+- **Restart.** After a restart, the first entry plays again from the start and is cued before anything else.
+- **Shuffle bag.** `shuffle_bag` holds one row per track per room. A filler draw picks an undrawn, unreserved, unqueued track from the room's current cycle and reserves it for its entry. The track counts as played when it starts, or when it fails. A new cycle starts only when every eligible track in the current one has been drawn, so a small library never burns cycles. `Config.Eligible` is the hook for bans and seasonal windows.
+- **Player.** The `room.Player` port has the same shape as the mixer: `Cue` and `Skip` go in, and `Started`, `Ended` and `Failed` come back.
+  - `Started` is authoritative: whatever entry started becomes now playing, even if a request overtook it after it was cued.
+  - An `Ended` with no `Started` within 2 s publishes an empty `TrackChanged`.
+  - After 5 failures in a row the room stops cueing for 30 s.
+- **Events.** Each event gets `seq` + 1, and the last 256 are kept for replay. The epoch is random per actor start.
+  - A join resumes only when the epoch matches, `lastSeq > 0`, the gap fits the subscriber's replay budget and is still in the ring. Otherwise it gets one `Snapshot` at the current seq.
+- **Failures.** A handler that panics or fails reloads state from the store and resyncs subscribers with a new epoch. Five failures within a minute close the room.
+
 ### Playback timeline
 
 The room actor owns a **timeline of segments**. The current segment says which player is producing audio:
@@ -108,12 +123,11 @@ The mixer never calls back into the room for work. The room cues the next item a
 - Response headers: `X-Kookbox-Stream-Pos` (ms) is the stream position of the first byte, and `X-Kookbox-Stream-Epoch` is the stream epoch.
 - An `<audio>` element can't read headers, so `/display` passes a random `sid` and reads `GET /rooms/{id}/stream/anchor?sid=…` → `{firstFrameStreamPosMs, epoch}`. Then the heard position = `audio.currentTime` + `firstFrameStreamPosMs`, and track progress = heard − `startsAtStreamPos` − paused/stalled spans.
 
-**Auth:** the stream is **not authenticated yet**. Until the room actor and device sessions gate it, only the dev stream exists.
+**Auth:** the stream is **not authenticated yet**. Device sessions will gate it.
 
 **Config**
-- `KOOKBOX_FFMPEG` is also used for encoding.
-- `KOOKBOX_DEV_STREAM=<dir>` plays that directory at random as room `dev`. It is a stand-in until the room actor lands.
-- `KOOKBOX_CROSSFADE` (e.g. `3s`, default gapless) applies to the dev stream.
+- `KOOKBOX_FFMPEG` is also used for encoding. Without ffmpeg, rooms advance on a timer and have no stream.
+- `KOOKBOX_CROSSFADE` (e.g. `3s`, default gapless) applies to every room.
 
 **Acceptance (dev Mac, M3 Max, 2026-12-16)**
 - `make test-timing` measures skip latency (Skip → first new-track sample handed to the encoder, 50 runs each) and runs a 30 s soak. Skip latency p95 is 4 ms with the next item prefetched, and 45 ms with a cold cue (ffmpeg start-up). The budget is 100 ms.
