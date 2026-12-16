@@ -37,7 +37,7 @@ class _WebBrowser implements Browser {
   // Aborting, not just ceasing to wait, stops a late response setting the cookie.
   Future<web.Response> _session(web.RequestInit init) async {
     final abort = web.AbortController();
-    final timer = Timer(sessionRequestTimeout, abort.abort);
+    final timer = Timer(sessionRequestTimeout, () => abort.abort());
     try {
       return await web.window
           .fetch('/api/dev/session'.toJS, init..signal = abort.signal)
