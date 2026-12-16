@@ -43,6 +43,12 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	defer func() { err = errors.Join(err, st.Close()) }()
 	logger.Info("database ready", "dir", dataDir, "schema", st.SchemaVersion)
 
+	stopLibrary, err := startLibrary(ctx, logger, st)
+	if err != nil {
+		return err
+	}
+	defer stopLibrary()
+
 	files := web.Dist()
 	if !web.HasClient(files) {
 		logger.Warn("web client not embedded; run make build")

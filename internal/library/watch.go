@@ -3,7 +3,6 @@ package library
 import (
 	"context"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -57,7 +56,7 @@ func snapshot(roots []string) map[string]fileStat {
 				}
 				return nil
 			}
-			if d.IsDir() || !(isAudio(path) || imageExts[strings.ToLower(filepath.Ext(path))]) {
+			if d.IsDir() || !isAudio(path) && !imageExts[strings.ToLower(filepath.Ext(path))] {
 				return nil
 			}
 			if info, err := d.Info(); err == nil {
@@ -67,9 +66,4 @@ func snapshot(roots []string) map[string]fileStat {
 		})
 	}
 	return out
-}
-
-func isDir(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
 }

@@ -45,6 +45,7 @@ type ArtRef struct {
 // NodeKind is the type of a browse node.
 type NodeKind int
 
+// Browse node kinds.
 const (
 	NodeRoot NodeKind = iota
 	NodeArtist

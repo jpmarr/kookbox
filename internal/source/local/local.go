@@ -6,7 +6,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"io"
 	"mime"
 	"os"
@@ -43,12 +42,15 @@ func New(st *store.Store, ffmpeg string) *Source {
 	return &Source{st: st, ffmpeg: ffmpeg}
 }
 
+// ID returns "local".
 func (s *Source) ID() string { return library.Source }
 
+// Capabilities reports search, browse, art and ISRC support.
 func (s *Source) Capabilities() source.Caps {
 	return source.Caps{Search: true, Browse: true, Art: true, ISRC: true}
 }
 
+// Delivery reports that local tracks are decoded into the room stream.
 func (s *Source) Delivery() source.DeliveryKind { return source.AudioStream }
 
 func clampPage(p source.Page) source.Page {
@@ -67,6 +69,7 @@ func (s *Source) artRef(albumID int64) *source.ArtRef {
 	return &source.ArtRef{Source: library.Source, ID: strconv.FormatInt(albumID, 10)}
 }
 
+// Search finds local tracks whose title, artist or album match every word of q as a prefix.
 func (s *Source) Search(ctx context.Context, q source.Query, page source.Page) (source.Results, error) {
 	page = clampPage(page)
 	hits, err := s.st.SearchTracks(ctx, store.SearchOpts{Query: q.Text, Source: library.Source, Limit: page.Limit + 1, Offset: page.Offset})
@@ -87,6 +90,7 @@ func (s *Source) Search(ctx context.Context, q source.Query, page source.Page) (
 	return res, nil
 }
 
+// Browse lists artists (root), an artist's albums, or an album's tracks.
 func (s *Source) Browse(ctx context.Context, node source.NodeRef, page source.Page) (source.Results, error) {
 	page = clampPage(page)
 	switch node.Kind {
@@ -248,6 +252,7 @@ func (s *Source) lookup(ctx context.Context, ref source.TrackRef) (db.GetTrackVi
 	return v, err
 }
 
+// Resolve returns a live local track, or source.ErrNotFound.
 func (s *Source) Resolve(ctx context.Context, ref source.TrackRef) (source.Track, error) {
 	v, err := s.lookup(ctx, ref)
 	if err != nil {
@@ -264,6 +269,7 @@ func (s *Source) Resolve(ctx context.Context, ref source.TrackRef) (source.Track
 	return t, nil
 }
 
+// Art opens an album's sidecar image or embedded picture.
 func (s *Source) Art(ctx context.Context, ref source.ArtRef) (io.ReadCloser, string, error) {
 	if ref.Source != library.Source {
 		return nil, "", source.ErrNotFound
@@ -300,7 +306,7 @@ func embeddedPicture(path string) (io.ReadCloser, string, error) {
 	defer f.Close()
 	md, err := tag.ReadFrom(f)
 	if err != nil {
-		return nil, "", fmt.Errorf("%w: %v", source.ErrNotFound, err)
+		return nil, "", errors.Join(source.ErrNotFound, err)
 	}
 	pic := md.Picture()
 	if pic == nil || len(pic.Data) == 0 {
