@@ -92,7 +92,11 @@ func New(st *store.Store, opts Options) (*Library, error) {
 		}
 		configured = append(configured, abs)
 	}
-	opts.Roots, _ = resolveRoots(configured, opts.Logger)
+	roots, unavailable := resolveRoots(configured)
+	for _, r := range unavailable {
+		opts.Logger.Warn("library: root unavailable; removed roots won't be pruned until it is back", "root", r)
+	}
+	opts.Roots = roots
 	return &Library{
 		opts:       opts,
 		configured: configured,
@@ -103,20 +107,19 @@ func New(st *store.Store, opts Options) (*Library, error) {
 	}, nil
 }
 
-func resolveRoots(configured []string, log *slog.Logger) (roots []string, allVerified bool) {
-	allVerified = true
+func resolveRoots(configured []string) (roots, unavailable []string) {
 	for _, abs := range configured {
 		resolved, verified, err := canonical(abs)
 		if err != nil {
 			resolved = abs
 		}
+		resolved = filepath.Clean(resolved)
 		if !verified {
-			allVerified = false
-			log.Warn("library: root unavailable; not pruning removed roots", "root", resolved, "err", err)
+			unavailable = append(unavailable, resolved)
 		}
-		roots = append(roots, filepath.Clean(resolved))
+		roots = append(roots, resolved)
 	}
-	return roots, allVerified
+	return roots, unavailable
 }
 
 // prune tombstones tracks outside the roots, once, after every root has resolved to where it did at startup.
@@ -124,8 +127,8 @@ func (l *Library) prune(ctx context.Context) {
 	if l.pruned {
 		return
 	}
-	roots, verified := resolveRoots(l.configured, l.log)
-	if !verified {
+	roots, unavailable := resolveRoots(l.configured)
+	if len(unavailable) > 0 {
 		return
 	}
 	if !slices.Equal(roots, l.opts.Roots) {
