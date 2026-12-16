@@ -24,6 +24,7 @@ kookbox is a self-hosted **group jukebox**. A server keeps a room playing a no-r
 | [0010](adr/0010-flutter-web-client.md) | **Flutter 3.50 web (wasm)**, Riverpod, a custom motion system, shaders + Flame FX | Accepted (with plan, 2026-12-16) |
 | [0011](adr/0011-quota-policy.md) | Keep the time-sliced **quota policy** semantics, stored as structured data | Accepted (with plan, 2026-12-16) |
 | [0012](adr/0012-skins-themes-and-events.md) | **Skinnable** from day one: skin (code) × room theme (data) × time-boxed event overlay | Accepted (user, 2026-12-16) |
+| [0013](adr/0013-quota-policy-details.md) | **Quota policy details**: specificity, windows, clock changes, charging, PolicyWindow delivery | Accepted (self-approved, 2026-12-16) |
 
 "Accepted (user)" marks a decision the user made explicitly. "Accepted (with plan)" marks a planner recommendation that the user approved as part of the plan on 2026-12-16.
 
