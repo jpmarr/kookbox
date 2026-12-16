@@ -345,14 +345,24 @@ func (s *Service) Rooms(ctx context.Context, actor Principal) ([]RoomAccess, err
 			continue
 		}
 		role := rules.Role(min(rank, int(rules.RoleOwner)))
-		capRole, _ := s.access.grantCap(r.ID, actor.UserID)
+		grant, err := s.canGrantListener(ctx, r.ID, actor.UserID, set)
+		if err != nil {
+			return nil, err
+		}
 		out = append(out, RoomAccess{
-			Slug: r.Slug, Name: r.Name, Role: role.String(), Permissions: permissionNames(set),
-			CanGrantListener: set.Has(rules.Invite) && capRole >= rules.RoleListener,
+			Slug: r.Slug, Name: r.Name, Role: role.String(), Permissions: permissionNames(set), CanGrantListener: grant,
 		})
 	}
 	slices.SortFunc(out, func(a, b RoomAccess) int { return strings.Compare(a.Slug, b.Slug) })
 	return out, nil
+}
+
+func (s *Service) canGrantListener(ctx context.Context, roomID int64, userID string, set rules.Set) (bool, error) {
+	if capRole, _ := s.access.grantCap(roomID, userID); !set.Has(rules.Invite) || capRole < rules.RoleListener {
+		return false, nil
+	}
+	banned, err := s.banned(ctx, roomID, userID)
+	return !banned, err
 }
 
 // RoomAccess is what a user may do in one room.

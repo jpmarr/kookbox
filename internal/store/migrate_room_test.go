@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -221,7 +222,9 @@ func TestJoinRequestIDMigration(t *testing.T) {
 	for _, stmt := range []string{
 		`INSERT INTO rooms (slug, name, created_at) VALUES ('main', 'Main', 1)`,
 		`INSERT INTO users (id, name, created_at) VALUES ('u1', 'Pat', 1)`,
+		`INSERT INTO users (id, name, created_at) VALUES ('u2', 'Quinn', 1)`,
 		`INSERT INTO join_requests (room_id, user_id, status, created_at) VALUES (1, 'u1', 'pending', 1)`,
+		`INSERT INTO join_requests (room_id, user_id, status, created_at) VALUES (1, 'u2', 'pending', 1)`,
 	} {
 		if _, err := old.DB.ExecContext(ctx, stmt); err != nil {
 			t.Fatal(err)
@@ -234,10 +237,13 @@ func TestJoinRequestIDMigration(t *testing.T) {
 	}
 	defer func() { _ = s.Close() }()
 	rows, err := s.ListPendingJoinRequests(ctx, db.ListPendingJoinRequestsParams{RoomID: 1, Since: 0})
-	if err != nil || len(rows) != 1 || rows[0].ID != "" {
+	if err != nil || len(rows) != 2 || !strings.HasPrefix(rows[0].ID, "r_") || len(rows[0].ID) != 22 || rows[0].ID == rows[1].ID {
 		t.Fatalf("rows %+v %v", rows, err)
 	}
 	if n, err := s.DecideJoinRequest(ctx, db.DecideJoinRequestParams{Status: "approved", RoomID: 1, UserID: "u1", ID: "r_x"}); err != nil || n != 0 {
 		t.Errorf("decided with a wrong id: %d %v", n, err)
+	}
+	if n, err := s.DecideJoinRequest(ctx, db.DecideJoinRequestParams{Status: "approved", RoomID: 1, UserID: rows[0].UserID, ID: rows[0].ID}); err != nil || n != 1 {
+		t.Errorf("migrated request not decidable: %d %v", n, err)
 	}
 }

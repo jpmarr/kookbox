@@ -601,10 +601,14 @@ func TestRoomsReportCanGrantListener(t *testing.T) {
 		t.Fatal(err)
 	}
 	d, _ := f.display(owner, f.room)
+	bannedMod, _ := f.join(f.invite(owner, f.room, rules.RoleModerator), "Banned")
+	if err := f.st.UpsertUserBan(t.Context(), db.UpsertUserBanParams{RoomID: f.room, UserID: nullString(bannedMod.UserID), ByUserID: owner.UserID, CreatedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []struct {
 		p    Principal
 		want bool
-	}{{owner, true}, {mod, true}, {dj, false}, {lis, false}, {d, false}} {
+	}{{owner, true}, {mod, true}, {dj, false}, {lis, false}, {d, false}, {bannedMod, false}} {
 		rooms, err := f.svc.Rooms(t.Context(), c.p)
 		if err != nil || len(rooms) == 0 || rooms[0].CanGrantListener != c.want {
 			t.Errorf("%s: %+v %v", c.p.Name, rooms, err)
