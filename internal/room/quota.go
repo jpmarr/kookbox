@@ -312,7 +312,6 @@ func (r *Room) chargeNow(ctx context.Context, user string, perm rules.Permission
 	return nil
 }
 
-// charged applies committed charges.
 func (r *Room) charged(cs []Charge) {
 	for _, c := range cs {
 		k := quotaKey{c.UserID, c.Permission}
