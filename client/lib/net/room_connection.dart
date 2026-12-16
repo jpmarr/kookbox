@@ -205,7 +205,7 @@ class RoomConnection {
         t.close();
       case Result_Outcome.error
           when res.error.code == ErrorCode.ERROR_CODE_DENIED:
-        _set(LinkStatus.notMember);
+        _set(LinkStatus.notMember, RoomState(roomId: roomId));
         t.close();
       default:
         _drop(t);

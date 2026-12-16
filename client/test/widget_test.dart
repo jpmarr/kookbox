@@ -16,9 +16,11 @@ Future<FakeBrowser> pumpApp(
   bool devAuth = true,
   String? joinToken,
   String? at,
+  int? meFailure,
 }) async {
   final browser = FakeBrowser(name: name, devAuth: devAuth)
-    ..joinToken = joinToken;
+    ..joinToken = joinToken
+    ..meFailure = meFailure;
   final container = ProviderContainer(
     overrides: [browserProvider.overrideWithValue(browser)],
   );
@@ -168,6 +170,69 @@ void main() {
     expect(browser.posted, ['join:tok:Gus']);
     expect(find.text('kookbox · main'), findsOneWidget);
     await goLive(tester, browser.transports.single);
+  });
+
+  testWidgets('a join whose session check fails still opens the room', (
+    tester,
+  ) async {
+    final browser = await pumpApp(
+      tester,
+      name: null,
+      devAuth: false,
+      joinToken: 'tok',
+      at: '/join',
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('join-name')), 'Gus');
+    browser.meFailure = 503;
+    await tester.tap(find.byKey(const Key('join-submit')));
+    await tester.pumpAndSettle();
+    expect(browser.lastJoin?['as'], '');
+    expect(browser.posted, ['join:tok:Gus']);
+    expect(find.text('kookbox · main'), findsOneWidget);
+    browser.meFailure = null;
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    await goLive(tester, browser.transports.last);
+  });
+
+  testWidgets('a malformed invite link says it is incomplete', (tester) async {
+    await pumpApp(
+      tester,
+      name: null,
+      devAuth: false,
+      joinToken: '',
+      at: '/join',
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text('This invite link is incomplete. Open the whole link again.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('an unreachable server at start offers a retry', (tester) async {
+    final browser = await pumpApp(tester, meFailure: 503);
+    await tester.pumpAndSettle();
+    expect(find.text("Can't reach kookbox right now."), findsOneWidget);
+    browser.meFailure = null;
+    await tester.tap(find.byKey(const Key('retry')));
+    await tester.pumpAndSettle();
+    expect(find.text('kookbox · main'), findsOneWidget);
+    await goLive(tester, browser.transports.single);
+  });
+
+  testWidgets('a failed sign-out keeps the device signed in', (tester) async {
+    final browser = await pumpApp(tester);
+    await tester.pumpAndSettle();
+    await goLive(tester, browser.transports.single);
+    browser.signOutStatus = 503;
+    await tester.tap(find.byTooltip('Sign out jo'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('Sign-out failed'), findsOneWidget);
+    expect(find.text('kookbox · main'), findsOneWidget);
+    expect(browser.name, 'jo');
   });
 
   testWidgets('a used-up invite shows the server message', (tester) async {

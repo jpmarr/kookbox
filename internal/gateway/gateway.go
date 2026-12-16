@@ -101,7 +101,7 @@ func (g *Gateway) revoke(rv auth.Revocation) {
 	g.mu.Lock()
 	var hit []*session
 	for s := range g.sessions {
-		if (rv.DeviceID != "" && s.principal.DeviceID == rv.DeviceID) || (rv.DeviceID == "" && rv.UserID != "" && s.principal.UserID == rv.UserID) {
+		if rv.Ends(s.principal.DeviceID, s.principal.UserID, 0, s.joinedRoom()) {
 			hit = append(hit, s)
 		}
 	}

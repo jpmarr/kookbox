@@ -422,6 +422,7 @@ const listInvites = `-- name: ListInvites :many
 SELECT id, room_id, role, max_uses, uses, expires_at, created_by, created_at
 FROM invites
 WHERE room_id = ?1 AND bootstrap = 0 AND revoked_at IS NULL AND expires_at > ?2
+  AND (max_uses IS NULL OR uses < max_uses)
 ORDER BY created_at
 `
 

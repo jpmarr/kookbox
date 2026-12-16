@@ -63,6 +63,17 @@ func (q *Queries) GetRoomCycle(ctx context.Context, id int64) (int64, error) {
 	return shuffle_cycle, err
 }
 
+const getRoomSlug = `-- name: GetRoomSlug :one
+SELECT slug FROM rooms WHERE id = ?
+`
+
+func (q *Queries) GetRoomSlug(ctx context.Context, id int64) (string, error) {
+	row := q.db.QueryRowContext(ctx, getRoomSlug, id)
+	var slug string
+	err := row.Scan(&slug)
+	return slug, err
+}
+
 const getRoomVolume = `-- name: GetRoomVolume :one
 SELECT volume FROM rooms WHERE id = ?
 `

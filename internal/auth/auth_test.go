@@ -513,6 +513,9 @@ func TestHTTPJoinAndMe(t *testing.T) {
 	if rec.Code != http.StatusGone {
 		t.Fatalf("reused invite: %d", rec.Code)
 	}
+	if rec := f.do(http.MethodGet, "/api/rooms/main/invites", ownerTok, ""); strings.Contains(rec.Body.String(), created.Invite.ID) {
+		t.Errorf("used-up invite still listed: %s", rec.Body)
+	}
 
 	rec = f.do(http.MethodGet, "/api/me", cs[0].Value, "")
 	var me struct {
@@ -681,6 +684,140 @@ func TestStreamEndsOnRotateAndRevoke(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitClosed(t, byCookie, "cookie listener after revoke")
+}
+
+func TestMembershipRevocationEndsOnlyThatRoomsStreams(t *testing.T) {
+	f := newFixture(t)
+	owner, _ := f.owner()
+	lis, lisTok := f.join(f.invite(owner, f.room, rules.RoleListener), "Lee")
+	if _, err := f.svc.Redeem(t.Context(), f.invite(owner, f.other, rules.RoleListener), "", "", &lis); err != nil {
+		t.Fatal(err)
+	}
+	gate := f.svc.StreamGate(func(ctx context.Context, slug string) (int64, error) { return f.svc.RoomID(ctx, slug) })
+	started := make(chan struct{}, 2)
+	h := gate(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		started <- struct{}{}
+		<-r.Context().Done()
+	}))
+	serve := func(slug string) chan struct{} {
+		req := httptest.NewRequest(http.MethodGet, "/rooms/"+slug+"/stream.mp3", nil)
+		req.AddCookie(&http.Cookie{Name: insecureCookie, Value: lisTok})
+		req.SetPathValue("id", slug)
+		done := make(chan struct{})
+		go func() { h.ServeHTTP(httptest.NewRecorder(), req); close(done) }()
+		<-started
+		return done
+	}
+	inMain, inOther := serve("main"), serve("other")
+	var got []Revocation
+	defer f.svc.OnRevoke(func(r Revocation) { got = append(got, r) })()
+	if err := f.svc.RemoveMember(t.Context(), owner, f.room, lis.UserID); err != nil {
+		t.Fatal(err)
+	}
+	waitClosed(t, inMain, "stream in the room the member left")
+	select {
+	case <-inOther:
+		t.Fatal("stream in another room ended")
+	case <-time.After(50 * time.Millisecond):
+	}
+	if len(got) != 1 || got[0].RoomID != f.room || got[0].Room != "main" {
+		t.Fatalf("revocations = %+v", got)
+	}
+	if err := f.svc.RevokeDevice(t.Context(), lis, "", lis.DeviceID); err != nil {
+		t.Fatal(err)
+	}
+	waitClosed(t, inOther, "stream after device revoke")
+}
+
+func TestRevocationEnds(t *testing.T) {
+	device := Revocation{DeviceID: "d1", UserID: "u1"}
+	room := Revocation{UserID: "u1", RoomID: 7, Room: "main"}
+	for _, c := range []struct {
+		r         Revocation
+		dev, user string
+		id        int64
+		slug      string
+		want      bool
+	}{
+		{device, "d1", "u1", 9, "x", true},
+		{device, "d2", "u1", 9, "x", false},
+		{room, "d2", "u1", 7, "", true},
+		{room, "d2", "u1", 0, "main", true},
+		{room, "d2", "u1", 8, "other", false},
+		{room, "d2", "u2", 7, "main", false},
+	} {
+		if got := c.r.Ends(c.dev, c.user, c.id, c.slug); got != c.want {
+			t.Errorf("%+v.Ends(%s,%s,%d,%s) = %v", c.r, c.dev, c.user, c.id, c.slug, got)
+		}
+	}
+}
+
+func TestDemotionCannotLiftDeniesAboveTheActor(t *testing.T) {
+	f := newFixture(t)
+	owner, _ := f.owner()
+	mod, _ := f.join(f.invite(owner, f.room, rules.RoleModerator), "Mo")
+	dj, _ := f.join(f.invite(owner, f.room, rules.RoleDJ), "Dee")
+	no := false
+	deny := MemberChange{Overrides: map[rules.Permission]*bool{rules.RequestTrack: &no}}
+	for _, u := range []string{mod.UserID, dj.UserID} {
+		if err := f.svc.SetMember(t.Context(), owner, f.room, u, deny); err != nil {
+			t.Fatal(err)
+		}
+	}
+	listener := rules.RoleListener
+	if err := f.svc.SetMember(t.Context(), mod, f.room, dj.UserID, MemberChange{Role: &listener}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("demotion lifted a deny the moderator cannot grant: %v", err)
+	}
+	deny.Role = &listener
+	if err := f.svc.SetMember(t.Context(), mod, f.room, dj.UserID, deny); err != nil {
+		t.Fatalf("demotion keeping the deny: %v", err)
+	}
+	if f.svc.Access().ForRoom(f.room).Allows(dj.UserID, rules.RequestTrack) {
+		t.Error("deny lost")
+	}
+}
+
+func TestJoinRejectsAChangedIdentity(t *testing.T) {
+	f := newFixture(t)
+	owner, ownerTok := f.owner()
+	tok := f.invite(owner, f.other, rules.RoleListener)
+	if rec := f.do(http.MethodPost, "/api/join", ownerTok, `{"token":"`+tok+`","name":"Ann"}`); rec.Code != http.StatusConflict {
+		t.Fatalf("join as signed-out while signed in: %d %s", rec.Code, rec.Body)
+	}
+	if rec := f.do(http.MethodPost, "/api/join", "", `{"token":"`+tok+`","as":"`+owner.UserID+`"}`); rec.Code != http.StatusConflict {
+		t.Fatalf("join as owner while signed out: %d %s", rec.Code, rec.Body)
+	}
+	if rec := f.do(http.MethodPost, "/api/join", ownerTok, `{"token":"`+tok+`","as":"`+owner.UserID+`"}`); rec.Code != http.StatusOK {
+		t.Fatalf("join as owner: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestBootstrapOverDevSessionMakesADurableOwner(t *testing.T) {
+	f := newFixture(t, func(c *Config) { c.DevAuth = true })
+	dev, _, err := f.svc.DevSignIn(t.Context(), "Zoë")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, _, err := f.svc.Bootstrap(t.Context(), f.room, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j, err := f.svc.Redeem(t.Context(), tok, "", "", &dev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.HasPrefix(j.Principal.UserID, devPrefix) || j.Token == "" || !j.Principal.ServerOwner || j.Principal.Name != "Zoë" {
+		t.Fatalf("joined = %+v", j)
+	}
+	prod, err := New(t.Context(), Config{Store: f.st, InsecureCookies: true, Now: f.clk.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/ws", nil)
+	req.AddCookie(&http.Cookie{Name: insecureCookie, Value: j.Token})
+	if p, err := prod.Authenticate(nil, req); err != nil || !p.ServerOwner {
+		t.Fatalf("owner without dev auth: %+v %v", p, err)
+	}
 }
 
 func waitClosed(t *testing.T, ch chan struct{}, what string) {

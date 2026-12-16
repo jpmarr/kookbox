@@ -59,7 +59,8 @@ class _WebBrowser implements Browser {
     if (!hash.startsWith('#t=')) return null;
     final loc = web.window.location;
     web.window.history.replaceState(null, '', '${loc.pathname}${loc.search}');
-    return Uri.decodeComponent(hash.substring(3));
+    final token = hash.substring(3);
+    return RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(token) ? token : '';
   }
 
   @override

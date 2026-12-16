@@ -178,6 +178,9 @@ func TestDevProxyOption(t *testing.T) {
 }
 
 func TestOptionsFromEnv(t *testing.T) {
+	t.Setenv("KOOKBOX_PUBLIC_URL", "")
+	t.Setenv("KOOKBOX_INSECURE_COOKIES", "")
+	t.Setenv("KOOKBOX_BOOTSTRAP", "")
 	t.Setenv("KOOKBOX_DEV_AUTH", "1")
 	t.Setenv("KOOKBOX_DEV_PROXY", "http://localhost:5050")
 	t.Setenv("KOOKBOX_ALLOWED_ORIGINS", "https://box.example.ts.net")

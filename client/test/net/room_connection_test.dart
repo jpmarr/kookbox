@@ -302,6 +302,30 @@ void main() {
     });
   });
 
+  test('losing membership clears the room', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.openAndJoin();
+      h.joined(epoch: 'e1', seq: 0);
+      h.event(snapshotEvent(room, 1, queue: [entry('a')]));
+      expect(h.conn.view.room.queue, isNotEmpty);
+      h.t.serverClose(4004);
+      h.flush();
+      async.elapse(const Duration(seconds: 2));
+      h.openAndJoin();
+      h.t.pushResult(
+        Result(
+          commandId: h.t.sent.last.id,
+          error: Error(code: ErrorCode.ERROR_CODE_DENIED),
+        ),
+      );
+      h.flush();
+      expect(h.status, LinkStatus.notMember);
+      expect(h.conn.view.room.queue, isEmpty);
+      expect(h.conn.view.room.hasSnapshot, isFalse);
+    });
+  });
+
   test('close 4003 signs the device out; 4004 reconnects', () {
     fakeAsync((async) {
       final h = Harness(async)..conn.start();

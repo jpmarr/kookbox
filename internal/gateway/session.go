@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -50,8 +51,9 @@ type session struct {
 	cmdCtx     context.Context
 	cancelCmds context.CancelFunc
 
-	room Room
-	sub  *subscription
+	room     Room
+	sub      *subscription
+	roomSlug atomic.Pointer[string]
 }
 
 func newSession(g *Gateway, conn *websocket.Conn, p auth.Principal) *session {
@@ -349,7 +351,16 @@ func (s *session) join(id string, j *kookboxv1.JoinRoom) {
 	}
 	if joined {
 		s.room, s.sub = room, sub
+		slug := j.GetRoomId()
+		s.roomSlug.Store(&slug)
 	}
+}
+
+func (s *session) joinedRoom() string {
+	if p := s.roomSlug.Load(); p != nil {
+		return *p
+	}
+	return ""
 }
 
 func (s *session) leave() {
@@ -359,6 +370,7 @@ func (s *session) leave() {
 	s.sub.kill()
 	s.room.Leave(s.sub)
 	s.room, s.sub = nil, nil
+	s.roomSlug.Store(nil)
 }
 
 const (

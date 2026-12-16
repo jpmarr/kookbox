@@ -5,6 +5,9 @@ RETURNING *;
 -- name: GetRoomBySlug :one
 SELECT * FROM rooms WHERE slug = ?;
 
+-- name: GetRoomSlug :one
+SELECT slug FROM rooms WHERE id = ?;
+
 -- name: ListRooms :many
 SELECT * FROM rooms ORDER BY id;
 

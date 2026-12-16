@@ -196,9 +196,7 @@ func (s *Service) publish(r Revocation) {
 	for _, fn := range fns {
 		fn(r)
 	}
-	s.endStreams(func(c *streamConn) bool {
-		return (r.DeviceID != "" && c.deviceID == r.DeviceID) || (r.DeviceID == "" && r.UserID != "" && c.userID == r.UserID)
-	})
+	s.endStreams(func(c *streamConn) bool { return c.key == nil && r.Ends(c.deviceID, c.userID, c.roomID, "") })
 }
 
 // DeviceActive reports whether a device session is still valid.

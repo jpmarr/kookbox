@@ -32,8 +32,15 @@ class RoomPage extends ConsumerWidget {
             tooltip: 'Sign out ${name ?? ''}',
             icon: const Icon(Icons.logout),
             onPressed: () async {
-              await ref.read(sessionProvider.notifier).signOut();
-              if (context.mounted) context.go('/signin');
+              try {
+                await ref.read(sessionProvider.notifier).signOut();
+                if (context.mounted) context.go('/signin');
+              } catch (e) {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Sign-out failed: $e. Try again.')),
+                );
+              }
             },
           ),
         ],

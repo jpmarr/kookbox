@@ -7,13 +7,19 @@ import '../protocol/protocol.dart';
 final browserProvider = Provider<Browser>((ref) => createBrowser());
 
 class SessionState {
-  const SessionState({this.userId, this.name, this.devAuth = false});
+  const SessionState({
+    this.userId,
+    this.name,
+    this.devAuth = false,
+    this.unreachable = false,
+  });
 
   static const signedOut = SessionState();
 
   final String? userId;
   final String? name;
   final bool devAuth;
+  final bool unreachable;
 
   bool get signedIn => userId != null;
 }
@@ -49,6 +55,14 @@ class Session extends Notifier<SessionState> {
     return res.status;
   }
 
+  Future<void> start() async {
+    try {
+      final status = await refresh();
+      if (status == 200 || status == 401) return;
+    } catch (_) {}
+    state = SessionState(devAuth: state.devAuth, unreachable: true);
+  }
+
   Future<void> devSignIn(String name) async {
     final res = await _browser.api('POST', '/api/dev/session', {'name': name});
     if (res.status != 200) throw ApiError(res.status, _message(res));
@@ -59,16 +73,30 @@ class Session extends Notifier<SessionState> {
     final res = await _browser.api('POST', '/api/join', {
       'token': token,
       'name': name,
+      'as': state.userId ?? '',
     });
+    if (res.status == 409) await _quietRefresh();
     if (res.status != 200) throw ApiError(res.status, _message(res));
-    await refresh();
+    state = SessionState(
+      userId: res.body['userId'] as String?,
+      name: res.body['name'] as String?,
+      devAuth: state.devAuth,
+    );
+    await _quietRefresh();
     return res.body['room'] as String? ?? '';
   }
 
-  Future<void> signOut() async {
+  Future<void> _quietRefresh() async {
     try {
-      await _browser.api('DELETE', '/api/session');
+      await refresh();
     } catch (_) {}
+  }
+
+  Future<void> signOut() async {
+    final res = await _browser.api('DELETE', '/api/session');
+    if (res.status != 204 && res.status != 401) {
+      throw ApiError(res.status, _message(res));
+    }
     signedOutByServer();
   }
 

@@ -80,6 +80,16 @@ func (s *Service) ListMembers(ctx context.Context, actor Principal, roomID int64
 	return out, nil
 }
 
+func grantsWithin(old, next member, capSet rules.Set) bool {
+	before := rules.Effective(old.role, old.allow, old.deny)
+	for _, p := range rules.Effective(next.role, next.allow, next.deny).List() {
+		if !before.Has(p) && !capSet.Has(p) {
+			return false
+		}
+	}
+	return true
+}
+
 func setOverride(m map[string]bool, p rules.Permission, v bool) map[string]bool {
 	if m == nil {
 		m = map[string]bool{}
@@ -134,6 +144,9 @@ func (s *Service) SetMember(ctx context.Context, actor Principal, roomID int64, 
 			next.deny = next.deny.With(p)
 		}
 	}
+	if existed && !grantsWithin(old, next, capSet) {
+		return ErrForbidden
+	}
 	err := s.st.InTx(ctx, func(q *db.Queries) error {
 		if err := q.UpsertMembership(ctx, db.UpsertMembershipParams{RoomID: roomID, UserID: userID, Role: next.role.String(), CreatedAt: s.now().UnixMilli()}); err != nil {
 			return err
@@ -161,7 +174,7 @@ func (s *Service) SetMember(ctx context.Context, actor Principal, roomID int64, 
 	}
 	s.access.setMember(roomID, userID, next)
 	if old.role != 0 && !rules.Effective(next.role, next.allow, next.deny).Has(rules.Join) {
-		s.publish(Revocation{UserID: userID})
+		s.publish(s.lostAccess(ctx, userID, roomID))
 	}
 	return nil
 }
@@ -208,8 +221,16 @@ func (s *Service) RemoveMember(ctx context.Context, actor Principal, roomID int6
 		return err
 	}
 	s.access.removeMember(roomID, userID)
-	s.publish(Revocation{UserID: userID})
+	s.publish(s.lostAccess(ctx, userID, roomID))
 	return nil
+}
+
+func (s *Service) lostAccess(ctx context.Context, userID string, roomID int64) Revocation {
+	slug, err := s.st.GetRoomSlug(ctx, roomID)
+	if err != nil {
+		s.cfg.Logger.Warn("room slug lookup failed", "room", roomID, "err", err)
+	}
+	return Revocation{UserID: userID, RoomID: roomID, Room: slug}
 }
 
 func (s *Service) manage(ctx context.Context, actor Principal, roomID int64, target string) error {

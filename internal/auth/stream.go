@@ -12,7 +12,7 @@ import (
 
 type streamConn struct {
 	roomID   int64
-	key      bool
+	key      []byte
 	deviceID string
 	userID   string
 	cancel   context.CancelFunc
@@ -48,19 +48,22 @@ func (s *Service) RotateStreamKey(ctx context.Context, actor Principal, roomID i
 	s.keysMu.Lock()
 	s.streamKeys[roomID] = hash
 	s.keysMu.Unlock()
-	s.endStreams(func(c *streamConn) bool { return c.key && c.roomID == roomID })
+	s.endStreams(func(c *streamConn) bool { return c.key != nil && c.roomID == roomID })
 	return raw, nil
 }
 
-func (s *Service) streamKeyValid(roomID int64, raw string) bool {
-	hash, ok := hashToken(raw)
-	if !ok {
-		return false
-	}
+func (s *Service) streamKeyValid(roomID int64, hash []byte) bool {
 	s.keysMu.RLock()
 	want := s.streamKeys[roomID]
 	s.keysMu.RUnlock()
 	return len(want) > 0 && subtle.ConstantTimeCompare(hash, want) == 1
+}
+
+func (s *Service) streamStillValid(c *streamConn) bool {
+	if c.key != nil {
+		return s.streamKeyValid(c.roomID, c.key)
+	}
+	return s.DeviceActive(c.deviceID) && s.access.ForRoom(c.roomID).Allows(c.userID, rules.Join)
 }
 
 // StreamGate admits a room's stream to a signed-in member or to a holder of the room's stream key (?k=),
@@ -94,6 +97,10 @@ func (s *Service) StreamGate(roomID func(ctx context.Context, slug string) (int6
 				delete(s.streams, c)
 				s.streamsMu.Unlock()
 			}()
+			if !s.streamStillValid(c) {
+				http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+				return
+			}
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
@@ -106,11 +113,12 @@ func (s *Service) admitStream(w http.ResponseWriter, r *http.Request, roomID int
 		if s.failures.blocked(ip, now) {
 			return nil, http.StatusTooManyRequests
 		}
-		if !s.streamKeyValid(roomID, key) {
+		hash, ok := hashToken(key)
+		if !ok || !s.streamKeyValid(roomID, hash) {
 			s.failures.allow(ip, now)
 			return nil, http.StatusUnauthorized
 		}
-		return &streamConn{roomID: roomID, key: true}, http.StatusOK
+		return &streamConn{roomID: roomID, key: hash}, http.StatusOK
 	}
 	p, err := s.Authenticate(w, r)
 	switch {

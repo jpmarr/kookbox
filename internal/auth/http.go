@@ -127,16 +127,19 @@ func (s *Service) RoomID(ctx context.Context, slug string) (int64, error) {
 	return row.ID, err
 }
 
-func (s *Service) optional(r *http.Request) *Principal {
+func (s *Service) optional(w http.ResponseWriter, r *http.Request) (*Principal, error) {
 	c, err := r.Cookie(s.cookieName())
 	if err != nil {
-		return nil
+		return nil, nil
 	}
-	p, err := s.session(r.Context(), nil, c.Value, s.now())
-	if err != nil || p.DeviceID == "" {
-		return nil
+	p, err := s.session(r.Context(), w, c.Value, s.now())
+	if errors.Is(err, ErrUnauthenticated) {
+		return nil, nil
 	}
-	return &p
+	if err != nil {
+		return nil, err
+	}
+	return &p, nil
 }
 
 func (s *Service) serveJoin(w http.ResponseWriter, r *http.Request) {
@@ -148,12 +151,22 @@ func (s *Service) serveJoin(w http.ResponseWriter, r *http.Request) {
 		Token string `json:"token"`
 		Name  string `json:"name"`
 		Label string `json:"label"`
+		As    string `json:"as"`
 	}
 	if err := decode(w, r, &body); err != nil {
 		s.fail(w, err)
 		return
 	}
-	j, err := s.Redeem(r.Context(), body.Token, body.Name, body.Label, s.optional(r))
+	who, err := s.optional(w, r)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if signedInAs(who) != body.As {
+		writeError(w, http.StatusConflict, "you are signed in as someone else now; reload the link")
+		return
+	}
+	j, err := s.Redeem(r.Context(), body.Token, body.Name, body.Label, who)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -161,25 +174,28 @@ func (s *Service) serveJoin(w http.ResponseWriter, r *http.Request) {
 	if j.Token != "" {
 		s.setCookie(w, j.Token, int(sessionTTL.Seconds()))
 	}
-	slug := ""
-	if rooms, err := s.st.ListRooms(r.Context()); err == nil {
-		for _, rm := range rooms {
-			if rm.ID == j.RoomID {
-				slug = rm.Slug
-			}
-		}
+	slug, err := s.st.GetRoomSlug(r.Context(), j.RoomID)
+	if err != nil {
+		s.cfg.Logger.Warn("room slug lookup failed", "room", j.RoomID, "err", err)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"userId": j.Principal.UserID, "name": j.Principal.Name, "room": slug})
 }
 
+func signedInAs(p *Principal) string {
+	if p == nil {
+		return ""
+	}
+	return p.UserID
+}
+
 func (s *Service) serveMe(w http.ResponseWriter, r *http.Request) {
 	p, err := s.Authenticate(w, r)
+	if errors.Is(err, ErrUnauthenticated) {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "sign in first", "devAuth": s.cfg.DevAuth})
+		return
+	}
 	if err != nil {
-		status := http.StatusUnauthorized
-		if errors.Is(err, ErrRateLimited) {
-			status = http.StatusTooManyRequests
-		}
-		writeJSON(w, status, map[string]any{"error": "sign in first", "devAuth": s.cfg.DevAuth})
+		s.fail(w, err)
 		return
 	}
 	rooms, err := s.Rooms(r.Context(), p)

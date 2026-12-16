@@ -56,7 +56,7 @@ class _JoinPageState extends ConsumerState<JoinPage> {
             children: [
               Text('kookbox', style: Theme.of(context).textTheme.displaySmall),
               const SizedBox(height: 12),
-              if (token == null)
+              if (token == null || token.isEmpty)
                 const Text(
                   'This invite link is incomplete. Open the whole link again.',
                   textAlign: TextAlign.center,

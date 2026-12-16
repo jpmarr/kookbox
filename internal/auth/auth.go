@@ -35,10 +35,21 @@ func (Deny) Authenticate(http.ResponseWriter, *http.Request) (Principal, error) 
 	return Principal{}, ErrUnauthenticated
 }
 
-// Revocation ends live connections: every socket of DeviceID, or, with no DeviceID, every socket of UserID.
+// Revocation ends live connections: every connection of DeviceID, or, with no DeviceID, UserID's
+// connections to the room RoomID (slug Room).
 type Revocation struct {
 	DeviceID string
 	UserID   string
+	RoomID   int64
+	Room     string
+}
+
+// Ends reports whether the revocation ends a connection by userID on deviceID to roomID (slug room).
+func (r Revocation) Ends(deviceID, userID string, roomID int64, room string) bool {
+	if r.DeviceID != "" {
+		return deviceID == r.DeviceID
+	}
+	return userID == r.UserID && (roomID == r.RoomID || room == r.Room)
 }
 
 const maxNameRunes = 40

@@ -79,6 +79,9 @@ class FakeBrowser implements Browser {
   bool devAuth;
   int devStatus = 200;
   ApiResponse joinResponse = const ApiResponse(200, {'room': 'main'});
+  int? meFailure;
+  int signOutStatus = 204;
+  Map<String, Object?>? lastJoin;
   String? joinToken;
   final calls = <String>[];
   final settings = <String, String>{};
@@ -107,6 +110,7 @@ class FakeBrowser implements Browser {
     calls.add('$method $path');
     switch ('$method $path') {
       case 'GET /api/me':
+        if (meFailure case final status?) return ApiResponse(status);
         final n = name;
         if (n == null) return ApiResponse(401, {'devAuth': devAuth});
         return ApiResponse(200, {
@@ -120,9 +124,16 @@ class FakeBrowser implements Browser {
         return ApiResponse(devStatus);
       case 'POST /api/join':
         posted.add('join:${body!['token']}:${body['name']}');
-        if (joinResponse.status == 200) name ??= body['name']! as String;
-        return joinResponse;
+        lastJoin = body;
+        if (joinResponse.status != 200) return joinResponse;
+        name ??= body['name']! as String;
+        return ApiResponse(200, {
+          ...joinResponse.body,
+          'userId': 'u_$name',
+          'name': name,
+        });
       case 'DELETE /api/session':
+        if (signOutStatus != 204) return ApiResponse(signOutStatus);
         name = null;
         return const ApiResponse(204);
     }

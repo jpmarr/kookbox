@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/jpmarr/kookbox/internal/rules"
@@ -201,9 +202,13 @@ func (s *Service) Redeem(ctx context.Context, raw, name, label string, existing 
 			}
 		}
 		now := s.now().UnixMilli()
-		if existing != nil {
-			out.Principal = *existing
-			name = existing.Name
+		who := existing
+		if owner && who != nil && strings.HasPrefix(who.UserID, devPrefix) {
+			name, who = who.Name, nil
+		}
+		if who != nil {
+			out.Principal = *who
+			name = who.Name
 		} else {
 			out.Principal = Principal{UserID: newID("u_"), Name: name}
 		}
@@ -222,7 +227,7 @@ func (s *Service) Redeem(ctx context.Context, raw, name, label string, existing 
 		if err := q.UpsertMembership(ctx, db.UpsertMembershipParams{RoomID: inv.RoomID, UserID: out.Principal.UserID, Role: newMem.role.String(), CreatedAt: now}); err != nil {
 			return err
 		}
-		if existing == nil || existing.DeviceID == "" {
+		if who == nil || who.DeviceID == "" {
 			out.Principal.DeviceID, out.Token, err = s.newDevice(ctx, q, out.Principal.UserID, label, false)
 			if err != nil {
 				return err

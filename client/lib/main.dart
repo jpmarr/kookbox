@@ -16,9 +16,7 @@ Future<void> main() async {
 
 Future<void> startSession(ProviderContainer container) async {
   container.read(joinTokenProvider);
-  try {
-    await container.read(sessionProvider.notifier).refresh();
-  } catch (_) {}
+  await container.read(sessionProvider.notifier).start();
 }
 
 class KookboxApp extends ConsumerWidget {
