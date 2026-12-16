@@ -305,6 +305,9 @@ func (r *Room) ban(ctx context.Context, m msgBan) error {
 	}
 	r.bans[b.Target] = b
 	r.armBanTimer()
+	if fn := r.cfg.UserBanned; fn != nil && b.Target.UserID != "" {
+		go fn(r.cfg.ID, b.Target.UserID)
+	}
 	m.reply <- nil
 	r.publish(func(ev *kookboxv1.Event) {
 		ev.Body = &kookboxv1.Event_Banned{Banned: &kookboxv1.Banned{Ban: banInfo(b)}}

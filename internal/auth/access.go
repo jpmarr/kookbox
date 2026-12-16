@@ -65,8 +65,9 @@ func (a *Access) effective(roomID int64, userID string) (rules.Set, int) {
 	case u.serverOwner:
 		return rules.RoleOwner.Permissions(), rankServerOwner
 	case u.display != 0:
-		if _, ok := a.members[roomID][userID]; ok && roomID == u.display {
-			return rules.SetOf(rules.Join), int(rules.RoleListener)
+		m, ok := a.members[roomID][userID]
+		if set := rules.SetOf(rules.Join) &^ m.deny; ok && roomID == u.display && set != 0 {
+			return set, int(rules.RoleListener)
 		}
 		return 0, rankNone
 	case a.isDev(userID):
@@ -175,6 +176,8 @@ func (r roomAccess) Role(userID string) (rules.Role, bool) {
 	}
 	return rules.Role(rank), true
 }
+
+func (r roomAccess) Spectator(userID string) bool { return r.a.displayRoom(userID) != 0 }
 
 func (r roomAccess) Outranks(actorID, targetID string) bool {
 	if actorID == targetID {

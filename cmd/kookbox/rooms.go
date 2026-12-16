@@ -22,7 +22,7 @@ type roomAccess interface {
 	Name(userID string) string
 }
 
-func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, streams *mixer.Streams, access roomAccess) (reg *room.Registry, stop func(), err error) {
+func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, streams *mixer.Streams, access roomAccess, onBan func(roomID int64, userID string)) (reg *room.Registry, stop func(), err error) {
 	crossfade, err := crossfadeFromEnv()
 	if err != nil {
 		return nil, nil, err
@@ -35,7 +35,7 @@ func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, strea
 		logger.Warn("ffmpeg not found; rooms advance on a timer without a stream")
 	}
 	reg = room.NewRegistry(room.RegistryConfig{Rooms: st, Store: room.NewSQLStore(st), Players: players, Logger: logger,
-		PermissionsFor: access.ForRoom, Names: access.Name})
+		PermissionsFor: access.ForRoom, Names: access.Name, UserBanned: onBan})
 	stop = func() {
 		cancel()
 		reg.Wait()

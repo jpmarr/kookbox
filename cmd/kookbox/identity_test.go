@@ -72,7 +72,7 @@ func startIdentityServer(t *testing.T) *identityServer {
 		}
 	}
 	streams := mixer.NewStreams()
-	rooms, stop, err := startRooms(t.Context(), discard(), st, streams, svc.Access())
+	rooms, stop, err := startRooms(t.Context(), discard(), st, streams, svc.Access(), svc.UserBanned)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -23,7 +23,7 @@ func (f *fixture) display(approver Principal, room int64) (Principal, string) {
 	if err := f.svc.ApprovePairing(f.t.Context(), approver, p.Code, room); err != nil {
 		f.t.Fatalf("approve: %v", err)
 	}
-	j, waiting, err := f.svc.ClaimPairing(f.t.Context(), p.PollToken)
+	j, waiting, err := f.svc.ClaimPairing(f.t.Context(), p.PollToken, false, nil)
 	if err != nil || waiting {
 		f.t.Fatalf("claim: %v %v", waiting, err)
 	}
@@ -62,7 +62,7 @@ func TestDisplayPairing(t *testing.T) {
 	if len(p.Code) != codeLen || strings.Trim(p.Code, codeAlphabet) != "" || p.URL != "https://kook.example/pair#c="+p.Code {
 		t.Fatalf("pairing %+v", p)
 	}
-	if _, waiting, err := f.svc.ClaimPairing(t.Context(), p.PollToken); err != nil || !waiting {
+	if _, waiting, err := f.svc.ClaimPairing(t.Context(), p.PollToken, false, nil); err != nil || !waiting {
 		t.Fatalf("claim before approval: %v %v", waiting, err)
 	}
 	lower := strings.ToLower(p.Code[:4]) + "-" + p.Code[4:]
@@ -75,11 +75,11 @@ func TestDisplayPairing(t *testing.T) {
 	if err := f.svc.ApprovePairing(t.Context(), owner, p.Code, f.room); !errors.Is(err, ErrInviteInvalid) {
 		t.Fatalf("second approval: %v", err)
 	}
-	j, waiting, err := f.svc.ClaimPairing(t.Context(), p.PollToken)
+	j, waiting, err := f.svc.ClaimPairing(t.Context(), p.PollToken, false, nil)
 	if err != nil || waiting || j.Token == "" {
 		t.Fatalf("claim: %+v %v %v", j, waiting, err)
 	}
-	if _, _, err := f.svc.ClaimPairing(t.Context(), p.PollToken); !errors.Is(err, ErrInviteInvalid) {
+	if _, _, err := f.svc.ClaimPairing(t.Context(), p.PollToken, false, nil); !errors.Is(err, ErrInviteInvalid) {
 		t.Fatalf("second claim: %v", err)
 	}
 	d, err := f.authenticate(j.Token)
@@ -127,10 +127,10 @@ func TestPairingRefusals(t *testing.T) {
 	if err := f.svc.ApprovePairing(t.Context(), owner, p.Code, f.room); !errors.Is(err, ErrInviteInvalid) {
 		t.Errorf("expired approval: %v", err)
 	}
-	if _, _, err := f.svc.ClaimPairing(t.Context(), p.PollToken); !errors.Is(err, ErrInviteInvalid) {
+	if _, _, err := f.svc.ClaimPairing(t.Context(), p.PollToken, false, nil); !errors.Is(err, ErrInviteInvalid) {
 		t.Errorf("expired claim: %v", err)
 	}
-	if _, _, err := f.svc.ClaimPairing(t.Context(), "nonsense"); !errors.Is(err, ErrInviteInvalid) {
+	if _, _, err := f.svc.ClaimPairing(t.Context(), "nonsense", false, nil); !errors.Is(err, ErrInviteInvalid) {
 		t.Errorf("bad poll token: %v", err)
 	}
 }

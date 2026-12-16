@@ -30,6 +30,8 @@ type Permissions interface {
 	Role(userID string) (Role, bool)
 	// Outranks reports whether actor may act on target: ban, change role or remove.
 	Outranks(actorID, targetID string) bool
+	// Spectator reports whether the user may only watch the room, even where Join alone would let them act.
+	Spectator(userID string) bool
 }
 
 // Listener grants a plain listener's rights to everyone and outranks no one.
@@ -43,6 +45,9 @@ func (Listener) Role(string) (Role, bool) { return RoleListener, true }
 
 // Outranks implements Permissions.
 func (Listener) Outranks(string, string) bool { return false }
+
+// Spectator implements Permissions.
+func (Listener) Spectator(string) bool { return false }
 
 // Item is one queue entry as the rules see it. ArtistID 0 means unknown.
 type Item struct {

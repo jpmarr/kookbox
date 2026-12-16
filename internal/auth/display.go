@@ -72,16 +72,20 @@ func joinSettings(ctx context.Context, q *db.Queries, roomID int64) (JoinSetting
 	return JoinSettings{Mode: row.Mode, Approval: row.Approval == 1}, err
 }
 
-// GetJoinSettings returns a room's join code settings.
+// GetJoinSettings returns a room's join code settings to those who may invite or manage the room.
 func (s *Service) GetJoinSettings(ctx context.Context, actor Principal, roomID int64) (JoinSettings, error) {
-	if err := s.authorize(ctx, actor, roomID, rules.Invite); err != nil {
+	need := rules.Invite
+	if set, _ := s.access.effective(roomID, actor.UserID); !set.Has(need) {
+		need = rules.ManageRoom
+	}
+	if err := s.authorize(ctx, actor, roomID, need); err != nil {
 		return JoinSettings{}, err
 	}
 	return joinSettings(ctx, s.st.Queries, roomID)
 }
 
-// SetJoinSettings changes a room's join code settings. Hiding revokes every display invite of the room;
-// leaving frozen revokes the frozen code.
+// SetJoinSettings changes a room's join code settings. Hiding or leaving frozen revokes every display
+// invite of the room.
 func (s *Service) SetJoinSettings(ctx context.Context, actor Principal, roomID int64, set JoinSettings) error {
 	if set.Mode != ModeRotating && set.Mode != ModeFrozen && set.Mode != ModeHidden {
 		return ErrInvalid
@@ -91,19 +95,19 @@ func (s *Service) SetJoinSettings(ctx context.Context, actor Principal, roomID i
 	if err := s.authorize(ctx, actor, roomID, rules.ManageRoom); err != nil {
 		return err
 	}
-	code := s.joinCodes[roomID]
+	var prev JoinSettings
 	err := s.st.InTx(ctx, func(q *db.Queries) error {
+		var err error
+		if prev, err = joinSettings(ctx, q, roomID); err != nil {
+			return err
+		}
 		if err := q.UpsertJoinSettings(ctx, db.UpsertJoinSettingsParams{
 			RoomID: roomID, Mode: set.Mode, Approval: flag(set.Approval), UpdatedBy: nullString(actor.UserID), UpdatedAt: s.now().UnixMilli(),
 		}); err != nil {
 			return err
 		}
-		if set.Mode == ModeHidden {
+		if set.Mode == ModeHidden || (prev.Mode == ModeFrozen && set.Mode != ModeFrozen) {
 			if err := q.RevokeDisplayInvites(ctx, db.RevokeDisplayInvitesParams{Now: s.nowNull(), RoomID: roomID}); err != nil {
-				return err
-			}
-		} else if code != nil && code.mode == ModeFrozen && set.Mode != ModeFrozen {
-			if err := q.RevokeInviteByID(ctx, db.RevokeInviteByIDParams{Now: s.nowNull(), ID: code.inviteID}); err != nil {
 				return err
 			}
 		}
@@ -112,7 +116,7 @@ func (s *Service) SetJoinSettings(ctx context.Context, actor Principal, roomID i
 	if err != nil {
 		return err
 	}
-	if code != nil && code.mode != set.Mode {
+	if c := s.joinCodes[roomID]; prev.Mode != set.Mode || (c != nil && c.mode != set.Mode) {
 		delete(s.joinCodes, roomID)
 	}
 	return nil
@@ -152,7 +156,8 @@ func (s *Service) JoinCode(ctx context.Context, actor Principal, roomID int64) (
 		out.RotatesAt = &rotates
 	}
 	s.joinCodes[roomID] = c
-	out.URL, out.ExpiresAt = s.absURL(JoinPath(c.raw)), &c.expiresAt
+	exp := c.expiresAt
+	out.URL, out.ExpiresAt = s.absURL(JoinPath(c.raw)), &exp
 	return out, nil
 }
 
@@ -293,7 +298,8 @@ func (s *Service) ApprovePairing(ctx context.Context, actor Principal, code stri
 }
 
 // ClaimPairing returns waiting until the pairing is approved, then creates the display user and device once.
-func (s *Service) ClaimPairing(ctx context.Context, poll string) (j Joined, waiting bool, err error) {
+// A personal session on the device (existing) is replaced only with replace set; a display session always is.
+func (s *Service) ClaimPairing(ctx context.Context, poll string, replace bool, existing *Principal) (j Joined, waiting bool, err error) {
 	hash, ok := hashToken(poll)
 	if !ok {
 		return Joined{}, false, ErrInviteInvalid
@@ -311,16 +317,24 @@ func (s *Service) ClaimPairing(ctx context.Context, poll string) (j Joined, wait
 		return Joined{}, false, ErrInviteInvalid
 	case !row.ApprovedBy.Valid:
 		return Joined{}, true, nil
+	case existing != nil && existing.Display == 0 && !replace:
+		return Joined{}, false, ErrConflict
 	}
 	j.RoomID = row.RoomID.Int64
 	var name string
 	err = s.st.InTx(ctx, func(q *db.Queries) error {
 		var err error
-		name, err = s.claimPairingTx(ctx, q, row, &j)
+		if name, err = s.claimPairingTx(ctx, q, row, &j); err != nil || existing == nil || existing.DeviceID == "" {
+			return err
+		}
+		_, err = q.RevokeDevice(ctx, db.RevokeDeviceParams{Now: s.nowNull(), ID: existing.DeviceID})
 		return err
 	})
 	if err != nil {
 		return Joined{}, false, err
+	}
+	if existing != nil && existing.DeviceID != "" {
+		s.publish(Revocation{DeviceID: existing.DeviceID, UserID: existing.UserID})
 	}
 	s.access.setUser(j.Principal.UserID, name, false)
 	s.access.setDisplay(j.Principal.UserID, j.RoomID)
@@ -369,6 +383,29 @@ func displayName(room string) string {
 		name = name[:len(name)-size]
 	}
 	return strings.TrimSpace(name)
+}
+
+func (s *Service) revokeDisplay(ctx context.Context, p Principal) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	err := s.st.InTx(ctx, func(q *db.Queries) error {
+		if _, err := q.RevokeDevice(ctx, db.RevokeDeviceParams{Now: s.nowNull(), ID: p.DeviceID}); err != nil {
+			return err
+		}
+		return s.audit(ctx, q, "device_revoked", "", p.UserID, p.Display, map[string]any{"device": p.DeviceID, "reason": "display lost its room"})
+	})
+	if err != nil {
+		return err
+	}
+	s.publish(Revocation{DeviceID: p.DeviceID, UserID: p.UserID})
+	return nil
+}
+
+// UserBanned ends the live sessions of displays a newly banned user paired in roomID.
+func (s *Service) UserBanned(roomID int64, userID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.endLapsedDisplays(context.Background(), roomID, userID)
 }
 
 func (s *Service) endLapsedDisplays(ctx context.Context, roomID int64, pairer string) {

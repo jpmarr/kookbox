@@ -35,6 +35,7 @@ type RegistryConfig struct {
 	Names                   func(userID string) string
 	AllowConsecutiveArtists bool
 	PollDuration            time.Duration
+	UserBanned              func(roomID int64, userID string)
 }
 
 // Registry runs every room and finds them by slug for the gateway.
@@ -80,7 +81,7 @@ func (g *Registry) start(ctx context.Context, row db.Room) {
 		ID: row.ID, Slug: row.Slug, Store: g.cfg.Store, Players: g.cfg.Players, Eligible: g.cfg.Eligible,
 		Upcoming: g.cfg.Upcoming, Logger: g.cfg.Logger,
 		Permissions: g.permissions(row.ID), Names: g.cfg.Names, AllowConsecutiveArtists: g.cfg.AllowConsecutiveArtists,
-		PollDuration: g.cfg.PollDuration,
+		PollDuration: g.cfg.PollDuration, UserBanned: g.cfg.UserBanned,
 	})
 	g.mu.Lock()
 	g.rooms[row.Slug] = r
@@ -108,6 +109,7 @@ type denyAll struct{}
 func (denyAll) Allows(string, rules.Permission) bool { return false }
 func (denyAll) Outranks(string, string) bool         { return false }
 func (denyAll) Role(string) (rules.Role, bool)       { return 0, false }
+func (denyAll) Spectator(string) bool                { return false }
 
 // Room implements gateway.Hub.
 func (g *Registry) Room(slug string) (gateway.Room, error) {

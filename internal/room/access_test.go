@@ -12,8 +12,15 @@ import (
 )
 
 type mutablePerms struct {
-	mu sync.Mutex
-	u  userPerms
+	mu         sync.Mutex
+	u          userPerms
+	spectators map[string]bool
+}
+
+func (m *mutablePerms) Spectator(user string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.spectators[user]
 }
 
 func (m *mutablePerms) Allows(user string, p rules.Permission) bool {
@@ -133,5 +140,21 @@ func TestVotingNeedsMembership(t *testing.T) {
 			t.Fatalf("non-member voted: %v", e)
 		}
 		f.mustVote(t, "bob", f.head, kookboxv1.VoteChoice_VOTE_CHOICE_KEEP)
+	})
+}
+
+func TestSpectatorsCannotVote(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		perms := &mutablePerms{u: userPerms{"amy": {rules.Vote: true}, "kio": {rules.Vote: true}}, spectators: map[string]bool{"kio": true}}
+		f := &pollFixture{store: newMemStore(8, song), p: &scriptedPlayer{}, sub: &subscriber{}}
+		f.r, f.cancel = startRoom(t, Config{Store: f.store, Players: f.p.factory(), Upcoming: 3, Permissions: perms})
+		join(t, f.r, f.sub, "", 0)
+		f.head = startCued(t, f.r, f.p)
+		f.mustVote(t, "amy", f.head, kookboxv1.VoteChoice_VOTE_CHOICE_SKIP)
+		for _, c := range []kookboxv1.VoteChoice{kookboxv1.VoteChoice_VOTE_CHOICE_KEEP, kookboxv1.VoteChoice_VOTE_CHOICE_SKIP} {
+			if _, e := f.vote("kio", f.head, c); code(e) != denied {
+				t.Fatalf("spectator voted %v: %v", c, e)
+			}
+		}
 	})
 }

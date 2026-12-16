@@ -110,7 +110,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 
 	streams := mixer.NewStreams()
 	context.AfterFunc(ctx, streams.Close)
-	reg, stopRooms, err := startRooms(ctx, logger, st, streams, authn.Access())
+	reg, stopRooms, err := startRooms(ctx, logger, st, streams, authn.Access(), authn.UserBanned)
 	if err != nil {
 		return err
 	}

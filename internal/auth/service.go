@@ -288,6 +288,12 @@ func (s *Service) session(ctx context.Context, w http.ResponseWriter, raw string
 		return Principal{}, ErrUnauthenticated
 	}
 	p := Principal{UserID: row.UserID, Name: row.Name, DeviceID: row.ID, ServerOwner: row.ServerOwner == 1, Display: row.DisplayRoomID.Int64}
+	if p.Display != 0 && !s.access.ForRoom(p.Display).Allows(p.UserID, rules.Join) {
+		if err := s.revokeDisplay(ctx, p); err != nil {
+			return Principal{}, err
+		}
+		return Principal{}, errDisplayLapsed
+	}
 	if p.Display != 0 {
 		ok, err := s.issuerStillMay(ctx, s.st.Queries, p.Display, row.PairedBy.String, rules.RoleListener)
 		if err != nil {

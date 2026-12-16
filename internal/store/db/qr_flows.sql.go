@@ -376,7 +376,7 @@ func (q *Queries) ListPendingJoinRequests(ctx context.Context, arg ListPendingJo
 }
 
 const liveHandoff = `-- name: LiveHandoff :one
-SELECT u.name, u.avatar
+SELECT u.id, u.name, u.avatar
 FROM handoffs h JOIN devices d ON d.id = h.device_id JOIN users u ON u.id = h.user_id
 WHERE h.token_hash = ?1 AND h.used_at IS NULL AND h.expires_at > ?2
   AND d.user_id = h.user_id AND d.revoked_at IS NULL AND d.expires_at > ?2 AND d.dev = 0 AND d.display_room_id IS NULL
@@ -388,6 +388,7 @@ type LiveHandoffParams struct {
 }
 
 type LiveHandoffRow struct {
+	ID     string
 	Name   string
 	Avatar sql.NullString
 }
@@ -395,7 +396,7 @@ type LiveHandoffRow struct {
 func (q *Queries) LiveHandoff(ctx context.Context, arg LiveHandoffParams) (LiveHandoffRow, error) {
 	row := q.db.QueryRowContext(ctx, liveHandoff, arg.TokenHash, arg.Now)
 	var i LiveHandoffRow
-	err := row.Scan(&i.Name, &i.Avatar)
+	err := row.Scan(&i.ID, &i.Name, &i.Avatar)
 	return i, err
 }
 
@@ -495,6 +496,28 @@ func (q *Queries) PendingRoomsForUser(ctx context.Context, arg PendingRoomsForUs
 		return nil, err
 	}
 	return items, nil
+}
+
+const resolveJoinRequest = `-- name: ResolveJoinRequest :exec
+UPDATE join_requests SET status = 'approved', decided_at = ?1, decided_by = ?2
+WHERE room_id = ?3 AND user_id = ?4 AND status = 'pending'
+`
+
+type ResolveJoinRequestParams struct {
+	Now       sql.NullInt64
+	DecidedBy sql.NullString
+	RoomID    int64
+	UserID    string
+}
+
+func (q *Queries) ResolveJoinRequest(ctx context.Context, arg ResolveJoinRequestParams) error {
+	_, err := q.db.ExecContext(ctx, resolveJoinRequest,
+		arg.Now,
+		arg.DecidedBy,
+		arg.RoomID,
+		arg.UserID,
+	)
+	return err
 }
 
 const retireDeviceHandoffs = `-- name: RetireDeviceHandoffs :exec

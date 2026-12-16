@@ -35,6 +35,8 @@ func (u userPerms) Role(user string) (rules.Role, bool) {
 	return rules.RoleListener, true
 }
 
+func (u userPerms) Spectator(string) bool { return false }
+
 func (u userPerms) Outranks(actor, target string) bool {
 	return actor != target && !u[target][rules.ManageRoom]
 }

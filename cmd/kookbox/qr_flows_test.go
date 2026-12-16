@@ -165,7 +165,7 @@ func TestHandoffEndToEnd(t *testing.T) {
 	}
 	tok := fragment(t, h.URL, "t")
 	other := s.join(s.owner.invite("listener"), "Lee")
-	if code := other.call(http.MethodPost, "/api/handoff", map[string]any{"token": tok, "label": "Phone", "replace": false}, nil); code != http.StatusConflict {
+	if code := other.call(http.MethodPost, "/api/handoff", map[string]any{"token": tok, "label": "Phone", "as": other.userID, "replace": false}, nil); code != http.StatusConflict {
 		t.Fatalf("replace guard: %d", code)
 	}
 	phone := s.newDevice()
@@ -219,5 +219,33 @@ func TestAdminLinkOnALiveStore(t *testing.T) {
 		if err != nil || !j.Principal.ServerOwner {
 			t.Fatalf("redeem %s: %+v %v", name, j, err)
 		}
+	}
+}
+
+func TestBanningThePairerDisconnectsTheDisplay(t *testing.T) {
+	s := startIdentityServer(t)
+	mod := s.join(s.owner.invite("moderator"), "Mo")
+	kiosk := s.pairDisplay(mod)
+	conn := kiosk.mustDial()
+	if res := joinRoom(t, conn, "j", "main"); res.GetJoinRoom() == nil {
+		t.Fatalf("display join: %v", res)
+	}
+	owner := s.owner.mustDial()
+	joinRoom(t, owner, "j", "main")
+	if res := command(t, owner, &kookboxv1.Command{Id: "b", Kind: &kookboxv1.Command_Ban{Ban: &kookboxv1.Ban{
+		Target: &kookboxv1.BanTarget{Target: &kookboxv1.BanTarget_UserId{UserId: mod.userID}},
+	}}}); res.GetError() != nil {
+		t.Fatalf("ban: %v", res)
+	}
+	for {
+		if _, _, err := conn.Read(t.Context()); err != nil {
+			if code := websocket.CloseStatus(err); code != 4003 {
+				t.Fatalf("close status %d (%v)", code, err)
+			}
+			break
+		}
+	}
+	if code := kiosk.call(http.MethodGet, "/api/me", nil, nil); code != http.StatusUnauthorized {
+		t.Errorf("display of a banned pairer: %d", code)
 	}
 }

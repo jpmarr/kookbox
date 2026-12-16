@@ -93,7 +93,7 @@ INSERT INTO handoffs (id, token_hash, user_id, device_id, created_at, expires_at
 VALUES (@id, @token_hash, @user_id, @device_id, @created_at, @expires_at);
 
 -- name: LiveHandoff :one
-SELECT u.name, u.avatar
+SELECT u.id, u.name, u.avatar
 FROM handoffs h JOIN devices d ON d.id = h.device_id JOIN users u ON u.id = h.user_id
 WHERE h.token_hash = @token_hash AND h.used_at IS NULL AND h.expires_at > @now
   AND d.user_id = h.user_id AND d.revoked_at IS NULL AND d.expires_at > @now AND d.dev = 0 AND d.display_room_id IS NULL;
@@ -107,3 +107,7 @@ RETURNING id, user_id, device_id, expires_at;
 
 -- name: DeleteStaleHandoffs :exec
 DELETE FROM handoffs WHERE expires_at <= @before;
+
+-- name: ResolveJoinRequest :exec
+UPDATE join_requests SET status = 'approved', decided_at = @now, decided_by = @decided_by
+WHERE room_id = @room_id AND user_id = @user_id AND status = 'pending';

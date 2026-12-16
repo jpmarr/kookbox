@@ -262,6 +262,9 @@ func (r *Room) vote(m msgVote) voteReply {
 	if e := r.still(m.by, rules.Join, "you aren't a member of this room"); e != nil {
 		return voteReply{err: e}
 	}
+	if r.cfg.Permissions.Spectator(m.by) {
+		return voteErr(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "displays can't vote")
+	}
 	canStart := r.cfg.Permissions.Allows(m.by, rules.Vote)
 	e := r.entry(m.entry)
 	switch {

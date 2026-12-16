@@ -1,0 +1,270 @@
+package auth
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jpmarr/kookbox/internal/rules"
+	"github.com/jpmarr/kookbox/internal/store/db"
+)
+
+func (f *fixture) approvedPairing(approver Principal) Pairing {
+	f.t.Helper()
+	p, err := f.svc.StartPairing(f.t.Context())
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	if err := f.svc.ApprovePairing(f.t.Context(), approver, p.Code, f.room); err != nil {
+		f.t.Fatal(err)
+	}
+	return p
+}
+
+func TestClaimGuardsAPersonalSession(t *testing.T) {
+	f := newFixture(t)
+	owner, _ := f.owner()
+	lis, lisCookie := f.join(f.invite(owner, f.room, rules.RoleListener), "Lee")
+	p := f.approvedPairing(owner)
+	if _, _, err := f.svc.ClaimPairing(t.Context(), p.PollToken, false, &lis); !errors.Is(err, ErrConflict) {
+		t.Fatalf("claim over a personal session: %v", err)
+	}
+	var ended []string
+	defer f.svc.OnRevoke(func(r Revocation) { ended = append(ended, r.DeviceID) })()
+	j, _, err := f.svc.ClaimPairing(t.Context(), p.PollToken, true, &lis)
+	if err != nil || j.Token == "" {
+		t.Fatalf("replacing claim: %+v %v", j, err)
+	}
+	if _, err := f.authenticate(lisCookie); !errors.Is(err, ErrUnauthenticated) || !slices.Equal(ended, []string{lis.DeviceID}) {
+		t.Errorf("replaced session: %v, ended %v", err, ended)
+	}
+	d, err := f.authenticate(j.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again := f.approvedPairing(owner)
+	j2, _, err := f.svc.ClaimPairing(t.Context(), again.PollToken, false, &d)
+	if err != nil || j2.Token == "" {
+		t.Fatalf("display over a display: %+v %v", j2, err)
+	}
+	if _, err := f.authenticate(j.Token); !errors.Is(err, ErrUnauthenticated) {
+		t.Errorf("old display session kept: %v", err)
+	}
+}
+
+func TestClaimGuardOverHTTP(t *testing.T) {
+	f := newFixture(t)
+	owner, ownerCookie := f.owner()
+	p := f.approvedPairing(owner)
+	body := `{"pollToken":"` + p.PollToken + `"}`
+	if rec := f.do(http.MethodPost, "/api/display/pair/claim", ownerCookie, body); rec.Code != http.StatusConflict {
+		t.Fatalf("claim over owner: %d %s", rec.Code, rec.Body)
+	}
+	rec := f.do(http.MethodPost, "/api/display/pair/claim", ownerCookie, `{"pollToken":"`+p.PollToken+`","replace":true}`)
+	if rec.Code != http.StatusOK || cookieOf(t, rec.Result()) == "" {
+		t.Fatalf("replacing claim: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := f.authenticate(ownerCookie); !errors.Is(err, ErrUnauthenticated) {
+		t.Errorf("owner session kept: %v", err)
+	}
+}
+
+func TestHandoffConsentBoundToIdentity(t *testing.T) {
+	f := newFixture(t)
+	owner, _ := f.owner()
+	_, lisCookie := f.join(f.invite(owner, f.room, rules.RoleListener), "Lee")
+	tok := f.handoff(owner)
+	rec := f.do(http.MethodPost, "/api/handoff/preview", "", `{"token":"`+tok+`"}`)
+	var pv HandoffPreview
+	if err := json.Unmarshal(rec.Body.Bytes(), &pv); err != nil || pv.UserID != owner.UserID || pv.Name != "Olive" {
+		t.Fatalf("preview %d %s", rec.Code, rec.Body)
+	}
+	if rec := f.do(http.MethodPost, "/api/handoff", lisCookie, `{"token":"`+tok+`","as":"","replace":true}`); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), "someone else now") {
+		t.Fatalf("stale as: %d %s", rec.Code, rec.Body)
+	}
+	if rec := f.do(http.MethodPost, "/api/handoff", "", `{"token":"`+tok+`","as":"u_other"}`); rec.Code != http.StatusConflict {
+		t.Fatalf("signed out with as: %d", rec.Code)
+	}
+	if _, err := f.svc.PreviewHandoff(t.Context(), tok); err != nil {
+		t.Fatalf("a refused redeem used the handoff: %v", err)
+	}
+	if rec := f.do(http.MethodPost, "/api/handoff", "", `{"token":"`+tok+`","as":""}`); rec.Code != http.StatusOK {
+		t.Fatalf("redeem: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestDisplayJoinDenyOverride(t *testing.T) {
+	f := newFixture(t)
+	owner, _ := f.owner()
+	d, cookie := f.display(owner, f.room)
+	deny := false
+	if err := f.svc.SetMember(t.Context(), owner, f.room, d.UserID, MemberChange{Overrides: map[rules.Permission]*bool{rules.Join: &deny}}); err != nil {
+		t.Fatal(err)
+	}
+	if f.svc.Access().ForRoom(f.room).Allows(d.UserID, rules.Join) {
+		t.Fatal("display kept join despite a deny")
+	}
+	if _, err := f.authenticate(cookie); !errors.Is(err, ErrUnauthenticated) {
+		t.Errorf("denied display still signed in: %v", err)
+	}
+	if f.svc.DeviceActive(d.DeviceID) {
+		t.Error("denied display device not revoked")
+	}
+}
+
+func TestRemovedDisplayIsSignedOut(t *testing.T) {
+	f := newFixture(t)
+	owner, _ := f.owner()
+	d, cookie := f.display(owner, f.room)
+	if err := f.svc.RemoveMember(t.Context(), owner, f.room, d.UserID); err != nil {
+		t.Fatal(err)
+	}
+	var ended []string
+	defer f.svc.OnRevoke(func(r Revocation) { ended = append(ended, r.DeviceID) })()
+	if rec := f.do(http.MethodGet, "/api/me", cookie, ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("me for a removed display: %d", rec.Code)
+	}
+	if f.svc.DeviceActive(d.DeviceID) || !slices.Equal(ended, []string{d.DeviceID}) {
+		t.Errorf("removed display device: active %v, ended %v", f.svc.DeviceActive(d.DeviceID), ended)
+	}
+	if !slices.Contains(auditKinds(t, f), "device_revoked") {
+		t.Error("revocation not audited")
+	}
+}
+
+func TestJoinCodeExpiryIsACopy(t *testing.T) {
+	f := newFixture(t)
+	owner, _ := f.owner()
+	d, _ := f.display(owner, f.room)
+	if err := f.svc.SetJoinSettings(t.Context(), owner, f.room, JoinSettings{Mode: ModeFrozen}); err != nil {
+		t.Fatal(err)
+	}
+	first := f.joinCode(d)
+	was := *first.ExpiresAt
+	f.clk.Add(time.Minute)
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			c, err := f.svc.JoinCode(t.Context(), d, f.room)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			_, _ = json.Marshal(c)
+		})
+	}
+	wg.Wait()
+	if !first.ExpiresAt.Equal(was) {
+		t.Errorf("an earlier result changed: %v, was %v", first.ExpiresAt, was)
+	}
+}
+
+func TestLeavingFrozenRevokesPersistedCodes(t *testing.T) {
+	f := newFixture(t)
+	owner, _ := f.owner()
+	d, _ := f.display(owner, f.room)
+	if err := f.svc.SetJoinSettings(t.Context(), owner, f.room, JoinSettings{Mode: ModeFrozen}); err != nil {
+		t.Fatal(err)
+	}
+	frozen := f.joinCode(d)
+	restarted, err := New(t.Context(), Config{Store: f.st, InsecureCookies: true, Now: f.clk.Now, Logger: discard()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := restarted.SetJoinSettings(t.Context(), owner, f.room, JoinSettings{Mode: ModeRotating}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := restarted.Redeem(t.Context(), Redemption{Token: tokenOf(t, frozen.URL), Name: "Late"}); !errors.Is(err, ErrInviteInvalid) {
+		t.Errorf("frozen code survived leaving frozen after a restart: %v", err)
+	}
+}
+
+func TestMeNeverShowsALimboedApproval(t *testing.T) {
+	a := newApprovalRoom(t)
+	var users []Principal
+	for i := range 10 {
+		p, _ := a.request("P" + string(rune('a'+i)))
+		users = append(users, p)
+	}
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for _, u := range users {
+			if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.room, u.UserID, true); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	for _, u := range users {
+		for range 20 {
+			me, err := a.svc.Me(t.Context(), u)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(me.Pending) == 0 && len(me.Rooms) == 0 {
+				t.Fatalf("%s looks denied mid-approval", u.Name)
+			}
+		}
+	}
+	wg.Wait()
+}
+
+func TestInviteResolvesAPendingRequest(t *testing.T) {
+	a := newApprovalRoom(t)
+	p, _ := a.request("Pat")
+	mod, _ := a.join(a.invite(a.owner, a.room, rules.RoleModerator), "Mo")
+	if _, err := a.svc.Redeem(t.Context(), Redemption{Token: a.invite(mod, a.room, rules.RoleListener), Existing: &p}); err != nil {
+		t.Fatal(err)
+	}
+	var status, by string
+	if err := a.st.DB.QueryRowContext(t.Context(), `SELECT status, coalesce(decided_by, '') FROM join_requests WHERE user_id = ?`, p.UserID).Scan(&status, &by); err != nil {
+		t.Fatal(err)
+	}
+	if status != "approved" || by != mod.UserID {
+		t.Errorf("request %s by %q", status, by)
+	}
+	if me, _ := a.svc.Me(t.Context(), p); len(me.Pending) != 0 || len(me.Rooms) != 1 {
+		t.Errorf("me %+v", me)
+	}
+}
+
+func TestBanEndsTheDisplaysOfItsPairer(t *testing.T) {
+	f := newFixture(t)
+	owner, _ := f.owner()
+	mod, _ := f.join(f.invite(owner, f.room, rules.RoleModerator), "Mo")
+	d, cookie := f.display(mod, f.room)
+	var ended []string
+	defer f.svc.OnRevoke(func(r Revocation) { ended = append(ended, r.DeviceID) })()
+	f.svc.UserBanned(f.room, mod.UserID)
+	if len(ended) != 0 {
+		t.Fatalf("ended displays of an unbanned pairer: %v", ended)
+	}
+	if err := f.st.UpsertUserBan(t.Context(), db.UpsertUserBanParams{RoomID: f.room, UserID: nullString(mod.UserID), ByUserID: owner.UserID, CreatedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.UserBanned(f.room, mod.UserID)
+	if !slices.Equal(ended, []string{d.DeviceID}) {
+		t.Errorf("ended %v", ended)
+	}
+	if _, err := f.authenticate(cookie); !errors.Is(err, ErrUnauthenticated) {
+		t.Errorf("display of a banned pairer: %v", err)
+	}
+}
+
+func TestJoinSettingsReadableWithManageRoom(t *testing.T) {
+	f := newFixture(t)
+	owner, _ := f.owner()
+	co, _ := f.join(f.invite(owner, f.room, rules.RoleOwner), "Co")
+	deny := false
+	if err := f.svc.SetMember(t.Context(), owner, f.room, co.UserID, MemberChange{Overrides: map[rules.Permission]*bool{rules.Invite: &deny}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.GetJoinSettings(t.Context(), co, f.room); err != nil {
+		t.Errorf("manage_room without invite: %v", err)
+	}
+}

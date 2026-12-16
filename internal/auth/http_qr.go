@@ -29,6 +29,8 @@ type DisplayOf struct {
 
 // Me describes the caller: profile, rooms with permissions, and rooms awaiting approval.
 func (s *Service) Me(ctx context.Context, p Principal) (Me, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	rooms, err := s.Rooms(ctx, p)
 	if err != nil {
 		return Me{}, err
@@ -115,10 +117,15 @@ func (s *Service) serveRedeemHandoff(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Token   string `json:"token"`
 		Label   string `json:"label"`
+		As      string `json:"as"`
 		Replace bool   `json:"replace"`
 	}
 	if err := decode(w, r, &body); err != nil {
 		s.fail(w, err)
+		return
+	}
+	if signedInAs(who) != body.As {
+		writeError(w, http.StatusConflict, "you are signed in as someone else now; reload the link")
 		return
 	}
 	j, err := s.RedeemHandoff(r.Context(), body.Token, body.Label, body.Replace, who)
@@ -192,12 +199,22 @@ func (s *Service) serveClaimPairing(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		PollToken string `json:"pollToken"`
+		Replace   bool   `json:"replace"`
 	}
 	if err := decode(w, r, &body); err != nil {
 		s.fail(w, err)
 		return
 	}
-	j, waiting, err := s.ClaimPairing(r.Context(), body.PollToken)
+	who, err := s.optional(w, r)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	j, waiting, err := s.ClaimPairing(r.Context(), body.PollToken, body.Replace, who)
+	if errors.Is(err, ErrConflict) {
+		writeError(w, http.StatusConflict, "this device is signed in to an account; confirm to replace that session")
+		return
+	}
 	if err != nil {
 		s.fail(w, err)
 		return

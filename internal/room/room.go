@@ -48,6 +48,8 @@ type Config struct {
 	Permissions             rules.Permissions
 	Names                   func(userID string) string
 	AllowConsecutiveArtists bool
+	// UserBanned, if set, runs on its own goroutine after a user ban is committed.
+	UserBanned func(roomID int64, userID string)
 
 	Upcoming       int
 	ReplayRing     int

@@ -17,6 +17,7 @@ type Handoff struct {
 
 // HandoffPreview names the user a live handoff signs in as.
 type HandoffPreview struct {
+	UserID string  `json:"userId"`
 	Name   string  `json:"name"`
 	Avatar *string `json:"avatar"`
 }
@@ -70,7 +71,7 @@ func (s *Service) PreviewHandoff(ctx context.Context, raw string) (HandoffPrevie
 	if err != nil {
 		return HandoffPreview{}, err
 	}
-	return HandoffPreview{Name: row.Name, Avatar: avatarJSON(row.Avatar)}, nil
+	return HandoffPreview{UserID: row.ID, Name: row.Name, Avatar: avatarJSON(row.Avatar)}, nil
 }
 
 // RedeemHandoff uses a handoff, signing this device in as its user. Any claim attempt uses the handoff up.
