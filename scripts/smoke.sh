@@ -7,10 +7,11 @@ port=${SMOKE_PORT:-18089}
 base="http://127.0.0.1:$port"
 log=$(mktemp)
 headers=$(mktemp)
+data=$(mktemp -d)
 
-KOOKBOX_ADDR="127.0.0.1:$port" "$bin" >"$log" 2>&1 &
+KOOKBOX_ADDR="127.0.0.1:$port" KOOKBOX_DATA="$data" "$bin" >"$log" 2>&1 &
 pid=$!
-trap 'kill "$pid" 2>/dev/null || true; rm -f "$log" "$headers"' EXIT
+trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; rm -rf "$log" "$headers" "$data"' EXIT
 
 fail() { echo "FAIL: $*"; cat "$log"; exit 1; }
 alive() { kill -0 "$pid" 2>/dev/null || fail "kookbox exited"; }
@@ -57,6 +58,8 @@ expect "/$wasm" 200 application/wasm
 [ "$(header Cache-Control)" = "public, max-age=31536000, immutable" ] || fail "/$wasm: Cache-Control"
 expect "/$mjs" 200 "text/javascript; charset=utf-8"
 expect /missing.js 404 "text/plain; charset=utf-8"
+
+[ -f "$data/kookbox.db" ] || fail "database not created in KOOKBOX_DATA"
 
 alive
 echo "smoke test passed"
