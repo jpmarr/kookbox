@@ -18,14 +18,18 @@ message Command {
     SetVolume set_volume = 16;
     Ban ban = 17;
     Unban unban = 18;
+    SetPolicy set_policy = 19;
+    SetRoomTimeZone set_room_time_zone = 20;
   }
 }
 
 // An empty epoch or a zero last_seq asks for a Snapshot.
+// policy_windows: the client understands PolicyWindow events.
 message JoinRoom {
   string room_id = 1;
   string epoch = 2;
   uint64 last_seq = 3;
+  bool policy_windows = 4;
 }
 
 message Request {
@@ -73,6 +77,27 @@ message Unban {
   BanTarget target = 1;
 }
 
+// Sets or clears the quota policy for one permission: request_track, request_album, vote or skip.
+// legacy: the legacy policy syntax, e.g. "Mon-Fri;08:00-17:30;allow,2,60|;;disallow".
+message SetPolicy {
+  string permission = 1;
+  oneof scope {
+    bool room_default = 10;
+    string role = 11;
+    string user_id = 12;
+  }
+  oneof change {
+    PolicySpec spec = 20;
+    string legacy = 21;
+    bool clear = 22;
+  }
+}
+
+// Empty time_zone: the server's local zone.
+message SetRoomTimeZone {
+  string time_zone = 1;
+}
+
 message Result {
   string command_id = 1;
   oneof outcome {
@@ -86,6 +111,8 @@ message Result {
     SetVolumeResult set_volume = 17;
     BanResult ban = 18;
     UnbanResult unban = 19;
+    SetPolicyResult set_policy = 20;
+    SetRoomTimeZoneResult set_room_time_zone = 21;
   }
 }
 
@@ -113,6 +140,10 @@ message SetVolumeResult {}
 message BanResult {}
 
 message UnbanResult {}
+
+message SetPolicyResult {}
+
+message SetRoomTimeZoneResult {}
 
 message SearchResult {
   repeated Track tracks = 1;

@@ -693,6 +693,172 @@ class BanInfo extends $pb.GeneratedMessage {
   void clearByUserId() => $_clearField(3);
 }
 
+class PolicySpec extends $pb.GeneratedMessage {
+  factory PolicySpec({
+    $core.Iterable<PolicyRule>? rules,
+  }) {
+    final result = PolicySpec._();
+    if (rules != null) result.rules.addAll(rules);
+    return result;
+  }
+
+  PolicySpec._();
+
+  factory PolicySpec.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PolicySpec()..mergeFromBuffer(data, registry);
+  factory PolicySpec.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PolicySpec()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PolicySpec',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: PolicySpec.$_createMessage)
+    ..pPM<PolicyRule>(1, _omitFieldNames ? '' : 'rules',
+        subBuilder: PolicyRule.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PolicySpec clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PolicySpec copyWith(void Function(PolicySpec) updates) =>
+      super.copyWith((message) => updates(message as PolicySpec)) as PolicySpec;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use PolicySpec() / PolicySpec.new instead')
+  static PolicySpec create() => PolicySpec._();
+  static $pb.GeneratedMessage $_createMessage() => PolicySpec._();
+  @$core.override
+  PolicySpec createEmptyInstance() => PolicySpec._();
+  @$core.pragma('dart2js:noInline')
+  static PolicySpec getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<PolicySpec>(PolicySpec.$_createMessage);
+  static PolicySpec? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<PolicyRule> get rules => $_getList(0);
+}
+
+/// No days: every day. Minutes run from local midnight; unset from and to: the whole day.
+/// A to at or before from runs past midnight. quota_count and quota_window_minutes go together.
+class PolicyRule extends $pb.GeneratedMessage {
+  factory PolicyRule({
+    $core.Iterable<Weekday>? days,
+    $core.int? fromMinute,
+    $core.int? toMinute,
+    $core.bool? deny,
+    $core.int? quotaCount,
+    $core.int? quotaWindowMinutes,
+  }) {
+    final result = PolicyRule._();
+    if (days != null) result.days.addAll(days);
+    if (fromMinute != null) result.fromMinute = fromMinute;
+    if (toMinute != null) result.toMinute = toMinute;
+    if (deny != null) result.deny = deny;
+    if (quotaCount != null) result.quotaCount = quotaCount;
+    if (quotaWindowMinutes != null)
+      result.quotaWindowMinutes = quotaWindowMinutes;
+    return result;
+  }
+
+  PolicyRule._();
+
+  factory PolicyRule.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PolicyRule()..mergeFromBuffer(data, registry);
+  factory PolicyRule.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PolicyRule()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PolicyRule',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: PolicyRule.$_createMessage)
+    ..pc<Weekday>(1, _omitFieldNames ? '' : 'days', $pb.PbFieldType.KE,
+        valueOf: Weekday.valueOf,
+        enumValues: Weekday.values,
+        defaultEnumValue: Weekday.WEEKDAY_UNSPECIFIED)
+    ..aI(2, _omitFieldNames ? '' : 'fromMinute', fieldType: $pb.PbFieldType.OU3)
+    ..aI(3, _omitFieldNames ? '' : 'toMinute', fieldType: $pb.PbFieldType.OU3)
+    ..aOB(4, _omitFieldNames ? '' : 'deny')
+    ..aI(5, _omitFieldNames ? '' : 'quotaCount', fieldType: $pb.PbFieldType.OU3)
+    ..aI(6, _omitFieldNames ? '' : 'quotaWindowMinutes',
+        fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PolicyRule clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PolicyRule copyWith(void Function(PolicyRule) updates) =>
+      super.copyWith((message) => updates(message as PolicyRule)) as PolicyRule;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use PolicyRule() / PolicyRule.new instead')
+  static PolicyRule create() => PolicyRule._();
+  static $pb.GeneratedMessage $_createMessage() => PolicyRule._();
+  @$core.override
+  PolicyRule createEmptyInstance() => PolicyRule._();
+  @$core.pragma('dart2js:noInline')
+  static PolicyRule getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<PolicyRule>(PolicyRule.$_createMessage);
+  static PolicyRule? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<Weekday> get days => $_getList(0);
+
+  @$pb.TagNumber(2)
+  $core.int get fromMinute => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set fromMinute($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasFromMinute() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearFromMinute() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get toMinute => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set toMinute($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasToMinute() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearToMinute() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.bool get deny => $_getBF(3);
+  @$pb.TagNumber(4)
+  set deny($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasDeny() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearDeny() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.int get quotaCount => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set quotaCount($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasQuotaCount() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearQuotaCount() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.int get quotaWindowMinutes => $_getIZ(5);
+  @$pb.TagNumber(6)
+  set quotaWindowMinutes($core.int value) => $_setUnsignedInt32(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasQuotaWindowMinutes() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearQuotaWindowMinutes() => $_clearField(6);
+}
+
 const $core.bool _omitFieldNames =
     $core.bool.fromEnvironment('protobuf.omit_field_names');
 const $core.bool _omitMessageNames =

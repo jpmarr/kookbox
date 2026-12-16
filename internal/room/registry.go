@@ -107,6 +107,7 @@ type denyAll struct{}
 
 func (denyAll) Allows(string, rules.Permission) bool { return false }
 func (denyAll) Outranks(string, string) bool         { return false }
+func (denyAll) Role(string) (rules.Role, bool)       { return 0, false }
 
 // Room implements gateway.Hub.
 func (g *Registry) Room(slug string) (gateway.Room, error) {
@@ -124,6 +125,17 @@ func (g *Registry) LibraryChanged() {
 	defer g.mu.RUnlock()
 	for _, r := range g.rooms {
 		r.LibraryChanged()
+	}
+}
+
+// MemberChanged tells a room that one of its members changed.
+func (g *Registry) MemberChanged(roomID int64, userID string) {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	for _, r := range g.rooms {
+		if r.cfg.ID == roomID {
+			r.MemberChanged(userID)
+		}
 	}
 }
 

@@ -246,6 +246,7 @@ func (s *Service) Redeem(ctx context.Context, raw, name, label string, existing 
 	}
 	s.access.setUser(out.Principal.UserID, name, owner)
 	s.access.setMember(out.RoomID, out.Principal.UserID, newMem)
+	s.memberChanged(out.RoomID, out.Principal.UserID)
 	s.cfg.Logger.Info("invite redeemed", "invite", inviteID, "user", out.Principal.UserID, "room", out.RoomID, "role", newMem.role.String())
 	return out, nil
 }

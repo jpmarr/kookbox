@@ -19,6 +19,8 @@ func (p perms) Allows(_ string, perm rules.Permission) bool { return perm == rul
 
 func (p perms) Outranks(actor, target string) bool { return actor != target }
 
+func (p perms) Role(string) (rules.Role, bool) { return rules.RoleListener, true }
+
 var everything = perms{rules.RequestTrack: true, rules.RequestAlbum: true, rules.RequestLocked: true, rules.RequestConsecutiveArtistTracks: true}
 
 // artistRoom starts a room whose track i+1 is by artist artists[i], with track 1 playing.

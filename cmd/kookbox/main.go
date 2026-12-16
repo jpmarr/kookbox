@@ -20,6 +20,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/jpmarr/kookbox/internal/auth"
 	"github.com/jpmarr/kookbox/internal/gateway"
@@ -106,6 +107,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 		return err
 	}
 	defer stopRooms()
+	defer authn.OnMemberChange(reg.MemberChanged)()
 	rooms.Store(reg)
 	reg.LibraryChanged()
 	opts.hub = reg

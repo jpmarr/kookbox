@@ -44,6 +44,11 @@ type Ban struct {
 	CreatedAt int64
 }
 
+type DefaultRoomPolicy struct {
+	Permission string
+	Policy     string
+}
+
 type Device struct {
 	ID         string
 	UserID     string
@@ -79,6 +84,13 @@ type LocalFile struct {
 	HasPicture int64
 	NeedsProbe int64
 	ScannedAt  int64
+}
+
+type MemberPolicy struct {
+	RoomID     int64
+	UserID     string
+	Permission string
+	Policy     string
 }
 
 type Membership struct {
@@ -118,6 +130,13 @@ type QueueEntry struct {
 	CreatedAt   int64
 }
 
+type QuotaUse struct {
+	RoomID     int64
+	UserID     string
+	Permission string
+	At         int64
+}
+
 type Room struct {
 	ID           int64
 	Slug         string
@@ -125,6 +144,14 @@ type Room struct {
 	CreatedAt    int64
 	ShuffleCycle int64
 	Volume       int64
+	TimeZone     string
+}
+
+type RoomPolicy struct {
+	RoomID     int64
+	Role       string
+	Permission string
+	Policy     string
 }
 
 type RoomStreamKey struct {

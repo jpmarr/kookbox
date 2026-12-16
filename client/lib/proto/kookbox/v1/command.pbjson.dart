@@ -123,6 +123,24 @@ const Command$json = {
       '9': 0,
       '10': 'unban'
     },
+    {
+      '1': 'set_policy',
+      '3': 19,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.SetPolicy',
+      '9': 0,
+      '10': 'setPolicy'
+    },
+    {
+      '1': 'set_room_time_zone',
+      '3': 20,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.SetRoomTimeZone',
+      '9': 0,
+      '10': 'setRoomTimeZone'
+    },
   ],
   '8': [
     {'1': 'kind'},
@@ -139,7 +157,9 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     'gua29va2JveC52MS5TZXRUcmFuc3BvcnRIAFIMc2V0VHJhbnNwb3J0EjYKCnNldF92b2x1bWUY'
     'ECABKAsyFS5rb29rYm94LnYxLlNldFZvbHVtZUgAUglzZXRWb2x1bWUSIwoDYmFuGBEgASgLMg'
     '8ua29va2JveC52MS5CYW5IAFIDYmFuEikKBXVuYmFuGBIgASgLMhEua29va2JveC52MS5VbmJh'
-    'bkgAUgV1bmJhbkIGCgRraW5k');
+    'bkgAUgV1bmJhbhI2CgpzZXRfcG9saWN5GBMgASgLMhUua29va2JveC52MS5TZXRQb2xpY3lIAF'
+    'IJc2V0UG9saWN5EkoKEnNldF9yb29tX3RpbWVfem9uZRgUIAEoCzIbLmtvb2tib3gudjEuU2V0'
+    'Um9vbVRpbWVab25lSABSD3NldFJvb21UaW1lWm9uZUIGCgRraW5k');
 
 @$core.Deprecated('Use joinRoomDescriptor instead')
 const JoinRoom$json = {
@@ -148,13 +168,15 @@ const JoinRoom$json = {
     {'1': 'room_id', '3': 1, '4': 1, '5': 9, '10': 'roomId'},
     {'1': 'epoch', '3': 2, '4': 1, '5': 9, '10': 'epoch'},
     {'1': 'last_seq', '3': 3, '4': 1, '5': 4, '10': 'lastSeq'},
+    {'1': 'policy_windows', '3': 4, '4': 1, '5': 8, '10': 'policyWindows'},
   ],
 };
 
 /// Descriptor for `JoinRoom`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List joinRoomDescriptor = $convert.base64Decode(
     'CghKb2luUm9vbRIXCgdyb29tX2lkGAEgASgJUgZyb29tSWQSFAoFZXBvY2gYAiABKAlSBWVwb2'
-    'NoEhkKCGxhc3Rfc2VxGAMgASgEUgdsYXN0U2Vx');
+    'NoEhkKCGxhc3Rfc2VxGAMgASgEUgdsYXN0U2VxEiUKDnBvbGljeV93aW5kb3dzGAQgASgIUg1w'
+    'b2xpY3lXaW5kb3dz');
 
 @$core.Deprecated('Use requestDescriptor instead')
 const Request$json = {
@@ -317,6 +339,52 @@ const Unban$json = {
 final $typed_data.Uint8List unbanDescriptor = $convert.base64Decode(
     'CgVVbmJhbhItCgZ0YXJnZXQYASABKAsyFS5rb29rYm94LnYxLkJhblRhcmdldFIGdGFyZ2V0');
 
+@$core.Deprecated('Use setPolicyDescriptor instead')
+const SetPolicy$json = {
+  '1': 'SetPolicy',
+  '2': [
+    {'1': 'permission', '3': 1, '4': 1, '5': 9, '10': 'permission'},
+    {'1': 'room_default', '3': 10, '4': 1, '5': 8, '9': 0, '10': 'roomDefault'},
+    {'1': 'role', '3': 11, '4': 1, '5': 9, '9': 0, '10': 'role'},
+    {'1': 'user_id', '3': 12, '4': 1, '5': 9, '9': 0, '10': 'userId'},
+    {
+      '1': 'spec',
+      '3': 20,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.PolicySpec',
+      '9': 1,
+      '10': 'spec'
+    },
+    {'1': 'legacy', '3': 21, '4': 1, '5': 9, '9': 1, '10': 'legacy'},
+    {'1': 'clear', '3': 22, '4': 1, '5': 8, '9': 1, '10': 'clear'},
+  ],
+  '8': [
+    {'1': 'scope'},
+    {'1': 'change'},
+  ],
+};
+
+/// Descriptor for `SetPolicy`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List setPolicyDescriptor = $convert.base64Decode(
+    'CglTZXRQb2xpY3kSHgoKcGVybWlzc2lvbhgBIAEoCVIKcGVybWlzc2lvbhIjCgxyb29tX2RlZm'
+    'F1bHQYCiABKAhIAFILcm9vbURlZmF1bHQSFAoEcm9sZRgLIAEoCUgAUgRyb2xlEhkKB3VzZXJf'
+    'aWQYDCABKAlIAFIGdXNlcklkEiwKBHNwZWMYFCABKAsyFi5rb29rYm94LnYxLlBvbGljeVNwZW'
+    'NIAVIEc3BlYxIYCgZsZWdhY3kYFSABKAlIAVIGbGVnYWN5EhYKBWNsZWFyGBYgASgISAFSBWNs'
+    'ZWFyQgcKBXNjb3BlQggKBmNoYW5nZQ==');
+
+@$core.Deprecated('Use setRoomTimeZoneDescriptor instead')
+const SetRoomTimeZone$json = {
+  '1': 'SetRoomTimeZone',
+  '2': [
+    {'1': 'time_zone', '3': 1, '4': 1, '5': 9, '10': 'timeZone'},
+  ],
+};
+
+/// Descriptor for `SetRoomTimeZone`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List setRoomTimeZoneDescriptor = $convert.base64Decode(
+    'Cg9TZXRSb29tVGltZVpvbmUSGwoJdGltZV96b25lGAEgASgJUgh0aW1lWm9uZQ==');
+
 @$core.Deprecated('Use resultDescriptor instead')
 const Result$json = {
   '1': 'Result',
@@ -412,6 +480,24 @@ const Result$json = {
       '9': 0,
       '10': 'unban'
     },
+    {
+      '1': 'set_policy',
+      '3': 20,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.SetPolicyResult',
+      '9': 0,
+      '10': 'setPolicy'
+    },
+    {
+      '1': 'set_room_time_zone',
+      '3': 21,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.SetRoomTimeZoneResult',
+      '9': 0,
+      '10': 'setRoomTimeZone'
+    },
   ],
   '8': [
     {'1': 'outcome'},
@@ -430,7 +516,9 @@ final $typed_data.Uint8List resultDescriptor = $convert.base64Decode(
     'RSZXN1bHRIAFIMc2V0VHJhbnNwb3J0EjwKCnNldF92b2x1bWUYESABKAsyGy5rb29rYm94LnYx'
     'LlNldFZvbHVtZVJlc3VsdEgAUglzZXRWb2x1bWUSKQoDYmFuGBIgASgLMhUua29va2JveC52MS'
     '5CYW5SZXN1bHRIAFIDYmFuEi8KBXVuYmFuGBMgASgLMhcua29va2JveC52MS5VbmJhblJlc3Vs'
-    'dEgAUgV1bmJhbkIJCgdvdXRjb21l');
+    'dEgAUgV1bmJhbhI8CgpzZXRfcG9saWN5GBQgASgLMhsua29va2JveC52MS5TZXRQb2xpY3lSZX'
+    'N1bHRIAFIJc2V0UG9saWN5ElAKEnNldF9yb29tX3RpbWVfem9uZRgVIAEoCzIhLmtvb2tib3gu'
+    'djEuU2V0Um9vbVRpbWVab25lUmVzdWx0SABSD3NldFJvb21UaW1lWm9uZUIJCgdvdXRjb21l');
 
 @$core.Deprecated('Use joinRoomResultDescriptor instead')
 const JoinRoomResult$json = {
@@ -515,6 +603,24 @@ const UnbanResult$json = {
 /// Descriptor for `UnbanResult`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List unbanResultDescriptor =
     $convert.base64Decode('CgtVbmJhblJlc3VsdA==');
+
+@$core.Deprecated('Use setPolicyResultDescriptor instead')
+const SetPolicyResult$json = {
+  '1': 'SetPolicyResult',
+};
+
+/// Descriptor for `SetPolicyResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List setPolicyResultDescriptor =
+    $convert.base64Decode('Cg9TZXRQb2xpY3lSZXN1bHQ=');
+
+@$core.Deprecated('Use setRoomTimeZoneResultDescriptor instead')
+const SetRoomTimeZoneResult$json = {
+  '1': 'SetRoomTimeZoneResult',
+};
+
+/// Descriptor for `SetRoomTimeZoneResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List setRoomTimeZoneResultDescriptor =
+    $convert.base64Decode('ChVTZXRSb29tVGltZVpvbmVSZXN1bHQ=');
 
 @$core.Deprecated('Use searchResultDescriptor instead')
 const SearchResult$json = {

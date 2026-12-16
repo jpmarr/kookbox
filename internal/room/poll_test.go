@@ -25,6 +25,16 @@ func (u userPerms) Allows(user string, p rules.Permission) bool {
 	return u[user][p]
 }
 
+func (u userPerms) Role(user string) (rules.Role, bool) {
+	if _, known := u[user]; !known && user != "dev:test" {
+		return 0, false
+	}
+	if u[user][rules.ManageRoom] {
+		return rules.RoleOwner, true
+	}
+	return rules.RoleListener, true
+}
+
 func (u userPerms) Outranks(actor, target string) bool {
 	return actor != target && !u[target][rules.ManageRoom]
 }

@@ -133,6 +133,8 @@ type Room struct {
 	bans     map[BanTarget]Ban
 	banTimer *time.Timer
 	banGen   int
+
+	q quotas
 }
 
 var _ gateway.Room = (*Room)(nil)
@@ -183,6 +185,7 @@ func New(cfg Config) *Room {
 		subs:  map[gateway.Subscription]struct{}{},
 		polls: map[string]*poll{},
 		bans:  map[BanTarget]Ban{},
+		q:     quotas{sent: map[gateway.Subscription]*kookboxv1.PolicyWindow{}},
 	}
 }
 
@@ -200,6 +203,7 @@ func (r *Room) Run(ctx context.Context) (err error) {
 	defer stop()
 	defer r.stopPolls()
 	defer r.stopBanTimer()
+	defer r.stopPolicyTimer()
 	r.player = player
 	r.epoch = newEpoch()
 	if err := guard(func() error { return r.load(ctx) }); err != nil {
@@ -456,6 +460,9 @@ func (r *Room) restore(ctx context.Context) error {
 	if err := r.loadControls(ctx); err != nil {
 		return err
 	}
+	if err := r.loadQuotas(ctx); err != nil {
+		return err
+	}
 	r.sweepPolls()
 	r.resync()
 	r.cued = staleCue
@@ -480,7 +487,7 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 	case msgJoin:
 		r.join(m.sub, m.epoch, m.lastSeq)
 	case msgLeave:
-		delete(r.subs, m.sub)
+		r.dropSub(m.sub)
 	case msgRequest:
 		return r.request(ctx, m)
 	case msgNext:
@@ -508,6 +515,14 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 		return r.unban(ctx, m)
 	case msgBanExpiry:
 		return r.banExpired(ctx, m)
+	case msgPolicyTick:
+		r.policyTick(ctx, m)
+	case msgMemberChanged:
+		r.memberChanged(ctx, m)
+	case msgSetPolicy:
+		m.reply <- r.setPolicy(m)
+	case msgSetTimeZone:
+		m.reply <- r.setTimeZone(m)
 	case msgPlayer:
 		switch m.ev.Kind {
 		case Started:
@@ -543,6 +558,9 @@ func (r *Room) load(ctx context.Context) error {
 		return err
 	}
 	if err := r.loadControls(ctx); err != nil {
+		return err
+	}
+	if err := r.loadQuotas(ctx); err != nil {
 		return err
 	}
 	if err := r.refill(ctx); err != nil {
@@ -591,6 +609,13 @@ func (r *Room) request(ctx context.Context, m msgRequest) error {
 		m.reply <- requestReply{err: e}
 		return nil
 	}
+	now := time.Now()
+	w, e := r.quota(by, requestPermission(m), now)
+	if e != nil {
+		m.reply <- requestReply{err: e}
+		return nil
+	}
+	charged := charges(by, requestPermission(m), w, now)
 	bypass := r.cfg.AllowConsecutiveArtists || r.cfg.Permissions.Allows(by, rules.RequestConsecutiveArtistTracks)
 	entries, e := r.unbannedTracks(m.entries)
 	if e != nil {
@@ -608,7 +633,7 @@ func (r *Room) request(ctx context.Context, m msgRequest) error {
 			return nil
 		}
 		if err == nil {
-			err = r.commit(m.ctx, Change{Removed: p.trimmed, Requested: p.requested, Order: withHead(r.head, p.up)})
+			err = r.commit(m.ctx, Change{Removed: p.trimmed, Requested: p.requested, Order: withHead(r.head, p.up), Charges: charged})
 		}
 		switch {
 		case err != nil && m.ctx.Err() != nil:
@@ -625,17 +650,24 @@ func (r *Room) request(ctx context.Context, m msgRequest) error {
 		case err != nil:
 			return err
 		}
-		return r.requestCommitted(ctx, m, p)
+		return r.requestCommitted(ctx, m, p, charged)
 	}
 }
 
-func (r *Room) requestAllowed(by string, m msgRequest) *kookboxv1.Error {
-	perm, what := rules.RequestTrack, "you can't request tracks"
+func requestPermission(m msgRequest) rules.Permission {
 	if m.album {
-		perm, what = rules.RequestAlbum, "you can't request albums"
+		return rules.RequestAlbum
+	}
+	return rules.RequestTrack
+}
+
+func (r *Room) requestAllowed(by string, m msgRequest) *kookboxv1.Error {
+	what := "you can't request tracks"
+	if m.album {
+		what = "you can't request albums"
 	}
 	switch {
-	case !r.cfg.Permissions.Allows(by, perm):
+	case !r.cfg.Permissions.Allows(by, requestPermission(m)):
 		return rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, what)
 	case m.entries[0].Locked && !r.cfg.Permissions.Allows(by, rules.RequestLocked):
 		return rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "you can't lock requests")
@@ -643,7 +675,7 @@ func (r *Room) requestAllowed(by string, m msgRequest) *kookboxv1.Error {
 	return nil
 }
 
-func (r *Room) requestCommitted(ctx context.Context, m msgRequest, p *requestPlan) error {
+func (r *Room) requestCommitted(ctx context.Context, m msgRequest, p *requestPlan, charged []Charge) error {
 	r.upcoming = p.up
 	for _, e := range p.requested {
 		r.cancelPoll(e.key())
@@ -653,6 +685,7 @@ func (r *Room) requestCommitted(ctx context.Context, m msgRequest, p *requestPla
 	for i, e := range p.added {
 		ids[i] = e.ID
 	}
+	r.charged(charged)
 	m.reply <- requestReply{ids: ids}
 	by := p.added[0].RequestedBy
 	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_REPLACED_WITH_REQUEST, by, p.replacedOps.render(r.render))

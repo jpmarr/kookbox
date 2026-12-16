@@ -47,6 +47,28 @@ final $typed_data.Uint8List pollOutcomeDescriptor = $convert.base64Decode(
     'NPTUVfS0VQVBABEhUKEVBPTExfT1VUQ09NRV9USUVEEAISGgoWUE9MTF9PVVRDT01FX1ZPVEVE'
     'X09GRhAD');
 
+@$core.Deprecated('Use weekdayDescriptor instead')
+const Weekday$json = {
+  '1': 'Weekday',
+  '2': [
+    {'1': 'WEEKDAY_UNSPECIFIED', '2': 0},
+    {'1': 'WEEKDAY_MONDAY', '2': 1},
+    {'1': 'WEEKDAY_TUESDAY', '2': 2},
+    {'1': 'WEEKDAY_WEDNESDAY', '2': 3},
+    {'1': 'WEEKDAY_THURSDAY', '2': 4},
+    {'1': 'WEEKDAY_FRIDAY', '2': 5},
+    {'1': 'WEEKDAY_SATURDAY', '2': 6},
+    {'1': 'WEEKDAY_SUNDAY', '2': 7},
+  ],
+};
+
+/// Descriptor for `Weekday`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List weekdayDescriptor = $convert.base64Decode(
+    'CgdXZWVrZGF5EhcKE1dFRUtEQVlfVU5TUEVDSUZJRUQQABISCg5XRUVLREFZX01PTkRBWRABEh'
+    'MKD1dFRUtEQVlfVFVFU0RBWRACEhUKEVdFRUtEQVlfV0VETkVTREFZEAMSFAoQV0VFS0RBWV9U'
+    'SFVSU0RBWRAEEhIKDldFRUtEQVlfRlJJREFZEAUSFAoQV0VFS0RBWV9TQVRVUkRBWRAGEhIKDl'
+    'dFRUtEQVlfU1VOREFZEAc=');
+
 @$core.Deprecated('Use trackRefDescriptor instead')
 const TrackRef$json = {
   '1': 'TrackRef',
@@ -247,3 +269,90 @@ final $typed_data.Uint8List banInfoDescriptor = $convert.base64Decode(
     'CgdCYW5JbmZvEi0KBnRhcmdldBgBIAEoCzIVLmtvb2tib3gudjEuQmFuVGFyZ2V0UgZ0YXJnZX'
     'QSJwoNdW50aWxfdW5peF9tcxgCIAEoA0gAUgt1bnRpbFVuaXhNc4gBARIcCgpieV91c2VyX2lk'
     'GAMgASgJUghieVVzZXJJZEIQCg5fdW50aWxfdW5peF9tcw==');
+
+@$core.Deprecated('Use policySpecDescriptor instead')
+const PolicySpec$json = {
+  '1': 'PolicySpec',
+  '2': [
+    {
+      '1': 'rules',
+      '3': 1,
+      '4': 3,
+      '5': 11,
+      '6': '.kookbox.v1.PolicyRule',
+      '10': 'rules'
+    },
+  ],
+};
+
+/// Descriptor for `PolicySpec`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List policySpecDescriptor = $convert.base64Decode(
+    'CgpQb2xpY3lTcGVjEiwKBXJ1bGVzGAEgAygLMhYua29va2JveC52MS5Qb2xpY3lSdWxlUgVydW'
+    'xlcw==');
+
+@$core.Deprecated('Use policyRuleDescriptor instead')
+const PolicyRule$json = {
+  '1': 'PolicyRule',
+  '2': [
+    {
+      '1': 'days',
+      '3': 1,
+      '4': 3,
+      '5': 14,
+      '6': '.kookbox.v1.Weekday',
+      '10': 'days'
+    },
+    {
+      '1': 'from_minute',
+      '3': 2,
+      '4': 1,
+      '5': 13,
+      '9': 0,
+      '10': 'fromMinute',
+      '17': true
+    },
+    {
+      '1': 'to_minute',
+      '3': 3,
+      '4': 1,
+      '5': 13,
+      '9': 1,
+      '10': 'toMinute',
+      '17': true
+    },
+    {'1': 'deny', '3': 4, '4': 1, '5': 8, '10': 'deny'},
+    {
+      '1': 'quota_count',
+      '3': 5,
+      '4': 1,
+      '5': 13,
+      '9': 2,
+      '10': 'quotaCount',
+      '17': true
+    },
+    {
+      '1': 'quota_window_minutes',
+      '3': 6,
+      '4': 1,
+      '5': 13,
+      '9': 3,
+      '10': 'quotaWindowMinutes',
+      '17': true
+    },
+  ],
+  '8': [
+    {'1': '_from_minute'},
+    {'1': '_to_minute'},
+    {'1': '_quota_count'},
+    {'1': '_quota_window_minutes'},
+  ],
+};
+
+/// Descriptor for `PolicyRule`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List policyRuleDescriptor = $convert.base64Decode(
+    'CgpQb2xpY3lSdWxlEicKBGRheXMYASADKA4yEy5rb29rYm94LnYxLldlZWtkYXlSBGRheXMSJA'
+    'oLZnJvbV9taW51dGUYAiABKA1IAFIKZnJvbU1pbnV0ZYgBARIgCgl0b19taW51dGUYAyABKA1I'
+    'AVIIdG9NaW51dGWIAQESEgoEZGVueRgEIAEoCFIEZGVueRIkCgtxdW90YV9jb3VudBgFIAEoDU'
+    'gCUgpxdW90YUNvdW50iAEBEjUKFHF1b3RhX3dpbmRvd19taW51dGVzGAYgASgNSANSEnF1b3Rh'
+    'V2luZG93TWludXRlc4gBAUIOCgxfZnJvbV9taW51dGVCDAoKX3RvX21pbnV0ZUIOCgxfcXVvdG'
+    'FfY291bnRCFwoVX3F1b3RhX3dpbmRvd19taW51dGVz');

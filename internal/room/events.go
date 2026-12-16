@@ -19,7 +19,7 @@ func (r *Room) publish(body func(*kookboxv1.Event)) {
 	r.ring = append(r.ring, ev)
 	for sub := range r.subs {
 		if !sub.Deliver(ev) {
-			delete(r.subs, sub)
+			r.dropSub(sub)
 		}
 	}
 }
@@ -74,7 +74,7 @@ func (r *Room) replayFrom(lastSeq uint64) (evs []*kookboxv1.Event, ok bool) {
 }
 
 func (r *Room) join(sub gateway.Subscription, epoch string, lastSeq uint64) {
-	delete(r.subs, sub)
+	r.dropSub(sub)
 	if !r.cfg.Permissions.Allows(sub.Principal().UserID, rules.Join) {
 		sub.Joined(nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "you aren't a member of this room"))
 		return
@@ -96,6 +96,8 @@ func (r *Room) join(sub gateway.Subscription, epoch string, lastSeq uint64) {
 		}
 	}
 	r.subs[sub] = struct{}{}
+	r.sendWindow(sub, true, time.Now())
+	r.armPolicyTimer()
 }
 
 func (r *Room) resync() {
@@ -104,7 +106,8 @@ func (r *Room) resync() {
 	ev := r.snapshot()
 	for sub := range r.subs {
 		if !sub.Deliver(ev) {
-			delete(r.subs, sub)
+			r.dropSub(sub)
 		}
 	}
+	r.refreshWindows()
 }

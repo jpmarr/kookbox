@@ -183,7 +183,21 @@ func (r *Room) skip(ctx context.Context, m msgSkip) error {
 		m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_CONFLICT, "that track is no longer queued")
 		return nil
 	}
+	if r.isCurrent(e) && r.skipping && r.skipEntry == r.playing {
+		m.reply <- nil
+		return nil
+	}
+	now := time.Now()
+	w, qe := r.quota(m.by, rules.Skip, now)
+	if qe != nil {
+		m.reply <- qe
+		return nil
+	}
 	if r.isCurrent(e) {
+		if qe := r.chargeNow(m.ctx, m.by, rules.Skip, w, now); qe != nil {
+			m.reply <- qe
+			return nil
+		}
 		if p := r.polls[e.key()]; p != nil && p.outcome == 0 {
 			r.cancelPoll(e.key())
 		}
@@ -191,7 +205,8 @@ func (r *Room) skip(ctx context.Context, m msgSkip) error {
 		m.reply <- nil
 		return nil
 	}
-	wasHead, err := r.removeEntry(m.ctx, e)
+	charged := charges(m.by, rules.Skip, w, now)
+	wasHead, err := r.removeEntry(m.ctx, e, charged)
 	switch {
 	case err != nil && m.ctx.Err() != nil:
 		m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
@@ -199,19 +214,20 @@ func (r *Room) skip(ctx context.Context, m msgSkip) error {
 	case err != nil:
 		return err
 	}
+	r.charged(charged)
 	m.reply <- nil
 	return r.entryRemoved(ctx, e, wasHead, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_TRACK_SKIPPED, m.by)
 }
 
 // removeEntry drops an upcoming entry or the unstarted head, counting its track as played.
-func (r *Room) removeEntry(ctx context.Context, e *Entry) (wasHead bool, err error) {
+func (r *Room) removeEntry(ctx context.Context, e *Entry, charged []Charge) (wasHead bool, err error) {
 	head, up := r.head, r.upcoming
 	if e == r.head {
 		head, wasHead = nil, true
 	} else {
 		up = without(up, e)
 	}
-	if err := r.commit(ctx, Change{Removed: []*Entry{e}, Order: withHead(head, up), Drawn: []int64{e.Track.ID}}); err != nil {
+	if err := r.commit(ctx, Change{Removed: []*Entry{e}, Order: withHead(head, up), Drawn: []int64{e.Track.ID}, Charges: charged}); err != nil {
 		return false, err
 	}
 	r.head, r.upcoming = head, up
@@ -264,6 +280,14 @@ func (r *Room) vote(m msgVote) voteReply {
 	case p == nil && !canStart:
 		return voteErr(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "you can't start a vote")
 	case p == nil:
+		now := time.Now()
+		w, qe := r.quota(m.by, rules.Vote, now)
+		if qe == nil {
+			qe = r.chargeNow(m.ctx, m.by, rules.Vote, w, now)
+		}
+		if qe != nil {
+			return voteReply{err: qe}
+		}
 		r.startPoll(e, m.by)
 		return voteReply{started: true}
 	case p.outcome != 0 || !time.Now().Before(p.endsAt):
@@ -326,7 +350,7 @@ func (r *Room) pollEnded(ctx context.Context, m msgPollEnd) error {
 			r.cancelPoll(m.entry)
 		}
 	}()
-	wasHead, err := r.removeEntry(ctx, e)
+	wasHead, err := r.removeEntry(ctx, e, nil)
 	if err != nil {
 		return err
 	}

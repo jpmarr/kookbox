@@ -12,6 +12,7 @@ import (
 
 	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
 	"github.com/jpmarr/kookbox/internal/auth"
+	"github.com/jpmarr/kookbox/internal/rules"
 )
 
 type memStore struct {
@@ -29,12 +30,22 @@ type memStore struct {
 	panicOn string
 	bans    map[BanTarget]Ban
 	volume  int
+
+	policies  PolicySet
+	members   map[string]bool
+	charges   []Charge
+	chargeErr error
 }
 
 func newMemStore(n int, dur time.Duration) *memStore {
 	m := &memStore{tracks: map[int64]Track{}, removed: map[int64]bool{}, cycle: 1, bag: map[int64]int64{},
 		drawn: map[int64]bool{}, reserve: map[int64]int64{}, albums: map[int64]int64{},
-		bans: map[BanTarget]Ban{}, volume: 50}
+		bans: map[BanTarget]Ban{}, volume: 50, members: map[string]bool{},
+		policies: PolicySet{Room: map[rules.Permission]rules.Policy{}, Roles: map[rules.Role]map[rules.Permission]rules.Policy{},
+			Members: map[string]map[rules.Permission]rules.Policy{}}}
+	for _, p := range rules.QuotaPermissions {
+		m.policies.Room[p] = rules.AllowAlways()
+	}
 	for i := range n {
 		m.add(Track{ID: int64(i + 1), Source: "local", Title: fmt.Sprintf("T%d", i+1), Duration: dur})
 	}
@@ -223,6 +234,87 @@ func (m *memStore) Commit(_ context.Context, _ int64, c Change, _ time.Time) err
 		}
 		m.bans[b.Target] = b
 	}
+	m.charges = append(m.charges, c.Charges...)
+	return nil
+}
+
+func clonePolicies[K comparable](in map[K]map[rules.Permission]rules.Policy) map[K]map[rules.Permission]rules.Policy {
+	out := map[K]map[rules.Permission]rules.Policy{}
+	for k, v := range in {
+		out[k] = maps.Clone(v)
+	}
+	return out
+}
+
+func (m *memStore) Policies(_ context.Context, _ int64) (PolicySet, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return PolicySet{TimeZone: m.policies.TimeZone, Room: maps.Clone(m.policies.Room),
+		Roles: clonePolicies(m.policies.Roles), Members: clonePolicies(m.policies.Members)}, nil
+}
+
+func (m *memStore) MemberPolicies(_ context.Context, _ int64, user string) (map[rules.Permission]rules.Policy, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return maps.Clone(m.policies.Members[user]), nil
+}
+
+func (m *memStore) setPolicy(scope PolicyScope, perm rules.Permission, p *rules.Policy) {
+	switch {
+	case scope.UserID != "":
+		setPolicyIn(m.policies.Members, scope.UserID, perm, p)
+	case scope.Role != 0:
+		setPolicyIn(m.policies.Roles, scope.Role, perm, p)
+	case p == nil:
+		delete(m.policies.Room, perm)
+	default:
+		m.policies.Room[perm] = *p
+	}
+}
+
+func (m *memStore) SetPolicy(_ context.Context, _ int64, scope PolicyScope, perm rules.Permission, p *rules.Policy) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if scope.UserID != "" && !m.members[scope.UserID] {
+		return ErrNotMember
+	}
+	m.setPolicy(scope, perm, p)
+	return nil
+}
+
+func (m *memStore) SetTimeZone(_ context.Context, _ int64, zone string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.policies.TimeZone = zone
+	return nil
+}
+
+func (m *memStore) QuotaUses(_ context.Context, _ int64, since time.Time) ([]Charge, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []Charge
+	for _, c := range m.charges {
+		if c.At.After(since) {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+func (m *memStore) Charge(_ context.Context, _ int64, c Charge) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.chargeErr != nil {
+		return m.chargeErr
+	}
+	m.charges = append(m.charges, c)
+	return nil
+}
+
+func (m *memStore) PruneQuotaUses(_ context.Context, _ int64, before time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.charges = slices.DeleteFunc(m.charges, func(c Charge) bool { return !c.At.After(before) })
 	return nil
 }
 
@@ -353,10 +445,13 @@ type subscriber struct {
 	queue    []string
 	lastSeq  uint64
 	modelErr error
+	policy   bool
+	windows  []*kookboxv1.PolicyWindow
 }
 
 func (s *subscriber) Principal() auth.Principal { return auth.Principal{UserID: "dev:test"} }
 func (s *subscriber) ReplayBudget() int         { return s.budget }
+func (s *subscriber) PolicyWindows() bool       { return s.policy }
 
 func (s *subscriber) Joined(ok *kookboxv1.JoinRoomResult, err *kookboxv1.Error) bool {
 	s.mu.Lock()
@@ -370,6 +465,13 @@ func (s *subscriber) Deliver(ev *kookboxv1.Event) bool {
 	defer s.mu.Unlock()
 	if s.dead {
 		return false
+	}
+	if pw := ev.GetPolicyWindow(); pw != nil {
+		if ev.GetSeq() != 0 {
+			s.fail("policy window with seq %d", ev.GetSeq())
+		}
+		s.windows = append(s.windows, pw)
+		return true
 	}
 	s.events = append(s.events, ev)
 	s.apply(ev)

@@ -125,6 +125,17 @@ func (r roomAccess) Allows(userID string, p rules.Permission) bool {
 	return set.Has(p)
 }
 
+func (r roomAccess) Role(userID string) (rules.Role, bool) {
+	_, rank := r.a.effective(r.room, userID)
+	switch rank {
+	case rankNone:
+		return 0, false
+	case rankServerOwner:
+		return rules.RoleOwner, true
+	}
+	return rules.Role(rank), true
+}
+
 func (r roomAccess) Outranks(actorID, targetID string) bool {
 	if actorID == targetID {
 		return false

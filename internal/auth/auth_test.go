@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -896,5 +898,42 @@ func TestValidName(t *testing.T) {
 func TestDeny(t *testing.T) {
 	if _, err := (Deny{}).Authenticate(nil, httptest.NewRequest(http.MethodGet, "/ws", nil)); !errors.Is(err, ErrUnauthenticated) {
 		t.Errorf("Deny: %v", err)
+	}
+}
+
+func TestRolesAndMemberChanges(t *testing.T) {
+	f := newFixture(t)
+	var changes []string
+	defer f.svc.OnMemberChange(func(roomID int64, userID string) {
+		changes = append(changes, fmt.Sprintf("%d:%s", roomID, userID))
+	})()
+	owner, _ := f.owner()
+	lis, _ := f.join(f.invite(owner, f.room, rules.RoleListener), "Lee")
+	perms := f.svc.Access().ForRoom(f.room)
+	if r, ok := perms.Role(owner.UserID); !ok || r != rules.RoleOwner {
+		t.Errorf("server owner role %v %v", r, ok)
+	}
+	if r, ok := perms.Role(lis.UserID); !ok || r != rules.RoleListener {
+		t.Errorf("listener role %v %v", r, ok)
+	}
+	if _, ok := perms.Role("nobody"); ok {
+		t.Error("a stranger has a role")
+	}
+	dj := rules.RoleDJ
+	if err := f.svc.SetMember(t.Context(), owner, f.room, lis.UserID, MemberChange{Role: &dj}); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := perms.Role(lis.UserID); r != rules.RoleDJ {
+		t.Errorf("promoted role %v", r)
+	}
+	if err := f.svc.RemoveMember(t.Context(), owner, f.room, lis.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := perms.Role(lis.UserID); ok {
+		t.Error("a removed member keeps a role")
+	}
+	want := fmt.Sprintf("%[1]d:%[2]s", f.room, lis.UserID)
+	if len(changes) < 3 || !slices.Equal(changes[len(changes)-3:], []string{want, want, want}) {
+		t.Errorf("member changes %v", changes)
 	}
 }

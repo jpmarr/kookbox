@@ -26,6 +26,8 @@ const (
 // Permissions decides what a user may do in one room.
 type Permissions interface {
 	Allows(userID string, p Permission) bool
+	// Role is the user's role in the room; false for non-members.
+	Role(userID string) (Role, bool)
 	// Outranks reports whether actor may act on target: ban, change role or remove.
 	Outranks(actorID, targetID string) bool
 }
@@ -35,6 +37,9 @@ type Listener struct{}
 
 // Allows implements Permissions.
 func (Listener) Allows(_ string, p Permission) bool { return RoleListener.Permissions().Has(p) }
+
+// Role implements Permissions.
+func (Listener) Role(string) (Role, bool) { return RoleListener, true }
 
 // Outranks implements Permissions.
 func (Listener) Outranks(string, string) bool { return false }

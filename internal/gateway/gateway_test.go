@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -238,11 +239,16 @@ func TestControlCommands(t *testing.T) {
 		{Id: "v", Kind: &kookboxv1.Command_SetVolume{SetVolume: &kookboxv1.SetVolume{Volume: 30}}},
 		{Id: "b", Kind: &kookboxv1.Command_Ban{Ban: &kookboxv1.Ban{Target: user}}},
 		{Id: "u", Kind: &kookboxv1.Command_Unban{Unban: &kookboxv1.Unban{Target: user}}},
+		{Id: "p", Kind: &kookboxv1.Command_SetPolicy{SetPolicy: &kookboxv1.SetPolicy{
+			Permission: "skip", Scope: &kookboxv1.SetPolicy_RoomDefault{RoomDefault: true}, Change: &kookboxv1.SetPolicy_Clear{Clear: true},
+		}}},
+		{Id: "z", Kind: &kookboxv1.Command_SetRoomTimeZone{SetRoomTimeZone: &kookboxv1.SetRoomTimeZone{TimeZone: "Europe/London"}}},
 	}
 	for _, cmd := range cmds {
 		c.send(cmd)
 		res := c.result()
-		ok := res.GetSetTransport() != nil || res.GetSetVolume() != nil || res.GetBan() != nil || res.GetUnban() != nil
+		ok := res.GetSetTransport() != nil || res.GetSetVolume() != nil || res.GetBan() != nil || res.GetUnban() != nil ||
+			res.GetSetPolicy() != nil || res.GetSetRoomTimeZone() != nil
 		if res.GetCommandId() != cmd.GetId() || !ok {
 			t.Fatalf("%s: %v", cmd.GetId(), res)
 		}
@@ -258,7 +264,7 @@ func TestControlCommands(t *testing.T) {
 
 	room.mu.Lock()
 	defer room.mu.Unlock()
-	if len(room.controls) != 5 || !proto.Equal(room.controls[1], cmds[1].GetSetVolume()) {
+	if len(room.controls) != len(cmds)+1 || !proto.Equal(room.controls[1], cmds[1].GetSetVolume()) {
 		t.Fatalf("controls %v", room.controls)
 	}
 }
@@ -612,5 +618,22 @@ func TestShutdownClosesSessionsAndRefusesNewOnes(t *testing.T) {
 	_, status, err := dial(t, userURL(url, "b"), nil)
 	if err == nil || status != http.StatusServiceUnavailable {
 		t.Fatalf("after shutdown: err=%v status=%d", err, status)
+	}
+}
+
+func TestJoinPolicyWindowsCapability(t *testing.T) {
+	room := newFakeRoom("r1")
+	_, url := newServer(t, Config{Hub: fakeHub{"r1": room}})
+	c := mustDial(t, userURL(url, "alice"))
+	c.join("1", "r1", "", 0)
+	c.result()
+	c.event()
+	c.send(&kookboxv1.Command{Id: "2", Kind: &kookboxv1.Command_JoinRoom{JoinRoom: &kookboxv1.JoinRoom{RoomId: "r1", PolicyWindows: true}}})
+	c.result()
+	c.event()
+	room.mu.Lock()
+	defer room.mu.Unlock()
+	if !slices.Equal(room.windows, []bool{false, true}) {
+		t.Errorf("PolicyWindows per join = %v", room.windows)
 	}
 }

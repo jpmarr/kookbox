@@ -299,6 +299,14 @@ func (s *session) handle(cmd *kookboxv1.Command) {
 		roomCommand(s, id, kind.Unban, Room.Unban, func(ok *kookboxv1.UnbanResult) *kookboxv1.Result {
 			return &kookboxv1.Result{Outcome: &kookboxv1.Result_Unban{Unban: ok}}
 		})
+	case *kookboxv1.Command_SetPolicy:
+		roomCommand(s, id, kind.SetPolicy, Room.SetPolicy, func(ok *kookboxv1.SetPolicyResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_SetPolicy{SetPolicy: ok}}
+		})
+	case *kookboxv1.Command_SetRoomTimeZone:
+		roomCommand(s, id, kind.SetRoomTimeZone, Room.SetRoomTimeZone, func(ok *kookboxv1.SetRoomTimeZoneResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_SetRoomTimeZone{SetRoomTimeZone: ok}}
+		})
 	case *kookboxv1.Command_Search:
 		if s.g.cfg.Searcher == nil {
 			s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "search is not available"))
@@ -337,7 +345,7 @@ func (s *session) join(id string, j *kookboxv1.JoinRoom) {
 			s.roomSlug.Store(nil)
 		}
 	}()
-	sub := &subscription{s: s, commandID: id, answered: make(chan bool, 1)}
+	sub := &subscription{s: s, commandID: id, answered: make(chan bool, 1), policyWindows: j.GetPolicyWindows()}
 	room.Join(sub, j.GetEpoch(), j.GetLastSeq())
 
 	timer := time.NewTimer(joinTimeout)
@@ -387,9 +395,10 @@ const (
 // mu makes kill wait for any Deliver in progress, so no event from a room
 // can be enqueued after the session has left it.
 type subscription struct {
-	s         *session
-	commandID string
-	answered  chan bool
+	s             *session
+	commandID     string
+	answered      chan bool
+	policyWindows bool
 
 	mu    sync.Mutex
 	state int
@@ -414,6 +423,8 @@ func (sub *subscription) abandon() bool {
 func (sub *subscription) Principal() auth.Principal { return sub.s.principal }
 
 func (sub *subscription) ReplayBudget() int { return cap(sub.s.out) / 2 }
+
+func (sub *subscription) PolicyWindows() bool { return sub.policyWindows }
 
 func (sub *subscription) Joined(ok *kookboxv1.JoinRoomResult, e *kookboxv1.Error) bool {
 	sub.mu.Lock()

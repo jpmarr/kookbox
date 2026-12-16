@@ -28,6 +28,12 @@ func (m *mutablePerms) Outranks(actor, target string) bool {
 	return m.u.Outranks(actor, target)
 }
 
+func (m *mutablePerms) Role(user string) (rules.Role, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.u.Role(user)
+}
+
 func (m *mutablePerms) set(user string, p rules.Permission, v bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

@@ -114,6 +114,7 @@ type Event struct {
 	//	*Event_StallChanged
 	//	*Event_Banned
 	//	*Event_Unbanned
+	//	*Event_PolicyWindow
 	Body          isEvent_Body `protobuf_oneof:"body"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -294,6 +295,15 @@ func (x *Event) GetUnbanned() *Unbanned {
 	return nil
 }
 
+func (x *Event) GetPolicyWindow() *PolicyWindow {
+	if x != nil {
+		if x, ok := x.Body.(*Event_PolicyWindow); ok {
+			return x.PolicyWindow
+		}
+	}
+	return nil
+}
+
 type isEvent_Body interface {
 	isEvent_Body()
 }
@@ -351,6 +361,11 @@ type Event_Unbanned struct {
 	Unbanned *Unbanned `protobuf:"bytes,22,opt,name=unbanned,proto3,oneof"`
 }
 
+type Event_PolicyWindow struct {
+	// Per-connection: zero seq, not replayed; always the complete map.
+	PolicyWindow *PolicyWindow `protobuf:"bytes,23,opt,name=policy_window,json=policyWindow,proto3,oneof"`
+}
+
 func (*Event_Snapshot) isEvent_Body() {}
 
 func (*Event_TrackChanged) isEvent_Body() {}
@@ -376,6 +391,8 @@ func (*Event_StallChanged) isEvent_Body() {}
 func (*Event_Banned) isEvent_Body() {}
 
 func (*Event_Unbanned) isEvent_Body() {}
+
+func (*Event_PolicyWindow) isEvent_Body() {}
 
 // The enclosing Event's seq is the boundary: the next event is seq + 1.
 type Snapshot struct {
@@ -1432,12 +1449,166 @@ func (x *Unbanned) GetByUserId() string {
 	return ""
 }
 
+// What the user's quota policies allow now, for clients that asked on JoinRoom.
+type PolicyWindow struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Windows       []*PermissionWindow    `protobuf:"bytes,1,rep,name=windows,proto3" json:"windows,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PolicyWindow) Reset() {
+	*x = PolicyWindow{}
+	mi := &file_kookbox_v1_event_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PolicyWindow) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PolicyWindow) ProtoMessage() {}
+
+func (x *PolicyWindow) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_event_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PolicyWindow.ProtoReflect.Descriptor instead.
+func (*PolicyWindow) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *PolicyWindow) GetWindows() []*PermissionWindow {
+	if x != nil {
+		return x.Windows
+	}
+	return nil
+}
+
+// For vote, the window governs starting a poll; joining one is free.
+type PermissionWindow struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	Permission         string                 `protobuf:"bytes,1,opt,name=permission,proto3" json:"permission,omitempty"`
+	Allowed            bool                   `protobuf:"varint,2,opt,name=allowed,proto3" json:"allowed,omitempty"`
+	Limited            bool                   `protobuf:"varint,3,opt,name=limited,proto3" json:"limited,omitempty"`
+	Remaining          uint32                 `protobuf:"varint,4,opt,name=remaining,proto3" json:"remaining,omitempty"`
+	Limit              uint32                 `protobuf:"varint,5,opt,name=limit,proto3" json:"limit,omitempty"`
+	WindowMinutes      uint32                 `protobuf:"varint,6,opt,name=window_minutes,json=windowMinutes,proto3" json:"window_minutes,omitempty"`
+	ResetsAtUnixMs     *int64                 `protobuf:"varint,7,opt,name=resets_at_unix_ms,json=resetsAtUnixMs,proto3,oneof" json:"resets_at_unix_ms,omitempty"`
+	NextChangeAtUnixMs *int64                 `protobuf:"varint,8,opt,name=next_change_at_unix_ms,json=nextChangeAtUnixMs,proto3,oneof" json:"next_change_at_unix_ms,omitempty"`
+	RetryAtUnixMs      *int64                 `protobuf:"varint,9,opt,name=retry_at_unix_ms,json=retryAtUnixMs,proto3,oneof" json:"retry_at_unix_ms,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *PermissionWindow) Reset() {
+	*x = PermissionWindow{}
+	mi := &file_kookbox_v1_event_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PermissionWindow) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PermissionWindow) ProtoMessage() {}
+
+func (x *PermissionWindow) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_event_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PermissionWindow.ProtoReflect.Descriptor instead.
+func (*PermissionWindow) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *PermissionWindow) GetPermission() string {
+	if x != nil {
+		return x.Permission
+	}
+	return ""
+}
+
+func (x *PermissionWindow) GetAllowed() bool {
+	if x != nil {
+		return x.Allowed
+	}
+	return false
+}
+
+func (x *PermissionWindow) GetLimited() bool {
+	if x != nil {
+		return x.Limited
+	}
+	return false
+}
+
+func (x *PermissionWindow) GetRemaining() uint32 {
+	if x != nil {
+		return x.Remaining
+	}
+	return 0
+}
+
+func (x *PermissionWindow) GetLimit() uint32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *PermissionWindow) GetWindowMinutes() uint32 {
+	if x != nil {
+		return x.WindowMinutes
+	}
+	return 0
+}
+
+func (x *PermissionWindow) GetResetsAtUnixMs() int64 {
+	if x != nil && x.ResetsAtUnixMs != nil {
+		return *x.ResetsAtUnixMs
+	}
+	return 0
+}
+
+func (x *PermissionWindow) GetNextChangeAtUnixMs() int64 {
+	if x != nil && x.NextChangeAtUnixMs != nil {
+		return *x.NextChangeAtUnixMs
+	}
+	return 0
+}
+
+func (x *PermissionWindow) GetRetryAtUnixMs() int64 {
+	if x != nil && x.RetryAtUnixMs != nil {
+		return *x.RetryAtUnixMs
+	}
+	return 0
+}
+
 var File_kookbox_v1_event_proto protoreflect.FileDescriptor
 
 const file_kookbox_v1_event_proto_rawDesc = "" +
 	"\n" +
 	"\x16kookbox/v1/event.proto\x12\n" +
-	"kookbox.v1\x1a\x16kookbox/v1/model.proto\"\xdf\x06\n" +
+	"kookbox.v1\x1a\x16kookbox/v1/model.proto\"\xa0\a\n" +
 	"\x05Event\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x10\n" +
 	"\x03seq\x18\x02 \x01(\x04R\x03seq\x12\x1c\n" +
@@ -1457,7 +1628,8 @@ const file_kookbox_v1_event_proto_rawDesc = "" +
 	"\x0evolume_changed\x18\x13 \x01(\v2\x19.kookbox.v1.VolumeChangedH\x00R\rvolumeChanged\x12?\n" +
 	"\rstall_changed\x18\x14 \x01(\v2\x18.kookbox.v1.StallChangedH\x00R\fstallChanged\x12,\n" +
 	"\x06banned\x18\x15 \x01(\v2\x12.kookbox.v1.BannedH\x00R\x06banned\x122\n" +
-	"\bunbanned\x18\x16 \x01(\v2\x14.kookbox.v1.UnbannedH\x00R\bunbannedB\x06\n" +
+	"\bunbanned\x18\x16 \x01(\v2\x14.kookbox.v1.UnbannedH\x00R\bunbanned\x12?\n" +
+	"\rpolicy_window\x18\x17 \x01(\v2\x18.kookbox.v1.PolicyWindowH\x00R\fpolicyWindowB\x06\n" +
 	"\x04body\"\xd5\x03\n" +
 	"\bSnapshot\x12\x14\n" +
 	"\x05epoch\x18\x01 \x01(\tR\x05epoch\x127\n" +
@@ -1534,7 +1706,24 @@ const file_kookbox_v1_event_proto_rawDesc = "" +
 	"\bUnbanned\x12-\n" +
 	"\x06target\x18\x01 \x01(\v2\x15.kookbox.v1.BanTargetR\x06target\x12\x1c\n" +
 	"\n" +
-	"by_user_id\x18\x02 \x01(\tR\bbyUserId*\xdf\x03\n" +
+	"by_user_id\x18\x02 \x01(\tR\bbyUserId\"F\n" +
+	"\fPolicyWindow\x126\n" +
+	"\awindows\x18\x01 \x03(\v2\x1c.kookbox.v1.PermissionWindowR\awindows\"\x9e\x03\n" +
+	"\x10PermissionWindow\x12\x1e\n" +
+	"\n" +
+	"permission\x18\x01 \x01(\tR\n" +
+	"permission\x12\x18\n" +
+	"\aallowed\x18\x02 \x01(\bR\aallowed\x12\x18\n" +
+	"\alimited\x18\x03 \x01(\bR\alimited\x12\x1c\n" +
+	"\tremaining\x18\x04 \x01(\rR\tremaining\x12\x14\n" +
+	"\x05limit\x18\x05 \x01(\rR\x05limit\x12%\n" +
+	"\x0ewindow_minutes\x18\x06 \x01(\rR\rwindowMinutes\x12.\n" +
+	"\x11resets_at_unix_ms\x18\a \x01(\x03H\x00R\x0eresetsAtUnixMs\x88\x01\x01\x127\n" +
+	"\x16next_change_at_unix_ms\x18\b \x01(\x03H\x01R\x12nextChangeAtUnixMs\x88\x01\x01\x12,\n" +
+	"\x10retry_at_unix_ms\x18\t \x01(\x03H\x02R\rretryAtUnixMs\x88\x01\x01B\x14\n" +
+	"\x12_resets_at_unix_msB\x19\n" +
+	"\x17_next_change_at_unix_msB\x13\n" +
+	"\x11_retry_at_unix_ms*\xdf\x03\n" +
 	"\x11QueueChangeReason\x12#\n" +
 	"\x1fQUEUE_CHANGE_REASON_UNSPECIFIED\x10\x00\x12-\n" +
 	")QUEUE_CHANGE_REASON_TRACK_PLAYING_CHANGED\x10\x01\x12%\n" +
@@ -1562,7 +1751,7 @@ func file_kookbox_v1_event_proto_rawDescGZIP() []byte {
 }
 
 var file_kookbox_v1_event_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_kookbox_v1_event_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_kookbox_v1_event_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_kookbox_v1_event_proto_goTypes = []any{
 	(QueueChangeReason)(0),   // 0: kookbox.v1.QueueChangeReason
 	(*Event)(nil),            // 1: kookbox.v1.Event
@@ -1584,11 +1773,13 @@ var file_kookbox_v1_event_proto_goTypes = []any{
 	(*StallChanged)(nil),     // 17: kookbox.v1.StallChanged
 	(*Banned)(nil),           // 18: kookbox.v1.Banned
 	(*Unbanned)(nil),         // 19: kookbox.v1.Unbanned
-	(*QueueEntry)(nil),       // 20: kookbox.v1.QueueEntry
-	(*BanInfo)(nil),          // 21: kookbox.v1.BanInfo
-	(*Poll)(nil),             // 22: kookbox.v1.Poll
-	(VoteChoice)(0),          // 23: kookbox.v1.VoteChoice
-	(*BanTarget)(nil),        // 24: kookbox.v1.BanTarget
+	(*PolicyWindow)(nil),     // 20: kookbox.v1.PolicyWindow
+	(*PermissionWindow)(nil), // 21: kookbox.v1.PermissionWindow
+	(*QueueEntry)(nil),       // 22: kookbox.v1.QueueEntry
+	(*BanInfo)(nil),          // 23: kookbox.v1.BanInfo
+	(*Poll)(nil),             // 24: kookbox.v1.Poll
+	(VoteChoice)(0),          // 25: kookbox.v1.VoteChoice
+	(*BanTarget)(nil),        // 26: kookbox.v1.BanTarget
 }
 var file_kookbox_v1_event_proto_depIdxs = []int32{
 	2,  // 0: kookbox.v1.Event.snapshot:type_name -> kookbox.v1.Snapshot
@@ -1604,28 +1795,30 @@ var file_kookbox_v1_event_proto_depIdxs = []int32{
 	17, // 10: kookbox.v1.Event.stall_changed:type_name -> kookbox.v1.StallChanged
 	18, // 11: kookbox.v1.Event.banned:type_name -> kookbox.v1.Banned
 	19, // 12: kookbox.v1.Event.unbanned:type_name -> kookbox.v1.Unbanned
-	20, // 13: kookbox.v1.Snapshot.now_playing:type_name -> kookbox.v1.QueueEntry
-	20, // 14: kookbox.v1.Snapshot.queue:type_name -> kookbox.v1.QueueEntry
-	21, // 15: kookbox.v1.Snapshot.bans:type_name -> kookbox.v1.BanInfo
-	20, // 16: kookbox.v1.TrackChanged.entry:type_name -> kookbox.v1.QueueEntry
-	0,  // 17: kookbox.v1.QueueChanged.reason:type_name -> kookbox.v1.QueueChangeReason
-	5,  // 18: kookbox.v1.QueueChanged.ops:type_name -> kookbox.v1.QueueOp
-	6,  // 19: kookbox.v1.QueueOp.insert:type_name -> kookbox.v1.QueueInsert
-	7,  // 20: kookbox.v1.QueueOp.remove:type_name -> kookbox.v1.QueueRemove
-	8,  // 21: kookbox.v1.QueueOp.move:type_name -> kookbox.v1.QueueMove
-	9,  // 22: kookbox.v1.QueueOp.update:type_name -> kookbox.v1.QueueUpdate
-	20, // 23: kookbox.v1.QueueInsert.entry:type_name -> kookbox.v1.QueueEntry
-	20, // 24: kookbox.v1.QueueUpdate.entry:type_name -> kookbox.v1.QueueEntry
-	22, // 25: kookbox.v1.PollStarted.poll:type_name -> kookbox.v1.Poll
-	23, // 26: kookbox.v1.PollVote.choice:type_name -> kookbox.v1.VoteChoice
-	22, // 27: kookbox.v1.PollEnded.poll:type_name -> kookbox.v1.Poll
-	21, // 28: kookbox.v1.Banned.ban:type_name -> kookbox.v1.BanInfo
-	24, // 29: kookbox.v1.Unbanned.target:type_name -> kookbox.v1.BanTarget
-	30, // [30:30] is the sub-list for method output_type
-	30, // [30:30] is the sub-list for method input_type
-	30, // [30:30] is the sub-list for extension type_name
-	30, // [30:30] is the sub-list for extension extendee
-	0,  // [0:30] is the sub-list for field type_name
+	20, // 13: kookbox.v1.Event.policy_window:type_name -> kookbox.v1.PolicyWindow
+	22, // 14: kookbox.v1.Snapshot.now_playing:type_name -> kookbox.v1.QueueEntry
+	22, // 15: kookbox.v1.Snapshot.queue:type_name -> kookbox.v1.QueueEntry
+	23, // 16: kookbox.v1.Snapshot.bans:type_name -> kookbox.v1.BanInfo
+	22, // 17: kookbox.v1.TrackChanged.entry:type_name -> kookbox.v1.QueueEntry
+	0,  // 18: kookbox.v1.QueueChanged.reason:type_name -> kookbox.v1.QueueChangeReason
+	5,  // 19: kookbox.v1.QueueChanged.ops:type_name -> kookbox.v1.QueueOp
+	6,  // 20: kookbox.v1.QueueOp.insert:type_name -> kookbox.v1.QueueInsert
+	7,  // 21: kookbox.v1.QueueOp.remove:type_name -> kookbox.v1.QueueRemove
+	8,  // 22: kookbox.v1.QueueOp.move:type_name -> kookbox.v1.QueueMove
+	9,  // 23: kookbox.v1.QueueOp.update:type_name -> kookbox.v1.QueueUpdate
+	22, // 24: kookbox.v1.QueueInsert.entry:type_name -> kookbox.v1.QueueEntry
+	22, // 25: kookbox.v1.QueueUpdate.entry:type_name -> kookbox.v1.QueueEntry
+	24, // 26: kookbox.v1.PollStarted.poll:type_name -> kookbox.v1.Poll
+	25, // 27: kookbox.v1.PollVote.choice:type_name -> kookbox.v1.VoteChoice
+	24, // 28: kookbox.v1.PollEnded.poll:type_name -> kookbox.v1.Poll
+	23, // 29: kookbox.v1.Banned.ban:type_name -> kookbox.v1.BanInfo
+	26, // 30: kookbox.v1.Unbanned.target:type_name -> kookbox.v1.BanTarget
+	21, // 31: kookbox.v1.PolicyWindow.windows:type_name -> kookbox.v1.PermissionWindow
+	32, // [32:32] is the sub-list for method output_type
+	32, // [32:32] is the sub-list for method input_type
+	32, // [32:32] is the sub-list for extension type_name
+	32, // [32:32] is the sub-list for extension extendee
+	0,  // [0:32] is the sub-list for field type_name
 }
 
 func init() { file_kookbox_v1_event_proto_init() }
@@ -1648,6 +1841,7 @@ func file_kookbox_v1_event_proto_init() {
 		(*Event_StallChanged)(nil),
 		(*Event_Banned)(nil),
 		(*Event_Unbanned)(nil),
+		(*Event_PolicyWindow)(nil),
 	}
 	file_kookbox_v1_event_proto_msgTypes[1].OneofWrappers = []any{}
 	file_kookbox_v1_event_proto_msgTypes[2].OneofWrappers = []any{}
@@ -1658,13 +1852,14 @@ func file_kookbox_v1_event_proto_init() {
 		(*QueueOp_Update)(nil),
 	}
 	file_kookbox_v1_event_proto_msgTypes[16].OneofWrappers = []any{}
+	file_kookbox_v1_event_proto_msgTypes[20].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kookbox_v1_event_proto_rawDesc), len(file_kookbox_v1_event_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   19,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

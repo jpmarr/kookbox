@@ -73,3 +73,44 @@ func TestRoomActorMigrationKeepsQueueIDsAndCycle(t *testing.T) {
 		t.Fatalf("new entry id %d, %v; want 3 (ids are never reused)", id, err)
 	}
 }
+
+func TestPolicyMigrationSeedsDefaults(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "k.db")
+	old, err := open(ctx, path, migrationsUpTo(t, 6))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.DB.ExecContext(ctx, `INSERT INTO rooms (slug, name, created_at) VALUES ('a', 'A', 1), ('b', 'B', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	if _, err := s.CreateRoom(ctx, db.CreateRoomParams{Slug: "c", Name: "C", CreatedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	rooms, err := s.ListRooms(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rooms {
+		ps, err := s.ListRoomPolicies(ctx, r.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(ps) != 4 || r.TimeZone != "" {
+			t.Errorf("room %s: %d policies, zone %q", r.Slug, len(ps), r.TimeZone)
+		}
+		for _, p := range ps {
+			if p.Role != "" || p.Policy != `{"rules":[{"effect":"allow"}]}` {
+				t.Errorf("room %s: %+v", r.Slug, p)
+			}
+		}
+	}
+}

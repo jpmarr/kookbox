@@ -42,6 +42,7 @@ type fakeRoom struct {
 	controls []proto.Message
 	deny     *kookboxv1.Error
 	block    chan struct{}
+	windows  []bool
 }
 
 func newFakeRoom(id string) *fakeRoom {
@@ -51,6 +52,7 @@ func newFakeRoom(id string) *fakeRoom {
 func (f *fakeRoom) Join(sub Subscription, epoch string, lastSeq uint64) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.windows = append(f.windows, sub.PolicyWindows())
 	if f.reject != nil {
 		sub.Joined(nil, f.reject)
 		return
@@ -140,6 +142,14 @@ func (f *fakeRoom) Ban(_ context.Context, _ auth.Principal, req *kookboxv1.Ban) 
 
 func (f *fakeRoom) Unban(_ context.Context, _ auth.Principal, req *kookboxv1.Unban) (*kookboxv1.UnbanResult, *kookboxv1.Error) {
 	return control(f, req, &kookboxv1.UnbanResult{})
+}
+
+func (f *fakeRoom) SetPolicy(_ context.Context, _ auth.Principal, req *kookboxv1.SetPolicy) (*kookboxv1.SetPolicyResult, *kookboxv1.Error) {
+	return control(f, req, &kookboxv1.SetPolicyResult{})
+}
+
+func (f *fakeRoom) SetRoomTimeZone(_ context.Context, _ auth.Principal, req *kookboxv1.SetRoomTimeZone) (*kookboxv1.SetRoomTimeZoneResult, *kookboxv1.Error) {
+	return control(f, req, &kookboxv1.SetRoomTimeZoneResult{})
 }
 
 func (f *fakeRoom) publish(body func(*kookboxv1.Event)) *kookboxv1.Event {

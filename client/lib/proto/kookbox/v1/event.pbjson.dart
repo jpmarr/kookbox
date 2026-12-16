@@ -169,6 +169,15 @@ const Event$json = {
       '9': 0,
       '10': 'unbanned'
     },
+    {
+      '1': 'policy_window',
+      '3': 23,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.PolicyWindow',
+      '9': 0,
+      '10': 'policyWindow'
+    },
   ],
   '8': [
     {'1': 'body'},
@@ -192,7 +201,8 @@ final $typed_data.Uint8List eventDescriptor = $convert.base64Decode(
     'bWVDaGFuZ2VkSABSDXZvbHVtZUNoYW5nZWQSPwoNc3RhbGxfY2hhbmdlZBgUIAEoCzIYLmtvb2'
     'tib3gudjEuU3RhbGxDaGFuZ2VkSABSDHN0YWxsQ2hhbmdlZBIsCgZiYW5uZWQYFSABKAsyEi5r'
     'b29rYm94LnYxLkJhbm5lZEgAUgZiYW5uZWQSMgoIdW5iYW5uZWQYFiABKAsyFC5rb29rYm94Ln'
-    'YxLlVuYmFubmVkSABSCHVuYmFubmVkQgYKBGJvZHk=');
+    'YxLlVuYmFubmVkSABSCHVuYmFubmVkEj8KDXBvbGljeV93aW5kb3cYFyABKAsyGC5rb29rYm94'
+    'LnYxLlBvbGljeVdpbmRvd0gAUgxwb2xpY3lXaW5kb3dCBgoEYm9keQ==');
 
 @$core.Deprecated('Use snapshotDescriptor instead')
 const Snapshot$json = {
@@ -648,3 +658,79 @@ const Unbanned$json = {
 final $typed_data.Uint8List unbannedDescriptor = $convert.base64Decode(
     'CghVbmJhbm5lZBItCgZ0YXJnZXQYASABKAsyFS5rb29rYm94LnYxLkJhblRhcmdldFIGdGFyZ2'
     'V0EhwKCmJ5X3VzZXJfaWQYAiABKAlSCGJ5VXNlcklk');
+
+@$core.Deprecated('Use policyWindowDescriptor instead')
+const PolicyWindow$json = {
+  '1': 'PolicyWindow',
+  '2': [
+    {
+      '1': 'windows',
+      '3': 1,
+      '4': 3,
+      '5': 11,
+      '6': '.kookbox.v1.PermissionWindow',
+      '10': 'windows'
+    },
+  ],
+};
+
+/// Descriptor for `PolicyWindow`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List policyWindowDescriptor = $convert.base64Decode(
+    'CgxQb2xpY3lXaW5kb3cSNgoHd2luZG93cxgBIAMoCzIcLmtvb2tib3gudjEuUGVybWlzc2lvbl'
+    'dpbmRvd1IHd2luZG93cw==');
+
+@$core.Deprecated('Use permissionWindowDescriptor instead')
+const PermissionWindow$json = {
+  '1': 'PermissionWindow',
+  '2': [
+    {'1': 'permission', '3': 1, '4': 1, '5': 9, '10': 'permission'},
+    {'1': 'allowed', '3': 2, '4': 1, '5': 8, '10': 'allowed'},
+    {'1': 'limited', '3': 3, '4': 1, '5': 8, '10': 'limited'},
+    {'1': 'remaining', '3': 4, '4': 1, '5': 13, '10': 'remaining'},
+    {'1': 'limit', '3': 5, '4': 1, '5': 13, '10': 'limit'},
+    {'1': 'window_minutes', '3': 6, '4': 1, '5': 13, '10': 'windowMinutes'},
+    {
+      '1': 'resets_at_unix_ms',
+      '3': 7,
+      '4': 1,
+      '5': 3,
+      '9': 0,
+      '10': 'resetsAtUnixMs',
+      '17': true
+    },
+    {
+      '1': 'next_change_at_unix_ms',
+      '3': 8,
+      '4': 1,
+      '5': 3,
+      '9': 1,
+      '10': 'nextChangeAtUnixMs',
+      '17': true
+    },
+    {
+      '1': 'retry_at_unix_ms',
+      '3': 9,
+      '4': 1,
+      '5': 3,
+      '9': 2,
+      '10': 'retryAtUnixMs',
+      '17': true
+    },
+  ],
+  '8': [
+    {'1': '_resets_at_unix_ms'},
+    {'1': '_next_change_at_unix_ms'},
+    {'1': '_retry_at_unix_ms'},
+  ],
+};
+
+/// Descriptor for `PermissionWindow`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List permissionWindowDescriptor = $convert.base64Decode(
+    'ChBQZXJtaXNzaW9uV2luZG93Eh4KCnBlcm1pc3Npb24YASABKAlSCnBlcm1pc3Npb24SGAoHYW'
+    'xsb3dlZBgCIAEoCFIHYWxsb3dlZBIYCgdsaW1pdGVkGAMgASgIUgdsaW1pdGVkEhwKCXJlbWFp'
+    'bmluZxgEIAEoDVIJcmVtYWluaW5nEhQKBWxpbWl0GAUgASgNUgVsaW1pdBIlCg53aW5kb3dfbW'
+    'ludXRlcxgGIAEoDVINd2luZG93TWludXRlcxIuChFyZXNldHNfYXRfdW5peF9tcxgHIAEoA0gA'
+    'Ug5yZXNldHNBdFVuaXhNc4gBARI3ChZuZXh0X2NoYW5nZV9hdF91bml4X21zGAggASgDSAFSEm'
+    '5leHRDaGFuZ2VBdFVuaXhNc4gBARIsChByZXRyeV9hdF91bml4X21zGAkgASgDSAJSDXJldHJ5'
+    'QXRVbml4TXOIAQFCFAoSX3Jlc2V0c19hdF91bml4X21zQhkKF19uZXh0X2NoYW5nZV9hdF91bm'
+    'l4X21zQhMKEV9yZXRyeV9hdF91bml4X21z');

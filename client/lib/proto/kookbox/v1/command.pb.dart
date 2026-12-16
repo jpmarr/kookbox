@@ -32,6 +32,8 @@ enum Command_Kind {
   setVolume,
   ban,
   unban,
+  setPolicy,
+  setRoomTimeZone,
   notSet
 }
 
@@ -47,6 +49,8 @@ class Command extends $pb.GeneratedMessage {
     SetVolume? setVolume,
     Ban? ban,
     Unban? unban,
+    SetPolicy? setPolicy,
+    SetRoomTimeZone? setRoomTimeZone,
   }) {
     final result = Command._();
     if (id != null) result.id = id;
@@ -59,6 +63,8 @@ class Command extends $pb.GeneratedMessage {
     if (setVolume != null) result.setVolume = setVolume;
     if (ban != null) result.ban = ban;
     if (unban != null) result.unban = unban;
+    if (setPolicy != null) result.setPolicy = setPolicy;
+    if (setRoomTimeZone != null) result.setRoomTimeZone = setRoomTimeZone;
     return result;
   }
 
@@ -81,13 +87,15 @@ class Command extends $pb.GeneratedMessage {
     16: Command_Kind.setVolume,
     17: Command_Kind.ban,
     18: Command_Kind.unban,
+    19: Command_Kind.setPolicy,
+    20: Command_Kind.setRoomTimeZone,
     0: Command_Kind.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Command',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
       createEmptyInstance: Command.$_createMessage)
-    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18])
+    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20])
     ..aOS(1, _omitFieldNames ? '' : 'id')
     ..aOM<JoinRoom>(10, _omitFieldNames ? '' : 'joinRoom',
         subBuilder: JoinRoom.$_createMessage)
@@ -107,6 +115,10 @@ class Command extends $pb.GeneratedMessage {
         subBuilder: Ban.$_createMessage)
     ..aOM<Unban>(18, _omitFieldNames ? '' : 'unban',
         subBuilder: Unban.$_createMessage)
+    ..aOM<SetPolicy>(19, _omitFieldNames ? '' : 'setPolicy',
+        subBuilder: SetPolicy.$_createMessage)
+    ..aOM<SetRoomTimeZone>(20, _omitFieldNames ? '' : 'setRoomTimeZone',
+        subBuilder: SetRoomTimeZone.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -138,6 +150,8 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(16)
   @$pb.TagNumber(17)
   @$pb.TagNumber(18)
+  @$pb.TagNumber(19)
+  @$pb.TagNumber(20)
   Command_Kind whichKind() => _Command_KindByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -148,6 +162,8 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(16)
   @$pb.TagNumber(17)
   @$pb.TagNumber(18)
+  @$pb.TagNumber(19)
+  @$pb.TagNumber(20)
   void clearKind() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -257,19 +273,44 @@ class Command extends $pb.GeneratedMessage {
   void clearUnban() => $_clearField(18);
   @$pb.TagNumber(18)
   Unban ensureUnban() => $_ensure(9);
+
+  @$pb.TagNumber(19)
+  SetPolicy get setPolicy => $_getN(10);
+  @$pb.TagNumber(19)
+  set setPolicy(SetPolicy value) => $_setField(19, value);
+  @$pb.TagNumber(19)
+  $core.bool hasSetPolicy() => $_has(10);
+  @$pb.TagNumber(19)
+  void clearSetPolicy() => $_clearField(19);
+  @$pb.TagNumber(19)
+  SetPolicy ensureSetPolicy() => $_ensure(10);
+
+  @$pb.TagNumber(20)
+  SetRoomTimeZone get setRoomTimeZone => $_getN(11);
+  @$pb.TagNumber(20)
+  set setRoomTimeZone(SetRoomTimeZone value) => $_setField(20, value);
+  @$pb.TagNumber(20)
+  $core.bool hasSetRoomTimeZone() => $_has(11);
+  @$pb.TagNumber(20)
+  void clearSetRoomTimeZone() => $_clearField(20);
+  @$pb.TagNumber(20)
+  SetRoomTimeZone ensureSetRoomTimeZone() => $_ensure(11);
 }
 
 /// An empty epoch or a zero last_seq asks for a Snapshot.
+/// policy_windows: the client understands PolicyWindow events.
 class JoinRoom extends $pb.GeneratedMessage {
   factory JoinRoom({
     $core.String? roomId,
     $core.String? epoch,
     $fixnum.Int64? lastSeq,
+    $core.bool? policyWindows,
   }) {
     final result = JoinRoom._();
     if (roomId != null) result.roomId = roomId;
     if (epoch != null) result.epoch = epoch;
     if (lastSeq != null) result.lastSeq = lastSeq;
+    if (policyWindows != null) result.policyWindows = policyWindows;
     return result;
   }
 
@@ -290,6 +331,7 @@ class JoinRoom extends $pb.GeneratedMessage {
     ..aOS(2, _omitFieldNames ? '' : 'epoch')
     ..a<$fixnum.Int64>(3, _omitFieldNames ? '' : 'lastSeq', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aOB(4, _omitFieldNames ? '' : 'policyWindows')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -338,6 +380,15 @@ class JoinRoom extends $pb.GeneratedMessage {
   $core.bool hasLastSeq() => $_has(2);
   @$pb.TagNumber(3)
   void clearLastSeq() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.bool get policyWindows => $_getBF(3);
+  @$pb.TagNumber(4)
+  set policyWindows($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasPolicyWindows() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearPolicyWindows() => $_clearField(4);
 }
 
 enum Request_Target { track, album, notSet }
@@ -909,6 +960,232 @@ class Unban extends $pb.GeneratedMessage {
   $0.BanTarget ensureTarget() => $_ensure(0);
 }
 
+enum SetPolicy_Scope { roomDefault, role, userId, notSet }
+
+enum SetPolicy_Change { spec, legacy, clear_22, notSet }
+
+/// Sets or clears the quota policy for one permission: request_track, request_album, vote or skip.
+/// legacy: the legacy policy syntax, e.g. "Mon-Fri;08:00-17:30;allow,2,60|;;disallow".
+class SetPolicy extends $pb.GeneratedMessage {
+  factory SetPolicy({
+    $core.String? permission,
+    $core.bool? roomDefault,
+    $core.String? role,
+    $core.String? userId,
+    $0.PolicySpec? spec,
+    $core.String? legacy,
+    $core.bool? clear_22,
+  }) {
+    final result = SetPolicy._();
+    if (permission != null) result.permission = permission;
+    if (roomDefault != null) result.roomDefault = roomDefault;
+    if (role != null) result.role = role;
+    if (userId != null) result.userId = userId;
+    if (spec != null) result.spec = spec;
+    if (legacy != null) result.legacy = legacy;
+    if (clear_22 != null) result.clear_22 = clear_22;
+    return result;
+  }
+
+  SetPolicy._();
+
+  factory SetPolicy.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetPolicy()..mergeFromBuffer(data, registry);
+  factory SetPolicy.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetPolicy()..mergeFromJson(json, registry);
+
+  static const $core.Map<$core.int, SetPolicy_Scope> _SetPolicy_ScopeByTag = {
+    10: SetPolicy_Scope.roomDefault,
+    11: SetPolicy_Scope.role,
+    12: SetPolicy_Scope.userId,
+    0: SetPolicy_Scope.notSet
+  };
+  static const $core.Map<$core.int, SetPolicy_Change> _SetPolicy_ChangeByTag = {
+    20: SetPolicy_Change.spec,
+    21: SetPolicy_Change.legacy,
+    22: SetPolicy_Change.clear_22,
+    0: SetPolicy_Change.notSet
+  };
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SetPolicy',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: SetPolicy.$_createMessage)
+    ..oo(0, [10, 11, 12])
+    ..oo(1, [20, 21, 22])
+    ..aOS(1, _omitFieldNames ? '' : 'permission')
+    ..aOB(10, _omitFieldNames ? '' : 'roomDefault')
+    ..aOS(11, _omitFieldNames ? '' : 'role')
+    ..aOS(12, _omitFieldNames ? '' : 'userId')
+    ..aOM<$0.PolicySpec>(20, _omitFieldNames ? '' : 'spec',
+        subBuilder: $0.PolicySpec.$_createMessage)
+    ..aOS(21, _omitFieldNames ? '' : 'legacy')
+    ..aOB(22, _omitFieldNames ? '' : 'clear')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetPolicy clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetPolicy copyWith(void Function(SetPolicy) updates) =>
+      super.copyWith((message) => updates(message as SetPolicy)) as SetPolicy;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SetPolicy() / SetPolicy.new instead')
+  static SetPolicy create() => SetPolicy._();
+  static $pb.GeneratedMessage $_createMessage() => SetPolicy._();
+  @$core.override
+  SetPolicy createEmptyInstance() => SetPolicy._();
+  @$core.pragma('dart2js:noInline')
+  static SetPolicy getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SetPolicy>(SetPolicy.$_createMessage);
+  static SetPolicy? _defaultInstance;
+
+  @$pb.TagNumber(10)
+  @$pb.TagNumber(11)
+  @$pb.TagNumber(12)
+  SetPolicy_Scope whichScope() => _SetPolicy_ScopeByTag[$_whichOneof(0)]!;
+  @$pb.TagNumber(10)
+  @$pb.TagNumber(11)
+  @$pb.TagNumber(12)
+  void clearScope() => $_clearField($_whichOneof(0));
+
+  @$pb.TagNumber(20)
+  @$pb.TagNumber(21)
+  @$pb.TagNumber(22)
+  SetPolicy_Change whichChange() => _SetPolicy_ChangeByTag[$_whichOneof(1)]!;
+  @$pb.TagNumber(20)
+  @$pb.TagNumber(21)
+  @$pb.TagNumber(22)
+  void clearChange() => $_clearField($_whichOneof(1));
+
+  @$pb.TagNumber(1)
+  $core.String get permission => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set permission($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasPermission() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearPermission() => $_clearField(1);
+
+  @$pb.TagNumber(10)
+  $core.bool get roomDefault => $_getBF(1);
+  @$pb.TagNumber(10)
+  set roomDefault($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(10)
+  $core.bool hasRoomDefault() => $_has(1);
+  @$pb.TagNumber(10)
+  void clearRoomDefault() => $_clearField(10);
+
+  @$pb.TagNumber(11)
+  $core.String get role => $_getSZ(2);
+  @$pb.TagNumber(11)
+  set role($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(11)
+  $core.bool hasRole() => $_has(2);
+  @$pb.TagNumber(11)
+  void clearRole() => $_clearField(11);
+
+  @$pb.TagNumber(12)
+  $core.String get userId => $_getSZ(3);
+  @$pb.TagNumber(12)
+  set userId($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(12)
+  $core.bool hasUserId() => $_has(3);
+  @$pb.TagNumber(12)
+  void clearUserId() => $_clearField(12);
+
+  @$pb.TagNumber(20)
+  $0.PolicySpec get spec => $_getN(4);
+  @$pb.TagNumber(20)
+  set spec($0.PolicySpec value) => $_setField(20, value);
+  @$pb.TagNumber(20)
+  $core.bool hasSpec() => $_has(4);
+  @$pb.TagNumber(20)
+  void clearSpec() => $_clearField(20);
+  @$pb.TagNumber(20)
+  $0.PolicySpec ensureSpec() => $_ensure(4);
+
+  @$pb.TagNumber(21)
+  $core.String get legacy => $_getSZ(5);
+  @$pb.TagNumber(21)
+  set legacy($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(21)
+  $core.bool hasLegacy() => $_has(5);
+  @$pb.TagNumber(21)
+  void clearLegacy() => $_clearField(21);
+
+  @$pb.TagNumber(22)
+  $core.bool get clear_22 => $_getBF(6);
+  @$pb.TagNumber(22)
+  set clear_22($core.bool value) => $_setBool(6, value);
+  @$pb.TagNumber(22)
+  $core.bool hasClear_22() => $_has(6);
+  @$pb.TagNumber(22)
+  void clearClear_22() => $_clearField(22);
+}
+
+/// Empty time_zone: the server's local zone.
+class SetRoomTimeZone extends $pb.GeneratedMessage {
+  factory SetRoomTimeZone({
+    $core.String? timeZone,
+  }) {
+    final result = SetRoomTimeZone._();
+    if (timeZone != null) result.timeZone = timeZone;
+    return result;
+  }
+
+  SetRoomTimeZone._();
+
+  factory SetRoomTimeZone.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetRoomTimeZone()..mergeFromBuffer(data, registry);
+  factory SetRoomTimeZone.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetRoomTimeZone()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SetRoomTimeZone',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: SetRoomTimeZone.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'timeZone')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetRoomTimeZone clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetRoomTimeZone copyWith(void Function(SetRoomTimeZone) updates) =>
+      super.copyWith((message) => updates(message as SetRoomTimeZone))
+          as SetRoomTimeZone;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SetRoomTimeZone() / SetRoomTimeZone.new instead')
+  static SetRoomTimeZone create() => SetRoomTimeZone._();
+  static $pb.GeneratedMessage $_createMessage() => SetRoomTimeZone._();
+  @$core.override
+  SetRoomTimeZone createEmptyInstance() => SetRoomTimeZone._();
+  @$core.pragma('dart2js:noInline')
+  static SetRoomTimeZone getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SetRoomTimeZone>(
+          SetRoomTimeZone.$_createMessage);
+  static SetRoomTimeZone? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get timeZone => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set timeZone($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasTimeZone() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearTimeZone() => $_clearField(1);
+}
+
 enum Result_Outcome {
   error,
   joinRoom,
@@ -920,6 +1197,8 @@ enum Result_Outcome {
   setVolume,
   ban,
   unban,
+  setPolicy,
+  setRoomTimeZone,
   notSet
 }
 
@@ -936,6 +1215,8 @@ class Result extends $pb.GeneratedMessage {
     SetVolumeResult? setVolume,
     BanResult? ban,
     UnbanResult? unban,
+    SetPolicyResult? setPolicy,
+    SetRoomTimeZoneResult? setRoomTimeZone,
   }) {
     final result = Result._();
     if (commandId != null) result.commandId = commandId;
@@ -949,6 +1230,8 @@ class Result extends $pb.GeneratedMessage {
     if (setVolume != null) result.setVolume = setVolume;
     if (ban != null) result.ban = ban;
     if (unban != null) result.unban = unban;
+    if (setPolicy != null) result.setPolicy = setPolicy;
+    if (setRoomTimeZone != null) result.setRoomTimeZone = setRoomTimeZone;
     return result;
   }
 
@@ -972,13 +1255,15 @@ class Result extends $pb.GeneratedMessage {
     17: Result_Outcome.setVolume,
     18: Result_Outcome.ban,
     19: Result_Outcome.unban,
+    20: Result_Outcome.setPolicy,
+    21: Result_Outcome.setRoomTimeZone,
     0: Result_Outcome.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Result',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
       createEmptyInstance: Result.$_createMessage)
-    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19])
+    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21])
     ..aOS(1, _omitFieldNames ? '' : 'commandId')
     ..aOM<Error>(10, _omitFieldNames ? '' : 'error',
         subBuilder: Error.$_createMessage)
@@ -1000,6 +1285,10 @@ class Result extends $pb.GeneratedMessage {
         subBuilder: BanResult.$_createMessage)
     ..aOM<UnbanResult>(19, _omitFieldNames ? '' : 'unban',
         subBuilder: UnbanResult.$_createMessage)
+    ..aOM<SetPolicyResult>(20, _omitFieldNames ? '' : 'setPolicy',
+        subBuilder: SetPolicyResult.$_createMessage)
+    ..aOM<SetRoomTimeZoneResult>(21, _omitFieldNames ? '' : 'setRoomTimeZone',
+        subBuilder: SetRoomTimeZoneResult.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1032,6 +1321,8 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(17)
   @$pb.TagNumber(18)
   @$pb.TagNumber(19)
+  @$pb.TagNumber(20)
+  @$pb.TagNumber(21)
   Result_Outcome whichOutcome() => _Result_OutcomeByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -1043,6 +1334,8 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(17)
   @$pb.TagNumber(18)
   @$pb.TagNumber(19)
+  @$pb.TagNumber(20)
+  @$pb.TagNumber(21)
   void clearOutcome() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -1163,6 +1456,28 @@ class Result extends $pb.GeneratedMessage {
   void clearUnban() => $_clearField(19);
   @$pb.TagNumber(19)
   UnbanResult ensureUnban() => $_ensure(10);
+
+  @$pb.TagNumber(20)
+  SetPolicyResult get setPolicy => $_getN(11);
+  @$pb.TagNumber(20)
+  set setPolicy(SetPolicyResult value) => $_setField(20, value);
+  @$pb.TagNumber(20)
+  $core.bool hasSetPolicy() => $_has(11);
+  @$pb.TagNumber(20)
+  void clearSetPolicy() => $_clearField(20);
+  @$pb.TagNumber(20)
+  SetPolicyResult ensureSetPolicy() => $_ensure(11);
+
+  @$pb.TagNumber(21)
+  SetRoomTimeZoneResult get setRoomTimeZone => $_getN(12);
+  @$pb.TagNumber(21)
+  set setRoomTimeZone(SetRoomTimeZoneResult value) => $_setField(21, value);
+  @$pb.TagNumber(21)
+  $core.bool hasSetRoomTimeZone() => $_has(12);
+  @$pb.TagNumber(21)
+  void clearSetRoomTimeZone() => $_clearField(21);
+  @$pb.TagNumber(21)
+  SetRoomTimeZoneResult ensureSetRoomTimeZone() => $_ensure(12);
 }
 
 /// resumed: missed events follow; otherwise a Snapshot follows.
@@ -1553,6 +1868,90 @@ class UnbanResult extends $pb.GeneratedMessage {
       _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<UnbanResult>(
           UnbanResult.$_createMessage);
   static UnbanResult? _defaultInstance;
+}
+
+class SetPolicyResult extends $pb.GeneratedMessage {
+  factory SetPolicyResult() => SetPolicyResult._();
+
+  SetPolicyResult._();
+
+  factory SetPolicyResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetPolicyResult()..mergeFromBuffer(data, registry);
+  factory SetPolicyResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetPolicyResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SetPolicyResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: SetPolicyResult.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetPolicyResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetPolicyResult copyWith(void Function(SetPolicyResult) updates) =>
+      super.copyWith((message) => updates(message as SetPolicyResult))
+          as SetPolicyResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SetPolicyResult() / SetPolicyResult.new instead')
+  static SetPolicyResult create() => SetPolicyResult._();
+  static $pb.GeneratedMessage $_createMessage() => SetPolicyResult._();
+  @$core.override
+  SetPolicyResult createEmptyInstance() => SetPolicyResult._();
+  @$core.pragma('dart2js:noInline')
+  static SetPolicyResult getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SetPolicyResult>(
+          SetPolicyResult.$_createMessage);
+  static SetPolicyResult? _defaultInstance;
+}
+
+class SetRoomTimeZoneResult extends $pb.GeneratedMessage {
+  factory SetRoomTimeZoneResult() => SetRoomTimeZoneResult._();
+
+  SetRoomTimeZoneResult._();
+
+  factory SetRoomTimeZoneResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetRoomTimeZoneResult()..mergeFromBuffer(data, registry);
+  factory SetRoomTimeZoneResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetRoomTimeZoneResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SetRoomTimeZoneResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: SetRoomTimeZoneResult.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetRoomTimeZoneResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetRoomTimeZoneResult copyWith(
+          void Function(SetRoomTimeZoneResult) updates) =>
+      super.copyWith((message) => updates(message as SetRoomTimeZoneResult))
+          as SetRoomTimeZoneResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use SetRoomTimeZoneResult() / SetRoomTimeZoneResult.new instead')
+  static SetRoomTimeZoneResult create() => SetRoomTimeZoneResult._();
+  static $pb.GeneratedMessage $_createMessage() => SetRoomTimeZoneResult._();
+  @$core.override
+  SetRoomTimeZoneResult createEmptyInstance() => SetRoomTimeZoneResult._();
+  @$core.pragma('dart2js:noInline')
+  static SetRoomTimeZoneResult getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SetRoomTimeZoneResult>(
+          SetRoomTimeZoneResult.$_createMessage);
+  static SetRoomTimeZoneResult? _defaultInstance;
 }
 
 class SearchResult extends $pb.GeneratedMessage {

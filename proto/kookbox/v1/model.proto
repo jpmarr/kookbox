@@ -72,3 +72,29 @@ message BanInfo {
   optional int64 until_unix_ms = 2;
   string by_user_id = 3;
 }
+
+enum Weekday {
+  WEEKDAY_UNSPECIFIED = 0;
+  WEEKDAY_MONDAY = 1;
+  WEEKDAY_TUESDAY = 2;
+  WEEKDAY_WEDNESDAY = 3;
+  WEEKDAY_THURSDAY = 4;
+  WEEKDAY_FRIDAY = 5;
+  WEEKDAY_SATURDAY = 6;
+  WEEKDAY_SUNDAY = 7;
+}
+
+message PolicySpec {
+  repeated PolicyRule rules = 1;
+}
+
+// No days: every day. Minutes run from local midnight; unset from and to: the whole day.
+// A to at or before from runs past midnight. quota_count and quota_window_minutes go together.
+message PolicyRule {
+  repeated Weekday days = 1;
+  optional uint32 from_minute = 2;
+  optional uint32 to_minute = 3;
+  bool deny = 4;
+  optional uint32 quota_count = 5;
+  optional uint32 quota_window_minutes = 6;
+}

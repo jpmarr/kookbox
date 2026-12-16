@@ -285,6 +285,11 @@ func (s *SQLStore) Commit(ctx context.Context, roomID int64, c Change, now time.
 				return err
 			}
 		}
+		for _, ch := range c.Charges {
+			if err := insertCharge(ctx, q, roomID, ch); err != nil {
+				return err
+			}
+		}
 		return saveBans(ctx, q, roomID, c, now)
 	})
 	if err != nil {

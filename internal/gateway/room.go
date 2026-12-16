@@ -31,12 +31,16 @@ type Room interface {
 	SetVolume(ctx context.Context, p auth.Principal, req *kookboxv1.SetVolume) (*kookboxv1.SetVolumeResult, *kookboxv1.Error)
 	Ban(ctx context.Context, p auth.Principal, req *kookboxv1.Ban) (*kookboxv1.BanResult, *kookboxv1.Error)
 	Unban(ctx context.Context, p auth.Principal, req *kookboxv1.Unban) (*kookboxv1.UnbanResult, *kookboxv1.Error)
+	SetPolicy(ctx context.Context, p auth.Principal, req *kookboxv1.SetPolicy) (*kookboxv1.SetPolicyResult, *kookboxv1.Error)
+	SetRoomTimeZone(ctx context.Context, p auth.Principal, req *kookboxv1.SetRoomTimeZone) (*kookboxv1.SetRoomTimeZoneResult, *kookboxv1.Error)
 }
 
 // Subscription is one connection's membership of one room.
 type Subscription interface {
 	Principal() auth.Principal
 	ReplayBudget() int
+	// PolicyWindows reports whether the client asked for PolicyWindow events.
+	PolicyWindows() bool
 	Joined(ok *kookboxv1.JoinRoomResult, err *kookboxv1.Error) bool
 	// Deliver never blocks; events are shared and must not be mutated.
 	Deliver(ev *kookboxv1.Event) bool

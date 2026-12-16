@@ -177,6 +177,7 @@ func (s *Service) SetMember(ctx context.Context, actor Principal, roomID int64, 
 		return err
 	}
 	s.access.setMember(roomID, userID, next)
+	s.memberChanged(roomID, userID)
 	if old.role != 0 && !rules.Effective(next.role, next.allow, next.deny).Has(rules.Join) {
 		s.publish(lost)
 	}
@@ -229,6 +230,7 @@ func (s *Service) RemoveMember(ctx context.Context, actor Principal, roomID int6
 		return err
 	}
 	s.access.removeMember(roomID, userID)
+	s.memberChanged(roomID, userID)
 	s.publish(lost)
 	return nil
 }

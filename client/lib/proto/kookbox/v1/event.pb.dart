@@ -36,6 +36,7 @@ enum Event_Body {
   stallChanged,
   banned,
   unbanned,
+  policyWindow,
   notSet
 }
 
@@ -57,6 +58,7 @@ class Event extends $pb.GeneratedMessage {
     StallChanged? stallChanged,
     Banned? banned,
     Unbanned? unbanned,
+    PolicyWindow? policyWindow,
   }) {
     final result = Event._();
     if (roomId != null) result.roomId = roomId;
@@ -75,6 +77,7 @@ class Event extends $pb.GeneratedMessage {
     if (stallChanged != null) result.stallChanged = stallChanged;
     if (banned != null) result.banned = banned;
     if (unbanned != null) result.unbanned = unbanned;
+    if (policyWindow != null) result.policyWindow = policyWindow;
     return result;
   }
 
@@ -101,13 +104,14 @@ class Event extends $pb.GeneratedMessage {
     20: Event_Body.stallChanged,
     21: Event_Body.banned,
     22: Event_Body.unbanned,
+    23: Event_Body.policyWindow,
     0: Event_Body.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Event',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
       createEmptyInstance: Event.$_createMessage)
-    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22])
+    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23])
     ..aOS(1, _omitFieldNames ? '' : 'roomId')
     ..a<$fixnum.Int64>(2, _omitFieldNames ? '' : 'seq', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
@@ -138,6 +142,8 @@ class Event extends $pb.GeneratedMessage {
         subBuilder: Banned.$_createMessage)
     ..aOM<Unbanned>(22, _omitFieldNames ? '' : 'unbanned',
         subBuilder: Unbanned.$_createMessage)
+    ..aOM<PolicyWindow>(23, _omitFieldNames ? '' : 'policyWindow',
+        subBuilder: PolicyWindow.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -173,6 +179,7 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(20)
   @$pb.TagNumber(21)
   @$pb.TagNumber(22)
+  @$pb.TagNumber(23)
   Event_Body whichBody() => _Event_BodyByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -187,6 +194,7 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(20)
   @$pb.TagNumber(21)
   @$pb.TagNumber(22)
+  @$pb.TagNumber(23)
   void clearBody() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -359,6 +367,18 @@ class Event extends $pb.GeneratedMessage {
   void clearUnbanned() => $_clearField(22);
   @$pb.TagNumber(22)
   Unbanned ensureUnbanned() => $_ensure(15);
+
+  /// Per-connection: zero seq, not replayed; always the complete map.
+  @$pb.TagNumber(23)
+  PolicyWindow get policyWindow => $_getN(16);
+  @$pb.TagNumber(23)
+  set policyWindow(PolicyWindow value) => $_setField(23, value);
+  @$pb.TagNumber(23)
+  $core.bool hasPolicyWindow() => $_has(16);
+  @$pb.TagNumber(23)
+  void clearPolicyWindow() => $_clearField(23);
+  @$pb.TagNumber(23)
+  PolicyWindow ensurePolicyWindow() => $_ensure(16);
 }
 
 /// The enclosing Event's seq is the boundary: the next event is seq + 1.
@@ -1748,6 +1768,215 @@ class Unbanned extends $pb.GeneratedMessage {
   $core.bool hasByUserId() => $_has(1);
   @$pb.TagNumber(2)
   void clearByUserId() => $_clearField(2);
+}
+
+/// What the user's quota policies allow now, for clients that asked on JoinRoom.
+class PolicyWindow extends $pb.GeneratedMessage {
+  factory PolicyWindow({
+    $core.Iterable<PermissionWindow>? windows,
+  }) {
+    final result = PolicyWindow._();
+    if (windows != null) result.windows.addAll(windows);
+    return result;
+  }
+
+  PolicyWindow._();
+
+  factory PolicyWindow.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PolicyWindow()..mergeFromBuffer(data, registry);
+  factory PolicyWindow.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PolicyWindow()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PolicyWindow',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: PolicyWindow.$_createMessage)
+    ..pPM<PermissionWindow>(1, _omitFieldNames ? '' : 'windows',
+        subBuilder: PermissionWindow.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PolicyWindow clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PolicyWindow copyWith(void Function(PolicyWindow) updates) =>
+      super.copyWith((message) => updates(message as PolicyWindow))
+          as PolicyWindow;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use PolicyWindow() / PolicyWindow.new instead')
+  static PolicyWindow create() => PolicyWindow._();
+  static $pb.GeneratedMessage $_createMessage() => PolicyWindow._();
+  @$core.override
+  PolicyWindow createEmptyInstance() => PolicyWindow._();
+  @$core.pragma('dart2js:noInline')
+  static PolicyWindow getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<PolicyWindow>(
+          PolicyWindow.$_createMessage);
+  static PolicyWindow? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<PermissionWindow> get windows => $_getList(0);
+}
+
+/// For vote, the window governs starting a poll; joining one is free.
+class PermissionWindow extends $pb.GeneratedMessage {
+  factory PermissionWindow({
+    $core.String? permission,
+    $core.bool? allowed,
+    $core.bool? limited,
+    $core.int? remaining,
+    $core.int? limit,
+    $core.int? windowMinutes,
+    $fixnum.Int64? resetsAtUnixMs,
+    $fixnum.Int64? nextChangeAtUnixMs,
+    $fixnum.Int64? retryAtUnixMs,
+  }) {
+    final result = PermissionWindow._();
+    if (permission != null) result.permission = permission;
+    if (allowed != null) result.allowed = allowed;
+    if (limited != null) result.limited = limited;
+    if (remaining != null) result.remaining = remaining;
+    if (limit != null) result.limit = limit;
+    if (windowMinutes != null) result.windowMinutes = windowMinutes;
+    if (resetsAtUnixMs != null) result.resetsAtUnixMs = resetsAtUnixMs;
+    if (nextChangeAtUnixMs != null)
+      result.nextChangeAtUnixMs = nextChangeAtUnixMs;
+    if (retryAtUnixMs != null) result.retryAtUnixMs = retryAtUnixMs;
+    return result;
+  }
+
+  PermissionWindow._();
+
+  factory PermissionWindow.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PermissionWindow()..mergeFromBuffer(data, registry);
+  factory PermissionWindow.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PermissionWindow()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PermissionWindow',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: PermissionWindow.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'permission')
+    ..aOB(2, _omitFieldNames ? '' : 'allowed')
+    ..aOB(3, _omitFieldNames ? '' : 'limited')
+    ..aI(4, _omitFieldNames ? '' : 'remaining', fieldType: $pb.PbFieldType.OU3)
+    ..aI(5, _omitFieldNames ? '' : 'limit', fieldType: $pb.PbFieldType.OU3)
+    ..aI(6, _omitFieldNames ? '' : 'windowMinutes',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aInt64(7, _omitFieldNames ? '' : 'resetsAtUnixMs')
+    ..aInt64(8, _omitFieldNames ? '' : 'nextChangeAtUnixMs')
+    ..aInt64(9, _omitFieldNames ? '' : 'retryAtUnixMs')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PermissionWindow clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PermissionWindow copyWith(void Function(PermissionWindow) updates) =>
+      super.copyWith((message) => updates(message as PermissionWindow))
+          as PermissionWindow;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use PermissionWindow() / PermissionWindow.new instead')
+  static PermissionWindow create() => PermissionWindow._();
+  static $pb.GeneratedMessage $_createMessage() => PermissionWindow._();
+  @$core.override
+  PermissionWindow createEmptyInstance() => PermissionWindow._();
+  @$core.pragma('dart2js:noInline')
+  static PermissionWindow getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<PermissionWindow>(
+          PermissionWindow.$_createMessage);
+  static PermissionWindow? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get permission => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set permission($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasPermission() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearPermission() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.bool get allowed => $_getBF(1);
+  @$pb.TagNumber(2)
+  set allowed($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasAllowed() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearAllowed() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.bool get limited => $_getBF(2);
+  @$pb.TagNumber(3)
+  set limited($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasLimited() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearLimited() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get remaining => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set remaining($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasRemaining() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearRemaining() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.int get limit => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set limit($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasLimit() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearLimit() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.int get windowMinutes => $_getIZ(5);
+  @$pb.TagNumber(6)
+  set windowMinutes($core.int value) => $_setUnsignedInt32(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasWindowMinutes() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearWindowMinutes() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $fixnum.Int64 get resetsAtUnixMs => $_getI64(6);
+  @$pb.TagNumber(7)
+  set resetsAtUnixMs($fixnum.Int64 value) => $_setInt64(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasResetsAtUnixMs() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearResetsAtUnixMs() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $fixnum.Int64 get nextChangeAtUnixMs => $_getI64(7);
+  @$pb.TagNumber(8)
+  set nextChangeAtUnixMs($fixnum.Int64 value) => $_setInt64(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasNextChangeAtUnixMs() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearNextChangeAtUnixMs() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $fixnum.Int64 get retryAtUnixMs => $_getI64(8);
+  @$pb.TagNumber(9)
+  set retryAtUnixMs($fixnum.Int64 value) => $_setInt64(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasRetryAtUnixMs() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearRetryAtUnixMs() => $_clearField(9);
 }
 
 const $core.bool _omitFieldNames =

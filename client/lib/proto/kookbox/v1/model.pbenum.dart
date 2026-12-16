@@ -61,5 +61,42 @@ class PollOutcome extends $pb.ProtobufEnum {
   const PollOutcome._(super.value, super.name);
 }
 
+class Weekday extends $pb.ProtobufEnum {
+  static const Weekday WEEKDAY_UNSPECIFIED =
+      Weekday._(0, _omitEnumNames ? '' : 'WEEKDAY_UNSPECIFIED');
+  static const Weekday WEEKDAY_MONDAY =
+      Weekday._(1, _omitEnumNames ? '' : 'WEEKDAY_MONDAY');
+  static const Weekday WEEKDAY_TUESDAY =
+      Weekday._(2, _omitEnumNames ? '' : 'WEEKDAY_TUESDAY');
+  static const Weekday WEEKDAY_WEDNESDAY =
+      Weekday._(3, _omitEnumNames ? '' : 'WEEKDAY_WEDNESDAY');
+  static const Weekday WEEKDAY_THURSDAY =
+      Weekday._(4, _omitEnumNames ? '' : 'WEEKDAY_THURSDAY');
+  static const Weekday WEEKDAY_FRIDAY =
+      Weekday._(5, _omitEnumNames ? '' : 'WEEKDAY_FRIDAY');
+  static const Weekday WEEKDAY_SATURDAY =
+      Weekday._(6, _omitEnumNames ? '' : 'WEEKDAY_SATURDAY');
+  static const Weekday WEEKDAY_SUNDAY =
+      Weekday._(7, _omitEnumNames ? '' : 'WEEKDAY_SUNDAY');
+
+  static const $core.List<Weekday> values = <Weekday>[
+    WEEKDAY_UNSPECIFIED,
+    WEEKDAY_MONDAY,
+    WEEKDAY_TUESDAY,
+    WEEKDAY_WEDNESDAY,
+    WEEKDAY_THURSDAY,
+    WEEKDAY_FRIDAY,
+    WEEKDAY_SATURDAY,
+    WEEKDAY_SUNDAY,
+  ];
+
+  static final $core.List<Weekday?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 7);
+  static Weekday? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const Weekday._(super.value, super.name);
+}
+
 const $core.bool _omitEnumNames =
     $core.bool.fromEnvironment('protobuf.omit_enum_names');

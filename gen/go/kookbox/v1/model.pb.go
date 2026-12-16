@@ -122,6 +122,70 @@ func (PollOutcome) EnumDescriptor() ([]byte, []int) {
 	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{1}
 }
 
+type Weekday int32
+
+const (
+	Weekday_WEEKDAY_UNSPECIFIED Weekday = 0
+	Weekday_WEEKDAY_MONDAY      Weekday = 1
+	Weekday_WEEKDAY_TUESDAY     Weekday = 2
+	Weekday_WEEKDAY_WEDNESDAY   Weekday = 3
+	Weekday_WEEKDAY_THURSDAY    Weekday = 4
+	Weekday_WEEKDAY_FRIDAY      Weekday = 5
+	Weekday_WEEKDAY_SATURDAY    Weekday = 6
+	Weekday_WEEKDAY_SUNDAY      Weekday = 7
+)
+
+// Enum value maps for Weekday.
+var (
+	Weekday_name = map[int32]string{
+		0: "WEEKDAY_UNSPECIFIED",
+		1: "WEEKDAY_MONDAY",
+		2: "WEEKDAY_TUESDAY",
+		3: "WEEKDAY_WEDNESDAY",
+		4: "WEEKDAY_THURSDAY",
+		5: "WEEKDAY_FRIDAY",
+		6: "WEEKDAY_SATURDAY",
+		7: "WEEKDAY_SUNDAY",
+	}
+	Weekday_value = map[string]int32{
+		"WEEKDAY_UNSPECIFIED": 0,
+		"WEEKDAY_MONDAY":      1,
+		"WEEKDAY_TUESDAY":     2,
+		"WEEKDAY_WEDNESDAY":   3,
+		"WEEKDAY_THURSDAY":    4,
+		"WEEKDAY_FRIDAY":      5,
+		"WEEKDAY_SATURDAY":    6,
+		"WEEKDAY_SUNDAY":      7,
+	}
+)
+
+func (x Weekday) Enum() *Weekday {
+	p := new(Weekday)
+	*p = x
+	return p
+}
+
+func (x Weekday) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Weekday) Descriptor() protoreflect.EnumDescriptor {
+	return file_kookbox_v1_model_proto_enumTypes[2].Descriptor()
+}
+
+func (Weekday) Type() protoreflect.EnumType {
+	return &file_kookbox_v1_model_proto_enumTypes[2]
+}
+
+func (x Weekday) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use Weekday.Descriptor instead.
+func (Weekday) EnumDescriptor() ([]byte, []int) {
+	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{2}
+}
+
 type TrackRef struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Source        string                 `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
@@ -640,6 +704,136 @@ func (x *BanInfo) GetByUserId() string {
 	return ""
 }
 
+type PolicySpec struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Rules         []*PolicyRule          `protobuf:"bytes,1,rep,name=rules,proto3" json:"rules,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PolicySpec) Reset() {
+	*x = PolicySpec{}
+	mi := &file_kookbox_v1_model_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PolicySpec) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PolicySpec) ProtoMessage() {}
+
+func (x *PolicySpec) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_model_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PolicySpec.ProtoReflect.Descriptor instead.
+func (*PolicySpec) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *PolicySpec) GetRules() []*PolicyRule {
+	if x != nil {
+		return x.Rules
+	}
+	return nil
+}
+
+// No days: every day. Minutes run from local midnight; unset from and to: the whole day.
+// A to at or before from runs past midnight. quota_count and quota_window_minutes go together.
+type PolicyRule struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	Days               []Weekday              `protobuf:"varint,1,rep,packed,name=days,proto3,enum=kookbox.v1.Weekday" json:"days,omitempty"`
+	FromMinute         *uint32                `protobuf:"varint,2,opt,name=from_minute,json=fromMinute,proto3,oneof" json:"from_minute,omitempty"`
+	ToMinute           *uint32                `protobuf:"varint,3,opt,name=to_minute,json=toMinute,proto3,oneof" json:"to_minute,omitempty"`
+	Deny               bool                   `protobuf:"varint,4,opt,name=deny,proto3" json:"deny,omitempty"`
+	QuotaCount         *uint32                `protobuf:"varint,5,opt,name=quota_count,json=quotaCount,proto3,oneof" json:"quota_count,omitempty"`
+	QuotaWindowMinutes *uint32                `protobuf:"varint,6,opt,name=quota_window_minutes,json=quotaWindowMinutes,proto3,oneof" json:"quota_window_minutes,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *PolicyRule) Reset() {
+	*x = PolicyRule{}
+	mi := &file_kookbox_v1_model_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PolicyRule) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PolicyRule) ProtoMessage() {}
+
+func (x *PolicyRule) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_model_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PolicyRule.ProtoReflect.Descriptor instead.
+func (*PolicyRule) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *PolicyRule) GetDays() []Weekday {
+	if x != nil {
+		return x.Days
+	}
+	return nil
+}
+
+func (x *PolicyRule) GetFromMinute() uint32 {
+	if x != nil && x.FromMinute != nil {
+		return *x.FromMinute
+	}
+	return 0
+}
+
+func (x *PolicyRule) GetToMinute() uint32 {
+	if x != nil && x.ToMinute != nil {
+		return *x.ToMinute
+	}
+	return 0
+}
+
+func (x *PolicyRule) GetDeny() bool {
+	if x != nil {
+		return x.Deny
+	}
+	return false
+}
+
+func (x *PolicyRule) GetQuotaCount() uint32 {
+	if x != nil && x.QuotaCount != nil {
+		return *x.QuotaCount
+	}
+	return 0
+}
+
+func (x *PolicyRule) GetQuotaWindowMinutes() uint32 {
+	if x != nil && x.QuotaWindowMinutes != nil {
+		return *x.QuotaWindowMinutes
+	}
+	return 0
+}
+
 var File_kookbox_v1_model_proto protoreflect.FileDescriptor
 
 const file_kookbox_v1_model_proto_rawDesc = "" +
@@ -690,7 +884,25 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"\runtil_unix_ms\x18\x02 \x01(\x03H\x00R\vuntilUnixMs\x88\x01\x01\x12\x1c\n" +
 	"\n" +
 	"by_user_id\x18\x03 \x01(\tR\bbyUserIdB\x10\n" +
-	"\x0e_until_unix_ms*U\n" +
+	"\x0e_until_unix_ms\":\n" +
+	"\n" +
+	"PolicySpec\x12,\n" +
+	"\x05rules\x18\x01 \x03(\v2\x16.kookbox.v1.PolicyRuleR\x05rules\"\xb5\x02\n" +
+	"\n" +
+	"PolicyRule\x12'\n" +
+	"\x04days\x18\x01 \x03(\x0e2\x13.kookbox.v1.WeekdayR\x04days\x12$\n" +
+	"\vfrom_minute\x18\x02 \x01(\rH\x00R\n" +
+	"fromMinute\x88\x01\x01\x12 \n" +
+	"\tto_minute\x18\x03 \x01(\rH\x01R\btoMinute\x88\x01\x01\x12\x12\n" +
+	"\x04deny\x18\x04 \x01(\bR\x04deny\x12$\n" +
+	"\vquota_count\x18\x05 \x01(\rH\x02R\n" +
+	"quotaCount\x88\x01\x01\x125\n" +
+	"\x14quota_window_minutes\x18\x06 \x01(\rH\x03R\x12quotaWindowMinutes\x88\x01\x01B\x0e\n" +
+	"\f_from_minuteB\f\n" +
+	"\n" +
+	"_to_minuteB\x0e\n" +
+	"\f_quota_countB\x17\n" +
+	"\x15_quota_window_minutes*U\n" +
 	"\n" +
 	"VoteChoice\x12\x1b\n" +
 	"\x17VOTE_CHOICE_UNSPECIFIED\x10\x00\x12\x14\n" +
@@ -700,7 +912,16 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"\x18POLL_OUTCOME_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11POLL_OUTCOME_KEPT\x10\x01\x12\x15\n" +
 	"\x11POLL_OUTCOME_TIED\x10\x02\x12\x1a\n" +
-	"\x16POLL_OUTCOME_VOTED_OFF\x10\x03B7Z5github.com/jpmarr/kookbox/gen/go/kookbox/v1;kookboxv1b\x06proto3"
+	"\x16POLL_OUTCOME_VOTED_OFF\x10\x03*\xb6\x01\n" +
+	"\aWeekday\x12\x17\n" +
+	"\x13WEEKDAY_UNSPECIFIED\x10\x00\x12\x12\n" +
+	"\x0eWEEKDAY_MONDAY\x10\x01\x12\x13\n" +
+	"\x0fWEEKDAY_TUESDAY\x10\x02\x12\x15\n" +
+	"\x11WEEKDAY_WEDNESDAY\x10\x03\x12\x14\n" +
+	"\x10WEEKDAY_THURSDAY\x10\x04\x12\x12\n" +
+	"\x0eWEEKDAY_FRIDAY\x10\x05\x12\x14\n" +
+	"\x10WEEKDAY_SATURDAY\x10\x06\x12\x12\n" +
+	"\x0eWEEKDAY_SUNDAY\x10\aB7Z5github.com/jpmarr/kookbox/gen/go/kookbox/v1;kookboxv1b\x06proto3"
 
 var (
 	file_kookbox_v1_model_proto_rawDescOnce sync.Once
@@ -714,31 +935,36 @@ func file_kookbox_v1_model_proto_rawDescGZIP() []byte {
 	return file_kookbox_v1_model_proto_rawDescData
 }
 
-var file_kookbox_v1_model_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_kookbox_v1_model_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_kookbox_v1_model_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_kookbox_v1_model_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_kookbox_v1_model_proto_goTypes = []any{
 	(VoteChoice)(0),    // 0: kookbox.v1.VoteChoice
 	(PollOutcome)(0),   // 1: kookbox.v1.PollOutcome
-	(*TrackRef)(nil),   // 2: kookbox.v1.TrackRef
-	(*AlbumRef)(nil),   // 3: kookbox.v1.AlbumRef
-	(*Track)(nil),      // 4: kookbox.v1.Track
-	(*QueueEntry)(nil), // 5: kookbox.v1.QueueEntry
-	(*Poll)(nil),       // 6: kookbox.v1.Poll
-	(*BanTarget)(nil),  // 7: kookbox.v1.BanTarget
-	(*BanInfo)(nil),    // 8: kookbox.v1.BanInfo
+	(Weekday)(0),       // 2: kookbox.v1.Weekday
+	(*TrackRef)(nil),   // 3: kookbox.v1.TrackRef
+	(*AlbumRef)(nil),   // 4: kookbox.v1.AlbumRef
+	(*Track)(nil),      // 5: kookbox.v1.Track
+	(*QueueEntry)(nil), // 6: kookbox.v1.QueueEntry
+	(*Poll)(nil),       // 7: kookbox.v1.Poll
+	(*BanTarget)(nil),  // 8: kookbox.v1.BanTarget
+	(*BanInfo)(nil),    // 9: kookbox.v1.BanInfo
+	(*PolicySpec)(nil), // 10: kookbox.v1.PolicySpec
+	(*PolicyRule)(nil), // 11: kookbox.v1.PolicyRule
 }
 var file_kookbox_v1_model_proto_depIdxs = []int32{
-	2, // 0: kookbox.v1.Track.ref:type_name -> kookbox.v1.TrackRef
-	4, // 1: kookbox.v1.QueueEntry.track:type_name -> kookbox.v1.Track
-	6, // 2: kookbox.v1.QueueEntry.poll:type_name -> kookbox.v1.Poll
-	1, // 3: kookbox.v1.Poll.outcome:type_name -> kookbox.v1.PollOutcome
-	2, // 4: kookbox.v1.BanTarget.track:type_name -> kookbox.v1.TrackRef
-	7, // 5: kookbox.v1.BanInfo.target:type_name -> kookbox.v1.BanTarget
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	3,  // 0: kookbox.v1.Track.ref:type_name -> kookbox.v1.TrackRef
+	5,  // 1: kookbox.v1.QueueEntry.track:type_name -> kookbox.v1.Track
+	7,  // 2: kookbox.v1.QueueEntry.poll:type_name -> kookbox.v1.Poll
+	1,  // 3: kookbox.v1.Poll.outcome:type_name -> kookbox.v1.PollOutcome
+	3,  // 4: kookbox.v1.BanTarget.track:type_name -> kookbox.v1.TrackRef
+	8,  // 5: kookbox.v1.BanInfo.target:type_name -> kookbox.v1.BanTarget
+	11, // 6: kookbox.v1.PolicySpec.rules:type_name -> kookbox.v1.PolicyRule
+	2,  // 7: kookbox.v1.PolicyRule.days:type_name -> kookbox.v1.Weekday
+	8,  // [8:8] is the sub-list for method output_type
+	8,  // [8:8] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_kookbox_v1_model_proto_init() }
@@ -752,13 +978,14 @@ func file_kookbox_v1_model_proto_init() {
 		(*BanTarget_Track)(nil),
 	}
 	file_kookbox_v1_model_proto_msgTypes[6].OneofWrappers = []any{}
+	file_kookbox_v1_model_proto_msgTypes[8].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kookbox_v1_model_proto_rawDesc), len(file_kookbox_v1_model_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   7,
+			NumEnums:      3,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

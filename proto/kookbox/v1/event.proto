@@ -25,6 +25,8 @@ message Event {
     StallChanged stall_changed = 20;
     Banned banned = 21;
     Unbanned unbanned = 22;
+    // Per-connection: zero seq, not replayed; always the complete map.
+    PolicyWindow policy_window = 23;
   }
 }
 
@@ -149,4 +151,22 @@ message Banned {
 message Unbanned {
   BanTarget target = 1;
   string by_user_id = 2;
+}
+
+// What the user's quota policies allow now, for clients that asked on JoinRoom.
+message PolicyWindow {
+  repeated PermissionWindow windows = 1;
+}
+
+// For vote, the window governs starting a poll; joining one is free.
+message PermissionWindow {
+  string permission = 1;
+  bool allowed = 2;
+  bool limited = 3;
+  uint32 remaining = 4;
+  uint32 limit = 5;
+  uint32 window_minutes = 6;
+  optional int64 resets_at_unix_ms = 7;
+  optional int64 next_change_at_unix_ms = 8;
+  optional int64 retry_at_unix_ms = 9;
 }

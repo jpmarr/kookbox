@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/jpmarr/kookbox/internal/rules"
 )
 
 // ErrGone means the track is not in the library (or was removed).
@@ -45,7 +47,32 @@ type Change struct {
 	Drawn     []int64
 	Bans      []Ban
 	Unbans    []BanTarget
+	Charges   []Charge
 }
+
+// Charge is one use counted against a user's quota.
+type Charge struct {
+	UserID     string
+	Permission rules.Permission
+	At         time.Time
+}
+
+// PolicyScope says whom a policy applies to: one member, one role, or the room by default.
+type PolicyScope struct {
+	UserID string
+	Role   rules.Role
+}
+
+// PolicySet is a room's quota policies, keyed by permission.
+type PolicySet struct {
+	TimeZone string
+	Room     map[rules.Permission]rules.Policy
+	Roles    map[rules.Role]map[rules.Permission]rules.Policy
+	Members  map[string]map[rules.Permission]rules.Policy
+}
+
+// ErrNotMember means a member policy named someone outside the room.
+var ErrNotMember = errors.New("room: not a member")
 
 // Store persists a room's queue and shuffle bag.
 type Store interface {
@@ -62,4 +89,13 @@ type Store interface {
 	Bans(ctx context.Context, roomID int64) ([]Ban, error)
 	Volume(ctx context.Context, roomID int64) (int, error)
 	SetVolume(ctx context.Context, roomID int64, volume int) error
+	Policies(ctx context.Context, roomID int64) (PolicySet, error)
+	MemberPolicies(ctx context.Context, roomID int64, userID string) (map[rules.Permission]rules.Policy, error)
+	// SetPolicy stores a policy; nil clears it. A member scope fails with ErrNotMember for non-members.
+	SetPolicy(ctx context.Context, roomID int64, scope PolicyScope, perm rules.Permission, p *rules.Policy) error
+	SetTimeZone(ctx context.Context, roomID int64, zone string) error
+	// QuotaUses returns charges after since, oldest first.
+	QuotaUses(ctx context.Context, roomID int64, since time.Time) ([]Charge, error)
+	Charge(ctx context.Context, roomID int64, c Charge) error
+	PruneQuotaUses(ctx context.Context, roomID int64, before time.Time) error
 }

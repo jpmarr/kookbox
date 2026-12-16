@@ -48,9 +48,10 @@ type Service struct {
 	// mu orders every write: commit, then the cache update and notifications.
 	mu sync.Mutex
 
-	subsMu sync.Mutex
-	subs   map[int]func(Revocation)
-	nextID int
+	subsMu     sync.Mutex
+	subs       map[int]func(Revocation)
+	memberSubs map[int]func(roomID int64, userID string)
+	nextID     int
 
 	keysMu     sync.RWMutex
 	streamKeys map[int64][]byte
@@ -73,7 +74,7 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 	}
 	s := &Service{
 		cfg: cfg, st: cfg.Store, access: newAccess(cfg.DevAuth),
-		subs: map[int]func(Revocation){}, streamKeys: map[int64][]byte{}, streams: map[*streamConn]struct{}{},
+		subs: map[int]func(Revocation){}, memberSubs: map[int]func(int64, string){}, streamKeys: map[int64][]byte{}, streams: map[*streamConn]struct{}{},
 		failures: newLimiter(30, 10), joins: newLimiter(10, 5), actions: newLimiter(60, 20),
 	}
 	if !cfg.DevAuth {
@@ -183,6 +184,32 @@ func (s *Service) OnRevoke(fn func(Revocation)) (cancel func()) {
 		s.subsMu.Lock()
 		delete(s.subs, id)
 		s.subsMu.Unlock()
+	}
+}
+
+// OnMemberChange calls fn after every committed change to a member's role, overrides or membership, until cancel is called.
+func (s *Service) OnMemberChange(fn func(roomID int64, userID string)) (cancel func()) {
+	s.subsMu.Lock()
+	defer s.subsMu.Unlock()
+	id := s.nextID
+	s.nextID++
+	s.memberSubs[id] = fn
+	return func() {
+		s.subsMu.Lock()
+		delete(s.memberSubs, id)
+		s.subsMu.Unlock()
+	}
+}
+
+func (s *Service) memberChanged(roomID int64, userID string) {
+	s.subsMu.Lock()
+	fns := make([]func(int64, string), 0, len(s.memberSubs))
+	for _, fn := range s.memberSubs {
+		fns = append(fns, fn)
+	}
+	s.subsMu.Unlock()
+	for _, fn := range fns {
+		fn(roomID, userID)
 	}
 }
 

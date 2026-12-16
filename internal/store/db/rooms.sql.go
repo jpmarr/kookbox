@@ -11,7 +11,7 @@ import (
 
 const createRoom = `-- name: CreateRoom :one
 INSERT INTO rooms (slug, name, created_at) VALUES (?, ?, ?)
-RETURNING id, slug, name, created_at, shuffle_cycle, volume
+RETURNING id, slug, name, created_at, shuffle_cycle, volume, time_zone
 `
 
 type CreateRoomParams struct {
@@ -30,12 +30,13 @@ func (q *Queries) CreateRoom(ctx context.Context, arg CreateRoomParams) (Room, e
 		&i.CreatedAt,
 		&i.ShuffleCycle,
 		&i.Volume,
+		&i.TimeZone,
 	)
 	return i, err
 }
 
 const getRoomBySlug = `-- name: GetRoomBySlug :one
-SELECT id, slug, name, created_at, shuffle_cycle, volume FROM rooms WHERE slug = ?
+SELECT id, slug, name, created_at, shuffle_cycle, volume, time_zone FROM rooms WHERE slug = ?
 `
 
 func (q *Queries) GetRoomBySlug(ctx context.Context, slug string) (Room, error) {
@@ -48,6 +49,7 @@ func (q *Queries) GetRoomBySlug(ctx context.Context, slug string) (Room, error) 
 		&i.CreatedAt,
 		&i.ShuffleCycle,
 		&i.Volume,
+		&i.TimeZone,
 	)
 	return i, err
 }
@@ -86,7 +88,7 @@ func (q *Queries) GetRoomVolume(ctx context.Context, id int64) (int64, error) {
 }
 
 const listRooms = `-- name: ListRooms :many
-SELECT id, slug, name, created_at, shuffle_cycle, volume FROM rooms ORDER BY id
+SELECT id, slug, name, created_at, shuffle_cycle, volume, time_zone FROM rooms ORDER BY id
 `
 
 func (q *Queries) ListRooms(ctx context.Context) ([]Room, error) {
@@ -105,6 +107,7 @@ func (q *Queries) ListRooms(ctx context.Context) ([]Room, error) {
 			&i.CreatedAt,
 			&i.ShuffleCycle,
 			&i.Volume,
+			&i.TimeZone,
 		); err != nil {
 			return nil, err
 		}
