@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package kookbox.v1;
+
+import "kookbox/v1/command.proto";
+import "kookbox/v1/event.proto";
+
+option go_package = "github.com/jpmarr/kookbox/gen/go/kookbox/v1;kookboxv1";
+
+enum ProtocolVersion {
+  PROTOCOL_VERSION_UNSPECIFIED = 0;
+  PROTOCOL_VERSION_V1 = 1;
+}
+
+// Field numbers 1 (protocol) and 12 (event) are frozen across major versions.
+message Envelope {
+  uint32 protocol = 1;
+  oneof body {
+    Command command = 10;
+    Result result = 11;
+    Event event = 12;
+  }
+}

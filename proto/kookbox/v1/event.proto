@@ -1,0 +1,88 @@
+syntax = "proto3";
+
+package kookbox.v1;
+
+import "kookbox/v1/model.proto";
+
+option go_package = "github.com/jpmarr/kookbox/gen/go/kookbox/v1;kookboxv1";
+
+message Event {
+  string room_id = 1;
+  uint64 seq = 2;
+  int64 at_unix_ms = 3;
+  oneof body {
+    Snapshot snapshot = 10;
+    TrackChanged track_changed = 11;
+    QueueChanged queue_changed = 12;
+    // Connection-scoped: empty room_id, zero seq. Field number frozen across major versions.
+    Reload reload = 13;
+  }
+}
+
+// The enclosing Event's seq is the boundary: the next event is seq + 1.
+message Snapshot {
+  string epoch = 1;
+  QueueEntry now_playing = 2;
+  optional uint64 now_playing_starts_at_stream_pos_ms = 3;
+  optional uint32 now_playing_my_rating = 4;
+  repeated QueueEntry queue = 5;
+}
+
+// Unset starts_at_stream_pos_ms: the track is not on the room stream.
+message TrackChanged {
+  QueueEntry entry = 1;
+  optional uint64 starts_at_stream_pos_ms = 2;
+  optional uint32 my_rating = 3;
+}
+
+enum QueueChangeReason {
+  QUEUE_CHANGE_REASON_UNSPECIFIED = 0;
+  QUEUE_CHANGE_REASON_TRACK_PLAYING_CHANGED = 1;
+  QUEUE_CHANGE_REASON_TRACK_SKIPPED = 2;
+  QUEUE_CHANGE_REASON_TRACK_ERRORED = 3;
+  QUEUE_CHANGE_REASON_TRACK_VOTED = 4;
+  QUEUE_CHANGE_REASON_TRACK_REQUESTED = 5;
+  QUEUE_CHANGE_REASON_UPCOMING_TRACK_SKIPPED = 6;
+  QUEUE_CHANGE_REASON_UPCOMING_TRACK_VOTED = 7;
+  QUEUE_CHANGE_REASON_FILLER = 8;
+  QUEUE_CHANGE_REASON_UPCOMING_REPLACED_WITH_REQUEST = 9;
+}
+
+// Ops apply in order.
+message QueueChanged {
+  QueueChangeReason reason = 1;
+  string by_user_id = 2;
+  repeated QueueOp ops = 3;
+}
+
+message QueueOp {
+  oneof op {
+    QueueInsert insert = 1;
+    QueueRemove remove = 2;
+    QueueMove move = 3;
+    QueueUpdate update = 4;
+  }
+}
+
+message QueueInsert {
+  uint32 index = 1;
+  QueueEntry entry = 2;
+}
+
+message QueueRemove {
+  string entry_id = 1;
+}
+
+// to_index is the position after the entry has been removed.
+message QueueMove {
+  string entry_id = 1;
+  uint32 to_index = 2;
+}
+
+message QueueUpdate {
+  QueueEntry entry = 1;
+}
+
+message Reload {
+  uint32 server_protocol = 1;
+}

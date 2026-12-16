@@ -1,0 +1,290 @@
+// This is a generated file - do not edit.
+//
+// Generated from kookbox/v1/command.proto.
+
+// @dart = 3.3
+
+// ignore_for_file: annotate_overrides, camel_case_types, comment_references
+// ignore_for_file: constant_identifier_names
+// ignore_for_file: curly_braces_in_flow_control_structures
+// ignore_for_file: deprecated_member_use_from_same_package, library_prefixes
+// ignore_for_file: non_constant_identifier_names, prefer_relative_imports
+// ignore_for_file: unused_import
+
+import 'dart:convert' as $convert;
+import 'dart:core' as $core;
+import 'dart:typed_data' as $typed_data;
+
+@$core.Deprecated('Use errorCodeDescriptor instead')
+const ErrorCode$json = {
+  '1': 'ErrorCode',
+  '2': [
+    {'1': 'ERROR_CODE_UNSPECIFIED', '2': 0},
+    {'1': 'ERROR_CODE_DENIED', '2': 1},
+    {'1': 'ERROR_CODE_QUOTA', '2': 2},
+    {'1': 'ERROR_CODE_BANNED', '2': 3},
+    {'1': 'ERROR_CODE_INVALID', '2': 4},
+    {'1': 'ERROR_CODE_UNAVAILABLE', '2': 5},
+    {'1': 'ERROR_CODE_CONFLICT', '2': 6},
+    {'1': 'ERROR_CODE_INTERNAL', '2': 7},
+  ],
+};
+
+/// Descriptor for `ErrorCode`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List errorCodeDescriptor = $convert.base64Decode(
+    'CglFcnJvckNvZGUSGgoWRVJST1JfQ09ERV9VTlNQRUNJRklFRBAAEhUKEUVSUk9SX0NPREVfRE'
+    'VOSUVEEAESFAoQRVJST1JfQ09ERV9RVU9UQRACEhUKEUVSUk9SX0NPREVfQkFOTkVEEAMSFgoS'
+    'RVJST1JfQ09ERV9JTlZBTElEEAQSGgoWRVJST1JfQ09ERV9VTkFWQUlMQUJMRRAFEhcKE0VSUk'
+    '9SX0NPREVfQ09ORkxJQ1QQBhIXChNFUlJPUl9DT0RFX0lOVEVSTkFMEAc=');
+
+@$core.Deprecated('Use commandDescriptor instead')
+const Command$json = {
+  '1': 'Command',
+  '2': [
+    {'1': 'id', '3': 1, '4': 1, '5': 9, '10': 'id'},
+    {
+      '1': 'join_room',
+      '3': 10,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.JoinRoom',
+      '9': 0,
+      '10': 'joinRoom'
+    },
+    {
+      '1': 'request',
+      '3': 11,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.Request',
+      '9': 0,
+      '10': 'request'
+    },
+    {
+      '1': 'search',
+      '3': 12,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.Search',
+      '9': 0,
+      '10': 'search'
+    },
+  ],
+  '8': [
+    {'1': 'kind'},
+  ],
+};
+
+/// Descriptor for `Command`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
+    'CgdDb21tYW5kEg4KAmlkGAEgASgJUgJpZBIzCglqb2luX3Jvb20YCiABKAsyFC5rb29rYm94Ln'
+    'YxLkpvaW5Sb29tSABSCGpvaW5Sb29tEi8KB3JlcXVlc3QYCyABKAsyEy5rb29rYm94LnYxLlJl'
+    'cXVlc3RIAFIHcmVxdWVzdBIsCgZzZWFyY2gYDCABKAsyEi5rb29rYm94LnYxLlNlYXJjaEgAUg'
+    'ZzZWFyY2hCBgoEa2luZA==');
+
+@$core.Deprecated('Use joinRoomDescriptor instead')
+const JoinRoom$json = {
+  '1': 'JoinRoom',
+  '2': [
+    {'1': 'room_id', '3': 1, '4': 1, '5': 9, '10': 'roomId'},
+    {'1': 'epoch', '3': 2, '4': 1, '5': 9, '10': 'epoch'},
+    {'1': 'last_seq', '3': 3, '4': 1, '5': 4, '10': 'lastSeq'},
+  ],
+};
+
+/// Descriptor for `JoinRoom`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List joinRoomDescriptor = $convert.base64Decode(
+    'CghKb2luUm9vbRIXCgdyb29tX2lkGAEgASgJUgZyb29tSWQSFAoFZXBvY2gYAiABKAlSBWVwb2'
+    'NoEhkKCGxhc3Rfc2VxGAMgASgEUgdsYXN0U2Vx');
+
+@$core.Deprecated('Use requestDescriptor instead')
+const Request$json = {
+  '1': 'Request',
+  '2': [
+    {'1': 'dedication', '3': 1, '4': 1, '5': 9, '10': 'dedication'},
+    {'1': 'locked', '3': 2, '4': 1, '5': 8, '10': 'locked'},
+    {'1': 'non_autoplay', '3': 3, '4': 1, '5': 8, '10': 'nonAutoplay'},
+    {
+      '1': 'track',
+      '3': 10,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.TrackRef',
+      '9': 0,
+      '10': 'track'
+    },
+    {
+      '1': 'album',
+      '3': 11,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.AlbumRef',
+      '9': 0,
+      '10': 'album'
+    },
+  ],
+  '8': [
+    {'1': 'target'},
+  ],
+};
+
+/// Descriptor for `Request`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List requestDescriptor = $convert.base64Decode(
+    'CgdSZXF1ZXN0Eh4KCmRlZGljYXRpb24YASABKAlSCmRlZGljYXRpb24SFgoGbG9ja2VkGAIgAS'
+    'gIUgZsb2NrZWQSIQoMbm9uX2F1dG9wbGF5GAMgASgIUgtub25BdXRvcGxheRIsCgV0cmFjaxgK'
+    'IAEoCzIULmtvb2tib3gudjEuVHJhY2tSZWZIAFIFdHJhY2sSLAoFYWxidW0YCyABKAsyFC5rb2'
+    '9rYm94LnYxLkFsYnVtUmVmSABSBWFsYnVtQggKBnRhcmdldA==');
+
+@$core.Deprecated('Use searchDescriptor instead')
+const Search$json = {
+  '1': 'Search',
+  '2': [
+    {'1': 'query', '3': 1, '4': 1, '5': 9, '10': 'query'},
+    {'1': 'page', '3': 2, '4': 1, '5': 13, '10': 'page'},
+    {'1': 'page_size', '3': 3, '4': 1, '5': 13, '10': 'pageSize'},
+  ],
+};
+
+/// Descriptor for `Search`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List searchDescriptor = $convert.base64Decode(
+    'CgZTZWFyY2gSFAoFcXVlcnkYASABKAlSBXF1ZXJ5EhIKBHBhZ2UYAiABKA1SBHBhZ2USGwoJcG'
+    'FnZV9zaXplGAMgASgNUghwYWdlU2l6ZQ==');
+
+@$core.Deprecated('Use resultDescriptor instead')
+const Result$json = {
+  '1': 'Result',
+  '2': [
+    {'1': 'command_id', '3': 1, '4': 1, '5': 9, '10': 'commandId'},
+    {
+      '1': 'error',
+      '3': 10,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.Error',
+      '9': 0,
+      '10': 'error'
+    },
+    {
+      '1': 'join_room',
+      '3': 11,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.JoinRoomResult',
+      '9': 0,
+      '10': 'joinRoom'
+    },
+    {
+      '1': 'request',
+      '3': 12,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.RequestResult',
+      '9': 0,
+      '10': 'request'
+    },
+    {
+      '1': 'search',
+      '3': 13,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.SearchResult',
+      '9': 0,
+      '10': 'search'
+    },
+  ],
+  '8': [
+    {'1': 'outcome'},
+  ],
+};
+
+/// Descriptor for `Result`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List resultDescriptor = $convert.base64Decode(
+    'CgZSZXN1bHQSHQoKY29tbWFuZF9pZBgBIAEoCVIJY29tbWFuZElkEikKBWVycm9yGAogASgLMh'
+    'Eua29va2JveC52MS5FcnJvckgAUgVlcnJvchI5Cglqb2luX3Jvb20YCyABKAsyGi5rb29rYm94'
+    'LnYxLkpvaW5Sb29tUmVzdWx0SABSCGpvaW5Sb29tEjUKB3JlcXVlc3QYDCABKAsyGS5rb29rYm'
+    '94LnYxLlJlcXVlc3RSZXN1bHRIAFIHcmVxdWVzdBIyCgZzZWFyY2gYDSABKAsyGC5rb29rYm94'
+    'LnYxLlNlYXJjaFJlc3VsdEgAUgZzZWFyY2hCCQoHb3V0Y29tZQ==');
+
+@$core.Deprecated('Use joinRoomResultDescriptor instead')
+const JoinRoomResult$json = {
+  '1': 'JoinRoomResult',
+  '2': [
+    {'1': 'epoch', '3': 1, '4': 1, '5': 9, '10': 'epoch'},
+    {'1': 'seq', '3': 2, '4': 1, '5': 4, '10': 'seq'},
+    {'1': 'resumed', '3': 3, '4': 1, '5': 8, '10': 'resumed'},
+  ],
+};
+
+/// Descriptor for `JoinRoomResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List joinRoomResultDescriptor = $convert.base64Decode(
+    'Cg5Kb2luUm9vbVJlc3VsdBIUCgVlcG9jaBgBIAEoCVIFZXBvY2gSEAoDc2VxGAIgASgEUgNzZX'
+    'ESGAoHcmVzdW1lZBgDIAEoCFIHcmVzdW1lZA==');
+
+@$core.Deprecated('Use requestResultDescriptor instead')
+const RequestResult$json = {
+  '1': 'RequestResult',
+  '2': [
+    {'1': 'entry_ids', '3': 1, '4': 3, '5': 9, '10': 'entryIds'},
+  ],
+};
+
+/// Descriptor for `RequestResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List requestResultDescriptor = $convert.base64Decode(
+    'Cg1SZXF1ZXN0UmVzdWx0EhsKCWVudHJ5X2lkcxgBIAMoCVIIZW50cnlJZHM=');
+
+@$core.Deprecated('Use searchResultDescriptor instead')
+const SearchResult$json = {
+  '1': 'SearchResult',
+  '2': [
+    {
+      '1': 'tracks',
+      '3': 1,
+      '4': 3,
+      '5': 11,
+      '6': '.kookbox.v1.Track',
+      '10': 'tracks'
+    },
+    {'1': 'total', '3': 2, '4': 1, '5': 13, '10': 'total'},
+    {'1': 'page', '3': 3, '4': 1, '5': 13, '10': 'page'},
+  ],
+};
+
+/// Descriptor for `SearchResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List searchResultDescriptor = $convert.base64Decode(
+    'CgxTZWFyY2hSZXN1bHQSKQoGdHJhY2tzGAEgAygLMhEua29va2JveC52MS5UcmFja1IGdHJhY2'
+    'tzEhQKBXRvdGFsGAIgASgNUgV0b3RhbBISCgRwYWdlGAMgASgNUgRwYWdl');
+
+@$core.Deprecated('Use errorDescriptor instead')
+const Error$json = {
+  '1': 'Error',
+  '2': [
+    {
+      '1': 'code',
+      '3': 1,
+      '4': 1,
+      '5': 14,
+      '6': '.kookbox.v1.ErrorCode',
+      '10': 'code'
+    },
+    {
+      '1': 'retry_at_unix_ms',
+      '3': 2,
+      '4': 1,
+      '5': 3,
+      '9': 0,
+      '10': 'retryAtUnixMs',
+      '17': true
+    },
+    {'1': 'detail', '3': 3, '4': 1, '5': 9, '10': 'detail'},
+    {'1': 'source', '3': 4, '4': 1, '5': 9, '10': 'source'},
+  ],
+  '8': [
+    {'1': '_retry_at_unix_ms'},
+  ],
+};
+
+/// Descriptor for `Error`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List errorDescriptor = $convert.base64Decode(
+    'CgVFcnJvchIpCgRjb2RlGAEgASgOMhUua29va2JveC52MS5FcnJvckNvZGVSBGNvZGUSLAoQcm'
+    'V0cnlfYXRfdW5peF9tcxgCIAEoA0gAUg1yZXRyeUF0VW5peE1ziAEBEhYKBmRldGFpbBgDIAEo'
+    'CVIGZGV0YWlsEhYKBnNvdXJjZRgEIAEoCVIGc291cmNlQhMKEV9yZXRyeV9hdF91bml4X21z');

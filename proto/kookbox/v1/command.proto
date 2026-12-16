@@ -1,0 +1,86 @@
+syntax = "proto3";
+
+package kookbox.v1;
+
+import "kookbox/v1/model.proto";
+
+option go_package = "github.com/jpmarr/kookbox/gen/go/kookbox/v1;kookboxv1";
+
+message Command {
+  string id = 1;
+  oneof kind {
+    JoinRoom join_room = 10;
+    Request request = 11;
+    Search search = 12;
+  }
+}
+
+// An empty epoch or a zero last_seq asks for a Snapshot.
+message JoinRoom {
+  string room_id = 1;
+  string epoch = 2;
+  uint64 last_seq = 3;
+}
+
+message Request {
+  string dedication = 1;
+  bool locked = 2;
+  bool non_autoplay = 3;
+  oneof target {
+    TrackRef track = 10;
+    AlbumRef album = 11;
+  }
+}
+
+message Search {
+  string query = 1;
+  uint32 page = 2;
+  uint32 page_size = 3;
+}
+
+message Result {
+  string command_id = 1;
+  oneof outcome {
+    Error error = 10;
+    JoinRoomResult join_room = 11;
+    RequestResult request = 12;
+    SearchResult search = 13;
+  }
+}
+
+// resumed: missed events follow; otherwise a Snapshot follows.
+message JoinRoomResult {
+  string epoch = 1;
+  uint64 seq = 2;
+  bool resumed = 3;
+}
+
+message RequestResult {
+  repeated string entry_ids = 1;
+}
+
+message SearchResult {
+  repeated Track tracks = 1;
+  uint32 total = 2;
+  uint32 page = 3;
+}
+
+enum ErrorCode {
+  ERROR_CODE_UNSPECIFIED = 0;
+  ERROR_CODE_DENIED = 1;
+  ERROR_CODE_QUOTA = 2;
+  ERROR_CODE_BANNED = 3;
+  ERROR_CODE_INVALID = 4;
+  ERROR_CODE_UNAVAILABLE = 5;
+  ERROR_CODE_CONFLICT = 6;
+  ERROR_CODE_INTERNAL = 7;
+}
+
+message Error {
+  ErrorCode code = 1;
+  // QUOTA: when to retry. BANNED: ban expiry; unset means permanent.
+  optional int64 retry_at_unix_ms = 2;
+  string detail = 3;
+  // UNAVAILABLE: the music source id.
+  string source = 4;
+}
