@@ -1,0 +1,201 @@
+import 'dart:io';
+
+import 'package:fixnum/fixnum.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kookbox_client/protocol/protocol.dart';
+
+const goldenDir = '../testdata/protocol';
+final bigInt = Int64.parseInt('9007199254740993');
+final atMs = Int64.parseInt('1797427200123');
+
+QueueEntry entry(String id, String user, int n) {
+  final e = QueueEntry(
+    id: id,
+    track: Track(
+      ref: TrackRef(source: 'local', id: 't-$id'),
+      title: 'Jóga 🎵 $id',
+      artist: 'Björk',
+      album: 'Homogenic',
+      durationMs: 305000 + n,
+      artUrl: '/art/$id',
+    ),
+  );
+  if (user.isNotEmpty) {
+    e
+      ..requestedByUserId = user
+      ..dedication = 'für dich'
+      ..locked = true
+      ..nonAutoplay = true;
+  }
+  return e;
+}
+
+Envelope command(Command c) => Envelope(protocol: protocolVersion, command: c);
+
+Envelope result(Result r) => Envelope(protocol: protocolVersion, result: r);
+
+Envelope event(Event e) => Envelope(protocol: protocolVersion, event: e);
+
+Event roomEvent(Int64 seq) => Event(roomId: 'room-1', seq: seq, atUnixMs: atMs);
+
+Map<String, Envelope> goldens() => {
+  'command_join_room': command(
+    Command(
+      id: 'c1',
+      joinRoom: JoinRoom(roomId: 'room-1', epoch: 'ep-ä', lastSeq: bigInt),
+    ),
+  ),
+  'command_request_track': command(
+    Command(
+      id: 'c2',
+      request: Request(
+        dedication: 'für dich 🎵',
+        locked: true,
+        nonAutoplay: true,
+        track: TrackRef(source: 'local', id: 't-42'),
+      ),
+    ),
+  ),
+  'command_request_album': command(
+    Command(
+      id: 'c3',
+      request: Request(
+        album: AlbumRef(source: 'subsonic', id: 'al-7'),
+      ),
+    ),
+  ),
+  'command_search': command(
+    Command(
+      id: 'c4',
+      search: Search(query: 'Björk', page: 2, pageSize: 50),
+    ),
+  ),
+  'result_ok_join_room': result(
+    Result(
+      commandId: 'c1',
+      joinRoom: JoinRoomResult(epoch: 'ep-ä', seq: bigInt, resumed: true),
+    ),
+  ),
+  'result_ok_request': result(
+    Result(
+      commandId: 'c2',
+      request: RequestResult(entryIds: ['e1', 'e2']),
+    ),
+  ),
+  'result_ok_search': result(
+    Result(
+      commandId: 'c4',
+      search: SearchResult(
+        tracks: [entry('e1', '', 1).track, entry('e2', '', 2).track],
+        total: 1234,
+        page: 2,
+      ),
+    ),
+  ),
+  'result_error_quota': result(
+    Result(
+      commandId: 'c2',
+      error: Error(
+        code: ErrorCode.ERROR_CODE_QUOTA,
+        retryAtUnixMs: atMs,
+        detail: '3 per hour',
+      ),
+    ),
+  ),
+  'result_error_banned_permanent': result(
+    Result(
+      commandId: 'c2',
+      error: Error(code: ErrorCode.ERROR_CODE_BANNED, detail: 'banned'),
+    ),
+  ),
+  'result_error_unavailable': result(
+    Result(
+      commandId: 'c3',
+      error: Error(code: ErrorCode.ERROR_CODE_UNAVAILABLE, source: 'subsonic'),
+    ),
+  ),
+  'event_snapshot': event(
+    roomEvent(bigInt)
+      ..snapshot = Snapshot(
+        epoch: 'ep-ä',
+        nowPlaying: entry('e1', 'u-1', 1),
+        nowPlayingStartsAtStreamPosMs: Int64(183000),
+        nowPlayingMyRating: 0,
+        queue: [entry('e2', 'u-2', 2), entry('e3', '', 3)],
+      ),
+  ),
+  'event_track_changed': event(
+    roomEvent(Int64(7))
+      ..trackChanged = TrackChanged(
+        entry: entry('e2', 'u-2', 2),
+        startsAtStreamPosMs: bigInt,
+        myRating: 4,
+      ),
+  ),
+  'event_track_changed_filler': event(
+    roomEvent(Int64(8))..trackChanged = TrackChanged(entry: entry('e3', '', 3)),
+  ),
+  'event_queue_changed': event(
+    roomEvent(Int64(9))
+      ..queueChanged = QueueChanged(
+        reason: QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_REQUESTED,
+        byUserId: 'u-1',
+        ops: [
+          QueueOp(insert: QueueInsert(index: 1, entry: entry('e4', 'u-1', 4))),
+          QueueOp(remove: QueueRemove(entryId: 'e9')),
+          QueueOp(move: QueueMove(entryId: 'e3', toIndex: 2)),
+          QueueOp(update: QueueUpdate(entry: entry('e2', 'u-2', 2))),
+        ],
+      ),
+  ),
+  'envelope_reload': event(
+    Event(reload: Reload(serverProtocol: protocolVersion)),
+  ),
+};
+
+const unknownFixtures = {'event_unknown_body', 'event_queue_op_unknown'};
+
+List<int> readGolden(String name) =>
+    File('$goldenDir/$name.binpb').readAsBytesSync();
+
+void main() {
+  final expected = goldens();
+
+  test('fixture set matches the builders', () {
+    final onDisk = Directory(goldenDir)
+        .listSync()
+        .map((f) => f.uri.pathSegments.last)
+        .where((n) => n.endsWith('.binpb'))
+        .map((n) => n.substring(0, n.length - '.binpb'.length))
+        .toSet();
+    expect(onDisk, {...expected.keys, ...unknownFixtures});
+  });
+
+  for (final MapEntry(key: name, value: want) in expected.entries) {
+    test('golden $name', () {
+      final bytes = readGolden(name);
+      expect(Envelope.fromBuffer(bytes), want);
+      expect(want.writeToBuffer(), bytes);
+    });
+  }
+
+  test('golden event_unknown_body', () {
+    final bytes = readGolden('event_unknown_body');
+    final env = Envelope.fromBuffer(bytes);
+    expect(env.event.whichBody(), Event_Body.notSet);
+    expect(env.event.unknownFields.isEmpty, isFalse);
+    expect(requiresResync(env.event), isTrue);
+    expect(env.writeToBuffer(), bytes);
+  });
+
+  test('golden event_queue_op_unknown', () {
+    final bytes = readGolden('event_queue_op_unknown');
+    final env = Envelope.fromBuffer(bytes);
+    final ops = env.event.queueChanged.ops;
+    expect(ops, hasLength(1));
+    expect(ops.single.whichOp(), QueueOp_Op.notSet);
+    expect(ops.single.unknownFields.isEmpty, isFalse);
+    expect(requiresResync(env.event), isTrue);
+    expect(env.writeToBuffer(), bytes);
+  });
+}
