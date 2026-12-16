@@ -15,7 +15,7 @@ import (
 )
 
 func TestStreamRoutes(t *testing.T) {
-	mux := newMux(fstest.MapFS{"index.html": {Data: []byte("shell")}}, "dev")
+	mux, _ := newMux(fstest.MapFS{"index.html": {Data: []byte("shell")}}, "dev", options{})
 	mixer.NewStreams().Register(mux)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/rooms/nope/stream.mp3", nil))
