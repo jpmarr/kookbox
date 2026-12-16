@@ -5,16 +5,20 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"syscall"
 	"time"
 
+	"github.com/jpmarr/kookbox/internal/auth"
+	"github.com/jpmarr/kookbox/internal/gateway"
 	"github.com/jpmarr/kookbox/internal/store"
 	"github.com/jpmarr/kookbox/internal/web"
 )
@@ -33,6 +37,10 @@ func main() {
 }
 
 func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err error) {
+	opts, err := optionsFromEnv()
+	if err != nil {
+		return err
+	}
 	st, err := store.Open(ctx, filepath.Join(dataDir, "kookbox.db"))
 	if err != nil {
 		if ctx.Err() != nil {
@@ -44,18 +52,22 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	logger.Info("database ready", "dir", dataDir, "schema", st.SchemaVersion)
 
 	files := web.Dist()
-	if !web.HasClient(files) {
+	if opts.devProxy == nil && !web.HasClient(files) {
 		logger.Warn("web client not embedded; run make build")
+	}
+	if opts.devAuth {
+		logger.Warn("dev auth enabled: anyone can sign in with any name")
 	}
 
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
 	}
-	return serve(ctx, logger, ln, newMux(files, version))
+	mux, gw := newMux(files, version, opts)
+	return serve(ctx, logger, ln, mux, gw.Shutdown)
 }
 
-func serve(ctx context.Context, logger *slog.Logger, ln net.Listener, handler http.Handler) error {
+func serve(ctx context.Context, logger *slog.Logger, ln net.Listener, handler http.Handler, onShutdown func(context.Context) error) error {
 	srv := &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
@@ -73,7 +85,9 @@ func serve(ctx context.Context, logger *slog.Logger, ln net.Listener, handler ht
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
+	hookErr := make(chan error, 1)
+	go func() { hookErr <- onShutdown(shutdownCtx) }()
+	if err := errors.Join(srv.Shutdown(shutdownCtx), <-hookErr); err != nil {
 		return err
 	}
 	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
@@ -82,15 +96,58 @@ func serve(ctx context.Context, logger *slog.Logger, ln net.Listener, handler ht
 	return nil
 }
 
-func newMux(files fs.FS, version string) *http.ServeMux {
+type options struct {
+	devAuth        bool
+	devProxy       *url.URL
+	allowedOrigins []string
+	secureCookies  bool
+}
+
+func optionsFromEnv() (options, error) {
+	opts := options{
+		devAuth:       os.Getenv("KOOKBOX_DEV_AUTH") == "1",
+		secureCookies: os.Getenv("KOOKBOX_SECURE_COOKIES") == "1",
+	}
+	if raw := os.Getenv("KOOKBOX_DEV_PROXY"); raw != "" {
+		u, err := url.Parse(raw)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return opts, fmt.Errorf("KOOKBOX_DEV_PROXY: want http(s)://host:port, got %q", raw)
+		}
+		opts.devProxy = u
+	}
+	origins, err := gateway.ParseOrigins(os.Getenv("KOOKBOX_ALLOWED_ORIGINS"))
+	if err != nil {
+		return opts, fmt.Errorf("KOOKBOX_ALLOWED_ORIGINS: %w", err)
+	}
+	opts.allowedOrigins = origins
+	return opts, nil
+}
+
+func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway.Gateway) {
+	var authn gateway.Authenticator = auth.Deny{}
 	mux := http.NewServeMux()
+	if opts.devAuth {
+		dev := auth.NewDev(opts.secureCookies)
+		authn = dev
+		mux.Handle("/api/dev/session", dev.Handler())
+	}
+	gw := gateway.New(gateway.Config{
+		Hub:            gateway.NoRooms{},
+		Auth:           authn,
+		AllowedOrigins: opts.allowedOrigins,
+	})
+	mux.Handle("GET /ws", gw)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok", "version": version})
 	})
-	mux.Handle("/", web.NewHandler(files))
-	return mux
+	if opts.devProxy != nil {
+		mux.Handle("/", web.NewDevProxy(opts.devProxy))
+	} else {
+		mux.Handle("/", web.NewHandler(files))
+	}
+	return mux, gw
 }
 
 func envOr(key, fallback string) string {

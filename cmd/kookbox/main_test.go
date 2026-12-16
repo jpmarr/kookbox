@@ -8,13 +8,21 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/coder/websocket"
+	"google.golang.org/protobuf/proto"
+
+	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
+	"github.com/jpmarr/kookbox/internal/protocol"
 )
 
 func TestHealthz(t *testing.T) {
-	mux := newMux(fstest.MapFS{}, "v1.2.3")
+	mux, _ := newMux(fstest.MapFS{}, "v1.2.3", options{})
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 
@@ -31,7 +39,7 @@ func TestHealthz(t *testing.T) {
 }
 
 func TestMuxServesClient(t *testing.T) {
-	mux := newMux(fstest.MapFS{"index.html": {Data: []byte("shell")}}, "dev")
+	mux, _ := newMux(fstest.MapFS{"index.html": {Data: []byte("shell")}}, "dev", options{})
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 
@@ -48,7 +56,8 @@ func TestServeShutsDownOnCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { done <- serve(ctx, discard(), ln, newMux(fstest.MapFS{}, "dev")) }()
+	mux, gw := newMux(fstest.MapFS{}, "dev", options{})
+	go func() { done <- serve(ctx, discard(), ln, mux, gw.Shutdown) }()
 
 	waitHealthy(t, "http://"+ln.Addr().String()+"/healthz", done)
 	cancel()
@@ -68,6 +77,118 @@ func TestRunCancelledDuringStartupIsClean(t *testing.T) {
 	cancel()
 	if err := run(ctx, discard(), "127.0.0.1:0", t.TempDir()); err != nil {
 		t.Fatalf("run returned %v", err)
+	}
+}
+
+func wsURL(srv *httptest.Server, query string) string {
+	return "ws" + strings.TrimPrefix(srv.URL, "http") + "/ws" + query
+}
+
+func dialWS(t *testing.T, url string) (*websocket.Conn, int, error) {
+	t.Helper()
+	conn, resp, err := websocket.Dial(t.Context(), url, nil)
+	status := 0
+	if resp != nil {
+		status = resp.StatusCode
+		if resp.Body != nil {
+			_ = resp.Body.Close()
+		}
+	}
+	if conn != nil {
+		t.Cleanup(func() { _ = conn.CloseNow() })
+	}
+	return conn, status, err
+}
+
+func TestWebSocketRequiresAuth(t *testing.T) {
+	mux, _ := newMux(fstest.MapFS{}, "dev", options{})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	_, status, err := dialWS(t, wsURL(srv, "?dev_name=bot"))
+	if err == nil || status != http.StatusUnauthorized {
+		t.Fatalf("err=%v status=%d", err, status)
+	}
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/dev/session", strings.NewReader("name=x")))
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("dev session route without dev auth: %d", rec.Code)
+	}
+}
+
+func TestDevAuthJoinsUnknownRoom(t *testing.T) {
+	mux, gw := newMux(fstest.MapFS{}, "dev", options{devAuth: true})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	defer func() { _ = gw.Shutdown(context.Background()) }()
+
+	conn, _, err := dialWS(t, wsURL(srv, "?dev_name=bot"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := proto.Marshal(&kookboxv1.Envelope{Protocol: protocol.Version, Body: &kookboxv1.Envelope_Command{Command: &kookboxv1.Command{
+		Id: "1", Kind: &kookboxv1.Command_JoinRoom{JoinRoom: &kookboxv1.JoinRoom{RoomId: "main"}},
+	}}})
+	if err := conn.Write(t.Context(), websocket.MessageBinary, data); err != nil {
+		t.Fatal(err)
+	}
+	_, data, err = conn.Read(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var env kookboxv1.Envelope
+	if err := proto.Unmarshal(data, &env); err != nil {
+		t.Fatal(err)
+	}
+	if env.GetResult().GetError().GetCode() != kookboxv1.ErrorCode_ERROR_CODE_INVALID {
+		t.Errorf("result %v", env.GetResult())
+	}
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/dev/session", strings.NewReader(`{"name":"Jim"}`))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || len(rec.Result().Cookies()) != 1 {
+		t.Errorf("dev session: %d %v", rec.Code, rec.Result().Cookies())
+	}
+}
+
+func TestDevProxyOption(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("flutter"))
+	}))
+	defer upstream.Close()
+	target, _ := url.Parse(upstream.URL)
+	mux, _ := newMux(fstest.MapFS{}, "dev", options{devProxy: target})
+
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Body.String() != "flutter" {
+		t.Errorf("body %q", rec.Body.String())
+	}
+	health := httptest.NewRecorder()
+	mux.ServeHTTP(health, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if health.Code != http.StatusOK {
+		t.Errorf("healthz %d", health.Code)
+	}
+}
+
+func TestOptionsFromEnv(t *testing.T) {
+	t.Setenv("KOOKBOX_DEV_AUTH", "1")
+	t.Setenv("KOOKBOX_DEV_PROXY", "http://localhost:5050")
+	t.Setenv("KOOKBOX_ALLOWED_ORIGINS", "https://box.example.ts.net")
+	opts, err := optionsFromEnv()
+	if err != nil || !opts.devAuth || opts.devProxy.Host != "localhost:5050" || len(opts.allowedOrigins) != 1 {
+		t.Fatalf("opts=%+v err=%v", opts, err)
+	}
+	t.Setenv("KOOKBOX_DEV_PROXY", "localhost:5050")
+	if _, err := optionsFromEnv(); err == nil {
+		t.Error("bad proxy accepted")
+	}
+	t.Setenv("KOOKBOX_DEV_PROXY", "")
+	t.Setenv("KOOKBOX_ALLOWED_ORIGINS", "not an origin")
+	if _, err := optionsFromEnv(); err == nil {
+		t.Error("bad origin accepted")
 	}
 }
 

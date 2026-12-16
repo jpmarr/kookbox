@@ -27,6 +27,25 @@ bin/kookbox     # serves http://localhost:8080 (set KOOKBOX_ADDR to change)
 | `make smoke` | Build, start the binary and check it serves the client |
 | `make secrets` | Scan the history and working tree with gitleaks |
 
+Configuration (environment):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `KOOKBOX_ADDR` | `:8080` | Listen address |
+| `KOOKBOX_DATA` | `data` | Data directory (SQLite database) |
+| `KOOKBOX_ALLOWED_ORIGINS` | – | Extra origins allowed to open `/ws`, comma-separated (e.g. `https://kookbox.example.ts.net`). Same-host origins are always allowed |
+| `KOOKBOX_SECURE_COOKIES` | – | `1` marks cookies `Secure`; set it behind an HTTPS proxy |
+| `KOOKBOX_DEV_AUTH` | – | `1` enables name-only sign-in (`POST /api/dev/session`, or `/ws?dev_name=` for scripts). Development only |
+| `KOOKBOX_DEV_PROXY` | – | Serve the client from a `flutter run` web server instead of the embedded build |
+
+Client development against a live server: run the Flutter web server, then point kookbox at it, so `/ws` and the client share an origin and stay cross-origin isolated.
+
+```sh
+cd client && flutter run -d web-server --web-port 5050 --no-web-resources-cdn          # hot reload (JS)
+cd client && flutter run -d web-server --web-port 5050 --no-web-resources-cdn --wasm   # wasm check, no hot reload
+KOOKBOX_DEV_AUTH=1 KOOKBOX_DEV_PROXY=http://localhost:5050 go run ./cmd/kookbox         # open http://localhost:8080
+```
+
 Layout: `cmd/kookbox` (server), `internal/` (server packages), `proto/` (schema), `gen/go` and `client/lib/proto` (generated), `client/` (Flutter web app), `tools/` (pinned dev tools).
 
 Never commit secrets: configuration comes from the environment and `/data`, and `.gitignore` blocks the usual credential files.
