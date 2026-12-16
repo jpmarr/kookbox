@@ -18,6 +18,7 @@ type SearchHit struct {
 	ArtistName sql.NullString
 	AlbumTitle sql.NullString
 	DurationMs int64
+	HasArt     bool
 }
 
 // SearchOpts selects a page of search results, optionally from a single source.
@@ -29,7 +30,8 @@ type SearchOpts struct {
 }
 
 const searchTracks = `
-SELECT t.id, t.source, t.source_ref, t.title, t.artist_id, t.album_id, ar.name, al.title, t.duration_ms
+SELECT t.id, t.source, t.source_ref, t.title, t.artist_id, t.album_id, ar.name, al.title, t.duration_ms,
+    al.art_path IS NOT NULL
 FROM tracks_fts
 JOIN tracks t ON t.id = tracks_fts.rowid
 LEFT JOIN artists ar ON ar.id = t.artist_id
@@ -52,7 +54,7 @@ func (s *Store) SearchTracks(ctx context.Context, opts SearchOpts) ([]SearchHit,
 	hits := []SearchHit{}
 	for rows.Next() {
 		var h SearchHit
-		if err := rows.Scan(&h.ID, &h.Source, &h.SourceRef, &h.Title, &h.ArtistID, &h.AlbumID, &h.ArtistName, &h.AlbumTitle, &h.DurationMs); err != nil {
+		if err := rows.Scan(&h.ID, &h.Source, &h.SourceRef, &h.Title, &h.ArtistID, &h.AlbumID, &h.ArtistName, &h.AlbumTitle, &h.DurationMs, &h.HasArt); err != nil {
 			return nil, err
 		}
 		hits = append(hits, h)

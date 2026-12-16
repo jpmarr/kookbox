@@ -51,3 +51,6 @@ WHERE t.id = ?;
 
 -- name: SetAlbumArt :exec
 UPDATE albums SET art_path = @art_path WHERE id = @id AND art_path IS NOT @art_path;
+
+-- name: GetAlbumArt :one
+SELECT art_path FROM albums WHERE id = ?;

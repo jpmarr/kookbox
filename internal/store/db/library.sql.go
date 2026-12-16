@@ -10,6 +10,17 @@ import (
 	"database/sql"
 )
 
+const getAlbumArt = `-- name: GetAlbumArt :one
+SELECT art_path FROM albums WHERE id = ?
+`
+
+func (q *Queries) GetAlbumArt(ctx context.Context, id int64) (sql.NullString, error) {
+	row := q.db.QueryRowContext(ctx, getAlbumArt, id)
+	var art_path sql.NullString
+	err := row.Scan(&art_path)
+	return art_path, err
+}
+
 const getTrack = `-- name: GetTrack :one
 SELECT id, source, source_ref, title, artist_id, album_id, disc_no, track_no, duration_ms, year, isrc, autoplay, added_at, updated_at, removed_at FROM tracks WHERE id = ?
 `
