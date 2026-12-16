@@ -22,6 +22,8 @@ FLUTTER_BUILD_FLAGS := --wasm --web-content-hash --no-web-resources-cdn --releas
 .PHONY: all doctor tools gen check-gen client embed build build-go cross run smoke \
 	test test-go test-client lint lint-go lint-proto lint-client lint-ci secrets clean
 
+.NOTPARALLEL:
+
 all: build
 
 doctor:
@@ -47,8 +49,8 @@ endif
 
 check-gen: gen
 	git diff --exit-code -- $(GEN_DIRS)
-	@test -z "$$(git status --porcelain --untracked-files=all -- $(GEN_DIRS))" || \
-		{ git status --short -- $(GEN_DIRS); echo "generated code is out of date: run make gen"; exit 1; }
+	@untracked=$$(git ls-files --others --exclude-standard -- $(GEN_DIRS)); \
+		test -z "$$untracked" || { echo "$$untracked"; echo "generated code is untracked: run make gen and commit it"; exit 1; }
 
 client:
 	cd client && "$(FLUTTER)" pub get && "$(FLUTTER)" build web $(FLUTTER_BUILD_FLAGS)
@@ -58,10 +60,7 @@ embed:
 	find $(DIST) -mindepth 1 -maxdepth 1 ! -name .keep -exec rm -rf {} +
 	cp -R client/build/web/. $(DIST)/
 
-build:
-	$(MAKE) client
-	$(MAKE) embed
-	$(MAKE) build-go
+build: client embed build-go
 
 build-go:
 	go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/kookbox ./cmd/kookbox
