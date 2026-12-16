@@ -6,22 +6,83 @@ import '../protocol/protocol.dart';
 
 final browserProvider = Provider<Browser>((ref) => createBrowser());
 
+class RoomAccess {
+  const RoomAccess({
+    required this.slug,
+    this.name = '',
+    this.role = '',
+    this.permissions = const {},
+  });
+
+  factory RoomAccess.fromJson(Map<String, Object?> j) => RoomAccess(
+    slug: j['slug'] as String? ?? '',
+    name: j['name'] as String? ?? '',
+    role: j['role'] as String? ?? '',
+    permissions: {
+      for (final p in j['permissions'] as List? ?? const []) p as String,
+    },
+  );
+
+  final String slug;
+  final String name;
+  final String role;
+  final Set<String> permissions;
+}
+
 class SessionState {
   const SessionState({
     this.userId,
     this.name,
+    this.avatar,
     this.devAuth = false,
     this.unreachable = false,
+    this.serverOwner = false,
+    this.displayRoom,
+    this.rooms = const [],
+    this.pending = const [],
+    this.denied = const {},
   });
 
   static const signedOut = SessionState();
 
   final String? userId;
   final String? name;
+  final String? avatar;
   final bool devAuth;
   final bool unreachable;
+  final bool serverOwner;
+  final String? displayRoom;
+  final List<RoomAccess> rooms;
+  final List<String> pending;
+  final Set<String> denied;
 
   bool get signedIn => userId != null;
+  bool get isDisplay => displayRoom != null;
+
+  RoomAccess? room(String slug) {
+    for (final r in rooms) {
+      if (r.slug == slug) return r;
+    }
+    return null;
+  }
+
+  bool isMember(String slug) => room(slug) != null;
+
+  bool may(String slug, String permission) =>
+      room(slug)?.permissions.contains(permission) ?? false;
+
+  bool isPending(String slug) => !isMember(slug) && pending.contains(slug);
+
+  bool wasDenied(String slug) => !isMember(slug) && denied.contains(slug);
+
+  /// Where `/` should land: the default room, else the first room the user
+  /// belongs to or awaits, else null when there is none.
+  String? homeRoom(String preferred) {
+    if (rooms.isEmpty && pending.isEmpty) return null;
+    if (isMember(preferred)) return preferred;
+    if (rooms.isNotEmpty) return rooms.first.slug;
+    return pending.first;
+  }
 }
 
 class ApiError implements Exception {
@@ -34,6 +95,16 @@ class ApiError implements Exception {
   String toString() => message;
 }
 
+String apiErrorMessage(ApiResponse res) =>
+    res.body['error'] as String? ?? 'The server said ${res.status}';
+
+class JoinResult {
+  const JoinResult(this.room, {this.pending = false});
+
+  final String room;
+  final bool pending;
+}
+
 class Session extends Notifier<SessionState> {
   @override
   SessionState build() => SessionState.signedOut;
@@ -44,13 +115,26 @@ class Session extends Notifier<SessionState> {
     final res = await _browser.api('GET', '/api/me');
     final devAuth = res.body['devAuth'] == true;
     if (res.status == 200) {
+      final b = res.body;
+      final display = b['display'];
       state = SessionState(
-        userId: res.body['userId'] as String?,
-        name: res.body['name'] as String?,
+        userId: b['userId'] as String?,
+        name: b['name'] as String?,
+        avatar: b['avatar'] as String?,
         devAuth: devAuth,
+        serverOwner: b['serverOwner'] == true,
+        displayRoom: display is Map ? display['room'] as String? : null,
+        rooms: [
+          for (final r in b['rooms'] as List? ?? const [])
+            RoomAccess.fromJson((r as Map).cast<String, Object?>()),
+        ],
+        pending: [
+          for (final p in b['pending'] as List? ?? const []) p as String,
+        ],
+        denied: state.denied,
       );
     } else if (res.status == 401) {
-      state = SessionState(devAuth: devAuth);
+      state = SessionState(devAuth: devAuth, denied: state.denied);
     }
     return res.status;
   }
@@ -65,25 +149,66 @@ class Session extends Notifier<SessionState> {
 
   Future<void> devSignIn(String name) async {
     final res = await _browser.api('POST', '/api/dev/session', {'name': name});
-    if (res.status != 200) throw ApiError(res.status, _message(res));
+    if (res.status != 200) throw ApiError(res.status, apiErrorMessage(res));
     await refresh();
   }
 
-  Future<String> join(String token, String name) async {
+  Future<JoinResult> join(String token, String name, {String? avatar}) async {
     final res = await _browser.api('POST', '/api/join', {
       'token': token,
       'name': name,
+      'label': _browser.deviceLabel,
       'as': state.userId ?? '',
+      'avatar': ?avatar,
     });
     if (res.status == 409) await _quietRefresh();
-    if (res.status != 200) throw ApiError(res.status, _message(res));
+    if (res.status != 200) throw ApiError(res.status, apiErrorMessage(res));
+    final room = res.body['room'] as String? ?? '';
+    final pending = res.body['pending'] == true;
     state = SessionState(
       userId: res.body['userId'] as String?,
       name: res.body['name'] as String?,
+      avatar: avatar,
       devAuth: state.devAuth,
+      pending: pending && room.isNotEmpty ? [room] : const [],
+      denied: {...state.denied}..remove(room),
     );
     await _quietRefresh();
-    return res.body['room'] as String? ?? '';
+    return JoinResult(room, pending: pending);
+  }
+
+  /// Rechecks a pending join; a revoked device or a dropped request means the
+  /// join was denied.
+  Future<void> checkPending(String room) async {
+    final status = await refresh();
+    final gone =
+        status == 401 ||
+        (status == 200 &&
+            !state.isMember(room) &&
+            !state.pending.contains(room));
+    if (gone) state = _withDenied(room);
+  }
+
+  SessionState _withDenied(String room) => SessionState(
+    userId: state.userId,
+    name: state.name,
+    avatar: state.avatar,
+    devAuth: state.devAuth,
+    serverOwner: state.serverOwner,
+    displayRoom: state.displayRoom,
+    rooms: state.rooms,
+    pending: state.pending,
+    denied: {...state.denied, room},
+  );
+
+  Future<void> redeemHandoff(String token, {required bool replace}) async {
+    final res = await _browser.api('POST', '/api/handoff', {
+      'token': token,
+      'label': _browser.deviceLabel,
+      'replace': replace,
+    });
+    if (res.status != 200) throw ApiError(res.status, apiErrorMessage(res));
+    await refresh();
   }
 
   Future<void> _quietRefresh() async {
@@ -95,21 +220,24 @@ class Session extends Notifier<SessionState> {
   Future<void> signOut() async {
     final res = await _browser.api('DELETE', '/api/session');
     if (res.status != 204 && res.status != 401) {
-      throw ApiError(res.status, _message(res));
+      throw ApiError(res.status, apiErrorMessage(res));
     }
     signedOutByServer();
   }
 
   void signedOutByServer() => state = SessionState(devAuth: state.devAuth);
-
-  static String _message(ApiResponse res) =>
-      res.body['error'] as String? ?? 'The server said ${res.status}';
 }
 
 final sessionProvider = NotifierProvider<Session, SessionState>(Session.new);
 
+/// The `#t=` token of an invite or handoff link.
 final joinTokenProvider = Provider<String?>(
-  (ref) => ref.read(browserProvider).takeJoinToken(),
+  (ref) => ref.read(browserProvider).takeFragment('t'),
+);
+
+/// The `#c=` code of a display pairing link.
+final pairCodeProvider = Provider<String?>(
+  (ref) => ref.read(browserProvider).takeFragment('c'),
 );
 
 class Room extends Notifier<RoomView> {

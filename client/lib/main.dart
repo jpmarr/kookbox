@@ -15,7 +15,9 @@ Future<void> main() async {
 }
 
 Future<void> startSession(ProviderContainer container) async {
-  container.read(joinTokenProvider);
+  container
+    ..read(joinTokenProvider)
+    ..read(pairCodeProvider);
   await container.read(sessionProvider.notifier).start();
 }
 

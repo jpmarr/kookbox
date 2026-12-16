@@ -1,9 +1,19 @@
 import 'dart:async';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:fixnum/fixnum.dart';
 import 'package:kookbox_client/platform/browser.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
+
+class FixedRandom implements Random {
+  @override
+  int nextInt(int max) => max - 1;
+  @override
+  bool nextBool() => true;
+  @override
+  double nextDouble() => 1;
+}
 
 class FakeTransport implements Transport {
   final _ready = Completer<void>();
@@ -83,6 +93,13 @@ class FakeBrowser implements Browser {
   int signOutStatus = 204;
   Map<String, Object?>? lastJoin;
   String? joinToken;
+  String? pairCode;
+  String? avatar;
+  String? displayRoom;
+  List<Map<String, Object?>>? rooms;
+  List<String> pending = [];
+  final handlers = <String, ApiResponse Function(Map<String, Object?>? body)>{};
+  final bodies = <String, List<Map<String, Object?>?>>{};
   final calls = <String>[];
   final settings = <String, String>{};
   final transports = <FakeTransport>[];
@@ -93,6 +110,26 @@ class FakeBrowser implements Browser {
 
   @override
   Uri get base => Uri.parse('http://kookbox.test:8080/room/main');
+
+  @override
+  String get deviceLabel => 'Test';
+
+  void on(
+    String route,
+    ApiResponse Function(Map<String, Object?>? body) handler,
+  ) => handlers[route] = handler;
+
+  int count(String route) => calls.where((c) => c == route).length;
+
+  void member(String room, List<String> permissions) => rooms = [
+    ...?rooms?.where((r) => r['slug'] != room),
+    {
+      'slug': room,
+      'name': room,
+      'role': 'listener',
+      'permissions': permissions,
+    },
+  ];
 
   @override
   FakeTransport connect(Uri url) {
@@ -107,8 +144,11 @@ class FakeBrowser implements Browser {
     String path, [
     Map<String, Object?>? body,
   ]) async {
-    calls.add('$method $path');
-    switch ('$method $path') {
+    final route = '$method $path';
+    calls.add(route);
+    (bodies[route] ??= []).add(body);
+    if (handlers[route] case final handler?) return handler(body);
+    switch (route) {
       case 'GET /api/me':
         if (meFailure case final status?) return ApiResponse(status);
         final n = name;
@@ -116,7 +156,11 @@ class FakeBrowser implements Browser {
         return ApiResponse(200, {
           'userId': 'u_$n',
           'name': n,
+          'avatar': avatar,
           'devAuth': devAuth,
+          'display': displayRoom == null ? null : {'room': displayRoom},
+          'rooms': ?rooms,
+          'pending': pending,
         });
       case 'POST /api/dev/session':
         posted.add(body!['name']! as String);
@@ -127,6 +171,10 @@ class FakeBrowser implements Browser {
         lastJoin = body;
         if (joinResponse.status != 200) return joinResponse;
         name ??= body['name']! as String;
+        avatar ??= body['avatar'] as String?;
+        if (joinResponse.body['pending'] == true) {
+          pending = [joinResponse.body['room']! as String];
+        }
         return ApiResponse(200, {
           ...joinResponse.body,
           'userId': 'u_$name',
@@ -141,10 +189,18 @@ class FakeBrowser implements Browser {
   }
 
   @override
-  String? takeJoinToken() {
-    final t = joinToken;
-    joinToken = null;
-    return t;
+  String? takeFragment(String key) {
+    switch (key) {
+      case 't':
+        final t = joinToken;
+        joinToken = null;
+        return t;
+      case 'c':
+        final c = pairCode;
+        pairCode = null;
+        return c;
+    }
+    return null;
   }
 
   @override

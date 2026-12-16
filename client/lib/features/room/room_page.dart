@@ -4,7 +4,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../net/room_connection.dart';
 import '../../state/providers.dart';
+import '../signin/join_waiting.dart';
 import '../signin/signed_out.dart';
+import 'handoff_sheet.dart';
+import 'join_requests.dart';
+import 'join_settings.dart';
 import 'queue_view.dart';
 import 'search_panel.dart';
 
@@ -15,18 +19,60 @@ class RoomPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(sessionProvider);
+    if (session.isPending(roomId) || session.wasDenied(roomId)) {
+      return JoinWaitingView(room: roomId);
+    }
+    return _RoomView(roomId: roomId);
+  }
+}
+
+enum _MenuItem { handoff, joinSettings }
+
+class _RoomView extends ConsumerWidget {
+  const _RoomView({required this.roomId});
+
+  final String roomId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final view = ref.watch(roomProvider(roomId));
     final room = ref.read(roomProvider(roomId).notifier);
-    final name = ref.watch(sessionProvider).name;
+    final session = ref.watch(sessionProvider);
+    final name = session.name;
     redirectWhenSignedOut(ref, context, roomId, '/room/$roomId');
     return Scaffold(
       appBar: AppBar(
         title: Text('kookbox · $roomId'),
         actions: [
+          if (session.may(roomId, 'invite')) JoinRequestsButton(roomId: roomId),
           TextButton(
-            onPressed: () =>
-                context.go('/display?room=${Uri.encodeComponent(roomId)}'),
+            onPressed: () => context.go('/display'),
             child: const Text('Display'),
+          ),
+          PopupMenuButton<_MenuItem>(
+            key: const Key('room-menu'),
+            onSelected: (item) => switch (item) {
+              _MenuItem.handoff => showHandoff(context),
+              _MenuItem.joinSettings => showJoinSettings(context, roomId),
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                value: _MenuItem.handoff,
+                child: ListTile(
+                  leading: Icon(Icons.devices),
+                  title: Text('Add another device'),
+                ),
+              ),
+              if (session.may(roomId, 'manage_room'))
+                const PopupMenuItem(
+                  value: _MenuItem.joinSettings,
+                  child: ListTile(
+                    leading: Icon(Icons.qr_code),
+                    title: Text('Join QR settings'),
+                  ),
+                ),
+            ],
           ),
           IconButton(
             tooltip: 'Sign out ${name ?? ''}',

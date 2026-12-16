@@ -1,0 +1,58 @@
+import 'package:fixnum/fixnum.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kookbox_client/app/router.dart';
+import 'package:kookbox_client/main.dart';
+import 'package:kookbox_client/protocol/protocol.dart';
+import 'package:kookbox_client/state/providers.dart';
+
+import 'fakes.dart';
+
+Future<FakeBrowser> pumpApp(
+  WidgetTester tester, {
+  String? name = 'jo',
+  bool devAuth = true,
+  String? joinToken,
+  String? at,
+  int? meFailure,
+  String? displayRoom,
+  void Function(FakeBrowser)? setUp,
+}) async {
+  final browser = FakeBrowser(name: name, devAuth: devAuth)
+    ..joinToken = joinToken
+    ..meFailure = meFailure
+    ..displayRoom = displayRoom;
+  setUp?.call(browser);
+  final container = ProviderContainer(
+    overrides: [browserProvider.overrideWithValue(browser)],
+  );
+  addTearDown(container.dispose);
+  await tester.runAsync(() => startSession(container));
+  if (at != null) container.read(routerProvider).go(at);
+  await tester.pumpWidget(
+    UncontrolledProviderScope(container: container, child: const KookboxApp()),
+  );
+  await tester.pump();
+  return browser;
+}
+
+Future<void> goLive(WidgetTester tester, FakeTransport t) async {
+  t.open();
+  await tester.pump();
+  t.pushResult(
+    Result(
+      commandId: t.sent.last.id,
+      joinRoom: JoinRoomResult(epoch: 'e1', seq: Int64(1)),
+    ),
+  );
+  t.pushEvent(
+    snapshotEvent(
+      'main',
+      1,
+      now: entry('np', title: 'Now Song'),
+      queue: [entry('f1', title: 'Filler One')],
+    ),
+  );
+  await tester.pump();
+  await tester.pump();
+}

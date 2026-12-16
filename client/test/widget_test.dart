@@ -1,59 +1,10 @@
-import 'package:fixnum/fixnum.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kookbox_client/app/router.dart';
-import 'package:kookbox_client/main.dart';
 import 'package:kookbox_client/platform/browser.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
-import 'package:kookbox_client/state/providers.dart';
 
+import 'support/app.dart';
 import 'support/fakes.dart';
-
-Future<FakeBrowser> pumpApp(
-  WidgetTester tester, {
-  String? name = 'jo',
-  bool devAuth = true,
-  String? joinToken,
-  String? at,
-  int? meFailure,
-}) async {
-  final browser = FakeBrowser(name: name, devAuth: devAuth)
-    ..joinToken = joinToken
-    ..meFailure = meFailure;
-  final container = ProviderContainer(
-    overrides: [browserProvider.overrideWithValue(browser)],
-  );
-  addTearDown(container.dispose);
-  await tester.runAsync(() => startSession(container));
-  if (at != null) container.read(routerProvider).go(at);
-  await tester.pumpWidget(
-    UncontrolledProviderScope(container: container, child: const KookboxApp()),
-  );
-  await tester.pump();
-  return browser;
-}
-
-Future<void> goLive(WidgetTester tester, FakeTransport t) async {
-  t.open();
-  await tester.pump();
-  t.pushResult(
-    Result(
-      commandId: t.sent.last.id,
-      joinRoom: JoinRoomResult(epoch: 'e1', seq: Int64(1)),
-    ),
-  );
-  t.pushEvent(
-    snapshotEvent(
-      'main',
-      1,
-      now: entry('np', title: 'Now Song'),
-      queue: [entry('f1', title: 'Filler One')],
-    ),
-  );
-  await tester.pump();
-  await tester.pump();
-}
 
 void main() {
   testWidgets('without a name the app asks to sign in, then opens the room', (
@@ -275,10 +226,12 @@ void main() {
   });
 
   testWidgets('display offers no speaker for an unknown room', (tester) async {
-    final browser = await pumpApp(tester);
-    ProviderScope.containerOf(tester.element(find.byType(KookboxApp)))
-        .read(routerProvider)
-        .go('/display?room=nope');
+    final browser = await pumpApp(
+      tester,
+      name: 'Display · nope',
+      displayRoom: 'nope',
+      at: '/display',
+    );
     await tester.pumpAndSettle();
     final t = browser.transports.last;
     t.open();
@@ -297,11 +250,12 @@ void main() {
   });
 
   testWidgets('display starts the speaker on a tap', (tester) async {
-    final browser = await pumpApp(tester);
-    final router = ProviderScope.containerOf(
-      tester.element(find.byType(KookboxApp)),
-    ).read(routerProvider);
-    router.go('/display');
+    final browser = await pumpApp(
+      tester,
+      name: 'Display · main',
+      displayRoom: 'main',
+      at: '/display',
+    );
     await tester.pumpAndSettle();
     await goLive(tester, browser.transports.last);
     expect(find.text('Now Song'), findsOneWidget);

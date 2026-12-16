@@ -1,22 +1,34 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../state/providers.dart';
 import '../../net/room_connection.dart';
+import '../../state/providers.dart';
 import '../room/queue_view.dart';
-import '../signin/signed_out.dart';
+import 'join_qr_panel.dart';
+import 'pairing_screen.dart';
 import 'speaker.dart';
 
-class DisplayPage extends ConsumerStatefulWidget {
-  const DisplayPage({super.key, required this.roomId});
+class DisplayPage extends ConsumerWidget {
+  const DisplayPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final room = ref.watch(sessionProvider.select((s) => s.displayRoom));
+    if (room == null) return const PairingScreen();
+    return DisplayRoomView(key: ValueKey(room), roomId: room);
+  }
+}
+
+class DisplayRoomView extends ConsumerStatefulWidget {
+  const DisplayRoomView({super.key, required this.roomId});
 
   final String roomId;
 
   @override
-  ConsumerState<DisplayPage> createState() => _DisplayPageState();
+  ConsumerState<DisplayRoomView> createState() => _DisplayRoomViewState();
 }
 
-class _DisplayPageState extends ConsumerState<DisplayPage> {
+class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
   late final Speaker _speaker;
 
   @override
@@ -41,38 +53,41 @@ class _DisplayPageState extends ConsumerState<DisplayPage> {
       if (s == LinkStatus.roomNotFound || s == LinkStatus.notMember) {
         _speaker.stop();
       }
+      if (s == LinkStatus.unauthorized) {
+        ref.read(sessionProvider.notifier).signedOutByServer();
+      }
     });
-    redirectWhenSignedOut(
-      ref,
-      context,
-      widget.roomId,
-      Uri(
-        path: '/display',
-        queryParameters: {'room': widget.roomId},
-      ).toString(),
-    );
     return Scaffold(
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(24),
+        child: Stack(
           children: [
-            LinkBanner(
-              status: view.status,
-              onReload: () => ref.read(browserProvider).reload(),
-            ),
-            if (view.status != LinkStatus.roomNotFound &&
-                view.status != LinkStatus.notMember)
-              ValueListenableBuilder(
-                valueListenable: _speaker,
-                builder: (context, status, _) => SpeakerControl(
-                  status: status,
-                  onStart: _speaker.start,
-                  onStop: _speaker.stop,
+            ListView(
+              padding: const EdgeInsets.all(24),
+              children: [
+                LinkBanner(
+                  status: view.status,
+                  onReload: () => ref.read(browserProvider).reload(),
                 ),
-              ),
-            NowPlaying(entry: view.room.nowPlaying, large: true),
-            const Divider(),
-            QueueList(queue: view.room.queue, large: true),
+                if (view.status != LinkStatus.roomNotFound &&
+                    view.status != LinkStatus.notMember)
+                  ValueListenableBuilder(
+                    valueListenable: _speaker,
+                    builder: (context, status, _) => SpeakerControl(
+                      status: status,
+                      onStart: _speaker.start,
+                      onStop: _speaker.stop,
+                    ),
+                  ),
+                NowPlaying(entry: view.room.nowPlaying, large: true),
+                const Divider(),
+                QueueList(queue: view.room.queue, large: true),
+              ],
+            ),
+            Positioned(
+              right: 24,
+              bottom: 24,
+              child: JoinQrPanel(roomId: widget.roomId),
+            ),
           ],
         ),
       ),

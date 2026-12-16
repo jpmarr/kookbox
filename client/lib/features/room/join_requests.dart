@@ -1,0 +1,200 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../state/api.dart';
+import '../../state/providers.dart';
+import '../../ui/avatar.dart';
+
+const joinRequestsOpenPoll = Duration(seconds: 10);
+const joinRequestsIdlePoll = Duration(seconds: 30);
+
+class JoinRequestsPoller extends ValueNotifier<List<JoinRequest>> {
+  JoinRequestsPoller(this._fetch) : super(const []);
+
+  final Future<List<JoinRequest>> Function() _fetch;
+  Timer? _timer;
+  bool _open = false;
+  bool _disposed = false;
+
+  set open(bool v) {
+    _open = v;
+    if (v) refresh();
+  }
+
+  Future<void> refresh() async {
+    _timer?.cancel();
+    try {
+      final list = await _fetch();
+      if (!_disposed) value = list;
+    } catch (_) {}
+    if (_disposed) return;
+    _timer?.cancel();
+    _timer = Timer(
+      _open ? joinRequestsOpenPoll : joinRequestsIdlePoll,
+      refresh,
+    );
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _timer?.cancel();
+    super.dispose();
+  }
+}
+
+class JoinRequestsButton extends ConsumerStatefulWidget {
+  const JoinRequestsButton({super.key, required this.roomId});
+
+  final String roomId;
+
+  @override
+  ConsumerState<JoinRequestsButton> createState() => _JoinRequestsButtonState();
+}
+
+class _JoinRequestsButtonState extends ConsumerState<JoinRequestsButton> {
+  late final JoinRequestsPoller _poller;
+
+  @override
+  void initState() {
+    super.initState();
+    final api = ref.read(apiProvider);
+    _poller = JoinRequestsPoller(() => api.joinRequests(widget.roomId))
+      ..refresh();
+  }
+
+  @override
+  void dispose() {
+    _poller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openSheet() async {
+    _poller.open = true;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => JoinRequestsSheet(roomId: widget.roomId, poller: _poller),
+    );
+    if (mounted) _poller.open = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder(
+      valueListenable: _poller,
+      builder: (context, requests, _) => IconButton(
+        key: const Key('join-requests'),
+        tooltip: 'Join requests',
+        onPressed: _openSheet,
+        icon: Badge.count(
+          count: requests.length,
+          isLabelVisible: requests.isNotEmpty,
+          child: const Icon(Icons.person_add_alt),
+        ),
+      ),
+    );
+  }
+}
+
+class JoinRequestsSheet extends ConsumerStatefulWidget {
+  const JoinRequestsSheet({
+    super.key,
+    required this.roomId,
+    required this.poller,
+  });
+
+  final String roomId;
+  final JoinRequestsPoller poller;
+
+  @override
+  ConsumerState<JoinRequestsSheet> createState() => _JoinRequestsSheetState();
+}
+
+class _JoinRequestsSheetState extends ConsumerState<JoinRequestsSheet> {
+  final _busy = <String>{};
+  String? _message;
+
+  Future<void> _decide(JoinRequest r, bool approve) async {
+    setState(() {
+      _busy.add(r.userId);
+      _message = null;
+    });
+    try {
+      await ref
+          .read(apiProvider)
+          .decideJoinRequest(widget.roomId, r.userId, approve);
+      if (mounted) {
+        setState(
+          () => _message = approve
+              ? '${r.name} is in.'
+              : '${r.name} was turned away.',
+        );
+      }
+    } on ApiError catch (e) {
+      if (mounted) {
+        setState(
+          () => _message = e.status == 409
+              ? 'Someone already answered ${r.name}.'
+              : e.message,
+        );
+      }
+    } catch (e) {
+      if (mounted) setState(() => _message = 'That failed: $e');
+    } finally {
+      if (mounted) setState(() => _busy.remove(r.userId));
+    }
+    await widget.poller.refresh();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return SafeArea(
+      child: ValueListenableBuilder(
+        valueListenable: widget.poller,
+        builder: (context, requests, _) => ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(title: Text('Waiting to join', style: text.titleLarge)),
+            if (_message != null)
+              ListTile(
+                key: const Key('join-requests-message'),
+                title: Text(_message!),
+              ),
+            if (requests.isEmpty)
+              const ListTile(title: Text('Nobody is waiting.')),
+            for (final r in requests)
+              ListTile(
+                key: ValueKey('join-request-${r.userId}'),
+                leading: AvatarBadge(avatar: r.avatar, name: r.name),
+                title: Text(r.name),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextButton(
+                      key: Key('deny-${r.userId}'),
+                      onPressed: _busy.contains(r.userId)
+                          ? null
+                          : () => _decide(r, false),
+                      child: const Text('Deny'),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      key: Key('approve-${r.userId}'),
+                      onPressed: _busy.contains(r.userId)
+                          ? null
+                          : () => _decide(r, true),
+                      child: const Text('Approve'),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../state/providers.dart';
+import '../../ui/avatar.dart';
+import 'join_waiting.dart';
 
 class JoinPage extends ConsumerStatefulWidget {
   const JoinPage({super.key});
@@ -13,6 +15,7 @@ class JoinPage extends ConsumerStatefulWidget {
 
 class _JoinPageState extends ConsumerState<JoinPage> {
   final _name = TextEditingController();
+  Avatar _avatar = Avatar.random();
   String? _error;
   bool _busy = false;
 
@@ -29,10 +32,16 @@ class _JoinPageState extends ConsumerState<JoinPage> {
       _error = null;
     });
     try {
-      final room = await ref
+      final signedIn = ref.read(sessionProvider).signedIn;
+      final joined = await ref
           .read(sessionProvider.notifier)
-          .join(token, _name.text.trim());
+          .join(
+            token,
+            _name.text.trim(),
+            avatar: signedIn ? null : _avatar.key,
+          );
       if (!mounted) return;
+      final room = joined.room;
       context.go(room.isEmpty ? '/' : '/room/${Uri.encodeComponent(room)}');
     } on ApiError catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -47,49 +56,73 @@ class _JoinPageState extends ConsumerState<JoinPage> {
   Widget build(BuildContext context) {
     final token = ref.watch(joinTokenProvider);
     final session = ref.watch(sessionProvider);
+    if ((token == null || token.isEmpty) && session.pending.isNotEmpty) {
+      return JoinWaitingView(room: session.pending.first);
+    }
     return Scaffold(
       body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('kookbox', style: Theme.of(context).textTheme.displaySmall),
-              const SizedBox(height: 12),
-              if (token == null || token.isEmpty)
-                const Text(
-                  'This invite link is incomplete. Open the whole link again.',
-                  textAlign: TextAlign.center,
-                )
-              else ...[
-                if (session.signedIn)
-                  Text('Join as ${session.name}', key: const Key('join-as'))
-                else
-                  TextField(
-                    key: const Key('join-name'),
-                    controller: _name,
-                    autofocus: true,
-                    decoration: const InputDecoration(labelText: 'Your name'),
-                    onSubmitted: (_) => _submit(token),
-                  ),
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      _error!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'kookbox',
+                  style: Theme.of(context).textTheme.displaySmall,
+                ),
+                const SizedBox(height: 12),
+                if (token == null || token.isEmpty)
+                  const Text(
+                    'This invite link is incomplete. Open the whole link again.',
+                    textAlign: TextAlign.center,
+                  )
+                else ...[
+                  if (session.signedIn)
+                    Text('Join as ${session.name}', key: const Key('join-as'))
+                  else ...[
+                    TextField(
+                      key: const Key('join-name'),
+                      controller: _name,
+                      autofocus: true,
+                      decoration: const InputDecoration(labelText: 'Your name'),
+                      onSubmitted: (_) => _submit(token),
+                    ),
+                    const SizedBox(height: 16),
+                    ValueListenableBuilder(
+                      valueListenable: _name,
+                      builder: (_, name, _) => AvatarBadge(
+                        avatar: _avatar.key,
+                        name: name.text,
+                        size: 56,
                       ),
                     ),
+                    const SizedBox(height: 8),
+                    AvatarPicker(
+                      value: _avatar,
+                      onChanged: (a) => setState(() => _avatar = a),
+                    ),
+                  ],
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        _error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    key: const Key('join-submit'),
+                    onPressed: _busy ? null : () => _submit(token),
+                    child: const Text('Join the room'),
                   ),
-                const SizedBox(height: 12),
-                FilledButton(
-                  key: const Key('join-submit'),
-                  onPressed: _busy ? null : () => _submit(token),
-                  child: const Text('Join the room'),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

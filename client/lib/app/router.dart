@@ -1,8 +1,9 @@
-import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/display/display_page.dart';
+import '../features/handoff/handoff_page.dart';
+import '../features/pair/pair_page.dart';
 import '../features/room/room_page.dart';
 import '../features/signin/join_page.dart';
 import '../features/signin/signin_page.dart';
@@ -10,31 +11,40 @@ import '../state/providers.dart';
 
 const defaultRoom = 'main';
 
+const _openRoutes = {'/signin', '/join', '/display', '/handoff'};
+
 final routerProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
     redirect: (context, state) {
-      final open = {'/signin', '/join'};
-      if (open.contains(state.matchedLocation)) return null;
-      if (ref.read(sessionProvider).signedIn) return null;
+      final location = state.matchedLocation;
+      if (_openRoutes.contains(location)) return null;
+      final session = ref.read(sessionProvider);
+      if (session.isDisplay) return '/display';
+      if (session.signedIn) return null;
       return Uri(
         path: '/signin',
         queryParameters: {'from': state.uri.toString()},
       ).toString();
     },
     routes: [
-      GoRoute(path: '/', redirect: (_, _) => '/room/$defaultRoom'),
+      GoRoute(
+        path: '/',
+        redirect: (_, _) {
+          final session = ref.read(sessionProvider);
+          final room = session.rooms.isEmpty
+              ? (session.pending.firstOrNull ?? defaultRoom)
+              : session.homeRoom(defaultRoom)!;
+          return '/room/${Uri.encodeComponent(room)}';
+        },
+      ),
       GoRoute(
         path: '/room/:id',
         builder: (_, state) => RoomPage(roomId: state.pathParameters['id']!),
       ),
-      GoRoute(
-        path: '/display',
-        builder: (_, state) {
-          final room = state.uri.queryParameters['room'] ?? defaultRoom;
-          return DisplayPage(key: ValueKey(room), roomId: room);
-        },
-      ),
+      GoRoute(path: '/display', builder: (_, _) => const DisplayPage()),
+      GoRoute(path: '/pair', builder: (_, _) => const PairPage()),
       GoRoute(path: '/join', builder: (_, _) => const JoinPage()),
+      GoRoute(path: '/handoff', builder: (_, _) => const HandoffPage()),
       GoRoute(
         path: '/signin',
         builder: (_, state) => SignInPage(

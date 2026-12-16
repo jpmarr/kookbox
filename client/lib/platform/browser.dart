@@ -35,6 +35,9 @@ class ApiResponse {
 
 abstract interface class Browser {
   Uri get base;
+
+  /// A coarse name for this device, such as "iPhone", for the device list.
+  String get deviceLabel;
   Transport connect(Uri url);
 
   Future<ApiResponse> api(
@@ -43,8 +46,9 @@ abstract interface class Browser {
     Map<String, Object?>? body,
   ]);
 
-  /// Also strips the `#t=` fragment from the address bar and history.
-  String? takeJoinToken();
+  /// Reads a `#key=value` fragment and strips it from the address bar and
+  /// history. Returns '' for a malformed value.
+  String? takeFragment(String key);
   String? readSetting(String key);
   void writeSetting(String key, String? value);
 

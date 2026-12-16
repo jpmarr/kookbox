@@ -14,6 +14,23 @@ class _WebBrowser implements Browser {
   Uri get base => Uri.base;
 
   @override
+  String get deviceLabel {
+    final ua = web.window.navigator.userAgent;
+    for (final (needle, label) in [
+      ('iPhone', 'iPhone'),
+      ('iPad', 'iPad'),
+      ('Android', 'Android'),
+      ('CrOS', 'Chromebook'),
+      ('Mac OS', 'Mac'),
+      ('Windows', 'Windows'),
+      ('Linux', 'Linux'),
+    ]) {
+      if (ua.contains(needle)) return label;
+    }
+    return 'Browser';
+  }
+
+  @override
   Transport connect(Uri url) => _WebTransport(url);
 
   // Aborting, not just ceasing to wait, stops a late response setting the cookie.
@@ -54,12 +71,13 @@ class _WebBrowser implements Browser {
   }
 
   @override
-  String? takeJoinToken() {
+  String? takeFragment(String key) {
     final hash = web.window.location.hash;
-    if (!hash.startsWith('#t=')) return null;
+    final prefix = '#$key=';
+    if (!hash.startsWith(prefix)) return null;
     final loc = web.window.location;
     web.window.history.replaceState(null, '', '${loc.pathname}${loc.search}');
-    final token = hash.substring(3);
+    final token = hash.substring(prefix.length);
     return RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(token) ? token : '';
   }
 

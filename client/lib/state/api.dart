@@ -1,0 +1,210 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../platform/browser.dart';
+import 'providers.dart';
+
+DateTime? parseTime(Object? v) => switch (v) {
+  final String s => DateTime.tryParse(s),
+  final int ms => DateTime.fromMillisecondsSinceEpoch(ms),
+  _ => null,
+};
+
+String _room(String slug) => '/api/rooms/${Uri.encodeComponent(slug)}';
+
+class PairingCode {
+  const PairingCode({
+    required this.code,
+    required this.pollToken,
+    required this.url,
+    required this.expiresAt,
+  });
+
+  final String code;
+  final String pollToken;
+  final String url;
+  final DateTime? expiresAt;
+}
+
+enum JoinMode {
+  rotating,
+  frozen,
+  hidden;
+
+  static JoinMode parse(Object? v) =>
+      values.firstWhere((m) => m.name == v, orElse: () => rotating);
+}
+
+class JoinSettings {
+  const JoinSettings({this.mode = JoinMode.rotating, this.approval = false});
+
+  final JoinMode mode;
+  final bool approval;
+}
+
+class JoinCode {
+  const JoinCode({
+    required this.mode,
+    this.approval = false,
+    this.url,
+    this.expiresAt,
+    this.rotatesAt,
+  });
+
+  final JoinMode mode;
+  final bool approval;
+  final String? url;
+  final DateTime? expiresAt;
+  final DateTime? rotatesAt;
+}
+
+class JoinRequest {
+  const JoinRequest({
+    required this.userId,
+    required this.name,
+    this.avatar,
+    this.createdAt,
+  });
+
+  final String userId;
+  final String name;
+  final String? avatar;
+  final DateTime? createdAt;
+}
+
+class Handoff {
+  const Handoff({required this.url, required this.expiresAt});
+
+  final String url;
+  final DateTime? expiresAt;
+}
+
+class HandoffPreview {
+  const HandoffPreview({required this.name, this.avatar});
+
+  final String name;
+  final String? avatar;
+}
+
+class KookboxApi {
+  KookboxApi(this._browser);
+
+  final Browser _browser;
+
+  Future<ApiResponse> _call(
+    String method,
+    String path, [
+    Map<String, Object?>? body,
+    Set<int> ok = const {200},
+  ]) async {
+    final res = await _browser.api(method, path, body);
+    if (!ok.contains(res.status)) {
+      throw ApiError(res.status, apiErrorMessage(res));
+    }
+    return res;
+  }
+
+  Future<PairingCode> startPairing() async {
+    final b = (await _call('POST', '/api/display/pair', const {})).body;
+    return PairingCode(
+      code: b['code'] as String? ?? '',
+      pollToken: b['pollToken'] as String? ?? '',
+      url: b['url'] as String? ?? '',
+      expiresAt: parseTime(b['expiresAt']),
+    );
+  }
+
+  /// Returns the paired room once approved, or null while still waiting.
+  Future<String?> claimPairing(String pollToken) async {
+    final res = await _call(
+      'POST',
+      '/api/display/pair/claim',
+      {'pollToken': pollToken},
+      const {200, 202},
+    );
+    return res.status == 200 ? res.body['room'] as String? ?? '' : null;
+  }
+
+  Future<DateTime?> previewPairing(String code) async {
+    final b = (await _call('POST', '/api/display/pair/preview', {
+      'code': code,
+    })).body;
+    return parseTime(b['expiresAt']);
+  }
+
+  Future<void> approvePairing(String code, String room) => _call(
+    'POST',
+    '/api/display/pair/approve',
+    {'code': code, 'room': room},
+    const {200, 204},
+  );
+
+  Future<JoinCode> joinCode(String room) async {
+    final b = (await _call('POST', '${_room(room)}/join-code', const {})).body;
+    return JoinCode(
+      mode: JoinMode.parse(b['mode']),
+      approval: b['approval'] == true,
+      url: b['url'] as String?,
+      expiresAt: parseTime(b['expiresAt']),
+      rotatesAt: parseTime(b['rotatesAt']),
+    );
+  }
+
+  Future<JoinSettings> joinSettings(String room) async {
+    final b = (await _call('GET', '${_room(room)}/join-settings')).body;
+    return JoinSettings(
+      mode: JoinMode.parse(b['mode']),
+      approval: b['approval'] == true,
+    );
+  }
+
+  Future<void> setJoinSettings(String room, JoinSettings s) => _call(
+    'PUT',
+    '${_room(room)}/join-settings',
+    {'mode': s.mode.name, 'approval': s.approval},
+    const {200, 204},
+  );
+
+  Future<List<JoinRequest>> joinRequests(String room) async {
+    final b = (await _call('GET', '${_room(room)}/join-requests')).body;
+    return [
+      for (final r in b['requests'] as List? ?? const [])
+        if (r is Map)
+          JoinRequest(
+            userId: r['userId'] as String? ?? '',
+            name: r['name'] as String? ?? '',
+            avatar: r['avatar'] as String?,
+            createdAt: parseTime(r['createdAt']),
+          ),
+    ];
+  }
+
+  Future<void> decideJoinRequest(String room, String user, bool approve) =>
+      _call(
+        'POST',
+        '${_room(room)}/join-requests/${Uri.encodeComponent(user)}',
+        {'approve': approve},
+        const {200, 204},
+      );
+
+  Future<Handoff> createHandoff() async {
+    final b = (await _call('POST', '/api/me/handoff', const {})).body;
+    return Handoff(
+      url: b['url'] as String? ?? '',
+      expiresAt: parseTime(b['expiresAt']),
+    );
+  }
+
+  Future<HandoffPreview> previewHandoff(String token) async {
+    final b = (await _call('POST', '/api/handoff/preview', {
+      'token': token,
+    })).body;
+    return HandoffPreview(
+      name: b['name'] as String? ?? '',
+      avatar: b['avatar'] as String?,
+    );
+  }
+}
+
+final apiProvider = Provider<KookboxApi>(
+  (ref) => KookboxApi(ref.read(browserProvider)),
+);
