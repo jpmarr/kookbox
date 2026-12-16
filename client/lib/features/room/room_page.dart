@@ -38,25 +38,19 @@ class RoomPage extends ConsumerWidget {
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            LinkBanner(
-              status: view.status,
-              onReload: () => ref.read(browserProvider).reload(),
-            ),
-            NowPlaying(entry: view.room.nowPlaying),
-            const Divider(),
-            SearchPanel(
-              send: room.send,
-              enabled: view.status == LinkStatus.live,
-            ),
-            const Divider(),
-            const ListTile(title: Text('Up next')),
-            QueueList(queue: view.room.queue),
-          ],
-        ),
+      body: ListView(
+        children: [
+          LinkBanner(
+            status: view.status,
+            onReload: () => ref.read(browserProvider).reload(),
+          ),
+          NowPlaying(entry: view.room.nowPlaying),
+          const Divider(),
+          SearchPanel(send: room.send, enabled: view.status == LinkStatus.live),
+          const Divider(),
+          const ListTile(title: Text('Up next')),
+          QueueList(queue: view.room.queue),
+        ],
       ),
     );
   }

@@ -16,7 +16,8 @@ class SearchPanel extends StatefulWidget {
   State<SearchPanel> createState() => _SearchPanelState();
 }
 
-class _SearchPanelState extends State<SearchPanel> {
+class _SearchPanelState extends State<SearchPanel>
+    with AutomaticKeepAliveClientMixin {
   static const debounce = Duration(milliseconds: 250);
 
   final _controller = TextEditingController();
@@ -86,7 +87,11 @@ class _SearchPanelState extends State<SearchPanel> {
   }
 
   @override
+  bool get wantKeepAlive => true;
+
+  @override
   Widget build(BuildContext context) {
+    super.build(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

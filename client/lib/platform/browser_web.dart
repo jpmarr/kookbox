@@ -19,28 +19,32 @@ class _WebBrowser implements Browser {
   @override
   Future<int> postDevSession(String name) async {
     final headers = web.Headers()..append('Content-Type', 'application/json');
-    final res = await web.window
-        .fetch(
-          '/api/dev/session'.toJS,
-          web.RequestInit(
-            method: 'POST',
-            headers: headers,
-            body: jsonEncode({'name': name}).toJS,
-            credentials: 'same-origin',
-          ),
-        )
-        .toDart;
+    final res = await _session(
+      web.RequestInit(
+        method: 'POST',
+        headers: headers,
+        body: jsonEncode({'name': name}).toJS,
+        credentials: 'same-origin',
+      ),
+    );
     return res.status;
   }
 
   @override
-  Future<void> deleteDevSession() async {
-    await web.window
-        .fetch(
-          '/api/dev/session'.toJS,
-          web.RequestInit(method: 'DELETE', credentials: 'same-origin'),
-        )
-        .toDart;
+  Future<void> deleteDevSession() =>
+      _session(web.RequestInit(method: 'DELETE', credentials: 'same-origin'));
+
+  // Aborting, not just ceasing to wait, stops a late response setting the cookie.
+  Future<web.Response> _session(web.RequestInit init) async {
+    final abort = web.AbortController();
+    final timer = Timer(sessionRequestTimeout, abort.abort);
+    try {
+      return await web.window
+          .fetch('/api/dev/session'.toJS, init..signal = abort.signal)
+          .toDart;
+    } finally {
+      timer.cancel();
+    }
   }
 
   @override

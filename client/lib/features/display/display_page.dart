@@ -17,10 +17,16 @@ class DisplayPage extends ConsumerStatefulWidget {
 }
 
 class _DisplayPageState extends ConsumerState<DisplayPage> {
-  late final Speaker _speaker = Speaker(
-    roomId: widget.roomId,
-    audio: ref.read(browserProvider).createAudio(),
-  );
+  late final Speaker _speaker;
+
+  @override
+  void initState() {
+    super.initState();
+    _speaker = Speaker(
+      roomId: widget.roomId,
+      audio: ref.read(browserProvider).createAudio(),
+    );
+  }
 
   @override
   void dispose() {

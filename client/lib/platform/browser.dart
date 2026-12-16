@@ -16,6 +16,8 @@ enum AudioEvent { playing, stalled, ended, error }
 
 class PlaybackBlocked implements Exception {}
 
+const sessionRequestTimeout = Duration(seconds: 10);
+
 abstract interface class AudioOutput {
   /// Throws [PlaybackBlocked] when the autoplay policy refuses playback.
   Future<void> play(String url);
