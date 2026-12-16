@@ -1,0 +1,25 @@
+name: kookbox_fx_spike
+description: "Throwaway FX spike harness: Flame + fragment shaders on skwasm and CanvasKit."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.3
+
+dependencies:
+  flame: ^1.38.2
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  web: ^1.1.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  shaders:
+    - shaders/bg.frag
+    - shaders/gel.frag
