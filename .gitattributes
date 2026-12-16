@@ -1,0 +1,4 @@
+/gen/** linguist-generated=true
+/client/lib/proto/** linguist-generated=true
+/client/pubspec.lock linguist-generated=true
+/tools/**/pubspec.lock linguist-generated=true
