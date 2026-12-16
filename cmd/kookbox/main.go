@@ -52,8 +52,12 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	if err != nil {
 		return err
 	}
+	return serve(ctx, logger, ln, newMux(files, version))
+}
+
+func serve(ctx context.Context, logger *slog.Logger, ln net.Listener, handler http.Handler) error {
 	srv := &http.Server{
-		Handler:           newMux(files, version),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

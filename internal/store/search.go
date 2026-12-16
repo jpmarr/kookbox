@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"strings"
+	"unicode"
 )
 
 // SearchHit is a library track matching a search.
@@ -45,12 +46,14 @@ func (s *Store) SearchTracks(ctx context.Context, query string, limit int) ([]Se
 	return hits, rows.Err()
 }
 
-// ftsQuery turns free text into an FTS5 query of quoted prefix terms, so user input cannot inject FTS syntax.
+// ftsQuery quotes each unicode61-style word as a prefix term so user input cannot inject FTS syntax.
 func ftsQuery(text string) string {
-	words := strings.Fields(text)
+	words := strings.FieldsFunc(text, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && !unicode.IsMark(r)
+	})
 	terms := make([]string, 0, len(words))
 	for _, w := range words {
-		terms = append(terms, `"`+strings.ReplaceAll(w, `"`, `""`)+`"*`)
+		terms = append(terms, `"`+w+`"*`)
 	}
 	return strings.Join(terms, " ")
 }

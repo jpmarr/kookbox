@@ -12,33 +12,34 @@ import (
 
 const appendQueueEntry = `-- name: AppendQueueEntry :one
 INSERT INTO queue_entries (room_id, position, track_id, kind, requested_by, dedication, locked, created_at)
-VALUES (
+SELECT
     ?1,
     (SELECT ifnull(max(position), 0) + 1 FROM queue_entries WHERE room_id = ?1),
-    ?2, ?3, ?4, ?5, ?6, ?7
-)
+    t.id, ?2, ?3, ?4, ?5, ?6
+FROM tracks t
+WHERE t.id = ?7 AND t.removed_at IS NULL
 RETURNING id, room_id, position, track_id, kind, requested_by, dedication, locked, created_at
 `
 
 type AppendQueueEntryParams struct {
 	RoomID      int64
-	TrackID     int64
 	Kind        string
 	RequestedBy sql.NullInt64
 	Dedication  sql.NullString
 	Locked      int64
 	CreatedAt   int64
+	TrackID     int64
 }
 
 func (q *Queries) AppendQueueEntry(ctx context.Context, arg AppendQueueEntryParams) (QueueEntry, error) {
 	row := q.db.QueryRowContext(ctx, appendQueueEntry,
 		arg.RoomID,
-		arg.TrackID,
 		arg.Kind,
 		arg.RequestedBy,
 		arg.Dedication,
 		arg.Locked,
 		arg.CreatedAt,
+		arg.TrackID,
 	)
 	var i QueueEntry
 	err := row.Scan(

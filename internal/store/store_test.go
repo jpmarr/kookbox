@@ -235,6 +235,8 @@ func TestSearchTracks(t *testing.T) {
 		"\"unclosed":  {},
 		"NEAR(x":      {},
 		"- * :":       {},
+		"Bowie-Her":   {bowie},
+		"beyoncé's":   {beyonce},
 		"   ":         {},
 		"david halo":  {},
 		"fierce halo": {beyonce},
@@ -394,8 +396,14 @@ func TestQueue(t *testing.T) {
 	if next.ID <= q[0].ID {
 		t.Errorf("queue entry id %d reused (last deleted %d)", next.ID, q[0].ID)
 	}
-	if _, err := s.AppendQueueEntry(ctx, db.AppendQueueEntryParams{RoomID: room.ID, TrackID: 9999, Kind: "request", CreatedAt: 1}); err == nil {
-		t.Error("queue entry for a missing track accepted: foreign keys off?")
+	if err := s.RemoveTrack(ctx, db.RemoveTrackParams{ID: b, Now: 3}); err != nil {
+		t.Fatal(err)
+	}
+	for _, missing := range []int64{9999, b} {
+		_, err := s.AppendQueueEntry(ctx, db.AppendQueueEntryParams{RoomID: room.ID, TrackID: missing, Kind: "request", CreatedAt: 1})
+		if !errors.Is(err, sql.ErrNoRows) {
+			t.Errorf("queueing unavailable track %d: got %v, want sql.ErrNoRows", missing, err)
+		}
 	}
 }
 
