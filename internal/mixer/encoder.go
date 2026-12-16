@@ -214,15 +214,16 @@ func (m *Mixer) discardPCM(ctx context.Context, d time.Duration) {
 func (m *Mixer) runEncoder(ctx context.Context, enc Encoder, recovering bool) error {
 	ectx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	for recovering && len(m.pcm) > 0 {
+	for (recovering || len(m.stall) > 0) && len(m.pcm) > 0 {
 		<-m.pcm
 	}
 	for len(m.stall) > 0 {
 		<-m.stall
 	}
 	var base atomic.Int64
+	origin := time.Now()
 	var lastOutput atomic.Int64
-	lastOutput.Store(time.Now().Add(encoderStartup).UnixNano())
+	lastOutput.Store(int64(encoderStartup))
 	started := make(chan struct{})
 	errc := make(chan error, 2)
 	var wg sync.WaitGroup
@@ -267,7 +268,7 @@ func (m *Mixer) runEncoder(ctx context.Context, enc Encoder, recovering bool) er
 				errc <- fmt.Errorf("mixer: unexpected encoder output % x", buf[:4])
 				return
 			}
-			lastOutput.Store(time.Now().UnixNano())
+			lastOutput.Store(int64(time.Since(origin)))
 			m.fan.publish(frame{data: buf, pos: StreamPos(base.Load()) + k*mp3FrameSamples - delay})
 		}
 	})
@@ -284,8 +285,8 @@ wait:
 		case <-m.stall:
 			err = errEncoderStalled
 			break wait
-		case now := <-watchdog.C:
-			if now.UnixNano()-lastOutput.Load() > int64(outputTimeout) {
+		case <-watchdog.C:
+			if time.Since(origin)-time.Duration(lastOutput.Load()) > outputTimeout {
 				err = errEncoderStalled
 				break wait
 			}
