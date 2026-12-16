@@ -1,18 +1,18 @@
 -- name: UpsertArtist :one
-INSERT INTO artists (name, sort_name) VALUES (?, ?)
-ON CONFLICT (name COLLATE NOCASE) DO UPDATE SET sort_name = coalesce(excluded.sort_name, artists.sort_name)
+INSERT INTO artists (name, name_key, sort_name) VALUES (@name, @name_key, @sort_name)
+ON CONFLICT (name_key) DO UPDATE SET sort_name = coalesce(excluded.sort_name, artists.sort_name)
 RETURNING id;
 
 -- name: UpsertAlbum :one
-INSERT INTO albums (artist_id, title, year) VALUES (?, ?, ?)
-ON CONFLICT (ifnull(artist_id, 0), title COLLATE NOCASE) DO UPDATE SET year = coalesce(excluded.year, albums.year)
+INSERT INTO albums (artist_id, title, title_key, year) VALUES (@artist_id, @title, @title_key, @year)
+ON CONFLICT (ifnull(artist_id, 0), title_key) DO UPDATE SET year = coalesce(excluded.year, albums.year)
 RETURNING id;
 
 -- name: RenameArtist :exec
-UPDATE artists SET name = ? WHERE id = ?;
+UPDATE artists SET name = @name, name_key = @name_key WHERE id = @id;
 
 -- name: RenameAlbum :exec
-UPDATE albums SET title = ? WHERE id = ?;
+UPDATE albums SET title = @title, title_key = @title_key WHERE id = @id;
 
 -- name: UpsertTrack :one
 INSERT INTO tracks (
@@ -39,3 +39,15 @@ SELECT * FROM tracks WHERE id = ?;
 -- name: RemoveTrack :exec
 UPDATE tracks SET updated_at = @now, removed_at = @now WHERE id = @id AND removed_at IS NULL;
 
+
+-- name: GetTrackView :one
+SELECT t.id, t.source, t.source_ref, t.title, t.artist_id, t.album_id, t.disc_no, t.track_no, t.duration_ms, t.year,
+    t.isrc, t.removed_at,
+    ar.name AS artist_name, al.title AS album_title, al.art_path AS album_art_path
+FROM tracks t
+LEFT JOIN artists ar ON ar.id = t.artist_id
+LEFT JOIN albums al ON al.id = t.album_id
+WHERE t.id = ?;
+
+-- name: SetAlbumArt :exec
+UPDATE albums SET art_path = @art_path WHERE id = @id AND art_path IS NOT @art_path;

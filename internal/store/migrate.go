@@ -12,6 +12,11 @@ import (
 
 var migrationName = regexp.MustCompile(`^(\d{4})_[a-z0-9_]+\.sql$`)
 
+// postSteps run in the same transaction, after the named migration's SQL.
+var postSteps = map[string]func(context.Context, *sql.Tx) error{
+	"0002_library_keys.sql": rekeyLibrary,
+}
+
 type migration struct {
 	version int
 	name    string
@@ -96,6 +101,11 @@ func apply(ctx context.Context, db *sql.DB, m migration) (err error) {
 	}
 	if _, err = tx.ExecContext(ctx, m.sql); err != nil {
 		return err
+	}
+	if step := postSteps[m.name]; step != nil {
+		if err = step(ctx, tx); err != nil {
+			return err
+		}
 	}
 	if _, err = tx.ExecContext(ctx, "PRAGMA user_version = "+strconv.Itoa(m.version)); err != nil {
 		return err

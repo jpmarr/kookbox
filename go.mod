@@ -5,6 +5,7 @@ go 1.27.5
 tool google.golang.org/protobuf/cmd/protoc-gen-go
 
 require (
+	golang.org/x/text v0.45.0
 	google.golang.org/protobuf v1.36.12
 	modernc.org/sqlite v1.64.0
 )

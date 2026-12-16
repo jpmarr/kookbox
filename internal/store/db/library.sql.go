@@ -37,6 +37,57 @@ func (q *Queries) GetTrack(ctx context.Context, id int64) (Track, error) {
 	return i, err
 }
 
+const getTrackView = `-- name: GetTrackView :one
+SELECT t.id, t.source, t.source_ref, t.title, t.artist_id, t.album_id, t.disc_no, t.track_no, t.duration_ms, t.year,
+    t.isrc, t.removed_at,
+    ar.name AS artist_name, al.title AS album_title, al.art_path AS album_art_path
+FROM tracks t
+LEFT JOIN artists ar ON ar.id = t.artist_id
+LEFT JOIN albums al ON al.id = t.album_id
+WHERE t.id = ?
+`
+
+type GetTrackViewRow struct {
+	ID           int64
+	Source       string
+	SourceRef    string
+	Title        string
+	ArtistID     sql.NullInt64
+	AlbumID      sql.NullInt64
+	DiscNo       sql.NullInt64
+	TrackNo      sql.NullInt64
+	DurationMs   int64
+	Year         sql.NullInt64
+	Isrc         sql.NullString
+	RemovedAt    sql.NullInt64
+	ArtistName   sql.NullString
+	AlbumTitle   sql.NullString
+	AlbumArtPath sql.NullString
+}
+
+func (q *Queries) GetTrackView(ctx context.Context, id int64) (GetTrackViewRow, error) {
+	row := q.db.QueryRowContext(ctx, getTrackView, id)
+	var i GetTrackViewRow
+	err := row.Scan(
+		&i.ID,
+		&i.Source,
+		&i.SourceRef,
+		&i.Title,
+		&i.ArtistID,
+		&i.AlbumID,
+		&i.DiscNo,
+		&i.TrackNo,
+		&i.DurationMs,
+		&i.Year,
+		&i.Isrc,
+		&i.RemovedAt,
+		&i.ArtistName,
+		&i.AlbumTitle,
+		&i.AlbumArtPath,
+	)
+	return i, err
+}
+
 const removeTrack = `-- name: RemoveTrack :exec
 UPDATE tracks SET updated_at = ?1, removed_at = ?1 WHERE id = ?2 AND removed_at IS NULL
 `
@@ -52,65 +103,88 @@ func (q *Queries) RemoveTrack(ctx context.Context, arg RemoveTrackParams) error 
 }
 
 const renameAlbum = `-- name: RenameAlbum :exec
-UPDATE albums SET title = ? WHERE id = ?
+UPDATE albums SET title = ?1, title_key = ?2 WHERE id = ?3
 `
 
 type RenameAlbumParams struct {
-	Title string
-	ID    int64
+	Title    string
+	TitleKey string
+	ID       int64
 }
 
 func (q *Queries) RenameAlbum(ctx context.Context, arg RenameAlbumParams) error {
-	_, err := q.db.ExecContext(ctx, renameAlbum, arg.Title, arg.ID)
+	_, err := q.db.ExecContext(ctx, renameAlbum, arg.Title, arg.TitleKey, arg.ID)
 	return err
 }
 
 const renameArtist = `-- name: RenameArtist :exec
-UPDATE artists SET name = ? WHERE id = ?
+UPDATE artists SET name = ?1, name_key = ?2 WHERE id = ?3
 `
 
 type RenameArtistParams struct {
-	Name string
-	ID   int64
+	Name    string
+	NameKey string
+	ID      int64
 }
 
 func (q *Queries) RenameArtist(ctx context.Context, arg RenameArtistParams) error {
-	_, err := q.db.ExecContext(ctx, renameArtist, arg.Name, arg.ID)
+	_, err := q.db.ExecContext(ctx, renameArtist, arg.Name, arg.NameKey, arg.ID)
+	return err
+}
+
+const setAlbumArt = `-- name: SetAlbumArt :exec
+UPDATE albums SET art_path = ?1 WHERE id = ?2 AND art_path IS NOT ?1
+`
+
+type SetAlbumArtParams struct {
+	ArtPath sql.NullString
+	ID      int64
+}
+
+func (q *Queries) SetAlbumArt(ctx context.Context, arg SetAlbumArtParams) error {
+	_, err := q.db.ExecContext(ctx, setAlbumArt, arg.ArtPath, arg.ID)
 	return err
 }
 
 const upsertAlbum = `-- name: UpsertAlbum :one
-INSERT INTO albums (artist_id, title, year) VALUES (?, ?, ?)
-ON CONFLICT (ifnull(artist_id, 0), title COLLATE NOCASE) DO UPDATE SET year = coalesce(excluded.year, albums.year)
+INSERT INTO albums (artist_id, title, title_key, year) VALUES (?1, ?2, ?3, ?4)
+ON CONFLICT (ifnull(artist_id, 0), title_key) DO UPDATE SET year = coalesce(excluded.year, albums.year)
 RETURNING id
 `
 
 type UpsertAlbumParams struct {
 	ArtistID sql.NullInt64
 	Title    string
+	TitleKey string
 	Year     sql.NullInt64
 }
 
 func (q *Queries) UpsertAlbum(ctx context.Context, arg UpsertAlbumParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, upsertAlbum, arg.ArtistID, arg.Title, arg.Year)
+	row := q.db.QueryRowContext(ctx, upsertAlbum,
+		arg.ArtistID,
+		arg.Title,
+		arg.TitleKey,
+		arg.Year,
+	)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
 }
 
 const upsertArtist = `-- name: UpsertArtist :one
-INSERT INTO artists (name, sort_name) VALUES (?, ?)
-ON CONFLICT (name COLLATE NOCASE) DO UPDATE SET sort_name = coalesce(excluded.sort_name, artists.sort_name)
+INSERT INTO artists (name, name_key, sort_name) VALUES (?1, ?2, ?3)
+ON CONFLICT (name_key) DO UPDATE SET sort_name = coalesce(excluded.sort_name, artists.sort_name)
 RETURNING id
 `
 
 type UpsertArtistParams struct {
 	Name     string
+	NameKey  string
 	SortName sql.NullString
 }
 
 func (q *Queries) UpsertArtist(ctx context.Context, arg UpsertArtistParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, upsertArtist, arg.Name, arg.SortName)
+	row := q.db.QueryRowContext(ctx, upsertArtist, arg.Name, arg.NameKey, arg.SortName)
 	var id int64
 	err := row.Scan(&id)
 	return id, err

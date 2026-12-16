@@ -13,12 +13,25 @@ type Album struct {
 	ArtistID sql.NullInt64
 	Title    string
 	Year     sql.NullInt64
+	TitleKey string
+	ArtPath  sql.NullString
 }
 
 type Artist struct {
 	ID       int64
 	Name     string
 	SortName sql.NullString
+	NameKey  string
+}
+
+type LocalFile struct {
+	Path       string
+	TrackID    int64
+	Size       int64
+	MtimeNs    int64
+	HasPicture int64
+	NeedsProbe int64
+	ScannedAt  int64
 }
 
 type PlayEvent struct {

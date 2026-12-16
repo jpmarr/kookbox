@@ -188,11 +188,11 @@ func TestLoadMigrationsValidatesNames(t *testing.T) {
 func seedTrack(t *testing.T, s *Store, ref, title, artist, album string) int64 {
 	t.Helper()
 	ctx := t.Context()
-	artistID, err := s.UpsertArtist(ctx, db.UpsertArtistParams{Name: artist})
+	artistID, err := PutArtist(ctx, s.Queries, artist)
 	if err != nil {
 		t.Fatal(err)
 	}
-	albumID, err := s.UpsertAlbum(ctx, db.UpsertAlbumParams{ArtistID: valid(artistID), Title: album})
+	albumID, err := PutAlbum(ctx, s.Queries, valid(artistID), album, sql.NullInt64{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +210,7 @@ func valid(v int64) sql.NullInt64 { return sql.NullInt64{Int64: v, Valid: true} 
 
 func searchIDs(t *testing.T, s *Store, q string) []int64 {
 	t.Helper()
-	hits, err := s.SearchTracks(t.Context(), q, 10)
+	hits, err := s.SearchTracks(t.Context(), SearchOpts{Query: q, Limit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,10 +250,10 @@ func TestSearchTracks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.RenameArtist(ctx, db.RenameArtistParams{Name: "Ziggy", ID: track.ArtistID.Int64}); err != nil {
+	if err := RenameArtist(ctx, s.Queries, track.ArtistID.Int64, "Ziggy"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.RenameAlbum(ctx, db.RenameAlbumParams{Title: "Low", ID: track.AlbumID.Int64}); err != nil {
+	if err := RenameAlbum(ctx, s.Queries, track.AlbumID.Int64, "Low"); err != nil {
 		t.Fatal(err)
 	}
 	if got := searchIDs(t, s, "ziggy low"); !equal(got, []int64{bowie}) {
@@ -341,11 +341,11 @@ func TestUpsertIdentity(t *testing.T) {
 		t.Fatal("re-upserting a removed track did not restore it")
 	}
 
-	a, err := s.UpsertAlbum(ctx, db.UpsertAlbumParams{Title: "Compilation"})
+	a, err := PutAlbum(ctx, s.Queries, sql.NullInt64{}, "Compilation", sql.NullInt64{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := s.UpsertAlbum(ctx, db.UpsertAlbumParams{Title: "compilation"})
+	b, err := PutAlbum(ctx, s.Queries, sql.NullInt64{}, "compilation", sql.NullInt64{})
 	if err != nil {
 		t.Fatal(err)
 	}
