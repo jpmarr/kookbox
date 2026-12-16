@@ -42,7 +42,8 @@ curl -fsS --max-time 10 "$base/healthz" | grep -q '"status":"ok"' || fail "/heal
 for path in / /display; do
 	expect "$path" 200 "text/html; charset=utf-8"
 	[ "$(header Cross-Origin-Opener-Policy)" = same-origin ] || fail "$path: COOP"
-	[ "$(header Cross-Origin-Embedder-Policy)" = credentialless ] || fail "$path: COEP"
+	[ "$(header Cross-Origin-Embedder-Policy)" = require-corp ] || fail "$path: COEP"
+	[ "$(header Cross-Origin-Resource-Policy)" = same-origin ] || fail "$path: CORP"
 	[ "$(header Cache-Control)" = no-cache ] || fail "$path: Cache-Control"
 done
 curl -fsS --max-time 10 "$base/" | grep -q flutter_bootstrap.js || fail "/ is not the Flutter shell"
@@ -57,6 +58,22 @@ expect "/flutter_bootstrap.js" 200 "text/javascript; charset=utf-8"
 expect "/$wasm" 200 application/wasm
 [ "$(header Cache-Control)" = "public, max-age=31536000, immutable" ] || fail "/$wasm: Cache-Control"
 expect "/$mjs" 200 "text/javascript; charset=utf-8"
+
+got=$(curl -sS --max-time 10 -H 'Accept-Encoding: br' -D "$headers" -o /dev/null -w '%{http_code} %{content_type}' "$base/$wasm")
+[ "$got" = "200 application/wasm" ] || fail "/$wasm (br): got '$got'"
+[ "$(header Content-Encoding)" = br ] || fail "/$wasm: not served brotli-compressed"
+[ "$(header Vary)" = Accept-Encoding ] || fail "/$wasm: Vary"
+etag=$(header ETag)
+[ -n "$etag" ] || fail "/$wasm: no ETag"
+echo "ok   /$wasm (br) -> $got"
+got=$(curl -sS --max-time 10 -H 'Accept-Encoding: br' -H "If-None-Match: $etag" -o /dev/null -w '%{http_code}' "$base/$wasm")
+[ "$got" = 304 ] || fail "/$wasm: If-None-Match got $got"
+echo "ok   /$wasm (If-None-Match) -> $got"
+
+got=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+	-H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$base/ws")
+[ "$got" = 401 ] || fail "/ws without auth: got $got"
+echo "ok   /ws (no auth) -> $got"
 expect /missing.js 404 "text/plain; charset=utf-8"
 
 [ -f "$data/kookbox.db" ] || fail "database not created in KOOKBOX_DATA"

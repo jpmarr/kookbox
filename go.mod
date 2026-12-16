@@ -5,6 +5,8 @@ go 1.27.5
 tool google.golang.org/protobuf/cmd/protoc-gen-go
 
 require (
+	github.com/andybalholm/brotli v1.3.0
+	github.com/coder/websocket v1.8.16
 	github.com/dhowden/tag v0.0.0-20240417053706-3d75831295e8
 	github.com/fsnotify/fsnotify v1.10.1
 	golang.org/x/text v0.45.0

@@ -1,0 +1,536 @@
+package gateway
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+	"google.golang.org/protobuf/proto"
+
+	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
+	"github.com/jpmarr/kookbox/internal/auth"
+)
+
+type queryAuth struct{}
+
+func (queryAuth) Authenticate(r *http.Request) (auth.Principal, error) {
+	u := r.URL.Query().Get("user")
+	if u == "" {
+		return auth.Principal{}, auth.ErrUnauthenticated
+	}
+	return auth.Principal{UserID: u, Name: u}, nil
+}
+
+func newServer(t *testing.T, cfg Config) (*Gateway, string) {
+	t.Helper()
+	if cfg.Auth == nil {
+		cfg.Auth = queryAuth{}
+	}
+	g := New(cfg)
+	srv := httptest.NewServer(g)
+	t.Cleanup(srv.Close)
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = g.Shutdown(ctx)
+	})
+	return g, "ws" + strings.TrimPrefix(srv.URL, "http")
+}
+
+func userURL(base, user string) string { return base + "?user=" + user }
+
+func TestFiftyClientsReceiveOrderedEvents(t *testing.T) {
+	const clients, events = 50, 500
+	room := newFakeRoom("r1")
+	_, url := newServer(t, Config{Hub: fakeHub{"r1": room}})
+
+	conns := make([]*client, clients)
+	for i := range conns {
+		conns[i] = mustDial(t, userURL(url, fmt.Sprintf("u%d", i)))
+		conns[i].join("j", "r1", "", 0)
+	}
+	for i, c := range conns {
+		if res := c.result(); res.GetJoinRoom() == nil || res.GetCommandId() != "j" {
+			t.Fatalf("client %d: join result %v", i, res)
+		}
+		if ev := c.event(); ev.GetSnapshot() == nil || ev.GetSeq() != 0 {
+			t.Fatalf("client %d: want snapshot at 0, got %v", i, ev)
+		}
+	}
+	if n := room.subCount(); n != clients {
+		t.Fatalf("subscribers = %d", n)
+	}
+
+	go func() {
+		for range events {
+			room.publish(nil)
+		}
+	}()
+
+	var wg sync.WaitGroup
+	errs := make(chan error, clients)
+	for i, c := range conns {
+		wg.Go(func() {
+			for want := uint64(1); want <= events; want++ {
+				env, err := c.recv()
+				if err != nil {
+					errs <- fmt.Errorf("client %d: %w", i, err)
+					return
+				}
+				if got := env.GetEvent().GetSeq(); got != want {
+					errs <- fmt.Errorf("client %d: seq %d, want %d", i, got, want)
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+}
+
+func TestResumeCursor(t *testing.T) {
+	room := newFakeRoom("r1")
+	for range 10 {
+		room.publish(nil)
+	}
+	_, url := newServer(t, Config{Hub: fakeHub{"r1": room}, SendBuffer: 16})
+
+	t.Run("replays missed events", func(t *testing.T) {
+		c := mustDial(t, userURL(url, "a"))
+		c.join("j", "r1", room.epoch, 7)
+		res := c.result().GetJoinRoom()
+		if !res.GetResumed() || res.GetSeq() != 10 {
+			t.Fatalf("result %v", res)
+		}
+		for want := uint64(8); want <= 10; want++ {
+			if ev := c.event(); ev.GetSeq() != want || ev.GetSnapshot() != nil {
+				t.Fatalf("replay: got %v, want seq %d", ev, want)
+			}
+		}
+		room.publish(nil)
+		if ev := c.event(); ev.GetSeq() != 11 {
+			t.Fatalf("live: got %v", ev)
+		}
+	})
+
+	for _, tc := range []struct {
+		name    string
+		epoch   string
+		lastSeq func() uint64
+	}{
+		{"empty cursor", "", func() uint64 { return 0 }},
+		{"other epoch", "stale", func() uint64 { return 5 }},
+		{"future seq", room.epoch, func() uint64 { return room.seq + 5 }},
+		{"gap over replay budget", room.epoch, func() uint64 { return room.seq - 9 }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := mustDial(t, userURL(url, "b"))
+			c.join("j", "r1", tc.epoch, tc.lastSeq())
+			res := c.result().GetJoinRoom()
+			if res.GetResumed() {
+				t.Fatalf("resumed: %v", res)
+			}
+			ev := c.event()
+			if ev.GetSnapshot() == nil || ev.GetSeq() != res.GetSeq() {
+				t.Fatalf("want snapshot at %d, got %v", res.GetSeq(), ev)
+			}
+			next := room.publish(nil)
+			if ev := c.event(); ev.GetSeq() != next.GetSeq() || next.GetSeq() != res.GetSeq()+1 {
+				t.Fatalf("live: got %v after snapshot %d", ev, res.GetSeq())
+			}
+		})
+	}
+}
+
+func TestPipelinedCommandsAnswerInOrder(t *testing.T) {
+	room := newFakeRoom("r1")
+	_, url := newServer(t, Config{Hub: fakeHub{"r1": room}})
+	c := mustDial(t, userURL(url, "alice"))
+
+	c.join("1", "r1", "", 0)
+	c.send(&kookboxv1.Command{Id: "2", Kind: &kookboxv1.Command_Search{Search: &kookboxv1.Search{Query: "x"}}})
+	c.send(&kookboxv1.Command{Id: "3", Kind: &kookboxv1.Command_Request{Request: &kookboxv1.Request{}}})
+
+	var ids []string
+	var codes []kookboxv1.ErrorCode
+	for len(ids) < 3 {
+		env := c.mustRecv()
+		if res := env.GetResult(); res != nil {
+			ids = append(ids, res.GetCommandId())
+			codes = append(codes, res.GetError().GetCode())
+			if res.GetCommandId() == "3" && res.GetRequest().GetEntryIds()[0] != "entry-1" {
+				t.Errorf("request result %v", res)
+			}
+		}
+	}
+	if strings.Join(ids, ",") != "1,2,3" {
+		t.Fatalf("result order %v", ids)
+	}
+	if codes[1] != kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE || codes[2] != kookboxv1.ErrorCode_ERROR_CODE_UNSPECIFIED {
+		t.Errorf("codes %v", codes)
+	}
+	if len(room.requests) != 1 || room.requests[0].UserID != "alice" {
+		t.Errorf("requests %v", room.requests)
+	}
+}
+
+func TestInvalidCommands(t *testing.T) {
+	rejecting := newFakeRoom("banned")
+	rejecting.reject = &kookboxv1.Error{Code: kookboxv1.ErrorCode_ERROR_CODE_BANNED}
+	_, url := newServer(t, Config{Hub: fakeHub{"banned": rejecting}})
+	c := mustDial(t, userURL(url, "a"))
+
+	for _, tc := range []struct {
+		cmd  *kookboxv1.Command
+		code kookboxv1.ErrorCode
+	}{
+		{&kookboxv1.Command{Kind: &kookboxv1.Command_Search{Search: &kookboxv1.Search{}}}, kookboxv1.ErrorCode_ERROR_CODE_INVALID},
+		{&kookboxv1.Command{Id: "unknown"}, kookboxv1.ErrorCode_ERROR_CODE_INVALID},
+		{&kookboxv1.Command{Id: "early", Kind: &kookboxv1.Command_Request{Request: &kookboxv1.Request{}}}, kookboxv1.ErrorCode_ERROR_CODE_INVALID},
+		{&kookboxv1.Command{Id: "noroom", Kind: &kookboxv1.Command_JoinRoom{JoinRoom: &kookboxv1.JoinRoom{RoomId: "nope"}}}, kookboxv1.ErrorCode_ERROR_CODE_INVALID},
+		{&kookboxv1.Command{Id: "banned", Kind: &kookboxv1.Command_JoinRoom{JoinRoom: &kookboxv1.JoinRoom{RoomId: "banned"}}}, kookboxv1.ErrorCode_ERROR_CODE_BANNED},
+		{&kookboxv1.Command{Id: "after-ban", Kind: &kookboxv1.Command_Request{Request: &kookboxv1.Request{}}}, kookboxv1.ErrorCode_ERROR_CODE_INVALID},
+	} {
+		c.send(tc.cmd)
+		res := c.result()
+		if res.GetCommandId() != tc.cmd.GetId() || res.GetError().GetCode() != tc.code {
+			t.Errorf("%q: got %v, want %v", tc.cmd.GetId(), res, tc.code)
+		}
+	}
+	if rejecting.subCount() != 0 {
+		t.Error("rejected join left a subscriber")
+	}
+}
+
+func TestSwitchingRoomsLeavesTheOldOne(t *testing.T) {
+	a, b := newFakeRoom("a"), newFakeRoom("b")
+	_, url := newServer(t, Config{Hub: fakeHub{"a": a, "b": b}})
+	c := mustDial(t, userURL(url, "u"))
+
+	c.join("1", "a", "", 0)
+	c.result()
+	c.event()
+	a.mu.Lock()
+	var old Subscription
+	for s := range a.subs {
+		old = s
+	}
+	a.mu.Unlock()
+
+	c.join("2", "b", "", 0)
+	if res := c.result(); res.GetCommandId() != "2" {
+		t.Fatalf("result %v", res)
+	}
+	if a.subCount() != 0 || a.leftCount() != 1 {
+		t.Fatalf("old room subs=%d left=%d", a.subCount(), a.leftCount())
+	}
+	if old.Deliver(&kookboxv1.Event{RoomId: "a", Seq: 99}) {
+		t.Error("late delivery on the old subscription was accepted")
+	}
+	if ev := c.event(); ev.GetRoomId() != "b" || ev.GetSnapshot() == nil {
+		t.Fatalf("want b snapshot, got %v", ev)
+	}
+}
+
+type gate struct {
+	mu      sync.Mutex
+	blocked chan struct{}
+	entered chan struct{}
+}
+
+func (g *gate) close() {
+	g.mu.Lock()
+	g.blocked = make(chan struct{})
+	g.entered = make(chan struct{}, 1)
+	g.mu.Unlock()
+}
+
+func (g *gate) waitEntered(t *testing.T) {
+	t.Helper()
+	g.mu.Lock()
+	entered := g.entered
+	g.mu.Unlock()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("writer never reached the gate")
+	}
+}
+
+func waitEnded(t *testing.T, gw *Gateway) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		gw.mu.Lock()
+		for s := range gw.sessions {
+			select {
+			case <-s.ended:
+				gw.mu.Unlock()
+				return
+			default:
+			}
+		}
+		gw.mu.Unlock()
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("session did not end")
+}
+
+func (g *gate) open() {
+	g.mu.Lock()
+	if g.blocked != nil {
+		close(g.blocked)
+		g.blocked = nil
+	}
+	g.mu.Unlock()
+}
+
+func (g *gate) wait() {
+	g.mu.Lock()
+	ch, entered := g.blocked, g.entered
+	g.mu.Unlock()
+	if ch == nil {
+		return
+	}
+	select {
+	case entered <- struct{}{}:
+	default:
+	}
+	<-ch
+}
+
+func TestOverflowClosesWithResync(t *testing.T) {
+	room := newFakeRoom("r1")
+	var g gate
+	_, url := newServer(t, Config{Hub: fakeHub{"r1": room}, SendBuffer: 4, beforeWrite: g.wait})
+
+	slow := mustDial(t, userURL(url, "slow"))
+	slow.join("j", "r1", "", 0)
+	slow.result()
+	slow.event()
+
+	g.close()
+	room.publish(nil)
+	g.waitEntered(t)
+	for range 5 {
+		room.publish(nil)
+	}
+	if room.subCount() != 0 {
+		t.Fatal("overflowed subscriber was not dropped")
+	}
+	g.open()
+	if code := slow.closeStatus(); code != closeResync {
+		t.Fatalf("close status %d", code)
+	}
+
+	fresh := mustDial(t, userURL(url, "fresh"))
+	fresh.join("j", "r1", "", 0)
+	fresh.result()
+	if ev := fresh.event(); ev.GetSnapshot() == nil {
+		t.Fatalf("want snapshot, got %v", ev)
+	}
+}
+
+func TestProtocolMismatchSendsReloadEvenWhenQueueIsFull(t *testing.T) {
+	room := newFakeRoom("r1")
+	var g gate
+	gw, url := newServer(t, Config{Hub: fakeHub{"r1": room}, SendBuffer: 4, beforeWrite: g.wait})
+	c := mustDial(t, userURL(url, "a"))
+	c.join("j", "r1", "", 0)
+	c.result()
+	c.event()
+
+	g.close()
+	room.publish(nil)
+	g.waitEntered(t)
+	for range 4 {
+		room.publish(nil)
+	}
+	if room.subCount() != 1 {
+		t.Fatal("queue overflowed before the mismatch")
+	}
+	c.sendEnvelope(&kookboxv1.Envelope{Protocol: 99})
+	waitEnded(t, gw)
+	g.open()
+
+	var reload *kookboxv1.Reload
+	for {
+		env, err := c.recv()
+		if err != nil {
+			if code := websocket.CloseStatus(err); code != closeProtocol {
+				t.Fatalf("close status %d (%v)", code, err)
+			}
+			break
+		}
+		if r := env.GetEvent().GetReload(); r != nil {
+			reload = r
+		}
+	}
+	if reload == nil || reload.GetServerProtocol() != 1 {
+		t.Fatalf("reload = %v", reload)
+	}
+}
+
+func TestCommandFloodIsAPolicyViolation(t *testing.T) {
+	room := newFakeRoom("r1")
+	room.block = make(chan struct{})
+	defer close(room.block)
+	_, url := newServer(t, Config{Hub: fakeHub{"r1": room}})
+	c := mustDial(t, userURL(url, "a"))
+	c.join("j", "r1", "", 0)
+	c.result()
+	c.event()
+
+	for i := range commandBuffer + 2 {
+		c.send(&kookboxv1.Command{Id: fmt.Sprint(i), Kind: &kookboxv1.Command_Request{Request: &kookboxv1.Request{}}})
+	}
+	if code := c.closeStatus(); code != websocket.StatusPolicyViolation {
+		t.Fatalf("close status %d", code)
+	}
+}
+
+func TestTextFrameIsRejected(t *testing.T) {
+	_, url := newServer(t, Config{Hub: NoRooms{}})
+	c := mustDial(t, userURL(url, "a"))
+	if err := c.conn.Write(c.ctx, websocket.MessageText, []byte("hi")); err != nil {
+		t.Fatal(err)
+	}
+	if code := c.closeStatus(); code != websocket.StatusUnsupportedData {
+		t.Fatalf("close status %d", code)
+	}
+}
+
+func TestProjectorDoesNotMutateSharedEvents(t *testing.T) {
+	room := newFakeRoom("r1")
+	ratings := map[string]uint32{"a": 1, "b": 5}
+	projector := func(p auth.Principal, ev *kookboxv1.Event) *kookboxv1.Event {
+		if ev.GetTrackChanged() == nil {
+			return ev
+		}
+		out := proto.CloneOf(ev)
+		r := ratings[p.UserID]
+		out.GetTrackChanged().MyRating = &r
+		return out
+	}
+	_, url := newServer(t, Config{Hub: fakeHub{"r1": room}, Projector: projector})
+
+	ca, cb := mustDial(t, userURL(url, "a")), mustDial(t, userURL(url, "b"))
+	for _, c := range []*client{ca, cb} {
+		c.join("j", "r1", "", 0)
+		c.result()
+		c.event()
+	}
+	shared := room.publish(func(ev *kookboxv1.Event) {
+		ev.Body = &kookboxv1.Event_TrackChanged{TrackChanged: &kookboxv1.TrackChanged{}}
+	})
+	if got := ca.event().GetTrackChanged().GetMyRating(); got != 1 {
+		t.Errorf("a rating %d", got)
+	}
+	if got := cb.event().GetTrackChanged().GetMyRating(); got != 5 {
+		t.Errorf("b rating %d", got)
+	}
+	if shared.GetTrackChanged().MyRating != nil {
+		t.Error("shared event was mutated")
+	}
+}
+
+func TestUpgradeChecks(t *testing.T) {
+	_, url := newServer(t, Config{Hub: NoRooms{}, Auth: auth.Deny{}})
+	_, status, err := dial(t, url, nil)
+	if err == nil || status != http.StatusUnauthorized {
+		t.Fatalf("deny: err=%v status=%d", err, status)
+	}
+
+	_, url = newServer(t, Config{Hub: NoRooms{}})
+	_, status, err = dial(t, userURL(url, "a"), http.Header{"Origin": {"https://evil.example"}})
+	if err == nil || status != http.StatusForbidden {
+		t.Fatalf("foreign origin: err=%v status=%d", err, status)
+	}
+}
+
+func TestOriginAllowed(t *testing.T) {
+	allowed, err := ParseOrigins("https://kookbox.example.ts.net, http://localhost:5050")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := New(Config{Hub: NoRooms{}, Auth: auth.Deny{}, AllowedOrigins: allowed})
+
+	for _, tc := range []struct {
+		host    string
+		origins []string
+		want    bool
+	}{
+		{"box:8080", nil, true},
+		{"box:8080", []string{"http://box:8080"}, true},
+		{"box:8080", []string{"https://box:8080"}, true},
+		{"BOX:8080", []string{"http://box:8080"}, true},
+		{"box", []string{"https://box:443"}, true},
+		{"box", []string{"https://box"}, true},
+		{"box", []string{"http://box"}, true},
+		{"box:443", []string{"http://box:443"}, true},
+		{"[::1]", []string{"https://[::1]"}, true},
+		{"[::1]:8080", []string{"http://[::1]:8080"}, true},
+		{"box:8080", []string{"http://box"}, false},
+		{"box", []string{"http://box:8080"}, false},
+		{"box:8080", []string{"http://box:9090"}, false},
+		{"box:8080", []string{"http://evil.example"}, false},
+		{"box:8080", []string{"null"}, false},
+		{"box:8080", []string{"ftp://box:8080"}, false},
+		{"box:8080", []string{"http://box:8080", "http://box:8080"}, false},
+		{"box:8080", []string{"https://kookbox.example.ts.net"}, true},
+		{"box:8080", []string{"https://kookbox.example.ts.net:443"}, true},
+		{"box:8080", []string{"http://kookbox.example.ts.net"}, false},
+		{"box:8080", []string{"http://localhost:5050"}, true},
+		{"box:8080", []string{"http://localhost:5051"}, false},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/ws", nil)
+		req.Host = tc.host
+		for _, o := range tc.origins {
+			req.Header.Add("Origin", o)
+		}
+		if got := g.originAllowed(req); got != tc.want {
+			t.Errorf("host %s origins %v: got %v", tc.host, tc.origins, got)
+		}
+	}
+
+	if _, err := ParseOrigins("https://ok.example,javascript:alert(1)"); err == nil {
+		t.Error("bad origin accepted")
+	}
+}
+
+func TestShutdownClosesSessionsAndRefusesNewOnes(t *testing.T) {
+	room := newFakeRoom("r1")
+	g, url := newServer(t, Config{Hub: fakeHub{"r1": room}})
+	c := mustDial(t, userURL(url, "a"))
+	c.join("j", "r1", "", 0)
+	c.result()
+	c.event()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	errc := make(chan error, 1)
+	go func() { errc <- g.Shutdown(ctx) }()
+
+	if code := c.closeStatus(); code != websocket.StatusGoingAway {
+		t.Fatalf("close status %d", code)
+	}
+	if err := <-errc; err != nil {
+		t.Fatal(err)
+	}
+	if room.subCount() != 0 {
+		t.Error("session did not leave its room")
+	}
+	_, status, err := dial(t, userURL(url, "b"), nil)
+	if err == nil || status != http.StatusServiceUnavailable {
+		t.Fatalf("after shutdown: err=%v status=%d", err, status)
+	}
+}

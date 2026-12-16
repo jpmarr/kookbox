@@ -74,7 +74,7 @@ func TestHandler(t *testing.T) {
 			if got := rec.Header().Get("Cross-Origin-Opener-Policy"); got != "same-origin" {
 				t.Errorf("COOP = %q", got)
 			}
-			if got := rec.Header().Get("Cross-Origin-Embedder-Policy"); got != "credentialless" {
+			if got := rec.Header().Get("Cross-Origin-Embedder-Policy"); got != "require-corp" {
 				t.Errorf("COEP = %q", got)
 			}
 			if tc.contentType != "" && rec.Header().Get("Content-Type") != tc.contentType {

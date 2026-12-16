@@ -1,0 +1,48 @@
+package gateway
+
+import (
+	"context"
+	"errors"
+
+	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
+	"github.com/jpmarr/kookbox/internal/auth"
+)
+
+// ErrNoRoom is returned by Hub.Room for an unknown id.
+var ErrNoRoom = errors.New("gateway: no such room")
+
+// Hub finds rooms by id.
+type Hub interface {
+	Room(id string) (Room, error)
+}
+
+// Room answers Join within one actor turn: Joined(ok, nil), then a replay of
+// at most ReplayBudget events or one Snapshot, then live events; or
+// Joined(nil, err) alone. Drop sub once Joined or Deliver returns false.
+// Join and Leave must not block; a later Join on the same connection
+// supersedes an earlier one.
+type Room interface {
+	Join(sub Subscription, epoch string, lastSeq uint64)
+	Leave(sub Subscription)
+	Request(ctx context.Context, p auth.Principal, req *kookboxv1.Request) (*kookboxv1.RequestResult, *kookboxv1.Error)
+}
+
+// Subscription is one connection's membership of one room.
+type Subscription interface {
+	Principal() auth.Principal
+	ReplayBudget() int
+	Joined(ok *kookboxv1.JoinRoomResult, err *kookboxv1.Error) bool
+	// Deliver never blocks; events are shared and must not be mutated.
+	Deliver(ev *kookboxv1.Event) bool
+}
+
+// Searcher answers library searches.
+type Searcher interface {
+	Search(ctx context.Context, p auth.Principal, q *kookboxv1.Search) (*kookboxv1.SearchResult, *kookboxv1.Error)
+}
+
+// NoRooms is a Hub with no rooms.
+type NoRooms struct{}
+
+// Room always returns ErrNoRoom.
+func (NoRooms) Room(string) (Room, error) { return nil, ErrNoRoom }

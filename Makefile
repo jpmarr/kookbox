@@ -73,6 +73,7 @@ embed:
 	@test -f client/build/web/index.html || { echo "no client build: run make client"; exit 1; }
 	find $(DIST) -mindepth 1 -maxdepth 1 ! -name .keep -exec rm -rf {} +
 	cp -R client/build/web/. $(DIST)/
+	go run ./internal/web/precompress $(DIST)
 
 build:
 	$(MAKE) client
