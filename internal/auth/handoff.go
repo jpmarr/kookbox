@@ -13,6 +13,7 @@ import (
 type Handoff struct {
 	URL       string    `json:"url"`
 	ExpiresAt time.Time `json:"expiresAt"`
+	ServerNow time.Time `json:"serverNow"`
 }
 
 // HandoffPreview names the user a live handoff signs in as.
@@ -39,7 +40,7 @@ func (s *Service) CreateHandoff(ctx context.Context, actor Principal) (Handoff, 
 	}
 	raw, hash := newToken()
 	now := s.now()
-	h := Handoff{URL: s.absURL("/handoff#t=" + raw), ExpiresAt: now.Add(handoffTTL).Truncate(time.Millisecond)}
+	h := Handoff{URL: s.absURL("/handoff#t=" + raw), ExpiresAt: now.Add(handoffTTL).Truncate(time.Millisecond), ServerNow: now.Truncate(time.Millisecond)}
 	err = s.st.InTx(ctx, func(q *db.Queries) error {
 		if err := q.RetireDeviceHandoffs(ctx, db.RetireDeviceHandoffsParams{Now: s.nowNull(), DeviceID: d.ID}); err != nil {
 			return err

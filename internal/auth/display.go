@@ -431,7 +431,10 @@ func (s *Service) revokeDisplay(ctx context.Context, p Principal) error {
 func (s *Service) UserBanned(roomID int64, userID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.endLapsedDisplays(context.Background(), roomID, userID)
+	ctx := context.Background()
+	if err := s.revokeLapsedDisplays(ctx, roomID, userID); err != nil {
+		s.endLapsedDisplays(ctx, roomID, userID)
+	}
 }
 
 // dropJoinCodeIfLapsed forgets and revokes the room's cached join code when issuer may no longer invite.
@@ -463,27 +466,72 @@ func (s *Service) revokeLapsedDisplays(ctx context.Context, roomID int64, pairer
 	var ids []string
 	err := s.st.InTx(ctx, func(q *db.Queries) error {
 		var err error
-		ids, err = q.ListDisplayDevicesPairedBy(ctx, db.ListDisplayDevicesPairedByParams{
-			RoomID: sql.NullInt64{Int64: roomID, Valid: true}, UserID: nullString(pairer), Now: s.now().UnixMilli(),
-		})
-		if err != nil {
-			return err
-		}
-		for _, id := range ids {
-			if _, err := q.RevokeDevice(ctx, db.RevokeDeviceParams{Now: s.nowNull(), ID: id}); err != nil {
-				return err
-			}
-			if err := s.audit(ctx, q, "device_revoked", "", "", roomID, map[string]any{"device": id, "reason": "pairer may no longer invite"}); err != nil {
-				return err
-			}
-		}
-		return nil
+		ids, err = s.revokePairedDisplays(ctx, q, roomID, pairer)
+		return err
 	})
 	if err != nil {
 		return err
 	}
+	s.publishDevices(ids)
+	return nil
+}
+
+func (s *Service) revokePairedDisplays(ctx context.Context, q *db.Queries, roomID int64, pairer string) ([]string, error) {
+	ids, err := q.ListDisplayDevicesPairedBy(ctx, db.ListDisplayDevicesPairedByParams{
+		RoomID: sql.NullInt64{Int64: roomID, Valid: true}, UserID: nullString(pairer), Now: s.now().UnixMilli(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		if _, err := q.RevokeDevice(ctx, db.RevokeDeviceParams{Now: s.nowNull(), ID: id}); err != nil {
+			return nil, err
+		}
+	}
+	return ids, s.auditRevoked(ctx, q, roomID, "", ids, "pairer may no longer invite")
+}
+
+func (s *Service) auditRevoked(ctx context.Context, q *db.Queries, roomID int64, userID string, ids []string, reason string) error {
+	for _, id := range ids {
+		if err := s.audit(ctx, q, "device_revoked", "", userID, roomID, map[string]any{"device": id, "reason": reason}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) publishDevices(ids []string) {
 	for _, id := range ids {
 		s.publish(Revocation{DeviceID: id})
 	}
-	return nil
+}
+
+func pairs(m member) bool {
+	capRole, _ := m.role.GrantCap()
+	return rules.Effective(m.role, m.allow, m.deny).Has(rules.Invite) && capRole >= rules.RoleListener
+}
+
+// displaysLost revokes, with a membership change, the display devices it cuts off: userID's own when it
+// is a display losing Join, and those userID paired when they may no longer invite. A nil next is a removal.
+func (s *Service) displaysLost(ctx context.Context, q *db.Queries, roomID int64, userID string, next *member) ([]string, error) {
+	var ids []string
+	if s.access.displayRoom(userID) == roomID && (next == nil || next.deny.Has(rules.Join)) {
+		own, err := q.RevokeUserDevices(ctx, db.RevokeUserDevicesParams{Now: s.nowNull(), UserID: userID})
+		if err != nil {
+			return nil, err
+		}
+		if err := s.auditRevoked(ctx, q, roomID, userID, own, "display lost its room"); err != nil {
+			return nil, err
+		}
+		ids = own
+	}
+	if s.access.serverOwner(userID) || s.access.isDev(userID) {
+		return ids, nil
+	}
+	banned, err := q.ActiveUserBan(ctx, db.ActiveUserBanParams{RoomID: roomID, UserID: nullString(userID), Now: s.nowNull()})
+	if err != nil || (next != nil && pairs(*next) && banned == 0) {
+		return ids, err
+	}
+	paired, err := s.revokePairedDisplays(ctx, q, roomID, userID)
+	return append(ids, paired...), err
 }

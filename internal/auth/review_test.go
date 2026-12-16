@@ -115,6 +115,9 @@ func TestDisplayJoinDenyOverride(t *testing.T) {
 	if err := f.svc.SetMember(t.Context(), owner, f.room, d.UserID, MemberChange{Overrides: map[rules.Permission]*bool{rules.Join: &deny}}); err != nil {
 		t.Fatal(err)
 	}
+	if f.svc.DeviceActive(d.DeviceID) {
+		t.Fatal("deny did not revoke the display device")
+	}
 	if f.svc.Access().ForRoom(f.room).Allows(d.UserID, rules.Join) {
 		t.Fatal("display kept join despite a deny")
 	}
@@ -130,11 +133,18 @@ func TestRemovedDisplayIsSignedOut(t *testing.T) {
 	f := newFixture(t)
 	owner, _ := f.owner()
 	d, cookie := f.display(owner, f.room)
+	var ended []string
+	defer f.svc.OnRevoke(func(r Revocation) {
+		if r.DeviceID != "" {
+			ended = append(ended, r.DeviceID)
+		}
+	})()
 	if err := f.svc.RemoveMember(t.Context(), owner, f.room, d.UserID); err != nil {
 		t.Fatal(err)
 	}
-	var ended []string
-	defer f.svc.OnRevoke(func(r Revocation) { ended = append(ended, r.DeviceID) })()
+	if !slices.Equal(ended, []string{d.DeviceID}) || f.svc.DeviceActive(d.DeviceID) {
+		t.Fatalf("removal did not revoke the display: ended %v", ended)
+	}
 	if rec := f.do(http.MethodGet, "/api/me", cookie, ""); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("me for a removed display: %d", rec.Code)
 	}
@@ -365,5 +375,101 @@ func TestUsersWithJoinSkipApproval(t *testing.T) {
 	}
 	if reqs, _ := f.svc.ListJoinRequests(t.Context(), owner, f.other); len(reqs) != 0 {
 		t.Errorf("requests %+v", reqs)
+	}
+}
+
+func TestPairerLossRevokesDisplaysInTheSameCommit(t *testing.T) {
+	f := newFixture(t)
+	owner, _ := f.owner()
+	for _, remove := range []bool{false, true} {
+		mod, _ := f.join(f.invite(owner, f.room, rules.RoleModerator), "Mo")
+		d, _ := f.display(mod, f.room)
+		var err error
+		if remove {
+			err = f.svc.RemoveMember(t.Context(), owner, f.room, mod.UserID)
+		} else {
+			dj := rules.RoleDJ
+			err = f.svc.SetMember(t.Context(), owner, f.room, mod.UserID, MemberChange{Role: &dj})
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f.svc.DeviceActive(d.DeviceID) {
+			t.Fatalf("remove=%v: display of a lapsed pairer still active", remove)
+		}
+		evs, _ := f.st.ListAuthEvents(t.Context())
+		n := len(evs)
+		want := "role_changed"
+		if remove {
+			want = "member_removed"
+		}
+		if evs[n-2].Kind != "device_revoked" || !strings.Contains(evs[n-2].Data.String, d.DeviceID) || evs[n-1].Kind != want {
+			t.Errorf("remove=%v: last events %s, %s", remove, evs[n-2].Kind, evs[n-1].Kind)
+		}
+	}
+}
+
+func TestDenyKeepsASessionWithAnotherPendingRequest(t *testing.T) {
+	a := newApprovalRoom(t)
+	other, _ := a.fixture.display(a.owner, a.other)
+	if err := a.svc.SetJoinSettings(t.Context(), a.owner, a.other, JoinSettings{Mode: ModeRotating, Approval: true}); err != nil {
+		t.Fatal(err)
+	}
+	p, cookie := a.request("Pat")
+	if j, err := a.svc.Redeem(t.Context(), Redemption{Token: tokenOf(t, a.joinCode(other).URL), Existing: &p}); err != nil || !j.Pending {
+		t.Fatalf("second request: %+v %v", j, err)
+	}
+	if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.room, p.UserID, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.authenticate(cookie); err != nil {
+		t.Fatalf("revoked with a request still pending: %v", err)
+	}
+	if me, _ := a.svc.Me(t.Context(), p); !slices.Equal(me.Pending, []string{"other"}) {
+		t.Errorf("pending %v", me.Pending)
+	}
+	if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.other, p.UserID, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.authenticate(cookie); !errors.Is(err, ErrUnauthenticated) {
+		t.Errorf("kept with nothing left: %v", err)
+	}
+}
+
+func TestHandoffCarriesServerTime(t *testing.T) {
+	f := newFixture(t)
+	_, cookie := f.owner()
+	f.clk.Add(250 * time.Millisecond)
+	rec := f.do(http.MethodPost, "/api/me/handoff", cookie, "{}")
+	var h Handoff
+	if err := json.Unmarshal(rec.Body.Bytes(), &h); err != nil || !h.ServerNow.Equal(f.clk.Now()) || !h.ExpiresAt.Equal(f.clk.Now().Add(handoffTTL)) {
+		t.Fatalf("handoff %d %s", rec.Code, rec.Body)
+	}
+	if !strings.Contains(rec.Body.String(), `"serverNow":"2026-12-16T12:00:00.25Z"`) {
+		t.Errorf("format %s", rec.Body)
+	}
+}
+
+func TestMeCanHandoff(t *testing.T) {
+	f := newFixture(t, func(c *Config) { c.DevAuth = true })
+	owner, ownerCookie := f.owner()
+	_, displayCookie := f.display(owner, f.room)
+	_, devCookie, err := f.svc.DevSignIn(t.Context(), "Dee")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name, cookie string
+		want         bool
+	}{{"owner", ownerCookie, true}, {"display", displayCookie, false}, {"dev", devCookie, false}} {
+		rec := f.do(http.MethodGet, "/api/me", c.cookie, "")
+		var me Me
+		if err := json.Unmarshal(rec.Body.Bytes(), &me); err != nil || me.CanHandoff != c.want {
+			t.Errorf("%s: %d %s", c.name, rec.Code, rec.Body)
+		}
+	}
+	rec := f.do(http.MethodGet, "/api/me?dev_name=bot", "", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"canHandoff":false`) {
+		t.Errorf("dev_name: %d %s", rec.Code, rec.Body)
 	}
 }

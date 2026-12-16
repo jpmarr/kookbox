@@ -84,6 +84,22 @@ func (q *Queries) ClaimPairing(ctx context.Context, arg ClaimPairingParams) (int
 	return result.RowsAffected()
 }
 
+const countPendingJoinRequests = `-- name: CountPendingJoinRequests :one
+SELECT count(*) FROM join_requests WHERE user_id = ?1 AND status = 'pending' AND created_at > ?2
+`
+
+type CountPendingJoinRequestsParams struct {
+	UserID string
+	Since  int64
+}
+
+func (q *Queries) CountPendingJoinRequests(ctx context.Context, arg CountPendingJoinRequestsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countPendingJoinRequests, arg.UserID, arg.Since)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countUserMemberships = `-- name: CountUserMemberships :one
 SELECT count(*) FROM memberships WHERE user_id = ?
 `

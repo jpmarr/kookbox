@@ -17,6 +17,7 @@ type Me struct {
 	DeviceID    string       `json:"deviceId"`
 	ServerOwner bool         `json:"serverOwner"`
 	DevAuth     bool         `json:"devAuth"`
+	CanHandoff  bool         `json:"canHandoff"`
 	Display     *DisplayOf   `json:"display"`
 	Rooms       []RoomAccess `json:"rooms"`
 	Pending     []string     `json:"pending"`
@@ -49,6 +50,13 @@ func (s *Service) Me(ctx context.Context, p Principal) (Me, error) {
 	}
 	if me.Rooms == nil {
 		me.Rooms = []RoomAccess{}
+	}
+	if p.Display == 0 && p.DeviceID != "" {
+		d, err := s.st.GetDevice(ctx, p.DeviceID)
+		if err != nil {
+			return Me{}, err
+		}
+		me.CanHandoff = d.Dev == 0 && !d.DisplayRoomID.Valid
 	}
 	if p.Display != 0 {
 		slug, err := s.st.GetRoomSlug(ctx, p.Display)

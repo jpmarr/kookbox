@@ -99,6 +99,10 @@ func (s *Service) revokeIfHomeless(ctx context.Context, q *db.Queries, userID st
 	if err != nil || n > 0 || s.access.serverOwner(userID) {
 		return nil, err
 	}
+	pending, err := q.CountPendingJoinRequests(ctx, db.CountPendingJoinRequestsParams{UserID: userID, Since: s.now().Add(-joinRequestTTL).UnixMilli()})
+	if err != nil || pending > 0 {
+		return nil, err
+	}
 	return q.RevokeUserDevices(ctx, db.RevokeUserDevicesParams{Now: s.nowNull(), UserID: userID})
 }
 

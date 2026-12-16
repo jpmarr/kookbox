@@ -111,3 +111,6 @@ DELETE FROM handoffs WHERE expires_at <= @before;
 -- name: ResolveJoinRequest :exec
 UPDATE join_requests SET status = 'approved', decided_at = @now, decided_by = @decided_by
 WHERE room_id = @room_id AND user_id = @user_id AND status = 'pending';
+
+-- name: CountPendingJoinRequests :one
+SELECT count(*) FROM join_requests WHERE user_id = @user_id AND status = 'pending' AND created_at > @since;

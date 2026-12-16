@@ -164,7 +164,12 @@ func (s *Service) SetMember(ctx context.Context, actor Principal, roomID int64, 
 	if demoted && !grantsWithin(old, next, capSet) {
 		return ErrForbidden
 	}
+	var revoked []string
 	err = s.st.InTx(ctx, func(q *db.Queries) error {
+		var err error
+		if revoked, err = s.displaysLost(ctx, q, roomID, userID, &next); err != nil {
+			return err
+		}
 		if err := q.UpsertMembership(ctx, db.UpsertMembershipParams{RoomID: roomID, UserID: userID, Role: next.role.String(), CreatedAt: s.now().UnixMilli()}); err != nil {
 			return err
 		}
@@ -194,7 +199,7 @@ func (s *Service) SetMember(ctx context.Context, actor Principal, roomID int64, 
 	if old.role != 0 && !rules.Effective(next.role, next.allow, next.deny).Has(rules.Join) {
 		s.publish(lost)
 	}
-	s.endLapsedDisplays(ctx, roomID, userID)
+	s.afterDisplaysLost(ctx, roomID, userID, revoked)
 	return nil
 }
 
@@ -227,7 +232,12 @@ func (s *Service) RemoveMember(ctx context.Context, actor Principal, roomID int6
 	if err != nil {
 		return err
 	}
+	var revoked []string
 	err = s.st.InTx(ctx, func(q *db.Queries) error {
+		var err error
+		if revoked, err = s.displaysLost(ctx, q, roomID, userID, nil); err != nil {
+			return err
+		}
 		n, err := q.DeleteMembership(ctx, db.DeleteMembershipParams{RoomID: roomID, UserID: userID})
 		if err != nil {
 			return err
@@ -246,8 +256,15 @@ func (s *Service) RemoveMember(ctx context.Context, actor Principal, roomID int6
 	s.access.removeMember(roomID, userID)
 	s.memberChanged(roomID, userID)
 	s.publish(lost)
-	s.endLapsedDisplays(ctx, roomID, userID)
+	s.afterDisplaysLost(ctx, roomID, userID, revoked)
 	return nil
+}
+
+func (s *Service) afterDisplaysLost(ctx context.Context, roomID int64, userID string, revoked []string) {
+	s.publishDevices(revoked)
+	if err := s.dropJoinCodeIfLapsed(ctx, roomID, userID); err != nil {
+		s.cfg.Logger.Warn("dropping a lapsed join code failed", "room", roomID, "issuer", userID, "err", err)
+	}
 }
 
 func (s *Service) lostAccess(ctx context.Context, userID string, roomID int64) (Revocation, error) {
