@@ -127,6 +127,28 @@ void main() {
     expect(browser.posted, ['jo']);
   });
 
+  testWidgets('display offers no speaker for an unknown room', (tester) async {
+    final browser = await pumpApp(tester);
+    ProviderScope.containerOf(tester.element(find.byType(KookboxApp)))
+        .read(routerProvider)
+        .go('/display?room=nope');
+    await tester.pumpAndSettle();
+    final t = browser.transports.last;
+    t.open();
+    await tester.pump();
+    t.pushResult(
+      Result(
+        commandId: t.sent.last.id,
+        error: Error(code: ErrorCode.ERROR_CODE_INVALID),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('No such room'), findsOneWidget);
+    expect(find.byKey(const Key('start-speaker')), findsNothing);
+    await tester.pump(const Duration(seconds: 11));
+  });
+
   testWidgets('display starts the speaker on a tap', (tester) async {
     final browser = await pumpApp(tester);
     final router = ProviderScope.containerOf(

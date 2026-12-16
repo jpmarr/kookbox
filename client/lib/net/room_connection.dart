@@ -146,7 +146,6 @@ class RoomConnection {
   void _join(Transport t) {
     final room = _view.room;
     final resume = !_resync && room.hasSnapshot;
-    _resync = false;
     final join = JoinRoom(roomId: roomId);
     if (resume) {
       join
@@ -218,6 +217,7 @@ class RoomConnection {
       return _drop(t, retryNow: true);
     }
     _awaitingSnapshot = false;
+    if (isSnapshot) _resync = false;
     if (isSnapshot || next.seq >= _joinTarget!) {
       _goLive(next);
     } else if (_view.status == LinkStatus.live) {

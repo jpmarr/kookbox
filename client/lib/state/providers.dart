@@ -7,6 +7,7 @@ import '../protocol/protocol.dart';
 final browserProvider = Provider<Browser>((ref) => createBrowser());
 
 const devNameKey = 'kookbox.devName';
+const sessionTimeout = Duration(seconds: 10);
 
 class DevName extends Notifier<String?> {
   @override
@@ -14,7 +15,7 @@ class DevName extends Notifier<String?> {
 
   Future<void> signIn(String name) async {
     final browser = ref.read(browserProvider);
-    final status = await browser.postDevSession(name);
+    final status = await browser.postDevSession(name).timeout(sessionTimeout);
     if (status != 200) throw FormatException('The server rejected "$name"');
     browser.writeSetting(devNameKey, name);
     state = name;
@@ -25,7 +26,7 @@ class DevName extends Notifier<String?> {
     browser.writeSetting(devNameKey, null);
     state = null;
     try {
-      await browser.deleteDevSession();
+      await browser.deleteDevSession().timeout(sessionTimeout);
     } catch (_) {}
   }
 }
@@ -68,7 +69,7 @@ class Room extends Notifier<RoomView> {
     }
     final int status;
     try {
-      status = await browser.postDevSession(name);
+      status = await browser.postDevSession(name).timeout(sessionTimeout);
     } catch (_) {
       return DevAuth.failed;
     }

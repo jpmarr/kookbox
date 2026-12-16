@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../state/providers.dart';
+import '../../net/room_connection.dart';
 import '../room/queue_view.dart';
 import '../signin/signed_out.dart';
 import 'speaker.dart';
@@ -30,6 +31,9 @@ class _DisplayPageState extends ConsumerState<DisplayPage> {
   @override
   Widget build(BuildContext context) {
     final view = ref.watch(roomProvider(widget.roomId));
+    ref.listen(roomProvider(widget.roomId).select((v) => v.status), (_, s) {
+      if (s == LinkStatus.roomNotFound) _speaker.stop();
+    });
     redirectWhenSignedOut(
       ref,
       context,
@@ -48,14 +52,15 @@ class _DisplayPageState extends ConsumerState<DisplayPage> {
               status: view.status,
               onReload: () => ref.read(browserProvider).reload(),
             ),
-            ValueListenableBuilder(
-              valueListenable: _speaker,
-              builder: (context, status, _) => SpeakerControl(
-                status: status,
-                onStart: _speaker.start,
-                onStop: _speaker.stop,
+            if (view.status != LinkStatus.roomNotFound)
+              ValueListenableBuilder(
+                valueListenable: _speaker,
+                builder: (context, status, _) => SpeakerControl(
+                  status: status,
+                  onStart: _speaker.start,
+                  onStop: _speaker.stop,
+                ),
               ),
-            ),
             NowPlaying(entry: view.room.nowPlaying, large: true),
             const Divider(),
             QueueList(queue: view.room.queue, large: true),

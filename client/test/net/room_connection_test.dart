@@ -182,6 +182,24 @@ void main() {
     });
   });
 
+  test('a forced resync survives a failed attempt', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.live(seq: 5);
+      h.event(queueEvent(room, 9, []));
+      h.openAndJoin();
+      h.t.serverClose(1006);
+      async.elapse(const Duration(seconds: 1));
+      final join = h.openAndJoin();
+      expect(join.epoch, isEmpty);
+      h.joined(epoch: 'e1', seq: 9);
+      h.event(snapshotEvent(room, 9));
+      h.t.serverClose(1006);
+      async.elapse(const Duration(seconds: 1));
+      expect(h.openAndJoin().lastSeq, Int64(9));
+    });
+  });
+
   test('stale frames from a dropped socket are ignored', () {
     fakeAsync((async) {
       final h = Harness(async)..conn.start();
