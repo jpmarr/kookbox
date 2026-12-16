@@ -35,3 +35,4 @@ The protobuf schema is the source of truth for the server and the client ([ADR-0
 `testdata/protocol/*.binpb` are encoded `Envelope`s.
 - `internal/protocol/golden_test.go` and `client/test/protocol/golden_test.dart` each build the same messages, decode every fixture and check the bytes.
 - After a schema change, add the builder on both sides and run `make golden` to rewrite the files.
+- Dart builders must leave default-valued non-`optional` fields unset. Dart encodes an explicitly set `false`, `0` or `''`, but Go omits it, so the bytes would diverge.
