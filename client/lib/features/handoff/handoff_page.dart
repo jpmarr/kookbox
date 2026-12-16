@@ -21,44 +21,54 @@ class _HandoffPageState extends ConsumerState<HandoffPage> {
   _Stage _stage = _Stage.loading;
   HandoffPreview? _preview;
   String? _error;
-  late final String? _token;
+  String? _token;
+  int _gen = 0;
 
   @override
   void initState() {
     super.initState();
-    _token = ref.read(joinTokenProvider);
-    final token = _token;
+    _start(ref.read(joinTokenProvider));
+  }
+
+  void _start(String? token) {
+    final gen = ++_gen;
+    _token = token;
+    _preview = null;
+    _error = null;
     if (token == null || token.isEmpty) {
       _stage = _Stage.failed;
       _error = 'This sign-in link is incomplete. Open the whole link again.';
     } else {
-      _load(token);
+      _stage = _Stage.loading;
+      _load(token, gen);
     }
   }
+
+  bool _stale(int gen) => !mounted || gen != _gen;
 
   String _gone(ApiError e) => e.status == 410 || e.status == 404
       ? 'This sign-in code has expired or was already used. '
             'Make a new one on your other device.'
       : e.message;
 
-  Future<void> _load(String token) async {
+  Future<void> _load(String token, int gen) async {
     try {
       final p = await ref.read(apiProvider).previewHandoff(token);
-      if (mounted) {
+      if (!_stale(gen)) {
         setState(() {
           _preview = p;
           _stage = _Stage.confirm;
         });
       }
     } on ApiError catch (e) {
-      if (mounted) {
+      if (!_stale(gen)) {
         setState(() {
           _stage = _Stage.failed;
           _error = _gone(e);
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (!_stale(gen)) {
         setState(() {
           _stage = _Stage.failed;
           _error = 'Checking the link failed: $e';
@@ -68,6 +78,7 @@ class _HandoffPageState extends ConsumerState<HandoffPage> {
   }
 
   Future<void> _confirm() async {
+    final gen = _gen;
     final session = ref.read(sessionProvider);
     final replace = session.signedIn && session.userId != _preview!.userId;
     setState(() {
@@ -83,7 +94,7 @@ class _HandoffPageState extends ConsumerState<HandoffPage> {
         try {
           await ref.read(sessionProvider.notifier).refresh();
         } catch (_) {}
-        if (mounted) {
+        if (!_stale(gen)) {
           setState(() {
             _stage = _Stage.confirm;
             _error =
@@ -93,7 +104,7 @@ class _HandoffPageState extends ConsumerState<HandoffPage> {
         }
         return;
       }
-      if (mounted) {
+      if (!_stale(gen)) {
         setState(() {
           _stage = _Stage.failed;
           _error = _gone(e);
@@ -101,7 +112,7 @@ class _HandoffPageState extends ConsumerState<HandoffPage> {
       }
       return;
     } catch (e) {
-      if (mounted) {
+      if (!_stale(gen)) {
         setState(() {
           _stage = _Stage.confirm;
           _error = 'Signing in failed: $e';
@@ -109,29 +120,38 @@ class _HandoffPageState extends ConsumerState<HandoffPage> {
       }
       return;
     }
-    if (!mounted) return;
+    if (_stale(gen)) return;
     setState(() => _stage = _Stage.redeemed);
-    await _settle();
+    await _settle(gen);
   }
 
-  Future<void> _settle() async {
+  Future<void> _settle(int gen) async {
     final backoff = Backoff(
       initial: const Duration(seconds: 1),
       max: const Duration(seconds: 15),
     );
-    while (mounted) {
+    while (!_stale(gen)) {
       try {
         final status = await ref.read(sessionProvider.notifier).refresh();
         if (status == 200 || status == 401) break;
       } catch (_) {}
       await Future<void>.delayed(backoff.next());
     }
-    if (!mounted) return;
+    if (!mounted || gen != _gen) return;
     final session = ref.read(sessionProvider);
     if (!session.signedIn) {
       setState(() {
         _stage = _Stage.failed;
         _error = "Signing in didn't stick on this browser. Make a new code.";
+      });
+      return;
+    }
+    if (session.userId != _preview?.userId) {
+      setState(() {
+        _stage = _Stage.failed;
+        _error =
+            'This browser is now signed in as ${session.name} — '
+            "the handoff didn't take.";
       });
       return;
     }
@@ -147,6 +167,7 @@ class _HandoffPageState extends ConsumerState<HandoffPage> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final session = ref.watch(sessionProvider);
+    ref.listen(joinTokenProvider, (_, next) => setState(() => _start(next)));
     final p = _preview;
     final errorStyle = TextStyle(color: Theme.of(context).colorScheme.error);
     final children = switch (_stage) {

@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/features/display/join_qr_panel.dart';
+import 'package:kookbox_client/features/room/join_requests.dart';
 import 'package:kookbox_client/net/backoff.dart';
 import 'package:kookbox_client/state/api.dart';
 import 'package:kookbox_client/state/providers.dart';
@@ -265,6 +268,25 @@ void main() {
       async.elapse(const Duration(seconds: 60));
       expect(poller.value, isNull);
       expect(lost, 1);
+      poller.dispose();
+    });
+  });
+
+  test('only the latest join-requests response applies', () {
+    fakeAsync((async) {
+      final pending = <Completer<List<JoinRequest>>>[];
+      final poller = JoinRequestsPoller(() {
+        final c = Completer<List<JoinRequest>>();
+        pending.add(c);
+        return c.future;
+      });
+      unawaited(poller.refresh());
+      unawaited(poller.refresh());
+      pending[1].complete(const [JoinRequest(userId: 'u_new', name: 'New')]);
+      async.flushMicrotasks();
+      pending[0].complete(const [JoinRequest(userId: 'u_old', name: 'Old')]);
+      async.flushMicrotasks();
+      expect(poller.value.requests.single.userId, 'u_new');
       poller.dispose();
     });
   });

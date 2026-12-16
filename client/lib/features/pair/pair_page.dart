@@ -27,6 +27,7 @@ class _PairPageState extends ConsumerState<PairPage> {
   String? _room;
   String? _pairedRoom;
   String? _error;
+  int _gen = 0;
 
   @override
   void initState() {
@@ -43,10 +44,23 @@ class _PairPageState extends ConsumerState<PairPage> {
 
   List<RoomAccess> get _rooms => [
     for (final r in ref.read(sessionProvider).rooms)
-      if (r.permissions.contains('invite')) r,
+      if (r.permissions.contains('invite') && r.canGrantListener) r,
   ];
 
+  void _restart(String? code) {
+    _gen++;
+    setState(() {
+      _stage = _Stage.enter;
+      _code = null;
+      _room = null;
+      _pairedRoom = null;
+      _error = null;
+    });
+    if (code != null && code.isNotEmpty) _preview(code);
+  }
+
   Future<void> _preview(String raw) async {
+    final gen = ++_gen;
     final code = normalisePairCode(raw);
     if (!_codePattern.hasMatch(code)) {
       setState(() => _error = 'That code should be 8 letters and digits.');
@@ -59,14 +73,14 @@ class _PairPageState extends ConsumerState<PairPage> {
     });
     try {
       await ref.read(apiProvider).previewPairing(code);
-      if (!mounted) return;
+      if (!mounted || gen != _gen) return;
       final rooms = _rooms;
       setState(() {
         _stage = _Stage.ready;
         _room = rooms.length == 1 ? rooms.single.slug : null;
       });
     } on ApiError catch (e) {
-      if (!mounted) return;
+      if (!mounted || gen != _gen) return;
       setState(() {
         _stage = _Stage.failed;
         _error = e.status == 410 || e.status == 404
@@ -74,7 +88,7 @@ class _PairPageState extends ConsumerState<PairPage> {
             : e.message;
       });
     } catch (e) {
-      if (mounted) {
+      if (mounted && gen == _gen) {
         setState(() {
           _stage = _Stage.failed;
           _error = 'Checking the code failed: $e';
@@ -84,6 +98,7 @@ class _PairPageState extends ConsumerState<PairPage> {
   }
 
   Future<void> _approve() async {
+    final gen = _gen;
     final code = _code;
     final room = _room;
     if (code == null || room == null) return;
@@ -93,14 +108,14 @@ class _PairPageState extends ConsumerState<PairPage> {
     });
     try {
       await ref.read(apiProvider).approvePairing(code, room);
-      if (mounted) {
+      if (mounted && gen == _gen) {
         setState(() {
           _stage = _Stage.done;
           _pairedRoom = room;
         });
       }
     } on ApiError catch (e) {
-      if (!mounted) return;
+      if (!mounted || gen != _gen) return;
       setState(() {
         _stage = e.status == 410 ? _Stage.failed : _Stage.ready;
         _error = e.status == 410
@@ -108,7 +123,7 @@ class _PairPageState extends ConsumerState<PairPage> {
             : e.message;
       });
     } catch (e) {
-      if (mounted) {
+      if (mounted && gen == _gen) {
         setState(() {
           _stage = _Stage.ready;
           _error = 'Approving failed: $e';
@@ -125,6 +140,7 @@ class _PairPageState extends ConsumerState<PairPage> {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    ref.listen(pairCodeProvider, (_, next) => _restart(next));
     final rooms = _rooms;
     final error = _error == null
         ? null
@@ -169,7 +185,8 @@ class _PairPageState extends ConsumerState<PairPage> {
       ],
       _Stage.done => [
         Text(
-          '${_roomName(_pairedRoom!)} is on the screen now.',
+          'Approved. Check the screen — it may ask to confirm before it '
+          'switches.',
           key: const Key('pair-done'),
         ),
         const SizedBox(height: 12),

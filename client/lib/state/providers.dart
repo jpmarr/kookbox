@@ -12,9 +12,11 @@ class RoomAccess {
     this.name = '',
     this.role = '',
     this.permissions = const {},
+    this.canGrantListener = false,
   });
 
   factory RoomAccess.fromJson(Map<String, Object?> j) => RoomAccess(
+    canGrantListener: j['canGrantListener'] == true,
     slug: j['slug'] as String? ?? '',
     name: j['name'] as String? ?? '',
     role: j['role'] as String? ?? '',
@@ -27,6 +29,7 @@ class RoomAccess {
   final String name;
   final String role;
   final Set<String> permissions;
+  final bool canGrantListener;
 }
 
 class SessionState {
@@ -247,15 +250,38 @@ class Session extends Notifier<SessionState> {
 
 final sessionProvider = NotifierProvider<Session, SessionState>(Session.new);
 
+class LinkFragment extends Notifier<String?> {
+  LinkFragment(this.key);
+
+  final String key;
+
+  @override
+  String? build() => ref.read(browserProvider).takeFragment(key);
+
+  void set(String? value) => state = value;
+}
+
 /// The `#t=` token of an invite or handoff link.
-final joinTokenProvider = Provider<String?>(
-  (ref) => ref.read(browserProvider).takeFragment('t'),
+final joinTokenProvider = NotifierProvider<LinkFragment, String?>(
+  () => LinkFragment('t'),
 );
 
 /// The `#c=` code of a display pairing link.
-final pairCodeProvider = Provider<String?>(
-  (ref) => ref.read(browserProvider).takeFragment('c'),
+final pairCodeProvider = NotifierProvider<LinkFragment, String?>(
+  () => LinkFragment('c'),
 );
+
+/// Picks up a `#t=` or `#c=` that arrives without a page load.
+final fragmentWatcherProvider = Provider<void>((ref) {
+  final browser = ref.read(browserProvider);
+  final sub = browser.fragmentChanges.listen((_) {
+    for (final p in [joinTokenProvider, pairCodeProvider]) {
+      final value = browser.takeFragment(ref.read(p.notifier).key);
+      if (value != null) ref.read(p.notifier).set(value);
+    }
+  });
+  ref.onDispose(sub.cancel);
+});
 
 class Room extends Notifier<RoomView> {
   Room(this.roomId);

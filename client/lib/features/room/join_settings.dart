@@ -40,7 +40,11 @@ class _JoinSettingsSheetState extends ConsumerState<JoinSettingsSheet> {
     }
   }
 
-  Future<void> _save(JoinSettings next) async {
+  Future<void> _save(
+    JoinSettings next, {
+    JoinMode? mode,
+    bool? approval,
+  }) async {
     final before = _settings;
     setState(() {
       _settings = next;
@@ -48,7 +52,9 @@ class _JoinSettingsSheetState extends ConsumerState<JoinSettingsSheet> {
       _error = null;
     });
     try {
-      await ref.read(apiProvider).setJoinSettings(widget.roomId, next);
+      await ref
+          .read(apiProvider)
+          .setJoinSettings(widget.roomId, mode: mode, approval: approval);
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -101,6 +107,7 @@ class _JoinSettingsSheetState extends ConsumerState<JoinSettingsSheet> {
                     ? null
                     : (m) => _save(
                         JoinSettings(mode: m.single, approval: s.approval),
+                        mode: m.single,
                       ),
               ),
               const SizedBox(height: 8),
@@ -120,7 +127,10 @@ class _JoinSettingsSheetState extends ConsumerState<JoinSettingsSheet> {
                 value: s.approval,
                 onChanged: _saving
                     ? null
-                    : (v) => _save(JoinSettings(mode: s.mode, approval: v)),
+                    : (v) => _save(
+                        JoinSettings(mode: s.mode, approval: v),
+                        approval: v,
+                      ),
               ),
             ],
             if (_error != null)

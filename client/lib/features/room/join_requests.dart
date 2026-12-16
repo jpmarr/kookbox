@@ -22,6 +22,7 @@ class JoinRequestsPoller extends ValueNotifier<JoinRequestsState> {
 
   final Future<List<JoinRequest>> Function() _fetch;
   Timer? _timer;
+  int _gen = 0;
   bool _open = false;
   bool _disposed = false;
 
@@ -30,23 +31,32 @@ class JoinRequestsPoller extends ValueNotifier<JoinRequestsState> {
     if (v) refresh();
   }
 
+  void drop(JoinRequest r) => value = JoinRequestsState(
+    requests: [
+      for (final x in value.requests)
+        if (x.userId != r.userId) x,
+    ],
+    failed: value.failed,
+  );
+
   Future<void> refresh() async {
     _timer?.cancel();
+    final gen = ++_gen;
     try {
       final list = await _fetch();
-      if (!_disposed) value = JoinRequestsState(requests: list);
+      if (!_disposed && gen == _gen) value = JoinRequestsState(requests: list);
     } on ApiError catch (e) {
-      if (!_disposed) {
+      if (!_disposed && gen == _gen) {
         value = e.status == 403
             ? const JoinRequestsState()
             : JoinRequestsState(requests: value.requests, failed: true);
       }
     } catch (_) {
-      if (!_disposed) {
+      if (!_disposed && gen == _gen) {
         value = JoinRequestsState(requests: value.requests, failed: true);
       }
     }
-    if (_disposed) return;
+    if (_disposed || gen != _gen) return;
     _timer?.cancel();
     _timer = Timer(
       _open ? joinRequestsOpenPoll : joinRequestsIdlePoll,
@@ -140,9 +150,7 @@ class _JoinRequestsSheetState extends ConsumerState<JoinRequestsSheet> {
       _message = null;
     });
     try {
-      await ref
-          .read(apiProvider)
-          .decideJoinRequest(widget.roomId, r.userId, approve);
+      await ref.read(apiProvider).decideJoinRequest(widget.roomId, r, approve);
       if (mounted) {
         setState(
           () => _message = approve
@@ -151,6 +159,7 @@ class _JoinRequestsSheetState extends ConsumerState<JoinRequestsSheet> {
         );
       }
     } on ApiError catch (e) {
+      if (e.status == 409) widget.poller.drop(r);
       if (mounted) {
         setState(
           () => _message = e.status == 409
@@ -169,6 +178,9 @@ class _JoinRequestsSheetState extends ConsumerState<JoinRequestsSheet> {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final canDecide =
+        ref.watch(sessionProvider).room(widget.roomId)?.canGrantListener ??
+        false;
     return SafeArea(
       child: ValueListenableBuilder(
         valueListenable: widget.poller,
@@ -198,26 +210,31 @@ class _JoinRequestsSheetState extends ConsumerState<JoinRequestsSheet> {
                 key: ValueKey('join-request-${r.userId}'),
                 leading: AvatarBadge(avatar: r.avatar, name: r.name),
                 title: Text(r.name),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextButton(
-                      key: Key('deny-${r.userId}'),
-                      onPressed: _busy.contains(r.userId)
-                          ? null
-                          : () => _decide(r, false),
-                      child: const Text('Deny'),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton(
-                      key: Key('approve-${r.userId}'),
-                      onPressed: _busy.contains(r.userId)
-                          ? null
-                          : () => _decide(r, true),
-                      child: const Text('Approve'),
-                    ),
-                  ],
-                ),
+                subtitle: canDecide
+                    ? null
+                    : const Text("You can't let listeners in here."),
+                trailing: !canDecide
+                    ? null
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          TextButton(
+                            key: Key('deny-${r.userId}'),
+                            onPressed: _busy.contains(r.userId)
+                                ? null
+                                : () => _decide(r, false),
+                            child: const Text('Deny'),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton(
+                            key: Key('approve-${r.userId}'),
+                            onPressed: _busy.contains(r.userId)
+                                ? null
+                                : () => _decide(r, true),
+                            child: const Text('Approve'),
+                          ),
+                        ],
+                      ),
               ),
           ],
         ),

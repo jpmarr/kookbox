@@ -28,6 +28,17 @@ void servePairing(FakeBrowser b, {Duration ttl = const Duration(minutes: 5)}) {
   });
 }
 
+// The fragment watcher subscribed inside runAsync, so its work runs there.
+Future<void> arrive(
+  WidgetTester tester,
+  FakeBrowser browser, {
+  String? t,
+  String? c,
+}) => tester.runAsync(() async {
+  browser.arriveFragment(t: t, c: c);
+  await Future<void>.delayed(const Duration(milliseconds: 20));
+});
+
 void main() {
   group('display pairing', () {
     testWidgets('shows a pairing QR, polls the claim, then becomes a display', (
@@ -543,7 +554,57 @@ void main() {
         'code': '7K3MZQ9H',
         'room': 'main',
       });
-      expect(find.byKey(const Key('pair-done')), findsOneWidget);
+      expect(
+        find.text(
+          'Approved. Check the screen — it may ask to confirm before it '
+          'switches.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a new #c= on the same page starts over', (tester) async {
+      final browser = await pumpApp(
+        tester,
+        at: '/pair',
+        setUp: (b) {
+          b
+            ..pairCode = '7K3MZQ9H'
+            ..member('main', ['join', 'invite']);
+          servePreview(b);
+        },
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Screen code 7K3M-ZQ9H'), findsOneWidget);
+      await arrive(tester, browser, c: 'AB12CD34');
+      await tester.pumpAndSettle();
+      expect(browser.bodies['POST /api/display/pair/preview']!.last, {
+        'code': 'AB12CD34',
+      });
+      expect(find.text('Screen code AB12-CD34'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('pair-approve')));
+      await tester.pumpAndSettle();
+      expect(browser.bodies['POST /api/display/pair/approve']!.single, {
+        'code': 'AB12CD34',
+        'room': 'main',
+      });
+    });
+
+    testWidgets('rooms without canGrantListener are not offered', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        at: '/pair',
+        setUp: (b) {
+          b
+            ..pairCode = '7K3MZQ9H'
+            ..member('main', ['join', 'invite'], canGrantListener: false);
+          servePreview(b);
+        },
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('pair-no-rooms')), findsOneWidget);
     });
 
     testWidgets('locks the room while approving and keeps the submitted one', (
@@ -581,7 +642,7 @@ void main() {
         browser.bodies['POST /api/display/pair/approve']!.single?['room'],
         'party',
       );
-      expect(find.text('party is on the screen now.'), findsOneWidget);
+      expect(find.byKey(const Key('pair-done')), findsOneWidget);
       await tester.tap(find.text('Back to the room'));
       await tester.pumpAndSettle();
       expect(find.text('kookbox · party'), findsOneWidget);
@@ -778,6 +839,7 @@ void main() {
         ..on('POST /api/handoff', (_) {
           b
             ..name = 'Sam'
+            ..userId = userId
             ..rooms = [];
           if (withRooms) b.member('main', ['join']);
           return const ApiResponse(200, {'userId': 'u_Sam', 'name': 'Sam'});
@@ -985,6 +1047,67 @@ void main() {
       await goLive(tester, browser.transports.single);
     });
 
+    testWidgets('a new #t= on the same page restarts the handoff', (
+      tester,
+    ) async {
+      final browser = await pumpApp(
+        tester,
+        name: null,
+        joinToken: 'h1',
+        at: '/handoff',
+        setUp: (b) {
+          serveHandoff(b);
+          b.on(
+            'POST /api/handoff/preview',
+            (body) => ApiResponse(200, {
+              'userId': body!['token'] == 'h1' ? 'u_Sam' : 'u_Ana',
+              'name': body['token'] == 'h1' ? 'Sam' : 'Ana',
+              'avatar': null,
+            }),
+          );
+        },
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Sign in as Sam on this device?'), findsOneWidget);
+      await arrive(tester, browser, t: 'h2');
+      await tester.pumpAndSettle();
+      expect(find.text('Sign in as Ana on this device?'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('handoff-confirm')));
+      await tester.pump();
+      expect(browser.bodies['POST /api/handoff']!.single?['token'], 'h2');
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a different account after redeeming is reported', (
+      tester,
+    ) async {
+      final browser = await pumpApp(
+        tester,
+        name: null,
+        joinToken: 'h1',
+        at: '/handoff',
+        setUp: (b) {
+          serveHandoff(b);
+          b.on('POST /api/handoff', (_) {
+            b
+              ..name = 'kim'
+              ..member('main', ['join']);
+            return const ApiResponse(200, {'userId': 'u_Sam', 'name': 'Sam'});
+          });
+        },
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('handoff-confirm')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          "This browser is now signed in as kim — the handoff didn't take.",
+        ),
+        findsOneWidget,
+      );
+      expect(browser.transports, isEmpty);
+    });
+
     testWidgets('a used code says so', (tester) async {
       final browser = await pumpApp(
         tester,
@@ -1005,7 +1128,7 @@ void main() {
   group('room page', () {
     testWidgets('join requests: badge, sheet polling, approve', (tester) async {
       var waiting = [
-        {'userId': 'u_gus', 'name': 'Gus', 'avatar': 'pets:teal'},
+        {'id': 7, 'userId': 'u_gus', 'name': 'Gus', 'avatar': 'pets:teal'},
       ];
       final browser = await pumpApp(
         tester,
@@ -1050,7 +1173,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         browser.bodies['POST /api/rooms/main/join-requests/u_gus']!.single,
-        {'approve': true},
+        {'approve': true, 'id': 7},
       );
       expect(find.text('Gus is in.'), findsOneWidget);
       expect(find.text('Nobody is waiting.'), findsOneWidget);
@@ -1109,7 +1232,9 @@ void main() {
       );
     });
 
-    testWidgets('a request someone else answered says so', (tester) async {
+    testWidgets('a stale request is dropped and the list refreshed', (
+      tester,
+    ) async {
       final browser = await pumpApp(
         tester,
         setUp: (b) => b
@@ -1118,22 +1243,58 @@ void main() {
             'GET /api/rooms/main/join-requests',
             (_) => const ApiResponse(200, {
               'requests': [
-                {'userId': 'u_gus', 'name': 'Gus', 'avatar': null},
+                {'id': 3, 'userId': 'u_gus', 'name': 'Gus', 'avatar': null},
               ],
             }),
           )
           ..on(
             'POST /api/rooms/main/join-requests/u_gus',
-            (_) => const ApiResponse(409, {'error': 'not pending'}),
+            (_) => const ApiResponse(409, {'error': 'stale'}),
           ),
       );
       await tester.pumpAndSettle();
       await goLive(tester, browser.transports.single);
       await tester.tap(find.byKey(const Key('join-requests')));
       await tester.pumpAndSettle();
+      final gets = browser.count('GET /api/rooms/main/join-requests');
+      final gate = Completer<void>();
+      browser.gates['GET /api/rooms/main/join-requests'] = gate;
       await tester.tap(find.byKey(const Key('deny-u_gus')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump();
+      expect(
+        browser.bodies['POST /api/rooms/main/join-requests/u_gus']!.single,
+        {'approve': false, 'id': 3},
+      );
       expect(find.text('Someone already answered Gus.'), findsOneWidget);
+      expect(find.byKey(const Key('deny-u_gus')), findsNothing);
+      expect(browser.count('GET /api/rooms/main/join-requests'), gets + 1);
+      browser.gates.remove('GET /api/rooms/main/join-requests');
+      gate.complete();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('no approve or deny without canGrantListener', (tester) async {
+      final browser = await pumpApp(
+        tester,
+        setUp: (b) => b
+          ..member('main', ['join', 'invite'], canGrantListener: false)
+          ..on(
+            'GET /api/rooms/main/join-requests',
+            (_) => const ApiResponse(200, {
+              'requests': [
+                {'id': 3, 'userId': 'u_gus', 'name': 'Gus', 'avatar': null},
+              ],
+            }),
+          ),
+      );
+      await tester.pumpAndSettle();
+      await goLive(tester, browser.transports.single);
+      await tester.tap(find.byKey(const Key('join-requests')));
+      await tester.pumpAndSettle();
+      expect(find.text('Gus'), findsOneWidget);
+      expect(find.byKey(const Key('approve-u_gus')), findsNothing);
+      expect(find.byKey(const Key('deny-u_gus')), findsNothing);
     });
 
     testWidgets('no invite permission, no join requests', (tester) async {
@@ -1181,8 +1342,8 @@ void main() {
       await tester.tap(find.byKey(const Key('join-approval')));
       await tester.pumpAndSettle();
       expect(browser.bodies['PUT /api/rooms/main/join-settings'], [
-        {'mode': 'frozen', 'approval': false},
-        {'mode': 'frozen', 'approval': true},
+        {'mode': 'frozen'},
+        {'approval': true},
       ]);
       expect(
         find.text('The code stays the same for up to a day.'),
@@ -1318,6 +1479,74 @@ void main() {
         expect(find.text('This code has expired'), findsOneWidget);
       });
     }
+
+    testWidgets('the handoff expiry is fixed when the code arrives', (
+      tester,
+    ) async {
+      final browser = await pumpApp(
+        tester,
+        setUp: (b) => b.on('POST /api/me/handoff', (_) {
+          final server = clock.now().add(const Duration(minutes: 3));
+          return ApiResponse(200, {
+            'url': 'https://kookbox.test/handoff#t=hh',
+            'serverNow': server.toIso8601String(),
+            'expiresAt': server
+                .add(const Duration(seconds: 60))
+                .toIso8601String(),
+          });
+        }),
+      );
+      await tester.pumpAndSettle();
+      await goLive(tester, browser.transports.single);
+      await tester.tap(find.byKey(const Key('room-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add another device'));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 30));
+      tester.view.physicalSize = const Size(900, 700);
+      addTearDown(tester.view.reset);
+      await tester.pump();
+      expect(find.text('Works once, for 0:30'), findsOneWidget);
+    });
+
+    testWidgets('new code hides the old QR while it loads', (tester) async {
+      var n = 0;
+      final browser = await pumpApp(
+        tester,
+        setUp: (b) => b.on('POST /api/me/handoff', (_) {
+          n++;
+          return ApiResponse(200, {
+            'url': 'https://kookbox.test/handoff#t=h$n',
+            'expiresAt': clock
+                .now()
+                .add(const Duration(seconds: 60))
+                .toIso8601String(),
+          });
+        }),
+      );
+      await tester.pumpAndSettle();
+      await goLive(tester, browser.transports.single);
+      await tester.tap(find.byKey(const Key('room-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add another device'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('https://kookbox.test/handoff#t=h1'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      final gate = Completer<void>();
+      browser.gates['POST /api/me/handoff'] = gate;
+      await tester.ensureVisible(find.byKey(const Key('handoff-new')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('handoff-new')));
+      await tester.pump();
+      expect(find.text('https://kookbox.test/handoff#t=h1'), findsNothing);
+      expect(find.bySemanticsLabel('Sign-in QR code'), findsNothing);
+      gate.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('https://kookbox.test/handoff#t=h2'), findsOneWidget);
+    });
 
     testWidgets('add another device shows a 60 s handoff code', (tester) async {
       final browser = await pumpApp(

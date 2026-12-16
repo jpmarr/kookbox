@@ -94,6 +94,23 @@ class _WebBrowser implements Browser {
   }
 
   @override
+  Stream<void> get fragmentChanges {
+    late final StreamController<void> controller;
+    final changed = ((web.Event _) => controller.add(null)).toJS;
+    controller = StreamController<void>.broadcast(
+      onListen: () {
+        web.window.addEventListener('hashchange', changed);
+        web.window.addEventListener('popstate', changed);
+      },
+      onCancel: () {
+        web.window.removeEventListener('hashchange', changed);
+        web.window.removeEventListener('popstate', changed);
+      },
+    );
+    return controller.stream;
+  }
+
+  @override
   Stream<void> get wakeups {
     late final StreamController<void> controller;
     final online = ((web.Event _) => controller.add(null)).toJS;

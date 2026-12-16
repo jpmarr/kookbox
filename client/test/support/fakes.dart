@@ -99,6 +99,7 @@ class FakeBrowser implements Browser {
   List<Map<String, Object?>>? rooms;
   List<String> pending = [];
   bool? canHandoff = true;
+  String? userId;
   final handlers = <String, ApiResponse Function(Map<String, Object?>? body)>{};
   final bodies = <String, List<Map<String, Object?>?>>{};
   final gates = <String, Completer<void>>{};
@@ -123,13 +124,18 @@ class FakeBrowser implements Browser {
 
   int count(String route) => calls.where((c) => c == route).length;
 
-  void member(String room, List<String> permissions) => rooms = [
+  void member(
+    String room,
+    List<String> permissions, {
+    bool canGrantListener = true,
+  }) => rooms = [
     ...?rooms?.where((r) => r['slug'] != room),
     {
       'slug': room,
       'name': room,
       'role': 'listener',
       'permissions': permissions,
+      'canGrantListener': canGrantListener,
     },
   ];
 
@@ -157,7 +163,7 @@ class FakeBrowser implements Browser {
         final n = name;
         if (n == null) return ApiResponse(401, {'devAuth': devAuth});
         return ApiResponse(200, {
-          'userId': 'u_$n',
+          'userId': userId ?? 'u_$n',
           'name': n,
           'avatar': avatar,
           'devAuth': devAuth,
@@ -216,6 +222,17 @@ class FakeBrowser implements Browser {
 
   @override
   Stream<void> get wakeups => wakeupController.stream;
+
+  final fragmentController = StreamController<void>.broadcast(sync: true);
+
+  @override
+  Stream<void> get fragmentChanges => fragmentController.stream;
+
+  void arriveFragment({String? t, String? c}) {
+    joinToken = t;
+    pairCode = c;
+    fragmentController.add(null);
+  }
 
   @override
   AudioOutput createAudio() => audio;

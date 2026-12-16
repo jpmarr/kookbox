@@ -22,6 +22,7 @@ class HandoffSheet extends ConsumerStatefulWidget {
 
 class _HandoffSheetState extends ConsumerState<HandoffSheet> {
   Handoff? _handoff;
+  DateTime? _expiresAt;
   String? _error;
   bool _busy = false;
 
@@ -35,10 +36,18 @@ class _HandoffSheetState extends ConsumerState<HandoffSheet> {
     setState(() {
       _busy = true;
       _error = null;
+      _handoff = null;
+      _expiresAt = null;
     });
     try {
       final h = await ref.read(apiProvider).createHandoff();
-      if (mounted) setState(() => _handoff = h);
+      final expires = h.localExpiresAt;
+      if (mounted) {
+        setState(() {
+          _handoff = h;
+          _expiresAt = expires;
+        });
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -55,7 +64,7 @@ class _HandoffSheetState extends ConsumerState<HandoffSheet> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final h = _handoff;
-    final expires = h?.localExpiresAt;
+    final expires = _expiresAt;
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),

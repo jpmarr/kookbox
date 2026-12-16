@@ -49,6 +49,9 @@ abstract interface class Browser {
   /// Reads a `#key=value` fragment and strips it from the address bar and
   /// history. Returns '' for a malformed value.
   String? takeFragment(String key);
+
+  /// Fires when the URL fragment changes without a page load.
+  Stream<void> get fragmentChanges;
   String? readSetting(String key);
   void writeSetting(String key, String? value);
 

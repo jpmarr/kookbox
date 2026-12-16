@@ -77,12 +77,14 @@ class JoinCode {
 
 class JoinRequest {
   const JoinRequest({
+    this.id,
     required this.userId,
     required this.name,
     this.avatar,
     this.createdAt,
   });
 
+  final Object? id;
   final String userId;
   final String name;
   final String? avatar;
@@ -184,12 +186,13 @@ class KookboxApi {
     );
   }
 
-  Future<void> setJoinSettings(String room, JoinSettings s) => _call(
-    'PUT',
-    '${_room(room)}/join-settings',
-    {'mode': s.mode.name, 'approval': s.approval},
-    const {200, 204},
-  );
+  Future<void> setJoinSettings(String room, {JoinMode? mode, bool? approval}) =>
+      _call(
+        'PUT',
+        '${_room(room)}/join-settings',
+        {'mode': ?mode?.name, 'approval': ?approval},
+        const {200, 204},
+      );
 
   Future<List<JoinRequest>> joinRequests(String room) async {
     final b = (await _call('GET', '${_room(room)}/join-requests')).body;
@@ -197,6 +200,7 @@ class KookboxApi {
       for (final r in b['requests'] as List? ?? const [])
         if (r is Map)
           JoinRequest(
+            id: r['id'],
             userId: r['userId'] as String? ?? '',
             name: r['name'] as String? ?? '',
             avatar: r['avatar'] as String?,
@@ -205,13 +209,16 @@ class KookboxApi {
     ];
   }
 
-  Future<void> decideJoinRequest(String room, String user, bool approve) =>
-      _call(
-        'POST',
-        '${_room(room)}/join-requests/${Uri.encodeComponent(user)}',
-        {'approve': approve},
-        const {200, 204},
-      );
+  Future<void> decideJoinRequest(
+    String room,
+    JoinRequest request,
+    bool approve,
+  ) => _call(
+    'POST',
+    '${_room(room)}/join-requests/${Uri.encodeComponent(request.userId)}',
+    {'approve': approve, 'id': request.id},
+    const {200, 204},
+  );
 
   Future<Handoff> createHandoff() async {
     final b = (await _call('POST', '/api/me/handoff', const {})).body;
