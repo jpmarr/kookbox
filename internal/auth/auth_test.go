@@ -777,6 +777,10 @@ func TestDemotionCannotLiftDeniesAboveTheActor(t *testing.T) {
 	if f.svc.Access().ForRoom(f.room).Allows(dj.UserID, rules.RequestTrack) {
 		t.Error("deny lost")
 	}
+	skipDenied := MemberChange{Overrides: map[rules.Permission]*bool{rules.Skip: &no}}
+	if err := f.svc.SetMember(t.Context(), owner, f.room, mod.UserID, skipDenied); err != nil {
+		t.Fatal(err)
+	}
 	djRole := rules.RoleDJ
 	if err := f.svc.SetMember(t.Context(), mod, f.room, dj.UserID, MemberChange{Role: &djRole}); err != nil {
 		t.Fatalf("promotion within the role cap: %v", err)

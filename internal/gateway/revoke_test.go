@@ -110,3 +110,28 @@ func TestRateLimitedUpgradeIs429(t *testing.T) {
 		t.Fatalf("err=%v resp=%v", err, resp)
 	}
 }
+
+type pendingRoom struct {
+	*fakeRoom
+	started chan Subscription
+}
+
+func (p pendingRoom) Join(sub Subscription, _ string, _ uint64) { p.started <- sub }
+
+type pendingHub struct{ room pendingRoom }
+
+func (h pendingHub) Room(string) (Room, error) { return h.room, nil }
+
+func TestLostAccessDuringJoinClosesWith4004(t *testing.T) {
+	revs := &fakeRevocations{inactive: map[string]bool{}}
+	room := pendingRoom{newFakeRoom("r1"), make(chan Subscription, 1)}
+	_, url := newServer(t, Config{Hub: pendingHub{room}, Revocations: revs})
+	amy := mustDial(t, url+"?user=amy&device=d1")
+	amy.join("j1", "r1", "", 0)
+	sub := <-room.started
+	revs.revoke(auth.Revocation{UserID: "amy", RoomID: 1, Room: "r1"})
+	if code := amy.closeStatus(); code != closeAccess {
+		t.Fatalf("close status %d, want %d", code, closeAccess)
+	}
+	sub.Joined(nil, nil)
+}
