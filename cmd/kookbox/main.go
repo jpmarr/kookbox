@@ -36,7 +36,12 @@ var version = "dev"
 func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := run(ctx, logger, envOr("KOOKBOX_ADDR", ":8080"), envOr("KOOKBOX_DATA", "data"))
+	var err error
+	if len(os.Args) > 1 && os.Args[1] == "admin" {
+		err = admin(ctx, os.Args[2:], os.Stdout, envOr("KOOKBOX_ADDR", ":8080"), envOr("KOOKBOX_DATA", "data"))
+	} else {
+		err = run(ctx, logger, envOr("KOOKBOX_ADDR", ":8080"), envOr("KOOKBOX_DATA", "data"))
+	}
 	stop()
 	if err != nil {
 		logger.Error("kookbox stopped", "err", err)
@@ -77,6 +82,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	}
 	authn, err := auth.New(ctx, auth.Config{
 		Store: st, InsecureCookies: opts.insecureCookies, DevAuth: opts.devAuth, TrustedProxies: opts.trustedProxies, Logger: logger,
+		PublicURL: opts.publicURL,
 	})
 	if err != nil {
 		return err
@@ -85,7 +91,9 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	if token, ok, err := authn.Bootstrap(ctx, defaultRoom.ID, opts.forceBootstrap); err != nil {
 		return err
 	} else if ok {
-		logger.Warn("open this single-use link within 30 minutes to become the owner", "url", strings.TrimSuffix(opts.publicURL, "/")+auth.JoinPath(token))
+		link := strings.TrimSuffix(opts.publicURL, "/") + auth.JoinPath(token)
+		logger.Warn("open this single-use link within 30 minutes to become the owner", "url", link)
+		printLink(os.Stderr, link)
 	}
 	opts.auth = authn
 
@@ -111,7 +119,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	rooms.Store(reg)
 	reg.LibraryChanged()
 	opts.hub = reg
-	opts.searcher = sourceSearcher{src: local.New(st, "")}
+	opts.searcher = sourceSearcher{src: local.New(st, ""), access: authn.Access()}
 
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {

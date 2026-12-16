@@ -16,13 +16,17 @@ const (
 )
 
 type sourceSearcher struct {
-	src source.MusicSource
+	src    source.MusicSource
+	access *auth.Access
 }
 
 var _ gateway.Searcher = sourceSearcher{}
 
 // Total is a lower bound: sources only report whether more results exist.
-func (s sourceSearcher) Search(ctx context.Context, _ auth.Principal, q *kookboxv1.Search) (*kookboxv1.SearchResult, *kookboxv1.Error) {
+func (s sourceSearcher) Search(ctx context.Context, p auth.Principal, q *kookboxv1.Search) (*kookboxv1.SearchResult, *kookboxv1.Error) {
+	if s.access != nil && !s.access.CanSearch(p.UserID) {
+		return nil, &kookboxv1.Error{Code: kookboxv1.ErrorCode_ERROR_CODE_DENIED, Detail: "join a room to search"}
+	}
 	text := strings.TrimSpace(q.GetQuery())
 	if text == "" {
 		return nil, &kookboxv1.Error{Code: kookboxv1.ErrorCode_ERROR_CODE_INVALID, Detail: "empty query"}
