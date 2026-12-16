@@ -117,7 +117,7 @@ The mixer never calls back into the room for work. The room cues the next item a
 
 **Acceptance (dev Mac, M3 Max, 2026-12-16)**
 - `make test-timing` measures skip latency (Skip → first new-track sample handed to the encoder, 50 runs each) and runs a 30 s soak. Skip latency p95 is 4 ms with the next item prefetched, and 45 ms with a cold cue (ffmpeg start-up). The budget is 100 ms.
-- `make soak` runs the 2 h soak: real decode and encode, 3 HTTP listeners (one slow), a 3 s crossfade, and random skips and re-cues. It records drift, goroutines, heap, fds and ffmpeg children.
+- `make soak` runs the 2 h soak: real decode and encode, 3 HTTP listeners (one slow), a 3 s crossfade, and random skips and re-cues. It records drift, goroutines, heap, fds and ffmpeg children. Over 2 h (473 tracks, 107 slow-listener reconnects): max drift 21 ms (one block) with no trend, exactly 40 000 B/s per listener, 0 encoder restarts, 1 brief underrun, and flat goroutines (25–29), heap (5–8 MiB), fds (16–18) and ffmpeg children (≤ 3).
 
 ## Protocol surface
 
