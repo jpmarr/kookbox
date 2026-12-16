@@ -168,8 +168,8 @@ func (m *memStore) Commit(_ context.Context, _ int64, c Change, _ time.Time) err
 		m.panicOn = ""
 		panic("injected")
 	}
-	for _, e := range c.Order {
-		if e.ID == 0 && !m.live(e.Track.ID) {
+	for _, e := range slices.Concat(c.Order, c.Requested) {
+		if (e.ID == 0 || slices.Contains(c.Requested, e)) && !m.live(e.Track.ID) {
 			return ErrGone
 		}
 	}

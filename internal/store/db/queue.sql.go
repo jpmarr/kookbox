@@ -242,11 +242,11 @@ func (q *Queries) ListQueueView(ctx context.Context, roomID int64) ([]ListQueueV
 	return items, nil
 }
 
-const makeRequest = `-- name: MakeRequest :exec
+const makeRequest = `-- name: MakeRequest :execrows
 UPDATE queue_entries
 SET kind = 'request', requested_by = ?1, dedication = ?2, locked = ?3,
     non_autoplay = ?4, created_at = ?5
-WHERE id = ?6
+WHERE queue_entries.id = ?6 AND EXISTS (SELECT 1 FROM tracks t WHERE t.id = queue_entries.track_id AND t.removed_at IS NULL)
 `
 
 type MakeRequestParams struct {
@@ -258,8 +258,8 @@ type MakeRequestParams struct {
 	ID          int64
 }
 
-func (q *Queries) MakeRequest(ctx context.Context, arg MakeRequestParams) error {
-	_, err := q.db.ExecContext(ctx, makeRequest,
+func (q *Queries) MakeRequest(ctx context.Context, arg MakeRequestParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, makeRequest,
 		arg.RequestedBy,
 		arg.Dedication,
 		arg.Locked,
@@ -267,7 +267,10 @@ func (q *Queries) MakeRequest(ctx context.Context, arg MakeRequestParams) error 
 		arg.CreatedAt,
 		arg.ID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const parkQueuePositions = `-- name: ParkQueuePositions :exec

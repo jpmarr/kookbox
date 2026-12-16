@@ -3,6 +3,7 @@ package room
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -163,5 +164,31 @@ func TestSQLReplacedFillerReleasesReservation(t *testing.T) {
 	}
 	if st := stateOf(t, r); len(st.upcoming) != 3 || st.kinds[0] != Request {
 		t.Fatalf("upcoming %v %v", st.upcoming, st.kinds)
+	}
+}
+
+func TestSQLPromotingARemovedFillerIsGone(t *testing.T) {
+	st := openStore(t)
+	roomID := createRoom(t, st, "r")
+	addTracks(t, st, 2, song)
+	s := NewSQLStore(st)
+	ctx := context.Background()
+	if _, err := s.Load(ctx, roomID); err != nil {
+		t.Fatal(err)
+	}
+	tr, ok, err := s.Draw(ctx, roomID, DrawOpts{}, time.Now())
+	if err != nil || !ok {
+		t.Fatalf("draw: ok=%v err=%v", ok, err)
+	}
+	f := &Entry{Track: tr, Kind: Filler, CreatedAt: time.Now()}
+	if err := s.Commit(ctx, roomID, Change{Order: []*Entry{f}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RemoveTrack(ctx, db.RemoveTrackParams{ID: tr.ID, Now: 2}); err != nil {
+		t.Fatal(err)
+	}
+	req := &Entry{ID: f.ID, Track: tr, Kind: Request, RequestedBy: "dev:amy", CreatedAt: time.Now()}
+	if err := s.Commit(ctx, roomID, Change{Requested: []*Entry{req}, Order: []*Entry{req}}, time.Now()); !errors.Is(err, ErrGone) {
+		t.Fatalf("promoting a removed filler: %v", err)
 	}
 }

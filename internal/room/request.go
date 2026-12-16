@@ -124,7 +124,7 @@ func (r *Room) takeCopy(ctx context.Context, p *requestPlan, playing *rules.Item
 	artist, separates := rules.Separates(playing, items, i)
 	c := p.up[i]
 	req := *e
-	req.ID, req.Track = c.ID, c.Track
+	req.ID = c.ID
 	p.up = without(p.up, c)
 	p.requested = append(p.requested, &req)
 	p.replacedOps.remove(c)

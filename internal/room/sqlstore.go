@@ -213,12 +213,16 @@ func (s *SQLStore) Commit(ctx context.Context, roomID int64, c Change, now time.
 			}
 		}
 		for _, e := range c.Requested {
-			if err := q.MakeRequest(ctx, db.MakeRequestParams{
+			n, err := q.MakeRequest(ctx, db.MakeRequestParams{
 				RequestedBy: sql.NullString{String: e.RequestedBy, Valid: e.RequestedBy != ""},
 				Dedication:  sql.NullString{String: e.Dedication, Valid: e.Dedication != ""},
 				Locked:      boolInt(e.Locked), NonAutoplay: boolInt(e.NonAutoplay), CreatedAt: e.CreatedAt.UnixMilli(), ID: e.ID,
-			}); err != nil {
+			})
+			if err != nil {
 				return err
+			}
+			if n == 0 {
+				return ErrGone
 			}
 			if err := q.ReleaseReservation(ctx, db.ReleaseReservationParams{
 				RoomID: roomID, EntryID: sql.NullInt64{Int64: e.ID, Valid: true},

@@ -46,8 +46,8 @@ SELECT q.id FROM queue_entries q
 JOIN tracks t ON t.id = q.track_id
 WHERE q.room_id = ? AND t.removed_at IS NOT NULL;
 
--- name: MakeRequest :exec
+-- name: MakeRequest :execrows
 UPDATE queue_entries
 SET kind = 'request', requested_by = @requested_by, dedication = @dedication, locked = @locked,
     non_autoplay = @non_autoplay, created_at = @created_at
-WHERE id = @id;
+WHERE queue_entries.id = @id AND EXISTS (SELECT 1 FROM tracks t WHERE t.id = queue_entries.track_id AND t.removed_at IS NULL);
