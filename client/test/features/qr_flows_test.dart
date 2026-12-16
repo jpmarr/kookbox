@@ -518,6 +518,37 @@ void main() {
       });
     }
 
+    testWidgets('a 410 with an unreachable session check retries the check', (
+      tester,
+    ) async {
+      final browser = await pumpApp(
+        tester,
+        name: null,
+        at: '/display',
+        setUp: (b) {
+          servePairing(b);
+          b.on('POST /api/display/pair/claim', (_) {
+            b
+              ..name = 'Display · main'
+              ..displayRoom = 'main'
+              ..meFailure = 503;
+            return const ApiResponse(410, {'error': 'gone'});
+          });
+        },
+      );
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(browser.count('POST /api/display/pair'), 1);
+      browser.meFailure = null;
+      for (var i = 0; i < 10 && browser.transports.isEmpty; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      await tester.pump();
+      expect(find.byType(DisplayRoomView), findsOneWidget);
+      expect(browser.count('POST /api/display/pair'), 1);
+      await goLive(tester, browser.transports.single);
+    });
+
     testWidgets('a 410 for a browser that is still not a display re-pairs', (
       tester,
     ) async {
@@ -855,6 +886,10 @@ void main() {
       await tester.enterText(find.byKey(const Key('join-name')), 'Gus');
       await tester.ensureVisible(find.byKey(const Key('join-submit')));
       await tester.tap(find.byKey(const Key('join-submit')));
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(find.textContaining('incomplete'), findsNothing);
+      }
       await tester.pumpAndSettle();
       final container = ProviderScope.containerOf(
         tester.element(find.byType(KookboxApp)),

@@ -106,27 +106,38 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
       await _becomeDisplay();
     } on ApiError catch (e) {
       if (!mounted) return;
-      if (e.status == 410) {
-        if (!await _claimedAnyway()) _pair();
-        return;
-      }
+      if (e.status == 410) return _settleGone();
       if (e.status == 409) return _askAgain(e.body['room'] as String?);
-      if (e.status >= 500 && await _claimedAnyway()) return;
+      if (e.status >= 500 && await _claimedAnyway() == true) return;
       if (mounted) _after(_retryDelay(), _poll);
     } catch (_) {
-      if (await _claimedAnyway()) return;
+      if (await _claimedAnyway() == true) return;
       if (mounted) _after(_retryDelay(), _poll);
     }
   }
 
-  /// Whether an earlier claim already turned this browser into a display.
-  Future<bool> _claimedAnyway() async {
+  /// Whether an earlier claim already turned this browser into a display;
+  /// null when the session could not be checked.
+  Future<bool?> _claimedAnyway() async {
+    final int status;
     try {
-      await ref.read(sessionProvider.notifier).refresh();
+      status = await ref.read(sessionProvider.notifier).refresh();
     } catch (_) {
-      return false;
+      return null;
     }
-    return !mounted || ref.read(sessionProvider).isDisplay;
+    if (!mounted) return true;
+    if (status != 200 && status != 401) return null;
+    return ref.read(sessionProvider).isDisplay;
+  }
+
+  Future<void> _settleGone() async {
+    final claimed = await _claimedAnyway();
+    if (!mounted || claimed == true) return;
+    if (claimed == null) {
+      _after(_retryDelay(), _settleGone);
+    } else {
+      _pair();
+    }
   }
 
   Future<void> _askAgain(String? room) async {

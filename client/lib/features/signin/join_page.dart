@@ -17,6 +17,7 @@ class _JoinPageState extends ConsumerState<JoinPage> {
   Avatar _avatar = Avatar.random();
   String? _error;
   bool _busy = false;
+  bool _joined = false;
 
   @override
   void dispose() {
@@ -40,6 +41,7 @@ class _JoinPageState extends ConsumerState<JoinPage> {
             avatar: signedIn ? null : _avatar.key,
           );
       if (!mounted) return;
+      setState(() => _joined = true);
       final link = ref.read(joinTokenProvider.notifier);
       if (ref.read(joinTokenProvider) == token) link.set(null);
       final room = joined.room;
@@ -71,7 +73,9 @@ class _JoinPageState extends ConsumerState<JoinPage> {
                   style: Theme.of(context).textTheme.displaySmall,
                 ),
                 const SizedBox(height: 12),
-                if (token == null || token.isEmpty)
+                if (_joined)
+                  const CircularProgressIndicator()
+                else if (token == null || token.isEmpty)
                   const Text(
                     'This invite link is incomplete. Open the whole link again.',
                     textAlign: TextAlign.center,
