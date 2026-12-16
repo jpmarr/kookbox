@@ -71,7 +71,6 @@ type harness struct {
 	enc    *captureEncoder
 	mu     sync.Mutex
 	events []Event
-	onEv   func(Event)
 	cancel context.CancelFunc
 	done   chan struct{}
 }

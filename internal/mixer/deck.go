@@ -39,7 +39,6 @@ type deck struct {
 	fadePos   int
 	fadeLen   int
 	fadeStart float32
-	started   bool
 	stalled   bool
 }
 
