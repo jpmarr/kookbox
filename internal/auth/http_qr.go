@@ -269,12 +269,12 @@ func (s *Service) serveGetJoinSettings(w http.ResponseWriter, r *http.Request, p
 }
 
 func (s *Service) serveSetJoinSettings(w http.ResponseWriter, r *http.Request, p Principal, room int64) {
-	var body JoinSettings
+	var body JoinSettingsPatch
 	if err := decode(w, r, &body); err != nil {
 		s.fail(w, err)
 		return
 	}
-	if err := s.SetJoinSettings(r.Context(), p, room, body); err != nil {
+	if err := s.UpdateJoinSettings(r.Context(), p, room, body); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -292,13 +292,14 @@ func (s *Service) serveListJoinRequests(w http.ResponseWriter, r *http.Request, 
 
 func (s *Service) serveDecideJoinRequest(w http.ResponseWriter, r *http.Request, p Principal, room int64) {
 	var body struct {
-		Approve *bool `json:"approve"`
+		Approve *bool  `json:"approve"`
+		ID      string `json:"id"`
 	}
 	if err := decode(w, r, &body); err != nil || body.Approve == nil {
 		s.fail(w, ErrInvalid)
 		return
 	}
-	if err := s.DecideJoinRequest(r.Context(), p, room, r.PathValue("user"), *body.Approve); err != nil {
+	if err := s.DecideJoinRequest(r.Context(), p, room, r.PathValue("user"), body.ID, *body.Approve); err != nil {
 		s.fail(w, err)
 		return
 	}

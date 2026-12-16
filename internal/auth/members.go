@@ -238,6 +238,9 @@ func (s *Service) RemoveMember(ctx context.Context, actor Principal, roomID int6
 		if revoked, err = s.displaysLost(ctx, q, roomID, userID, nil); err != nil {
 			return err
 		}
+		if err := q.CancelJoinRequest(ctx, db.CancelJoinRequestParams{Now: s.nowNull(), DecidedBy: nullString(actor.UserID), RoomID: roomID, UserID: userID}); err != nil {
+			return err
+		}
 		n, err := q.DeleteMembership(ctx, db.DeleteMembershipParams{RoomID: roomID, UserID: userID})
 		if err != nil {
 			return err
@@ -342,7 +345,11 @@ func (s *Service) Rooms(ctx context.Context, actor Principal) ([]RoomAccess, err
 			continue
 		}
 		role := rules.Role(min(rank, int(rules.RoleOwner)))
-		out = append(out, RoomAccess{Slug: r.Slug, Name: r.Name, Role: role.String(), Permissions: permissionNames(set)})
+		capRole, _ := s.access.grantCap(r.ID, actor.UserID)
+		out = append(out, RoomAccess{
+			Slug: r.Slug, Name: r.Name, Role: role.String(), Permissions: permissionNames(set),
+			CanGrantListener: set.Has(rules.Invite) && capRole >= rules.RoleListener,
+		})
 	}
 	slices.SortFunc(out, func(a, b RoomAccess) int { return strings.Compare(a.Slug, b.Slug) })
 	return out, nil
@@ -354,4 +361,6 @@ type RoomAccess struct {
 	Name        string   `json:"name"`
 	Role        string   `json:"role"`
 	Permissions []string `json:"permissions"`
+	// CanGrantListener reports whether the user may invite or admit listeners.
+	CanGrantListener bool `json:"canGrantListener"`
 }

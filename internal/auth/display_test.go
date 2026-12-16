@@ -227,7 +227,7 @@ func TestDisplayLapsesWithItsPairer(t *testing.T) {
 	if f.svc.Access().ForRoom(f.room).Allows(d.UserID, rules.Join) {
 		t.Error("removed display may still join")
 	}
-	if _, err := f.svc.JoinCode(t.Context(), d, f.room); !errors.Is(err, ErrForbidden) {
+	if _, err := f.svc.JoinCode(t.Context(), d, f.room); !errors.Is(err, ErrUnauthenticated) {
 		t.Errorf("removed display minted a join code: %v", err)
 	}
 }

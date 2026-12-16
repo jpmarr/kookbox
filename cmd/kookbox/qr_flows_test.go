@@ -97,6 +97,7 @@ func TestDisplayPairingJoinCodeAndApproval(t *testing.T) {
 
 	var reqs struct {
 		Requests []struct {
+			ID     string  `json:"id"`
 			UserID string  `json:"userId"`
 			Avatar *string `json:"avatar"`
 		} `json:"requests"`
@@ -106,10 +107,14 @@ func TestDisplayPairingJoinCodeAndApproval(t *testing.T) {
 		t.Fatalf("requests: %d %+v", code, reqs)
 	}
 	path := "/api/rooms/main/join-requests/" + guest.userID
-	if code := s.owner.call(http.MethodPost, path, map[string]bool{"approve": true}, nil); code != http.StatusNoContent {
+	id := reqs.Requests[0].ID
+	if code := s.owner.call(http.MethodPost, path, map[string]any{"approve": true, "id": "r_stale"}, nil); code != http.StatusConflict {
+		t.Fatalf("approve with a stale id: %d", code)
+	}
+	if code := s.owner.call(http.MethodPost, path, map[string]any{"approve": true, "id": id}, nil); code != http.StatusNoContent {
 		t.Fatalf("approve: %d", code)
 	}
-	if code := s.owner.call(http.MethodPost, path, map[string]bool{"approve": false}, nil); code != http.StatusConflict {
+	if code := s.owner.call(http.MethodPost, path, map[string]any{"approve": false, "id": id}, nil); code != http.StatusConflict {
 		t.Fatalf("stale deny: %d", code)
 	}
 	if res := joinRoom(t, conn, "j2", "main"); res.GetJoinRoom() == nil {

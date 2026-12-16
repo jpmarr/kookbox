@@ -37,6 +37,28 @@ func (q *Queries) ApprovePairing(ctx context.Context, arg ApprovePairingParams) 
 	return result.RowsAffected()
 }
 
+const cancelJoinRequest = `-- name: CancelJoinRequest :exec
+UPDATE join_requests SET status = 'denied', decided_at = ?1, decided_by = ?2
+WHERE room_id = ?3 AND user_id = ?4 AND status = 'pending'
+`
+
+type CancelJoinRequestParams struct {
+	Now       sql.NullInt64
+	DecidedBy sql.NullString
+	RoomID    int64
+	UserID    string
+}
+
+func (q *Queries) CancelJoinRequest(ctx context.Context, arg CancelJoinRequestParams) error {
+	_, err := q.db.ExecContext(ctx, cancelJoinRequest,
+		arg.Now,
+		arg.DecidedBy,
+		arg.RoomID,
+		arg.UserID,
+	)
+	return err
+}
+
 const claimHandoff = `-- name: ClaimHandoff :one
 UPDATE handoffs SET used_at = ?1 WHERE token_hash = ?2 AND used_at IS NULL
 RETURNING id, user_id, device_id, expires_at
@@ -113,7 +135,7 @@ func (q *Queries) CountUserMemberships(ctx context.Context, userID string) (int6
 
 const decideJoinRequest = `-- name: DecideJoinRequest :execrows
 UPDATE join_requests SET status = ?1, decided_at = ?2, decided_by = ?3
-WHERE room_id = ?4 AND user_id = ?5 AND status = 'pending' AND created_at > ?6
+WHERE room_id = ?4 AND user_id = ?5 AND id = ?6 AND status = 'pending' AND created_at > ?7
 `
 
 type DecideJoinRequestParams struct {
@@ -122,6 +144,7 @@ type DecideJoinRequestParams struct {
 	DecidedBy sql.NullString
 	RoomID    int64
 	UserID    string
+	ID        string
 	Since     int64
 }
 
@@ -132,6 +155,7 @@ func (q *Queries) DecideJoinRequest(ctx context.Context, arg DecideJoinRequestPa
 		arg.DecidedBy,
 		arg.RoomID,
 		arg.UserID,
+		arg.ID,
 		arg.Since,
 	)
 	if err != nil {
@@ -345,7 +369,7 @@ func (q *Queries) ListDisplayUsers(ctx context.Context) ([]ListDisplayUsersRow, 
 }
 
 const listPendingJoinRequests = `-- name: ListPendingJoinRequests :many
-SELECT j.user_id, j.created_at, u.name, u.avatar
+SELECT j.id, j.user_id, j.created_at, u.name, u.avatar
 FROM join_requests j JOIN users u ON u.id = j.user_id
 WHERE j.room_id = ?1 AND j.status = 'pending' AND j.created_at > ?2
 ORDER BY j.created_at, j.user_id
@@ -357,6 +381,7 @@ type ListPendingJoinRequestsParams struct {
 }
 
 type ListPendingJoinRequestsRow struct {
+	ID        string
 	UserID    string
 	CreatedAt int64
 	Name      string
@@ -373,6 +398,7 @@ func (q *Queries) ListPendingJoinRequests(ctx context.Context, arg ListPendingJo
 	for rows.Next() {
 		var i ListPendingJoinRequestsRow
 		if err := rows.Scan(
+			&i.ID,
 			&i.UserID,
 			&i.CreatedAt,
 			&i.Name,
@@ -630,19 +656,25 @@ func (q *Queries) SlideLiveInvite(ctx context.Context, arg SlideLiveInviteParams
 }
 
 const upsertJoinRequest = `-- name: UpsertJoinRequest :exec
-INSERT INTO join_requests (room_id, user_id, status, created_at) VALUES (?1, ?2, 'pending', ?3)
-ON CONFLICT (room_id, user_id) DO UPDATE SET status = 'pending', created_at = excluded.created_at,
+INSERT INTO join_requests (room_id, user_id, id, status, created_at) VALUES (?1, ?2, ?3, 'pending', ?4)
+ON CONFLICT (room_id, user_id) DO UPDATE SET id = excluded.id, status = 'pending', created_at = excluded.created_at,
     decided_at = NULL, decided_by = NULL
 `
 
 type UpsertJoinRequestParams struct {
 	RoomID    int64
 	UserID    string
+	ID        string
 	CreatedAt int64
 }
 
 func (q *Queries) UpsertJoinRequest(ctx context.Context, arg UpsertJoinRequestParams) error {
-	_, err := q.db.ExecContext(ctx, upsertJoinRequest, arg.RoomID, arg.UserID, arg.CreatedAt)
+	_, err := q.db.ExecContext(ctx, upsertJoinRequest,
+		arg.RoomID,
+		arg.UserID,
+		arg.ID,
+		arg.CreatedAt,
+	)
 	return err
 }
 

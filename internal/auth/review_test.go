@@ -213,7 +213,7 @@ func TestMeNeverShowsALimboedApproval(t *testing.T) {
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		for _, u := range users {
-			if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.room, u.UserID, true); err != nil {
+			if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.room, u.UserID, a.requestID(a.room, u.UserID), true); err != nil {
 				t.Error(err)
 			}
 		}
@@ -419,7 +419,7 @@ func TestDenyKeepsASessionWithAnotherPendingRequest(t *testing.T) {
 	if j, err := a.svc.Redeem(t.Context(), Redemption{Token: tokenOf(t, a.joinCode(other).URL), Existing: &p}); err != nil || !j.Pending {
 		t.Fatalf("second request: %+v %v", j, err)
 	}
-	if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.room, p.UserID, false); err != nil {
+	if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.room, p.UserID, a.requestID(a.room, p.UserID), false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := a.authenticate(cookie); err != nil {
@@ -428,7 +428,7 @@ func TestDenyKeepsASessionWithAnotherPendingRequest(t *testing.T) {
 	if me, _ := a.svc.Me(t.Context(), p); !slices.Equal(me.Pending, []string{"other"}) {
 		t.Errorf("pending %v", me.Pending)
 	}
-	if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.other, p.UserID, false); err != nil {
+	if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.other, p.UserID, a.requestID(a.other, p.UserID), false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := a.authenticate(cookie); !errors.Is(err, ErrUnauthenticated) {
@@ -471,5 +471,143 @@ func TestMeCanHandoff(t *testing.T) {
 	rec := f.do(http.MethodGet, "/api/me?dev_name=bot", "", "")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"canHandoff":false`) {
 		t.Errorf("dev_name: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestJoinCodeRevalidatesTheDevice(t *testing.T) {
+	f := newFixture(t)
+	owner, _ := f.owner()
+	mod, _ := f.join(f.invite(owner, f.room, rules.RoleModerator), "Mo")
+	revoked, _ := f.display(owner, f.room)
+	if _, err := f.st.RevokeDevice(t.Context(), db.RevokeDeviceParams{Now: f.svc.nowNull(), ID: revoked.DeviceID}); err != nil {
+		t.Fatal(err)
+	}
+	other, _ := f.display(owner, f.room)
+	third, _ := f.display(owner, f.room)
+	forged := other
+	forged.DeviceID = third.DeviceID
+	modDisplay, _ := f.display(mod, f.room)
+	if err := f.st.UpsertUserBan(t.Context(), db.UpsertUserBanParams{RoomID: f.room, UserID: nullString(mod.UserID), ByUserID: owner.UserID, CreatedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	for name, p := range map[string]Principal{"revoked": revoked, "foreign device": forged, "banned pairer": modDisplay} {
+		if _, err := f.svc.JoinCode(t.Context(), p, f.room); !errors.Is(err, ErrUnauthenticated) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := f.svc.JoinCode(t.Context(), other, f.room); err != nil {
+		t.Fatalf("live display: %v", err)
+	}
+	f.clk.Add(sessionTTL)
+	if _, err := f.svc.JoinCode(t.Context(), other, f.room); !errors.Is(err, ErrUnauthenticated) {
+		t.Errorf("expired device: %v", err)
+	}
+}
+
+func TestDecisionsBindToARequest(t *testing.T) {
+	a := newApprovalRoom(t)
+	p, _ := a.request("Pat")
+	reqs, err := a.svc.ListJoinRequests(t.Context(), a.owner, a.room)
+	if err != nil || len(reqs) != 1 || !strings.HasPrefix(reqs[0].ID, "r_") {
+		t.Fatalf("requests %+v %v", reqs, err)
+	}
+	first := reqs[0].ID
+	if _, err := a.svc.Redeem(t.Context(), Redemption{Token: tokenOf(t, a.joinCode(a.display).URL), Existing: &p}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.room, p.UserID, first, false); !errors.Is(err, ErrConflict) {
+		t.Fatalf("decided a superseded request: %v", err)
+	}
+	if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.room, p.UserID, "", true); !errors.Is(err, ErrInvalid) {
+		t.Errorf("no id: %v", err)
+	}
+	path := "/api/rooms/main/join-requests/" + p.UserID
+	_, modCookie := a.moderator()
+	if rec := a.do(http.MethodPost, path, modCookie, `{"approve":true}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("no id over HTTP: %d", rec.Code)
+	}
+	if rec := a.do(http.MethodPost, path, modCookie, `{"approve":true,"id":"`+first+`"}`); rec.Code != http.StatusConflict {
+		t.Errorf("stale id over HTTP: %d", rec.Code)
+	}
+	if rec := a.do(http.MethodPost, path, modCookie, `{"approve":true,"id":"`+a.requestID(a.room, p.UserID)+`"}`); rec.Code != http.StatusNoContent {
+		t.Errorf("current id over HTTP: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func (a approvalRoom) moderator() (Principal, string) {
+	a.t.Helper()
+	mod, cookie := a.join(a.invite(a.owner, a.room, rules.RoleModerator), "Mod")
+	return mod, cookie
+}
+
+func TestRemoveMemberCancelsAPendingRequest(t *testing.T) {
+	a := newApprovalRoom(t)
+	p, _ := a.request("Pat")
+	id := a.requestID(a.room, p.UserID)
+	if err := a.svc.SetMember(t.Context(), a.owner, a.room, p.UserID, MemberChange{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.svc.RemoveMember(t.Context(), a.owner, a.room, p.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.room, p.UserID, id, true); !errors.Is(err, ErrConflict) {
+		t.Errorf("approved after removal: %v", err)
+	}
+	if reqs, _ := a.svc.ListJoinRequests(t.Context(), a.owner, a.room); len(reqs) != 0 {
+		t.Errorf("requests %+v", reqs)
+	}
+}
+
+func TestJoinSettingsPartialUpdate(t *testing.T) {
+	f := newFixture(t)
+	owner, cookie := f.owner()
+	get := func() JoinSettings {
+		set, err := f.svc.GetJoinSettings(t.Context(), owner, f.room)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return set
+	}
+	for _, c := range []struct {
+		body string
+		want JoinSettings
+	}{
+		{`{"approval":true}`, JoinSettings{Mode: ModeRotating, Approval: true}},
+		{`{"mode":"frozen"}`, JoinSettings{Mode: ModeFrozen, Approval: true}},
+		{`{"approval":false,"mode":"hidden"}`, JoinSettings{Mode: ModeHidden}},
+	} {
+		if rec := f.do(http.MethodPut, "/api/rooms/main/join-settings", cookie, c.body); rec.Code != http.StatusNoContent {
+			t.Fatalf("%s: %d", c.body, rec.Code)
+		}
+		if got := get(); got != c.want {
+			t.Errorf("%s: %+v", c.body, got)
+		}
+	}
+	for _, body := range []string{`{}`, `{"mode":"open"}`, `{"mode":null}`} {
+		if rec := f.do(http.MethodPut, "/api/rooms/main/join-settings", cookie, body); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: %d", body, rec.Code)
+		}
+	}
+}
+
+func TestRoomsReportCanGrantListener(t *testing.T) {
+	f := newFixture(t)
+	owner, _ := f.owner()
+	mod, _ := f.join(f.invite(owner, f.room, rules.RoleModerator), "Mo")
+	dj, _ := f.join(f.invite(owner, f.room, rules.RoleDJ), "Di")
+	lis, _ := f.join(f.invite(owner, f.room, rules.RoleListener), "Lee")
+	allow := true
+	if err := f.svc.SetMember(t.Context(), owner, f.room, lis.UserID, MemberChange{Overrides: map[rules.Permission]*bool{rules.Invite: &allow}}); err != nil {
+		t.Fatal(err)
+	}
+	d, _ := f.display(owner, f.room)
+	for _, c := range []struct {
+		p    Principal
+		want bool
+	}{{owner, true}, {mod, true}, {dj, false}, {lis, false}, {d, false}} {
+		rooms, err := f.svc.Rooms(t.Context(), c.p)
+		if err != nil || len(rooms) == 0 || rooms[0].CanGrantListener != c.want {
+			t.Errorf("%s: %+v %v", c.p.Name, rooms, err)
+		}
 	}
 }

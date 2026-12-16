@@ -210,3 +210,34 @@ func TestOpenExistingRefusesMissingOrStale(t *testing.T) {
 	}
 	_ = s.Close()
 }
+
+func TestJoinRequestIDMigration(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "k.db")
+	old, err := open(ctx, path, migrationsUpTo(t, 8))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`INSERT INTO rooms (slug, name, created_at) VALUES ('main', 'Main', 1)`,
+		`INSERT INTO users (id, name, created_at) VALUES ('u1', 'Pat', 1)`,
+		`INSERT INTO join_requests (room_id, user_id, status, created_at) VALUES (1, 'u1', 'pending', 1)`,
+	} {
+		if _, err := old.DB.ExecContext(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = old.Close()
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	rows, err := s.ListPendingJoinRequests(ctx, db.ListPendingJoinRequestsParams{RoomID: 1, Since: 0})
+	if err != nil || len(rows) != 1 || rows[0].ID != "" {
+		t.Fatalf("rows %+v %v", rows, err)
+	}
+	if n, err := s.DecideJoinRequest(ctx, db.DecideJoinRequestParams{Status: "approved", RoomID: 1, UserID: "u1", ID: "r_x"}); err != nil || n != 0 {
+		t.Errorf("decided with a wrong id: %d %v", n, err)
+	}
+}

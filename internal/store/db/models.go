@@ -107,6 +107,7 @@ type JoinRequest struct {
 	CreatedAt int64
 	DecidedAt sql.NullInt64
 	DecidedBy sql.NullString
+	ID        string
 }
 
 type LocalFile struct {

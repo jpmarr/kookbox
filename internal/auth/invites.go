@@ -267,7 +267,7 @@ func (s *Service) redeemTx(ctx context.Context, q *db.Queries, hash []byte, r Re
 		if err := q.ResolveJoinRequest(ctx, db.ResolveJoinRequestParams{Now: s.nowNull(), DecidedBy: inv.CreatedBy, RoomID: inv.RoomID, UserID: out.Principal.UserID}); err != nil {
 			return err
 		}
-	} else if err := q.UpsertJoinRequest(ctx, db.UpsertJoinRequestParams{RoomID: inv.RoomID, UserID: out.Principal.UserID, CreatedAt: now}); err != nil {
+	} else if err := q.UpsertJoinRequest(ctx, db.UpsertJoinRequestParams{RoomID: inv.RoomID, UserID: out.Principal.UserID, ID: newID("r_"), CreatedAt: now}); err != nil {
 		return err
 	}
 	if who == nil || who.DeviceID == "" {

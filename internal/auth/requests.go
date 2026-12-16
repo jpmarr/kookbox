@@ -10,6 +10,7 @@ import (
 
 // JoinRequest is a pending request to join a room through its display join code.
 type JoinRequest struct {
+	ID        string    `json:"id"`
 	UserID    string    `json:"userId"`
 	Name      string    `json:"name"`
 	Avatar    *string   `json:"avatar"`
@@ -27,18 +28,21 @@ func (s *Service) ListJoinRequests(ctx context.Context, actor Principal, roomID 
 	}
 	out := make([]JoinRequest, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, JoinRequest{UserID: r.UserID, Name: r.Name, Avatar: avatarJSON(r.Avatar), CreatedAt: time.UnixMilli(r.CreatedAt)})
+		out = append(out, JoinRequest{ID: r.ID, UserID: r.UserID, Name: r.Name, Avatar: avatarJSON(r.Avatar), CreatedAt: time.UnixMilli(r.CreatedAt)})
 	}
 	return out, nil
 }
 
-// DecideJoinRequest approves or denies a pending join request; it returns ErrConflict once the request is
-// no longer pending. A denied user with no membership anywhere loses every device.
-func (s *Service) DecideJoinRequest(ctx context.Context, actor Principal, roomID int64, userID string, approve bool) error {
+// DecideJoinRequest approves or denies the pending join request id; it returns ErrConflict once that request
+// is no longer pending. A denied user with no membership and no other pending request loses every device.
+func (s *Service) DecideJoinRequest(ctx context.Context, actor Principal, roomID int64, userID, id string, approve bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.authorize(ctx, actor, roomID, rules.Invite); err != nil {
 		return err
+	}
+	if id == "" {
+		return ErrInvalid
 	}
 	if capRole, _ := s.access.grantCap(roomID, actor.UserID); capRole < rules.RoleListener {
 		return ErrForbidden
@@ -58,7 +62,7 @@ func (s *Service) DecideJoinRequest(ctx context.Context, actor Principal, roomID
 			status = "approved"
 		}
 		n, err := q.DecideJoinRequest(ctx, db.DecideJoinRequestParams{
-			Status: status, Now: s.nowNull(), DecidedBy: nullString(actor.UserID), RoomID: roomID, UserID: userID,
+			Status: status, Now: s.nowNull(), DecidedBy: nullString(actor.UserID), RoomID: roomID, UserID: userID, ID: id,
 			Since: s.now().Add(-joinRequestTTL).UnixMilli(),
 		})
 		if err != nil {

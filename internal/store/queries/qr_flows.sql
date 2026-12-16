@@ -57,19 +57,19 @@ WHERE id = @id AND revoked_at IS NULL AND expires_at > @now AND (max_uses IS NUL
 DELETE FROM invites WHERE display = 1 AND expires_at <= @before;
 
 -- name: UpsertJoinRequest :exec
-INSERT INTO join_requests (room_id, user_id, status, created_at) VALUES (@room_id, @user_id, 'pending', @created_at)
-ON CONFLICT (room_id, user_id) DO UPDATE SET status = 'pending', created_at = excluded.created_at,
+INSERT INTO join_requests (room_id, user_id, id, status, created_at) VALUES (@room_id, @user_id, @id, 'pending', @created_at)
+ON CONFLICT (room_id, user_id) DO UPDATE SET id = excluded.id, status = 'pending', created_at = excluded.created_at,
     decided_at = NULL, decided_by = NULL;
 
 -- name: ListPendingJoinRequests :many
-SELECT j.user_id, j.created_at, u.name, u.avatar
+SELECT j.id, j.user_id, j.created_at, u.name, u.avatar
 FROM join_requests j JOIN users u ON u.id = j.user_id
 WHERE j.room_id = @room_id AND j.status = 'pending' AND j.created_at > @since
 ORDER BY j.created_at, j.user_id;
 
 -- name: DecideJoinRequest :execrows
 UPDATE join_requests SET status = @status, decided_at = @now, decided_by = @decided_by
-WHERE room_id = @room_id AND user_id = @user_id AND status = 'pending' AND created_at > @since;
+WHERE room_id = @room_id AND user_id = @user_id AND id = @id AND status = 'pending' AND created_at > @since;
 
 -- name: PendingRoomsForUser :many
 SELECT r.slug FROM join_requests j JOIN rooms r ON r.id = j.room_id
@@ -114,3 +114,7 @@ WHERE room_id = @room_id AND user_id = @user_id AND status = 'pending';
 
 -- name: CountPendingJoinRequests :one
 SELECT count(*) FROM join_requests WHERE user_id = @user_id AND status = 'pending' AND created_at > @since;
+
+-- name: CancelJoinRequest :exec
+UPDATE join_requests SET status = 'denied', decided_at = @now, decided_by = @decided_by
+WHERE room_id = @room_id AND user_id = @user_id AND status = 'pending';

@@ -87,10 +87,22 @@ func (s *Service) GetJoinSettings(ctx context.Context, actor Principal, roomID i
 	return joinSettings(ctx, s.st.Queries, roomID)
 }
 
-// SetJoinSettings changes a room's join code settings. Hiding or leaving frozen revokes every display
-// invite of the room.
+// JoinSettingsPatch changes the fields it sets.
+type JoinSettingsPatch struct {
+	Mode     *string `json:"mode"`
+	Approval *bool   `json:"approval"`
+}
+
+// SetJoinSettings replaces a room's join code settings.
 func (s *Service) SetJoinSettings(ctx context.Context, actor Principal, roomID int64, set JoinSettings) error {
-	if set.Mode != ModeRotating && set.Mode != ModeFrozen && set.Mode != ModeHidden {
+	return s.UpdateJoinSettings(ctx, actor, roomID, JoinSettingsPatch{Mode: &set.Mode, Approval: &set.Approval})
+}
+
+// UpdateJoinSettings changes the fields of a room's join code settings that patch sets. Hiding or leaving
+// frozen revokes every display invite of the room.
+func (s *Service) UpdateJoinSettings(ctx context.Context, actor Principal, roomID int64, patch JoinSettingsPatch) error {
+	if (patch.Mode == nil && patch.Approval == nil) ||
+		(patch.Mode != nil && *patch.Mode != ModeRotating && *patch.Mode != ModeFrozen && *patch.Mode != ModeHidden) {
 		return ErrInvalid
 	}
 	s.mu.Lock()
@@ -98,11 +110,18 @@ func (s *Service) SetJoinSettings(ctx context.Context, actor Principal, roomID i
 	if err := s.authorize(ctx, actor, roomID, rules.ManageRoom); err != nil {
 		return err
 	}
-	var prev JoinSettings
+	var prev, set JoinSettings
 	err := s.st.InTx(ctx, func(q *db.Queries) error {
 		var err error
 		if prev, err = joinSettings(ctx, q, roomID); err != nil {
 			return err
+		}
+		set = prev
+		if patch.Mode != nil {
+			set.Mode = *patch.Mode
+		}
+		if patch.Approval != nil {
+			set.Approval = *patch.Approval
 		}
 		if err := q.UpsertJoinSettings(ctx, db.UpsertJoinSettingsParams{
 			RoomID: roomID, Mode: set.Mode, Approval: flag(set.Approval), UpdatedBy: nullString(actor.UserID), UpdatedAt: s.now().UnixMilli(),
@@ -132,6 +151,10 @@ func (s *Service) JoinCode(ctx context.Context, actor Principal, roomID int64) (
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	d, err := s.liveDisplayDevice(ctx, actor, roomID)
+	if err != nil {
+		return JoinCode{}, err
+	}
 	if err := s.authorize(ctx, actor, roomID, rules.Join); err != nil {
 		return JoinCode{}, err
 	}
@@ -143,10 +166,6 @@ func (s *Service) JoinCode(ctx context.Context, actor Principal, roomID int64) (
 	if set.Mode == ModeHidden {
 		delete(s.joinCodes, roomID)
 		return out, s.st.RevokeDisplayInvites(ctx, db.RevokeDisplayInvitesParams{Now: s.nowNull(), RoomID: roomID})
-	}
-	d, err := s.st.GetDevice(ctx, actor.DeviceID)
-	if err != nil {
-		return JoinCode{}, err
 	}
 	if c := s.joinCodes[roomID]; c != nil {
 		if err := s.dropJoinCodeIfLapsed(ctx, roomID, c.issuer); err != nil {
@@ -170,6 +189,24 @@ func (s *Service) JoinCode(ctx context.Context, actor Principal, roomID int64) (
 	exp := c.expiresAt
 	out.URL, out.ExpiresAt = s.absURL(JoinPath(c.raw)), &exp
 	return out, nil
+}
+
+func (s *Service) liveDisplayDevice(ctx context.Context, actor Principal, roomID int64) (db.GetDeviceRow, error) {
+	d, err := s.st.GetDevice(ctx, actor.DeviceID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return d, ErrUnauthenticated
+	}
+	if err != nil {
+		return d, err
+	}
+	if d.RevokedAt.Valid || d.ExpiresAt <= s.now().UnixMilli() || d.UserID != actor.UserID || d.DisplayRoomID.Int64 != roomID {
+		return d, ErrUnauthenticated
+	}
+	ok, err := s.issuerStillMay(ctx, s.st.Queries, roomID, d.PairedBy.String, rules.RoleListener)
+	if err == nil && !ok {
+		err = ErrUnauthenticated
+	}
+	return d, err
 }
 
 func (s *Service) rotatingCode(ctx context.Context, roomID int64, issuer string) (*joinCode, error) {

@@ -59,13 +59,13 @@ func TestJoinApproval(t *testing.T) {
 	if err != nil || len(reqs) != 1 || reqs[0].UserID != p.UserID || reqs[0].Name != "Pat" || *reqs[0].Avatar != "pets:teal" {
 		t.Fatalf("requests %+v %v", reqs, err)
 	}
-	if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.room, p.UserID, true); err != nil {
+	if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.room, p.UserID, a.requestID(a.room, p.UserID), true); err != nil {
 		t.Fatal(err)
 	}
 	if !acc.ForRoom(a.room).Allows(p.UserID, rules.RequestTrack) || !acc.CanSearch(p.UserID) || !slices.Equal(changed, []string{p.UserID}) {
 		t.Fatalf("approved user lacks access: changed %v", changed)
 	}
-	if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.room, p.UserID, false); !errors.Is(err, ErrConflict) {
+	if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.room, p.UserID, a.requestID(a.room, p.UserID), false); !errors.Is(err, ErrConflict) {
 		t.Fatalf("stale deny: %v", err)
 	}
 	if _, err := a.authenticate(cookie); err != nil {
@@ -101,7 +101,7 @@ func TestApprovalKeepsAHigherRole(t *testing.T) {
 	if err := a.svc.SetMember(t.Context(), a.owner, a.room, p.UserID, MemberChange{Role: &dj, Overrides: map[rules.Permission]*bool{rules.BanTrack: &allow}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.room, p.UserID, true); err != nil {
+	if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.room, p.UserID, a.requestID(a.room, p.UserID), true); err != nil {
 		t.Fatal(err)
 	}
 	m, _ := a.svc.Access().member(a.room, p.UserID)
@@ -140,7 +140,7 @@ func TestDenyRevokesHomelessDevices(t *testing.T) {
 	var ended []string
 	defer a.svc.OnRevoke(func(r Revocation) { ended = append(ended, r.DeviceID) })()
 	for _, u := range []string{p.UserID, other.UserID} {
-		if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.room, u, false); err != nil {
+		if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.room, u, a.requestID(a.room, u), false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -153,7 +153,7 @@ func TestDenyRevokesHomelessDevices(t *testing.T) {
 	if _, err := a.authenticate(otherCookie); err != nil {
 		t.Errorf("denied member of another room signed out: %v", err)
 	}
-	if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.room, p.UserID, true); !errors.Is(err, ErrConflict) {
+	if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.room, p.UserID, a.requestID(a.room, p.UserID), true); !errors.Is(err, ErrConflict) {
 		t.Errorf("approved after deny: %v", err)
 	}
 	if !slices.Contains(auditKinds(t, a.fixture), "join_denied") {
@@ -165,7 +165,7 @@ func TestApprovalRechecks(t *testing.T) {
 	a := newApprovalRoom(t)
 	p, _ := a.request("Pat")
 	lis, _ := a.join(a.invite(a.owner, a.room, rules.RoleListener), "Lee")
-	if err := a.svc.DecideJoinRequest(t.Context(), lis, a.room, p.UserID, true); !errors.Is(err, ErrForbidden) {
+	if err := a.svc.DecideJoinRequest(t.Context(), lis, a.room, p.UserID, a.requestID(a.room, p.UserID), true); !errors.Is(err, ErrForbidden) {
 		t.Errorf("listener approved: %v", err)
 	}
 	if _, err := a.svc.ListJoinRequests(t.Context(), lis, a.room); !errors.Is(err, ErrForbidden) {
@@ -174,7 +174,7 @@ func TestApprovalRechecks(t *testing.T) {
 	if err := a.st.UpsertUserBan(t.Context(), db.UpsertUserBanParams{RoomID: a.room, UserID: nullString(p.UserID), ByUserID: a.owner.UserID, CreatedAt: 1}); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.room, p.UserID, true); !errors.Is(err, ErrForbidden) {
+	if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.room, p.UserID, a.requestID(a.room, p.UserID), true); !errors.Is(err, ErrForbidden) {
 		t.Errorf("approved a banned user: %v", err)
 	}
 	if reqs, _ := a.svc.ListJoinRequests(t.Context(), a.owner, a.room); len(reqs) != 1 {
@@ -182,13 +182,13 @@ func TestApprovalRechecks(t *testing.T) {
 	}
 	q, _ := a.request("Quinn")
 	a.clk.Add(joinRequestTTL)
-	if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.room, q.UserID, true); !errors.Is(err, ErrConflict) {
+	if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.room, q.UserID, a.requestID(a.room, q.UserID), true); !errors.Is(err, ErrConflict) {
 		t.Errorf("approved an expired request: %v", err)
 	}
 	if reqs, _ := a.svc.ListJoinRequests(t.Context(), a.owner, a.room); len(reqs) != 0 {
 		t.Errorf("expired requests listed: %+v", reqs)
 	}
-	if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.room, "u_nobody", true); !errors.Is(err, ErrConflict) {
+	if err := a.svc.DecideJoinRequest(t.Context(), a.owner, a.room, "u_nobody", a.requestID(a.room, "u_nobody"), true); !errors.Is(err, ErrConflict) {
 		t.Errorf("unknown user: %v", err)
 	}
 }
@@ -312,4 +312,13 @@ func TestCleanup(t *testing.T) {
 	if count(`SELECT count(*) FROM invites WHERE display = 0`) == 0 {
 		t.Error("ordinary invites swept")
 	}
+}
+
+func (f *fixture) requestID(room int64, user string) string {
+	f.t.Helper()
+	var id string
+	if err := f.st.DB.QueryRowContext(f.t.Context(), `SELECT id FROM join_requests WHERE room_id = ? AND user_id = ?`, room, user).Scan(&id); err != nil {
+		return "r_none"
+	}
+	return id
 }
