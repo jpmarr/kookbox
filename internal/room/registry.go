@@ -32,6 +32,7 @@ type RegistryConfig struct {
 
 	Permissions             rules.Permissions
 	AllowConsecutiveArtists bool
+	PollDuration            time.Duration
 }
 
 // Registry runs every room and finds them by slug for the gateway.
@@ -77,6 +78,7 @@ func (g *Registry) start(ctx context.Context, row db.Room) {
 		ID: row.ID, Slug: row.Slug, Store: g.cfg.Store, Players: g.cfg.Players, Eligible: g.cfg.Eligible,
 		Upcoming: g.cfg.Upcoming, Logger: g.cfg.Logger,
 		Permissions: g.cfg.Permissions, AllowConsecutiveArtists: g.cfg.AllowConsecutiveArtists,
+		PollDuration: g.cfg.PollDuration,
 	})
 	g.mu.Lock()
 	g.rooms[row.Slug] = r

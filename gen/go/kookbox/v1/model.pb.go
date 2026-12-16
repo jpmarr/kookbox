@@ -21,6 +21,107 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type VoteChoice int32
+
+const (
+	VoteChoice_VOTE_CHOICE_UNSPECIFIED VoteChoice = 0
+	VoteChoice_VOTE_CHOICE_KEEP        VoteChoice = 1
+	VoteChoice_VOTE_CHOICE_SKIP        VoteChoice = 2
+)
+
+// Enum value maps for VoteChoice.
+var (
+	VoteChoice_name = map[int32]string{
+		0: "VOTE_CHOICE_UNSPECIFIED",
+		1: "VOTE_CHOICE_KEEP",
+		2: "VOTE_CHOICE_SKIP",
+	}
+	VoteChoice_value = map[string]int32{
+		"VOTE_CHOICE_UNSPECIFIED": 0,
+		"VOTE_CHOICE_KEEP":        1,
+		"VOTE_CHOICE_SKIP":        2,
+	}
+)
+
+func (x VoteChoice) Enum() *VoteChoice {
+	p := new(VoteChoice)
+	*p = x
+	return p
+}
+
+func (x VoteChoice) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (VoteChoice) Descriptor() protoreflect.EnumDescriptor {
+	return file_kookbox_v1_model_proto_enumTypes[0].Descriptor()
+}
+
+func (VoteChoice) Type() protoreflect.EnumType {
+	return &file_kookbox_v1_model_proto_enumTypes[0]
+}
+
+func (x VoteChoice) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use VoteChoice.Descriptor instead.
+func (VoteChoice) EnumDescriptor() ([]byte, []int) {
+	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{0}
+}
+
+type PollOutcome int32
+
+const (
+	PollOutcome_POLL_OUTCOME_UNSPECIFIED PollOutcome = 0
+	PollOutcome_POLL_OUTCOME_KEPT        PollOutcome = 1
+	PollOutcome_POLL_OUTCOME_TIED        PollOutcome = 2
+	PollOutcome_POLL_OUTCOME_VOTED_OFF   PollOutcome = 3
+)
+
+// Enum value maps for PollOutcome.
+var (
+	PollOutcome_name = map[int32]string{
+		0: "POLL_OUTCOME_UNSPECIFIED",
+		1: "POLL_OUTCOME_KEPT",
+		2: "POLL_OUTCOME_TIED",
+		3: "POLL_OUTCOME_VOTED_OFF",
+	}
+	PollOutcome_value = map[string]int32{
+		"POLL_OUTCOME_UNSPECIFIED": 0,
+		"POLL_OUTCOME_KEPT":        1,
+		"POLL_OUTCOME_TIED":        2,
+		"POLL_OUTCOME_VOTED_OFF":   3,
+	}
+)
+
+func (x PollOutcome) Enum() *PollOutcome {
+	p := new(PollOutcome)
+	*p = x
+	return p
+}
+
+func (x PollOutcome) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (PollOutcome) Descriptor() protoreflect.EnumDescriptor {
+	return file_kookbox_v1_model_proto_enumTypes[1].Descriptor()
+}
+
+func (PollOutcome) Type() protoreflect.EnumType {
+	return &file_kookbox_v1_model_proto_enumTypes[1]
+}
+
+func (x PollOutcome) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use PollOutcome.Descriptor instead.
+func (PollOutcome) EnumDescriptor() ([]byte, []int) {
+	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{1}
+}
+
 type TrackRef struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Source        string                 `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
@@ -218,6 +319,7 @@ type QueueEntry struct {
 	Dedication        string `protobuf:"bytes,4,opt,name=dedication,proto3" json:"dedication,omitempty"`
 	Locked            bool   `protobuf:"varint,5,opt,name=locked,proto3" json:"locked,omitempty"`
 	NonAutoplay       bool   `protobuf:"varint,6,opt,name=non_autoplay,json=nonAutoplay,proto3" json:"non_autoplay,omitempty"`
+	Poll              *Poll  `protobuf:"bytes,7,opt,name=poll,proto3" json:"poll,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -294,6 +396,99 @@ func (x *QueueEntry) GetNonAutoplay() bool {
 	return false
 }
 
+func (x *QueueEntry) GetPoll() *Poll {
+	if x != nil {
+		return x.Poll
+	}
+	return nil
+}
+
+// Clients count down to ends_at_unix_ms; there are no tick events.
+type Poll struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	StartedByUserId string                 `protobuf:"bytes,1,opt,name=started_by_user_id,json=startedByUserId,proto3" json:"started_by_user_id,omitempty"`
+	EndsAtUnixMs    int64                  `protobuf:"varint,2,opt,name=ends_at_unix_ms,json=endsAtUnixMs,proto3" json:"ends_at_unix_ms,omitempty"`
+	DurationMs      uint32                 `protobuf:"varint,3,opt,name=duration_ms,json=durationMs,proto3" json:"duration_ms,omitempty"`
+	KeepUserIds     []string               `protobuf:"bytes,4,rep,name=keep_user_ids,json=keepUserIds,proto3" json:"keep_user_ids,omitempty"`
+	SkipUserIds     []string               `protobuf:"bytes,5,rep,name=skip_user_ids,json=skipUserIds,proto3" json:"skip_user_ids,omitempty"`
+	// Unspecified while the poll runs.
+	Outcome       PollOutcome `protobuf:"varint,6,opt,name=outcome,proto3,enum=kookbox.v1.PollOutcome" json:"outcome,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Poll) Reset() {
+	*x = Poll{}
+	mi := &file_kookbox_v1_model_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Poll) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Poll) ProtoMessage() {}
+
+func (x *Poll) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_model_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Poll.ProtoReflect.Descriptor instead.
+func (*Poll) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *Poll) GetStartedByUserId() string {
+	if x != nil {
+		return x.StartedByUserId
+	}
+	return ""
+}
+
+func (x *Poll) GetEndsAtUnixMs() int64 {
+	if x != nil {
+		return x.EndsAtUnixMs
+	}
+	return 0
+}
+
+func (x *Poll) GetDurationMs() uint32 {
+	if x != nil {
+		return x.DurationMs
+	}
+	return 0
+}
+
+func (x *Poll) GetKeepUserIds() []string {
+	if x != nil {
+		return x.KeepUserIds
+	}
+	return nil
+}
+
+func (x *Poll) GetSkipUserIds() []string {
+	if x != nil {
+		return x.SkipUserIds
+	}
+	return nil
+}
+
+func (x *Poll) GetOutcome() PollOutcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return PollOutcome_POLL_OUTCOME_UNSPECIFIED
+}
+
 var File_kookbox_v1_model_proto protoreflect.FileDescriptor
 
 const file_kookbox_v1_model_proto_rawDesc = "" +
@@ -313,7 +508,7 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"\x05album\x18\x04 \x01(\tR\x05album\x12\x1f\n" +
 	"\vduration_ms\x18\x05 \x01(\rR\n" +
 	"durationMs\x12\x17\n" +
-	"\aart_url\x18\x06 \x01(\tR\x06artUrl\"\xd1\x01\n" +
+	"\aart_url\x18\x06 \x01(\tR\x06artUrl\"\xf7\x01\n" +
 	"\n" +
 	"QueueEntry\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12'\n" +
@@ -323,7 +518,26 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"dedication\x18\x04 \x01(\tR\n" +
 	"dedication\x12\x16\n" +
 	"\x06locked\x18\x05 \x01(\bR\x06locked\x12!\n" +
-	"\fnon_autoplay\x18\x06 \x01(\bR\vnonAutoplayB7Z5github.com/jpmarr/kookbox/gen/go/kookbox/v1;kookboxv1b\x06proto3"
+	"\fnon_autoplay\x18\x06 \x01(\bR\vnonAutoplay\x12$\n" +
+	"\x04poll\x18\a \x01(\v2\x10.kookbox.v1.PollR\x04poll\"\xf6\x01\n" +
+	"\x04Poll\x12+\n" +
+	"\x12started_by_user_id\x18\x01 \x01(\tR\x0fstartedByUserId\x12%\n" +
+	"\x0fends_at_unix_ms\x18\x02 \x01(\x03R\fendsAtUnixMs\x12\x1f\n" +
+	"\vduration_ms\x18\x03 \x01(\rR\n" +
+	"durationMs\x12\"\n" +
+	"\rkeep_user_ids\x18\x04 \x03(\tR\vkeepUserIds\x12\"\n" +
+	"\rskip_user_ids\x18\x05 \x03(\tR\vskipUserIds\x121\n" +
+	"\aoutcome\x18\x06 \x01(\x0e2\x17.kookbox.v1.PollOutcomeR\aoutcome*U\n" +
+	"\n" +
+	"VoteChoice\x12\x1b\n" +
+	"\x17VOTE_CHOICE_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10VOTE_CHOICE_KEEP\x10\x01\x12\x14\n" +
+	"\x10VOTE_CHOICE_SKIP\x10\x02*u\n" +
+	"\vPollOutcome\x12\x1c\n" +
+	"\x18POLL_OUTCOME_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11POLL_OUTCOME_KEPT\x10\x01\x12\x15\n" +
+	"\x11POLL_OUTCOME_TIED\x10\x02\x12\x1a\n" +
+	"\x16POLL_OUTCOME_VOTED_OFF\x10\x03B7Z5github.com/jpmarr/kookbox/gen/go/kookbox/v1;kookboxv1b\x06proto3"
 
 var (
 	file_kookbox_v1_model_proto_rawDescOnce sync.Once
@@ -337,21 +551,27 @@ func file_kookbox_v1_model_proto_rawDescGZIP() []byte {
 	return file_kookbox_v1_model_proto_rawDescData
 }
 
-var file_kookbox_v1_model_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_kookbox_v1_model_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_kookbox_v1_model_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_kookbox_v1_model_proto_goTypes = []any{
-	(*TrackRef)(nil),   // 0: kookbox.v1.TrackRef
-	(*AlbumRef)(nil),   // 1: kookbox.v1.AlbumRef
-	(*Track)(nil),      // 2: kookbox.v1.Track
-	(*QueueEntry)(nil), // 3: kookbox.v1.QueueEntry
+	(VoteChoice)(0),    // 0: kookbox.v1.VoteChoice
+	(PollOutcome)(0),   // 1: kookbox.v1.PollOutcome
+	(*TrackRef)(nil),   // 2: kookbox.v1.TrackRef
+	(*AlbumRef)(nil),   // 3: kookbox.v1.AlbumRef
+	(*Track)(nil),      // 4: kookbox.v1.Track
+	(*QueueEntry)(nil), // 5: kookbox.v1.QueueEntry
+	(*Poll)(nil),       // 6: kookbox.v1.Poll
 }
 var file_kookbox_v1_model_proto_depIdxs = []int32{
-	0, // 0: kookbox.v1.Track.ref:type_name -> kookbox.v1.TrackRef
-	2, // 1: kookbox.v1.QueueEntry.track:type_name -> kookbox.v1.Track
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	2, // 0: kookbox.v1.Track.ref:type_name -> kookbox.v1.TrackRef
+	4, // 1: kookbox.v1.QueueEntry.track:type_name -> kookbox.v1.Track
+	6, // 2: kookbox.v1.QueueEntry.poll:type_name -> kookbox.v1.Poll
+	1, // 3: kookbox.v1.Poll.outcome:type_name -> kookbox.v1.PollOutcome
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_kookbox_v1_model_proto_init() }
@@ -364,13 +584,14 @@ func file_kookbox_v1_model_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kookbox_v1_model_proto_rawDesc), len(file_kookbox_v1_model_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   4,
+			NumEnums:      2,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_kookbox_v1_model_proto_goTypes,
 		DependencyIndexes: file_kookbox_v1_model_proto_depIdxs,
+		EnumInfos:         file_kookbox_v1_model_proto_enumTypes,
 		MessageInfos:      file_kookbox_v1_model_proto_msgTypes,
 	}.Build()
 	File_kookbox_v1_model_proto = out.File

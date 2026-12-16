@@ -69,6 +69,24 @@ const Command$json = {
       '9': 0,
       '10': 'search'
     },
+    {
+      '1': 'skip',
+      '3': 13,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.Skip',
+      '9': 0,
+      '10': 'skip'
+    },
+    {
+      '1': 'vote',
+      '3': 14,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.Vote',
+      '9': 0,
+      '10': 'vote'
+    },
   ],
   '8': [
     {'1': 'kind'},
@@ -80,7 +98,8 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     'CgdDb21tYW5kEg4KAmlkGAEgASgJUgJpZBIzCglqb2luX3Jvb20YCiABKAsyFC5rb29rYm94Ln'
     'YxLkpvaW5Sb29tSABSCGpvaW5Sb29tEi8KB3JlcXVlc3QYCyABKAsyEy5rb29rYm94LnYxLlJl'
     'cXVlc3RIAFIHcmVxdWVzdBIsCgZzZWFyY2gYDCABKAsyEi5rb29rYm94LnYxLlNlYXJjaEgAUg'
-    'ZzZWFyY2hCBgoEa2luZA==');
+    'ZzZWFyY2gSJgoEc2tpcBgNIAEoCzIQLmtvb2tib3gudjEuU2tpcEgAUgRza2lwEiYKBHZvdGUY'
+    'DiABKAsyEC5rb29rYm94LnYxLlZvdGVIAFIEdm90ZUIGCgRraW5k');
 
 @$core.Deprecated('Use joinRoomDescriptor instead')
 const JoinRoom$json = {
@@ -150,6 +169,39 @@ final $typed_data.Uint8List searchDescriptor = $convert.base64Decode(
     'CgZTZWFyY2gSFAoFcXVlcnkYASABKAlSBXF1ZXJ5EhIKBHBhZ2UYAiABKA1SBHBhZ2USGwoJcG'
     'FnZV9zaXplGAMgASgNUghwYWdlU2l6ZQ==');
 
+@$core.Deprecated('Use skipDescriptor instead')
+const Skip$json = {
+  '1': 'Skip',
+  '2': [
+    {'1': 'entry_id', '3': 1, '4': 1, '5': 9, '10': 'entryId'},
+  ],
+};
+
+/// Descriptor for `Skip`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List skipDescriptor =
+    $convert.base64Decode('CgRTa2lwEhkKCGVudHJ5X2lkGAEgASgJUgdlbnRyeUlk');
+
+@$core.Deprecated('Use voteDescriptor instead')
+const Vote$json = {
+  '1': 'Vote',
+  '2': [
+    {'1': 'entry_id', '3': 1, '4': 1, '5': 9, '10': 'entryId'},
+    {
+      '1': 'choice',
+      '3': 2,
+      '4': 1,
+      '5': 14,
+      '6': '.kookbox.v1.VoteChoice',
+      '10': 'choice'
+    },
+  ],
+};
+
+/// Descriptor for `Vote`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List voteDescriptor = $convert.base64Decode(
+    'CgRWb3RlEhkKCGVudHJ5X2lkGAEgASgJUgdlbnRyeUlkEi4KBmNob2ljZRgCIAEoDjIWLmtvb2'
+    'tib3gudjEuVm90ZUNob2ljZVIGY2hvaWNl');
+
 @$core.Deprecated('Use resultDescriptor instead')
 const Result$json = {
   '1': 'Result',
@@ -191,6 +243,24 @@ const Result$json = {
       '9': 0,
       '10': 'search'
     },
+    {
+      '1': 'skip',
+      '3': 14,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.SkipResult',
+      '9': 0,
+      '10': 'skip'
+    },
+    {
+      '1': 'vote',
+      '3': 15,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.VoteResult',
+      '9': 0,
+      '10': 'vote'
+    },
   ],
   '8': [
     {'1': 'outcome'},
@@ -203,7 +273,9 @@ final $typed_data.Uint8List resultDescriptor = $convert.base64Decode(
     'Eua29va2JveC52MS5FcnJvckgAUgVlcnJvchI5Cglqb2luX3Jvb20YCyABKAsyGi5rb29rYm94'
     'LnYxLkpvaW5Sb29tUmVzdWx0SABSCGpvaW5Sb29tEjUKB3JlcXVlc3QYDCABKAsyGS5rb29rYm'
     '94LnYxLlJlcXVlc3RSZXN1bHRIAFIHcmVxdWVzdBIyCgZzZWFyY2gYDSABKAsyGC5rb29rYm94'
-    'LnYxLlNlYXJjaFJlc3VsdEgAUgZzZWFyY2hCCQoHb3V0Y29tZQ==');
+    'LnYxLlNlYXJjaFJlc3VsdEgAUgZzZWFyY2gSLAoEc2tpcBgOIAEoCzIWLmtvb2tib3gudjEuU2'
+    'tpcFJlc3VsdEgAUgRza2lwEiwKBHZvdGUYDyABKAsyFi5rb29rYm94LnYxLlZvdGVSZXN1bHRI'
+    'AFIEdm90ZUIJCgdvdXRjb21l');
 
 @$core.Deprecated('Use joinRoomResultDescriptor instead')
 const JoinRoomResult$json = {
@@ -231,6 +303,27 @@ const RequestResult$json = {
 /// Descriptor for `RequestResult`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List requestResultDescriptor = $convert.base64Decode(
     'Cg1SZXF1ZXN0UmVzdWx0EhsKCWVudHJ5X2lkcxgBIAMoCVIIZW50cnlJZHM=');
+
+@$core.Deprecated('Use skipResultDescriptor instead')
+const SkipResult$json = {
+  '1': 'SkipResult',
+};
+
+/// Descriptor for `SkipResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List skipResultDescriptor =
+    $convert.base64Decode('CgpTa2lwUmVzdWx0');
+
+@$core.Deprecated('Use voteResultDescriptor instead')
+const VoteResult$json = {
+  '1': 'VoteResult',
+  '2': [
+    {'1': 'started', '3': 1, '4': 1, '5': 8, '10': 'started'},
+  ],
+};
+
+/// Descriptor for `VoteResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List voteResultDescriptor = $convert
+    .base64Decode('CgpWb3RlUmVzdWx0EhgKB3N0YXJ0ZWQYASABKAhSB3N0YXJ0ZWQ=');
 
 @$core.Deprecated('Use searchResultDescriptor instead')
 const SearchResult$json = {

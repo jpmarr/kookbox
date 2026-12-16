@@ -12,9 +12,14 @@
 
 import 'dart:core' as $core;
 
+import 'package:fixnum/fixnum.dart' as $fixnum;
 import 'package:protobuf/protobuf.dart' as $pb;
 
+import 'model.pbenum.dart';
+
 export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
+
+export 'model.pbenum.dart';
 
 class TrackRef extends $pb.GeneratedMessage {
   factory TrackRef({
@@ -276,6 +281,7 @@ class QueueEntry extends $pb.GeneratedMessage {
     $core.String? dedication,
     $core.bool? locked,
     $core.bool? nonAutoplay,
+    Poll? poll,
   }) {
     final result = QueueEntry._();
     if (id != null) result.id = id;
@@ -284,6 +290,7 @@ class QueueEntry extends $pb.GeneratedMessage {
     if (dedication != null) result.dedication = dedication;
     if (locked != null) result.locked = locked;
     if (nonAutoplay != null) result.nonAutoplay = nonAutoplay;
+    if (poll != null) result.poll = poll;
     return result;
   }
 
@@ -307,6 +314,8 @@ class QueueEntry extends $pb.GeneratedMessage {
     ..aOS(4, _omitFieldNames ? '' : 'dedication')
     ..aOB(5, _omitFieldNames ? '' : 'locked')
     ..aOB(6, _omitFieldNames ? '' : 'nonAutoplay')
+    ..aOM<Poll>(7, _omitFieldNames ? '' : 'poll',
+        subBuilder: Poll.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -385,6 +394,123 @@ class QueueEntry extends $pb.GeneratedMessage {
   $core.bool hasNonAutoplay() => $_has(5);
   @$pb.TagNumber(6)
   void clearNonAutoplay() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  Poll get poll => $_getN(6);
+  @$pb.TagNumber(7)
+  set poll(Poll value) => $_setField(7, value);
+  @$pb.TagNumber(7)
+  $core.bool hasPoll() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearPoll() => $_clearField(7);
+  @$pb.TagNumber(7)
+  Poll ensurePoll() => $_ensure(6);
+}
+
+/// Clients count down to ends_at_unix_ms; there are no tick events.
+class Poll extends $pb.GeneratedMessage {
+  factory Poll({
+    $core.String? startedByUserId,
+    $fixnum.Int64? endsAtUnixMs,
+    $core.int? durationMs,
+    $core.Iterable<$core.String>? keepUserIds,
+    $core.Iterable<$core.String>? skipUserIds,
+    PollOutcome? outcome,
+  }) {
+    final result = Poll._();
+    if (startedByUserId != null) result.startedByUserId = startedByUserId;
+    if (endsAtUnixMs != null) result.endsAtUnixMs = endsAtUnixMs;
+    if (durationMs != null) result.durationMs = durationMs;
+    if (keepUserIds != null) result.keepUserIds.addAll(keepUserIds);
+    if (skipUserIds != null) result.skipUserIds.addAll(skipUserIds);
+    if (outcome != null) result.outcome = outcome;
+    return result;
+  }
+
+  Poll._();
+
+  factory Poll.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Poll()..mergeFromBuffer(data, registry);
+  factory Poll.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Poll()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Poll',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: Poll.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'startedByUserId')
+    ..aInt64(2, _omitFieldNames ? '' : 'endsAtUnixMs')
+    ..aI(3, _omitFieldNames ? '' : 'durationMs', fieldType: $pb.PbFieldType.OU3)
+    ..pPS(4, _omitFieldNames ? '' : 'keepUserIds')
+    ..pPS(5, _omitFieldNames ? '' : 'skipUserIds')
+    ..aE<PollOutcome>(6, _omitFieldNames ? '' : 'outcome',
+        enumValues: PollOutcome.values)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Poll clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Poll copyWith(void Function(Poll) updates) =>
+      super.copyWith((message) => updates(message as Poll)) as Poll;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use Poll() / Poll.new instead')
+  static Poll create() => Poll._();
+  static $pb.GeneratedMessage $_createMessage() => Poll._();
+  @$core.override
+  Poll createEmptyInstance() => Poll._();
+  @$core.pragma('dart2js:noInline')
+  static Poll getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<Poll>(Poll.$_createMessage);
+  static Poll? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get startedByUserId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set startedByUserId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasStartedByUserId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearStartedByUserId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $fixnum.Int64 get endsAtUnixMs => $_getI64(1);
+  @$pb.TagNumber(2)
+  set endsAtUnixMs($fixnum.Int64 value) => $_setInt64(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasEndsAtUnixMs() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearEndsAtUnixMs() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get durationMs => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set durationMs($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasDurationMs() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearDurationMs() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $pb.PbList<$core.String> get keepUserIds => $_getList(3);
+
+  @$pb.TagNumber(5)
+  $pb.PbList<$core.String> get skipUserIds => $_getList(4);
+
+  /// Unspecified while the poll runs.
+  @$pb.TagNumber(6)
+  PollOutcome get outcome => $_getN(5);
+  @$pb.TagNumber(6)
+  set outcome(PollOutcome value) => $_setField(6, value);
+  @$pb.TagNumber(6)
+  $core.bool hasOutcome() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearOutcome() => $_clearField(6);
 }
 
 const $core.bool _omitFieldNames =

@@ -15,7 +15,8 @@ type Item struct {
 type Player interface {
 	// Cue sets the item to start when the current one ends (at once if nothing is playing); nil clears it.
 	Cue(*Item)
-	Skip()
+	// Skip ends the current item, but only if it is still the given entry.
+	Skip(entryID string)
 }
 
 // PlayerEventKind identifies a player event.
@@ -75,10 +76,12 @@ func (p *TimerPlayer) Cue(it *Item) {
 }
 
 // Skip implements Player.
-func (p *TimerPlayer) Skip() {
+func (p *TimerPlayer) Skip(entryID string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.end()
+	if p.current == entryID {
+		p.end()
+	}
 }
 
 // Stop cancels any timer; no more events are emitted.

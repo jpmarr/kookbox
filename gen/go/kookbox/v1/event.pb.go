@@ -102,6 +102,10 @@ type Event struct {
 	//	*Event_TrackChanged
 	//	*Event_QueueChanged
 	//	*Event_Reload
+	//	*Event_PollStarted
+	//	*Event_PollVote
+	//	*Event_PollEnded
+	//	*Event_PollCancelled
 	Body          isEvent_Body `protobuf_oneof:"body"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -201,6 +205,42 @@ func (x *Event) GetReload() *Reload {
 	return nil
 }
 
+func (x *Event) GetPollStarted() *PollStarted {
+	if x != nil {
+		if x, ok := x.Body.(*Event_PollStarted); ok {
+			return x.PollStarted
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetPollVote() *PollVote {
+	if x != nil {
+		if x, ok := x.Body.(*Event_PollVote); ok {
+			return x.PollVote
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetPollEnded() *PollEnded {
+	if x != nil {
+		if x, ok := x.Body.(*Event_PollEnded); ok {
+			return x.PollEnded
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetPollCancelled() *PollCancelled {
+	if x != nil {
+		if x, ok := x.Body.(*Event_PollCancelled); ok {
+			return x.PollCancelled
+		}
+	}
+	return nil
+}
+
 type isEvent_Body interface {
 	isEvent_Body()
 }
@@ -222,6 +262,22 @@ type Event_Reload struct {
 	Reload *Reload `protobuf:"bytes,13,opt,name=reload,proto3,oneof"`
 }
 
+type Event_PollStarted struct {
+	PollStarted *PollStarted `protobuf:"bytes,14,opt,name=poll_started,json=pollStarted,proto3,oneof"`
+}
+
+type Event_PollVote struct {
+	PollVote *PollVote `protobuf:"bytes,15,opt,name=poll_vote,json=pollVote,proto3,oneof"`
+}
+
+type Event_PollEnded struct {
+	PollEnded *PollEnded `protobuf:"bytes,16,opt,name=poll_ended,json=pollEnded,proto3,oneof"`
+}
+
+type Event_PollCancelled struct {
+	PollCancelled *PollCancelled `protobuf:"bytes,17,opt,name=poll_cancelled,json=pollCancelled,proto3,oneof"`
+}
+
 func (*Event_Snapshot) isEvent_Body() {}
 
 func (*Event_TrackChanged) isEvent_Body() {}
@@ -229,6 +285,14 @@ func (*Event_TrackChanged) isEvent_Body() {}
 func (*Event_QueueChanged) isEvent_Body() {}
 
 func (*Event_Reload) isEvent_Body() {}
+
+func (*Event_PollStarted) isEvent_Body() {}
+
+func (*Event_PollVote) isEvent_Body() {}
+
+func (*Event_PollEnded) isEvent_Body() {}
+
+func (*Event_PollCancelled) isEvent_Body() {}
 
 // The enclosing Event's seq is the boundary: the next event is seq + 1.
 type Snapshot struct {
@@ -780,12 +844,222 @@ func (x *Reload) GetServerProtocol() uint32 {
 	return 0
 }
 
+type PollStarted struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EntryId       string                 `protobuf:"bytes,1,opt,name=entry_id,json=entryId,proto3" json:"entry_id,omitempty"`
+	Poll          *Poll                  `protobuf:"bytes,2,opt,name=poll,proto3" json:"poll,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PollStarted) Reset() {
+	*x = PollStarted{}
+	mi := &file_kookbox_v1_event_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PollStarted) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PollStarted) ProtoMessage() {}
+
+func (x *PollStarted) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_event_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PollStarted.ProtoReflect.Descriptor instead.
+func (*PollStarted) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *PollStarted) GetEntryId() string {
+	if x != nil {
+		return x.EntryId
+	}
+	return ""
+}
+
+func (x *PollStarted) GetPoll() *Poll {
+	if x != nil {
+		return x.Poll
+	}
+	return nil
+}
+
+type PollVote struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EntryId       string                 `protobuf:"bytes,1,opt,name=entry_id,json=entryId,proto3" json:"entry_id,omitempty"`
+	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	Choice        VoteChoice             `protobuf:"varint,3,opt,name=choice,proto3,enum=kookbox.v1.VoteChoice" json:"choice,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PollVote) Reset() {
+	*x = PollVote{}
+	mi := &file_kookbox_v1_event_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PollVote) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PollVote) ProtoMessage() {}
+
+func (x *PollVote) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_event_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PollVote.ProtoReflect.Descriptor instead.
+func (*PollVote) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *PollVote) GetEntryId() string {
+	if x != nil {
+		return x.EntryId
+	}
+	return ""
+}
+
+func (x *PollVote) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *PollVote) GetChoice() VoteChoice {
+	if x != nil {
+		return x.Choice
+	}
+	return VoteChoice_VOTE_CHOICE_UNSPECIFIED
+}
+
+// Sent before the QueueChanged or TrackChanged that removes a voted-off entry.
+type PollEnded struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EntryId       string                 `protobuf:"bytes,1,opt,name=entry_id,json=entryId,proto3" json:"entry_id,omitempty"`
+	Poll          *Poll                  `protobuf:"bytes,2,opt,name=poll,proto3" json:"poll,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PollEnded) Reset() {
+	*x = PollEnded{}
+	mi := &file_kookbox_v1_event_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PollEnded) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PollEnded) ProtoMessage() {}
+
+func (x *PollEnded) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_event_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PollEnded.ProtoReflect.Descriptor instead.
+func (*PollEnded) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *PollEnded) GetEntryId() string {
+	if x != nil {
+		return x.EntryId
+	}
+	return ""
+}
+
+func (x *PollEnded) GetPoll() *Poll {
+	if x != nil {
+		return x.Poll
+	}
+	return nil
+}
+
+// Sent before the change that removes the entry, or when a filler becomes a request.
+type PollCancelled struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EntryId       string                 `protobuf:"bytes,1,opt,name=entry_id,json=entryId,proto3" json:"entry_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PollCancelled) Reset() {
+	*x = PollCancelled{}
+	mi := &file_kookbox_v1_event_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PollCancelled) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PollCancelled) ProtoMessage() {}
+
+func (x *PollCancelled) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_event_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PollCancelled.ProtoReflect.Descriptor instead.
+func (*PollCancelled) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *PollCancelled) GetEntryId() string {
+	if x != nil {
+		return x.EntryId
+	}
+	return ""
+}
+
 var File_kookbox_v1_event_proto protoreflect.FileDescriptor
 
 const file_kookbox_v1_event_proto_rawDesc = "" +
 	"\n" +
 	"\x16kookbox/v1/event.proto\x12\n" +
-	"kookbox.v1\x1a\x16kookbox/v1/model.proto\"\xbc\x02\n" +
+	"kookbox.v1\x1a\x16kookbox/v1/model.proto\"\xab\x04\n" +
 	"\x05Event\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x10\n" +
 	"\x03seq\x18\x02 \x01(\x04R\x03seq\x12\x1c\n" +
@@ -795,7 +1069,12 @@ const file_kookbox_v1_event_proto_rawDesc = "" +
 	" \x01(\v2\x14.kookbox.v1.SnapshotH\x00R\bsnapshot\x12?\n" +
 	"\rtrack_changed\x18\v \x01(\v2\x18.kookbox.v1.TrackChangedH\x00R\ftrackChanged\x12?\n" +
 	"\rqueue_changed\x18\f \x01(\v2\x18.kookbox.v1.QueueChangedH\x00R\fqueueChanged\x12,\n" +
-	"\x06reload\x18\r \x01(\v2\x12.kookbox.v1.ReloadH\x00R\x06reloadB\x06\n" +
+	"\x06reload\x18\r \x01(\v2\x12.kookbox.v1.ReloadH\x00R\x06reload\x12<\n" +
+	"\fpoll_started\x18\x0e \x01(\v2\x17.kookbox.v1.PollStartedH\x00R\vpollStarted\x123\n" +
+	"\tpoll_vote\x18\x0f \x01(\v2\x14.kookbox.v1.PollVoteH\x00R\bpollVote\x126\n" +
+	"\n" +
+	"poll_ended\x18\x10 \x01(\v2\x15.kookbox.v1.PollEndedH\x00R\tpollEnded\x12B\n" +
+	"\x0epoll_cancelled\x18\x11 \x01(\v2\x19.kookbox.v1.PollCancelledH\x00R\rpollCancelledB\x06\n" +
 	"\x04body\"\xd2\x02\n" +
 	"\bSnapshot\x12\x14\n" +
 	"\x05epoch\x18\x01 \x01(\tR\x05epoch\x127\n" +
@@ -836,7 +1115,19 @@ const file_kookbox_v1_event_proto_rawDesc = "" +
 	"\vQueueUpdate\x12,\n" +
 	"\x05entry\x18\x01 \x01(\v2\x16.kookbox.v1.QueueEntryR\x05entry\"1\n" +
 	"\x06Reload\x12'\n" +
-	"\x0fserver_protocol\x18\x01 \x01(\rR\x0eserverProtocol*\xb9\x03\n" +
+	"\x0fserver_protocol\x18\x01 \x01(\rR\x0eserverProtocol\"N\n" +
+	"\vPollStarted\x12\x19\n" +
+	"\bentry_id\x18\x01 \x01(\tR\aentryId\x12$\n" +
+	"\x04poll\x18\x02 \x01(\v2\x10.kookbox.v1.PollR\x04poll\"n\n" +
+	"\bPollVote\x12\x19\n" +
+	"\bentry_id\x18\x01 \x01(\tR\aentryId\x12\x17\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\x12.\n" +
+	"\x06choice\x18\x03 \x01(\x0e2\x16.kookbox.v1.VoteChoiceR\x06choice\"L\n" +
+	"\tPollEnded\x12\x19\n" +
+	"\bentry_id\x18\x01 \x01(\tR\aentryId\x12$\n" +
+	"\x04poll\x18\x02 \x01(\v2\x10.kookbox.v1.PollR\x04poll\"*\n" +
+	"\rPollCancelled\x12\x19\n" +
+	"\bentry_id\x18\x01 \x01(\tR\aentryId*\xb9\x03\n" +
 	"\x11QueueChangeReason\x12#\n" +
 	"\x1fQUEUE_CHANGE_REASON_UNSPECIFIED\x10\x00\x12-\n" +
 	")QUEUE_CHANGE_REASON_TRACK_PLAYING_CHANGED\x10\x01\x12%\n" +
@@ -862,7 +1153,7 @@ func file_kookbox_v1_event_proto_rawDescGZIP() []byte {
 }
 
 var file_kookbox_v1_event_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_kookbox_v1_event_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_kookbox_v1_event_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_kookbox_v1_event_proto_goTypes = []any{
 	(QueueChangeReason)(0), // 0: kookbox.v1.QueueChangeReason
 	(*Event)(nil),          // 1: kookbox.v1.Event
@@ -875,29 +1166,42 @@ var file_kookbox_v1_event_proto_goTypes = []any{
 	(*QueueMove)(nil),      // 8: kookbox.v1.QueueMove
 	(*QueueUpdate)(nil),    // 9: kookbox.v1.QueueUpdate
 	(*Reload)(nil),         // 10: kookbox.v1.Reload
-	(*QueueEntry)(nil),     // 11: kookbox.v1.QueueEntry
+	(*PollStarted)(nil),    // 11: kookbox.v1.PollStarted
+	(*PollVote)(nil),       // 12: kookbox.v1.PollVote
+	(*PollEnded)(nil),      // 13: kookbox.v1.PollEnded
+	(*PollCancelled)(nil),  // 14: kookbox.v1.PollCancelled
+	(*QueueEntry)(nil),     // 15: kookbox.v1.QueueEntry
+	(*Poll)(nil),           // 16: kookbox.v1.Poll
+	(VoteChoice)(0),        // 17: kookbox.v1.VoteChoice
 }
 var file_kookbox_v1_event_proto_depIdxs = []int32{
 	2,  // 0: kookbox.v1.Event.snapshot:type_name -> kookbox.v1.Snapshot
 	3,  // 1: kookbox.v1.Event.track_changed:type_name -> kookbox.v1.TrackChanged
 	4,  // 2: kookbox.v1.Event.queue_changed:type_name -> kookbox.v1.QueueChanged
 	10, // 3: kookbox.v1.Event.reload:type_name -> kookbox.v1.Reload
-	11, // 4: kookbox.v1.Snapshot.now_playing:type_name -> kookbox.v1.QueueEntry
-	11, // 5: kookbox.v1.Snapshot.queue:type_name -> kookbox.v1.QueueEntry
-	11, // 6: kookbox.v1.TrackChanged.entry:type_name -> kookbox.v1.QueueEntry
-	0,  // 7: kookbox.v1.QueueChanged.reason:type_name -> kookbox.v1.QueueChangeReason
-	5,  // 8: kookbox.v1.QueueChanged.ops:type_name -> kookbox.v1.QueueOp
-	6,  // 9: kookbox.v1.QueueOp.insert:type_name -> kookbox.v1.QueueInsert
-	7,  // 10: kookbox.v1.QueueOp.remove:type_name -> kookbox.v1.QueueRemove
-	8,  // 11: kookbox.v1.QueueOp.move:type_name -> kookbox.v1.QueueMove
-	9,  // 12: kookbox.v1.QueueOp.update:type_name -> kookbox.v1.QueueUpdate
-	11, // 13: kookbox.v1.QueueInsert.entry:type_name -> kookbox.v1.QueueEntry
-	11, // 14: kookbox.v1.QueueUpdate.entry:type_name -> kookbox.v1.QueueEntry
-	15, // [15:15] is the sub-list for method output_type
-	15, // [15:15] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	11, // 4: kookbox.v1.Event.poll_started:type_name -> kookbox.v1.PollStarted
+	12, // 5: kookbox.v1.Event.poll_vote:type_name -> kookbox.v1.PollVote
+	13, // 6: kookbox.v1.Event.poll_ended:type_name -> kookbox.v1.PollEnded
+	14, // 7: kookbox.v1.Event.poll_cancelled:type_name -> kookbox.v1.PollCancelled
+	15, // 8: kookbox.v1.Snapshot.now_playing:type_name -> kookbox.v1.QueueEntry
+	15, // 9: kookbox.v1.Snapshot.queue:type_name -> kookbox.v1.QueueEntry
+	15, // 10: kookbox.v1.TrackChanged.entry:type_name -> kookbox.v1.QueueEntry
+	0,  // 11: kookbox.v1.QueueChanged.reason:type_name -> kookbox.v1.QueueChangeReason
+	5,  // 12: kookbox.v1.QueueChanged.ops:type_name -> kookbox.v1.QueueOp
+	6,  // 13: kookbox.v1.QueueOp.insert:type_name -> kookbox.v1.QueueInsert
+	7,  // 14: kookbox.v1.QueueOp.remove:type_name -> kookbox.v1.QueueRemove
+	8,  // 15: kookbox.v1.QueueOp.move:type_name -> kookbox.v1.QueueMove
+	9,  // 16: kookbox.v1.QueueOp.update:type_name -> kookbox.v1.QueueUpdate
+	15, // 17: kookbox.v1.QueueInsert.entry:type_name -> kookbox.v1.QueueEntry
+	15, // 18: kookbox.v1.QueueUpdate.entry:type_name -> kookbox.v1.QueueEntry
+	16, // 19: kookbox.v1.PollStarted.poll:type_name -> kookbox.v1.Poll
+	17, // 20: kookbox.v1.PollVote.choice:type_name -> kookbox.v1.VoteChoice
+	16, // 21: kookbox.v1.PollEnded.poll:type_name -> kookbox.v1.Poll
+	22, // [22:22] is the sub-list for method output_type
+	22, // [22:22] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_kookbox_v1_event_proto_init() }
@@ -911,6 +1215,10 @@ func file_kookbox_v1_event_proto_init() {
 		(*Event_TrackChanged)(nil),
 		(*Event_QueueChanged)(nil),
 		(*Event_Reload)(nil),
+		(*Event_PollStarted)(nil),
+		(*Event_PollVote)(nil),
+		(*Event_PollEnded)(nil),
+		(*Event_PollCancelled)(nil),
 	}
 	file_kookbox_v1_event_proto_msgTypes[1].OneofWrappers = []any{}
 	file_kookbox_v1_event_proto_msgTypes[2].OneofWrappers = []any{}
@@ -926,7 +1234,7 @@ func file_kookbox_v1_event_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kookbox_v1_event_proto_rawDesc), len(file_kookbox_v1_event_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   10,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

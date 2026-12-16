@@ -183,6 +183,44 @@ func TestPipelinedCommandsAnswerInOrder(t *testing.T) {
 	}
 }
 
+func TestSkipAndVote(t *testing.T) {
+	room := newFakeRoom("r1")
+	_, url := newServer(t, Config{Hub: fakeHub{"r1": room}})
+	c := mustDial(t, userURL(url, "alice"))
+
+	c.send(&kookboxv1.Command{Id: "early", Kind: &kookboxv1.Command_Skip{Skip: &kookboxv1.Skip{EntryId: "e1"}}})
+	if res := c.result(); res.GetError().GetCode() != kookboxv1.ErrorCode_ERROR_CODE_INVALID {
+		t.Fatalf("skip before join: %v", res)
+	}
+	c.join("1", "r1", "", 0)
+	c.result()
+	c.event()
+
+	c.send(&kookboxv1.Command{Id: "2", Kind: &kookboxv1.Command_Skip{Skip: &kookboxv1.Skip{EntryId: "e1"}}})
+	if res := c.result(); res.GetCommandId() != "2" || res.GetSkip() == nil {
+		t.Fatalf("skip: %v", res)
+	}
+	vote := &kookboxv1.Vote{EntryId: "e2", Choice: kookboxv1.VoteChoice_VOTE_CHOICE_SKIP}
+	c.send(&kookboxv1.Command{Id: "3", Kind: &kookboxv1.Command_Vote{Vote: vote}})
+	if res := c.result(); res.GetCommandId() != "3" || !res.GetVote().GetStarted() {
+		t.Fatalf("vote: %v", res)
+	}
+
+	room.mu.Lock()
+	room.deny = &kookboxv1.Error{Code: kookboxv1.ErrorCode_ERROR_CODE_DENIED}
+	room.mu.Unlock()
+	c.send(&kookboxv1.Command{Id: "4", Kind: &kookboxv1.Command_Vote{Vote: vote}})
+	if res := c.result(); res.GetError().GetCode() != kookboxv1.ErrorCode_ERROR_CODE_DENIED {
+		t.Fatalf("denied vote: %v", res)
+	}
+
+	room.mu.Lock()
+	defer room.mu.Unlock()
+	if len(room.skips) != 1 || room.skips[0] != "e1" || len(room.votes) != 2 || room.votes[0].GetEntryId() != "e2" {
+		t.Fatalf("skips %v votes %v", room.skips, room.votes)
+	}
+}
+
 func TestInvalidCommands(t *testing.T) {
 	rejecting := newFakeRoom("banned")
 	rejecting.reject = &kookboxv1.Error{Code: kookboxv1.ErrorCode_ERROR_CODE_BANNED}

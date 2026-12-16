@@ -22,6 +22,7 @@ import (
 	"github.com/jpmarr/kookbox/internal/gateway"
 	"github.com/jpmarr/kookbox/internal/mixer"
 	"github.com/jpmarr/kookbox/internal/room"
+	"github.com/jpmarr/kookbox/internal/rules"
 	"github.com/jpmarr/kookbox/internal/source/local"
 	"github.com/jpmarr/kookbox/internal/store"
 	"github.com/jpmarr/kookbox/internal/web"
@@ -59,8 +60,10 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	if opts.devProxy == nil && !web.HasClient(files) {
 		logger.Warn("web client not embedded; run make build")
 	}
+	var perms rules.Permissions = rules.Listener{}
 	if opts.devAuth {
-		logger.Warn("dev auth enabled: anyone can sign in with any name")
+		logger.Warn("dev auth enabled: anyone can sign in with any name and has every permission")
+		perms = rules.Everything{}
 	}
 
 	var rooms atomic.Pointer[room.Registry]
@@ -76,7 +79,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 
 	streams := mixer.NewStreams()
 	context.AfterFunc(ctx, streams.Close)
-	reg, stopRooms, err := startRooms(ctx, logger, st, streams)
+	reg, stopRooms, err := startRooms(ctx, logger, st, streams, perms)
 	if err != nil {
 		return err
 	}

@@ -25,6 +25,8 @@ type Room interface {
 	Join(sub Subscription, epoch string, lastSeq uint64)
 	Leave(sub Subscription)
 	Request(ctx context.Context, p auth.Principal, req *kookboxv1.Request) (*kookboxv1.RequestResult, *kookboxv1.Error)
+	Skip(ctx context.Context, p auth.Principal, req *kookboxv1.Skip) (*kookboxv1.SkipResult, *kookboxv1.Error)
+	Vote(ctx context.Context, p auth.Principal, req *kookboxv1.Vote) (*kookboxv1.VoteResult, *kookboxv1.Error)
 }
 
 // Subscription is one connection's membership of one room.

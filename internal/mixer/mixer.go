@@ -81,6 +81,7 @@ const (
 type command struct {
 	kind cmdKind
 	deck *deck
+	item string
 }
 
 type pcmBlock struct {
@@ -165,6 +166,15 @@ func (m *Mixer) Cue(it *Item) {
 
 // Skip ends the current item with a short fade and starts the cue, if any.
 func (m *Mixer) Skip() { m.post(cmdSkip) }
+
+// SkipItem skips like Skip, but only if the item with this ID is still current when the command is applied.
+func (m *Mixer) SkipItem(id string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.closed {
+		m.cmds = append(m.cmds, command{kind: cmdSkip, item: id})
+	}
+}
 
 // Pause outputs silence and holds every deck where it is.
 func (m *Mixer) Pause() { m.post(cmdPause) }
@@ -268,7 +278,9 @@ func (m *Mixer) applyCommands() {
 			}
 			m.cue = c.deck
 		case cmdSkip:
-			m.skip()
+			if c.item == "" || m.current != nil && m.current.item.ID == c.item {
+				m.skip()
+			}
 		case cmdPause:
 			if !m.paused {
 				m.paused = true

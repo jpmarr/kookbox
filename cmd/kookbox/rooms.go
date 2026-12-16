@@ -10,12 +10,13 @@ import (
 
 	"github.com/jpmarr/kookbox/internal/mixer"
 	"github.com/jpmarr/kookbox/internal/room"
+	"github.com/jpmarr/kookbox/internal/rules"
 	"github.com/jpmarr/kookbox/internal/source"
 	"github.com/jpmarr/kookbox/internal/source/local"
 	"github.com/jpmarr/kookbox/internal/store"
 )
 
-func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, streams *mixer.Streams) (reg *room.Registry, stop func(), err error) {
+func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, streams *mixer.Streams, perms rules.Permissions) (reg *room.Registry, stop func(), err error) {
 	crossfade, err := crossfadeFromEnv()
 	if err != nil {
 		return nil, nil, err
@@ -27,7 +28,7 @@ func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, strea
 	} else {
 		logger.Warn("ffmpeg not found; rooms advance on a timer without a stream")
 	}
-	reg = room.NewRegistry(room.RegistryConfig{Rooms: st, Store: room.NewSQLStore(st), Players: players, Logger: logger})
+	reg = room.NewRegistry(room.RegistryConfig{Rooms: st, Store: room.NewSQLStore(st), Players: players, Logger: logger, Permissions: perms})
 	stop = func() {
 		cancel()
 		reg.Wait()
@@ -105,4 +106,4 @@ func (p *mixerPlayer) Cue(it *room.Item) {
 	}})
 }
 
-func (p *mixerPlayer) Skip() { p.m.Skip() }
+func (p *mixerPlayer) Skip(entryID string) { p.m.SkipItem(entryID) }

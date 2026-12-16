@@ -93,9 +93,57 @@ RoomState applyEvent(RoomState state, Event event) {
         seq: event.seq,
         queue: applyQueueOps(state.queue, event.queueChanged.ops),
       );
+    case Event_Body.pollStarted:
+      final p = event.pollStarted;
+      return _withPoll(state, event.seq, p.entryId, (_) => p.poll);
+    case Event_Body.pollVote:
+      final v = event.pollVote;
+      return _withPoll(state, event.seq, v.entryId, (poll) {
+        if (poll == null) throw ResyncRequired('vote without a poll');
+        return poll.rebuild((b) {
+          if (v.choice == VoteChoice.VOTE_CHOICE_KEEP) {
+            b.keepUserIds.add(v.userId);
+          } else {
+            b.skipUserIds.add(v.userId);
+          }
+        });
+      });
+    case Event_Body.pollEnded:
+      final p = event.pollEnded;
+      return _withPoll(state, event.seq, p.entryId, (_) => p.poll);
+    case Event_Body.pollCancelled:
+      return _withPoll(
+        state,
+        event.seq,
+        event.pollCancelled.entryId,
+        (_) => null,
+      );
     default:
       throw ResyncRequired('unexpected ${event.whichBody()}');
   }
+}
+
+/// Poll events for an entry that has already left are ignored.
+RoomState _withPoll(
+  RoomState state,
+  Int64 seq,
+  String entryId,
+  Poll? Function(Poll? current) update,
+) {
+  QueueEntry patch(QueueEntry e) {
+    final poll = update(e.hasPoll() ? e.poll : null);
+    return e.rebuild((b) => poll == null ? b.clearPoll() : b.poll = poll);
+  }
+
+  final now = state.nowPlaying;
+  if (now != null && now.id == entryId) {
+    return state._with(seq: seq, nowPlaying: () => patch(now));
+  }
+  final i = state.queue.indexWhere((e) => e.id == entryId);
+  if (i < 0) return state._with(seq: seq);
+  final queue = List.of(state.queue);
+  queue[i] = patch(queue[i]);
+  return state._with(seq: seq, queue: queue);
 }
 
 List<QueueEntry> applyQueueOps(List<QueueEntry> queue, List<QueueOp> ops) {

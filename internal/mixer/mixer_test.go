@@ -246,6 +246,28 @@ func TestCrossfadeShortTrack(t *testing.T) {
 	})
 }
 
+func TestSkipItemIgnoresAStaleItem(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, b := dcItem("a", 10*SampleRate, 10000), dcItem("b", 10*SampleRate, 5000)
+		h := newHarness(t, 0, cueChain(a, b))
+		h.m.Cue(a)
+		time.Sleep(time.Second)
+		h.m.SkipItem("a")
+		time.Sleep(time.Second)
+		h.m.SkipItem("a")
+		time.Sleep(time.Second)
+		h.stop()
+
+		if ea := h.one(Ended, "a"); ea.Reason != Skipped {
+			t.Fatalf("a reason %v", ea.Reason)
+		}
+		h.one(Started, "b")
+		if got := h.eventsOf(Ended, "b"); len(got) != 0 {
+			t.Fatalf("a stale skip ended b: %+v", got)
+		}
+	})
+}
+
 func TestSkip(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a, b := dcItem("a", 10*SampleRate, 10000), dcItem("b", SampleRate, 5000)

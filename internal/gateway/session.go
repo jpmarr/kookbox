@@ -264,18 +264,17 @@ func (s *session) handle(cmd *kookboxv1.Command) {
 	case *kookboxv1.Command_JoinRoom:
 		s.join(id, kind.JoinRoom)
 	case *kookboxv1.Command_Request:
-		if s.sub == nil {
-			s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_INVALID, "join a room first"))
-			return
-		}
-		ctx, cancel := context.WithTimeout(s.cmdCtx, commandTimeout)
-		ok, e := s.room.Request(ctx, s.principal, kind.Request)
-		cancel()
-		if res := failure(id, e, ok == nil); res != nil {
-			s.reply(res)
-			return
-		}
-		s.reply(&kookboxv1.Result{CommandId: id, Outcome: &kookboxv1.Result_Request{Request: ok}})
+		roomCommand(s, id, kind.Request, Room.Request, func(ok *kookboxv1.RequestResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_Request{Request: ok}}
+		})
+	case *kookboxv1.Command_Skip:
+		roomCommand(s, id, kind.Skip, Room.Skip, func(ok *kookboxv1.SkipResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_Skip{Skip: ok}}
+		})
+	case *kookboxv1.Command_Vote:
+		roomCommand(s, id, kind.Vote, Room.Vote, func(ok *kookboxv1.VoteResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_Vote{Vote: ok}}
+		})
 	case *kookboxv1.Command_Search:
 		if s.g.cfg.Searcher == nil {
 			s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "search is not available"))
@@ -400,6 +399,25 @@ func (sub *subscription) Deliver(ev *kookboxv1.Event) bool {
 	sub.mu.Lock()
 	defer sub.mu.Unlock()
 	return sub.state == stateActive && sub.s.enqueue(outbound{ev: ev})
+}
+
+func roomCommand[Req, Res any](s *session, id string, req *Req,
+	call func(Room, context.Context, auth.Principal, *Req) (*Res, *kookboxv1.Error),
+	result func(*Res) *kookboxv1.Result) {
+	if s.sub == nil {
+		s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_INVALID, "join a room first"))
+		return
+	}
+	ctx, cancel := context.WithTimeout(s.cmdCtx, commandTimeout)
+	ok, e := call(s.room, ctx, s.principal, req)
+	cancel()
+	if res := failure(id, e, ok == nil); res != nil {
+		s.reply(res)
+		return
+	}
+	res := result(ok)
+	res.CommandId = id
+	s.reply(res)
 }
 
 func failure(id string, e *kookboxv1.Error, missing bool) *kookboxv1.Result {

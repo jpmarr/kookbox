@@ -24,6 +24,7 @@ const (
 	DefaultEndGrace       = 2 * time.Second
 	DefaultFailureBackoff = 30 * time.Second
 	DefaultMaxFailures    = 5
+	DefaultPollDuration   = 30 * time.Second
 	maxDedication         = 280
 	maxPanics             = 5
 	staleCue              = "?"
@@ -52,6 +53,7 @@ type Config struct {
 	EndGrace       time.Duration
 	FailureBackoff time.Duration
 	MaxFailures    int
+	PollDuration   time.Duration
 }
 
 func (c *Config) defaults() {
@@ -78,6 +80,9 @@ func (c *Config) defaults() {
 	}
 	if c.MaxFailures <= 0 {
 		c.MaxFailures = DefaultMaxFailures
+	}
+	if c.PollDuration <= 0 {
+		c.PollDuration = DefaultPollDuration
 	}
 }
 
@@ -111,7 +116,12 @@ type Room struct {
 	backoff    bool
 	skipping   bool
 	skipBy     string
+	skipEntry  string
+	skipReason kookboxv1.QueueChangeReason
 	panics     []time.Time
+
+	polls   map[string]*poll
+	pollSeq uint64
 }
 
 var _ gateway.Room = (*Room)(nil)
@@ -156,11 +166,12 @@ type requestReply struct {
 func New(cfg Config) *Room {
 	cfg.defaults()
 	return &Room{
-		cfg:  cfg,
-		log:  cfg.Logger.With("room", cfg.Slug),
-		mb:   newMailbox(),
-		done: make(chan struct{}),
-		subs: map[gateway.Subscription]struct{}{},
+		cfg:   cfg,
+		log:   cfg.Logger.With("room", cfg.Slug),
+		mb:    newMailbox(),
+		done:  make(chan struct{}),
+		subs:  map[gateway.Subscription]struct{}{},
+		polls: map[string]*poll{},
 	}
 }
 
@@ -176,6 +187,7 @@ func (r *Room) Run(ctx context.Context) (err error) {
 		return fmt.Errorf("room %s: player: %w", r.cfg.Slug, err)
 	}
 	defer stop()
+	defer r.stopPolls()
 	r.player = player
 	r.epoch = newEpoch()
 	if err := guard(func() error { return r.load(ctx) }); err != nil {
@@ -207,6 +219,10 @@ func (r *Room) reject(msgs []msg) {
 			m.reply <- requestReply{err: unavailable}
 		case msgNext:
 			m.reply <- ErrClosed
+		case msgSkip:
+			m.reply <- unavailable
+		case msgVote:
+			m.reply <- voteReply{err: unavailable}
 		case msgFunc:
 			close(m.reply)
 		}
@@ -358,7 +374,11 @@ func (r *Room) safeHandle(ctx context.Context, m msg) (err error) {
 		}
 		err = r.recoverFrom(ctx, m)
 	}()
-	return r.handle(ctx, m)
+	if err := r.handle(ctx, m); err != nil {
+		return err
+	}
+	r.sweepPolls()
+	return nil
 }
 
 func (r *Room) recoverFrom(ctx context.Context, m msg) error {
@@ -371,6 +391,16 @@ func (r *Room) recoverFrom(ctx context.Context, m msg) error {
 	case msgNext:
 		select {
 		case m.reply <- errors.New("room: skip failed"):
+		default:
+		}
+	case msgSkip:
+		select {
+		case m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, ""):
+		default:
+		}
+	case msgVote:
+		select {
+		case m.reply <- voteReply{err: rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")}:
 		default:
 		}
 	case msgFunc:
@@ -401,7 +431,8 @@ func (r *Room) restore(ctx context.Context) error {
 		}
 	}
 	r.unsaved = 0
-	r.skipping, r.skipBy = false, ""
+	r.clearSkip()
+	r.sweepPolls()
 	r.resync()
 	r.cued = staleCue
 	if err := r.refill(ctx); err != nil {
@@ -434,10 +465,15 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 			return nil
 		}
 		if r.playing != "" {
-			r.skipping, r.skipBy = true, m.by
-			r.player.Skip()
+			r.skipCurrent(m.by, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_SKIPPED)
 		}
 		m.reply <- nil
+	case msgSkip:
+		return r.skip(ctx, m)
+	case msgVote:
+		r.vote(m)
+	case msgPollEnd:
+		return r.pollEnded(ctx, m)
 	case msgPlayer:
 		switch m.ev.Kind {
 		case Started:
@@ -451,7 +487,7 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 		return r.libraryChanged(ctx)
 	case msgGrace:
 		if m.gen == r.graceGen && r.head == nil {
-			r.skipping = false
+			r.clearSkip()
 			if r.announced != "" {
 				r.publishTrack()
 			}
@@ -542,15 +578,19 @@ func (r *Room) request(ctx context.Context, m msgRequest) error {
 
 func (r *Room) requestCommitted(ctx context.Context, m msgRequest, p *requestPlan) error {
 	r.upcoming = p.up
+	for _, e := range p.requested {
+		r.cancelPoll(e.key())
+	}
+	r.sweepPolls()
 	ids := make([]int64, len(p.added))
 	for i, e := range p.added {
 		ids[i] = e.ID
 	}
 	m.reply <- requestReply{ids: ids}
 	by := p.added[0].RequestedBy
-	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_REPLACED_WITH_REQUEST, by, p.replacedOps.render())
+	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_REPLACED_WITH_REQUEST, by, p.replacedOps.render(r.render))
 	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_REQUESTED, by,
-		append(p.requestedOps.render(), removeOps(p.trimmed)...))
+		append(p.requestedOps.render(r.render), removeOps(p.trimmed)...))
 	if err := r.refill(ctx); err != nil {
 		return err
 	}
@@ -595,7 +635,7 @@ func (r *Room) refill(ctx context.Context) error {
 			return err
 		}
 		r.upcoming = up
-		ops = append(ops, insertOp(len(up)-1, e))
+		ops = append(ops, insertOp(len(up)-1, e.proto()))
 	}
 	return nil
 }
@@ -659,7 +699,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 	idx := indexOf(r.upcoming, ev.EntryID)
 	if idx < 0 {
 		r.log.Warn("player started an entry that is no longer queued; skipping it", "entry", ev.EntryID)
-		r.player.Skip()
+		r.player.Skip(ev.EntryID)
 		return nil
 	}
 	e := r.upcoming[idx]
@@ -676,9 +716,10 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 	r.head, r.headStarted, r.headPos, r.upcoming = e, true, r.playingPos, up
 	reason, by := kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_PLAYING_CHANGED, ""
 	if r.skipping {
-		reason, by = kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_SKIPPED, r.skipBy
-		r.skipping, r.skipBy = false, ""
+		reason, by = r.skipReason, r.skipBy
+		r.clearSkip()
 	}
+	r.sweepPolls()
 	r.publishTrack()
 	r.publishQueue(reason, by, []*kookboxv1.QueueOp{removeOp(e)})
 	if err := r.refill(ctx); err != nil {
@@ -739,6 +780,7 @@ func (r *Room) failed(ctx context.Context, ev PlayerEvent) error {
 			return err
 		}
 		r.head, r.upcoming = head, up
+		r.sweepPolls()
 		if wasHead {
 			r.headStarted, r.headPos = false, nil
 			r.publishTrack()
@@ -790,6 +832,7 @@ func (r *Room) libraryChanged(ctx context.Context) error {
 			return err
 		}
 		r.head, r.upcoming = head, up
+		r.sweepPolls()
 		if headGone {
 			r.publishTrack()
 		}
@@ -811,12 +854,16 @@ func (r *Room) refreshTracks(ctx context.Context) []*kookboxv1.QueueOp {
 			continue
 		}
 		e.Track = t
-		ops = append(ops, updateOp(e))
+		ops = append(ops, updateOp(r.render(e)))
 		if e.key() == r.cued {
 			r.cued = staleCue
 		}
 	}
 	return ops
+}
+
+func (r *Room) clearSkip() {
+	r.skipping, r.skipBy, r.skipEntry, r.skipReason = false, "", "", kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UNSPECIFIED
 }
 
 func (r *Room) do(fn func()) bool {

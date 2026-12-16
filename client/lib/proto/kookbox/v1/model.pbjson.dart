@@ -15,6 +15,38 @@ import 'dart:convert' as $convert;
 import 'dart:core' as $core;
 import 'dart:typed_data' as $typed_data;
 
+@$core.Deprecated('Use voteChoiceDescriptor instead')
+const VoteChoice$json = {
+  '1': 'VoteChoice',
+  '2': [
+    {'1': 'VOTE_CHOICE_UNSPECIFIED', '2': 0},
+    {'1': 'VOTE_CHOICE_KEEP', '2': 1},
+    {'1': 'VOTE_CHOICE_SKIP', '2': 2},
+  ],
+};
+
+/// Descriptor for `VoteChoice`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List voteChoiceDescriptor = $convert.base64Decode(
+    'CgpWb3RlQ2hvaWNlEhsKF1ZPVEVfQ0hPSUNFX1VOU1BFQ0lGSUVEEAASFAoQVk9URV9DSE9JQ0'
+    'VfS0VFUBABEhQKEFZPVEVfQ0hPSUNFX1NLSVAQAg==');
+
+@$core.Deprecated('Use pollOutcomeDescriptor instead')
+const PollOutcome$json = {
+  '1': 'PollOutcome',
+  '2': [
+    {'1': 'POLL_OUTCOME_UNSPECIFIED', '2': 0},
+    {'1': 'POLL_OUTCOME_KEPT', '2': 1},
+    {'1': 'POLL_OUTCOME_TIED', '2': 2},
+    {'1': 'POLL_OUTCOME_VOTED_OFF', '2': 3},
+  ],
+};
+
+/// Descriptor for `PollOutcome`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List pollOutcomeDescriptor = $convert.base64Decode(
+    'CgtQb2xsT3V0Y29tZRIcChhQT0xMX09VVENPTUVfVU5TUEVDSUZJRUQQABIVChFQT0xMX09VVE'
+    'NPTUVfS0VQVBABEhUKEVBPTExfT1VUQ09NRV9USUVEEAISGgoWUE9MTF9PVVRDT01FX1ZPVEVE'
+    'X09GRhAD');
+
 @$core.Deprecated('Use trackRefDescriptor instead')
 const TrackRef$json = {
   '1': 'TrackRef',
@@ -91,6 +123,14 @@ const QueueEntry$json = {
     {'1': 'dedication', '3': 4, '4': 1, '5': 9, '10': 'dedication'},
     {'1': 'locked', '3': 5, '4': 1, '5': 8, '10': 'locked'},
     {'1': 'non_autoplay', '3': 6, '4': 1, '5': 8, '10': 'nonAutoplay'},
+    {
+      '1': 'poll',
+      '3': 7,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.Poll',
+      '10': 'poll'
+    },
   ],
 };
 
@@ -99,4 +139,39 @@ final $typed_data.Uint8List queueEntryDescriptor = $convert.base64Decode(
     'CgpRdWV1ZUVudHJ5Eg4KAmlkGAEgASgJUgJpZBInCgV0cmFjaxgCIAEoCzIRLmtvb2tib3gudj'
     'EuVHJhY2tSBXRyYWNrEi8KFHJlcXVlc3RlZF9ieV91c2VyX2lkGAMgASgJUhFyZXF1ZXN0ZWRC'
     'eVVzZXJJZBIeCgpkZWRpY2F0aW9uGAQgASgJUgpkZWRpY2F0aW9uEhYKBmxvY2tlZBgFIAEoCF'
-    'IGbG9ja2VkEiEKDG5vbl9hdXRvcGxheRgGIAEoCFILbm9uQXV0b3BsYXk=');
+    'IGbG9ja2VkEiEKDG5vbl9hdXRvcGxheRgGIAEoCFILbm9uQXV0b3BsYXkSJAoEcG9sbBgHIAEo'
+    'CzIQLmtvb2tib3gudjEuUG9sbFIEcG9sbA==');
+
+@$core.Deprecated('Use pollDescriptor instead')
+const Poll$json = {
+  '1': 'Poll',
+  '2': [
+    {
+      '1': 'started_by_user_id',
+      '3': 1,
+      '4': 1,
+      '5': 9,
+      '10': 'startedByUserId'
+    },
+    {'1': 'ends_at_unix_ms', '3': 2, '4': 1, '5': 3, '10': 'endsAtUnixMs'},
+    {'1': 'duration_ms', '3': 3, '4': 1, '5': 13, '10': 'durationMs'},
+    {'1': 'keep_user_ids', '3': 4, '4': 3, '5': 9, '10': 'keepUserIds'},
+    {'1': 'skip_user_ids', '3': 5, '4': 3, '5': 9, '10': 'skipUserIds'},
+    {
+      '1': 'outcome',
+      '3': 6,
+      '4': 1,
+      '5': 14,
+      '6': '.kookbox.v1.PollOutcome',
+      '10': 'outcome'
+    },
+  ],
+};
+
+/// Descriptor for `Poll`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List pollDescriptor = $convert.base64Decode(
+    'CgRQb2xsEisKEnN0YXJ0ZWRfYnlfdXNlcl9pZBgBIAEoCVIPc3RhcnRlZEJ5VXNlcklkEiUKD2'
+    'VuZHNfYXRfdW5peF9tcxgCIAEoA1IMZW5kc0F0VW5peE1zEh8KC2R1cmF0aW9uX21zGAMgASgN'
+    'UgpkdXJhdGlvbk1zEiIKDWtlZXBfdXNlcl9pZHMYBCADKAlSC2tlZXBVc2VySWRzEiIKDXNraX'
+    'BfdXNlcl9pZHMYBSADKAlSC3NraXBVc2VySWRzEjEKB291dGNvbWUYBiABKA4yFy5rb29rYm94'
+    'LnYxLlBvbGxPdXRjb21lUgdvdXRjb21l');

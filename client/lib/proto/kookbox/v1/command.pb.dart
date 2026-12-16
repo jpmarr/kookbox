@@ -22,7 +22,7 @@ export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
 
 export 'command.pbenum.dart';
 
-enum Command_Kind { joinRoom, request, search, notSet }
+enum Command_Kind { joinRoom, request, search, skip, vote, notSet }
 
 class Command extends $pb.GeneratedMessage {
   factory Command({
@@ -30,12 +30,16 @@ class Command extends $pb.GeneratedMessage {
     JoinRoom? joinRoom,
     Request? request,
     Search? search,
+    Skip? skip,
+    Vote? vote,
   }) {
     final result = Command._();
     if (id != null) result.id = id;
     if (joinRoom != null) result.joinRoom = joinRoom;
     if (request != null) result.request = request;
     if (search != null) result.search = search;
+    if (skip != null) result.skip = skip;
+    if (vote != null) result.vote = vote;
     return result;
   }
 
@@ -52,13 +56,15 @@ class Command extends $pb.GeneratedMessage {
     10: Command_Kind.joinRoom,
     11: Command_Kind.request,
     12: Command_Kind.search,
+    13: Command_Kind.skip,
+    14: Command_Kind.vote,
     0: Command_Kind.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Command',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
       createEmptyInstance: Command.$_createMessage)
-    ..oo(0, [10, 11, 12])
+    ..oo(0, [10, 11, 12, 13, 14])
     ..aOS(1, _omitFieldNames ? '' : 'id')
     ..aOM<JoinRoom>(10, _omitFieldNames ? '' : 'joinRoom',
         subBuilder: JoinRoom.$_createMessage)
@@ -66,6 +72,10 @@ class Command extends $pb.GeneratedMessage {
         subBuilder: Request.$_createMessage)
     ..aOM<Search>(12, _omitFieldNames ? '' : 'search',
         subBuilder: Search.$_createMessage)
+    ..aOM<Skip>(13, _omitFieldNames ? '' : 'skip',
+        subBuilder: Skip.$_createMessage)
+    ..aOM<Vote>(14, _omitFieldNames ? '' : 'vote',
+        subBuilder: Vote.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -91,10 +101,14 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
   @$pb.TagNumber(12)
+  @$pb.TagNumber(13)
+  @$pb.TagNumber(14)
   Command_Kind whichKind() => _Command_KindByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
   @$pb.TagNumber(12)
+  @$pb.TagNumber(13)
+  @$pb.TagNumber(14)
   void clearKind() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -138,6 +152,28 @@ class Command extends $pb.GeneratedMessage {
   void clearSearch() => $_clearField(12);
   @$pb.TagNumber(12)
   Search ensureSearch() => $_ensure(3);
+
+  @$pb.TagNumber(13)
+  Skip get skip => $_getN(4);
+  @$pb.TagNumber(13)
+  set skip(Skip value) => $_setField(13, value);
+  @$pb.TagNumber(13)
+  $core.bool hasSkip() => $_has(4);
+  @$pb.TagNumber(13)
+  void clearSkip() => $_clearField(13);
+  @$pb.TagNumber(13)
+  Skip ensureSkip() => $_ensure(4);
+
+  @$pb.TagNumber(14)
+  Vote get vote => $_getN(5);
+  @$pb.TagNumber(14)
+  set vote(Vote value) => $_setField(14, value);
+  @$pb.TagNumber(14)
+  $core.bool hasVote() => $_has(5);
+  @$pb.TagNumber(14)
+  void clearVote() => $_clearField(14);
+  @$pb.TagNumber(14)
+  Vote ensureVote() => $_ensure(5);
 }
 
 /// An empty epoch or a zero last_seq asks for a Snapshot.
@@ -424,7 +460,131 @@ class Search extends $pb.GeneratedMessage {
   void clearPageSize() => $_clearField(3);
 }
 
-enum Result_Outcome { error, joinRoom, request, search, notSet }
+class Skip extends $pb.GeneratedMessage {
+  factory Skip({
+    $core.String? entryId,
+  }) {
+    final result = Skip._();
+    if (entryId != null) result.entryId = entryId;
+    return result;
+  }
+
+  Skip._();
+
+  factory Skip.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Skip()..mergeFromBuffer(data, registry);
+  factory Skip.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Skip()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Skip',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: Skip.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'entryId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Skip clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Skip copyWith(void Function(Skip) updates) =>
+      super.copyWith((message) => updates(message as Skip)) as Skip;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use Skip() / Skip.new instead')
+  static Skip create() => Skip._();
+  static $pb.GeneratedMessage $_createMessage() => Skip._();
+  @$core.override
+  Skip createEmptyInstance() => Skip._();
+  @$core.pragma('dart2js:noInline')
+  static Skip getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<Skip>(Skip.$_createMessage);
+  static Skip? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get entryId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set entryId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasEntryId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearEntryId() => $_clearField(1);
+}
+
+/// The first vote on an entry opens its poll and must be a skip.
+class Vote extends $pb.GeneratedMessage {
+  factory Vote({
+    $core.String? entryId,
+    $0.VoteChoice? choice,
+  }) {
+    final result = Vote._();
+    if (entryId != null) result.entryId = entryId;
+    if (choice != null) result.choice = choice;
+    return result;
+  }
+
+  Vote._();
+
+  factory Vote.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Vote()..mergeFromBuffer(data, registry);
+  factory Vote.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Vote()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Vote',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: Vote.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'entryId')
+    ..aE<$0.VoteChoice>(2, _omitFieldNames ? '' : 'choice',
+        enumValues: $0.VoteChoice.values)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Vote clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Vote copyWith(void Function(Vote) updates) =>
+      super.copyWith((message) => updates(message as Vote)) as Vote;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use Vote() / Vote.new instead')
+  static Vote create() => Vote._();
+  static $pb.GeneratedMessage $_createMessage() => Vote._();
+  @$core.override
+  Vote createEmptyInstance() => Vote._();
+  @$core.pragma('dart2js:noInline')
+  static Vote getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<Vote>(Vote.$_createMessage);
+  static Vote? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get entryId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set entryId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasEntryId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearEntryId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $0.VoteChoice get choice => $_getN(1);
+  @$pb.TagNumber(2)
+  set choice($0.VoteChoice value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasChoice() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearChoice() => $_clearField(2);
+}
+
+enum Result_Outcome { error, joinRoom, request, search, skip, vote, notSet }
 
 class Result extends $pb.GeneratedMessage {
   factory Result({
@@ -433,6 +593,8 @@ class Result extends $pb.GeneratedMessage {
     JoinRoomResult? joinRoom,
     RequestResult? request,
     SearchResult? search,
+    SkipResult? skip,
+    VoteResult? vote,
   }) {
     final result = Result._();
     if (commandId != null) result.commandId = commandId;
@@ -440,6 +602,8 @@ class Result extends $pb.GeneratedMessage {
     if (joinRoom != null) result.joinRoom = joinRoom;
     if (request != null) result.request = request;
     if (search != null) result.search = search;
+    if (skip != null) result.skip = skip;
+    if (vote != null) result.vote = vote;
     return result;
   }
 
@@ -457,13 +621,15 @@ class Result extends $pb.GeneratedMessage {
     11: Result_Outcome.joinRoom,
     12: Result_Outcome.request,
     13: Result_Outcome.search,
+    14: Result_Outcome.skip,
+    15: Result_Outcome.vote,
     0: Result_Outcome.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Result',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
       createEmptyInstance: Result.$_createMessage)
-    ..oo(0, [10, 11, 12, 13])
+    ..oo(0, [10, 11, 12, 13, 14, 15])
     ..aOS(1, _omitFieldNames ? '' : 'commandId')
     ..aOM<Error>(10, _omitFieldNames ? '' : 'error',
         subBuilder: Error.$_createMessage)
@@ -473,6 +639,10 @@ class Result extends $pb.GeneratedMessage {
         subBuilder: RequestResult.$_createMessage)
     ..aOM<SearchResult>(13, _omitFieldNames ? '' : 'search',
         subBuilder: SearchResult.$_createMessage)
+    ..aOM<SkipResult>(14, _omitFieldNames ? '' : 'skip',
+        subBuilder: SkipResult.$_createMessage)
+    ..aOM<VoteResult>(15, _omitFieldNames ? '' : 'vote',
+        subBuilder: VoteResult.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -499,11 +669,15 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(11)
   @$pb.TagNumber(12)
   @$pb.TagNumber(13)
+  @$pb.TagNumber(14)
+  @$pb.TagNumber(15)
   Result_Outcome whichOutcome() => _Result_OutcomeByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
   @$pb.TagNumber(12)
   @$pb.TagNumber(13)
+  @$pb.TagNumber(14)
+  @$pb.TagNumber(15)
   void clearOutcome() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -558,6 +732,28 @@ class Result extends $pb.GeneratedMessage {
   void clearSearch() => $_clearField(13);
   @$pb.TagNumber(13)
   SearchResult ensureSearch() => $_ensure(4);
+
+  @$pb.TagNumber(14)
+  SkipResult get skip => $_getN(5);
+  @$pb.TagNumber(14)
+  set skip(SkipResult value) => $_setField(14, value);
+  @$pb.TagNumber(14)
+  $core.bool hasSkip() => $_has(5);
+  @$pb.TagNumber(14)
+  void clearSkip() => $_clearField(14);
+  @$pb.TagNumber(14)
+  SkipResult ensureSkip() => $_ensure(5);
+
+  @$pb.TagNumber(15)
+  VoteResult get vote => $_getN(6);
+  @$pb.TagNumber(15)
+  set vote(VoteResult value) => $_setField(15, value);
+  @$pb.TagNumber(15)
+  $core.bool hasVote() => $_has(6);
+  @$pb.TagNumber(15)
+  void clearVote() => $_clearField(15);
+  @$pb.TagNumber(15)
+  VoteResult ensureVote() => $_ensure(6);
 }
 
 /// resumed: missed events follow; otherwise a Snapshot follows.
@@ -692,6 +888,100 @@ class RequestResult extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(1)
   $pb.PbList<$core.String> get entryIds => $_getList(0);
+}
+
+class SkipResult extends $pb.GeneratedMessage {
+  factory SkipResult() => SkipResult._();
+
+  SkipResult._();
+
+  factory SkipResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SkipResult()..mergeFromBuffer(data, registry);
+  factory SkipResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SkipResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SkipResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: SkipResult.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SkipResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SkipResult copyWith(void Function(SkipResult) updates) =>
+      super.copyWith((message) => updates(message as SkipResult)) as SkipResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SkipResult() / SkipResult.new instead')
+  static SkipResult create() => SkipResult._();
+  static $pb.GeneratedMessage $_createMessage() => SkipResult._();
+  @$core.override
+  SkipResult createEmptyInstance() => SkipResult._();
+  @$core.pragma('dart2js:noInline')
+  static SkipResult getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SkipResult>(SkipResult.$_createMessage);
+  static SkipResult? _defaultInstance;
+}
+
+class VoteResult extends $pb.GeneratedMessage {
+  factory VoteResult({
+    $core.bool? started,
+  }) {
+    final result = VoteResult._();
+    if (started != null) result.started = started;
+    return result;
+  }
+
+  VoteResult._();
+
+  factory VoteResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      VoteResult()..mergeFromBuffer(data, registry);
+  factory VoteResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      VoteResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'VoteResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: VoteResult.$_createMessage)
+    ..aOB(1, _omitFieldNames ? '' : 'started')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  VoteResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  VoteResult copyWith(void Function(VoteResult) updates) =>
+      super.copyWith((message) => updates(message as VoteResult)) as VoteResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use VoteResult() / VoteResult.new instead')
+  static VoteResult create() => VoteResult._();
+  static $pb.GeneratedMessage $_createMessage() => VoteResult._();
+  @$core.override
+  VoteResult createEmptyInstance() => VoteResult._();
+  @$core.pragma('dart2js:noInline')
+  static VoteResult getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<VoteResult>(VoteResult.$_createMessage);
+  static VoteResult? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get started => $_getBF(0);
+  @$pb.TagNumber(1)
+  set started($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasStarted() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearStarted() => $_clearField(1);
 }
 
 class SearchResult extends $pb.GeneratedMessage {

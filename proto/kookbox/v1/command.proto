@@ -12,6 +12,8 @@ message Command {
     JoinRoom join_room = 10;
     Request request = 11;
     Search search = 12;
+    Skip skip = 13;
+    Vote vote = 14;
   }
 }
 
@@ -38,6 +40,16 @@ message Search {
   uint32 page_size = 3;
 }
 
+message Skip {
+  string entry_id = 1;
+}
+
+// The first vote on an entry opens its poll and must be a skip.
+message Vote {
+  string entry_id = 1;
+  VoteChoice choice = 2;
+}
+
 message Result {
   string command_id = 1;
   oneof outcome {
@@ -45,6 +57,8 @@ message Result {
     JoinRoomResult join_room = 11;
     RequestResult request = 12;
     SearchResult search = 13;
+    SkipResult skip = 14;
+    VoteResult vote = 15;
   }
 }
 
@@ -57,6 +71,12 @@ message JoinRoomResult {
 
 message RequestResult {
   repeated string entry_ids = 1;
+}
+
+message SkipResult {}
+
+message VoteResult {
+  bool started = 1;
 }
 
 message SearchResult {

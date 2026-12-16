@@ -37,6 +37,9 @@ type fakeRoom struct {
 	left     []Subscription
 	reject   *kookboxv1.Error
 	requests []auth.Principal
+	skips    []string
+	votes    []*kookboxv1.Vote
+	deny     *kookboxv1.Error
 	block    chan struct{}
 }
 
@@ -90,6 +93,26 @@ func (f *fakeRoom) Request(ctx context.Context, p auth.Principal, _ *kookboxv1.R
 	defer f.mu.Unlock()
 	f.requests = append(f.requests, p)
 	return &kookboxv1.RequestResult{EntryIds: []string{"entry-1"}}, nil
+}
+
+func (f *fakeRoom) Skip(_ context.Context, _ auth.Principal, req *kookboxv1.Skip) (*kookboxv1.SkipResult, *kookboxv1.Error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.skips = append(f.skips, req.GetEntryId())
+	if f.deny != nil {
+		return nil, f.deny
+	}
+	return &kookboxv1.SkipResult{}, nil
+}
+
+func (f *fakeRoom) Vote(_ context.Context, _ auth.Principal, req *kookboxv1.Vote) (*kookboxv1.VoteResult, *kookboxv1.Error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.votes = append(f.votes, req)
+	if f.deny != nil {
+		return nil, f.deny
+	}
+	return &kookboxv1.VoteResult{Started: true}, nil
 }
 
 func (f *fakeRoom) publish(body func(*kookboxv1.Event)) *kookboxv1.Event {

@@ -16,6 +16,10 @@ message Event {
     QueueChanged queue_changed = 12;
     // Connection-scoped: empty room_id, zero seq.
     Reload reload = 13;
+    PollStarted poll_started = 14;
+    PollVote poll_vote = 15;
+    PollEnded poll_ended = 16;
+    PollCancelled poll_cancelled = 17;
   }
 }
 
@@ -85,4 +89,26 @@ message QueueUpdate {
 
 message Reload {
   uint32 server_protocol = 1;
+}
+
+message PollStarted {
+  string entry_id = 1;
+  Poll poll = 2;
+}
+
+message PollVote {
+  string entry_id = 1;
+  string user_id = 2;
+  VoteChoice choice = 3;
+}
+
+// Sent before the QueueChanged or TrackChanged that removes a voted-off entry.
+message PollEnded {
+  string entry_id = 1;
+  Poll poll = 2;
+}
+
+// Sent before the change that removes the entry, or when a filler becomes a request.
+message PollCancelled {
+  string entry_id = 1;
 }

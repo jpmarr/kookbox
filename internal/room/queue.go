@@ -34,16 +34,16 @@ func withHead(head *Entry, up []*Entry) []*Entry {
 	return append([]*Entry{head}, up...)
 }
 
-func insertOp(i int, e *Entry) *kookboxv1.QueueOp {
-	return &kookboxv1.QueueOp{Op: &kookboxv1.QueueOp_Insert{Insert: &kookboxv1.QueueInsert{Index: uint32(i), Entry: e.proto()}}}
+func insertOp(i int, qe *kookboxv1.QueueEntry) *kookboxv1.QueueOp {
+	return &kookboxv1.QueueOp{Op: &kookboxv1.QueueOp_Insert{Insert: &kookboxv1.QueueInsert{Index: uint32(i), Entry: qe}}}
 }
 
 func removeOp(e *Entry) *kookboxv1.QueueOp {
 	return &kookboxv1.QueueOp{Op: &kookboxv1.QueueOp_Remove{Remove: &kookboxv1.QueueRemove{EntryId: e.key()}}}
 }
 
-func updateOp(e *Entry) *kookboxv1.QueueOp {
-	return &kookboxv1.QueueOp{Op: &kookboxv1.QueueOp_Update{Update: &kookboxv1.QueueUpdate{Entry: e.proto()}}}
+func updateOp(qe *kookboxv1.QueueEntry) *kookboxv1.QueueOp {
+	return &kookboxv1.QueueOp{Op: &kookboxv1.QueueOp_Update{Update: &kookboxv1.QueueUpdate{Entry: qe}}}
 }
 
 func removeOps(es []*Entry) []*kookboxv1.QueueOp {

@@ -1,0 +1,366 @@
+package room
+
+import (
+	"context"
+	"maps"
+	"slices"
+	"time"
+
+	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
+	"github.com/jpmarr/kookbox/internal/auth"
+	"github.com/jpmarr/kookbox/internal/rules"
+)
+
+type poll struct {
+	id        uint64
+	tally     rules.Tally
+	startedBy string
+	endsAt    time.Time
+	duration  time.Duration
+	outcome   rules.Outcome
+	timer     *time.Timer
+}
+
+func (p *poll) proto() *kookboxv1.Poll {
+	return &kookboxv1.Poll{
+		StartedByUserId: p.startedBy,
+		EndsAtUnixMs:    p.endsAt.UnixMilli(),
+		DurationMs:      uint32(p.duration.Milliseconds()),
+		KeepUserIds:     slices.Clone(p.tally.Keep),
+		SkipUserIds:     slices.Clone(p.tally.Skip),
+		Outcome:         outcomeProto(p.outcome),
+	}
+}
+
+func outcomeProto(o rules.Outcome) kookboxv1.PollOutcome {
+	switch o {
+	case rules.Kept:
+		return kookboxv1.PollOutcome_POLL_OUTCOME_KEPT
+	case rules.Tied:
+		return kookboxv1.PollOutcome_POLL_OUTCOME_TIED
+	case rules.VotedOff:
+		return kookboxv1.PollOutcome_POLL_OUTCOME_VOTED_OFF
+	}
+	return kookboxv1.PollOutcome_POLL_OUTCOME_UNSPECIFIED
+}
+
+func choiceProto(c rules.Choice) kookboxv1.VoteChoice {
+	if c == rules.Keep {
+		return kookboxv1.VoteChoice_VOTE_CHOICE_KEEP
+	}
+	return kookboxv1.VoteChoice_VOTE_CHOICE_SKIP
+}
+
+type (
+	msgSkip struct {
+		ctx   context.Context
+		entry string
+		by    string
+		reply chan *kookboxv1.Error
+	}
+	msgVote struct {
+		ctx      context.Context
+		entry    string
+		by       string
+		choice   rules.Choice
+		canStart bool
+		reply    chan voteReply
+	}
+	msgPollEnd struct {
+		entry string
+		id    uint64
+	}
+)
+
+type voteReply struct {
+	started bool
+	err     *kookboxv1.Error
+}
+
+// Skip skips the current or an upcoming entry.
+func (r *Room) Skip(ctx context.Context, p auth.Principal, req *kookboxv1.Skip) (*kookboxv1.SkipResult, *kookboxv1.Error) {
+	switch {
+	case p.UserID == "":
+		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "sign in to skip")
+	case !r.cfg.Permissions.Allows(p.UserID, rules.Skip):
+		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "you can't skip tracks")
+	case req.GetEntryId() == "":
+		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "no entry to skip")
+	}
+	m := msgSkip{ctx: ctx, entry: req.GetEntryId(), by: p.UserID, reply: make(chan *kookboxv1.Error, 1)}
+	if !r.mb.post(m) {
+		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room closed")
+	}
+	select {
+	case e := <-m.reply:
+		if e != nil {
+			return nil, e
+		}
+		return &kookboxv1.SkipResult{}, nil
+	case <-ctx.Done():
+		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
+	}
+}
+
+// Vote votes on an entry, opening its poll if it has none.
+func (r *Room) Vote(ctx context.Context, p auth.Principal, req *kookboxv1.Vote) (*kookboxv1.VoteResult, *kookboxv1.Error) {
+	var choice rules.Choice
+	switch req.GetChoice() {
+	case kookboxv1.VoteChoice_VOTE_CHOICE_KEEP:
+		choice = rules.Keep
+	case kookboxv1.VoteChoice_VOTE_CHOICE_SKIP:
+		choice = rules.SkipIt
+	}
+	switch {
+	case p.UserID == "":
+		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "sign in to vote")
+	case choice == 0:
+		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "vote keep or skip")
+	case req.GetEntryId() == "":
+		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "no entry to vote on")
+	}
+	m := msgVote{ctx: ctx, entry: req.GetEntryId(), by: p.UserID, choice: choice,
+		canStart: r.cfg.Permissions.Allows(p.UserID, rules.Vote), reply: make(chan voteReply, 1)}
+	if !r.mb.post(m) {
+		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room closed")
+	}
+	select {
+	case res := <-m.reply:
+		if res.err != nil {
+			return nil, res.err
+		}
+		return &kookboxv1.VoteResult{Started: res.started}, nil
+	case <-ctx.Done():
+		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
+	}
+}
+
+func (r *Room) render(e *Entry) *kookboxv1.QueueEntry {
+	if e == nil {
+		return nil
+	}
+	qe := e.proto()
+	if p := r.polls[e.key()]; p != nil {
+		qe.Poll = p.proto()
+	}
+	return qe
+}
+
+func (r *Room) entry(key string) *Entry {
+	if r.head != nil && r.head.key() == key {
+		return r.head
+	}
+	if i := indexOf(r.upcoming, key); i >= 0 {
+		return r.upcoming[i]
+	}
+	return nil
+}
+
+func (r *Room) isCurrent(e *Entry) bool {
+	return e == r.head && r.headStarted && r.playing == e.key()
+}
+
+func (r *Room) skipCurrent(by string, reason kookboxv1.QueueChangeReason) {
+	if r.skipping && r.skipEntry == r.playing {
+		return
+	}
+	r.skipping, r.skipBy, r.skipReason, r.skipEntry = true, by, reason, r.playing
+	r.player.Skip(r.playing)
+}
+
+func (r *Room) skip(ctx context.Context, m msgSkip) error {
+	if m.ctx.Err() != nil {
+		m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
+		return nil
+	}
+	e := r.entry(m.entry)
+	if e == nil {
+		m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_CONFLICT, "that track is no longer queued")
+		return nil
+	}
+	r.cancelPoll(e.key())
+	if r.isCurrent(e) {
+		r.skipCurrent(m.by, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_SKIPPED)
+		m.reply <- nil
+		return nil
+	}
+	wasHead, err := r.removeEntry(ctx, e)
+	if err != nil {
+		return err
+	}
+	m.reply <- nil
+	return r.entryRemoved(ctx, e, wasHead, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_TRACK_SKIPPED, m.by)
+}
+
+// removeEntry drops an upcoming entry or the unstarted head, counting its track as played.
+func (r *Room) removeEntry(ctx context.Context, e *Entry) (wasHead bool, err error) {
+	head, up := r.head, r.upcoming
+	if e == r.head {
+		head, wasHead = nil, true
+	} else {
+		up = without(up, e)
+	}
+	if err := r.commit(ctx, Change{Removed: []*Entry{e}, Order: withHead(head, up), Drawn: []int64{e.Track.ID}}); err != nil {
+		return false, err
+	}
+	r.head, r.upcoming = head, up
+	if wasHead {
+		r.headStarted, r.headPos = false, nil
+	}
+	return wasHead, nil
+}
+
+func (r *Room) entryRemoved(ctx context.Context, e *Entry, wasHead bool, reason kookboxv1.QueueChangeReason, by string) error {
+	r.sweepPolls()
+	if wasHead {
+		r.publishTrack()
+	} else {
+		r.publishQueue(reason, by, []*kookboxv1.QueueOp{removeOp(e)})
+	}
+	if err := r.refill(ctx); err != nil {
+		return err
+	}
+	r.recue()
+	return nil
+}
+
+func (r *Room) vote(m msgVote) {
+	reply := func(started bool, code kookboxv1.ErrorCode, detail string) {
+		var err *kookboxv1.Error
+		if code != kookboxv1.ErrorCode_ERROR_CODE_UNSPECIFIED {
+			err = rpcError(code, detail)
+		}
+		m.reply <- voteReply{started: started, err: err}
+	}
+	if m.ctx.Err() != nil {
+		reply(false, kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
+		return
+	}
+	e := r.entry(m.entry)
+	switch {
+	case e == nil:
+		reply(false, kookboxv1.ErrorCode_ERROR_CODE_CONFLICT, "that track is no longer queued")
+		return
+	case e.Locked:
+		reply(false, kookboxv1.ErrorCode_ERROR_CODE_DENIED, "locked tracks can't be voted on")
+		return
+	}
+	key := e.key()
+	p := r.polls[key]
+	if p == nil {
+		switch {
+		case m.choice != rules.SkipIt:
+			reply(false, kookboxv1.ErrorCode_ERROR_CODE_INVALID, "start a vote with skip")
+		case !m.canStart:
+			reply(false, kookboxv1.ErrorCode_ERROR_CODE_DENIED, "you can't start a vote")
+		default:
+			r.startPoll(e, m.by)
+			reply(true, kookboxv1.ErrorCode_ERROR_CODE_UNSPECIFIED, "")
+		}
+		return
+	}
+	switch {
+	case p.outcome != 0 || !time.Now().Before(p.endsAt):
+		reply(false, kookboxv1.ErrorCode_ERROR_CODE_CONFLICT, "the vote has finished")
+	case !p.tally.Add(m.by, m.choice):
+		reply(false, kookboxv1.ErrorCode_ERROR_CODE_CONFLICT, "you have already voted")
+	default:
+		reply(false, kookboxv1.ErrorCode_ERROR_CODE_UNSPECIFIED, "")
+		r.publish(func(ev *kookboxv1.Event) {
+			ev.Body = &kookboxv1.Event_PollVote{PollVote: &kookboxv1.PollVote{EntryId: key, UserId: m.by, Choice: choiceProto(m.choice)}}
+		})
+	}
+}
+
+func (r *Room) startPoll(e *Entry, by string) {
+	key := e.key()
+	r.pollSeq++
+	p := &poll{
+		id:        r.pollSeq,
+		tally:     rules.Open(by, e.RequestedBy),
+		startedBy: by,
+		endsAt:    time.Now().Add(r.cfg.PollDuration),
+		duration:  r.cfg.PollDuration,
+	}
+	id := p.id
+	p.timer = time.AfterFunc(r.cfg.PollDuration, func() { r.mb.post(msgPollEnd{entry: key, id: id}) })
+	r.polls[key] = p
+	r.publish(func(ev *kookboxv1.Event) {
+		ev.Body = &kookboxv1.Event_PollStarted{PollStarted: &kookboxv1.PollStarted{EntryId: key, Poll: p.proto()}}
+	})
+}
+
+func (r *Room) publishPollEnded(key string, p *poll) {
+	r.publish(func(ev *kookboxv1.Event) {
+		ev.Body = &kookboxv1.Event_PollEnded{PollEnded: &kookboxv1.PollEnded{EntryId: key, Poll: p.proto()}}
+	})
+}
+
+func (r *Room) pollEnded(ctx context.Context, m msgPollEnd) error {
+	p := r.polls[m.entry]
+	if p == nil || p.id != m.id || p.outcome != 0 {
+		return nil
+	}
+	p.timer = nil
+	outcome := rules.Resolve(p.tally)
+	e := r.entry(m.entry)
+	if outcome != rules.VotedOff || e == nil {
+		p.outcome = outcome
+		r.publishPollEnded(m.entry, p)
+		return nil
+	}
+	if r.isCurrent(e) {
+		p.outcome = outcome
+		r.publishPollEnded(m.entry, p)
+		r.skipCurrent(p.startedBy, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_VOTED)
+		return nil
+	}
+	removed := false
+	defer func() {
+		if !removed {
+			r.cancelPoll(m.entry)
+		}
+	}()
+	wasHead, err := r.removeEntry(ctx, e)
+	if err != nil {
+		return err
+	}
+	removed = true
+	p.outcome = outcome
+	r.publishPollEnded(m.entry, p)
+	return r.entryRemoved(ctx, e, wasHead, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_TRACK_VOTED, p.startedBy)
+}
+
+// cancelPoll forgets an entry's poll, announcing the cancellation if it was still running.
+func (r *Room) cancelPoll(key string) {
+	p := r.polls[key]
+	if p == nil {
+		return
+	}
+	delete(r.polls, key)
+	if p.timer != nil {
+		p.timer.Stop()
+	}
+	if p.outcome == 0 {
+		r.publish(func(ev *kookboxv1.Event) {
+			ev.Body = &kookboxv1.Event_PollCancelled{PollCancelled: &kookboxv1.PollCancelled{EntryId: key}}
+		})
+	}
+}
+
+// sweepPolls drops the polls of entries that have left the queue.
+func (r *Room) sweepPolls() {
+	for _, key := range slices.Sorted(maps.Keys(r.polls)) {
+		if r.entry(key) == nil {
+			r.cancelPoll(key)
+		}
+	}
+}
+
+func (r *Room) stopPolls() {
+	for _, p := range r.polls {
+		if p.timer != nil {
+			p.timer.Stop()
+		}
+	}
+}

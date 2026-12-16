@@ -35,7 +35,7 @@ Configuration (environment):
 | `KOOKBOX_DATA` | `data` | Data directory (SQLite database) |
 | `KOOKBOX_ALLOWED_ORIGINS` | – | Extra origins allowed to open `/ws`, comma-separated (e.g. `https://kookbox.example.ts.net`). Same-host origins are always allowed |
 | `KOOKBOX_SECURE_COOKIES` | – | `1` marks cookies `Secure`; set it behind an HTTPS proxy |
-| `KOOKBOX_DEV_AUTH` | – | `1` enables name-only sign-in (`POST /api/dev/session`, or `/ws?dev_name=` for scripts). Development only |
+| `KOOKBOX_DEV_AUTH` | – | `1` enables name-only sign-in (`POST /api/dev/session`, or `/ws?dev_name=` for scripts) and grants every user every permission. Development only |
 | `KOOKBOX_DEV_PROXY` | – | Serve the client from a `flutter run` web server instead of the embedded build |
 
 Client development against a live server: run the Flutter web server, then point kookbox at it, so `/ws` and the client share an origin and stay cross-origin isolated.

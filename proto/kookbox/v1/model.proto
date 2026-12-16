@@ -31,4 +31,29 @@ message QueueEntry {
   string dedication = 4;
   bool locked = 5;
   bool non_autoplay = 6;
+  Poll poll = 7;
+}
+
+enum VoteChoice {
+  VOTE_CHOICE_UNSPECIFIED = 0;
+  VOTE_CHOICE_KEEP = 1;
+  VOTE_CHOICE_SKIP = 2;
+}
+
+enum PollOutcome {
+  POLL_OUTCOME_UNSPECIFIED = 0;
+  POLL_OUTCOME_KEPT = 1;
+  POLL_OUTCOME_TIED = 2;
+  POLL_OUTCOME_VOTED_OFF = 3;
+}
+
+// Clients count down to ends_at_unix_ms; there are no tick events.
+message Poll {
+  string started_by_user_id = 1;
+  int64 ends_at_unix_ms = 2;
+  uint32 duration_ms = 3;
+  repeated string keep_user_ids = 4;
+  repeated string skip_user_ids = 5;
+  // Unspecified while the poll runs.
+  PollOutcome outcome = 6;
 }

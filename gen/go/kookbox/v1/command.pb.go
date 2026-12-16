@@ -93,6 +93,8 @@ type Command struct {
 	//	*Command_JoinRoom
 	//	*Command_Request
 	//	*Command_Search
+	//	*Command_Skip
+	//	*Command_Vote
 	Kind          isCommand_Kind `protobuf_oneof:"kind"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -169,6 +171,24 @@ func (x *Command) GetSearch() *Search {
 	return nil
 }
 
+func (x *Command) GetSkip() *Skip {
+	if x != nil {
+		if x, ok := x.Kind.(*Command_Skip); ok {
+			return x.Skip
+		}
+	}
+	return nil
+}
+
+func (x *Command) GetVote() *Vote {
+	if x != nil {
+		if x, ok := x.Kind.(*Command_Vote); ok {
+			return x.Vote
+		}
+	}
+	return nil
+}
+
 type isCommand_Kind interface {
 	isCommand_Kind()
 }
@@ -185,11 +205,23 @@ type Command_Search struct {
 	Search *Search `protobuf:"bytes,12,opt,name=search,proto3,oneof"`
 }
 
+type Command_Skip struct {
+	Skip *Skip `protobuf:"bytes,13,opt,name=skip,proto3,oneof"`
+}
+
+type Command_Vote struct {
+	Vote *Vote `protobuf:"bytes,14,opt,name=vote,proto3,oneof"`
+}
+
 func (*Command_JoinRoom) isCommand_Kind() {}
 
 func (*Command_Request) isCommand_Kind() {}
 
 func (*Command_Search) isCommand_Kind() {}
+
+func (*Command_Skip) isCommand_Kind() {}
+
+func (*Command_Vote) isCommand_Kind() {}
 
 // An empty epoch or a zero last_seq asks for a Snapshot.
 type JoinRoom struct {
@@ -418,6 +450,103 @@ func (x *Search) GetPageSize() uint32 {
 	return 0
 }
 
+type Skip struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EntryId       string                 `protobuf:"bytes,1,opt,name=entry_id,json=entryId,proto3" json:"entry_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Skip) Reset() {
+	*x = Skip{}
+	mi := &file_kookbox_v1_command_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Skip) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Skip) ProtoMessage() {}
+
+func (x *Skip) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_command_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Skip.ProtoReflect.Descriptor instead.
+func (*Skip) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *Skip) GetEntryId() string {
+	if x != nil {
+		return x.EntryId
+	}
+	return ""
+}
+
+// The first vote on an entry opens its poll and must be a skip.
+type Vote struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EntryId       string                 `protobuf:"bytes,1,opt,name=entry_id,json=entryId,proto3" json:"entry_id,omitempty"`
+	Choice        VoteChoice             `protobuf:"varint,2,opt,name=choice,proto3,enum=kookbox.v1.VoteChoice" json:"choice,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Vote) Reset() {
+	*x = Vote{}
+	mi := &file_kookbox_v1_command_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Vote) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Vote) ProtoMessage() {}
+
+func (x *Vote) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_command_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Vote.ProtoReflect.Descriptor instead.
+func (*Vote) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *Vote) GetEntryId() string {
+	if x != nil {
+		return x.EntryId
+	}
+	return ""
+}
+
+func (x *Vote) GetChoice() VoteChoice {
+	if x != nil {
+		return x.Choice
+	}
+	return VoteChoice_VOTE_CHOICE_UNSPECIFIED
+}
+
 type Result struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	CommandId string                 `protobuf:"bytes,1,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`
@@ -427,6 +556,8 @@ type Result struct {
 	//	*Result_JoinRoom
 	//	*Result_Request
 	//	*Result_Search
+	//	*Result_Skip
+	//	*Result_Vote
 	Outcome       isResult_Outcome `protobuf_oneof:"outcome"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -434,7 +565,7 @@ type Result struct {
 
 func (x *Result) Reset() {
 	*x = Result{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[4]
+	mi := &file_kookbox_v1_command_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -446,7 +577,7 @@ func (x *Result) String() string {
 func (*Result) ProtoMessage() {}
 
 func (x *Result) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[4]
+	mi := &file_kookbox_v1_command_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -459,7 +590,7 @@ func (x *Result) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Result.ProtoReflect.Descriptor instead.
 func (*Result) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{4}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Result) GetCommandId() string {
@@ -512,6 +643,24 @@ func (x *Result) GetSearch() *SearchResult {
 	return nil
 }
 
+func (x *Result) GetSkip() *SkipResult {
+	if x != nil {
+		if x, ok := x.Outcome.(*Result_Skip); ok {
+			return x.Skip
+		}
+	}
+	return nil
+}
+
+func (x *Result) GetVote() *VoteResult {
+	if x != nil {
+		if x, ok := x.Outcome.(*Result_Vote); ok {
+			return x.Vote
+		}
+	}
+	return nil
+}
+
 type isResult_Outcome interface {
 	isResult_Outcome()
 }
@@ -532,6 +681,14 @@ type Result_Search struct {
 	Search *SearchResult `protobuf:"bytes,13,opt,name=search,proto3,oneof"`
 }
 
+type Result_Skip struct {
+	Skip *SkipResult `protobuf:"bytes,14,opt,name=skip,proto3,oneof"`
+}
+
+type Result_Vote struct {
+	Vote *VoteResult `protobuf:"bytes,15,opt,name=vote,proto3,oneof"`
+}
+
 func (*Result_Error) isResult_Outcome() {}
 
 func (*Result_JoinRoom) isResult_Outcome() {}
@@ -539,6 +696,10 @@ func (*Result_JoinRoom) isResult_Outcome() {}
 func (*Result_Request) isResult_Outcome() {}
 
 func (*Result_Search) isResult_Outcome() {}
+
+func (*Result_Skip) isResult_Outcome() {}
+
+func (*Result_Vote) isResult_Outcome() {}
 
 // resumed: missed events follow; otherwise a Snapshot follows.
 type JoinRoomResult struct {
@@ -552,7 +713,7 @@ type JoinRoomResult struct {
 
 func (x *JoinRoomResult) Reset() {
 	*x = JoinRoomResult{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[5]
+	mi := &file_kookbox_v1_command_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -564,7 +725,7 @@ func (x *JoinRoomResult) String() string {
 func (*JoinRoomResult) ProtoMessage() {}
 
 func (x *JoinRoomResult) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[5]
+	mi := &file_kookbox_v1_command_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -577,7 +738,7 @@ func (x *JoinRoomResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JoinRoomResult.ProtoReflect.Descriptor instead.
 func (*JoinRoomResult) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{5}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *JoinRoomResult) GetEpoch() string {
@@ -610,7 +771,7 @@ type RequestResult struct {
 
 func (x *RequestResult) Reset() {
 	*x = RequestResult{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[6]
+	mi := &file_kookbox_v1_command_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -622,7 +783,7 @@ func (x *RequestResult) String() string {
 func (*RequestResult) ProtoMessage() {}
 
 func (x *RequestResult) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[6]
+	mi := &file_kookbox_v1_command_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -635,7 +796,7 @@ func (x *RequestResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequestResult.ProtoReflect.Descriptor instead.
 func (*RequestResult) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{6}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *RequestResult) GetEntryIds() []string {
@@ -643,6 +804,86 @@ func (x *RequestResult) GetEntryIds() []string {
 		return x.EntryIds
 	}
 	return nil
+}
+
+type SkipResult struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SkipResult) Reset() {
+	*x = SkipResult{}
+	mi := &file_kookbox_v1_command_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SkipResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SkipResult) ProtoMessage() {}
+
+func (x *SkipResult) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_command_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SkipResult.ProtoReflect.Descriptor instead.
+func (*SkipResult) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{9}
+}
+
+type VoteResult struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Started       bool                   `protobuf:"varint,1,opt,name=started,proto3" json:"started,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VoteResult) Reset() {
+	*x = VoteResult{}
+	mi := &file_kookbox_v1_command_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VoteResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VoteResult) ProtoMessage() {}
+
+func (x *VoteResult) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_command_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VoteResult.ProtoReflect.Descriptor instead.
+func (*VoteResult) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *VoteResult) GetStarted() bool {
+	if x != nil {
+		return x.Started
+	}
+	return false
 }
 
 type SearchResult struct {
@@ -656,7 +897,7 @@ type SearchResult struct {
 
 func (x *SearchResult) Reset() {
 	*x = SearchResult{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[7]
+	mi := &file_kookbox_v1_command_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -668,7 +909,7 @@ func (x *SearchResult) String() string {
 func (*SearchResult) ProtoMessage() {}
 
 func (x *SearchResult) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[7]
+	mi := &file_kookbox_v1_command_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -681,7 +922,7 @@ func (x *SearchResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchResult.ProtoReflect.Descriptor instead.
 func (*SearchResult) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{7}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *SearchResult) GetTracks() []*Track {
@@ -719,7 +960,7 @@ type Error struct {
 
 func (x *Error) Reset() {
 	*x = Error{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[8]
+	mi := &file_kookbox_v1_command_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -731,7 +972,7 @@ func (x *Error) String() string {
 func (*Error) ProtoMessage() {}
 
 func (x *Error) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[8]
+	mi := &file_kookbox_v1_command_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -744,7 +985,7 @@ func (x *Error) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Error.ProtoReflect.Descriptor instead.
 func (*Error) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{8}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Error) GetCode() ErrorCode {
@@ -780,13 +1021,15 @@ var File_kookbox_v1_command_proto protoreflect.FileDescriptor
 const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\n" +
 	"\x18kookbox/v1/command.proto\x12\n" +
-	"kookbox.v1\x1a\x16kookbox/v1/model.proto\"\xb5\x01\n" +
+	"kookbox.v1\x1a\x16kookbox/v1/model.proto\"\x85\x02\n" +
 	"\aCommand\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x123\n" +
 	"\tjoin_room\x18\n" +
 	" \x01(\v2\x14.kookbox.v1.JoinRoomH\x00R\bjoinRoom\x12/\n" +
 	"\arequest\x18\v \x01(\v2\x13.kookbox.v1.RequestH\x00R\arequest\x12,\n" +
-	"\x06search\x18\f \x01(\v2\x12.kookbox.v1.SearchH\x00R\x06searchB\x06\n" +
+	"\x06search\x18\f \x01(\v2\x12.kookbox.v1.SearchH\x00R\x06search\x12&\n" +
+	"\x04skip\x18\r \x01(\v2\x10.kookbox.v1.SkipH\x00R\x04skip\x12&\n" +
+	"\x04vote\x18\x0e \x01(\v2\x10.kookbox.v1.VoteH\x00R\x04voteB\x06\n" +
 	"\x04kind\"T\n" +
 	"\bJoinRoom\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x14\n" +
@@ -805,7 +1048,12 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\x06Search\x12\x14\n" +
 	"\x05query\x18\x01 \x01(\tR\x05query\x12\x12\n" +
 	"\x04page\x18\x02 \x01(\rR\x04page\x12\x1b\n" +
-	"\tpage_size\x18\x03 \x01(\rR\bpageSize\"\x83\x02\n" +
+	"\tpage_size\x18\x03 \x01(\rR\bpageSize\"!\n" +
+	"\x04Skip\x12\x19\n" +
+	"\bentry_id\x18\x01 \x01(\tR\aentryId\"Q\n" +
+	"\x04Vote\x12\x19\n" +
+	"\bentry_id\x18\x01 \x01(\tR\aentryId\x12.\n" +
+	"\x06choice\x18\x02 \x01(\x0e2\x16.kookbox.v1.VoteChoiceR\x06choice\"\xdf\x02\n" +
 	"\x06Result\x12\x1d\n" +
 	"\n" +
 	"command_id\x18\x01 \x01(\tR\tcommandId\x12)\n" +
@@ -813,14 +1061,21 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	" \x01(\v2\x11.kookbox.v1.ErrorH\x00R\x05error\x129\n" +
 	"\tjoin_room\x18\v \x01(\v2\x1a.kookbox.v1.JoinRoomResultH\x00R\bjoinRoom\x125\n" +
 	"\arequest\x18\f \x01(\v2\x19.kookbox.v1.RequestResultH\x00R\arequest\x122\n" +
-	"\x06search\x18\r \x01(\v2\x18.kookbox.v1.SearchResultH\x00R\x06searchB\t\n" +
+	"\x06search\x18\r \x01(\v2\x18.kookbox.v1.SearchResultH\x00R\x06search\x12,\n" +
+	"\x04skip\x18\x0e \x01(\v2\x16.kookbox.v1.SkipResultH\x00R\x04skip\x12,\n" +
+	"\x04vote\x18\x0f \x01(\v2\x16.kookbox.v1.VoteResultH\x00R\x04voteB\t\n" +
 	"\aoutcome\"R\n" +
 	"\x0eJoinRoomResult\x12\x14\n" +
 	"\x05epoch\x18\x01 \x01(\tR\x05epoch\x12\x10\n" +
 	"\x03seq\x18\x02 \x01(\x04R\x03seq\x12\x18\n" +
 	"\aresumed\x18\x03 \x01(\bR\aresumed\",\n" +
 	"\rRequestResult\x12\x1b\n" +
-	"\tentry_ids\x18\x01 \x03(\tR\bentryIds\"c\n" +
+	"\tentry_ids\x18\x01 \x03(\tR\bentryIds\"\f\n" +
+	"\n" +
+	"SkipResult\"&\n" +
+	"\n" +
+	"VoteResult\x12\x18\n" +
+	"\astarted\x18\x01 \x01(\bR\astarted\"c\n" +
 	"\fSearchResult\x12)\n" +
 	"\x06tracks\x18\x01 \x03(\v2\x11.kookbox.v1.TrackR\x06tracks\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\rR\x05total\x12\x12\n" +
@@ -854,39 +1109,49 @@ func file_kookbox_v1_command_proto_rawDescGZIP() []byte {
 }
 
 var file_kookbox_v1_command_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_kookbox_v1_command_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_kookbox_v1_command_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_kookbox_v1_command_proto_goTypes = []any{
 	(ErrorCode)(0),         // 0: kookbox.v1.ErrorCode
 	(*Command)(nil),        // 1: kookbox.v1.Command
 	(*JoinRoom)(nil),       // 2: kookbox.v1.JoinRoom
 	(*Request)(nil),        // 3: kookbox.v1.Request
 	(*Search)(nil),         // 4: kookbox.v1.Search
-	(*Result)(nil),         // 5: kookbox.v1.Result
-	(*JoinRoomResult)(nil), // 6: kookbox.v1.JoinRoomResult
-	(*RequestResult)(nil),  // 7: kookbox.v1.RequestResult
-	(*SearchResult)(nil),   // 8: kookbox.v1.SearchResult
-	(*Error)(nil),          // 9: kookbox.v1.Error
-	(*TrackRef)(nil),       // 10: kookbox.v1.TrackRef
-	(*AlbumRef)(nil),       // 11: kookbox.v1.AlbumRef
-	(*Track)(nil),          // 12: kookbox.v1.Track
+	(*Skip)(nil),           // 5: kookbox.v1.Skip
+	(*Vote)(nil),           // 6: kookbox.v1.Vote
+	(*Result)(nil),         // 7: kookbox.v1.Result
+	(*JoinRoomResult)(nil), // 8: kookbox.v1.JoinRoomResult
+	(*RequestResult)(nil),  // 9: kookbox.v1.RequestResult
+	(*SkipResult)(nil),     // 10: kookbox.v1.SkipResult
+	(*VoteResult)(nil),     // 11: kookbox.v1.VoteResult
+	(*SearchResult)(nil),   // 12: kookbox.v1.SearchResult
+	(*Error)(nil),          // 13: kookbox.v1.Error
+	(*TrackRef)(nil),       // 14: kookbox.v1.TrackRef
+	(*AlbumRef)(nil),       // 15: kookbox.v1.AlbumRef
+	(VoteChoice)(0),        // 16: kookbox.v1.VoteChoice
+	(*Track)(nil),          // 17: kookbox.v1.Track
 }
 var file_kookbox_v1_command_proto_depIdxs = []int32{
 	2,  // 0: kookbox.v1.Command.join_room:type_name -> kookbox.v1.JoinRoom
 	3,  // 1: kookbox.v1.Command.request:type_name -> kookbox.v1.Request
 	4,  // 2: kookbox.v1.Command.search:type_name -> kookbox.v1.Search
-	10, // 3: kookbox.v1.Request.track:type_name -> kookbox.v1.TrackRef
-	11, // 4: kookbox.v1.Request.album:type_name -> kookbox.v1.AlbumRef
-	9,  // 5: kookbox.v1.Result.error:type_name -> kookbox.v1.Error
-	6,  // 6: kookbox.v1.Result.join_room:type_name -> kookbox.v1.JoinRoomResult
-	7,  // 7: kookbox.v1.Result.request:type_name -> kookbox.v1.RequestResult
-	8,  // 8: kookbox.v1.Result.search:type_name -> kookbox.v1.SearchResult
-	12, // 9: kookbox.v1.SearchResult.tracks:type_name -> kookbox.v1.Track
-	0,  // 10: kookbox.v1.Error.code:type_name -> kookbox.v1.ErrorCode
-	11, // [11:11] is the sub-list for method output_type
-	11, // [11:11] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	5,  // 3: kookbox.v1.Command.skip:type_name -> kookbox.v1.Skip
+	6,  // 4: kookbox.v1.Command.vote:type_name -> kookbox.v1.Vote
+	14, // 5: kookbox.v1.Request.track:type_name -> kookbox.v1.TrackRef
+	15, // 6: kookbox.v1.Request.album:type_name -> kookbox.v1.AlbumRef
+	16, // 7: kookbox.v1.Vote.choice:type_name -> kookbox.v1.VoteChoice
+	13, // 8: kookbox.v1.Result.error:type_name -> kookbox.v1.Error
+	8,  // 9: kookbox.v1.Result.join_room:type_name -> kookbox.v1.JoinRoomResult
+	9,  // 10: kookbox.v1.Result.request:type_name -> kookbox.v1.RequestResult
+	12, // 11: kookbox.v1.Result.search:type_name -> kookbox.v1.SearchResult
+	10, // 12: kookbox.v1.Result.skip:type_name -> kookbox.v1.SkipResult
+	11, // 13: kookbox.v1.Result.vote:type_name -> kookbox.v1.VoteResult
+	17, // 14: kookbox.v1.SearchResult.tracks:type_name -> kookbox.v1.Track
+	0,  // 15: kookbox.v1.Error.code:type_name -> kookbox.v1.ErrorCode
+	16, // [16:16] is the sub-list for method output_type
+	16, // [16:16] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_kookbox_v1_command_proto_init() }
@@ -899,25 +1164,29 @@ func file_kookbox_v1_command_proto_init() {
 		(*Command_JoinRoom)(nil),
 		(*Command_Request)(nil),
 		(*Command_Search)(nil),
+		(*Command_Skip)(nil),
+		(*Command_Vote)(nil),
 	}
 	file_kookbox_v1_command_proto_msgTypes[2].OneofWrappers = []any{
 		(*Request_Track)(nil),
 		(*Request_Album)(nil),
 	}
-	file_kookbox_v1_command_proto_msgTypes[4].OneofWrappers = []any{
+	file_kookbox_v1_command_proto_msgTypes[6].OneofWrappers = []any{
 		(*Result_Error)(nil),
 		(*Result_JoinRoom)(nil),
 		(*Result_Request)(nil),
 		(*Result_Search)(nil),
+		(*Result_Skip)(nil),
+		(*Result_Vote)(nil),
 	}
-	file_kookbox_v1_command_proto_msgTypes[8].OneofWrappers = []any{}
+	file_kookbox_v1_command_proto_msgTypes[12].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kookbox_v1_command_proto_rawDesc), len(file_kookbox_v1_command_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   9,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

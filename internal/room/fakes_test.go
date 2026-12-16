@@ -214,11 +214,12 @@ func (m *memStore) Refresh(_ context.Context, _ int64) ([]int64, error) {
 
 // scriptedPlayer records commands; tests emit events by hand. Like the mixer, Started or Failed consumes the cue.
 type scriptedPlayer struct {
-	mu    sync.Mutex
-	cues  []string
-	cue   string
-	skips int
-	emit  func(PlayerEvent)
+	mu      sync.Mutex
+	cues    []string
+	cue     string
+	skips   int
+	skipped []string
+	emit    func(PlayerEvent)
 }
 
 func (p *scriptedPlayer) Cue(it *Item) {
@@ -232,10 +233,11 @@ func (p *scriptedPlayer) Cue(it *Item) {
 	p.cue = id
 }
 
-func (p *scriptedPlayer) Skip() {
+func (p *scriptedPlayer) Skip(entryID string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.skips++
+	p.skipped = append(p.skipped, entryID)
 }
 
 func (p *scriptedPlayer) lastCue() string {

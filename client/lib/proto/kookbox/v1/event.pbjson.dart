@@ -86,6 +86,42 @@ const Event$json = {
       '9': 0,
       '10': 'reload'
     },
+    {
+      '1': 'poll_started',
+      '3': 14,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.PollStarted',
+      '9': 0,
+      '10': 'pollStarted'
+    },
+    {
+      '1': 'poll_vote',
+      '3': 15,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.PollVote',
+      '9': 0,
+      '10': 'pollVote'
+    },
+    {
+      '1': 'poll_ended',
+      '3': 16,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.PollEnded',
+      '9': 0,
+      '10': 'pollEnded'
+    },
+    {
+      '1': 'poll_cancelled',
+      '3': 17,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.PollCancelled',
+      '9': 0,
+      '10': 'pollCancelled'
+    },
   ],
   '8': [
     {'1': 'body'},
@@ -99,7 +135,11 @@ final $typed_data.Uint8List eventDescriptor = $convert.base64Decode(
     'LlNuYXBzaG90SABSCHNuYXBzaG90Ej8KDXRyYWNrX2NoYW5nZWQYCyABKAsyGC5rb29rYm94Ln'
     'YxLlRyYWNrQ2hhbmdlZEgAUgx0cmFja0NoYW5nZWQSPwoNcXVldWVfY2hhbmdlZBgMIAEoCzIY'
     'Lmtvb2tib3gudjEuUXVldWVDaGFuZ2VkSABSDHF1ZXVlQ2hhbmdlZBIsCgZyZWxvYWQYDSABKA'
-    'syEi5rb29rYm94LnYxLlJlbG9hZEgAUgZyZWxvYWRCBgoEYm9keQ==');
+    'syEi5rb29rYm94LnYxLlJlbG9hZEgAUgZyZWxvYWQSPAoMcG9sbF9zdGFydGVkGA4gASgLMhcu'
+    'a29va2JveC52MS5Qb2xsU3RhcnRlZEgAUgtwb2xsU3RhcnRlZBIzCglwb2xsX3ZvdGUYDyABKA'
+    'syFC5rb29rYm94LnYxLlBvbGxWb3RlSABSCHBvbGxWb3RlEjYKCnBvbGxfZW5kZWQYECABKAsy'
+    'FS5rb29rYm94LnYxLlBvbGxFbmRlZEgAUglwb2xsRW5kZWQSQgoOcG9sbF9jYW5jZWxsZWQYES'
+    'ABKAsyGS5rb29rYm94LnYxLlBvbGxDYW5jZWxsZWRIAFINcG9sbENhbmNlbGxlZEIGCgRib2R5');
 
 @$core.Deprecated('Use snapshotDescriptor instead')
 const Snapshot$json = {
@@ -362,3 +402,79 @@ const Reload$json = {
 /// Descriptor for `Reload`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List reloadDescriptor = $convert.base64Decode(
     'CgZSZWxvYWQSJwoPc2VydmVyX3Byb3RvY29sGAEgASgNUg5zZXJ2ZXJQcm90b2NvbA==');
+
+@$core.Deprecated('Use pollStartedDescriptor instead')
+const PollStarted$json = {
+  '1': 'PollStarted',
+  '2': [
+    {'1': 'entry_id', '3': 1, '4': 1, '5': 9, '10': 'entryId'},
+    {
+      '1': 'poll',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.Poll',
+      '10': 'poll'
+    },
+  ],
+};
+
+/// Descriptor for `PollStarted`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List pollStartedDescriptor = $convert.base64Decode(
+    'CgtQb2xsU3RhcnRlZBIZCghlbnRyeV9pZBgBIAEoCVIHZW50cnlJZBIkCgRwb2xsGAIgASgLMh'
+    'Aua29va2JveC52MS5Qb2xsUgRwb2xs');
+
+@$core.Deprecated('Use pollVoteDescriptor instead')
+const PollVote$json = {
+  '1': 'PollVote',
+  '2': [
+    {'1': 'entry_id', '3': 1, '4': 1, '5': 9, '10': 'entryId'},
+    {'1': 'user_id', '3': 2, '4': 1, '5': 9, '10': 'userId'},
+    {
+      '1': 'choice',
+      '3': 3,
+      '4': 1,
+      '5': 14,
+      '6': '.kookbox.v1.VoteChoice',
+      '10': 'choice'
+    },
+  ],
+};
+
+/// Descriptor for `PollVote`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List pollVoteDescriptor = $convert.base64Decode(
+    'CghQb2xsVm90ZRIZCghlbnRyeV9pZBgBIAEoCVIHZW50cnlJZBIXCgd1c2VyX2lkGAIgASgJUg'
+    'Z1c2VySWQSLgoGY2hvaWNlGAMgASgOMhYua29va2JveC52MS5Wb3RlQ2hvaWNlUgZjaG9pY2U=');
+
+@$core.Deprecated('Use pollEndedDescriptor instead')
+const PollEnded$json = {
+  '1': 'PollEnded',
+  '2': [
+    {'1': 'entry_id', '3': 1, '4': 1, '5': 9, '10': 'entryId'},
+    {
+      '1': 'poll',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.Poll',
+      '10': 'poll'
+    },
+  ],
+};
+
+/// Descriptor for `PollEnded`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List pollEndedDescriptor = $convert.base64Decode(
+    'CglQb2xsRW5kZWQSGQoIZW50cnlfaWQYASABKAlSB2VudHJ5SWQSJAoEcG9sbBgCIAEoCzIQLm'
+    'tvb2tib3gudjEuUG9sbFIEcG9sbA==');
+
+@$core.Deprecated('Use pollCancelledDescriptor instead')
+const PollCancelled$json = {
+  '1': 'PollCancelled',
+  '2': [
+    {'1': 'entry_id', '3': 1, '4': 1, '5': 9, '10': 'entryId'},
+  ],
+};
+
+/// Descriptor for `PollCancelled`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List pollCancelledDescriptor = $convert
+    .base64Decode('Cg1Qb2xsQ2FuY2VsbGVkEhkKCGVudHJ5X2lkGAEgASgJUgdlbnRyeUlk');

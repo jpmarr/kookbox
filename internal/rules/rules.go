@@ -10,6 +10,8 @@ const (
 	RequestAlbum
 	RequestLocked
 	RequestConsecutiveArtistTracks
+	Skip
+	Vote
 )
 
 // Permissions decides what a user may do.
@@ -17,13 +19,19 @@ type Permissions interface {
 	Allows(userID string, p Permission) bool
 }
 
-// Listener grants a plain listener's rights: requesting tracks and albums.
+// Listener grants a plain listener's rights: requesting tracks and albums and starting votes.
 type Listener struct{}
 
 // Allows implements Permissions.
 func (Listener) Allows(_ string, p Permission) bool {
-	return p == RequestTrack || p == RequestAlbum
+	return p == RequestTrack || p == RequestAlbum || p == Vote
 }
+
+// Everything grants every permission.
+type Everything struct{}
+
+// Allows implements Permissions.
+func (Everything) Allows(string, Permission) bool { return true }
 
 // Item is one queue entry as the rules see it. ArtistID 0 means unknown.
 type Item struct {

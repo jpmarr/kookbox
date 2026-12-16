@@ -157,4 +157,128 @@ void main() {
       expect(ids(s), model);
     }
   });
+
+  group('polls', () {
+    Event pollEvent(int seq, Event e) => e
+      ..roomId = room
+      ..seq = Int64(seq);
+
+    Poll pollOf(RoomState s, String id) =>
+        (s.nowPlaying!.id == id
+                ? s.nowPlaying!
+                : s.queue.firstWhere((e) => e.id == id))
+            .poll;
+
+    test('start, vote, end and cancel on queue entries and now playing', () {
+      var s = seeded(['a', 'b']);
+      s = applyEvent(
+        s,
+        pollEvent(
+          6,
+          Event(
+            pollStarted: PollStarted(
+              entryId: 'a',
+              poll: Poll(
+                startedByUserId: 'amy',
+                skipUserIds: ['amy'],
+                keepUserIds: ['bob'],
+              ),
+            ),
+          ),
+        ),
+      );
+      s = applyEvent(
+        s,
+        pollEvent(
+          7,
+          Event(
+            pollVote: PollVote(
+              entryId: 'a',
+              userId: 'cat',
+              choice: VoteChoice.VOTE_CHOICE_SKIP,
+            ),
+          ),
+        ),
+      );
+      expect(pollOf(s, 'a').skipUserIds, ['amy', 'cat']);
+      expect(pollOf(s, 'a').keepUserIds, ['bob']);
+
+      s = applyEvent(
+        s,
+        pollEvent(
+          8,
+          Event(
+            pollStarted: PollStarted(
+              entryId: 'np',
+              poll: Poll(startedByUserId: 'cat', skipUserIds: ['cat']),
+            ),
+          ),
+        ),
+      );
+      s = applyEvent(
+        s,
+        pollEvent(
+          9,
+          Event(
+            pollVote: PollVote(
+              entryId: 'np',
+              userId: 'amy',
+              choice: VoteChoice.VOTE_CHOICE_KEEP,
+            ),
+          ),
+        ),
+      );
+      expect(pollOf(s, 'np').keepUserIds, ['amy']);
+
+      s = applyEvent(
+        s,
+        pollEvent(
+          10,
+          Event(
+            pollEnded: PollEnded(
+              entryId: 'a',
+              poll: Poll(outcome: PollOutcome.POLL_OUTCOME_VOTED_OFF),
+            ),
+          ),
+        ),
+      );
+      expect(pollOf(s, 'a').outcome, PollOutcome.POLL_OUTCOME_VOTED_OFF);
+
+      s = applyEvent(
+        s,
+        pollEvent(11, Event(pollCancelled: PollCancelled(entryId: 'np'))),
+      );
+      expect(s.nowPlaying!.hasPoll(), isFalse);
+      expect(s.seq, Int64(11));
+      expect(ids(s), ['a', 'b']);
+    });
+
+    test('poll events for an entry that has left only advance seq', () {
+      final s = applyEvent(
+        seeded(['a']),
+        pollEvent(6, Event(pollCancelled: PollCancelled(entryId: 'gone'))),
+      );
+      expect(s.seq, Int64(6));
+      expect(s.queue.single.hasPoll(), isFalse);
+    });
+
+    test('a vote on an entry without a poll needs a resync', () {
+      expect(
+        () => applyEvent(
+          seeded(['a']),
+          pollEvent(
+            6,
+            Event(
+              pollVote: PollVote(
+                entryId: 'a',
+                userId: 'amy',
+                choice: VoteChoice.VOTE_CHOICE_SKIP,
+              ),
+            ),
+          ),
+        ),
+        throwsA(isA<ResyncRequired>()),
+      );
+    });
+  });
 }

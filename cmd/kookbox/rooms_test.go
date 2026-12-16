@@ -16,6 +16,7 @@ import (
 	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
 	"github.com/jpmarr/kookbox/internal/mixer"
 	"github.com/jpmarr/kookbox/internal/protocol"
+	"github.com/jpmarr/kookbox/internal/rules"
 	"github.com/jpmarr/kookbox/internal/source/local"
 	"github.com/jpmarr/kookbox/internal/store"
 	"github.com/jpmarr/kookbox/internal/store/db"
@@ -39,7 +40,7 @@ func TestCrossfadeFromEnv(t *testing.T) {
 		}
 	}
 	t.Setenv("KOOKBOX_CROSSFADE", "soon")
-	if _, _, err := startRooms(t.Context(), discard(), nil, mixer.NewStreams()); err == nil {
+	if _, _, err := startRooms(t.Context(), discard(), nil, mixer.NewStreams(), rules.Listener{}); err == nil {
 		t.Fatal("bad crossfade: want error")
 	}
 }
@@ -103,7 +104,7 @@ func TestRoomOverWebSocket(t *testing.T) {
 		}
 		ids = append(ids, id)
 	}
-	rooms, stop, err := startRooms(t.Context(), discard(), st, mixer.NewStreams())
+	rooms, stop, err := startRooms(t.Context(), discard(), st, mixer.NewStreams(), rules.Listener{})
 	if err != nil {
 		t.Fatal(err)
 	}

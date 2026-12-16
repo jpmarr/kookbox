@@ -22,7 +22,17 @@ export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
 
 export 'event.pbenum.dart';
 
-enum Event_Body { snapshot, trackChanged, queueChanged, reload, notSet }
+enum Event_Body {
+  snapshot,
+  trackChanged,
+  queueChanged,
+  reload,
+  pollStarted,
+  pollVote,
+  pollEnded,
+  pollCancelled,
+  notSet
+}
 
 class Event extends $pb.GeneratedMessage {
   factory Event({
@@ -33,6 +43,10 @@ class Event extends $pb.GeneratedMessage {
     TrackChanged? trackChanged,
     QueueChanged? queueChanged,
     Reload? reload,
+    PollStarted? pollStarted,
+    PollVote? pollVote,
+    PollEnded? pollEnded,
+    PollCancelled? pollCancelled,
   }) {
     final result = Event._();
     if (roomId != null) result.roomId = roomId;
@@ -42,6 +56,10 @@ class Event extends $pb.GeneratedMessage {
     if (trackChanged != null) result.trackChanged = trackChanged;
     if (queueChanged != null) result.queueChanged = queueChanged;
     if (reload != null) result.reload = reload;
+    if (pollStarted != null) result.pollStarted = pollStarted;
+    if (pollVote != null) result.pollVote = pollVote;
+    if (pollEnded != null) result.pollEnded = pollEnded;
+    if (pollCancelled != null) result.pollCancelled = pollCancelled;
     return result;
   }
 
@@ -59,13 +77,17 @@ class Event extends $pb.GeneratedMessage {
     11: Event_Body.trackChanged,
     12: Event_Body.queueChanged,
     13: Event_Body.reload,
+    14: Event_Body.pollStarted,
+    15: Event_Body.pollVote,
+    16: Event_Body.pollEnded,
+    17: Event_Body.pollCancelled,
     0: Event_Body.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Event',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
       createEmptyInstance: Event.$_createMessage)
-    ..oo(0, [10, 11, 12, 13])
+    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17])
     ..aOS(1, _omitFieldNames ? '' : 'roomId')
     ..a<$fixnum.Int64>(2, _omitFieldNames ? '' : 'seq', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
@@ -78,6 +100,14 @@ class Event extends $pb.GeneratedMessage {
         subBuilder: QueueChanged.$_createMessage)
     ..aOM<Reload>(13, _omitFieldNames ? '' : 'reload',
         subBuilder: Reload.$_createMessage)
+    ..aOM<PollStarted>(14, _omitFieldNames ? '' : 'pollStarted',
+        subBuilder: PollStarted.$_createMessage)
+    ..aOM<PollVote>(15, _omitFieldNames ? '' : 'pollVote',
+        subBuilder: PollVote.$_createMessage)
+    ..aOM<PollEnded>(16, _omitFieldNames ? '' : 'pollEnded',
+        subBuilder: PollEnded.$_createMessage)
+    ..aOM<PollCancelled>(17, _omitFieldNames ? '' : 'pollCancelled',
+        subBuilder: PollCancelled.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -104,11 +134,19 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(11)
   @$pb.TagNumber(12)
   @$pb.TagNumber(13)
+  @$pb.TagNumber(14)
+  @$pb.TagNumber(15)
+  @$pb.TagNumber(16)
+  @$pb.TagNumber(17)
   Event_Body whichBody() => _Event_BodyByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
   @$pb.TagNumber(12)
   @$pb.TagNumber(13)
+  @$pb.TagNumber(14)
+  @$pb.TagNumber(15)
+  @$pb.TagNumber(16)
+  @$pb.TagNumber(17)
   void clearBody() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -182,6 +220,50 @@ class Event extends $pb.GeneratedMessage {
   void clearReload() => $_clearField(13);
   @$pb.TagNumber(13)
   Reload ensureReload() => $_ensure(6);
+
+  @$pb.TagNumber(14)
+  PollStarted get pollStarted => $_getN(7);
+  @$pb.TagNumber(14)
+  set pollStarted(PollStarted value) => $_setField(14, value);
+  @$pb.TagNumber(14)
+  $core.bool hasPollStarted() => $_has(7);
+  @$pb.TagNumber(14)
+  void clearPollStarted() => $_clearField(14);
+  @$pb.TagNumber(14)
+  PollStarted ensurePollStarted() => $_ensure(7);
+
+  @$pb.TagNumber(15)
+  PollVote get pollVote => $_getN(8);
+  @$pb.TagNumber(15)
+  set pollVote(PollVote value) => $_setField(15, value);
+  @$pb.TagNumber(15)
+  $core.bool hasPollVote() => $_has(8);
+  @$pb.TagNumber(15)
+  void clearPollVote() => $_clearField(15);
+  @$pb.TagNumber(15)
+  PollVote ensurePollVote() => $_ensure(8);
+
+  @$pb.TagNumber(16)
+  PollEnded get pollEnded => $_getN(9);
+  @$pb.TagNumber(16)
+  set pollEnded(PollEnded value) => $_setField(16, value);
+  @$pb.TagNumber(16)
+  $core.bool hasPollEnded() => $_has(9);
+  @$pb.TagNumber(16)
+  void clearPollEnded() => $_clearField(16);
+  @$pb.TagNumber(16)
+  PollEnded ensurePollEnded() => $_ensure(9);
+
+  @$pb.TagNumber(17)
+  PollCancelled get pollCancelled => $_getN(10);
+  @$pb.TagNumber(17)
+  set pollCancelled(PollCancelled value) => $_setField(17, value);
+  @$pb.TagNumber(17)
+  $core.bool hasPollCancelled() => $_has(10);
+  @$pb.TagNumber(17)
+  void clearPollCancelled() => $_clearField(17);
+  @$pb.TagNumber(17)
+  PollCancelled ensurePollCancelled() => $_ensure(10);
 }
 
 /// The enclosing Event's seq is the boundary: the next event is seq + 1.
@@ -895,6 +977,287 @@ class Reload extends $pb.GeneratedMessage {
   $core.bool hasServerProtocol() => $_has(0);
   @$pb.TagNumber(1)
   void clearServerProtocol() => $_clearField(1);
+}
+
+class PollStarted extends $pb.GeneratedMessage {
+  factory PollStarted({
+    $core.String? entryId,
+    $0.Poll? poll,
+  }) {
+    final result = PollStarted._();
+    if (entryId != null) result.entryId = entryId;
+    if (poll != null) result.poll = poll;
+    return result;
+  }
+
+  PollStarted._();
+
+  factory PollStarted.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PollStarted()..mergeFromBuffer(data, registry);
+  factory PollStarted.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PollStarted()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PollStarted',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: PollStarted.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'entryId')
+    ..aOM<$0.Poll>(2, _omitFieldNames ? '' : 'poll',
+        subBuilder: $0.Poll.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PollStarted clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PollStarted copyWith(void Function(PollStarted) updates) =>
+      super.copyWith((message) => updates(message as PollStarted))
+          as PollStarted;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use PollStarted() / PollStarted.new instead')
+  static PollStarted create() => PollStarted._();
+  static $pb.GeneratedMessage $_createMessage() => PollStarted._();
+  @$core.override
+  PollStarted createEmptyInstance() => PollStarted._();
+  @$core.pragma('dart2js:noInline')
+  static PollStarted getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<PollStarted>(
+          PollStarted.$_createMessage);
+  static PollStarted? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get entryId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set entryId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasEntryId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearEntryId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $0.Poll get poll => $_getN(1);
+  @$pb.TagNumber(2)
+  set poll($0.Poll value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasPoll() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearPoll() => $_clearField(2);
+  @$pb.TagNumber(2)
+  $0.Poll ensurePoll() => $_ensure(1);
+}
+
+class PollVote extends $pb.GeneratedMessage {
+  factory PollVote({
+    $core.String? entryId,
+    $core.String? userId,
+    $0.VoteChoice? choice,
+  }) {
+    final result = PollVote._();
+    if (entryId != null) result.entryId = entryId;
+    if (userId != null) result.userId = userId;
+    if (choice != null) result.choice = choice;
+    return result;
+  }
+
+  PollVote._();
+
+  factory PollVote.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PollVote()..mergeFromBuffer(data, registry);
+  factory PollVote.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PollVote()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PollVote',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: PollVote.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'entryId')
+    ..aOS(2, _omitFieldNames ? '' : 'userId')
+    ..aE<$0.VoteChoice>(3, _omitFieldNames ? '' : 'choice',
+        enumValues: $0.VoteChoice.values)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PollVote clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PollVote copyWith(void Function(PollVote) updates) =>
+      super.copyWith((message) => updates(message as PollVote)) as PollVote;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use PollVote() / PollVote.new instead')
+  static PollVote create() => PollVote._();
+  static $pb.GeneratedMessage $_createMessage() => PollVote._();
+  @$core.override
+  PollVote createEmptyInstance() => PollVote._();
+  @$core.pragma('dart2js:noInline')
+  static PollVote getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<PollVote>(PollVote.$_createMessage);
+  static PollVote? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get entryId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set entryId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasEntryId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearEntryId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get userId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set userId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasUserId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearUserId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $0.VoteChoice get choice => $_getN(2);
+  @$pb.TagNumber(3)
+  set choice($0.VoteChoice value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasChoice() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearChoice() => $_clearField(3);
+}
+
+/// Sent before the QueueChanged or TrackChanged that removes a voted-off entry.
+class PollEnded extends $pb.GeneratedMessage {
+  factory PollEnded({
+    $core.String? entryId,
+    $0.Poll? poll,
+  }) {
+    final result = PollEnded._();
+    if (entryId != null) result.entryId = entryId;
+    if (poll != null) result.poll = poll;
+    return result;
+  }
+
+  PollEnded._();
+
+  factory PollEnded.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PollEnded()..mergeFromBuffer(data, registry);
+  factory PollEnded.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PollEnded()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PollEnded',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: PollEnded.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'entryId')
+    ..aOM<$0.Poll>(2, _omitFieldNames ? '' : 'poll',
+        subBuilder: $0.Poll.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PollEnded clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PollEnded copyWith(void Function(PollEnded) updates) =>
+      super.copyWith((message) => updates(message as PollEnded)) as PollEnded;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use PollEnded() / PollEnded.new instead')
+  static PollEnded create() => PollEnded._();
+  static $pb.GeneratedMessage $_createMessage() => PollEnded._();
+  @$core.override
+  PollEnded createEmptyInstance() => PollEnded._();
+  @$core.pragma('dart2js:noInline')
+  static PollEnded getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<PollEnded>(PollEnded.$_createMessage);
+  static PollEnded? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get entryId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set entryId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasEntryId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearEntryId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $0.Poll get poll => $_getN(1);
+  @$pb.TagNumber(2)
+  set poll($0.Poll value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasPoll() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearPoll() => $_clearField(2);
+  @$pb.TagNumber(2)
+  $0.Poll ensurePoll() => $_ensure(1);
+}
+
+/// Sent before the change that removes the entry, or when a filler becomes a request.
+class PollCancelled extends $pb.GeneratedMessage {
+  factory PollCancelled({
+    $core.String? entryId,
+  }) {
+    final result = PollCancelled._();
+    if (entryId != null) result.entryId = entryId;
+    return result;
+  }
+
+  PollCancelled._();
+
+  factory PollCancelled.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PollCancelled()..mergeFromBuffer(data, registry);
+  factory PollCancelled.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PollCancelled()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PollCancelled',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: PollCancelled.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'entryId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PollCancelled clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PollCancelled copyWith(void Function(PollCancelled) updates) =>
+      super.copyWith((message) => updates(message as PollCancelled))
+          as PollCancelled;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use PollCancelled() / PollCancelled.new instead')
+  static PollCancelled create() => PollCancelled._();
+  static $pb.GeneratedMessage $_createMessage() => PollCancelled._();
+  @$core.override
+  PollCancelled createEmptyInstance() => PollCancelled._();
+  @$core.pragma('dart2js:noInline')
+  static PollCancelled getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<PollCancelled>(
+          PollCancelled.$_createMessage);
+  static PollCancelled? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get entryId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set entryId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasEntryId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearEntryId() => $_clearField(1);
 }
 
 const $core.bool _omitFieldNames =

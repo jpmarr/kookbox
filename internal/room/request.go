@@ -23,11 +23,11 @@ func (ops *pendingOps) insert(i int, e *Entry) {
 }
 func (ops *pendingOps) remove(e *Entry) { *ops = append(*ops, pendingOp{entry: e}) }
 
-func (ops pendingOps) render() []*kookboxv1.QueueOp {
+func (ops pendingOps) render(entry func(*Entry) *kookboxv1.QueueEntry) []*kookboxv1.QueueOp {
 	out := make([]*kookboxv1.QueueOp, len(ops))
 	for i, op := range ops {
 		if op.insert {
-			out[i] = insertOp(op.index, op.entry)
+			out[i] = insertOp(op.index, entry(op.entry))
 		} else {
 			out[i] = removeOp(op.entry)
 		}
