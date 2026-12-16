@@ -1,0 +1,126 @@
+package room
+
+import (
+	"sync"
+	"time"
+)
+
+// Item is what the room asks a player to play.
+type Item struct {
+	EntryID string
+	Track   Track
+}
+
+// Player plays a room's items, mirroring the mixer: one current item and one cue.
+type Player interface {
+	// Cue sets the item to start when the current one ends (at once if nothing is playing); nil clears it.
+	Cue(*Item)
+	Skip()
+}
+
+// PlayerEventKind identifies a player event.
+type PlayerEventKind int
+
+// Player events.
+const (
+	Started PlayerEventKind = iota + 1
+	Ended
+	// Failed means the cued item never started.
+	Failed
+)
+
+// PlayerEvent reports a change in what a player is playing. Pos is the room-stream position when OnStream is set.
+type PlayerEvent struct {
+	Kind     PlayerEventKind
+	EntryID  string
+	Pos      time.Duration
+	OnStream bool
+	Err      error
+}
+
+// PlayerFactory starts a room's player. emit must not block. stop releases the player.
+type PlayerFactory func(slug string, emit func(PlayerEvent)) (p Player, stop func(), err error)
+
+// unknownDuration stands in for tracks whose length is not known.
+const unknownDuration = 3 * time.Minute
+
+// TimerPlayer "plays" each item for its duration without producing audio.
+type TimerPlayer struct {
+	emit func(PlayerEvent)
+
+	mu      sync.Mutex
+	current string
+	cue     *Item
+	timer   *time.Timer
+	gen     int
+	stopped bool
+}
+
+// NewTimerPlayer returns a player that reports Started and Ended on wall-clock timers.
+func NewTimerPlayer(emit func(PlayerEvent)) *TimerPlayer { return &TimerPlayer{emit: emit} }
+
+// TimerPlayers is a PlayerFactory for TimerPlayer.
+func TimerPlayers(_ string, emit func(PlayerEvent)) (Player, func(), error) {
+	p := NewTimerPlayer(emit)
+	return p, p.Stop, nil
+}
+
+// Cue implements Player.
+func (p *TimerPlayer) Cue(it *Item) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.cue = it
+	if p.current == "" {
+		p.startCue()
+	}
+}
+
+// Skip implements Player.
+func (p *TimerPlayer) Skip() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.end()
+}
+
+// Stop cancels any timer; no more events are emitted.
+func (p *TimerPlayer) Stop() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.stopped = true
+	if p.timer != nil {
+		p.timer.Stop()
+	}
+}
+
+func (p *TimerPlayer) end() {
+	if p.stopped || p.current == "" {
+		return
+	}
+	p.timer.Stop()
+	p.emit(PlayerEvent{Kind: Ended, EntryID: p.current})
+	p.current = ""
+	p.startCue()
+}
+
+func (p *TimerPlayer) startCue() {
+	if p.stopped || p.cue == nil {
+		return
+	}
+	it := p.cue
+	p.cue = nil
+	p.current = it.EntryID
+	p.gen++
+	gen := p.gen
+	d := it.Track.Duration
+	if d <= 0 {
+		d = unknownDuration
+	}
+	p.emit(PlayerEvent{Kind: Started, EntryID: it.EntryID})
+	p.timer = time.AfterFunc(d, func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if p.gen == gen {
+			p.end()
+		}
+	})
+}

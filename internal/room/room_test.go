@@ -1,0 +1,475 @@
+package room
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
+	"github.com/jpmarr/kookbox/internal/auth"
+)
+
+const song = 3 * time.Minute
+
+func titles(evs []*kookboxv1.Event) []string {
+	var out []string
+	for _, ev := range evs {
+		out = append(out, ev.GetTrackChanged().GetEntry().GetTrack().GetTitle())
+	}
+	return out
+}
+
+func TestTimelinePlaysWholeLibraryWithoutRepeats(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		r, _ := startRoom(t, Config{Store: newMemStore(5, song), Upcoming: 3})
+		sub := &subscriber{}
+		join(t, r, sub, "", 0)
+		time.Sleep(10*song - time.Second)
+		synctest.Wait()
+		checkModel(t, r, sub)
+
+		tcs := sub.trackChanges()
+		var played []string
+		for _, ev := range tcs {
+			at := time.UnixMilli(ev.GetAtUnixMs()).Sub(start)
+			if at%song != 0 {
+				t.Fatalf("track changed at %v, want a multiple of %v", at, song)
+			}
+			played = append(played, ev.GetTrackChanged().GetEntry().GetTrack().GetTitle())
+		}
+		if st := stateOf(t, r); len(st.upcoming) != 3 {
+			t.Fatalf("upcoming %v, want 3 entries", st.upcoming)
+		}
+		var cycles [][]string
+		switch len(played) {
+		case 10:
+			cycles = [][]string{played[:5], played[5:]}
+		case 9:
+			cycles = [][]string{played[4:]}
+		default:
+			t.Fatalf("played %v, want 9 or 10 tracks", played)
+		}
+		for _, c := range cycles {
+			seen := map[string]bool{}
+			for _, p := range c {
+				if seen[p] {
+					t.Fatalf("repeat within a cycle: %v (all %v)", c, played)
+				}
+				seen[p] = true
+			}
+		}
+	})
+}
+
+func TestTimelineRequestPlaysNext(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := newMemStore(5, song)
+		r, _ := startRoom(t, Config{Store: store, Upcoming: 3})
+		sub := &subscriber{}
+		join(t, r, sub, "", 0)
+		time.Sleep(time.Minute)
+		synctest.Wait()
+
+		before := stateOf(t, r)
+		id := request(t, r, 5)
+		after := stateOf(t, r)
+		if after.upcoming[0] != id || after.kinds[0] != Request || len(after.upcoming) != 3 {
+			t.Fatalf("after request: %v %v (before %v)", after.upcoming, after.kinds, before.upcoming)
+		}
+		if slices.Contains(after.upcoming, before.upcoming[2]) {
+			t.Fatal("trailing filler was not trimmed")
+		}
+		second := request(t, r, 4)
+		if st := stateOf(t, r); st.upcoming[1] != second || st.kinds[1] != Request {
+			t.Fatalf("second request not after the first: %v %v", st.upcoming, st.kinds)
+		}
+		checkModel(t, r, sub)
+
+		time.Sleep(2 * time.Minute)
+		synctest.Wait()
+		if st := stateOf(t, r); st.head != id {
+			t.Fatalf("now playing %s, want the request %s", st.head, id)
+		}
+		time.Sleep(song)
+		synctest.Wait()
+		if st := stateOf(t, r); st.head != second {
+			t.Fatalf("now playing %s, want the second request %s", st.head, second)
+		}
+		checkModel(t, r, sub)
+	})
+}
+
+func TestTimelineNextSkipsImmediately(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _ := startRoom(t, Config{Store: newMemStore(5, song), Upcoming: 3})
+		sub := &subscriber{}
+		join(t, r, sub, "", 0)
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		want := stateOf(t, r).upcoming[0]
+		skipAt := time.Now()
+		if err := r.Next(context.Background(), "dev:amy"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if st := stateOf(t, r); st.head != want {
+			t.Fatalf("now playing %s, want %s", st.head, want)
+		}
+		tcs := sub.trackChanges()
+		if last := tcs[len(tcs)-1]; last.GetAtUnixMs() != skipAt.UnixMilli() {
+			t.Fatalf("track changed at %d, want %d", last.GetAtUnixMs(), skipAt.UnixMilli())
+		}
+		var skipped bool
+		for _, ev := range sub.events {
+			if q := ev.GetQueueChanged(); q.GetReason() == kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_SKIPPED && q.GetByUserId() == "dev:amy" {
+				skipped = true
+			}
+		}
+		if !skipped {
+			t.Fatal("no TRACK_SKIPPED queue change")
+		}
+		checkModel(t, r, sub)
+	})
+}
+
+func scripted(t *testing.T, n, upcoming int) (*Room, *scriptedPlayer, *memStore, *subscriber) {
+	t.Helper()
+	p := &scriptedPlayer{}
+	store := newMemStore(n, song)
+	r, _ := startRoom(t, Config{Store: store, Players: p.factory(), Upcoming: upcoming})
+	sub := &subscriber{}
+	join(t, r, sub, "", 0)
+	return r, p, store, sub
+}
+
+func startCued(t *testing.T, r *Room, p *scriptedPlayer) string {
+	t.Helper()
+	stateOf(t, r)
+	id := p.lastCue()
+	p.send(PlayerEvent{Kind: Started, EntryID: id, Pos: 1500 * time.Millisecond, OnStream: true})
+	if st := stateOf(t, r); st.head != id {
+		t.Fatalf("head %s after starting %s", st.head, id)
+	}
+	return id
+}
+
+func TestHandoffDoesNotFlashEmpty(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, _, sub := scripted(t, 5, 2)
+		first := startCued(t, r, p)
+		next := p.lastCue()
+		p.send(PlayerEvent{Kind: Ended, EntryID: first})
+		p.send(PlayerEvent{Kind: Started, EntryID: next, OnStream: true, Pos: time.Minute})
+		time.Sleep(2 * DefaultEndGrace)
+		synctest.Wait()
+		for _, title := range titles(sub.trackChanges()) {
+			if title == "" {
+				t.Fatal("empty TrackChanged during a handoff")
+			}
+		}
+		tcs := sub.trackChanges()
+		if got := tcs[len(tcs)-1].GetTrackChanged().GetStartsAtStreamPosMs(); got != 60000 {
+			t.Fatalf("startsAtStreamPos %d, want 60000", got)
+		}
+		checkModel(t, r, sub)
+
+		p.send(PlayerEvent{Kind: Ended, EntryID: next})
+		synctest.Wait()
+		if n := len(sub.trackChanges()); titles(sub.trackChanges())[n-1] == "" {
+			t.Fatal("empty TrackChanged before the grace period")
+		}
+		time.Sleep(DefaultEndGrace)
+		synctest.Wait()
+		tcs = sub.trackChanges()
+		if last := tcs[len(tcs)-1]; last.GetTrackChanged().GetEntry() != nil {
+			t.Fatal("no empty TrackChanged after the grace period")
+		}
+		checkModel(t, r, sub)
+	})
+}
+
+func TestStaleCueStartIsReconciled(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, _, sub := scripted(t, 6, 2)
+		head := startCued(t, r, p)
+		stale := p.lastCue()
+		req := request(t, r, 6)
+		if p.lastCue() != req {
+			t.Fatalf("cue %s, want the request %s", p.lastCue(), req)
+		}
+		cues := len(p.cues)
+		p.send(PlayerEvent{Kind: Ended, EntryID: head})
+		p.send(PlayerEvent{Kind: Started, EntryID: stale})
+		st := stateOf(t, r)
+		if st.head != stale || st.upcoming[0] != req {
+			t.Fatalf("head %s upcoming %v; want head %s then request %s", st.head, st.upcoming, stale, req)
+		}
+		if len(p.cues) != cues {
+			t.Fatalf("re-cued %v although the request is still cued", p.cues[cues:])
+		}
+		checkModel(t, r, sub)
+
+		p.send(PlayerEvent{Kind: Started, EntryID: "999"})
+		stateOf(t, r)
+		if p.skips != 1 {
+			t.Fatalf("skips %d after an unknown entry started, want 1", p.skips)
+		}
+	})
+}
+
+func TestFailuresRemoveEntriesAndBackOff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, _, sub := scripted(t, 20, 3)
+		for i := range DefaultMaxFailures {
+			id := p.lastCue()
+			if id == "" {
+				t.Fatalf("nothing cued after %d failures", i)
+			}
+			p.send(PlayerEvent{Kind: Failed, EntryID: id, Err: errors.New("decode")})
+			if st := stateOf(t, r); slices.Contains(st.upcoming, id) || st.head == id {
+				t.Fatalf("failed entry %s still queued", id)
+			}
+		}
+		if p.lastCue() != "" {
+			t.Fatalf("cued %s during backoff", p.lastCue())
+		}
+		time.Sleep(DefaultFailureBackoff)
+		synctest.Wait()
+		if p.lastCue() == "" {
+			t.Fatal("nothing cued after the backoff")
+		}
+		checkModel(t, r, sub)
+	})
+}
+
+func TestJoinSnapshotAndResume(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, _, sub := scripted(t, 10, 3)
+		if sub.result.GetResumed() || sub.snapshotCount() != 1 || sub.result.GetSeq() != sub.events[0].GetSeq() {
+			t.Fatalf("fresh join: %v, %d snapshots", sub.result, sub.snapshotCount())
+		}
+		startCued(t, r, p)
+		mark := stateOf(t, r)
+		request(t, r, 9)
+		request(t, r, 10)
+		now := stateOf(t, r)
+
+		resume := &subscriber{budget: 100, lastSeq: mark.seq}
+		join(t, r, resume, mark.epoch, mark.seq)
+		if !resume.result.GetResumed() || resume.snapshotCount() != 0 {
+			t.Fatalf("resume: %v", resume.result)
+		}
+		var seqs []uint64
+		for _, ev := range resume.events {
+			seqs = append(seqs, ev.GetSeq())
+		}
+		if len(seqs) != int(now.seq-mark.seq) || seqs[0] != mark.seq+1 || seqs[len(seqs)-1] != now.seq {
+			t.Fatalf("replayed %v, want %d..%d", seqs, mark.seq+1, now.seq)
+		}
+
+		for name, c := range map[string]struct {
+			epoch   string
+			lastSeq uint64
+			budget  int
+		}{
+			"over budget":    {now.epoch, mark.seq, 1},
+			"other epoch":    {"old", mark.seq, 100},
+			"zero last seq":  {now.epoch, 0, 100},
+			"seq from ahead": {now.epoch, now.seq + 5, 100},
+		} {
+			s := &subscriber{budget: c.budget}
+			join(t, r, s, c.epoch, c.lastSeq)
+			if s.result.GetResumed() || s.snapshotCount() != 1 || len(s.events) != 1 {
+				t.Errorf("%s: %v with %d events", name, s.result, len(s.events))
+			}
+		}
+		checkModel(t, r, sub)
+	})
+}
+
+func TestReplayRingEviction(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := &scriptedPlayer{}
+		r, _ := startRoom(t, Config{Store: newMemStore(10, song), Players: p.factory(), Upcoming: 3, ReplayRing: 2})
+		mark := stateOf(t, r)
+		for _, id := range []int64{7, 8, 9} {
+			request(t, r, id)
+		}
+		s := &subscriber{budget: 100}
+		join(t, r, s, mark.epoch, mark.seq)
+		if s.result.GetResumed() || s.snapshotCount() != 1 {
+			t.Fatalf("evicted resume: %v", s.result)
+		}
+	})
+}
+
+func TestSubscribersDropped(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, _, sub := scripted(t, 10, 3)
+		refused := &subscriber{refuse: true}
+		join(t, r, refused, "", 0)
+		if len(refused.events) != 0 {
+			t.Fatal("events delivered after Joined returned false")
+		}
+		if st := stateOf(t, r); st.subs != 1 {
+			t.Fatalf("%d subscribers, want 1", st.subs)
+		}
+		sub.mu.Lock()
+		sub.dead = true
+		sub.mu.Unlock()
+		request(t, r, 9)
+		if st := stateOf(t, r); st.subs != 0 {
+			t.Fatalf("%d subscribers after Deliver failed", st.subs)
+		}
+
+		again := &subscriber{}
+		join(t, r, again, "", 0)
+		join(t, r, again, "", 0)
+		if st := stateOf(t, r); st.subs != 1 || again.snapshotCount() != 2 {
+			t.Fatalf("rejoin: %d subs, %d snapshots", st.subs, again.snapshotCount())
+		}
+		r.Leave(again)
+		if st := stateOf(t, r); st.subs != 0 {
+			t.Fatalf("%d subscribers after Leave", st.subs)
+		}
+	})
+}
+
+func TestJoinAndLeaveDoNotBlock(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, _, _ := scripted(t, 3, 2)
+		release := make(chan struct{})
+		go r.do(func() { <-release })
+		synctest.Wait()
+		s := &subscriber{}
+		for range 1000 {
+			r.Join(s, "", 0)
+			r.Leave(s)
+		}
+		close(release)
+		stateOf(t, r)
+	})
+}
+
+func TestRequestValidation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, store, _ := scripted(t, 3, 2)
+		store.remove(3)
+		track := func(src, id string) *kookboxv1.Request {
+			return &kookboxv1.Request{Target: &kookboxv1.Request_Track{Track: &kookboxv1.TrackRef{Source: src, Id: id}}}
+		}
+		user := auth.Principal{UserID: "dev:amy"}
+		for name, c := range map[string]struct {
+			p    auth.Principal
+			req  *kookboxv1.Request
+			code kookboxv1.ErrorCode
+		}{
+			"anonymous":     {auth.Principal{}, track("local", "1"), kookboxv1.ErrorCode_ERROR_CODE_DENIED},
+			"album":         {user, &kookboxv1.Request{Target: &kookboxv1.Request_Album{Album: &kookboxv1.AlbumRef{Source: "local", Id: "1"}}}, kookboxv1.ErrorCode_ERROR_CODE_INVALID},
+			"no target":     {user, &kookboxv1.Request{}, kookboxv1.ErrorCode_ERROR_CODE_INVALID},
+			"bad id":        {user, track("local", "abc"), kookboxv1.ErrorCode_ERROR_CODE_INVALID},
+			"unknown":       {user, track("local", "99"), kookboxv1.ErrorCode_ERROR_CODE_INVALID},
+			"removed":       {user, track("local", "3"), kookboxv1.ErrorCode_ERROR_CODE_INVALID},
+			"other source":  {user, track("spotify", "1"), kookboxv1.ErrorCode_ERROR_CODE_INVALID},
+			"long greeting": {user, &kookboxv1.Request{Dedication: strings.Repeat("x", maxDedication+1), Target: track("local", "1").Target}, kookboxv1.ErrorCode_ERROR_CODE_INVALID},
+		} {
+			if _, e := r.Request(context.Background(), c.p, c.req); e.GetCode() != c.code {
+				t.Errorf("%s: got %v, want %v", name, e, c.code)
+			}
+		}
+	})
+}
+
+func TestLibraryRemovalPrunesAndRefills(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, store, sub := scripted(t, 10, 3)
+		startCued(t, r, p)
+		var gone *Entry
+		r.do(func() { gone = r.upcoming[1] })
+		store.remove(gone.Track.ID)
+		r.LibraryChanged()
+		st := stateOf(t, r)
+		if slices.Contains(st.upcoming, gone.key()) || len(st.upcoming) != 3 {
+			t.Fatalf("upcoming %v after removing %s", st.upcoming, gone.key())
+		}
+		checkModel(t, r, sub)
+	})
+}
+
+func TestPanicIsRecovered(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, store, sub := scripted(t, 10, 3)
+		before := stateOf(t, r)
+		store.mu.Lock()
+		store.panicOn = "commit"
+		store.mu.Unlock()
+		_, e := r.Request(context.Background(), auth.Principal{UserID: "dev:amy"},
+			&kookboxv1.Request{Target: &kookboxv1.Request_Track{Track: &kookboxv1.TrackRef{Source: "local", Id: "9"}}})
+		if e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_INTERNAL {
+			t.Fatalf("got %v, want INTERNAL", e)
+		}
+		after := stateOf(t, r)
+		if after.epoch == before.epoch || sub.snapshotCount() != 2 {
+			t.Fatalf("no resync after panic: epoch %s→%s, %d snapshots", before.epoch, after.epoch, sub.snapshotCount())
+		}
+		request(t, r, 9)
+		checkModel(t, r, sub)
+	})
+}
+
+func TestPanicLoopClosesRoom(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, _, _ := scripted(t, 3, 2)
+		for range maxPanics {
+			r.do(func() { panic("boom") })
+		}
+		<-r.Done()
+		s := &subscriber{}
+		r.Join(s, "", 0)
+		if s.err.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE {
+			t.Fatalf("join on a closed room: %v", s.err)
+		}
+	})
+}
+
+func TestRestartResumesQueue(t *testing.T) {
+	st := openStore(t)
+	roomID := createRoom(t, st, "r")
+	addTracks(t, st, 6, song)
+	cfg := func(p *scriptedPlayer) Config {
+		return Config{ID: roomID, Slug: "r", Store: NewSQLStore(st), Players: p.factory(), Upcoming: 3}
+	}
+
+	p1 := &scriptedPlayer{}
+	r1, stop := startRoom(t, cfg(p1))
+	startCued(t, r1, p1)
+	req := request(t, r1, 6)
+	s1 := stateOf(t, r1)
+	stop()
+	<-r1.Done()
+
+	p2 := &scriptedPlayer{}
+	r2, _ := startRoom(t, cfg(p2))
+	s2 := stateOf(t, r2)
+	if s2.head != s1.head || !slices.Equal(s2.upcoming, s1.upcoming) || !slices.Equal(s2.kinds, s1.kinds) {
+		t.Fatalf("restored head %s %v %v, want %s %v %v", s2.head, s2.upcoming, s2.kinds, s1.head, s1.upcoming, s1.kinds)
+	}
+	if s2.upcoming[0] != req || s2.epoch == s1.epoch {
+		t.Fatalf("request %s not first or epoch unchanged", req)
+	}
+	if p2.lastCue() != s1.head {
+		t.Fatalf("restart cued %s, want the restored head %s", p2.lastCue(), s1.head)
+	}
+	sub := &subscriber{}
+	join(t, r2, sub, "", 0)
+	startCued(t, r2, p2)
+	if p2.lastCue() != req {
+		t.Fatalf("after the restored head started, cued %s, want %s", p2.lastCue(), req)
+	}
+	checkModel(t, r2, sub)
+}

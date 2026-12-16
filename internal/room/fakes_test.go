@@ -1,0 +1,404 @@
+package room
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
+	"github.com/jpmarr/kookbox/internal/auth"
+)
+
+type memStore struct {
+	mu      sync.Mutex
+	tracks  map[int64]Track
+	removed map[int64]bool
+	cycle   int64
+	bag     map[int64]int64
+	drawn   map[int64]bool
+	reserve map[int64]int64
+	queue   []*Entry
+	nextID  int64
+	panicOn string
+}
+
+func newMemStore(n int, dur time.Duration) *memStore {
+	m := &memStore{tracks: map[int64]Track{}, removed: map[int64]bool{}, cycle: 1, bag: map[int64]int64{},
+		drawn: map[int64]bool{}, reserve: map[int64]int64{}}
+	for i := range n {
+		m.add(Track{ID: int64(i + 1), Source: "local", Title: fmt.Sprintf("T%d", i+1), Duration: dur})
+	}
+	return m
+}
+
+func (m *memStore) add(t Track) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.tracks[t.ID] = t
+}
+
+func (m *memStore) remove(id int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.removed[id] = true
+}
+
+func (m *memStore) fill() {
+	for id := range m.tracks {
+		if c, ok := m.bag[id]; !ok || c != m.cycle {
+			m.bag[id] = m.cycle
+			delete(m.drawn, id)
+		}
+	}
+}
+
+func (m *memStore) live(id int64) bool { _, ok := m.tracks[id]; return ok && !m.removed[id] }
+
+func (m *memStore) Load(_ context.Context, _ int64) ([]*Entry, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.fill()
+	m.queue = slices.DeleteFunc(m.queue, func(e *Entry) bool { return !m.live(e.Track.ID) })
+	out := make([]*Entry, len(m.queue))
+	for i, e := range m.queue {
+		c := *e
+		out[i] = &c
+	}
+	return out, nil
+}
+
+func (m *memStore) Track(_ context.Context, id int64) (Track, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.live(id) {
+		return Track{}, ErrGone
+	}
+	return m.tracks[id], nil
+}
+
+func (m *memStore) queued(id int64) bool {
+	return slices.ContainsFunc(m.queue, func(e *Entry) bool { return e.Track.ID == id })
+}
+
+func (m *memStore) candidate(eligible Eligible, now time.Time) (int64, bool) {
+	var ids []int64
+	for id, c := range m.bag {
+		if c == m.cycle && !m.drawn[id] && m.reserve[id] == 0 && m.live(id) && !m.queued(id) {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		if eligible != nil && !eligible(id, now) {
+			m.drawn[id] = true
+			continue
+		}
+		return id, true
+	}
+	return 0, false
+}
+
+func (m *memStore) Draw(_ context.Context, _ int64, eligible Eligible, now time.Time) (Track, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if id, ok := m.candidate(eligible, now); ok {
+		return m.tracks[id], true, nil
+	}
+	for id, c := range m.bag {
+		if c == m.cycle && !m.drawn[id] && m.live(id) {
+			return Track{}, false, nil
+		}
+	}
+	m.cycle++
+	m.fill()
+	if id, ok := m.candidate(eligible, now); ok {
+		return m.tracks[id], true, nil
+	}
+	return Track{}, false, nil
+}
+
+func (m *memStore) Commit(_ context.Context, _ int64, c Change, _ time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.panicOn == "commit" {
+		m.panicOn = ""
+		panic("injected")
+	}
+	for _, e := range c.Order {
+		if e.ID == 0 && !m.live(e.Track.ID) {
+			return ErrGone
+		}
+	}
+	for _, e := range c.Removed {
+		for t, id := range m.reserve {
+			if id == e.ID {
+				delete(m.reserve, t)
+			}
+		}
+	}
+	m.queue = m.queue[:0]
+	for _, e := range c.Order {
+		if e.ID == 0 {
+			m.nextID++
+			e.ID = m.nextID
+			if e.Kind == Filler {
+				m.reserve[e.Track.ID] = e.ID
+			}
+		}
+		c := *e
+		m.queue = append(m.queue, &c)
+	}
+	for _, id := range c.Drawn {
+		m.drawn[id] = true
+		delete(m.reserve, id)
+	}
+	return nil
+}
+
+func (m *memStore) Refresh(_ context.Context, _ int64) ([]int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.fill()
+	var gone []int64
+	for _, e := range m.queue {
+		if !m.live(e.Track.ID) {
+			gone = append(gone, e.ID)
+		}
+	}
+	return gone, nil
+}
+
+// scriptedPlayer records commands; tests emit events by hand. Like the mixer, Started or Failed consumes the cue.
+type scriptedPlayer struct {
+	mu    sync.Mutex
+	cues  []string
+	cue   string
+	skips int
+	emit  func(PlayerEvent)
+}
+
+func (p *scriptedPlayer) Cue(it *Item) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	id := ""
+	if it != nil {
+		id = it.EntryID
+	}
+	p.cues = append(p.cues, id)
+	p.cue = id
+}
+
+func (p *scriptedPlayer) Skip() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.skips++
+}
+
+func (p *scriptedPlayer) lastCue() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.cue
+}
+
+func (p *scriptedPlayer) factory() PlayerFactory {
+	return func(_ string, emit func(PlayerEvent)) (Player, func(), error) {
+		p.mu.Lock()
+		p.emit = emit
+		p.mu.Unlock()
+		return p, func() {}, nil
+	}
+}
+
+func (p *scriptedPlayer) send(ev PlayerEvent) {
+	p.mu.Lock()
+	emit := p.emit
+	if (ev.Kind == Started || ev.Kind == Failed) && ev.EntryID == p.cue {
+		p.cue = ""
+	}
+	p.mu.Unlock()
+	emit(ev)
+}
+
+// subscriber records what a connection would receive and keeps a client-side model of the room.
+type subscriber struct {
+	mu       sync.Mutex
+	budget   int
+	refuse   bool
+	dead     bool
+	result   *kookboxv1.JoinRoomResult
+	err      *kookboxv1.Error
+	events   []*kookboxv1.Event
+	nowID    string
+	queue    []string
+	lastSeq  uint64
+	modelErr error
+}
+
+func (s *subscriber) Principal() auth.Principal { return auth.Principal{UserID: "dev:test"} }
+func (s *subscriber) ReplayBudget() int         { return s.budget }
+
+func (s *subscriber) Joined(ok *kookboxv1.JoinRoomResult, err *kookboxv1.Error) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.result, s.err = ok, err
+	return ok != nil && !s.refuse
+}
+
+func (s *subscriber) Deliver(ev *kookboxv1.Event) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.dead {
+		return false
+	}
+	s.events = append(s.events, ev)
+	s.apply(ev)
+	return true
+}
+
+func (s *subscriber) fail(format string, args ...any) {
+	if s.modelErr == nil {
+		s.modelErr = fmt.Errorf(format, args...)
+	}
+}
+
+func (s *subscriber) apply(ev *kookboxv1.Event) {
+	if snap := ev.GetSnapshot(); snap != nil {
+		s.lastSeq = ev.GetSeq()
+		s.nowID = snap.GetNowPlaying().GetId()
+		s.queue = s.queue[:0]
+		for _, e := range snap.GetQueue() {
+			s.queue = append(s.queue, e.GetId())
+		}
+		return
+	}
+	if ev.GetSeq() != s.lastSeq+1 {
+		s.fail("seq %d after %d", ev.GetSeq(), s.lastSeq)
+	}
+	s.lastSeq = ev.GetSeq()
+	if tc := ev.GetTrackChanged(); tc != nil {
+		s.nowID = tc.GetEntry().GetId()
+	}
+	for _, op := range ev.GetQueueChanged().GetOps() {
+		switch {
+		case op.GetInsert() != nil:
+			i := int(op.GetInsert().GetIndex())
+			if i > len(s.queue) {
+				s.fail("insert at %d into %d", i, len(s.queue))
+				return
+			}
+			s.queue = slices.Insert(s.queue, i, op.GetInsert().GetEntry().GetId())
+		case op.GetRemove() != nil:
+			i := slices.Index(s.queue, op.GetRemove().GetEntryId())
+			if i < 0 {
+				s.fail("remove unknown %s", op.GetRemove().GetEntryId())
+				return
+			}
+			s.queue = slices.Delete(s.queue, i, i+1)
+		}
+	}
+}
+
+func (s *subscriber) trackChanges() []*kookboxv1.Event {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []*kookboxv1.Event
+	for _, ev := range s.events {
+		if ev.GetTrackChanged() != nil {
+			out = append(out, ev)
+		}
+	}
+	return out
+}
+
+func (s *subscriber) snapshotCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for _, ev := range s.events {
+		if ev.GetSnapshot() != nil {
+			n++
+		}
+	}
+	return n
+}
+
+type roomState struct {
+	head     string
+	upcoming []string
+	kinds    []Kind
+	seq      uint64
+	epoch    string
+	subs     int
+}
+
+func stateOf(t *testing.T, r *Room) roomState {
+	t.Helper()
+	var s roomState
+	if !r.do(func() {
+		if r.head != nil {
+			s.head = r.head.key()
+		}
+		for _, e := range r.upcoming {
+			s.upcoming = append(s.upcoming, e.key())
+			s.kinds = append(s.kinds, e.Kind)
+		}
+		s.seq, s.epoch, s.subs = r.seq, r.epoch, len(r.subs)
+	}) {
+		t.Fatal("room closed")
+	}
+	return s
+}
+
+// checkModel asserts the subscriber's model, built only from events, matches the room.
+func checkModel(t *testing.T, r *Room, sub *subscriber) {
+	t.Helper()
+	st := stateOf(t, r)
+	sub.mu.Lock()
+	defer sub.mu.Unlock()
+	if sub.modelErr != nil {
+		t.Fatal(sub.modelErr)
+	}
+	if sub.nowID != st.head || !slices.Equal(sub.queue, st.upcoming) || sub.lastSeq != st.seq {
+		t.Fatalf("client model now=%s queue=%v seq=%d; room now=%s queue=%v seq=%d",
+			sub.nowID, sub.queue, sub.lastSeq, st.head, st.upcoming, st.seq)
+	}
+}
+
+func startRoom(t *testing.T, cfg Config) (*Room, context.CancelFunc) {
+	t.Helper()
+	if cfg.Slug == "" {
+		cfg.Slug = "test"
+	}
+	if cfg.Logger == nil {
+		cfg.Logger = slog.New(slog.DiscardHandler)
+	}
+	r := New(cfg)
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() { _ = r.Run(ctx) }()
+	t.Cleanup(func() {
+		cancel()
+		<-r.Done()
+	})
+	return r, cancel
+}
+
+func join(t *testing.T, r *Room, sub *subscriber, epoch string, lastSeq uint64) {
+	t.Helper()
+	r.Join(sub, epoch, lastSeq)
+	stateOf(t, r)
+}
+
+func request(t *testing.T, r *Room, trackID int64) string {
+	t.Helper()
+	res, e := r.Request(context.Background(), auth.Principal{UserID: "dev:amy"},
+		&kookboxv1.Request{Target: &kookboxv1.Request_Track{Track: &kookboxv1.TrackRef{Source: "local", Id: fmt.Sprint(trackID)}}})
+	if e != nil {
+		t.Fatalf("request %d: %v", trackID, e)
+	}
+	stateOf(t, r)
+	return res.GetEntryIds()[0]
+}

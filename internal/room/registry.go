@@ -1,0 +1,110 @@
+package room
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/jpmarr/kookbox/internal/gateway"
+	"github.com/jpmarr/kookbox/internal/store/db"
+)
+
+// DefaultSlug is the room created when there are none.
+const DefaultSlug = "main"
+
+// Catalog lists and creates rooms.
+type Catalog interface {
+	ListRooms(ctx context.Context) ([]db.Room, error)
+	CreateRoom(ctx context.Context, arg db.CreateRoomParams) (db.Room, error)
+}
+
+// RegistryConfig configures every room the registry starts.
+type RegistryConfig struct {
+	Rooms    Catalog
+	Store    Store
+	Players  PlayerFactory
+	Eligible Eligible
+	Upcoming int
+	Logger   *slog.Logger
+}
+
+// Registry runs every room and finds them by slug for the gateway.
+type Registry struct {
+	cfg RegistryConfig
+	wg  sync.WaitGroup
+
+	mu    sync.RWMutex
+	rooms map[string]*Room
+}
+
+var _ gateway.Hub = (*Registry)(nil)
+
+// NewRegistry returns an empty registry; Start loads the rooms.
+func NewRegistry(cfg RegistryConfig) *Registry {
+	if cfg.Logger == nil {
+		cfg.Logger = slog.Default()
+	}
+	return &Registry{cfg: cfg, rooms: map[string]*Room{}}
+}
+
+// Start creates the default room if there are none and starts every room's actor until ctx ends.
+func (g *Registry) Start(ctx context.Context) error {
+	rows, err := g.cfg.Rooms.ListRooms(ctx)
+	if err != nil {
+		return err
+	}
+	if len(rows) == 0 {
+		row, err := g.cfg.Rooms.CreateRoom(ctx, db.CreateRoomParams{Slug: DefaultSlug, Name: "Main", CreatedAt: time.Now().UnixMilli()})
+		if err != nil {
+			return err
+		}
+		rows = append(rows, row)
+	}
+	for _, row := range rows {
+		g.start(ctx, row)
+	}
+	return nil
+}
+
+func (g *Registry) start(ctx context.Context, row db.Room) {
+	r := New(Config{
+		ID: row.ID, Slug: row.Slug, Store: g.cfg.Store, Players: g.cfg.Players, Eligible: g.cfg.Eligible,
+		Upcoming: g.cfg.Upcoming, Logger: g.cfg.Logger,
+	})
+	g.mu.Lock()
+	g.rooms[row.Slug] = r
+	g.mu.Unlock()
+	g.wg.Go(func() {
+		err := r.Run(ctx)
+		g.mu.Lock()
+		delete(g.rooms, row.Slug)
+		g.mu.Unlock()
+		if err != nil && !errors.Is(err, context.Canceled) {
+			g.cfg.Logger.Error("room stopped", "room", row.Slug, "err", err)
+		}
+	})
+}
+
+// Room implements gateway.Hub.
+func (g *Registry) Room(slug string) (gateway.Room, error) {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	if r, ok := g.rooms[slug]; ok {
+		return r, nil
+	}
+	return nil, gateway.ErrNoRoom
+}
+
+// LibraryChanged tells every room the library changed.
+func (g *Registry) LibraryChanged() {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	for _, r := range g.rooms {
+		r.LibraryChanged()
+	}
+}
+
+// Wait blocks until every room has stopped.
+func (g *Registry) Wait() { g.wg.Wait() }

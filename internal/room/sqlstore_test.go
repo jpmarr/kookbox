@@ -1,0 +1,298 @@
+package room
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/jpmarr/kookbox/internal/store"
+	"github.com/jpmarr/kookbox/internal/store/db"
+)
+
+func openStore(t *testing.T) *store.Store {
+	t.Helper()
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "kookbox.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	return st
+}
+
+func createRoom(t *testing.T, st *store.Store, slug string) int64 {
+	t.Helper()
+	r, err := st.CreateRoom(context.Background(), db.CreateRoomParams{Slug: slug, Name: slug, CreatedAt: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r.ID
+}
+
+func addTracks(t *testing.T, st *store.Store, n int, dur time.Duration) []int64 {
+	t.Helper()
+	ids := make([]int64, n)
+	for i := range n {
+		id, err := st.UpsertTrack(context.Background(), db.UpsertTrackParams{
+			Source: "local", SourceRef: fmt.Sprintf("/music/%d-%d.mp3", time.Now().UnixNano(), i),
+			Title: fmt.Sprintf("Track %d", i), DurationMs: dur.Milliseconds(), Now: 1,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[i] = id
+	}
+	return ids
+}
+
+func removeTrack(t *testing.T, st *store.Store, id int64) {
+	t.Helper()
+	if err := st.RemoveTrack(context.Background(), db.RemoveTrackParams{ID: id, Now: 2}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func cycleOf(t *testing.T, st *store.Store, roomID int64) int64 {
+	t.Helper()
+	c, err := st.GetRoomCycle(context.Background(), roomID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// playOut simulates a filler being queued, starting and finishing.
+func playOut(t *testing.T, s *SQLStore, roomID int64, tr Track) {
+	t.Helper()
+	ctx := context.Background()
+	e := &Entry{Track: tr, Kind: Filler, CreatedAt: time.Now()}
+	if err := s.Commit(ctx, roomID, Change{Order: []*Entry{e}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Commit(ctx, roomID, Change{Order: []*Entry{e}, Drawn: []int64{tr.ID}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Commit(ctx, roomID, Change{Removed: []*Entry{e}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBagNoRepeatsWithinCycle(t *testing.T) {
+	for _, n := range []int{1, 2, 20} {
+		t.Run(fmt.Sprint(n), func(t *testing.T) {
+			st := openStore(t)
+			roomID := createRoom(t, st, "r")
+			addTracks(t, st, n, time.Second)
+			s := NewSQLStore(st)
+			ctx := context.Background()
+			if _, err := s.Load(ctx, roomID); err != nil {
+				t.Fatal(err)
+			}
+			for cycle := int64(1); cycle <= 3; cycle++ {
+				seen := map[int64]bool{}
+				for range n {
+					tr, ok, err := s.Draw(ctx, roomID, nil, time.Now())
+					if err != nil || !ok {
+						t.Fatalf("cycle %d draw: ok=%v err=%v", cycle, ok, err)
+					}
+					if seen[tr.ID] {
+						t.Fatalf("cycle %d repeated track %d", cycle, tr.ID)
+					}
+					seen[tr.ID] = true
+					if got := cycleOf(t, st, roomID); got != cycle {
+						t.Fatalf("drawing in cycle %d, room cycle is %d", cycle, got)
+					}
+					playOut(t, s, roomID, tr)
+				}
+			}
+		})
+	}
+}
+
+func TestBagSmallLibraryDoesNotBurnCycles(t *testing.T) {
+	st := openStore(t)
+	roomID := createRoom(t, st, "r")
+	addTracks(t, st, 2, time.Second)
+	s := NewSQLStore(st)
+	ctx := context.Background()
+	if _, err := s.Load(ctx, roomID); err != nil {
+		t.Fatal(err)
+	}
+	var queue []*Entry
+	for {
+		tr, ok, err := s.Draw(ctx, roomID, nil, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok {
+			break
+		}
+		queue = append(queue, &Entry{Track: tr, Kind: Filler, CreatedAt: time.Now()})
+		if err := s.Commit(ctx, roomID, Change{Order: queue}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if len(queue) > 2 {
+			t.Fatalf("queued %d entries from a 2-track library", len(queue))
+		}
+	}
+	if len(queue) != 2 {
+		t.Fatalf("queued %d, want 2", len(queue))
+	}
+	for range 5 {
+		if _, ok, err := s.Draw(ctx, roomID, nil, time.Now()); ok || err != nil {
+			t.Fatalf("draw with everything queued: ok=%v err=%v", ok, err)
+		}
+	}
+	if c := cycleOf(t, st, roomID); c > 2 {
+		t.Fatalf("cycle advanced to %d while everything was queued", c)
+	}
+}
+
+func TestBagEmptyLibrary(t *testing.T) {
+	st := openStore(t)
+	roomID := createRoom(t, st, "r")
+	s := NewSQLStore(st)
+	if _, ok, err := s.Draw(context.Background(), roomID, nil, time.Now()); ok || err != nil {
+		t.Fatalf("ok=%v err=%v", ok, err)
+	}
+}
+
+func TestBagEligibleHook(t *testing.T) {
+	st := openStore(t)
+	roomID := createRoom(t, st, "r")
+	ids := addTracks(t, st, 3, time.Second)
+	s := NewSQLStore(st)
+	ctx := context.Background()
+	if _, err := s.Load(ctx, roomID); err != nil {
+		t.Fatal(err)
+	}
+	banned := ids[1]
+	eligible := func(id int64, _ time.Time) bool { return id != banned }
+	for range 6 {
+		tr, ok, err := s.Draw(ctx, roomID, eligible, time.Now())
+		if err != nil || !ok {
+			t.Fatalf("ok=%v err=%v", ok, err)
+		}
+		if tr.ID == banned {
+			t.Fatal("drew an ineligible track")
+		}
+		playOut(t, s, roomID, tr)
+	}
+}
+
+func TestBagNewTracksJoinCurrentCycle(t *testing.T) {
+	st := openStore(t)
+	roomID := createRoom(t, st, "r")
+	addTracks(t, st, 1, time.Second)
+	s := NewSQLStore(st)
+	ctx := context.Background()
+	if _, err := s.Load(ctx, roomID); err != nil {
+		t.Fatal(err)
+	}
+	first, _, _ := s.Draw(ctx, roomID, nil, time.Now())
+	playOut(t, s, roomID, first)
+	added := addTracks(t, st, 1, time.Second)[0]
+	if _, err := s.Refresh(ctx, roomID); err != nil {
+		t.Fatal(err)
+	}
+	tr, ok, err := s.Draw(ctx, roomID, nil, time.Now())
+	if err != nil || !ok || tr.ID != added {
+		t.Fatalf("got %d ok=%v err=%v, want the new track %d", tr.ID, ok, err, added)
+	}
+	if c := cycleOf(t, st, roomID); c != 1 {
+		t.Fatalf("cycle %d, want 1", c)
+	}
+}
+
+func TestTrimmedFillerReturnsToBag(t *testing.T) {
+	st := openStore(t)
+	roomID := createRoom(t, st, "r")
+	addTracks(t, st, 1, time.Second)
+	s := NewSQLStore(st)
+	ctx := context.Background()
+	if _, err := s.Load(ctx, roomID); err != nil {
+		t.Fatal(err)
+	}
+	tr, _, _ := s.Draw(ctx, roomID, nil, time.Now())
+	e := &Entry{Track: tr, Kind: Filler, CreatedAt: time.Now()}
+	if err := s.Commit(ctx, roomID, Change{Order: []*Entry{e}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := s.Draw(ctx, roomID, nil, time.Now()); ok {
+		t.Fatal("reserved track drawn again")
+	}
+	if err := s.Commit(ctx, roomID, Change{Removed: []*Entry{e}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	again, ok, err := s.Draw(ctx, roomID, nil, time.Now())
+	if err != nil || !ok || again.ID != tr.ID {
+		t.Fatalf("got %d ok=%v err=%v, want %d back in the bag", again.ID, ok, err, tr.ID)
+	}
+	if c := cycleOf(t, st, roomID); c != 1 {
+		t.Fatalf("cycle %d, want 1", c)
+	}
+}
+
+func TestCommitOrdersAndLoadPrunes(t *testing.T) {
+	st := openStore(t)
+	roomID := createRoom(t, st, "r")
+	ids := addTracks(t, st, 4, time.Second)
+	s := NewSQLStore(st)
+	ctx := context.Background()
+	var es []*Entry
+	for i, id := range ids {
+		tr, err := s.Track(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		k := Filler
+		if i == 2 {
+			k = Request
+		}
+		es = append(es, &Entry{Track: tr, Kind: k, RequestedBy: "dev:jim", CreatedAt: time.UnixMilli(5)})
+	}
+	if err := s.Commit(ctx, roomID, Change{Order: es}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	reordered := []*Entry{es[0], es[2], es[3], es[1]}
+	if err := s.Commit(ctx, roomID, Change{Order: reordered}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	removeTrack(t, st, ids[3])
+	if _, err := s.Load(ctx, roomID); err != nil {
+		t.Fatal(err)
+	}
+	row, err := st.GetTrack(ctx, ids[3])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UpsertTrack(ctx, db.UpsertTrackParams{Source: "local", SourceRef: row.SourceRef, Title: "back", Now: 3}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Load(ctx, roomID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	removeTrack(t, st, ids[3])
+	want := []*Entry{es[0], es[2], es[1]}
+	if len(got) != len(want) {
+		t.Fatalf("loaded %d entries, want %d", len(got), len(want))
+	}
+	for i := range want {
+		if got[i].ID != want[i].ID || got[i].Kind != want[i].Kind || got[i].RequestedBy != want[i].RequestedBy {
+			t.Fatalf("entry %d: got %+v, want %+v", i, got[i], want[i])
+		}
+	}
+	if _, err := s.Track(ctx, ids[3]); !errors.Is(err, ErrGone) {
+		t.Fatalf("removed track: %v", err)
+	}
+	gone := &Entry{Track: Track{ID: ids[3]}, Kind: Request, CreatedAt: time.Now()}
+	if err := s.Commit(ctx, roomID, Change{Order: append(got, gone)}, time.Now()); !errors.Is(err, ErrGone) {
+		t.Fatalf("queueing a removed track: %v", err)
+	}
+	if gone.ID != 0 {
+		t.Fatal("failed commit assigned an id")
+	}
+}

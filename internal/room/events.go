@@ -1,0 +1,99 @@
+package room
+
+import (
+	"time"
+
+	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
+	"github.com/jpmarr/kookbox/internal/gateway"
+)
+
+func (r *Room) publish(body func(*kookboxv1.Event)) {
+	r.seq++
+	ev := &kookboxv1.Event{RoomId: r.cfg.Slug, Seq: r.seq, AtUnixMs: time.Now().UnixMilli()}
+	body(ev)
+	if len(r.ring) == r.cfg.ReplayRing {
+		copy(r.ring, r.ring[1:])
+		r.ring = r.ring[:len(r.ring)-1]
+	}
+	r.ring = append(r.ring, ev)
+	for sub := range r.subs {
+		if !sub.Deliver(ev) {
+			delete(r.subs, sub)
+		}
+	}
+}
+
+func (r *Room) publishQueue(reason kookboxv1.QueueChangeReason, by string, ops []*kookboxv1.QueueOp) {
+	if len(ops) == 0 {
+		return
+	}
+	r.publish(func(ev *kookboxv1.Event) {
+		ev.Body = &kookboxv1.Event_QueueChanged{QueueChanged: &kookboxv1.QueueChanged{Reason: reason, ByUserId: by, Ops: ops}}
+	})
+}
+
+func (r *Room) publishTrack() {
+	r.announced = ""
+	tc := &kookboxv1.TrackChanged{}
+	if r.head != nil {
+		r.announced = r.head.key()
+		tc.Entry = r.head.proto()
+		tc.StartsAtStreamPosMs = r.headPos
+	}
+	r.publish(func(ev *kookboxv1.Event) { ev.Body = &kookboxv1.Event_TrackChanged{TrackChanged: tc} })
+}
+
+func (r *Room) snapshot() *kookboxv1.Event {
+	s := &kookboxv1.Snapshot{Epoch: r.epoch, NowPlaying: r.head.proto(), Queue: make([]*kookboxv1.QueueEntry, 0, len(r.upcoming))}
+	if r.head != nil {
+		s.NowPlayingStartsAtStreamPosMs = r.headPos
+	}
+	for _, e := range r.upcoming {
+		s.Queue = append(s.Queue, e.proto())
+	}
+	return &kookboxv1.Event{RoomId: r.cfg.Slug, Seq: r.seq, AtUnixMs: time.Now().UnixMilli(),
+		Body: &kookboxv1.Event_Snapshot{Snapshot: s}}
+}
+
+// replayFrom returns the events after lastSeq, or ok=false when some of them have left the ring.
+func (r *Room) replayFrom(lastSeq uint64) (evs []*kookboxv1.Event, ok bool) {
+	if lastSeq == r.seq {
+		return nil, true
+	}
+	if len(r.ring) == 0 || r.ring[0].Seq > lastSeq+1 {
+		return nil, false
+	}
+	return r.ring[lastSeq+1-r.ring[0].Seq:], true
+}
+
+func (r *Room) join(sub gateway.Subscription, epoch string, lastSeq uint64) {
+	delete(r.subs, sub)
+	var replay []*kookboxv1.Event
+	resumed := epoch == r.epoch && lastSeq > 0 && lastSeq <= r.seq && r.seq-lastSeq <= uint64(max(sub.ReplayBudget(), 0))
+	if resumed {
+		replay, resumed = r.replayFrom(lastSeq)
+	}
+	if !sub.Joined(&kookboxv1.JoinRoomResult{Epoch: r.epoch, Seq: r.seq, Resumed: resumed}, nil) {
+		return
+	}
+	if !resumed {
+		replay = []*kookboxv1.Event{r.snapshot()}
+	}
+	for _, ev := range replay {
+		if !sub.Deliver(ev) {
+			return
+		}
+	}
+	r.subs[sub] = struct{}{}
+}
+
+func (r *Room) resync() {
+	r.epoch = newEpoch()
+	r.ring = r.ring[:0]
+	ev := r.snapshot()
+	for sub := range r.subs {
+		if !sub.Deliver(ev) {
+			delete(r.subs, sub)
+		}
+	}
+}

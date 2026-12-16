@@ -1,0 +1,656 @@
+package room
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strconv"
+	"time"
+	"unicode/utf8"
+
+	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
+	"github.com/jpmarr/kookbox/internal/auth"
+	"github.com/jpmarr/kookbox/internal/gateway"
+)
+
+// Defaults for Config.
+const (
+	DefaultUpcoming       = 20
+	DefaultReplayRing     = 256
+	DefaultEndGrace       = 2 * time.Second
+	DefaultFailureBackoff = 30 * time.Second
+	DefaultMaxFailures    = 5
+	maxDedication         = 280
+	maxPanics             = 5
+	panicWindow           = time.Minute
+)
+
+// ErrPanicLoop means a room closed after its handlers kept panicking.
+var ErrPanicLoop = errors.New("room: handlers keep panicking")
+
+// Config configures one room.
+type Config struct {
+	ID       int64
+	Slug     string
+	Store    Store
+	Players  PlayerFactory
+	Eligible Eligible
+	Logger   *slog.Logger
+
+	Upcoming       int
+	ReplayRing     int
+	EndGrace       time.Duration
+	FailureBackoff time.Duration
+	MaxFailures    int
+}
+
+func (c *Config) defaults() {
+	if c.Logger == nil {
+		c.Logger = slog.Default()
+	}
+	if c.Players == nil {
+		c.Players = TimerPlayers
+	}
+	if c.Upcoming <= 0 {
+		c.Upcoming = DefaultUpcoming
+	}
+	if c.ReplayRing <= 0 {
+		c.ReplayRing = DefaultReplayRing
+	}
+	if c.EndGrace <= 0 {
+		c.EndGrace = DefaultEndGrace
+	}
+	if c.FailureBackoff <= 0 {
+		c.FailureBackoff = DefaultFailureBackoff
+	}
+	if c.MaxFailures <= 0 {
+		c.MaxFailures = DefaultMaxFailures
+	}
+}
+
+// Room is one room's actor. All state is owned by the Run goroutine.
+type Room struct {
+	cfg  Config
+	log  *slog.Logger
+	mb   *mailbox
+	done chan struct{}
+
+	player Player
+	epoch  string
+	seq    uint64
+	ring   []*kookboxv1.Event
+	subs   map[gateway.Subscription]struct{}
+
+	head        *Entry
+	headStarted bool
+	headPos     *uint64
+	upcoming    []*Entry
+	announced   string
+
+	playing  string
+	cued     string
+	graceGen int
+	failures int
+	backoff  bool
+	skipping bool
+	skipBy   string
+	panics   []time.Time
+}
+
+var _ gateway.Room = (*Room)(nil)
+
+type (
+	msgJoin struct {
+		sub     gateway.Subscription
+		epoch   string
+		lastSeq uint64
+	}
+	msgLeave   struct{ sub gateway.Subscription }
+	msgRequest struct {
+		entry *Entry
+		reply chan requestReply
+	}
+	msgNext struct {
+		by    string
+		reply chan struct{}
+	}
+	msgPlayer  struct{ ev PlayerEvent }
+	msgLibrary struct{}
+	msgGrace   struct{ gen int }
+	msgBackoff struct{}
+	msgFunc    struct {
+		fn    func()
+		reply chan struct{}
+	}
+)
+
+type msg any
+
+type requestReply struct {
+	id  int64
+	err *kookboxv1.Error
+}
+
+// New creates a room; Run starts it.
+func New(cfg Config) *Room {
+	cfg.defaults()
+	return &Room{
+		cfg:  cfg,
+		log:  cfg.Logger.With("room", cfg.Slug),
+		mb:   newMailbox(),
+		done: make(chan struct{}),
+		subs: map[gateway.Subscription]struct{}{},
+	}
+}
+
+// Done is closed when Run has returned.
+func (r *Room) Done() <-chan struct{} { return r.done }
+
+// Run loads the queue, starts the player and handles messages until ctx ends.
+func (r *Room) Run(ctx context.Context) (err error) {
+	defer close(r.done)
+	defer func() { r.closeMailbox() }()
+	player, stop, err := r.cfg.Players(r.cfg.Slug, func(ev PlayerEvent) { r.mb.post(msgPlayer{ev}) })
+	if err != nil {
+		return fmt.Errorf("room %s: player: %w", r.cfg.Slug, err)
+	}
+	defer stop()
+	r.player = player
+	r.epoch = newEpoch()
+	if err := r.load(ctx); err != nil {
+		return fmt.Errorf("room %s: load: %w", r.cfg.Slug, err)
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-r.mb.wake:
+		}
+		for _, m := range r.mb.drain() {
+			if err := r.safeHandle(ctx, m); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+func (r *Room) closeMailbox() {
+	unavailable := &kookboxv1.Error{Code: kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, Detail: "room closed"}
+	for _, m := range r.mb.close() {
+		switch m := m.(type) {
+		case msgJoin:
+			m.sub.Joined(nil, unavailable)
+		case msgRequest:
+			m.reply <- requestReply{err: unavailable}
+		case msgNext:
+			close(m.reply)
+		case msgFunc:
+			close(m.reply)
+		}
+	}
+}
+
+// Join implements gateway.Room.
+func (r *Room) Join(sub gateway.Subscription, epoch string, lastSeq uint64) {
+	if !r.mb.post(msgJoin{sub, epoch, lastSeq}) {
+		sub.Joined(nil, &kookboxv1.Error{Code: kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, Detail: "room closed"})
+	}
+}
+
+// Leave implements gateway.Room.
+func (r *Room) Leave(sub gateway.Subscription) { r.mb.post(msgLeave{sub}) }
+
+// Request implements gateway.Room.
+func (r *Room) Request(ctx context.Context, p auth.Principal, req *kookboxv1.Request) (*kookboxv1.RequestResult, *kookboxv1.Error) {
+	if p.UserID == "" {
+		return nil, invalid(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "sign in to request")
+	}
+	if req.GetAlbum() != nil {
+		return nil, invalid(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "album requests are not supported yet")
+	}
+	ref := req.GetTrack()
+	if ref == nil {
+		return nil, invalid(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "nothing to request")
+	}
+	if utf8.RuneCountInString(req.GetDedication()) > maxDedication {
+		return nil, invalid(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "dedication is too long")
+	}
+	t, e := r.resolve(ctx, ref)
+	if e != nil {
+		return nil, e
+	}
+	reply := make(chan requestReply, 1)
+	m := msgRequest{
+		entry: &Entry{
+			Track: t, Kind: Request, RequestedBy: p.UserID, Dedication: req.GetDedication(),
+			Locked: req.GetLocked(), NonAutoplay: req.GetNonAutoplay(),
+		},
+		reply: reply,
+	}
+	if !r.mb.post(m) {
+		return nil, invalid(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room closed")
+	}
+	select {
+	case res := <-reply:
+		if res.err != nil {
+			return nil, res.err
+		}
+		return &kookboxv1.RequestResult{EntryIds: []string{entryKey(res.id)}}, nil
+	case <-ctx.Done():
+		return nil, invalid(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
+	}
+}
+
+func (r *Room) resolve(ctx context.Context, ref *kookboxv1.TrackRef) (Track, *kookboxv1.Error) {
+	unknown := invalid(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown track")
+	id, err := strconv.ParseInt(ref.GetId(), 10, 64)
+	if err != nil || id <= 0 {
+		return Track{}, unknown
+	}
+	t, err := r.cfg.Store.Track(ctx, id)
+	switch {
+	case errors.Is(err, ErrGone), err == nil && t.Source != ref.GetSource():
+		return Track{}, unknown
+	case err != nil:
+		r.log.Error("resolve track", "id", id, "err", err)
+		return Track{}, invalid(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")
+	}
+	return t, nil
+}
+
+// Next skips the current track. It returns once the player has been told.
+func (r *Room) Next(ctx context.Context, by string) error {
+	reply := make(chan struct{}, 1)
+	if !r.mb.post(msgNext{by: by, reply: reply}) {
+		return errors.New("room closed")
+	}
+	select {
+	case <-reply:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// LibraryChanged tells the room the library changed.
+func (r *Room) LibraryChanged() { r.mb.post(msgLibrary{}) }
+
+func invalid(code kookboxv1.ErrorCode, detail string) *kookboxv1.Error {
+	return &kookboxv1.Error{Code: code, Detail: detail}
+}
+
+func newEpoch() string { return rand.Text() }
+
+func (r *Room) safeHandle(ctx context.Context, m msg) (err error) {
+	defer func() {
+		p := recover()
+		if p == nil && err == nil {
+			return
+		}
+		if p != nil {
+			r.log.Error("room handler panicked", "panic", p, "msg", fmt.Sprintf("%T", m))
+		} else {
+			r.log.Error("room handler failed", "err", err, "msg", fmt.Sprintf("%T", m))
+		}
+		err = r.recoverFrom(ctx, m)
+	}()
+	return r.handle(ctx, m)
+}
+
+func (r *Room) recoverFrom(ctx context.Context, m msg) error {
+	switch m := m.(type) {
+	case msgRequest:
+		select {
+		case m.reply <- requestReply{err: invalid(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")}:
+		default:
+		}
+	case msgNext:
+		select {
+		case m.reply <- struct{}{}:
+		default:
+		}
+	case msgFunc:
+		close(m.reply)
+	}
+	now := time.Now()
+	r.panics = append(r.panics, now)
+	for len(r.panics) > 0 && now.Sub(r.panics[0]) > panicWindow {
+		r.panics = r.panics[1:]
+	}
+	if len(r.panics) >= maxPanics {
+		r.log.Error("closing room: handlers keep failing")
+		return ErrPanicLoop
+	}
+	if err := r.reload(ctx); err != nil {
+		r.log.Error("reload after failure", "err", err)
+	}
+	r.resync()
+	return nil
+}
+
+func (r *Room) handle(ctx context.Context, m msg) error {
+	switch m := m.(type) {
+	case msgJoin:
+		r.join(m.sub, m.epoch, m.lastSeq)
+	case msgLeave:
+		delete(r.subs, m.sub)
+	case msgRequest:
+		return r.request(ctx, m)
+	case msgNext:
+		if r.playing != "" {
+			r.skipping, r.skipBy = true, m.by
+			r.player.Skip()
+		}
+		m.reply <- struct{}{}
+	case msgPlayer:
+		switch m.ev.Kind {
+		case Started:
+			return r.started(ctx, m.ev)
+		case Ended:
+			return r.ended(ctx, m.ev)
+		case Failed:
+			return r.failed(ctx, m.ev)
+		}
+	case msgLibrary:
+		return r.libraryChanged(ctx)
+	case msgGrace:
+		if m.gen == r.graceGen && r.head == nil {
+			r.skipping = false
+			if r.announced != "" {
+				r.publishTrack()
+			}
+		}
+	case msgBackoff:
+		r.backoff, r.failures = false, 0
+		r.recue()
+	case msgFunc:
+		m.fn()
+		close(m.reply)
+	}
+	return nil
+}
+
+func (r *Room) load(ctx context.Context) error {
+	if err := r.reload(ctx); err != nil {
+		return err
+	}
+	if err := r.refill(ctx); err != nil {
+		return err
+	}
+	r.recue()
+	return nil
+}
+
+func (r *Room) reload(ctx context.Context) error {
+	entries, err := r.cfg.Store.Load(ctx, r.cfg.ID)
+	if err != nil {
+		return err
+	}
+	r.head, r.headStarted, r.headPos, r.upcoming = nil, false, nil, nil
+	if len(entries) > 0 {
+		r.head, entries = entries[0], entries[1:]
+		r.headStarted = r.head.key() == r.playing
+		r.announced = r.head.key()
+	}
+	up, changed := normalize(entries)
+	r.upcoming = up
+	if changed {
+		return r.commit(ctx, Change{Order: withHead(r.head, up)})
+	}
+	return nil
+}
+
+func (r *Room) commit(ctx context.Context, c Change) error {
+	return r.cfg.Store.Commit(ctx, r.cfg.ID, c, time.Now())
+}
+
+func (r *Room) request(ctx context.Context, m msgRequest) error {
+	e := m.entry
+	e.CreatedAt = time.Now()
+	idx := requestIndex(r.upcoming)
+	up, trimmed := trimFillers(inserted(r.upcoming, idx, e), r.cfg.Upcoming)
+	err := r.commit(ctx, Change{Removed: trimmed, Order: withHead(r.head, up)})
+	if errors.Is(err, ErrGone) {
+		m.reply <- requestReply{err: invalid(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown track")}
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	r.upcoming = up
+	m.reply <- requestReply{id: e.ID}
+	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_REQUESTED, e.RequestedBy,
+		append([]*kookboxv1.QueueOp{insertOp(idx, e)}, removeOps(trimmed)...))
+	r.recue()
+	return nil
+}
+
+func (r *Room) refill(ctx context.Context) error {
+	var ops []*kookboxv1.QueueOp
+	defer func() {
+		r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_FILLER, "", ops)
+	}()
+	for len(r.upcoming) < r.cfg.Upcoming {
+		t, ok, err := r.cfg.Store.Draw(ctx, r.cfg.ID, r.cfg.Eligible, time.Now())
+		if err != nil || !ok {
+			return err
+		}
+		e := &Entry{Track: t, Kind: Filler, CreatedAt: time.Now()}
+		up := inserted(r.upcoming, len(r.upcoming), e)
+		if err := r.commit(ctx, Change{Order: withHead(r.head, up)}); err != nil {
+			if errors.Is(err, ErrGone) {
+				continue
+			}
+			return err
+		}
+		r.upcoming = up
+		ops = append(ops, insertOp(len(up)-1, e))
+	}
+	return nil
+}
+
+func (r *Room) desired() *Entry {
+	switch {
+	case r.backoff:
+		return nil
+	case r.head != nil && !r.headStarted:
+		return r.head
+	case len(r.upcoming) > 0:
+		return r.upcoming[0]
+	}
+	return nil
+}
+
+func (r *Room) recue() {
+	d := r.desired()
+	key := ""
+	if d != nil {
+		key = d.key()
+	}
+	if key == r.cued {
+		return
+	}
+	r.cued = key
+	if d == nil {
+		r.player.Cue(nil)
+		return
+	}
+	r.player.Cue(&Item{EntryID: key, Track: d.Track})
+}
+
+func position(ev PlayerEvent) *uint64 {
+	if !ev.OnStream {
+		return nil
+	}
+	ms := uint64(max(ev.Pos.Milliseconds(), 0))
+	return &ms
+}
+
+func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
+	if ev.EntryID == r.cued {
+		r.cued = ""
+	}
+	r.playing = ev.EntryID
+	r.failures = 0
+	if r.head != nil && r.head.key() == ev.EntryID {
+		if r.headStarted {
+			return nil
+		}
+		if err := r.commit(ctx, Change{Order: withHead(r.head, r.upcoming), Drawn: []int64{r.head.Track.ID}}); err != nil {
+			return err
+		}
+		r.headStarted, r.headPos = true, position(ev)
+		r.publishTrack()
+		r.recue()
+		return nil
+	}
+	idx := indexOf(r.upcoming, ev.EntryID)
+	if idx < 0 {
+		r.log.Warn("player started an entry that is no longer queued; skipping it", "entry", ev.EntryID)
+		r.player.Skip()
+		return nil
+	}
+	e := r.upcoming[idx]
+	up := without(r.upcoming, e)
+	var removed []*Entry
+	if r.head != nil {
+		removed = []*Entry{r.head}
+	}
+	if err := r.commit(ctx, Change{Removed: removed, Order: withHead(e, up), Drawn: []int64{e.Track.ID}}); err != nil {
+		return err
+	}
+	r.head, r.headStarted, r.headPos, r.upcoming = e, true, position(ev), up
+	reason, by := kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_PLAYING_CHANGED, ""
+	if r.skipping {
+		reason, by = kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_SKIPPED, r.skipBy
+		r.skipping, r.skipBy = false, ""
+	}
+	r.publishTrack()
+	r.publishQueue(reason, by, []*kookboxv1.QueueOp{removeOp(e)})
+	if err := r.refill(ctx); err != nil {
+		return err
+	}
+	r.recue()
+	return nil
+}
+
+func (r *Room) ended(ctx context.Context, ev PlayerEvent) error {
+	if r.playing == ev.EntryID {
+		r.playing = ""
+	}
+	if ev.Err != nil {
+		r.failures++
+		r.log.Warn("track ended with an error", "entry", ev.EntryID, "err", ev.Err)
+	}
+	if r.head == nil || r.head.key() != ev.EntryID {
+		return nil
+	}
+	if err := r.commit(ctx, Change{Removed: []*Entry{r.head}, Order: r.upcoming}); err != nil {
+		return err
+	}
+	r.head, r.headStarted, r.headPos = nil, false, nil
+	r.graceGen++
+	gen := r.graceGen
+	time.AfterFunc(r.cfg.EndGrace, func() { r.mb.post(msgGrace{gen}) })
+	r.checkFailures()
+	r.recue()
+	return nil
+}
+
+func (r *Room) failed(ctx context.Context, ev PlayerEvent) error {
+	if ev.EntryID == r.cued {
+		r.cued = ""
+	}
+	r.failures++
+	r.log.Warn("track failed to start", "entry", ev.EntryID, "err", ev.Err)
+	var e *Entry
+	wasHead := r.head != nil && !r.headStarted && r.head.key() == ev.EntryID
+	if wasHead {
+		e = r.head
+	} else if i := indexOf(r.upcoming, ev.EntryID); i >= 0 {
+		e = r.upcoming[i]
+	}
+	if e != nil {
+		head, up := r.head, without(r.upcoming, e)
+		if wasHead {
+			head = nil
+		}
+		if err := r.commit(ctx, Change{Removed: []*Entry{e}, Order: withHead(head, up), Drawn: []int64{e.Track.ID}}); err != nil {
+			return err
+		}
+		r.head, r.upcoming = head, up
+		if wasHead {
+			r.headStarted, r.headPos = false, nil
+			r.publishTrack()
+		} else {
+			r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_ERRORED, "", []*kookboxv1.QueueOp{removeOp(e)})
+		}
+		if err := r.refill(ctx); err != nil {
+			return err
+		}
+	}
+	r.checkFailures()
+	r.recue()
+	return nil
+}
+
+func (r *Room) checkFailures() {
+	if r.backoff || r.failures < r.cfg.MaxFailures {
+		return
+	}
+	r.backoff = true
+	r.log.Warn("tracks keep failing; pausing playback", "failures", r.failures, "retry_in", r.cfg.FailureBackoff)
+	time.AfterFunc(r.cfg.FailureBackoff, func() { r.mb.post(msgBackoff{}) })
+}
+
+func (r *Room) libraryChanged(ctx context.Context) error {
+	gone, err := r.cfg.Store.Refresh(ctx, r.cfg.ID)
+	if err != nil {
+		return err
+	}
+	isGone := make(map[int64]bool, len(gone))
+	for _, id := range gone {
+		isGone[id] = true
+	}
+	var queued []*Entry
+	for _, e := range r.upcoming {
+		if isGone[e.ID] {
+			queued = append(queued, e)
+		}
+	}
+	head, removed := r.head, queued
+	headGone := head != nil && !r.headStarted && isGone[head.ID]
+	if headGone {
+		removed = append(slices.Clone(queued), head)
+		head = nil
+	}
+	if len(removed) > 0 {
+		up := without(r.upcoming, queued...)
+		if err := r.commit(ctx, Change{Removed: removed, Order: withHead(head, up)}); err != nil {
+			return err
+		}
+		r.head, r.upcoming = head, up
+		if headGone {
+			r.publishTrack()
+		}
+		r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UNSPECIFIED, "", removeOps(queued))
+	}
+	if err := r.refill(ctx); err != nil {
+		return err
+	}
+	r.recue()
+	return nil
+}
+
+// do runs fn on the actor goroutine and waits for it.
+func (r *Room) do(fn func()) bool {
+	reply := make(chan struct{})
+	if !r.mb.post(msgFunc{fn: fn, reply: reply}) {
+		return false
+	}
+	<-reply
+	return true
+}
