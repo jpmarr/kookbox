@@ -1,0 +1,135 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GO_VERSION: "1.27.5"
+  BUF_VERSION: "1.76.0"
+  FLUTTER_VERSION: "3.50.3"
+  GITLEAKS_VERSION: "8.30.1"
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+      - run: make test-go
+      - run: make lint-go lint-ci
+
+  proto:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: bufbuild/buf-action@v1.7.0
+        with:
+          version: ${{ env.BUF_VERSION }}
+          setup_only: true
+      - run: make lint-proto
+      - name: buf breaking
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git cat-file -e "${BASE_SHA}^{commit}" || { echo "base commit ${BASE_SHA} not fetched"; exit 1; }
+          if ! git ls-tree -r --name-only "$BASE_SHA" -- proto | grep -q '\.proto$'; then
+            echo "base has no protos; nothing to compare"
+            exit 0
+          fi
+          buf breaking --against ".git#ref=${BASE_SHA}"
+
+  client:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: subosito/flutter-action@v2.24.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter --version | head -1 | grep -q "Flutter ${FLUTTER_VERSION} "
+      - run: make lint-client
+      - run: make test-client
+      - run: make client
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: web-client
+          path: client/build/web
+          if-no-files-found: error
+          retention-days: 7
+
+  codegen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+      - uses: bufbuild/buf-action@v1.7.0
+        with:
+          version: ${{ env.BUF_VERSION }}
+          setup_only: true
+      - uses: subosito/flutter-action@v2.24.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: make tools check-gen
+
+  package:
+    needs: [go, client]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: web-client
+          path: client/build/web
+      - run: make embed cross
+      - run: scripts/smoke.sh bin/kookbox-linux-amd64
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: kookbox-linux
+          path: bin/kookbox-linux-*
+          if-no-files-found: error
+          retention-days: 7
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSLO "${base}/${tarball}"
+          curl -fsSLO "${base}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep " ${tarball}\$" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" | sha256sum -c -
+          tar -xzf "$tarball" gitleaks
+          sudo install gitleaks /usr/local/bin/gitleaks
+      - run: gitleaks git --redact --no-banner .
