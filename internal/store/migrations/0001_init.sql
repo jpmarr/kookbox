@@ -64,6 +64,10 @@ BEGIN
 END;
 
 CREATE TRIGGER tracks_fts_update AFTER UPDATE OF title, artist_id, album_id, removed_at ON tracks
+WHEN old.title IS NOT new.title
+    OR old.artist_id IS NOT new.artist_id
+    OR old.album_id IS NOT new.album_id
+    OR (old.removed_at IS NULL) <> (new.removed_at IS NULL)
 BEGIN
     DELETE FROM tracks_fts WHERE rowid = old.id;
     INSERT INTO tracks_fts (rowid, title, artist, album)

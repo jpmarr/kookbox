@@ -66,7 +66,10 @@ func (q *Queries) DeleteQueueEntry(ctx context.Context, id int64) error {
 }
 
 const listQueue = `-- name: ListQueue :many
-SELECT id, room_id, position, track_id, kind, requested_by, dedication, locked, created_at FROM queue_entries WHERE room_id = ? ORDER BY position
+SELECT q.id, q.room_id, q.position, q.track_id, q.kind, q.requested_by, q.dedication, q.locked, q.created_at FROM queue_entries q
+JOIN tracks t ON t.id = q.track_id
+WHERE q.room_id = ? AND t.removed_at IS NULL
+ORDER BY q.position
 `
 
 func (q *Queries) ListQueue(ctx context.Context, roomID int64) ([]QueueEntry, error) {

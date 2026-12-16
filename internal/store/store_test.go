@@ -290,6 +290,37 @@ func equal(a, b []int64) bool {
 	return true
 }
 
+func TestUnchangedUpsertSkipsFTSRewrite(t *testing.T) {
+	s := openTemp(t)
+	ctx := t.Context()
+	conn, err := s.DB.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	q := db.New(conn)
+	params := db.UpsertTrackParams{Source: "local", SourceRef: "a.flac", Title: "Halo", Now: 1}
+	if _, err := q.UpsertTrack(ctx, params); err != nil {
+		t.Fatal(err)
+	}
+	changes := func() (n int64) {
+		t.Helper()
+		if err := conn.QueryRowContext(ctx, "SELECT total_changes()").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	before := changes()
+	params.Now = 2
+	if _, err := q.UpsertTrack(ctx, params); err != nil {
+		t.Fatal(err)
+	}
+	if got := changes() - before; got != 1 {
+		t.Errorf("unchanged upsert made %d row changes, want 1 (no FTS rewrite)", got)
+	}
+}
+
 func TestUpsertIdentity(t *testing.T) {
 	s := openTemp(t)
 	ctx := t.Context()
@@ -396,8 +427,14 @@ func TestQueue(t *testing.T) {
 	if next.ID <= q[0].ID {
 		t.Errorf("queue entry id %d reused (last deleted %d)", next.ID, q[0].ID)
 	}
+	if _, err := s.AppendQueueEntry(ctx, db.AppendQueueEntryParams{RoomID: room.ID, TrackID: b, Kind: "request", CreatedAt: 3}); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.RemoveTrack(ctx, db.RemoveTrackParams{ID: b, Now: 3}); err != nil {
 		t.Fatal(err)
+	}
+	if q, _ = s.ListQueue(ctx, room.ID); len(q) != 1 || q[0].TrackID != a {
+		t.Fatalf("queue after removing a queued track = %+v", q)
 	}
 	for _, missing := range []int64{9999, b} {
 		_, err := s.AppendQueueEntry(ctx, db.AppendQueueEntryParams{RoomID: room.ID, TrackID: missing, Kind: "request", CreatedAt: 1})

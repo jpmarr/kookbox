@@ -9,7 +9,10 @@ WHERE t.id = @track_id AND t.removed_at IS NULL
 RETURNING *;
 
 -- name: ListQueue :many
-SELECT * FROM queue_entries WHERE room_id = ? ORDER BY position;
+SELECT q.* FROM queue_entries q
+JOIN tracks t ON t.id = q.track_id
+WHERE q.room_id = ? AND t.removed_at IS NULL
+ORDER BY q.position;
 
 -- name: DeleteQueueEntry :exec
 DELETE FROM queue_entries WHERE id = ?;
