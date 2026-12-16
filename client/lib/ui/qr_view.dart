@@ -39,12 +39,23 @@ class _QrViewState extends State<QrView> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    // Many phone scanners cannot read inverted codes, so modules are always the darker colour.
+    final (
+      light,
+      dark,
+    ) = colors.surface.computeLuminance() >= colors.onSurface.computeLuminance()
+        ? (colors.surface, colors.onSurface)
+        : (colors.onSurface, colors.surface);
+    final finder =
+        colors.primary.computeLuminance() < light.computeLuminance() / 2
+        ? colors.primary
+        : dark;
     final paint = CustomPaint(
       painter: QrPainter(
         image: _image,
-        background: colors.surface,
-        module: colors.onSurface,
-        finder: colors.primary,
+        background: light,
+        module: dark,
+        finder: finder,
       ),
     );
     return Semantics(

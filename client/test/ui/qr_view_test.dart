@@ -48,9 +48,20 @@ void main() {
     });
   }
 
-  testWidgets('uses theme colours with a quiet zone', (tester) async {
+  testWidgets('paints dark modules on a light quiet zone', (tester) async {
     final painter = await pumpQr(tester, 'https://kookbox.test/join#t=x');
     final colors = theme.colorScheme;
+    final lightFirst =
+        colors.surface.computeLuminance() >=
+        colors.onSurface.computeLuminance();
+    final light = lightFirst ? colors.surface : colors.onSurface;
+    final dark = lightFirst ? colors.onSurface : colors.surface;
+    expect(painter.background, light);
+    expect(painter.module, dark);
+    expect(
+      painter.finder.computeLuminance(),
+      lessThan(light.computeLuminance()),
+    );
     final unit = 300 / (painter.moduleCount + 2 * qrQuietZone);
     expect(
       tester.renderObject(
@@ -60,10 +71,10 @@ void main() {
         ),
       ),
       paints
-        ..rect(rect: const Rect.fromLTWH(0, 0, 300, 300), color: colors.surface)
-        ..path(color: colors.onSurface, excludes: [Offset(unit * 2, unit * 2)])
+        ..rect(rect: const Rect.fromLTWH(0, 0, 300, 300), color: light)
+        ..path(color: dark, excludes: [Offset(unit * 2, unit * 2)])
         ..path(
-          color: colors.primary,
+          color: painter.finder,
           includes: [Offset(unit * 4.5, unit * 4.5)],
           excludes: [Offset(unit * 2, unit * 2)],
         ),

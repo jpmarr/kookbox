@@ -29,7 +29,7 @@ Consequences for us:
 ```
 client/
   lib/
-    app/            router (go_router): /, /room/:id, /display, /join/:token, /admin
+    app/            router (go_router): /, /room/:id, /display, /join#t=, /pair#c=, /handoff#t=, /signin
     proto/          generated protobuf (buf → protoc_plugin)
     net/            WebSocket client: reconnect + backoff, snapshot/resume, command futures
     state/          Riverpod 3 providers: session, room projection, library, charts, theme
