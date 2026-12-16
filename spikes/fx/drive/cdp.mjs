@@ -1,9 +1,4 @@
-// Drives a real (headed, GPU) Chrome over CDP for the FX spike.
-// usage: node cdp.mjs <mode> <url> <out> [width height]
-//   shot  – wait, screenshot to <out>.png
-//   input – tap buttons, drag-scroll the queue, tap empty space; screenshots <out>-*.png
-//   trace – record a DevTools timeline for 10 s; frame summary to <out>.json
-//   bench – load with autorun and wait for the results POST (server writes the file)
+// usage: node cdp.mjs shot|input|trace|bench <url> <out> [width height]
 import { spawn } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';

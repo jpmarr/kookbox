@@ -61,7 +61,6 @@ class FxGame extends FlameGame {
   }
 }
 
-/// Constant-count ambient snow: one component, packed arrays, three drawRawPoints calls.
 class SnowField extends Component with HasGameReference<FxGame> {
   SnowField(this.count, this._rng)
     : _x = Float32List(count),
