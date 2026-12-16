@@ -85,7 +85,12 @@ func TestLostAccessClosesUserWith4004(t *testing.T) {
 	_, url := newServer(t, Config{Hub: fakeHub{"r1": newFakeRoom("r1")}, Revocations: revs})
 	amy := joined(t, url+"?user=amy&device=d1")
 	bob := joined(t, url+"?user=bob&device=d2")
-	revs.revoke(auth.Revocation{UserID: "amy"})
+	revs.revoke(auth.Revocation{UserID: "amy", RoomID: 2, Room: "r2"})
+	amy.join("j2", "r1", "", 0)
+	if res := amy.result(); res.GetJoinRoom() == nil {
+		t.Fatalf("a revocation for another room closed amy: %v", res)
+	}
+	revs.revoke(auth.Revocation{UserID: "amy", RoomID: 1, Room: "r1"})
 	if code := amy.closeStatus(); code != closeAccess {
 		t.Fatalf("close status %d, want %d", code, closeAccess)
 	}

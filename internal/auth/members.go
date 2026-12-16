@@ -105,6 +105,10 @@ func (s *Service) SetMember(ctx context.Context, actor Principal, roomID int64, 
 	if err := s.manage(ctx, actor, roomID, userID); err != nil {
 		return err
 	}
+	lost, err := s.lostAccess(ctx, userID, roomID)
+	if err != nil {
+		return err
+	}
 	if _, err := s.st.GetUser(ctx, userID); errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	} else if err != nil {
@@ -144,10 +148,10 @@ func (s *Service) SetMember(ctx context.Context, actor Principal, roomID int64, 
 			next.deny = next.deny.With(p)
 		}
 	}
-	if existed && !grantsWithin(old, next, capSet) {
+	if demoted && !grantsWithin(old, next, capSet) {
 		return ErrForbidden
 	}
-	err := s.st.InTx(ctx, func(q *db.Queries) error {
+	err = s.st.InTx(ctx, func(q *db.Queries) error {
 		if err := q.UpsertMembership(ctx, db.UpsertMembershipParams{RoomID: roomID, UserID: userID, Role: next.role.String(), CreatedAt: s.now().UnixMilli()}); err != nil {
 			return err
 		}
@@ -174,7 +178,7 @@ func (s *Service) SetMember(ctx context.Context, actor Principal, roomID int64, 
 	}
 	s.access.setMember(roomID, userID, next)
 	if old.role != 0 && !rules.Effective(next.role, next.allow, next.deny).Has(rules.Join) {
-		s.publish(s.lostAccess(ctx, userID, roomID))
+		s.publish(lost)
 	}
 	return nil
 }
@@ -204,7 +208,11 @@ func (s *Service) RemoveMember(ctx context.Context, actor Principal, roomID int6
 	if err := s.manage(ctx, actor, roomID, userID); err != nil {
 		return err
 	}
-	err := s.st.InTx(ctx, func(q *db.Queries) error {
+	lost, err := s.lostAccess(ctx, userID, roomID)
+	if err != nil {
+		return err
+	}
+	err = s.st.InTx(ctx, func(q *db.Queries) error {
 		n, err := q.DeleteMembership(ctx, db.DeleteMembershipParams{RoomID: roomID, UserID: userID})
 		if err != nil {
 			return err
@@ -221,16 +229,16 @@ func (s *Service) RemoveMember(ctx context.Context, actor Principal, roomID int6
 		return err
 	}
 	s.access.removeMember(roomID, userID)
-	s.publish(s.lostAccess(ctx, userID, roomID))
+	s.publish(lost)
 	return nil
 }
 
-func (s *Service) lostAccess(ctx context.Context, userID string, roomID int64) Revocation {
+func (s *Service) lostAccess(ctx context.Context, userID string, roomID int64) (Revocation, error) {
 	slug, err := s.st.GetRoomSlug(ctx, roomID)
-	if err != nil {
-		s.cfg.Logger.Warn("room slug lookup failed", "room", roomID, "err", err)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Revocation{}, ErrNotFound
 	}
-	return Revocation{UserID: userID, RoomID: roomID, Room: slug}
+	return Revocation{UserID: userID, RoomID: roomID, Room: slug}, err
 }
 
 func (s *Service) manage(ctx context.Context, actor Principal, roomID int64, target string) error {

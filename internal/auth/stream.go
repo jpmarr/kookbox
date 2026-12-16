@@ -63,7 +63,7 @@ func (s *Service) streamStillValid(c *streamConn) bool {
 	if c.key != nil {
 		return s.streamKeyValid(c.roomID, c.key)
 	}
-	return s.DeviceActive(c.deviceID) && s.access.ForRoom(c.roomID).Allows(c.userID, rules.Join)
+	return (c.deviceID == "" || s.DeviceActive(c.deviceID)) && s.access.ForRoom(c.roomID).Allows(c.userID, rules.Join)
 }
 
 // StreamGate admits a room's stream to a signed-in member or to a holder of the room's stream key (?k=),

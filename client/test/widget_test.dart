@@ -191,9 +191,10 @@ void main() {
     expect(browser.posted, ['join:tok:Gus']);
     expect(find.text('kookbox · main'), findsOneWidget);
     browser.meFailure = null;
-    await tester.pump(const Duration(seconds: 30));
-    await tester.pumpAndSettle();
-    await goLive(tester, browser.transports.last);
+    for (var i = 0; i < 120 && browser.transports.isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+    await goLive(tester, browser.transports.single);
   });
 
   testWidgets('a malformed invite link says it is incomplete', (tester) async {

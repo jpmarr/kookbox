@@ -745,6 +745,8 @@ func TestRevocationEnds(t *testing.T) {
 		{room, "d2", "u1", 0, "main", true},
 		{room, "d2", "u1", 8, "other", false},
 		{room, "d2", "u2", 7, "main", false},
+		{Revocation{UserID: "u1", RoomID: 7}, "d2", "u1", 0, "", false},
+		{Revocation{UserID: "u1", Room: "main"}, "d2", "u1", 0, "", false},
 	} {
 		if got := c.r.Ends(c.dev, c.user, c.id, c.slug); got != c.want {
 			t.Errorf("%+v.Ends(%s,%s,%d,%s) = %v", c.r, c.dev, c.user, c.id, c.slug, got)
@@ -774,6 +776,10 @@ func TestDemotionCannotLiftDeniesAboveTheActor(t *testing.T) {
 	}
 	if f.svc.Access().ForRoom(f.room).Allows(dj.UserID, rules.RequestTrack) {
 		t.Error("deny lost")
+	}
+	djRole := rules.RoleDJ
+	if err := f.svc.SetMember(t.Context(), mod, f.room, dj.UserID, MemberChange{Role: &djRole}); err != nil {
+		t.Fatalf("promotion within the role cap: %v", err)
 	}
 }
 

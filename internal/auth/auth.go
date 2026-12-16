@@ -49,7 +49,7 @@ func (r Revocation) Ends(deviceID, userID string, roomID int64, room string) boo
 	if r.DeviceID != "" {
 		return deviceID == r.DeviceID
 	}
-	return userID == r.UserID && (roomID == r.RoomID || room == r.Room)
+	return userID == r.UserID && ((r.RoomID != 0 && roomID == r.RoomID) || (r.Room != "" && room == r.Room))
 }
 
 const maxNameRunes = 40

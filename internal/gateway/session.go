@@ -329,12 +329,19 @@ func (s *session) join(id string, j *kookboxv1.JoinRoom) {
 		return
 	}
 
+	slug := j.GetRoomId()
+	s.roomSlug.Store(&slug)
+	var joined bool
+	defer func() {
+		if !joined {
+			s.roomSlug.Store(nil)
+		}
+	}()
 	sub := &subscription{s: s, commandID: id, answered: make(chan bool, 1)}
 	room.Join(sub, j.GetEpoch(), j.GetLastSeq())
 
 	timer := time.NewTimer(joinTimeout)
 	defer timer.Stop()
-	var joined bool
 	select {
 	case joined = <-sub.answered:
 	case <-timer.C:
@@ -351,8 +358,6 @@ func (s *session) join(id string, j *kookboxv1.JoinRoom) {
 	}
 	if joined {
 		s.room, s.sub = room, sub
-		slug := j.GetRoomId()
-		s.roomSlug.Store(&slug)
 	}
 }
 
