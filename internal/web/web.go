@@ -239,11 +239,12 @@ func (h *handler) serveIdentity(w http.ResponseWriter, r *http.Request, name str
 // serveEncoded ignores Range.
 func (h *handler) serveEncoded(w http.ResponseWriter, r *http.Request, v *variant) {
 	header := w.Header()
-	if im := r.Header.Get("If-Match"); im != "" && !etagMatches(im, v.etag, true) {
+	if im := r.Header.Values("If-Match"); len(im) > 0 && !etagMatches(im, v.etag, true) {
+		header.Set("Cache-Control", "no-store")
 		http.Error(w, http.StatusText(http.StatusPreconditionFailed), http.StatusPreconditionFailed)
 		return
 	}
-	if etagMatches(r.Header.Get("If-None-Match"), v.etag, false) {
+	if etagMatches(r.Header.Values("If-None-Match"), v.etag, false) {
 		header.Del("Content-Type")
 		w.WriteHeader(http.StatusNotModified)
 		return
@@ -263,14 +264,26 @@ func (h *handler) serveEncoded(w http.ResponseWriter, r *http.Request, v *varian
 	}
 }
 
-func etagMatches(header, etag string, strong bool) bool {
-	for candidate := range strings.SplitSeq(header, ",") {
-		candidate = strings.TrimSpace(candidate)
-		if !strong {
-			candidate = strings.TrimPrefix(candidate, "W/")
-		}
-		if candidate == "*" || candidate == etag {
+func etagMatches(values []string, etag string, strong bool) bool {
+	for _, value := range values {
+		if strings.TrimSpace(value) == "*" {
 			return true
+		}
+		for rest := value; ; {
+			rest = strings.TrimLeft(rest, " \t,")
+			weak := strings.HasPrefix(rest, "W/")
+			rest = strings.TrimPrefix(rest, "W/")
+			if !strings.HasPrefix(rest, `"`) {
+				break
+			}
+			end := strings.IndexByte(rest[1:], '"')
+			if end < 0 {
+				break
+			}
+			if rest[:end+2] == etag && (!strong || !weak) {
+				return true
+			}
+			rest = rest[end+2:]
 		}
 	}
 	return false

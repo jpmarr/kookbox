@@ -477,6 +477,8 @@ func TestOriginAllowed(t *testing.T) {
 		{"box", []string{"https://box"}, true},
 		{"box", []string{"http://box"}, true},
 		{"box:443", []string{"http://box:443"}, true},
+		{"[::1]", []string{"https://[::1]"}, true},
+		{"[::1]:8080", []string{"http://[::1]:8080"}, true},
 		{"box:8080", []string{"http://box"}, false},
 		{"box", []string{"http://box:8080"}, false},
 		{"box:8080", []string{"http://box:9090"}, false},

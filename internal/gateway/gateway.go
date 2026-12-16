@@ -201,7 +201,7 @@ func sameHost(origin, requestHost string) bool {
 	}
 	host, reqPort, err := net.SplitHostPort(requestHost)
 	if err != nil {
-		host, reqPort = requestHost, defaultPorts[u.Scheme]
+		host, reqPort = strings.TrimSuffix(strings.TrimPrefix(requestHost, "["), "]"), defaultPorts[u.Scheme]
 	}
 	return strings.EqualFold(host, u.Hostname()) && reqPort == port
 }

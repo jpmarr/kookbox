@@ -164,6 +164,19 @@ func TestETags(t *testing.T) {
 	if rec := request(h, http.MethodGet, wasm, http.Header{"Accept-Encoding": {"br"}, "If-Match": {tags["br"]}}); rec.Code != http.StatusOK {
 		t.Errorf("matching If-Match on encoded: %d", rec.Code)
 	}
+	if rec := request(h, http.MethodGet, wasm, http.Header{"Accept-Encoding": {"br"}, "If-Match": {`"stale"`, tags["br"]}}); rec.Code != http.StatusOK {
+		t.Errorf("If-Match across fields: %d", rec.Code)
+	}
+	stale := request(h, http.MethodGet, wasm, http.Header{"Accept-Encoding": {"br"}, "If-Match": {`"old,*,tag"`}})
+	if stale.Code != http.StatusPreconditionFailed || stale.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("quoted comma If-Match: %d %q", stale.Code, stale.Header().Get("Cache-Control"))
+	}
+	if rec := request(h, http.MethodGet, wasm, http.Header{"Accept-Encoding": {"br"}, "If-Match": {"W/" + tags["br"]}}); rec.Code != http.StatusPreconditionFailed {
+		t.Errorf("weak If-Match: %d", rec.Code)
+	}
+	if rec := request(h, http.MethodGet, wasm, http.Header{"Accept-Encoding": {"br"}, "If-Match": {"*"}}); rec.Code != http.StatusOK {
+		t.Errorf("wildcard If-Match: %d", rec.Code)
+	}
 	cross := request(h, http.MethodGet, wasm, http.Header{"Accept-Encoding": {"br"}, "If-None-Match": {tags["gzip"]}})
 	if cross.Code != 200 {
 		t.Errorf("cross-variant etag matched: %d", cross.Code)
