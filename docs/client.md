@@ -1,0 +1,129 @@
+# Client: Flutter web (wasm), skins, themes, motion and flair
+
+The user accepted these on 2026-12-16:
+- **neo-gel** as the starting skin;
+- **skinnable from day one**;
+- per-room **themes** plus time-boxed **event themes** (for example Christmas) that revert to the room's default;
+- **high visual flair**: expect requests for shaders, particles and similar effects, using Flame where it helps (it worked well in *wordgame*).
+
+The decisions are in [ADR-0010](adr/0010-flutter-web-client.md) and [ADR-0012](adr/0012-skins-themes-and-events.md).
+
+## 1. Platform constraints (Flutter 3.50, Nov 2026)
+
+| Browser | Default build | Notes |
+|---|---|---|
+| Chromium 137+ (desktop and Android) | **dart2wasm + skwasm** | Older versions fall back to dart2js + CanvasKit |
+| Safari 26.2+ (macOS and iOS) | dart2js + CanvasKit by default | Opt in to wasm with `wasmAllowList: { webkit: true }` |
+| Firefox 147+ | dart2js + CanvasKit by default | Opt in with `wasmAllowList: { gecko: true }` |
+
+Consequences for us:
+
+- **Every visual must look right on both renderers** (skwasm and CanvasKit). CI builds `--wasm`. A visual-regression job renders golden screens under Chromium (wasm) and WebKit (CanvasKit). We also trial the Safari/Firefox allow-list opt-in behind a flag; most listeners will be on iPhones.
+- **Multi-threaded skwasm** (rendering on a worker with OffscreenCanvas) needs `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: credentialless` (or `require-corp`). The Go server sets these on the app shell. Album art and the audio stream come from the same origin (proxied), so COEP doesn't block them.
+- **Fragment shaders** (`FragmentProgram.fromAsset`) work on web (CanvasKit and skwasm), are **GLSL fragment-only** (no vertex shaders), and are **compiled at build time**. Themes can therefore *parameterise* shaders (uniforms, textures, colours) but cannot ship new shader code at runtime. New effects need a client release, which is fine because the web build is embedded in the server binary.
+- **Flame 1.38.2** is pub.dev "WASM-ready" and supports Web. Device APIs (orientation, fullscreen) are no-ops on web, and `flame_audio` pre-caching doesn't work on web. We don't use Flame audio anyway.
+- Build with `--web-content-hash` (new in 3.50) for hashed assets. The server serves hashed files `immutable` and the shell `no-cache`.
+
+## 2. App structure
+
+```
+client/
+  lib/
+    app/            router (go_router): /, /room/:id, /display, /join/:token, /admin
+    proto/          generated protobuf (buf → protoc_plugin)
+    net/            WebSocket client: reconnect + backoff, snapshot/resume, command futures
+    state/          Riverpod 3 providers: session, room projection, library, charts, theme
+    domain/         pure Dart: quota countdown, poll prediction, queue diffing → animation ops
+    skin/           Skin interface + registry; neo_gel/ (default skin)
+    theme/          ThemeTokens, resolver (skin defaults ← room ← event ← user a11y), token tweening
+    motion/         retargeting tweens, springs, easing set, choreography (recipes)
+    fx/             shaders/*.frag + painters; flame/ (FX layers: particles, snow, confetti)
+    features/       queue/, library/, users/, charts/, toasts/, quota_strip/, display/, admin/
+  shaders/          *.frag (declared in pubspec)
+```
+
+### State management
+
+Use **Riverpod 3** (stable since Sept 2025; 3.4.x current). The room state is a **projection**: `Snapshot` + ordered `RoomEvent`s are applied by a pure reducer to an immutable `RoomState`. The UI reads `RoomState`. Separately, a **queue choreographer** diffs consecutive `RoomState`s into *animation operations* (insert, move, collapse, promote-to-playing, poll-win), so the views animate from the diff rather than from raw events. That keeps animation correct after a resync.
+
+## 3. Motion system
+
+The legacy animator's best trait was **retargeting**: starting a new animation on a property that is already animating continues from its current value, and completions chain. We rebuild that as a first-class primitive:
+
+- `Retarget<T>`: an animated value with `animateTo(target, duration, curve)`. If it is mid-flight, it restarts from the **current value and velocity** (spring or curve blend), so nothing jumps. Completion futures chain or cancel as in the legacy engine.
+- Two drivers: **curves** (InOutSine, InOutCubic, Bounce, Elastic, OutBack from the legacy set) for choreographed moments, and **springs** (`SpringSimulation`) for direct manipulation (drag-to-rate, swipe-to-vote). A skin chooses its **motion profile** (durations, overshoot, spring stiffness). neo-gel uses 500 ms standard and 400 ms for polls, as in the legacy client.
+- **Recipes** (choreography presets), kept from the legacy client: new tile fades in and grows while the avatar and balloon slide in with OutBack; played tiles shrink to 35 px at half alpha; the playing tile grows (OutBack) with a bounce; a won poll collapses; chart entries stagger in with OutBack; toasts queue with "n of m" and vote toasts jump the queue.
+- **Reduced motion:** if the user or OS prefers it, recipes degrade to fades, and particles and shaders become static.
+- One `Ticker`-driven frame clock is shared by motion, shaders (`uTime`) and Flame layers, so effects stay in sync with the music. The server sends the stream position and tempo hints (BPM tags where present) for beat-pulsed effects.
+
+## 4. Skins, themes and events
+
+These are three layers. See [ADR-0012](adr/0012-skins-themes-and-events.md).
+
+| Layer | What it is | Where it lives | Changes at runtime? |
+|---|---|---|---|
+| **Skin** | Structure and rendering: widget builders for each slot (queue tile, playing tile, poll, toast, tab bar, background, balloon), painters, shader set, motion profile, default tokens | Dart code compiled into the client; selected by id (`neo-gel`, later e.g. `retro-2008`, `minimal-dark`) | Switchable by id, but only to skins compiled into the build |
+| **Room theme** | Data: palette, typography choice, textures and art, background shader + uniforms, particle presets, corner radii and gloss strength, accent-from-album-art on/off, sound cues | JSON in the DB, edited in `/admin`, pushed to clients via `ThemeChanged` | Yes, live (tokens tween over ~800 ms) |
+| **Event overlay** | A *partial* theme patch plus FX (e.g. Christmas: snow layer, red/green/gold palette, sleigh-bell sound cue, seasonal-track boost), with `start`/`end`, recurrence and priority | DB; scheduled by the room actor | Yes: applies at start and **reverts automatically** at end |
+
+**Resolution order:** `skin defaults ← room theme ← active event overlay(s), by priority ← user accessibility overrides` (contrast, reduced motion, text scale). The server computes and sends the resolved theme together with the active event, so every client and the `/display` switch at the same moment. The client only tweens between token sets.
+
+**Contract:** a skin declares which **token keys** and **FX slots** it supports. Themes are validated against the active skin in `/admin` (preview + contrast check), so a room theme can never put the UI into an unreadable state.
+
+**Events and the library:** an event can reference **seasonal tracks**, which extends the legacy month/day seasonal window. During the event, the filler shuffle bag includes (and optionally favours) them. When the event ends they drop out again.
+
+## 5. Neo-gel: design direction for the default skin
+
+The 2008 feel in a 2026 form:
+
+- **Surfaces:** a soft multi-stop gradient background, driven by a fragment shader (slow-moving noise plus a very subtle scanline/grain that nods to the original), tinted by the room theme and optionally by the current album art's dominant colours.
+- **Gel:** glossy highlight frames done as a shader (specular band + inner glow + soft refraction), rendered crisply at any DPI. They are used sparingly: the playing tile, the active tab and primary buttons.
+- **Avatars:** rounded with a white frame and drop shadow. **Speech-balloon dedications** stay yellow by default and are theme-tintable.
+- **Poll pie:** the signature element. Each vote **wedge springs in**; a silver countdown sweeps; a win **bursts** (particle FX) and the tile collapses.
+- **Charts:** big outlined rank numerals with staggered OutBack entries; the Narky Chart gets its own tear-drop particle gag.
+- **Toolbar** built from permissions; an **accordion tab bar** (icon only when inactive; the active tab expands with a label, 150 ms).
+- **Status overlay:** a translucent circular glyph plus the actor's avatar, fading after 1.5 s.
+- **Quota strip:** live countdowns ("You can request in 12:34").
+- **Sound cues** (optional, off by default on phones): subtle UI clicks and a poll-won sting, played *only on* `/display`.
+
+**Flair budget:** effects target 60 fps on a mid-range phone (Chromium wasm) and a Pi 5 `/display`. Every effect has a static fallback, and a `fx: off | lite | full` setting (auto-detected from frame times).
+
+## 6. Shaders and Flame: what goes where
+
+- **Fragment shaders** (`CustomPainter` + `FragmentShader`): backgrounds, gel, glow and bloom, the poll pie's countdown sweep, album-art colour washes, transition wipes between themes.
+- **Flame** (`GameWidget` embedded as a layer, **not** the whole app): particle-heavy or simulation-heavy FX such as event weather (snow, petals, fireworks), confetti and poll-win bursts, "new request" comets flying to the queue, and dedication hearts. The FX layer subscribes to the same choreography operations as the UI, so it reacts to real events. Flutter widgets stay in charge of layout, text, input and accessibility.
+- **Spike** ([roadmap](roadmap.md)): a Flame layer over and under Flutter widgets on skwasm (Chromium) and CanvasKit (WebKit), plus one fragment shader background. Measure frame time on a mid-range Android phone, an iPhone and a Pi 5, and confirm that pointer events pass through the FX layers.
+
+## 7. `/display`: kiosk, speaker and join QR
+
+- This is the same Flutter app, on route `/display`. It runs full-screen on the box next to the speakers (a TV, a Pi touchscreen, an old tablet), signed in with a **display device** session.
+- It shows now-playing at large scale, the upcoming queue, poll pies, toasts, event FX and the **rotating join QR** ([ADR-0006](adr/0006-auth-device-links-and-qr.md)).
+- It doubles as the **browser speaker**: it plays `/rooms/{id}/stream.mp3`. Chrome's autoplay policy needs one tap ("Start speaker") unless the kiosk runs with an autoplay policy flag. On a Pi kiosk we document `--autoplay-policy=no-user-gesture-required`.
+- It reports its audio playback offset, so the UI aligns with what people hear.
+
+## 8. How the web build is served
+
+- `flutter build web --wasm --web-content-hash` → `client/build/web` → copied to `internal/web/dist` → `go:embed` in the binary. There is one artefact, and the client and server versions can never drift.
+- The server serves the shell with COOP/COEP headers, `no-cache` on `index.html` and `flutter_bootstrap.js`, and `immutable` caching on hashed assets. Brotli and gzip are precompressed at build time.
+- The protocol version is checked on WebSocket connect. A stale tab is told to reload.
+- Dev mode: the server proxies non-API paths to `flutter run -d web-server --wasm` for hot reload.
+
+## Sources
+
+Retrieved 2026-12-16.
+
+**Flutter**
+- Flutter "What's new" (3.50 on 2026-11-11, `--web-content-hash`): <https://docs.flutter.dev/release/whats-new>
+- Flutter Wasm support (browser matrix, COOP/COEP, `wasmAllowList`, `forceSingleThreadedSkwasm`): <https://docs.flutter.dev/platform-integration/web/wasm>
+- Flutter fragment shaders: <https://docs.flutter.dev/ui/design/graphics/fragment-shaders>
+- `FragmentProgram` API: <https://api.flutter.dev/flutter/dart-ui/FragmentProgram-class.html>
+- web.dev, COOP/COEP: <https://web.dev/articles/coop-coep>
+
+**Flame**
+- Flame on pub.dev (1.38.2, WASM-ready, Web): <https://pub.dev/packages/flame>, <https://pub.dev/packages/flame/score>
+- Flame platform notes: <https://docs.flame-engine.org/latest/flame/platforms.html>
+
+**Riverpod and browser**
+- Riverpod 3 (what's new): <https://riverpod.dev/docs/whats_new>
+- flutter_riverpod changelog: <https://pub.dev/packages/flutter_riverpod/versions/3.4.1/changelog>
+- Chrome autoplay policy: <https://developer.chrome.com/blog/autoplay>

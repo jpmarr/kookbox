@@ -1,0 +1,159 @@
+# Music sources and playback strategy (Dec 2026)
+
+Status: MVP set **accepted by the user on 2026-12-16**: local files + Navidrome/OpenSubsonic + Spotify Connect. Research date: 2026-12-16. Every external claim is linked in [Sources](#sources). This is not legal advice; re-check the Spotify terms after **7 Jan 2027**.
+
+## 1. Abstractions ([ADR-0008](adr/0008-music-source-and-player-abstractions.md))
+
+The 2016 rewrite merged "where music comes from" and "where it plays" into `IMusicSource.RequestPlayerAsync`. The reboot separates them, because sources and outputs combine in many ways (a Navidrome track can play in a browser tab, on Snapcast or on a Chromecast), and some sources can only play on specific outputs (Spotify only on a Connect device).
+
+```go
+// Catalogue: search, browse and resolve tracks. Knows nothing about speakers.
+type MusicSource interface {
+    ID() string                          // "local", "subsonic:home", "spotify"
+    Capabilities() SourceCaps            // Search, Browse, Art, ISRC, Delivery
+    Search(ctx, q Query, page Page) (Results, error)
+    Browse(ctx, node NodeRef, page Page) (Results, error)
+    Resolve(ctx, ref TrackRef) (Track, error)
+    Art(ctx, ref ArtRef) (io.ReadCloser, string, error)
+    Delivery() DeliveryKind              // AudioStream | ExternalDevice
+    // AudioStream sources only:
+    Open(ctx, ref TrackRef, offset time.Duration) (AudioReader, error)
+}
+
+// Output: where sound comes out. The room drives exactly one per segment kind.
+type Player interface {
+    ID() string
+    Kind() PlayerKind                    // RoomStream | ExternalDevice
+    Accepts(d DeliveryKind) bool
+    Play(ctx, item PlayItem) error       // RoomStream: the mixer pulls AudioReader; Device: remote play
+    Pause(ctx) error; Resume(ctx) error; Stop(ctx) error
+    SetVolume(ctx, v int) error
+    Events() <-chan PlayerEvent          // Started, Position, Ended, Stalled, Unstalled, Error
+}
+
+// Outputs that consume the room stream (they don't decide what plays):
+type StreamSink interface { Attach(streamURL string) error; Detach() error; Status() SinkStatus }
+```
+
+- **Two playback models:**
+  1. **Room stream:** `AudioStream` sources feed the **mixer**, which crossfades and encodes one continuous stream per room. *Sinks* (browser speaker tab, Snapcast, later Chromecast/Sonos/AirPlay) consume it.
+  2. **External device:** `ExternalDevice` sources (Spotify) are played by a device player that remote-controls hardware we don't own the audio for.
+- The room's **timeline** switches between models per track, with hard cuts at model boundaries.
+- A source can be used for requests in a room only if that room has a player that accepts its delivery kind. For example, a room with no Spotify Connect device simply hides Spotify results.
+- **Track identity:** `TrackRef` is source-qualified. ISRC is captured when available, so the same recording from different sources can be shown together in search (dedupe display only; post-MVP).
+
+## 2. Candidate matrix
+
+| Candidate | Type | Legality / ToS for a private group jukebox | Cost | Accounts needed | Dev-mode / quota limits | Search API | Playback control | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| **Local files** | Source (stream) | ✅ your own files, private use | Free | None | None | Our index (FTS5) | Full (mixer) | **MVP** |
+| **Navidrome / OpenSubsonic** | Source (stream) | ✅ self-hosted | Free | One API key for the server | None | `search3` | Full (proxied `stream.view`) | **MVP** |
+| **Spotify (Connect control)** | Source (external device) | ⚠ Personal tier is for "personal, non-commercial" projects; no use in a business venue; no mixing or overlapping with other audio (III.7); III.4 single-source-to-many-listeners is a grey area for a home party | Host needs Premium | **Only the host** authorises; listeners never touch Spotify | Personal tier: owner + 5 users, one client ID per developer, search capped at **10 results**; Business tier needs a verified registered business | Web API `/search` (10 per page) | Web API player endpoints on the host's Connect device | **MVP** (spike first) |
+| Spotify Web Playback SDK | Player (browser) | As above | Premium | Host | `connect()` reported to hang for dev-mode/Personal apps (2026, unanswered) | n/a | Browser | **Reject** (re-test later) |
+| librespot / go-librespot | Source+player | ❌ against ToS; audio keys refused for newer accounts | n/a | n/a | n/a | n/a | n/a | **Reject** |
+| **Jellyfin 12** | Source (stream) | ✅ self-hosted | Free | API key (new `Authorization: MediaBrowser` header only) | None | Yes | `/Audio/{id}/universal` | **Post-MVP** |
+| Plex | Source (stream) | ✅ but remote streaming now needs Plex Pass / Remote Watch Pass; reportedly extended to third-party apps Sept 2026 | Plex Pass for remote use | Plex account token | Unclear; "no new API" | Yes | LAN stream | **Defer** |
+| Apple Music (MusicKit JS) | Source + browser player | ⚠ "users must initiate playback"; MusicKit JS only as a standalone library; venue/kiosk use unconfirmed by Apple (Oct 2026) | $99/yr developer + host subscription | Host | n/a | Apple Music API | Browser only | **Spike later** |
+| YouTube (IFrame embed) | Source + browser player | ⚠ player must be visible (≥200×200), no background or audio-only playback, no altering the player | Free API key | None | 10k units/day; search in its own bucket (default 100 calls/day since 1 Jun 2026); cache aggressively | Data API v3 | Visible embed in `/display` | **Spike later** |
+| TIDAL | Source | Consumer terms are personal and non-commercial; playback only via the TIDAL Player SDK | Host subscription | Host | Beta; full-length web playback still not shipped (Nov 2026) | JSON:API catalogue | SDK only | **Reject for now** |
+| Deezer | Source | New API apps closed to individuals (Oct 2025 – Mar 2026) | — | — | — | — | — | **Reject** |
+| SoundCloud | Source (stream) | API keys only with paid Artist Pro (Nov 2026) | Artist Pro | Host | Unverified ~15k streams/day | Yes | Stream | **Optional later** |
+| Audius | Source (stream) | Independent catalogue; terms not yet checked | Free API key | None | Free plan | Yes | Plain MP3 with range support | **Optional later** (cheap add) |
+| **Browser speaker tab** (`/display`) | Sink | ✅ | Free | Signed-in display device | Autoplay needs one gesture (or a kiosk flag) | — | Our WS | **MVP** |
+| **Snapcast** | Sink | ✅ | Free | — | — | — | JSON-RPC; we write PCM over TCP | **MVP** (synced multi-room) |
+| Server sound card | Sink | ✅ | Free | — | — | — | oto/ALSA, or ffmpeg/aplay | **MVP-adjacent** (cheap) |
+| Chromecast | Sink | ✅ Default Media Receiver plays HTTP MP3/AAC/FLAC/Opus | Free | — | — | — | Cast protocol (go-chromecast) | **Post-MVP** |
+| Sonos (local UPnP) | Sink | ⚠ unofficial; `x-rincon-mp3radio://` with the room stream; a plain https URL failed with error 714 (Aug 2026) | Free | — | — | — | UPnP/SOAP | **Post-MVP spike** |
+| Sonos (official Control API) | Sink | ✅ but cloud only; `loadStreamUrl` only takes live streams | Free | Sonos account + app registration | — | — | Cloud REST | Fallback |
+| AirPlay 2 | Sink | ✅ via an OwnTone sidecar (29.1.1, 2026) | Free | — | — | — | OwnTone API | **Later** |
+
+## 3. MVP set (accepted)
+
+1. **Local files**: scan with `dhowden/tag` (MP3, MP4/M4A/ALAC, OGG, FLAC), folder names as a fallback, debounced watcher. Decode with **ffmpeg** (a subprocess, shipped in the Docker image and required on bare installs). It covers every format and resampling, which keeps the Go code small.
+2. **Navidrome / OpenSubsonic**: OpenSubsonic **API-key auth** (don't also send `u`), `search3`, browse, `getCoverArt`, and server-side `stream.view` (format, maxBitRate, timeOffset). Keys stay on the server. Use an existing Go client (`supersonic-app/go-subsonic`, GPL-3) only if licence-compatible; otherwise write a thin client (it's small).
+3. **Spotify Connect**: a Personal-tier app registered by the host. The host authorises once (OAuth PKCE, scopes `user-read-playback-state user-modify-playback-state`), and the server keeps the refresh token encrypted. The server searches (10 results per page; paginate), and plays on a **chosen Connect device** in the room (the Spotify desktop app on the `/display` box, a Spotify Connect speaker, a Sonos with Connect…). Track end is detected by duration timers plus `GET /me/player` polling, backing off within rate limits. Boundaries are hard cuts. Requested Spotify tracks are added to the room library like the legacy Spotify behaviour.
+4. **Outputs**: the `/display` browser speaker tab (plays `stream.mp3`), **Snapcast** (the mixer writes PCM to snapserver over TCP for synced multi-room) and, cheaply, the server sound card.
+
+**Room stream encoding:** MP3 (320 kbps CBR) by default, which is universally playable and later works with Sonos `x-rincon-mp3radio` and Chromecast. Ogg/Opus is optional once browser support is confirmed on target devices.
+
+### Spotify
+
+- **Why Connect and not the Web Playback SDK?** The SDK's `connect()` is reported to hang for dev/Personal apps, and it would put Spotify audio in our browser tab, inviting a III.7 mixing violation. Connect keeps Spotify playback inside Spotify's own app.
+- **Policy guard rails built into the product:** (a) no crossfading or ducking across Spotify boundaries; (b) the room setting "venue / commercial use" disables the Spotify source; (c) only the host authorises, so the five-user cap is never hit; (d) a terms-version check in the admin UI linking to the policy, re-reviewed after 7 Jan 2027.
+- **Spike first** ([roadmap](roadmap.md)): register a Personal-tier app; prove device listing, play-on-device, end-of-track detection, and resume after our stream segment; measure the gap between segments. Confirm the 10-result search limit and how pagination behaves.
+
+## 4. Later
+
+- Jellyfin 12, Chromecast (go-chromecast `load` of the room stream URL), Sonos UPnP spike, AirPlay via OwnTone, Audius.
+- Spikes: YouTube (visible embed in `/display` only; cached searches; a "video segment" model), Apple MusicKit JS (only if the $99/yr and "user initiates playback" risk are accepted).
+- Re-test: Spotify Web Playback SDK once Personal-tier reports improve; TIDAL once full-length web playback ships.
+
+## Sources
+
+Retrieved 2026-12-16.
+
+**Spotify**
+- Updates to Spotify for Developers (2026-12-08): <https://developer.spotify.com/blog/2026-12-08-updates-to-spotify-for-developers>
+- Access tiers: <https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers>
+- Developer access and platform security (2026-02-06): <https://developer.spotify.com/blog/2026-02-06-update-on-developer-access-and-platform-security>
+- February 2026 migration guide: <https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide>
+- Developer policy (III.4, III.7, III.10, IV.2): <https://developer.spotify.com/personal/documentation/policy.md>
+- Web Playback SDK `connect()` hang: <https://community.spotify.com/t5/Spotify-for-Developers/Web-Playback-SDK-player-connect-never-resolves-in-Development/td-p/7392190>
+- librespot: <https://github.com/librespot-org/librespot>
+- go-librespot #279: <https://github.com/devgianlu/go-librespot/issues/279>
+
+**Apple Music**
+- Apple Developer Program: <https://developer.apple.com/programs/>
+- Forum, kiosk/headless playback (Oct 2026): <https://developer.apple.com/forums/thread/852793>
+- Forum, venue use (Mar 2026): <https://developer.apple.com/forums/thread/817812>
+- Forum, `authorize()` failures: <https://developer.apple.com/forums/thread/853567>
+
+**TIDAL**
+- Provider overview: <https://apis.io/providers/tidal/>
+- Discussion #8, full-length playback: <https://github.com/orgs/tidal-music/discussions/8>
+- Terms: <https://tidal.com/terms>
+
+**YouTube**
+- Developer policies: <https://developers.google.com/youtube/terms/developer-policies>
+- Required minimum functionality: <https://developers.google.com/youtube/terms/required-minimum-functionality>
+- Revision history (search quota bucket): <https://developers.google.com/youtube/v3/revision_history>
+- Quota costs: <https://developers.google.com/youtube/v3/determine_quota_cost>
+
+**Other streaming services**
+- Deezer API access: <https://en.deezercommunity.com/features-feedback-44/api-auth-impossible-80857>
+- SoundCloud API #628: <https://github.com/soundcloud/api/issues/628>
+- SoundCloud quota (unverified, third-party): <https://crawlfeed.dev/blog/soundcloud-api>
+- Audius stream endpoint: <https://docs.audius.org/developers/api/stream-track>
+
+**Navidrome / OpenSubsonic**
+- Navidrome v0.65.0 (2026-11-29): <https://www.navidrome.org/blog/2026/11/29/navidrome-v0-65-0/>
+- Navidrome Jellyfin-compatible API: <https://www.navidrome.org/docs/usage/features/jellyfin/>
+- OpenSubsonic API-key auth: <https://opensubsonic.github.io/docs/extensions/apikeyauth/>
+- OpenSubsonic stream endpoint: <https://opensubsonic.github.io/docs/endpoints/stream/>
+- go-subsonic: <https://pkg.go.dev/github.com/supersonic-app/go-subsonic>
+
+**Jellyfin**
+- Jellyfin 12.0: <https://jellyfin.org/posts/jellyfin-release-12.0/>
+- Auth header notes: <https://gist.github.com/nielsvanvelzen/ea047d9028f676185832e51ffaf12a6f>
+
+**Plex**
+- 2025 updates: <https://plex.tv/blog/important-2025-plex-updates/>
+- Remote playback requirements: <https://support.plex.tv/articles/requirements-for-remote-playback-of-personal-media/>
+- Enforcement begins (PrivacyGuides, 2025-11-26): <https://www.privacyguides.org/news/2025/11/26/plex-begins-enforcing-new-restrictions-on-remote-streaming-this-week/>
+- Third-party apps (secondary source, Sept 2026): <https://jellywatch.app/blog/plex-remote-streaming-paywall-infuse-third-party-apps-jellyfin-options-2026>
+- Forum, no updated API: <https://forums.plex.tv/t/updated-plex-api/928376>
+
+**Audio and tagging libraries**
+- dhowden/tag: <https://github.com/dhowden/tag>
+- oto: <https://github.com/ebitengine/oto>
+- beep: <https://github.com/gopxl/beep>
+
+**Outputs**
+- Snapcast configuration: <https://github.com/snapcast/snapcast/blob/develop/doc/configuration.md>
+- Cast supported media: <https://developers.google.com/cast/docs/media>
+- go-chromecast: <https://github.com/vishen/go-chromecast>
+- Sonos `loadStreamUrl`: <https://docs.sonos.com/reference/playbacksession-loadstreamurl-sessionid>
+- Sonos local AVTransport docs: <https://github.com/svrooij/sonos-api-docs/blob/main/docs/services/av-transport.md>
+- Home Assistant issue #178020 (Sonos error 714): <https://github.com/home-assistant/core/issues/178020>
+- OwnTone changelog: <https://owntone.github.io/owntone-server/changelog>
+- Chrome autoplay policy: <https://developer.chrome.com/blog/autoplay>

@@ -1,0 +1,31 @@
+# ADR-0006: Identity uses device links and QR codes, with optional passkeys and no passwords
+
+- Status: Accepted (user, 2026-12-16; QR-code extension requested by the user)
+- Date: 2026-12-16
+
+## Context
+Listeners are friends, family or colleagues joining a room, often from a phone at a party. The legacy MD5 challenge auth and the Windows identity are dropped. The server runs at home (ADR-0007), often on a box **with a screen** next to the speakers. Options considered: invite and device links, email magic links (a home server needs SMTP, and links land in spam), OIDC only (every listener would need an identity-provider account), and invite links plus OIDC.
+
+## Decision
+**Invite links create device sessions. Passkeys are optional. QR codes are used wherever a link would be typed.**
+
+1. **First boot:** the server prints an **admin bootstrap link + QR code in the terminal** (and in `docker logs`). It is single-use and expires after 30 minutes. Scanning it makes you the owner. `kookbox admin link` reissues it.
+2. **Join QR on `/display`:** the kiosk screen shows a **rotating join QR** (a new token every ~2 minutes; scoped to the room and the default role; limited uses; expires shortly after rotating). Scan → pick a display name and avatar → you're in. Owners can freeze or hide it, or switch the room to approval-required (a moderator approves new joiners from the queue UI).
+3. **Invite links** (for remote people): created by a moderator with a role, an expiry and a max-uses count, and shareable as a URL or QR.
+4. **Device session:** a random 256-bit token, stored hashed, in an `HttpOnly; Secure; SameSite=Lax` cookie. It lives long (sliding 180 days) and can be revoked per device from "My devices" or by admins.
+5. **Add another device:** a signed-in device shows a **one-time handoff QR** (60 s, single use) that a second device scans to join as the same user. This is the main recovery path.
+6. **Passkeys (optional):** users can add a passkey (go-webauthn on the server; a WebAuthn JS-interop wrapper on the client) to sign in on new devices without a handoff. Discoverable, usernameless login.
+7. **Later (not MVP):** OIDC "Sign in with…" for self-hosters with an identity provider (Pocket ID, Authelia, Authentik).
+
+## Consequences
+- No passwords, email or SMTP. Losing every device with no passkey means asking a moderator for a new link, which we accept.
+- Needs HTTPS with a stable hostname (passkeys and secure cookies). ADR-0007 covers this with Caddy or Tailscale Serve.
+- Roles (`listener`, `dj`, `moderator`, `owner`) and the quota policy (ADR-0011) hang off room membership.
+- QR generation: server side for the terminal (a Go terminal QR library), client side for `/display` and handoff (a Dart QR painter that fits the skin).
+- go-webauthn is v0 (API may break); pin it and wrap it behind `internal/auth`.
+- Rate limits on join and handoff endpoints. Join-token scans are logged as `play_events`-style audit events.
+
+## Sources
+- go-webauthn: https://github.com/go-webauthn/webauthn
+- go-webauthn on pkg.go.dev: https://pkg.go.dev/github.com/go-webauthn/webauthn
+- Flutter web passkey packages: https://pub.dev/packages/passkeys, https://pub.dev/packages/web_authn_web

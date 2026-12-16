@@ -1,0 +1,120 @@
+# kookbox: architecture (reboot, Dec 2026)
+
+kookbox is a self-hosted **group jukebox**. A server keeps a room playing a no-repeat random shuffle of its library. Listeners join from their phones by scanning a QR code. They request tracks (which jump ahead of the shuffle), vote tracks off, dedicate and rate them, and watch charts. All of this happens in a polished, animated, themeable Flutter web client.
+
+- Legacy behaviour and what we keep: [legacy-spec.md](legacy-spec.md)
+- Music sources and playback: [music-sources.md](music-sources.md)
+- Client (Flutter web, skins, themes, motion, shaders): [client.md](client.md)
+- Delivery plan: [roadmap.md](roadmap.md)
+- Decisions: [adr/](adr/)
+
+## Decisions at a glance
+
+| # | Decision | Status |
+|---|---|---|
+| [0001](adr/0001-record-architecture-decisions.md) | Record decisions as ADRs | Accepted |
+| [0002](adr/0002-server-language-go.md) | Server in **Go 1.27**, with models shared via a protobuf schema | Accepted (user, 2026-12-16) |
+| [0003](adr/0003-realtime-protocol.md) | **WebSocket + protobuf** envelopes, a versioned schema, `buf` codegen for Go and Dart | Proposed |
+| [0004](adr/0004-room-actor.md) | One **actor (goroutine) per room** owns all room state; sequence-numbered events | Proposed |
+| [0005](adr/0005-persistence-sqlite.md) | **SQLite** (pure-Go driver), WAL mode, `sqlc`, append-only event log | Proposed |
+| [0006](adr/0006-auth-device-links-and-qr.md) | **Device links + QR codes**, device sessions, optional passkeys; no passwords | Accepted (user, 2026-12-16) |
+| [0007](adr/0007-deployment-home-server.md) | **Home server / Pi**: one static binary (web client embedded) + a multi-arch Docker image; HTTPS via Caddy or Tailscale Serve | Accepted (user, 2026-12-16) |
+| [0008](adr/0008-music-source-and-player-abstractions.md) | Separate **MusicSource** (catalogue) from **Player** (where audio comes out); two playback models | Proposed |
+| [0009](adr/0009-mvp-music-sources.md) | MVP sources: **local files + Navidrome/OpenSubsonic + Spotify Connect** | Accepted (user, 2026-12-16) |
+| [0010](adr/0010-flutter-web-client.md) | **Flutter 3.50 web (wasm)**, Riverpod, a custom motion system, shaders + Flame FX | Proposed |
+| [0011](adr/0011-quota-policy.md) | Keep the time-sliced **quota policy** semantics, stored as structured data | Proposed |
+| [0012](adr/0012-skins-themes-and-events.md) | **Skinnable** from day one: skin (code) × room theme (data) × time-boxed event overlay | Accepted (user, 2026-12-16) |
+
+"Accepted (user)" marks a decision the user made explicitly during planning. "Proposed" marks the planner's recommendation, which is approved together with this plan.
+
+## System context
+
+```
+ phones / laptops (Flutter web)          the box next to the speakers
+ ┌────────────────────────┐             ┌─────────────────────────────────────────────┐
+ │ listener client        │  WSS/HTTPS  │ kookbox (single Go binary, or Docker)       │
+ │  queue, search, vote,  │◄───────────►│  ├─ HTTP: web client (embedded), auth,      │
+ │  rate, dedicate, charts│             │  │   art, room audio stream                 │
+ └────────────────────────┘             │  ├─ WS gateway ⇄ room actors                │
+ ┌────────────────────────┐             │  ├─ library index + scanner (fs watcher)    │
+ │ /display kiosk (TV/Pi) │◄───────────►│  ├─ mixer: ffmpeg decode → PCM crossfade →  │
+ │  now playing, join QR, │  stream.mp3 │  │   encode (MP3/Opus) → stream fan-out     │
+ │  speaker (audio out)   │             │  ├─ sources: local, OpenSubsonic, Spotify   │
+ └────────────────────────┘             │  ├─ players: stream, Snapcast, Connect      │
+                                        │  └─ SQLite (/data/kookbox.db)               │
+                                        └───────┬──────────────┬──────────────┬───────┘
+                                                │ HTTP         │ Web API      │ TCP PCM
+                                         Navidrome      Spotify (host's   snapserver
+                                         (optional)     Connect device)   (optional)
+```
+
+TLS terminates at Caddy or Tailscale Serve in front of the binary ([ADR-0007](adr/0007-deployment-home-server.md)).
+
+## Server components (Go)
+
+```
+cmd/kookbox/          main: config, wiring, first-boot QR in the terminal
+cmd/kookbot/          soak tester (the legacy "Whiplash" bots)
+proto/kookbox/v1/     protobuf schema (source of truth for both sides)
+internal/
+  room/               room actor: queue, shuffle bag, polls, bans, policy checks, event emission
+  rules/              pure functions: request insertion, consecutive-artist, poll resolution, quota
+  library/            track index, search (SQLite FTS5), scanner + debounced watcher
+  source/             MusicSource implementations: local, subsonic, spotify (+ later)
+  player/             Player implementations: stream (mixer), snapcast, spotifyconnect
+  mixer/              ffmpeg decode, PCM ring buffer, crossfade, encoders, HTTP fan-out
+  gateway/            WebSocket sessions, auth, per-connection projections, backpressure
+  auth/               invites, device sessions, QR tokens, passkeys (go-webauthn)
+  store/              SQLite, migrations, sqlc queries, event log, charts
+  web/                go:embed of the Flutter build + headers (COOP/COEP, caching)
+```
+
+### Concurrency model ([ADR-0004](adr/0004-room-actor.md))
+
+- Each room is **one goroutine** with an inbox channel. Commands (request, vote, skip, rate…), player callbacks (track ended, stalled) and timers (poll tick, ban expiry, event-theme start/end) all arrive as messages.
+- The actor mutates state, persists events, then publishes `RoomEvent{seq, …}` to subscribers. **There is no shared mutable state and no locks in the domain.**
+- Gateway sessions subscribe to the room's event stream with a bounded buffer. A session that falls behind is dropped back to **snapshot + resume**, so a slow phone never blocks the room.
+- The rules live in `internal/rules` as pure functions, so the legacy behaviours (request insertion, consecutive-artist push-down, poll resolution, quota windows) are covered by table tests ported from [legacy-spec.md](legacy-spec.md).
+
+### Playback timeline
+
+The room actor owns a **timeline of segments**. The current segment says which player is producing audio:
+
+- **Stream segment** (local and Subsonic tracks): the mixer decodes and crossfades consecutive stream tracks and encodes one continuous room stream at `/rooms/{id}/stream.mp3`. Browser speakers, Snapcast, and later Chromecast and Sonos all consume this one URL.
+- **Connect segment** (Spotify tracks): the Spotify Connect player tells the host's Spotify device to play the track via the Web API, and the mixer emits silence (or pauses). Boundaries are **hard cuts**: Spotify's terms forbid mixing its audio with other audio. See [music-sources.md](music-sources.md#spotify).
+
+Because a networked speaker buffers audio, "now playing" events carry the **stream position** at which a track starts. The `/display` speaker reports its playback offset, so on-screen progress and animations line up with what people actually hear.
+
+## Protocol surface
+
+The details are in [ADR-0003](adr/0003-realtime-protocol.md). Everything is defined in `proto/kookbox/v1`.
+
+- **Commands** (client → server, each gets exactly one `Result`): `JoinRoom`, `Request{trackRef|albumRef, dedication?, locked?, nonAutoplay?}`, `Skip{entryId}`, `Vote{entryId, keep|skip}`, `Rate{ref, stars}`, `SetTransport`, `SetVolume`, `Search{query, filters, page}`, `Browse{node, page}`, `GetChart{chartId, parentId?}`, `Ban/Unban{user|track, until?}`, `SetRole`, `UpdateRoomTheme`, `ScheduleEvent`, `CreateInvite`, `CreateDeviceLink`.
+- **Events** (server → client, `seq`-numbered per room): `Snapshot`, `TrackChanged{entry, startsAtStreamPos, myRating}`, `QueueChanged{reason, ops[]}` (reasons kept from the legacy enum), `PollStarted/PollVote/PollEnded/PollCancelled`, `TransportChanged{by}`, `VolumeChanged{by}`, `PresenceChanged`, `LibraryChanged` (debounced 1 s), `ThemeChanged{resolvedTheme, activeEvent?}`, `PolicyWindow{yourQuota, resetsAt, nextChangeAt}`, `Banned/Unbanned`, `Toast`.
+- **Errors**: `DENIED`, `QUOTA{retryAt}`, `BANNED{until}`, `INVALID`, `UNAVAILABLE{source}`, `CONFLICT`.
+
+## Persistence ([ADR-0005](adr/0005-persistence-sqlite.md))
+
+There is one SQLite file in `/data`. It holds tables for users, devices, memberships, rooms, themes, events (theme events), tracks, albums, artists, ratings, bans, policies, invites, the queue (persisted so a restart resumes where it left off), shuffle-bag state, and an **append-only `play_events` log**. Charts and stats are queries over `play_events`, which replaces the legacy stored procedures and counters. Full-text search uses FTS5.
+
+## Security
+
+- No secrets in the repo. Configuration comes from env and `/data/config.yaml`, and Spotify client credentials and refresh tokens are stored in the DB, **encrypted** with a key from env.
+- Device sessions are random 256-bit tokens, stored hashed, in `HttpOnly; Secure; SameSite=Lax` cookies. The WebSocket authenticates with the same cookie and is checked against `Origin`.
+- Navidrome API keys and Spotify tokens never reach the browser. The server proxies audio and art.
+- Rate limits per device and per IP on auth endpoints. Join QR tokens are short-lived and limited in uses.
+
+## Non-functional targets
+
+- Runs on a **Raspberry Pi 4/5** (arm64) with 2+ rooms, 30 listeners, and a 50k-track library.
+- A skip or vote result is visible on every client within 200 ms on a LAN.
+- A server restart resumes the room within 5 s: same queue, and the current track restarts from its start.
+- `kookbot` soak test: 50 bots for 1 hour, with no goroutine leaks (Go 1.27 goroutine-leak profile) and no unbounded memory.
+
+## Sources
+
+- Go 1.27 release (2026-08-19): <https://go.dev/blog/go1.27>, notes <https://go.dev/doc/go1.27>
+- Go 1.26 release (2026-02-10): <https://go.dev/doc/go1.26>
+- Relic 1.0 / Dart server options: <https://pub.dev/packages/relic>, <https://dart.dev/server>
+- Flutter 3.50 (2026-11-11), wasm support matrix: <https://docs.flutter.dev/release/whats-new>, <https://docs.flutter.dev/platform-integration/web/wasm>
+- See [music-sources.md](music-sources.md#sources) and [client.md](client.md#sources) for topic-specific sources.
