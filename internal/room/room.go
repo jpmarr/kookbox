@@ -378,9 +378,11 @@ func (r *Room) resolve(ctx context.Context, ref *kookboxv1.TrackRef, request boo
 	}
 	t, e := r.storedTrack(ctx, id, ref)
 	if e == nil && !fetch && request && t.Pending && r.cfg.Remote != nil {
-		_, err = r.cfg.Remote.Admit(ctx, r.cfg.ID, ref.GetSource(), ref.GetId())
-		if e = r.remoteError(err); e == nil {
-			t, e = r.storedTrack(ctx, id, ref)
+		if e = r.remoteError(r.cfg.Remote.Playable(ctx, r.cfg.ID, t.Source)); e == nil {
+			id, err = r.cfg.Remote.Admit(ctx, r.cfg.ID, ref.GetSource(), ref.GetId())
+			if e = r.remoteError(err); e == nil {
+				t, e = r.storedTrack(ctx, id, ref)
+			}
 		}
 	}
 	if e != nil {

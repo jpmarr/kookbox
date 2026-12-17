@@ -10,10 +10,11 @@ import (
 )
 
 type fakeRemote struct {
-	store   *memStore
-	blocked string
-	gone    bool
-	admits  int
+	store    *memStore
+	blocked  string
+	gone     bool
+	relinked bool
+	admits   int
 }
 
 func (f *fakeRemote) Admit(_ context.Context, _ int64, source, id string) (int64, error) {
@@ -25,8 +26,11 @@ func (f *fakeRemote) Admit(_ context.Context, _ int64, source, id string) (int64
 	}
 	f.admits++
 	tid := int64(100)
-	if id == "7" {
+	switch {
+	case id == "7":
 		tid = 107
+	case f.relinked:
+		tid = 101
 	}
 	f.store.add(Track{ID: tid, Source: "remote", SourceRef: id, Title: "Remote", Pending: true})
 	return tid, nil
@@ -114,14 +118,25 @@ func TestRejectedRequestLeavesTrackPending(t *testing.T) {
 		store.mu.Unlock()
 		r.do(func() { delete(r.bans, BanTarget{UserID: "dev:amy"}) })
 
+		remote.blocked = "Remote isn't set up on this server"
+		if _, e := ask(r, remoteReq("remote", "abc")); e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE {
+			t.Fatalf("pending track of an unavailable source: %v", e)
+		}
+		remote.blocked = ""
 		remote.gone = true
 		if _, e := ask(r, remoteReq("remote", "abc")); e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_INVALID {
 			t.Fatalf("pending track the source no longer has: %v", e)
 		}
 		remote.gone = false
+		remote.relinked = true
 		mustAsk(t, r, remoteReq("remote", "abc"))
 		if remote.admits != 2 {
 			t.Fatalf("pending track fetched %d times, want it fetched again", remote.admits)
+		}
+		store.mu.Lock()
+		defer store.mu.Unlock()
+		if len(store.admitted) != 1 || store.admitted[0].TrackID != 101 {
+			t.Fatalf("admitted %+v, want the relinked track", store.admitted)
 		}
 	})
 }
