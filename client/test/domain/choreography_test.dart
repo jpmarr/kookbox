@@ -29,6 +29,8 @@ List<String> describe(Choreography c) => [
           PromoteOp() => 'promote ${op.id}',
           RetireOp() => 'retire ${op.id}${op.votedOff ? ' voted' : ''}',
           PollEndedOp() => 'poll ${op.id} ${op.outcome.name}',
+          PollStartedOp() => 'poll ${op.id} started',
+          PollCancelledOp() => 'poll ${op.id} cancelled',
           UpdateOp() => 'update ${op.id}',
         } +
         (op.historical ? ' (historical)' : ''),
@@ -244,4 +246,74 @@ void main() {
       );
     },
   );
+
+  group('poll ops', () {
+    Event started(int seq, String id, {int endsAt = 1000}) => Event(
+      roomId: room,
+      seq: Int64(seq),
+      pollStarted: PollStarted(
+        entryId: id,
+        poll: Poll(startedByUserId: 'u:sam', endsAtUnixMs: Int64(endsAt)),
+      ),
+    );
+
+    Event cancelled(int seq, String id) => Event(
+      roomId: room,
+      seq: Int64(seq),
+      pollCancelled: PollCancelled(entryId: id),
+    );
+
+    test('a live poll starts and is cancelled', () {
+      final a = seeded('np', ['a']);
+      final b = applyEvent(a, started(6, 'a'));
+      final c = applyEvent(b, cancelled(7, 'a'));
+      expect(describe(diff(a, b)), ['poll a started', 'update a']);
+      expect(describe(diff(b, c)), ['poll a cancelled', 'update a']);
+    });
+
+    test('a historical change has no poll ops', () {
+      final a = seeded('np', ['a']);
+      final b = applyEvent(a, started(6, 'a'));
+      expect(diff(a, b, live: false).ops.whereType<PollStartedOp>(), isEmpty);
+    });
+
+    test('a running poll survives promotion without new poll ops', () {
+      final a = applyEvent(seeded('np', ['a', 'b']), started(6, 'a'));
+      final b = applyEvent(a, trackChanged(7, a.queue.first));
+      expect(describe(diff(a, b)), ['retire np', 'promote a']);
+    });
+
+    test('a second poll on the same entry id starts again', () {
+      var a = applyEvent(seeded('np', ['a']), started(6, 'a'));
+      a = applyEvent(
+        a,
+        Event(
+          roomId: room,
+          seq: Int64(7),
+          pollEnded: PollEnded(
+            entryId: 'a',
+            poll: a.queue.first.poll.rebuild(
+              (p) => p.outcome = PollOutcome.POLL_OUTCOME_KEPT,
+            ),
+          ),
+        ),
+      );
+      final b = applyEvent(a, started(8, 'a', endsAt: 9000));
+      expect(describe(diff(a, b)), ['poll a started', 'update a']);
+    });
+
+    test('cues are numbered per entry and survive batching', () {
+      final a = seeded('np', ['a', 'b']);
+      final c = QueueChoreographer(QueueView.of(a));
+      final b = applyEvent(a, started(6, 'a'));
+      c.push(QueueView.of(b));
+      final first = c.cueFor('a')!;
+      expect(first.op, isA<PollStartedOp>());
+      final d = applyEvent(applyEvent(b, started(7, 'b')), cancelled(8, 'a'));
+      c.push(QueueView.of(d));
+      expect(c.cueFor('a')!.op, isA<PollCancelledOp>());
+      expect(c.cueFor('a')!.serial, greaterThan(first.serial));
+      expect(c.cueFor('b')!.op, isA<PollStartedOp>());
+    });
+  });
 }

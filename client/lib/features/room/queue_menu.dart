@@ -2,30 +2,22 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../protocol/protocol.dart';
 import '../../ui/track_info.dart';
+import '../../domain/poll.dart';
 import 'queue_text.dart';
 
 enum QueueAction { info, find, skip, voteKeep, voteSkip }
 
-List<QueueAction> queueActions(
-  QueueEntry e, {
+List<QueueAction> queueActions({
   required bool played,
   required bool canSkip,
-  required bool canVote,
-  required String? self,
-}) {
-  final actions = [QueueAction.info, QueueAction.find];
-  if (played) return actions;
-  if (canSkip) actions.add(QueueAction.skip);
-  if (e.locked || self == null) return actions;
-  if (pollRunning(e)) {
-    final voted =
-        e.poll.keepUserIds.contains(self) || e.poll.skipUserIds.contains(self);
-    if (!voted) actions.addAll([QueueAction.voteKeep, QueueAction.voteSkip]);
-  } else if (!e.hasPoll() && canVote) {
-    actions.add(QueueAction.voteSkip);
-  }
-  return actions;
-}
+  required VoteOptions votes,
+}) => [
+  QueueAction.info,
+  QueueAction.find,
+  if (!played && canSkip) QueueAction.skip,
+  if (votes.keep) QueueAction.voteKeep,
+  if (votes.skip || votes.start) QueueAction.voteSkip,
+];
 
 String actionLabel(QueueAction a, {required bool polling}) => switch (a) {
   QueueAction.info => 'Information',

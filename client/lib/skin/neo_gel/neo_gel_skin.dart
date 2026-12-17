@@ -10,6 +10,7 @@ import '../skin_scope.dart';
 import 'background.dart';
 import 'controls.dart';
 import 'materials.dart';
+import 'poll_pie.dart';
 import 'tiles.dart';
 
 class NeoGelSkin extends Skin {
@@ -116,6 +117,7 @@ class NeoGelSkin extends Skin {
   Set<String> get shaders => const {
     'shaders/neo_gel_bg.frag',
     'shaders/gel.frag',
+    'shaders/poll_sweep.frag',
   };
 
   @override
@@ -149,7 +151,22 @@ class NeoGelSkin extends Skin {
       NeoGelPlayingTile(d);
 
   @override
-  Widget pollPie(BuildContext context, PollData d) => NeoGelPollPie(d);
+  Widget pollPie(BuildContext context, PollData d, {double size = 56}) =>
+      NeoGelPollPie(d, size: size);
+
+  @override
+  Widget pollBurst(
+    BuildContext context,
+    Color colour, {
+    VoidCallback? onDone,
+  }) => NeoGelPollBurst(colour: colour, onDone: onDone);
+
+  @override
+  double get pollControlsExtent => 38;
+
+  @override
+  Color voteColour(ThemeTokens t, {required bool keep}) =>
+      t.color(keep ? NgTk.keep : Tk.danger);
 
   @override
   Widget toast(BuildContext context, ToastData d) => NeoGelToast(d);

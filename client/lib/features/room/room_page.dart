@@ -57,10 +57,20 @@ class _RoomView extends ConsumerStatefulWidget {
 class _RoomViewState extends ConsumerState<_RoomView> {
   var _tab = 0;
   final _finder = LibraryFinder();
+  late final ValueNotifier<RoomView> _feed;
+
+  @override
+  void initState() {
+    super.initState();
+    final provider = roomProvider(widget.roomId);
+    _feed = ValueNotifier(ref.read(provider));
+    ref.listenManual(provider, (_, next) => _feed.value = next);
+  }
 
   @override
   void dispose() {
     _finder.dispose();
+    _feed.dispose();
     super.dispose();
   }
 
@@ -190,6 +200,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                   children: [
                     PlayQueue(
                       view: view,
+                      feed: _feed,
                       send: room.send,
                       onFind: _find,
                       self: session.userId,

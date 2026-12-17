@@ -107,6 +107,10 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
   int _tab = 0;
   FrameClock? _clock;
   final _progress = ValueNotifier<double>(.42);
+  final _pollLeft = ValueNotifier<double>(.65);
+  final _keep = ['u:a', 'u:b'];
+  final _skip = ['u:c'];
+  var _bursts = 0;
 
   @override
   void didChangeDependencies() {
@@ -118,6 +122,7 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
   void dispose() {
     _clock?.timeScale = 1;
     _progress.dispose();
+    _pollLeft.dispose();
     super.dispose();
   }
 
@@ -266,16 +271,61 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
             _Section(
               'Poll',
               _Padded(
-                s.pollPie(
-                  context,
-                  const PollData(
-                    options: [
-                      PollOption('Keep', 7),
-                      PollOption('Skip', 3),
-                      PollOption('Meh', 2),
-                    ],
-                    remaining: .65,
-                  ),
+                Wrap(
+                  spacing: 16,
+                  runSpacing: 12,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    for (final (phase, keep, skip) in [
+                      (PollPhase.running, _keep, _skip),
+                      (PollPhase.kept, const ['a', 'b', 'c'], const ['d']),
+                      (PollPhase.votedOff, const ['a'], const ['b', 'c']),
+                    ])
+                      s.pollPie(
+                        context,
+                        PollData(
+                          keep: keep,
+                          skip: skip,
+                          remaining: _pollLeft,
+                          phase: phase,
+                        ),
+                      ),
+                    SizedBox(
+                      width: 160,
+                      child: Slider(
+                        value: _pollLeft.value,
+                        onChanged: (v) => setState(() => _pollLeft.value = v),
+                      ),
+                    ),
+                    TextButton(
+                      key: const Key('demo-vote-keep'),
+                      onPressed: () =>
+                          setState(() => _keep.add('k${_keep.length}')),
+                      child: const Text('+ keep'),
+                    ),
+                    TextButton(
+                      key: const Key('demo-vote-skip'),
+                      onPressed: () =>
+                          setState(() => _skip.add('s${_skip.length}')),
+                      child: const Text('+ skip'),
+                    ),
+                    TextButton(
+                      key: const Key('demo-burst'),
+                      onPressed: () => setState(() => _bursts++),
+                      child: const Text('Burst'),
+                    ),
+                    if (_bursts > 0)
+                      SizedBox.square(
+                        dimension: 140,
+                        child: KeyedSubtree(
+                          key: ValueKey('burst-$_bursts'),
+                          child: s.pollBurst(
+                            context,
+                            s.voteColour(context.tokens, keep: false),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),

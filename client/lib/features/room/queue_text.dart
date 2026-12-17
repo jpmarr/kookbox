@@ -1,3 +1,4 @@
+import '../../domain/poll.dart';
 import '../../domain/queue_timing.dart';
 import '../../protocol/protocol.dart';
 import '../../state/room_state.dart';
@@ -33,16 +34,26 @@ String who(String userId, {String? self, QueueEntry? entry}) {
     ),
     Ending.votedOff => (
       'voted off',
-      ['Voted off', if (after != null) 'after $after'].join(' '),
+      [
+        ['Voted off', if (after != null) 'after $after'].join(' '),
+        if (p.entry.hasPoll()) pollForecast(p.entry.poll),
+      ].join(' · '),
     ),
   };
 }
 
-bool pollRunning(QueueEntry e) =>
-    e.hasPoll() && e.poll.outcome == PollOutcome.POLL_OUTCOME_UNSPECIFIED;
-
-List<String> entryNotes(QueueEntry e, {String? dueAt}) => [
+List<String> entryNotes(
+  QueueEntry e, {
+  String? dueAt,
+  String? self,
+  int? serverNowMs,
+}) => [
   if (dueAt != null) 'Due to play at $dueAt',
   if (e.locked) "Locked: it can't be voted off",
-  if (e.hasPoll()) pollForecast(e.poll),
+  if (e.hasPoll())
+    pollTooltip(
+      e.poll,
+      name: (id) => who(id, self: self, entry: e),
+      serverNowMs: serverNowMs,
+    ),
 ];

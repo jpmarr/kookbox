@@ -216,7 +216,7 @@ void main() {
     await openMenu(tester, 'Song a');
     expect(menuItems(tester), ['info', 'find', 'voteKeep', 'voteSkip']);
     expect(
-      find.text('Going: 1 skip, 0 keep. 1 more keep vote saves it'),
+      find.textContaining('Going: 1 skip, 0 keep. 1 more keep vote saves it'),
       findsOneWidget,
     );
     await tester.tap(find.byKey(const Key('menu-voteKeep')));

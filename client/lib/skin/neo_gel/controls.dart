@@ -1,133 +1,14 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../motion/motion_scope.dart';
 import '../../theme/core_tokens.dart';
-import '../../theme/tokens.dart';
 import '../common.dart';
 import '../skin.dart';
 import '../skin_scope.dart';
 import 'materials.dart';
 import 'tiles.dart';
-
-class NeoGelPollPie extends StatelessWidget {
-  const NeoGelPollPie(this.d, {super.key, this.size = 56});
-
-  final PollData d;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final colours = [
-      t.color(NgTk.keep),
-      t.color(Tk.danger),
-      t.color(Tk.accent),
-      t.color(Tk.balloon),
-    ];
-    return Semantics(
-      label: [for (final o in d.options) '${o.label} ${o.votes}'].join(', '),
-      child: SizedBox.square(
-        dimension: size,
-        child: CustomPaint(painter: _PiePainter(d, colours, t)),
-      ),
-    );
-  }
-}
-
-class _PiePainter extends CustomPainter {
-  _PiePainter(this.d, this.colours, this.t);
-
-  final PollData d;
-  final List<Color> colours;
-  final ThemeTokens t;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final ring = size.shortestSide * .09;
-    final silver = Color.lerp(t.color(Tk.onSurface), t.color(Tk.muted), .15)!;
-    canvas.drawCircle(
-      rect.center,
-      size.shortestSide / 2 - ring / 2,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = ring
-        ..color = glassWhite(t, .12),
-    );
-    canvas.drawArc(
-      rect.deflate(ring / 2),
-      -math.pi / 2,
-      2 * math.pi * d.remaining.clamp(0, 1),
-      false,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = ring
-        ..color = silver
-        ..maskFilter = const MaskFilter.blur(BlurStyle.solid, 3),
-    );
-    final pie = rect.deflate(ring * 1.6);
-    final votes = [
-      for (final (i, o) in d.options.indexed)
-        for (var v = 0; v < o.votes; v++) i,
-    ];
-    final bg = t.color(Tk.background);
-    if (votes.isEmpty) {
-      canvas.drawOval(pie, Paint()..color = glassWhite(t, .1));
-    } else {
-      final sweep = 2 * math.pi / votes.length;
-      for (final (n, i) in votes.indexed) {
-        canvas.drawArc(
-          pie,
-          -math.pi / 2 + n * sweep,
-          sweep,
-          true,
-          Paint()..color = colours[i % colours.length],
-        );
-      }
-      if (votes.length > 1) {
-        final sep = Paint()
-          ..color = bg
-          ..strokeWidth = math.max(1.5, pie.width * .035);
-        for (var n = 0; n < votes.length; n++) {
-          final a = -math.pi / 2 + n * sweep;
-          canvas.drawLine(
-            pie.center,
-            pie.center + Offset(math.cos(a), math.sin(a)) * pie.width / 2,
-            sep,
-          );
-        }
-      }
-    }
-    canvas.drawOval(
-      pie,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..color = bg,
-    );
-    canvas.drawOval(
-      pie,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.center,
-          colors: [glassWhite(t, .4), glassWhite(t, 0)],
-        ).createShader(pie),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_PiePainter old) =>
-      old.d.remaining != d.remaining ||
-      !listEquals(_votes(old.d), _votes(d)) ||
-      !listEquals(old.colours, colours) ||
-      old.t != t;
-
-  static List<int> _votes(PollData d) => [for (final o in d.options) o.votes];
-}
 
 class NeoGelTabBar extends StatelessWidget {
   const NeoGelTabBar(this.d, {super.key});

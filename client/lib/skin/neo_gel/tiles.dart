@@ -11,6 +11,7 @@ import '../skin.dart';
 import '../skin_scope.dart';
 import 'controls.dart';
 import 'materials.dart';
+import 'poll_pie.dart';
 
 class NeoGelAvatar extends StatelessWidget {
   const NeoGelAvatar(this.d, {super.key});
@@ -83,6 +84,52 @@ Widget requesterAvatar(BuildContext context, QueueEntry e, double size) {
         size: size,
       ),
     ),
+  );
+}
+
+Widget avatarOrPie(
+  BuildContext context,
+  QueueEntry e,
+  double size, {
+  PollData? poll,
+}) {
+  final avatar = requesterAvatar(context, e, size);
+  final presence = poll?.presence ?? 0;
+  if (poll == null || presence <= 0) return avatar;
+  final pieSize = size * 1.15;
+  return SizedBox(
+    width: pieSize,
+    height: pieSize,
+    child: Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.center,
+      children: [
+        if (presence < 1)
+          Transform.translate(
+            offset: Offset(-size * .9 * presence.clamp(0.0, 1.0), 0),
+            child: Opacity(
+              opacity: (1 - presence).clamp(0.0, 1.0),
+              child: avatar,
+            ),
+          ),
+        KeyedSubtree(
+          key: poll.anchor,
+          child: NeoGelPollPie(poll, key: const Key('poll-pie'), size: pieSize),
+        ),
+      ],
+    ),
+  );
+}
+
+Widget voteFailedBadge(BuildContext context, double scale) {
+  final t = context.tokens;
+  return Row(
+    key: const Key('tile-vote-failed'),
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(Icons.shield_rounded, size: 11 * scale, color: t.color(NgTk.keep)),
+      Text(' kept', style: figtree(11.5 * scale, 600, glassWhite(t, .55))),
+    ],
   );
 }
 
@@ -259,7 +306,7 @@ class NeoGelPlayingTile extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  requesterAvatar(context, e, 26),
+                  avatarOrPie(context, e, 26, poll: d.poll),
                 ],
               ),
               if (_progress(e) case final bar?)
@@ -320,6 +367,10 @@ class NeoGelPlayingTile extends StatelessWidget {
                   ),
                 ],
               ),
+              if (d.poll?.controls case final c?) ...[
+                SizedBox(height: 8 * scale),
+                NeoGelPollControls(c, scale: scale),
+              ],
               if (bar != null) ...[
                 SizedBox(height: 12 * scale),
                 bar(5 * scale),
@@ -375,19 +426,29 @@ class NeoGelPlayingTile extends StatelessWidget {
           style: figtree(13 * scale, 500, glassWhite(t, .66)),
         ),
         SizedBox(height: 10 * scale),
-        _requesterRow(context, e, scale),
+        _requesterRow(context, e, scale, poll: d.poll),
+        if (d.voteFailed)
+          Padding(
+            padding: EdgeInsets.only(top: 4 * scale),
+            child: voteFailedBadge(context, scale),
+          ),
         ?SourceLink.of(e.track),
       ],
     );
   }
 }
 
-Widget _requesterRow(BuildContext context, QueueEntry e, double scale) {
+Widget _requesterRow(
+  BuildContext context,
+  QueueEntry e,
+  double scale, {
+  PollData? poll,
+}) {
   final t = context.tokens;
   return Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      requesterAvatar(context, e, 32 * scale),
+      avatarOrPie(context, e, 32 * scale, poll: poll),
       SizedBox(width: 8 * scale),
       Flexible(
         child: e.dedication.isNotEmpty
@@ -446,97 +507,125 @@ class NeoGelQueueTile extends StatelessWidget {
           fill: .06 + .06 * glow,
           rim: .08 + .3 * glow,
           padding: EdgeInsets.fromLTRB(6, played ? 4 : 6, 10, played ? 4 : 6),
-          child: Row(
-            children: [
-              Expanded(
-                child: Opacity(
-                  opacity: d.skipping ? .4 : 1,
-                  child: Row(
-                    children: [
-                      ArtThumb(track: e.track, size: art, radius: 8 * scale),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              e.track.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style:
-                                  figtree(
-                                    (played ? 12 : 14) * scale,
-                                    650,
-                                    t.color(Tk.onSurface),
-                                  ).copyWith(
-                                    decoration: d.skipping
-                                        ? TextDecoration.lineThrough
-                                        : null,
-                                  ),
-                            ),
-                            Row(
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    sub,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: figtree(
-                                      (played ? 10 : 11.5) * scale,
-                                      500,
-                                      muted,
+          child: _withControls(
+            d.poll?.controls,
+            played: played,
+            scale: scale,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Opacity(
+                    opacity: d.skipping ? .4 : 1,
+                    child: Row(
+                      children: [
+                        ArtThumb(track: e.track, size: art, radius: 8 * scale),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                e.track.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style:
+                                    figtree(
+                                      (played ? 12 : 14) * scale,
+                                      650,
+                                      t.color(Tk.onSurface),
+                                    ).copyWith(
+                                      decoration: d.skipping
+                                          ? TextDecoration.lineThrough
+                                          : null,
+                                    ),
+                              ),
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      sub,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: figtree(
+                                        (played ? 10 : 11.5) * scale,
+                                        500,
+                                        muted,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                if (e.locked) ...[
-                                  Text(
-                                    ' · ',
-                                    style: figtree(11.5 * scale, 500, muted),
-                                  ),
-                                  Icon(
-                                    Icons.lock,
-                                    key: const Key('tile-locked'),
-                                    size: 11 * scale,
-                                    color: t.color(Tk.balloon),
-                                  ),
-                                  Text(
-                                    ' locked',
-                                    style: figtree(11.5 * scale, 500, muted),
-                                  ),
+                                  if (d.voteFailed && !played) ...[
+                                    Text(
+                                      ' · ',
+                                      style: figtree(11.5 * scale, 500, muted),
+                                    ),
+                                    voteFailedBadge(context, scale),
+                                  ],
+                                  if (e.locked) ...[
+                                    Text(
+                                      ' · ',
+                                      style: figtree(11.5 * scale, 500, muted),
+                                    ),
+                                    Icon(
+                                      Icons.lock,
+                                      key: const Key('tile-locked'),
+                                      size: 11 * scale,
+                                      color: t.color(Tk.balloon),
+                                    ),
+                                    Text(
+                                      ' locked',
+                                      style: figtree(11.5 * scale, 500, muted),
+                                    ),
+                                  ],
                                 ],
-                              ],
-                            ),
-                          ],
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              ?SourceLink.of(e.track),
-              if (d.poll case final poll? when !played)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: NeoGelPollPie(poll, size: 24 * scale),
-                ),
-              const SizedBox(width: 6),
-              if (d.skipping)
-                Icon(
-                  Icons.skip_next,
-                  key: const Key('tile-skipping'),
-                  size: 22 * scale,
-                  color: t.color(Tk.danger),
-                )
-              else
-                requesterAvatar(
-                  context,
-                  e,
-                  math.max(22, 26 * scale) * (played ? .85 : 1),
-                ),
-            ],
+                ?SourceLink.of(e.track),
+                const SizedBox(width: 6),
+                if (d.skipping)
+                  Icon(
+                    Icons.skip_next,
+                    key: const Key('tile-skipping'),
+                    size: 22 * scale,
+                    color: t.color(Tk.danger),
+                  )
+                else
+                  avatarOrPie(
+                    context,
+                    e,
+                    math.max(22, 26 * scale) * (played ? .85 : 1),
+                    poll: played ? null : d.poll,
+                  ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+Widget _withControls(
+  PollControls? c, {
+  required bool played,
+  required double scale,
+  required Widget child,
+}) {
+  if (c == null || played) return child;
+  return Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      child,
+      Padding(
+        padding: const EdgeInsets.only(left: 4, top: 4),
+        child: NeoGelPollControls(c, scale: scale),
+      ),
+    ],
+  );
 }
