@@ -147,6 +147,23 @@ class _WebBrowser implements Browser {
 
   @override
   void reload() => web.window.location.reload();
+
+  @override
+  void Function() onActivation(void Function() onGesture) {
+    final handler = ((web.Event _) => onGesture()).toJS;
+    const types = ['click', 'touchend', 'keydown'];
+    for (final t in types) {
+      web.document.addEventListener(t, handler, true.toJS);
+    }
+    return () {
+      for (final t in types) {
+        web.document.removeEventListener(t, handler, true.toJS);
+      }
+    };
+  }
+
+  @override
+  double get monotonicMs => web.window.performance.now();
 }
 
 class _WebTransport implements Transport {
@@ -217,14 +234,21 @@ class _WebAudio implements AudioOutput {
     }
   }
 
-  final _el = web.HTMLAudioElement();
+  final _el = web.HTMLAudioElement()
+    ..id = 'kookbox-speaker'
+    ..preload = 'none';
   final _events = StreamController<AudioEvent>.broadcast();
+
+  @override
+  double? get positionSeconds =>
+      _el.src.isEmpty ? null : _el.currentTime.toDouble();
 
   @override
   Stream<AudioEvent> get events => _events.stream;
 
   @override
   Future<void> play(String url) async {
+    if (!_el.isConnected) web.document.body?.append(_el);
     _el.src = url;
     try {
       await _el.play().toDart;
@@ -244,6 +268,7 @@ class _WebAudio implements AudioOutput {
   @override
   void dispose() {
     stop();
+    _el.remove();
     _events.close();
   }
 }

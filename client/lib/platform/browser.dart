@@ -22,6 +22,9 @@ abstract interface class AudioOutput {
   /// Throws [PlaybackBlocked] when the autoplay policy refuses playback.
   Future<void> play(String url);
   void stop();
+
+  /// Seconds of the current stream played out, or null without one.
+  double? get positionSeconds;
   Stream<AudioEvent> get events;
   void dispose();
 }
@@ -79,6 +82,13 @@ abstract interface class Browser {
   Stream<void> get wakeups;
   AudioOutput createAudio();
   void reload();
+
+  /// Calls [onGesture] synchronously inside each click, touch or key press, so
+  /// it may start media; returns a function that stops listening.
+  void Function() onActivation(void Function() onGesture);
+
+  /// A monotonic clock in milliseconds, comparable with page timestamps.
+  double get monotonicMs;
 }
 
 Browser createBrowser() => createPlatformBrowser();

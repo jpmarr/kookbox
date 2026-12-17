@@ -1,0 +1,174 @@
+import 'package:fixnum/fixnum.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kookbox_client/features/display/heard.dart';
+import 'package:kookbox_client/protocol/protocol.dart';
+import 'package:kookbox_client/state/room_state.dart';
+
+import '../support/fakes.dart';
+
+const room = 'main';
+
+QueueEntry song(String id, {int durationMs = 60000}) =>
+    entry(id)..track.durationMs = durationMs;
+
+class Script {
+  Script(Event snapshot)
+    : state = applyEvent(RoomState(roomId: room), snapshot);
+
+  RoomState state;
+  int seq = 1;
+
+  void track(QueueEntry? e, int? at) => _apply(
+    TrackChanged(entry: e, startsAtStreamPosMs: at == null ? null : Int64(at)),
+  );
+
+  void progress(String id, int at, int elapsed, {bool running = true}) =>
+      _apply(
+        ProgressChanged(
+          entryId: id,
+          progress: Progress(
+            atStreamPosMs: Int64(at),
+            elapsedMs: elapsed,
+            running: running,
+          ),
+        ),
+      );
+
+  void _apply(Object body) {
+    final ev = Event(roomId: room, seq: Int64(++seq));
+    switch (body) {
+      case TrackChanged t:
+        ev.trackChanged = t;
+      case ProgressChanged p:
+        ev.progressChanged = p;
+    }
+    state = applyEvent(state, ev);
+  }
+
+  (String?, int?) at(int? heard) {
+    final h = heardAt(state, heard);
+    return (h.entry?.id, h.elapsedMs);
+  }
+}
+
+Event snap({QueueEntry? now, int? startsAt, Progress? progress}) => Event(
+  roomId: room,
+  seq: Int64(1),
+  snapshot: Snapshot(
+    epoch: 'e1',
+    nowPlaying: now,
+    nowPlayingStartsAtStreamPosMs: startsAt == null ? null : Int64(startsAt),
+    nowPlayingProgress: progress,
+  ),
+);
+
+void main() {
+  test('the flip waits until the new track is heard', () {
+    final s = Script(snap(now: song('a'), startsAt: 1000));
+    s.track(song('b'), 61000);
+    expect(s.state.nowPlaying!.id, 'b');
+    expect(s.at(60000), ('a', 59000));
+    expect(s.at(61000), ('b', 0));
+    expect(s.at(62500), ('b', 1500));
+  });
+
+  test('without a heard position it shows the room now playing', () {
+    final s = Script(snap(now: song('a'), startsAt: 1000));
+    s.track(song('b'), 61000);
+    expect(s.at(null), ('b', null));
+  });
+
+  test('pauses and stalls stop the clock', () {
+    final s = Script(snap(now: song('a'), startsAt: 0));
+    s
+      ..progress('a', 10000, 10000, running: false)
+      ..progress('a', 40000, 10000)
+      ..progress('a', 45000, 15000, running: false)
+      ..progress('a', 47000, 15000)
+      ..progress('zzz', 48000, 1);
+    expect(s.at(25000), ('a', 10000));
+    expect(s.at(42000), ('a', 12000));
+    expect(s.at(46000), ('a', 15000));
+    expect(s.at(50000), ('a', 18000));
+  });
+
+  test('a snapshot carries progress across earlier pauses', () {
+    final s = Script(
+      snap(
+        now: song('a'),
+        startsAt: 0,
+        progress: Progress(
+          atStreamPosMs: Int64(40000),
+          elapsedMs: 10000,
+          running: true,
+        ),
+      ),
+    );
+    expect(s.at(45000), ('a', 15000));
+  });
+
+  test('just after joining, an unheard track shows from its start', () {
+    final s = Script(snap(now: song('b'), startsAt: 61000));
+    expect(s.at(60000), ('b', 0));
+  });
+
+  test('rapid skips keep every unheard track in order', () {
+    final s = Script(snap(now: song('a'), startsAt: 0));
+    s
+      ..track(song('b'), 1000)
+      ..track(song('c'), 1500)
+      ..track(song('d'), 2000);
+    expect(s.at(900), ('a', 900));
+    expect(s.at(1200), ('b', 200));
+    expect(s.at(1700), ('c', 200));
+    expect(s.at(2100), ('d', 100));
+  });
+
+  test('idle shows once the last track has been heard to its end', () {
+    final s = Script(snap(now: song('a', durationMs: 5000), startsAt: 0));
+    s.track(null, null);
+    expect(s.state.nowPlaying, isNull);
+    expect(s.at(4000), ('a', 4000));
+    expect(s.at(5000), (null, null));
+  });
+
+  test('progress clamps to the duration; zero duration is unbounded', () {
+    final s = Script(snap(now: song('a', durationMs: 5000), startsAt: 0));
+    expect(s.at(9000), ('a', 5000));
+    final u = Script(snap(now: song('u', durationMs: 0), startsAt: 0));
+    expect(u.at(9000), ('u', 9000));
+  });
+
+  test('a track off the stream falls back to now playing', () {
+    final s = Script(snap(now: song('a'), startsAt: 0));
+    s.track(song('b'), null);
+    expect(s.state.timeline, isEmpty);
+    expect(s.at(1000), ('b', null));
+  });
+
+  test('history is pruned by stream position', () {
+    final s = Script(snap(now: song('a'), startsAt: 0));
+    for (var i = 1; i <= 50; i++) {
+      s.track(song('t$i'), i * 10000);
+    }
+    expect(s.state.timeline.first.atStreamPosMs, 500000 - timelineHistoryMs);
+    expect(s.state.timeline, hasLength(7));
+  });
+
+  test('a stream restart drops later history', () {
+    final s = Script(snap(now: song('a'), startsAt: 90000));
+    s.state = applyEvent(
+      s.state,
+      Event(
+        roomId: room,
+        seq: Int64(50),
+        snapshot: Snapshot(
+          epoch: 'e2',
+          nowPlaying: song('z'),
+          nowPlayingStartsAtStreamPosMs: Int64(500),
+        ),
+      ),
+    );
+    expect([for (final p in s.state.timeline) p.entry!.id], ['z']);
+  });
+}
