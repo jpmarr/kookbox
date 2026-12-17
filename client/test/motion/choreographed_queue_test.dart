@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/domain/choreography.dart';
+import 'package:kookbox_client/motion/queue_choreographer.dart';
 import 'package:kookbox_client/features/motion_demo/kookbot_simulator.dart';
 import 'package:kookbox_client/features/motion_demo/motion_demo_page.dart';
 import 'package:kookbox_client/motion/choreographed_queue.dart';
@@ -628,6 +629,86 @@ void main() {
         }
         expect(tileHeight(tester, 'x'), closeTo(64, .01));
         expect(contentHeight(tester, 'x'), closeTo(64, .01));
+      });
+    }
+
+    /// Fails if any two drawn tiles overlap, ordered by top.
+    void expectNoOverlap(WidgetTester tester, String when) {
+      // A tile still opening from nothing shares its top with the tile it
+      // displaces, so ties go to the shorter tile first.
+      final tops = tileTops(tester).entries.toList()
+        ..sort(
+          (a, b) => a.value != b.value
+              ? a.value.compareTo(b.value)
+              : tileHeight(tester, a.key).compareTo(tileHeight(tester, b.key)),
+        );
+      for (var k = 0; k + 1 < tops.length; k++) {
+        final (a, b) = (tops[k], tops[k + 1]);
+        expect(
+          a.value + tileHeight(tester, a.key),
+          lessThanOrEqualTo(b.value + .5),
+          reason: '$when: ${a.key} over ${b.key}',
+        );
+      }
+    }
+
+    testWidgets('staggered insertions at separate indices never overlap', (
+      tester,
+    ) async {
+      await tester.pumpWidget(queue());
+      push(queueEvent('main', ++seq, [insertOp(0, entry('x'))]));
+      for (var i = 0; i < 15; i++) {
+        await tester.pump(frame);
+      }
+      push(queueEvent('main', ++seq, [insertOp(2, entry('y'))]));
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(frame);
+        expectNoOverlap(tester, 'frame $i');
+      }
+    });
+
+    testWidgets('a reorder during an insertion keeps its height', (
+      tester,
+    ) async {
+      await tester.pumpWidget(queue());
+      push(queueEvent('main', ++seq, [insertOp(1, entry('x'))]));
+      for (var i = 0; i < 25; i++) {
+        await tester.pump(frame);
+      }
+      var h = tileHeight(tester, 'x');
+      push(queueEvent('main', ++seq, [moveOp('x', 0)]));
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(frame);
+        final now = tileHeight(tester, 'x');
+        expect(now, greaterThanOrEqualTo(h - .01), reason: 'frame $i');
+        h = now;
+      }
+      expect(h, closeTo(64, .01));
+    });
+
+    for (final seed in [11, 23, 37, 41, 59]) {
+      testWidgets('random insertions and removals never overlap ($seed)', (
+        tester,
+      ) async {
+        await tester.pumpWidget(queue());
+        final rng = math.Random(seed);
+        var ids = ['a', 'b', 'c'];
+        var n = 0;
+        for (var step = 0; step < 60; step++) {
+          if (ids.isNotEmpty && rng.nextDouble() < .4) {
+            final id = ids.removeAt(rng.nextInt(ids.length));
+            push(queueEvent('main', ++seq, [removeOp(id)]));
+          } else {
+            final id = 'r${n++}';
+            final at = rng.nextInt(ids.length + 1);
+            ids = [...ids]..insert(at, id);
+            push(queueEvent('main', ++seq, [insertOp(at, entry(id))]));
+          }
+          for (var f = rng.nextInt(12); f >= 0; f--) {
+            await tester.pump(frame);
+            expectNoOverlap(tester, 'step $step');
+          }
+        }
       });
     }
 

@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/choreography.dart';
+import '../../motion/queue_choreographer.dart';
 import '../../motion/choreographed_queue.dart';
 import '../../motion/easing.dart';
 import '../../motion/frame_clock.dart';
