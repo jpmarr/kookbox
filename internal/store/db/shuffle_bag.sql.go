@@ -10,6 +10,23 @@ import (
 	"database/sql"
 )
 
+const addToBag = `-- name: AddToBag :exec
+INSERT INTO shuffle_bag (room_id, track_id, cycle) VALUES (?1, ?2, ?3)
+ON CONFLICT (room_id, track_id) DO UPDATE SET cycle = excluded.cycle, drawn_at = NULL
+WHERE shuffle_bag.cycle <> excluded.cycle
+`
+
+type AddToBagParams struct {
+	RoomID  int64
+	TrackID int64
+	Cycle   int64
+}
+
+func (q *Queries) AddToBag(ctx context.Context, arg AddToBagParams) error {
+	_, err := q.db.ExecContext(ctx, addToBag, arg.RoomID, arg.TrackID, arg.Cycle)
+	return err
+}
+
 const countBag = `-- name: CountBag :one
 SELECT count(*) FROM shuffle_bag b
 JOIN tracks t ON t.id = b.track_id

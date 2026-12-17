@@ -351,23 +351,27 @@ func (s *SQLStore) Commit(ctx context.Context, roomID int64, c Change, now time.
 
 // admit makes pending tracks visible, adding autoplay ones to the room's current cycle so their playback counts.
 func (s *SQLStore) admit(ctx context.Context, q *db.Queries, roomID int64, admitted []Admission, now time.Time) error {
-	fill := false
+	cycle := int64(-1)
 	for _, a := range admitted {
 		if err := q.AdmitTrack(ctx, db.AdmitTrackParams{
 			AddedBy: sql.NullString{String: a.By, Valid: a.By != ""}, Autoplay: boolInt(a.Autoplay), Now: now.UnixMilli(), ID: a.TrackID,
 		}); err != nil {
 			return err
 		}
-		fill = fill || a.Autoplay
+		if !a.Autoplay {
+			continue
+		}
+		if cycle < 0 {
+			var err error
+			if cycle, err = q.GetRoomCycle(ctx, roomID); err != nil {
+				return err
+			}
+		}
+		if err := q.AddToBag(ctx, db.AddToBagParams{RoomID: roomID, TrackID: a.TrackID, Cycle: cycle}); err != nil {
+			return err
+		}
 	}
-	if !fill {
-		return nil
-	}
-	cycle, err := q.GetRoomCycle(ctx, roomID)
-	if err != nil {
-		return err
-	}
-	return q.FillBag(ctx, db.FillBagParams{RoomID: roomID, Cycle: cycle, Sources: s.sources})
+	return nil
 }
 
 func insert(ctx context.Context, q *db.Queries, roomID int64, e *Entry, pos int64) (int64, error) {

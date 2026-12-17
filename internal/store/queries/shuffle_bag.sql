@@ -63,3 +63,8 @@ WHERE b.room_id = @room_id AND b.cycle = @cycle
     AND (CAST(@sources AS TEXT) = '[]' OR t.source IN (SELECT value FROM json_each(CAST(@sources AS TEXT))))
     AND NOT EXISTS (SELECT 1 FROM bans x WHERE x.room_id = b.room_id AND x.track_id = b.track_id
         AND (x.until IS NULL OR x.until > CAST(@now AS INTEGER)));
+
+-- name: AddToBag :exec
+INSERT INTO shuffle_bag (room_id, track_id, cycle) VALUES (@room_id, @track_id, @cycle)
+ON CONFLICT (room_id, track_id) DO UPDATE SET cycle = excluded.cycle, drawn_at = NULL
+WHERE shuffle_bag.cycle <> excluded.cycle;

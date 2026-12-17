@@ -83,6 +83,7 @@ class _SearchPanelState extends State<SearchPanel>
   bool _nonAutoplay = false;
   bool _searching = false;
   String? _queued;
+  bool _refreshWhenLive = false;
 
   SearchFilter get _filter => _recent
       ? SearchFilter.SEARCH_FILTER_RECENTLY_ADDED
@@ -91,7 +92,10 @@ class _SearchPanelState extends State<SearchPanel>
   @override
   void didUpdateWidget(SearchPanel old) {
     super.didUpdateWidget(old);
-    if (old.sources != widget.sources && _groups.isNotEmpty) {
+    final active = _groups.isNotEmpty || _searching;
+    if (old.sources != widget.sources && active) _refreshWhenLive = true;
+    if (_refreshWhenLive && widget.enabled) {
+      _refreshWhenLive = false;
       _search(_controller.text);
     }
   }
@@ -105,6 +109,7 @@ class _SearchPanelState extends State<SearchPanel>
 
   void _onChanged(String text) {
     _generation++;
+    _queued = null;
     _debounce?.cancel();
     _debounce = Timer(debounce, () => _search(text));
   }
@@ -159,6 +164,7 @@ class _SearchPanelState extends State<SearchPanel>
   };
 
   Future<void> _more(_Group g) async {
+    if (_searching) return;
     final generation = _generation;
     setState(() => g.loading = true);
     try {
@@ -175,17 +181,23 @@ class _SearchPanelState extends State<SearchPanel>
           ),
         ),
       );
-      if (!mounted || generation != _generation) return;
+      if (!mounted || generation != _generation || !_groups.contains(g)) {
+        return;
+      }
       final next = groupsOf(res.search).first;
       final offset = (g.page + 1) * g.pageSize;
       setState(() {
         g.page++;
         if (g.source == 'library') {
-          final keys = {for (final t in next.tracks) _key(t)};
-          for (final other in _groups) {
-            if (other != g) {
-              other.tracks.removeWhere((t) => keys.contains(_key(t)));
-            }
+          final incoming = {for (final t in next.tracks) _key(t): t};
+          for (final other in _groups.where((o) => o != g)) {
+            other.tracks.removeWhere((t) {
+              final lib = incoming[_key(t)];
+              if (lib == null) return false;
+              if (lib.artUrl.isEmpty) lib.artUrl = t.artUrl;
+              if (lib.alsoOn.isEmpty) lib.alsoOn.addAll(t.alsoOn);
+              return true;
+            });
           }
         }
         final shown = _shown;
@@ -311,7 +323,9 @@ class _SearchPanelState extends State<SearchPanel>
         alignment: Alignment.centerLeft,
         child: TextButton(
           key: ValueKey('more-${g.flat ? 'library' : g.source}'),
-          onPressed: widget.enabled && !g.loading ? () => _more(g) : null,
+          onPressed: widget.enabled && !g.loading && !_searching
+              ? () => _more(g)
+              : null,
           child: Text('More from ${g.label}'),
         ),
       );

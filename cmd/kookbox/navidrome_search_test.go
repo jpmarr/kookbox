@@ -41,6 +41,10 @@ func TestNavidromeMergedSearchAndAdmission(t *testing.T) {
 	if _, err := st.DB.ExecContext(ctx, `INSERT INTO users (id, name, created_at) VALUES ('amy', 'Amy', 1)`); err != nil {
 		t.Fatal(err)
 	}
+	main, err := st.EnsureRoom(ctx, "main", "Main")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := st.UpsertTrack(ctx, db.UpsertTrackParams{Source: "local", SourceRef: "/m/sine1.mp3", Title: "Sine 1 (local)",
 		DurationMs: 4000, Isrc: sql.NullString{String: "GBKBX2600001", Valid: true}, Now: 1}); err != nil {
 		t.Fatal(err)
@@ -86,7 +90,7 @@ func TestNavidromeMergedSearchAndAdmission(t *testing.T) {
 		t.Fatalf("a pending track is visible: %v", got)
 	}
 	sq := room.NewSQLStore(st).WithSources(cat.Configured())
-	if err := sq.Commit(ctx, 1, room.Change{Admitted: []room.Admission{{TrackID: id, By: "amy", Autoplay: true}}}, time.Now()); err != nil {
+	if err := sq.Commit(ctx, main.ID, room.Change{Admitted: []room.Admission{{TrackID: id, By: "amy", Autoplay: true}}}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	s.cache = newSearchCache()

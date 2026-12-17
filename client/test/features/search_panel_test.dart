@@ -34,17 +34,22 @@ SearchGroup _g(String source, List<Track> tracks, {bool more = false}) =>
       status: SearchGroupStatus.SEARCH_GROUP_STATUS_OK,
     );
 
-Future<_Server> _pump(WidgetTester tester, {Object? sources}) async {
-  final server = _Server();
-  await tester.pumpWidget(
+Widget _panel(_Server server, {Object? sources, bool enabled = true}) =>
     MaterialApp(
       home: Scaffold(
         body: SingleChildScrollView(
-          child: SearchPanel(send: server.send, sources: sources),
+          child: SearchPanel(
+            send: server.send,
+            sources: sources,
+            enabled: enabled,
+          ),
         ),
       ),
-    ),
-  );
+    );
+
+Future<_Server> _pump(WidgetTester tester, {Object? sources}) async {
+  final server = _Server();
+  await tester.pumpWidget(_panel(server, sources: sources));
   return server;
 }
 
@@ -183,5 +188,104 @@ void main() {
     server.reply(SearchResult());
     await tester.pump();
     await tester.pump();
+  });
+
+  testWidgets('an edit drops the query queued behind the one in flight', (
+    tester,
+  ) async {
+    final server = await _pump(tester);
+    await _type(tester, 'a');
+    await _type(tester, 'ab');
+    await tester.enterText(find.byKey(const Key('search')), 'abc');
+    await tester.pump(const Duration(milliseconds: 100));
+    server.reply(SearchResult());
+    await tester.pump();
+    await tester.pump();
+    expect(server.sent.map((c) => c.search.query), ['a']);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(server.sent.map((c) => c.search.query), ['a', 'abc']);
+    server.reply(SearchResult());
+    await tester.pump();
+  });
+
+  testWidgets('a source change during the first search reruns it', (
+    tester,
+  ) async {
+    final server = await _pump(tester, sources: true);
+    await _type(tester, 'x');
+    await tester.pumpWidget(_panel(server, sources: false));
+    server.reply(
+      SearchResult(
+        groups: [
+          _g('spotify', [_t('spotify', 's')]),
+        ],
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(server.sent.length, 2);
+    server.reply(
+      SearchResult(
+        groups: [
+          _g('library', [_t('local', '1')]),
+        ],
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('spotify s'), findsNothing);
+    expect(find.text('local 1'), findsOneWidget);
+  });
+
+  testWidgets('a source change while offline reruns once live', (tester) async {
+    final server = await _pump(tester, sources: true);
+    await _type(tester, 'x');
+    server.reply(
+      SearchResult(
+        groups: [
+          _g('library', [_t('local', '1')]),
+        ],
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.pumpWidget(_panel(server, sources: false, enabled: false));
+    expect(server.sent.length, 1);
+    await tester.pumpWidget(_panel(server, sources: false));
+    expect(server.sent.length, 2);
+    server.reply(SearchResult());
+    await tester.pump();
+  });
+
+  testWidgets('a promoted library hit keeps the remote artwork and note', (
+    tester,
+  ) async {
+    final server = await _pump(tester);
+    await _type(tester, 'x');
+    final remote = _t('subsonic:home', 'n2')
+      ..artUrl = '/art/subsonic:home/a2'
+      ..alsoOn.add('Spotify');
+    server.reply(
+      SearchResult(
+        groups: [
+          _g('library', [_t('local', '1')], more: true),
+          _g('subsonic:home', [remote]),
+        ],
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('more-library')));
+    await tester.pump();
+    server.reply(
+      SearchResult(
+        groups: [
+          _g('library', [_t('subsonic:home', 'n2')]),
+        ],
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('also on Spotify'), findsOneWidget);
   });
 }
