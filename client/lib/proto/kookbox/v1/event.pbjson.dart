@@ -650,13 +650,15 @@ const Progress$json = {
     {'1': 'at_stream_pos_ms', '3': 1, '4': 1, '5': 4, '10': 'atStreamPosMs'},
     {'1': 'elapsed_ms', '3': 2, '4': 1, '5': 13, '10': 'elapsedMs'},
     {'1': 'running', '3': 3, '4': 1, '5': 8, '10': 'running'},
+    {'1': 'at_unix_ms', '3': 4, '4': 1, '5': 3, '10': 'atUnixMs'},
   ],
 };
 
 /// Descriptor for `Progress`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List progressDescriptor = $convert.base64Decode(
     'CghQcm9ncmVzcxInChBhdF9zdHJlYW1fcG9zX21zGAEgASgEUg1hdFN0cmVhbVBvc01zEh0KCm'
-    'VsYXBzZWRfbXMYAiABKA1SCWVsYXBzZWRNcxIYCgdydW5uaW5nGAMgASgIUgdydW5uaW5n');
+    'VsYXBzZWRfbXMYAiABKA1SCWVsYXBzZWRNcxIYCgdydW5uaW5nGAMgASgIUgdydW5uaW5nEhwK'
+    'CmF0X3VuaXhfbXMYBCABKANSCGF0VW5peE1z');
 
 @$core.Deprecated('Use progressChangedDescriptor instead')
 const ProgressChanged$json = {

@@ -1682,11 +1682,13 @@ class Progress extends $pb.GeneratedMessage {
     $fixnum.Int64? atStreamPosMs,
     $core.int? elapsedMs,
     $core.bool? running,
+    $fixnum.Int64? atUnixMs,
   }) {
     final result = Progress._();
     if (atStreamPosMs != null) result.atStreamPosMs = atStreamPosMs;
     if (elapsedMs != null) result.elapsedMs = elapsedMs;
     if (running != null) result.running = running;
+    if (atUnixMs != null) result.atUnixMs = atUnixMs;
     return result;
   }
 
@@ -1708,6 +1710,7 @@ class Progress extends $pb.GeneratedMessage {
         defaultOrMaker: $fixnum.Int64.ZERO)
     ..aI(2, _omitFieldNames ? '' : 'elapsedMs', fieldType: $pb.PbFieldType.OU3)
     ..aOB(3, _omitFieldNames ? '' : 'running')
+    ..aInt64(4, _omitFieldNames ? '' : 'atUnixMs')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1756,6 +1759,16 @@ class Progress extends $pb.GeneratedMessage {
   $core.bool hasRunning() => $_has(2);
   @$pb.TagNumber(3)
   void clearRunning() => $_clearField(3);
+
+  /// Server wall-clock time at which the stream was at at_stream_pos_ms; 0 if unknown.
+  @$pb.TagNumber(4)
+  $fixnum.Int64 get atUnixMs => $_getI64(3);
+  @$pb.TagNumber(4)
+  set atUnixMs($fixnum.Int64 value) => $_setInt64(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasAtUnixMs() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearAtUnixMs() => $_clearField(4);
 }
 
 /// The playing entry started, paused, resumed, stalled, recovered or ended on the room stream.

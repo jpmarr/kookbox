@@ -102,7 +102,7 @@ func goldens() map[string]*kookboxv1.Envelope {
 	progress := &kookboxv1.Event{RoomId: "room-1", AtUnixMs: atMs}
 	progress.Body = &kookboxv1.Event_ProgressChanged{ProgressChanged: &kookboxv1.ProgressChanged{
 		EntryId:  "e2",
-		Progress: &kookboxv1.Progress{AtStreamPosMs: uint64(bigInt), ElapsedMs: 4294967295, Running: true},
+		Progress: &kookboxv1.Progress{AtStreamPosMs: uint64(bigInt), ElapsedMs: 4294967295, Running: true, AtUnixMs: 1797000000000},
 	}}
 
 	window := &kookboxv1.Event{RoomId: "room-1", AtUnixMs: atMs}

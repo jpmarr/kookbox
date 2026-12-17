@@ -1382,6 +1382,8 @@ type Progress struct {
 	AtStreamPosMs uint64                 `protobuf:"varint,1,opt,name=at_stream_pos_ms,json=atStreamPosMs,proto3" json:"at_stream_pos_ms,omitempty"`
 	ElapsedMs     uint32                 `protobuf:"varint,2,opt,name=elapsed_ms,json=elapsedMs,proto3" json:"elapsed_ms,omitempty"`
 	Running       bool                   `protobuf:"varint,3,opt,name=running,proto3" json:"running,omitempty"`
+	// Server wall-clock time at which the stream was at at_stream_pos_ms; 0 if unknown.
+	AtUnixMs      int64 `protobuf:"varint,4,opt,name=at_unix_ms,json=atUnixMs,proto3" json:"at_unix_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1435,6 +1437,13 @@ func (x *Progress) GetRunning() bool {
 		return x.Running
 	}
 	return false
+}
+
+func (x *Progress) GetAtUnixMs() int64 {
+	if x != nil {
+		return x.AtUnixMs
+	}
+	return 0
 }
 
 // The playing entry started, paused, resumed, stalled, recovered or ended on the room stream.
@@ -1843,12 +1852,14 @@ const file_kookbox_v1_event_proto_rawDesc = "" +
 	"\bentry_id\x18\x01 \x01(\tR\aentryId\x12\x18\n" +
 	"\astalled\x18\x02 \x01(\bR\astalled\x12,\n" +
 	"\x10at_stream_pos_ms\x18\x03 \x01(\x04H\x00R\ratStreamPosMs\x88\x01\x01B\x13\n" +
-	"\x11_at_stream_pos_ms\"l\n" +
+	"\x11_at_stream_pos_ms\"\x8a\x01\n" +
 	"\bProgress\x12'\n" +
 	"\x10at_stream_pos_ms\x18\x01 \x01(\x04R\ratStreamPosMs\x12\x1d\n" +
 	"\n" +
 	"elapsed_ms\x18\x02 \x01(\rR\telapsedMs\x12\x18\n" +
-	"\arunning\x18\x03 \x01(\bR\arunning\"^\n" +
+	"\arunning\x18\x03 \x01(\bR\arunning\x12\x1c\n" +
+	"\n" +
+	"at_unix_ms\x18\x04 \x01(\x03R\batUnixMs\"^\n" +
 	"\x0fProgressChanged\x12\x19\n" +
 	"\bentry_id\x18\x01 \x01(\tR\aentryId\x120\n" +
 	"\bprogress\x18\x02 \x01(\v2\x14.kookbox.v1.ProgressR\bprogress\"/\n" +

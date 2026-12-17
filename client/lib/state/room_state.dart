@@ -20,13 +20,42 @@ class ProgressPoint {
     required this.atStreamPosMs,
     this.elapsedMs = 0,
     this.running = true,
+    this.atUnixMs = 0,
   });
 
   final QueueEntry? entry;
   final int atStreamPosMs;
   final int elapsedMs;
   final bool running;
+
+  /// Server time when the stream was at [atStreamPosMs]; 0 if unknown.
+  final int atUnixMs;
 }
+
+enum Ending { played, skipped, votedOff }
+
+class PlayedEntry {
+  const PlayedEntry(
+    this.entry, {
+    this.elapsedMs,
+    this.ending = Ending.played,
+    this.byUserId = '',
+  });
+
+  final QueueEntry entry;
+  final int? elapsedMs;
+  final Ending ending;
+  final String byUserId;
+
+  PlayedEntry ended(Ending ending, String byUserId) => PlayedEntry(
+    entry,
+    elapsedMs: elapsedMs,
+    ending: ending,
+    byUserId: byUserId,
+  );
+}
+
+const playedLimit = 2;
 
 const timelineHistoryMs = 60000;
 
@@ -44,9 +73,13 @@ class RoomState {
     List<BanInfo> bans = const [],
     Map<String, PermissionWindow> policy = const {},
     List<ProgressPoint> timeline = const [],
+    List<PlayedEntry> played = const [],
+    this.endingOf,
+    this.myRating,
   }) : seq = seq ?? Int64.ZERO,
        queue = List.unmodifiable(queue),
        timeline = List.unmodifiable(timeline),
+       played = List.unmodifiable(played),
        bans = List.unmodifiable(bans),
        policy = Map.unmodifiable(policy);
 
@@ -67,6 +100,15 @@ class RoomState {
   /// What the room stream carried, by stream position, for listeners who hear it late.
   final List<ProgressPoint> timeline;
 
+  /// The last tracks to leave the playing slot, oldest first.
+  final List<PlayedEntry> played;
+
+  /// The promoted entry whose queue removal says how [played]'s last one ended.
+  final String? endingOf;
+
+  /// The listener's rating of [nowPlaying], when the server sent one.
+  final int? myRating;
+
   bool get hasSnapshot => epoch.isNotEmpty;
 
   RoomState _with({
@@ -80,6 +122,9 @@ class RoomState {
     List<BanInfo>? bans,
     Map<String, PermissionWindow>? policy,
     List<ProgressPoint>? timeline,
+    List<PlayedEntry>? played,
+    String? Function()? endingOf,
+    int? Function()? myRating,
   }) => RoomState(
     roomId: roomId,
     epoch: epoch,
@@ -95,7 +140,68 @@ class RoomState {
     bans: bans ?? this.bans,
     policy: policy ?? this.policy,
     timeline: timeline ?? this.timeline,
+    played: played ?? this.played,
+    endingOf: endingOf != null ? endingOf() : this.endingOf,
+    myRating: myRating != null ? myRating() : this.myRating,
   );
+}
+
+/// How far into [RoomState.nowPlaying] the room stream was at server time [atUnixMs].
+int? elapsedAt(RoomState state, int atUnixMs) {
+  final now = state.nowPlaying;
+  if (now == null) return null;
+  final p = state.timeline.lastWhereOrNull(
+    (p) => p.entry?.id == now.id && p.atUnixMs > 0,
+  );
+  if (p == null) return null;
+  final run = p.running ? max(atUnixMs - p.atUnixMs, 0) : 0;
+  final elapsed = p.elapsedMs + run;
+  final duration = now.track.durationMs;
+  return duration > 0 ? min(elapsed, duration) : elapsed;
+}
+
+/// Whether the room stream is advancing through [RoomState.nowPlaying].
+bool progressRunning(RoomState state) {
+  final now = state.nowPlaying;
+  if (now == null || state.paused || state.stalled) return false;
+  final p = state.timeline.lastWhereOrNull(
+    (p) => p.entry?.id == now.id && p.atUnixMs > 0,
+  );
+  return p != null && p.running;
+}
+
+extension<T> on List<T> {
+  T? lastWhereOrNull(bool Function(T) test) {
+    for (var i = length - 1; i >= 0; i--) {
+      if (test(this[i])) return this[i];
+    }
+    return null;
+  }
+}
+
+List<PlayedEntry> _retire(RoomState state, QueueEntry? next, int atUnixMs) {
+  final old = state.nowPlaying;
+  if (old == null || old.id == next?.id) return state.played;
+  final played = [
+    ...state.played.where((p) => p.entry.id != old.id),
+    PlayedEntry(old, elapsedMs: elapsedAt(state, atUnixMs)),
+  ];
+  return played.sublist(max(played.length - playedLimit, 0));
+}
+
+List<PlayedEntry> _annotate(RoomState state, QueueChanged q) {
+  final id = state.endingOf;
+  final played = state.played;
+  if (id == null || played.isEmpty) return played;
+  final ending = switch (q.reason) {
+    QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_SKIPPED => Ending.skipped,
+    QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_VOTED => Ending.votedOff,
+    _ => Ending.played,
+  };
+  return [
+    ...played.take(played.length - 1),
+    played.last.ended(ending, q.byUserId),
+  ];
 }
 
 List<ProgressPoint> _appendPoint(
@@ -140,6 +246,7 @@ List<ProgressPoint> _seedTimeline(RoomState old, Snapshot s) {
         atStreamPosMs: g.atStreamPosMs.toInt(),
         elapsedMs: g.elapsedMs,
         running: g.running,
+        atUnixMs: g.atUnixMs.toInt(),
       ),
     );
   }
@@ -175,6 +282,7 @@ RoomState applyEvent(RoomState state, Event event) {
           atStreamPosMs: at,
           elapsedMs: c.progress.elapsedMs,
           running: c.progress.running,
+          atUnixMs: c.progress.atUnixMs.toInt(),
         ),
       ),
     );
@@ -182,6 +290,8 @@ RoomState applyEvent(RoomState state, Event event) {
 
   if (event.whichBody() == Event_Body.snapshot) {
     final s = event.snapshot;
+    final np = s.hasNowPlaying() ? s.nowPlaying : null;
+    final live = {?np?.id, for (final e in s.queue) e.id};
     return RoomState(
       roomId: state.roomId,
       epoch: s.epoch,
@@ -198,6 +308,12 @@ RoomState applyEvent(RoomState state, Event event) {
       bans: s.bans,
       policy: state.policy,
       timeline: _seedTimeline(state, s),
+      played: state.epoch == s.epoch
+          ? [...state.played.where((p) => !live.contains(p.entry.id))]
+          : const [],
+      myRating: np != null && s.hasNowPlayingMyRating()
+          ? s.nowPlayingMyRating
+          : null,
     );
   }
 
@@ -212,9 +328,16 @@ RoomState applyEvent(RoomState state, Event event) {
       final t = event.trackChanged;
       final entry = t.hasEntry() ? t.entry : null;
       final at = t.hasStartsAtStreamPosMs() ? t.startsAtStreamPosMs : null;
+      final retired =
+          state.nowPlaying != null && state.nowPlaying!.id != entry?.id;
       return state._with(
         seq: event.seq,
         nowPlaying: () => entry,
+        played: _retire(state, entry, event.atUnixMs.toInt()),
+        endingOf: () => retired
+            ? entry?.id
+            : (entry?.id == state.nowPlaying?.id ? state.endingOf : null),
+        myRating: () => entry != null && t.hasMyRating() ? t.myRating : null,
         startsAt: () => entry != null ? at : null,
         timeline: at == null
             ? const []
@@ -224,9 +347,15 @@ RoomState applyEvent(RoomState state, Event event) {
               ),
       );
     case Event_Body.queueChanged:
+      final q = event.queueChanged;
+      final ends =
+          state.endingOf != null &&
+          q.ops.any((o) => o.hasRemove() && o.remove.entryId == state.endingOf);
       return state._with(
         seq: event.seq,
-        queue: applyQueueOps(state.queue, event.queueChanged.ops),
+        queue: applyQueueOps(state.queue, q.ops),
+        played: ends ? _annotate(state, q) : null,
+        endingOf: ends ? () => null : null,
       );
     case Event_Body.pollStarted:
       final p = event.pollStarted;

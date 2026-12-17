@@ -555,10 +555,12 @@ void main() {
     ) async {
       await tester.pumpWidget(queue(historyLimit: 1));
       push(track('a'));
+      push(queueEvent('main', ++seq, [removeOp('a')]));
       for (var i = 0; i < 2; i++) {
         await tester.pump(frame);
       }
       push(track('b'));
+      push(queueEvent('main', ++seq, [removeOp('b')]));
       await tester.pump(frame);
       final h = tileHeight(tester, 'np');
       expect(h, greaterThan(60));

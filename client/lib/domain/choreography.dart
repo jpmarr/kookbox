@@ -3,17 +3,35 @@ import '../state/room_state.dart';
 
 /// The playing entry is never also a queue tile, even before its remove lands.
 class QueueView {
-  QueueView(this.epoch, this.nowPlaying, List<QueueEntry> queue)
-    : queue = List.unmodifiable(
-        nowPlaying == null ? queue : queue.where((e) => e.id != nowPlaying.id),
-      );
+  QueueView(
+    this.epoch,
+    this.nowPlaying,
+    List<QueueEntry> queue, {
+    List<QueueEntry> history = const [],
+  }) : queue = List.unmodifiable(
+         nowPlaying == null
+             ? queue
+             : queue.where((e) => e.id != nowPlaying.id),
+       ),
+       history = List.unmodifiable(
+         history.where(
+           (h) => h.id != nowPlaying?.id && !queue.any((e) => e.id == h.id),
+         ),
+       );
 
-  factory QueueView.of(RoomState s) =>
-      QueueView(s.epoch, s.nowPlaying, s.queue);
+  factory QueueView.of(RoomState s) => QueueView(
+    s.epoch,
+    s.nowPlaying,
+    s.queue,
+    history: [for (final p in s.played) p.entry],
+  );
 
   final String epoch;
   final QueueEntry? nowPlaying;
   final List<QueueEntry> queue;
+
+  /// Played entries, oldest first.
+  final List<QueueEntry> history;
 }
 
 sealed class MotionOp {

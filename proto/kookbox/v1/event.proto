@@ -150,6 +150,8 @@ message Progress {
   uint64 at_stream_pos_ms = 1;
   uint32 elapsed_ms = 2;
   bool running = 3;
+  // Server wall-clock time at which the stream was at at_stream_pos_ms; 0 if unknown.
+  int64 at_unix_ms = 4;
 }
 
 // The playing entry started, paused, resumed, stalled, recovered or ended on the room stream.

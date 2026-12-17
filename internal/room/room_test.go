@@ -803,6 +803,9 @@ func TestProgressFollowsTheStream(t *testing.T) {
 		if g := snap.GetNowPlayingProgress(); g.GetAtStreamPosMs() != 52000 || g.GetElapsedMs() != 18500 || !g.GetRunning() {
 			t.Fatalf("snapshot progress %v", g)
 		}
+		if at, now := snap.GetNowPlayingProgress().GetAtUnixMs(), time.Now().UnixMilli(); at <= 0 || at > now {
+			t.Fatalf("snapshot progress taken at %d, now %d", at, now)
+		}
 		checkModel(t, r, sub)
 	})
 }

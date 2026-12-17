@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:fixnum/fixnum.dart';
@@ -19,10 +20,16 @@ enum LinkStatus {
 }
 
 class RoomView {
-  const RoomView(this.status, this.room);
+  const RoomView(this.status, this.room, {this.serverOffsetMs});
 
   final LinkStatus status;
   final RoomState room;
+
+  /// Server clock minus local clock, from fresh events; null until one arrives.
+  final int? serverOffsetMs;
+
+  int? serverNow(int localNowMs) =>
+      serverOffsetMs == null ? null : localNowMs + serverOffsetMs!;
 }
 
 enum AuthCheck { ok, rejected, failed }
@@ -60,7 +67,9 @@ class RoomConnection {
     Stream<void>? wakeups,
     Backoff? backoff,
     this.timeout = const Duration(seconds: 10),
-  }) : _backoff = backoff ?? Backoff(),
+    int Function()? localNow,
+  }) : _localNow = localNow ?? (() => DateTime.now().millisecondsSinceEpoch),
+       _backoff = backoff ?? Backoff(),
        _view = RoomView(LinkStatus.connecting, RoomState(roomId: roomId)) {
     _wakeups = wakeups?.listen((_) => _wake());
   }
@@ -71,8 +80,10 @@ class RoomConnection {
   final void Function(RoomView) onChange;
   final Duration timeout;
   final Backoff _backoff;
+  final int Function() _localNow;
 
   RoomView _view;
+  int? _freshOffset;
   Transport? _transport;
   StreamSubscription<Uint8List>? _frames;
   StreamSubscription<void>? _wakeups;
@@ -103,7 +114,11 @@ class RoomConnection {
 
   void _set(LinkStatus status, [RoomState? room]) {
     if (_disposed) return;
-    _view = RoomView(status, room ?? _view.room);
+    _view = RoomView(
+      status,
+      room ?? _view.room,
+      serverOffsetMs: _freshOffset ?? _view.serverOffsetMs,
+    );
     onChange(_view);
   }
 
@@ -131,6 +146,7 @@ class RoomConnection {
 
     final t = connect();
     _transport = t;
+    _freshOffset = null;
     _frames = t.frames.listen(
       (data) => _onFrame(t, data),
       onDone: () => _onClosed(t),
@@ -216,6 +232,13 @@ class RoomConnection {
     if (_joinTarget == null) return;
     final isSnapshot = ev.whichBody() == Event_Body.snapshot;
     if (_awaitingSnapshot && !isSnapshot) return;
+    final fresh = isSnapshot || ev.seq == 0 || ev.seq > _joinTarget!;
+    if (fresh && ev.atUnixMs > 0) {
+      // Delays only shrink a sample, so the largest is the closest.
+      final sample = ev.atUnixMs.toInt() - _localNow();
+      final known = _freshOffset;
+      _freshOffset = known == null ? sample : max(known, sample);
+    }
     final RoomState next;
     try {
       next = applyEvent(_view.room, ev);
@@ -230,7 +253,11 @@ class RoomConnection {
     } else if (_view.status == LinkStatus.live) {
       _set(LinkStatus.live, next);
     } else {
-      _view = RoomView(_view.status, next);
+      _view = RoomView(
+        _view.status,
+        next,
+        serverOffsetMs: _freshOffset ?? _view.serverOffsetMs,
+      );
     }
   }
 

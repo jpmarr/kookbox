@@ -269,7 +269,8 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     final ops = initial ? const <MotionOp>[] : c.ops;
 
     final byId = {
-      for (final e in [?view.nowPlaying, ...view.queue]) e.id: e,
+      for (final e in [...view.history, ?view.nowPlaying, ...view.queue])
+        e.id: e,
     };
     for (final op in ops) {
       final t = _tiles[op.id];
@@ -283,7 +284,6 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
               ..stop()
               ..animateTo(1, duration: _p.standard, curve: _p.move);
           }
-          _history.add(op.id);
           if (op.votedOff && !reduced) _flash(t, 1);
         case PromoteOp() when t != null && !t.exiting:
           t.role = TileRole.playing;
@@ -298,23 +298,23 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
 
     final reconciling =
         !initial && (ops.isEmpty || ops.any((o) => o.historical));
-    while (_history.length > widget.historyLimit) {
-      final id = _history.removeAt(0);
-      final t = _tiles[id];
-      if (t != null) _exit(t, id, historical: reconciling);
-    }
+    final history = view.history.sublist(
+      math.max(view.history.length - widget.historyLimit, 0),
+    );
+    _history
+      ..clear()
+      ..addAll(history.map((e) => e.id));
     final live = {
       ...?(view.nowPlaying == null ? null : [view.nowPlaying!.id]),
       for (final e in view.queue) e.id,
     };
-    _history.removeWhere((id) => live.contains(id));
     for (final MapEntry(key: id, value: t) in _tiles.entries.toList()) {
       if (t.exiting || live.contains(id) || _history.contains(id)) continue;
       _exit(t, id, historical: reconciling);
     }
 
-    final layout = <(String, TileRole, QueueEntry?)>[
-      for (final id in _history) (id, TileRole.history, null),
+    final layout = <(String, TileRole, QueueEntry)>[
+      for (final e in history) (e.id, TileRole.history, e),
       if (view.nowPlaying case final np?) (np.id, TileRole.playing, np),
       for (final e in view.queue) (e.id, TileRole.queued, e),
     ];
@@ -324,7 +324,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     for (final (id, role, entry) in layout) {
       var t = _tiles[id];
       if (t == null) {
-        t = _create(entry!, role, animated ? 0 : _extent(role));
+        t = _create(entry, role, animated ? 0 : _extent(role));
         if (animated) {
           t.height.animateTo(
             _extent(role),
@@ -346,7 +346,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
         t.floor = _extent(role);
         t.scale.animateTo(1, duration: _p.standard, curve: _p.move);
       }
-      if (entry != null) {
+      if (role != TileRole.history) {
         t.entry = entry;
         final flashed = t.flashPoll;
         if (flashed != null && (!entry.hasPoll() || entry.poll != flashed)) {
