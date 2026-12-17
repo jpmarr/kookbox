@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/features/room/search_panel.dart';
+import 'package:kookbox_client/net/room_connection.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -18,6 +19,8 @@ class _Server {
 
   void reply(SearchResult r) =>
       _replies.removeAt(0).complete(Result(search: r));
+
+  void drop() => _replies.removeAt(0).completeError(Disconnected());
 }
 
 Track _t(String source, String id) => Track(
@@ -287,5 +290,21 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.textContaining('also on Spotify'), findsOneWidget);
+  });
+
+  testWidgets('a search lost to a disconnection reruns once live', (
+    tester,
+  ) async {
+    final server = await _pump(tester);
+    await _type(tester, 'x');
+    server.drop();
+    await tester.pump();
+    await tester.pump();
+    await tester.pumpWidget(_panel(server, enabled: false));
+    expect(server.sent.length, 1);
+    await tester.pumpWidget(_panel(server));
+    expect(server.sent.length, 2);
+    server.reply(SearchResult());
+    await tester.pump();
   });
 }

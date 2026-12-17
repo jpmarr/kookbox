@@ -96,6 +96,7 @@ class _SearchPanelState extends State<SearchPanel>
     if (old.sources != widget.sources && active) _refreshWhenLive = true;
     if (_refreshWhenLive && widget.enabled) {
       _refreshWhenLive = false;
+      _debounce?.cancel();
       _search(_controller.text);
     }
   }
@@ -145,6 +146,7 @@ class _SearchPanelState extends State<SearchPanel>
         _error = null;
       });
     } catch (e) {
+      if (e is Disconnected) _refreshWhenLive = true;
       if (!mounted || generation != _generation) return;
       setState(() {
         _groups = const [];
@@ -195,7 +197,7 @@ class _SearchPanelState extends State<SearchPanel>
               final lib = incoming[_key(t)];
               if (lib == null) return false;
               if (lib.artUrl.isEmpty) lib.artUrl = t.artUrl;
-              if (lib.alsoOn.isEmpty) lib.alsoOn.addAll(t.alsoOn);
+              lib.alsoOn.addAll(t.alsoOn.where((s) => !lib.alsoOn.contains(s)));
               return true;
             });
           }

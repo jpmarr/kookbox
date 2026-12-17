@@ -11,19 +11,21 @@ import (
 )
 
 const addToBag = `-- name: AddToBag :exec
-INSERT INTO shuffle_bag (room_id, track_id, cycle) VALUES (?1, ?2, ?3)
+INSERT INTO shuffle_bag (room_id, track_id, cycle)
+SELECT ?1, t.id, ?2 FROM tracks t
+WHERE t.id = ?3 AND t.autoplay = 1 AND t.admitted = 1 AND t.removed_at IS NULL
 ON CONFLICT (room_id, track_id) DO UPDATE SET cycle = excluded.cycle, drawn_at = NULL
 WHERE shuffle_bag.cycle <> excluded.cycle
 `
 
 type AddToBagParams struct {
 	RoomID  int64
-	TrackID int64
 	Cycle   int64
+	TrackID int64
 }
 
 func (q *Queries) AddToBag(ctx context.Context, arg AddToBagParams) error {
-	_, err := q.db.ExecContext(ctx, addToBag, arg.RoomID, arg.TrackID, arg.Cycle)
+	_, err := q.db.ExecContext(ctx, addToBag, arg.RoomID, arg.Cycle, arg.TrackID)
 	return err
 }
 

@@ -65,6 +65,8 @@ WHERE b.room_id = @room_id AND b.cycle = @cycle
         AND (x.until IS NULL OR x.until > CAST(@now AS INTEGER)));
 
 -- name: AddToBag :exec
-INSERT INTO shuffle_bag (room_id, track_id, cycle) VALUES (@room_id, @track_id, @cycle)
+INSERT INTO shuffle_bag (room_id, track_id, cycle)
+SELECT @room_id, t.id, @cycle FROM tracks t
+WHERE t.id = @track_id AND t.autoplay = 1 AND t.admitted = 1 AND t.removed_at IS NULL
 ON CONFLICT (room_id, track_id) DO UPDATE SET cycle = excluded.cycle, drawn_at = NULL
 WHERE shuffle_bag.cycle <> excluded.cycle;
