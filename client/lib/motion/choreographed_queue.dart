@@ -75,8 +75,11 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final wasReduced = _started && _p.reduced;
+    final oldClock = _started ? _motion.clock : null;
     _motion = MotionScope.of(context);
-    if (!_started) {
+    if (_started && !identical(oldClock, _motion.clock)) {
+      _rebind();
+    } else if (!_started) {
       _started = true;
       widget.choreographer.addListener(_onPush);
       _apply(widget.choreographer.current, initial: true);
@@ -119,6 +122,16 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
 
   void _reconcile() =>
       _apply(Choreography(widget.choreographer.view, const []));
+
+  void _rebind() {
+    for (final t in _tiles.values) {
+      t.dispose();
+    }
+    _tiles.clear();
+    _total?.dispose();
+    _total = null;
+    _apply(Choreography(widget.choreographer.view, const []), initial: true);
+  }
 
   void _reduceNow() {
     final total = _total;

@@ -107,15 +107,20 @@ class _Toggle extends StatelessWidget {
   final ValueChanged<bool> onChanged;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(right: 12),
-    child: Row(
-      children: [
-        Text(label),
-        Switch(key: Key('toggle-$label'), value: value, onChanged: onChanged),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final toggle = Switch(
+      key: Key('toggle-$label'),
+      value: value,
+      onChanged: onChanged,
+    );
+    if (MediaQuery.sizeOf(context).width < 600) {
+      return Tooltip(message: label, child: toggle);
+    }
+    return Padding(
+      padding: const EdgeInsets.only(right: 12),
+      child: Row(children: [Text(label), toggle]),
+    );
+  }
 }
 
 class _Playground extends StatefulWidget {
@@ -505,28 +510,32 @@ class DemoTile extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    entry.track.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: playing ? text.titleLarge : text.titleSmall,
-                  ),
-                  if (role != TileRole.history)
-                    Text(
-                      [
-                        entry.track.artist,
-                        entry.hasRequestedByName()
-                            ? 'requested by ${entry.requestedByName}'
-                            : 'shuffle',
-                      ].join(' · '),
+                  Flexible(
+                    child: Text(
+                      entry.track.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: text.bodySmall,
+                      style: playing ? text.titleLarge : text.titleSmall,
+                    ),
+                  ),
+                  if (role != TileRole.history)
+                    Flexible(
+                      child: Text(
+                        [
+                          entry.track.artist,
+                          entry.hasRequestedByName()
+                              ? 'requested by ${entry.requestedByName}'
+                              : 'shuffle',
+                        ].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.bodySmall,
+                      ),
                     ),
                 ],
               ),
             ),
-            if (poll != null)
+            if (poll != null && role != TileRole.history)
               Chip(
                 visualDensity: VisualDensity.compact,
                 label: Text(

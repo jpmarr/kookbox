@@ -47,11 +47,20 @@ class HarnessState extends State<Harness> {
   );
 }
 
-Widget app(Widget child, {bool reduced = false}) => ProviderScope(
+Widget app(
+  Widget child, {
+  bool reduced = false,
+  double textScale = 1,
+  Key? scope,
+}) => ProviderScope(
   child: MaterialApp(
     home: MediaQuery(
-      data: MediaQueryData(disableAnimations: reduced),
+      data: MediaQueryData(
+        disableAnimations: reduced,
+        textScaler: TextScaler.linear(textScale),
+      ),
       child: MotionScope(
+        key: scope,
         child: Scaffold(body: SingleChildScrollView(child: child)),
       ),
     ),
@@ -126,6 +135,49 @@ void main() {
           .hasListeners,
       isFalse,
     );
+  });
+
+  testWidgets('tiles cope with doubled text size', (tester) async {
+    final key = GlobalKey<HarnessState>();
+    await tester.pumpWidget(
+      app(Harness(key: key, sim: KookbotSimulator(seed: 5)), textScale: 2),
+    );
+    for (var f = 0; f < 160; f++) {
+      if (f.isEven && f < 120) key.currentState!.step();
+      await tester.pump(frame);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a queue moved under a new scope animates on its clock', (
+    tester,
+  ) async {
+    final key = GlobalKey<HarnessState>();
+    final sim = KookbotSimulator(seed: 3);
+    await tester.pumpWidget(
+      app(
+        Harness(key: key, sim: sim),
+        scope: const ValueKey(1),
+      ),
+    );
+    await tester.pumpWidget(
+      app(
+        Harness(key: key, sim: sim),
+        scope: const ValueKey(2),
+      ),
+    );
+    for (var f = 0; f < 40; f++) {
+      if (f.isEven) key.currentState!.step();
+      await tester.pump(frame);
+    }
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(frame);
+    }
+    final tops = tileTops(tester);
+    final live = expectedOrder(key.currentState!);
+    final ordered = [...live]..sort((a, b) => tops[a]!.compareTo(tops[b]!));
+    expect(ordered, live);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('reduced motion snaps positions and only fades', (tester) async {

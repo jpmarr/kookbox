@@ -304,4 +304,16 @@ void main() {
     expect(r.isAnimating, isFalse);
     expect(calls, lessThan(40));
   });
+
+  test('discarded velocity stays discarded for a same-frame retarget', () {
+    final r = scalar(clock);
+    r.animateTo(1000, duration: half);
+    clock.frames(5);
+    r.animateTo(2000, duration: half, keepVelocity: false);
+    expect(r.velocity, 0);
+    final x = r.value;
+    r.animateTo(x, duration: half);
+    clock.frames(40);
+    expect(r.value, x);
+  });
 }

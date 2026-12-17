@@ -51,6 +51,8 @@ const residualTau = 0.06;
 abstract class _Segment {
   double get duration;
 
+  List<double> get startVelocity;
+
   void sample(double t, List<double> pos, List<double> vel);
 }
 
@@ -64,7 +66,8 @@ class _CurveSegment implements _Segment {
     this.duration,
     this.curve, {
     required bool inherit,
-  }) : k = List.filled(to.length, 0) {
+  }) : k = List.filled(to.length, 0),
+       startVelocity = inherit ? List.of(v0) : List.filled(to.length, 0) {
     if (!inherit) return;
     final start = _slope(0) / duration;
     for (var i = 0; i < to.length; i++) {
@@ -73,6 +76,8 @@ class _CurveSegment implements _Segment {
   }
 
   final List<double> from, to, k;
+  @override
+  final List<double> startVelocity;
   @override
   final double duration;
   final Curve curve;
@@ -112,14 +117,14 @@ class _SpringSegment implements _Segment {
     SpringDescription spring,
     List<double> from,
     this.to,
-    List<double> v0,
+    this.startVelocity,
   ) : sims = [
         for (var i = 0; i < to.length; i++)
           SpringSimulation(
             spring,
             from[i],
             to[i],
-            v0[i],
+            startVelocity[i],
             snapToEnd: true,
             tolerance: const Tolerance(distance: 1e-3, velocity: 1e-2),
           ),
@@ -127,6 +132,8 @@ class _SpringSegment implements _Segment {
 
   final List<SpringSimulation> sims;
   final List<double> to;
+  @override
+  final List<double> startVelocity;
 
   @override
   double get duration => double.infinity;
@@ -223,9 +230,7 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
     if (_equals(to, _pos) && v0.every((v) => v == 0)) {
       return jumpTo(target, completed: true);
     }
-    final chain = _begin(target, _SpringSegment(spring, List.of(_pos), to, v0));
-    _vel.setAll(0, v0);
-    return chain;
+    return _begin(target, _SpringSegment(spring, List.of(_pos), to, v0));
   }
 
   void setDirect(T value) {
@@ -259,6 +264,7 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
     _target = target;
     _segment = segment;
     _start = clock.now;
+    _vel.setAll(0, segment.startVelocity);
     if (!_listening) {
       _listening = true;
       clock.addListener(_onFrame);
