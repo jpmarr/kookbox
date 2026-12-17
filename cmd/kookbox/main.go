@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -292,8 +293,8 @@ func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway
 	return mux, gw
 }
 
-// toLocalhost moves signed-out page navigations on a loopback IP to an http://localhost public URL, the only local
-// origin passkeys accept.
+// toLocalhost moves signed-out app navigations on a loopback IP to an http://localhost public URL, the only local
+// origin passkeys accept. Displays pair without passkeys, so they keep their own host.
 func toLocalhost(publicURL string, signedOut func(http.ResponseWriter, *http.Request) bool, h http.Handler) http.Handler {
 	pub, err := url.Parse(publicURL)
 	if err != nil || pub.Scheme != "http" || !strings.EqualFold(pub.Hostname(), "localhost") {
@@ -311,6 +312,9 @@ func toLocalhost(publicURL string, signedOut func(http.ResponseWriter, *http.Req
 }
 
 func navigation(r *http.Request) bool {
+	if path.Ext(r.URL.Path) != "" || r.URL.Path == "/display" || strings.HasPrefix(r.URL.Path, "/display/") {
+		return false
+	}
 	if mode := r.Header.Get("Sec-Fetch-Mode"); mode != "" {
 		return mode == "navigate"
 	}

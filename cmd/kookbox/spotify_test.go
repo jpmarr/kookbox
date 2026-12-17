@@ -429,6 +429,10 @@ func TestLoopbackPagesGoToLocalhost(t *testing.T) {
 		{"http://localhost:8080", "GET", "http://192.168.1.5:8080/", ""},
 		{"http://localhost:8080", "GET", "http://127.0.0.1:9090/", ""},
 		{"http://localhost:8080", "POST", "http://127.0.0.1:8080/", ""},
+		{"http://localhost:8080", "GET", "http://127.0.0.1:8080/display", ""},
+		{"http://localhost:8080", "GET", "http://127.0.0.1:8080/display/pair", ""},
+		{"http://localhost:8080", "GET", "http://127.0.0.1:8080/favicon.png", ""},
+		{"http://localhost:8080", "GET", "http://127.0.0.1:8080/displays", "http://localhost:8080/displays"},
 		{"https://kookbox.example", "GET", "http://127.0.0.1:8080/", ""},
 	} {
 		w := httptest.NewRecorder()
