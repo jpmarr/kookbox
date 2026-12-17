@@ -1,8 +1,10 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 
 	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
@@ -29,6 +31,7 @@ type sourceSearcher struct {
 	src    source.MusicSource
 	access *auth.Access
 	remote remoteSearch
+	log    *slog.Logger
 }
 
 var _ gateway.Searcher = sourceSearcher{}
@@ -58,6 +61,9 @@ func (s sourceSearcher) Search(ctx context.Context, p auth.Principal, roomSlug s
 	offset := int(q.GetPage()) * size
 	res, err := src.Search(ctx, source.Query{Text: text}, source.Page{Offset: offset, Limit: size})
 	if err != nil {
+		if s.log != nil {
+			s.log.Warn("search failed", "source", cmp.Or(q.GetSource(), "library"), "err", err)
+		}
 		if q.GetSource() != "" {
 			return nil, &kookboxv1.Error{Code: kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, Detail: q.GetSource() + " search failed"}
 		}

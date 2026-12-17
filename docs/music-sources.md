@@ -95,6 +95,7 @@ type Sink interface { Name() string; Run(ctx, subscribe Subscribe) error }
   - The refresh token is sealed with AES-256-GCM using `KOOKBOX_SECRET_KEY`.
   - One room at a time drives the account's Connect device.
   - Search fetches limit=10 pages.
+  - Search and track lookups send no `market`: `market=from_token` needs the `user-read-private` scope, which Kookbox does not request. Spotify still applies the account's country. A track unavailable there can appear in search and then fail at play, and the room skips it.
   - Requested tracks are added to the library with `autoplay = 0`, so they never fill background play.
   - Each track carries a link to open.spotify.com for attribution (Policy II.4).
   - The router holds Spotify back for `KOOKBOX_SPOTIFY_HANDOVER` after streamed audio ends. It starts streamed audio only after Spotify confirms the device has stopped, including when a Spotify start is withdrawn. While Spotify can't be reached the handover stays blocked. If Spotify refuses to answer (quota, lost link), it stays blocked until the track would have ended.

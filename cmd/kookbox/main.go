@@ -147,7 +147,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	rooms.Store(reg)
 	reg.LibraryChanged()
 	opts.hub = reg
-	searcher := sourceSearcher{src: local.New(st, ""), access: authn.Access()}
+	searcher := sourceSearcher{src: local.New(st, ""), access: authn.Access(), log: logger}
 	if spot != nil {
 		searcher.remote = spot
 	}

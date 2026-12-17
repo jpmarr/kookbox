@@ -37,6 +37,9 @@ func TestSearchPaging(t *testing.T) {
 	var limits []string
 	fx.f.handle("GET /search", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
+		if noMarket(w, r) {
+			return
+		}
 		limits = append(limits, q.Get("limit"))
 		off, _ := strconv.Atoi(q.Get("offset"))
 		lim, _ := strconv.Atoi(q.Get("limit"))
@@ -70,11 +73,35 @@ func TestSearchPaging(t *testing.T) {
 	}
 }
 
+// noMarket answers as Spotify does when market=from_token is sent without the user-read-private scope.
+func noMarket(w http.ResponseWriter, r *http.Request) bool {
+	if !r.URL.Query().Has("market") {
+		return false
+	}
+	writeJSON(w, http.StatusForbidden, map[string]any{"error": map[string]any{"status": 403, "message": "Insufficient client scope"}})
+	return true
+}
+
+func TestAPIErrorsCarrySpotifysMessage(t *testing.T) {
+	fx := newFixture(t)
+	fx.link(t)
+	fx.f.handle("GET /search", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": map[string]any{"status": 403, "message": "Insufficient client scope\n"}})
+	})
+	_, err := NewSource(fx.a).Search(context.Background(), source.Query{Text: "song"}, source.Page{Limit: 10})
+	if err == nil || err.Error() != "spotify api 403: Insufficient client scope" {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 func TestResolve(t *testing.T) {
 	fx := newFixture(t)
 	fx.link(t)
 	id := fmt.Sprintf("%022d", 7)
-	fx.f.handle("GET /tracks/"+id, func(w http.ResponseWriter, _ *http.Request) {
+	fx.f.handle("GET /tracks/"+id, func(w http.ResponseWriter, r *http.Request) {
+		if noMarket(w, r) {
+			return
+		}
 		writeJSON(w, http.StatusOK, fakeTrack(7))
 	})
 	old := fmt.Sprintf("%022d", 70)
