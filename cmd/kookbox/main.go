@@ -281,11 +281,11 @@ func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway
 	} else {
 		pages = web.NewHandler(files)
 	}
-	signedOut := func(r *http.Request) bool {
+	signedOut := func(w http.ResponseWriter, r *http.Request) bool {
 		if opts.auth == nil || r.Header.Get("Cookie") == "" {
 			return true
 		}
-		_, err := opts.auth.Authenticate(discardHeaders{}, r)
+		_, err := opts.auth.Authenticate(w, r)
 		return errors.Is(err, auth.ErrUnauthenticated)
 	}
 	mux.Handle("/", toLocalhost(opts.publicURL, signedOut, pages))
@@ -294,7 +294,7 @@ func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway
 
 // toLocalhost moves signed-out page navigations on a loopback IP to an http://localhost public URL, the only local
 // origin passkeys accept.
-func toLocalhost(publicURL string, signedOut func(*http.Request) bool, h http.Handler) http.Handler {
+func toLocalhost(publicURL string, signedOut func(http.ResponseWriter, *http.Request) bool, h http.Handler) http.Handler {
 	pub, err := url.Parse(publicURL)
 	if err != nil || pub.Scheme != "http" || !strings.EqualFold(pub.Hostname(), "localhost") {
 		return h
@@ -302,7 +302,7 @@ func toLocalhost(publicURL string, signedOut func(*http.Request) bool, h http.Ha
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := url.URL{Host: r.Host}
 		if r.Method == http.MethodGet && navigation(r) && isLoopbackIP(host.Hostname()) &&
-			cmp.Or(host.Port(), "80") == cmp.Or(pub.Port(), "80") && signedOut(r) {
+			cmp.Or(host.Port(), "80") == cmp.Or(pub.Port(), "80") && signedOut(w, r) {
 			http.Redirect(w, r, "http://"+pub.Host+r.URL.RequestURI(), http.StatusTemporaryRedirect)
 			return
 		}
@@ -316,13 +316,6 @@ func navigation(r *http.Request) bool {
 	}
 	return strings.Contains(r.Header.Get("Accept"), "text/html")
 }
-
-// discardHeaders keeps a session check from renewing the cookie on a page response.
-type discardHeaders struct{}
-
-func (discardHeaders) Header() http.Header         { return http.Header{} }
-func (discardHeaders) Write(b []byte) (int, error) { return len(b), nil }
-func (discardHeaders) WriteHeader(int)             {}
 
 func isLocalhost(raw string) bool {
 	u, err := url.Parse(raw)

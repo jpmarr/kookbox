@@ -403,8 +403,8 @@ func TestSpotifyNeverHandsCodesToAPlainHTTPLANAddress(t *testing.T) {
 
 func TestLoopbackPagesGoToLocalhost(t *testing.T) {
 	pages := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
-	signedOut := func(*http.Request) bool { return true }
-	signedIn := func(*http.Request) bool { return false }
+	signedOut := func(http.ResponseWriter, *http.Request) bool { return true }
+	signedIn := func(http.ResponseWriter, *http.Request) bool { return false }
 	page := func(target, mode string) *http.Request {
 		r := httptest.NewRequest(http.MethodGet, target, nil)
 		r.Header.Set("Sec-Fetch-Mode", mode)
