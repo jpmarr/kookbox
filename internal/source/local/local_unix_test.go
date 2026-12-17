@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jpmarr/kookbox/internal/source"
+	"github.com/jpmarr/kookbox/internal/source/decode"
 )
 
 func TestCancelledDecodeIsReapedWithoutRead(t *testing.T) {
@@ -26,7 +27,7 @@ func TestCancelledDecodeIsReapedWithoutRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.Close()
-	pid := r.(*decoder).cmd.Process.Pid
+	pid := r.(*decode.Decoder).PID()
 	cancel()
 	deadline := time.Now().Add(5 * time.Second)
 	for syscall.Kill(pid, 0) == nil {

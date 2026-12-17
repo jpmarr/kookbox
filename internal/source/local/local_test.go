@@ -16,6 +16,7 @@ import (
 	"github.com/jpmarr/kookbox/internal/library"
 	"github.com/jpmarr/kookbox/internal/library/fixture"
 	"github.com/jpmarr/kookbox/internal/source"
+	"github.com/jpmarr/kookbox/internal/source/decode"
 	"github.com/jpmarr/kookbox/internal/store"
 )
 
@@ -281,7 +282,7 @@ func TestOpenFailureAndEarlyClose(t *testing.T) {
 		if err := r.Close(); err != nil {
 			t.Fatal(err)
 		}
-		if st := r.(*decoder).cmd.ProcessState; st == nil {
+		if !r.(*decode.Decoder).Reaped() {
 			t.Fatal("ffmpeg not reaped after Close")
 		}
 	}
