@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
 	"github.com/jpmarr/kookbox/internal/auth"
@@ -370,5 +371,17 @@ func TestSpotifyDeviceFollowsRoomSettings(t *testing.T) {
 	f.call("owner", "PUT", "/api/rooms/main/spotify", map[string]any{"enabled": false})
 	if _, err := f.svc.Device(t.Context(), "main"); err == nil {
 		t.Fatal("device of a disabled room")
+	}
+}
+
+func TestMuxRoutesSpotify(t *testing.T) {
+	hit := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) })
+	mux, _ := newMux(fstest.MapFS{}, "test", options{spotify: hit})
+	for _, path := range []string{"/api/spotify", "/api/spotify/callback", "/api/rooms/main/spotify", "/api/rooms/main/spotify/devices"} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		if w.Code != http.StatusTeapot {
+			t.Errorf("%s: %d", path, w.Code)
+		}
 	}
 }
