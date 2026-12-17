@@ -244,20 +244,15 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
     return _begin(target, _SpringSegment(spring, List.of(_pos), to, v0));
   }
 
-  void setDirect(T value) {
-    _halt(false);
-    codec.write(value, _pos);
-    _vel.fillRange(0, _vel.length, 0);
-    _target = value;
-    notifyListeners();
-  }
+  void setDirect(T value) => jumpTo(value);
 
   Future<bool> jumpTo(T target, {bool completed = false}) {
+    final moved = _segment != null || !_equals(_encode(target), _pos);
     final waiting = _halt(completed);
     codec.write(target, _pos);
     _vel.fillRange(0, _vel.length, 0);
     _target = target;
-    notifyListeners();
+    if (moved) notifyListeners();
     return waiting;
   }
 

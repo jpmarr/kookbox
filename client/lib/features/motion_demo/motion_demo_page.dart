@@ -68,7 +68,7 @@ class _MotionDemoPageState extends State<MotionDemoPage> {
             _reduced || (MediaQuery.maybeDisableAnimationsOf(context) ?? false),
         child: LayoutBuilder(
           builder: (context, box) {
-            final wide = box.maxWidth > 900;
+            final wide = box.maxWidth > 900 && box.maxHeight > 600;
             final playground = _Playground(key: _playgroundKey, compact: !wide);
             final queue = _QueueDemo(key: _queueKey, seed: widget.seed);
             return wide

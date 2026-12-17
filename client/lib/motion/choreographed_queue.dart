@@ -188,7 +188,9 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
           if (reduced) {
             t.scale.jumpTo(1);
           } else {
-            t.scale.animateTo(1, duration: _p.standard, curve: _p.move);
+            t.scale
+              ..stop()
+              ..animateTo(1, duration: _p.standard, curve: _p.move);
           }
           _history.add(op.id);
           if (op.votedOff && !reduced) _flash(t, 1);

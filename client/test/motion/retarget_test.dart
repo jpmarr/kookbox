@@ -349,4 +349,20 @@ void main() {
     expect(r.value, 50);
     expect(calls, lessThan(80));
   });
+
+  test('jumpTo and setDirect from a listener do not recurse when idle', () {
+    final r = scalar(clock);
+    var calls = 0;
+    r.addListener(() {
+      calls++;
+      if (r.value >= 50) r.jumpTo(50);
+      if (r.value <= -50) r.setDirect(-50);
+    });
+    r.animateTo(100, duration: half);
+    clock.frames(40);
+    expect(r.value, 50);
+    r.setDirect(-80);
+    expect(r.value, -50);
+    expect(calls, lessThan(80));
+  });
 }
