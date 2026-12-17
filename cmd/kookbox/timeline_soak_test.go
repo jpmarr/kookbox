@@ -680,86 +680,16 @@ func analyseSoak(rec *soakRecorder, handover time.Duration) *soakSummary {
 		rec.loud = append(rec.loud, audible{side: streamSideName, from: rec.since, to: time.Now()})
 	}
 	s := &soakSummary{Handover: handover, Boundaries: map[string]int{}, A: map[string]durStats{}, B: map[string]durStats{},
-		C: map[string]durStats{}, Status: map[int]int{}, Stuck: len(rec.stuck), StreamSamples: rec.streamSamples}
+		C: map[string]durStats{}, Status: map[int]int{}, Stuck: len(rec.stuck), StreamSamples: rec.streamSamples,
+		Overlaps: countOverlaps(rec.states, rec.loud)}
 	for _, c := range rec.calls {
 		s.Status[c.Status]++
 	}
-	inPause := func(t time.Time) bool {
-		for _, p := range rec.pauses {
-			if !t.Before(p[0]) && !t.After(p[1]) {
-				return true
-			}
-		}
-		return false
-	}
-	ended := map[string]time.Time{}
-	room := slices.DeleteFunc(slices.Clone(rec.evs), func(e soakEvent) bool {
-		return e.Side != streamSideName && e.Side != deviceSideName
-	})
-	a, b, c := map[string][]time.Duration{}, map[string][]time.Duration{}, map[string][]time.Duration{}
-	var prev *soakEvent
-	seen := map[string]bool{}
-	for i := range room {
-		e := room[i]
-		if seen[e.Entry+e.Kind] {
-			continue
-		}
-		seen[e.Entry+e.Kind] = true
-		switch e.Kind {
-		case "failed":
-			s.Failed = append(s.Failed, e)
-			ended[e.Entry] = e.At
-			prev = &room[i]
-		case "ended":
-			if e.Err != "" {
-				s.ErrEnds = append(s.ErrEnds, e)
-			}
-			ended[e.Entry] = e.At
-			prev = &room[i]
-		case "started":
-			s.Tracks++
-			if prev == nil || inPause(prev.At) {
-				continue
-			}
-			dir := prev.Side + "→" + e.Side
-			if prev.Side == e.Side {
-				dir = "same:" + e.Side
-			}
-			s.Boundaries[dir]++
-			b[dir] = append(b[dir], e.At.Sub(prev.At))
-			switch dir {
-			case streamSideName + "→" + deviceSideName:
-				if l := lastLoudBefore(rec.loud, e.At); !l.IsZero() {
-					if p := firstState(rec.states, prev.At, true); !p.IsZero() {
-						c[dir] = append(c[dir], p.Sub(l))
-					}
-				}
-			case deviceSideName + "→" + streamSideName:
-				if l := lastState(rec.states, prev.At, true); !l.IsZero() {
-					if f := firstLoudAfter(rec.loud, prev.At); !f.IsZero() {
-						c[dir] = append(c[dir], f.Sub(l))
-					}
-				}
-			}
-		}
-	}
+	b, c, ended := walkBoundaries(rec, s)
+	a := map[string][]time.Duration{}
 	for _, k := range rec.asks {
-		if k.What == "pause" {
-			continue
-		}
-		if at, ok := ended[k.Entry]; ok {
+		if at, ok := ended[k.Entry]; ok && k.What != "pause" {
 			a[k.Side+":"+k.What] = append(a[k.Side+":"+k.What], at.Sub(k.At))
-		}
-	}
-	for _, st := range rec.states {
-		if !st.Playing {
-			continue
-		}
-		for _, l := range rec.loud {
-			if st.At.After(l.from.Add(40*time.Millisecond)) && st.At.Before(l.to.Add(-40*time.Millisecond)) {
-				s.Overlaps++
-				break
-			}
 		}
 	}
 	for k, v := range a {
@@ -772,6 +702,86 @@ func analyseSoak(rec *soakRecorder, handover time.Duration) *soakSummary {
 		s.C[k] = statsOf(v)
 	}
 	return s
+}
+
+func (r *soakRecorder) inPause(t time.Time) bool {
+	for _, p := range r.pauses {
+		if !t.Before(p[0]) && !t.After(p[1]) {
+			return true
+		}
+	}
+	return false
+}
+
+// walkBoundaries returns end→start (b) and sound→sound (c) gaps by direction, and when each entry finished.
+func walkBoundaries(rec *soakRecorder, s *soakSummary) (b, c map[string][]time.Duration, ended map[string]time.Time) {
+	b, c, ended = map[string][]time.Duration{}, map[string][]time.Duration{}, map[string]time.Time{}
+	evs := slices.DeleteFunc(slices.Clone(rec.evs), func(e soakEvent) bool {
+		return e.Side != streamSideName && e.Side != deviceSideName
+	})
+	var prev *soakEvent
+	seen := map[string]bool{}
+	for i := range evs {
+		e := evs[i]
+		if seen[e.Entry+e.Kind] {
+			continue
+		}
+		seen[e.Entry+e.Kind] = true
+		switch e.Kind {
+		case "failed", "ended":
+			if e.Kind == "failed" {
+				s.Failed = append(s.Failed, e)
+			} else if e.Err != "" {
+				s.ErrEnds = append(s.ErrEnds, e)
+			}
+			ended[e.Entry], prev = e.At, &evs[i]
+		case "started":
+			s.Tracks++
+			if prev == nil || rec.inPause(prev.At) {
+				continue
+			}
+			dir := prev.Side + "→" + e.Side
+			if prev.Side == e.Side {
+				dir = "same:" + e.Side
+			}
+			s.Boundaries[dir]++
+			b[dir] = append(b[dir], e.At.Sub(prev.At))
+			if gap, ok := soundGap(rec, dir, prev.At, e.At); ok {
+				c[dir] = append(c[dir], gap)
+			}
+		}
+	}
+	return b, c, ended
+}
+
+func soundGap(rec *soakRecorder, dir string, ended, started time.Time) (time.Duration, bool) {
+	var from, to time.Time
+	switch dir {
+	case streamSideName + "→" + deviceSideName:
+		from, to = lastLoudBefore(rec.loud, started), firstState(rec.states, ended, true)
+	case deviceSideName + "→" + streamSideName:
+		from, to = lastState(rec.states, ended, true), firstLoudAfter(rec.loud, ended)
+	}
+	if from.IsZero() || to.IsZero() {
+		return 0, false
+	}
+	return to.Sub(from), true
+}
+
+func countOverlaps(states []stateSample, loud []audible) int {
+	n := 0
+	for _, st := range states {
+		if !st.Playing {
+			continue
+		}
+		for _, l := range loud {
+			if st.At.After(l.from.Add(40*time.Millisecond)) && st.At.Before(l.to.Add(-40*time.Millisecond)) {
+				n++
+				break
+			}
+		}
+	}
+	return n
 }
 
 func lastLoudBefore(ls []audible, t time.Time) time.Time {
