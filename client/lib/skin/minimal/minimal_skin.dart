@@ -150,6 +150,8 @@ class MinimalSkin extends Skin {
               children: [
                 Text(
                   e.track.title,
+                  maxLines: d.poll == null ? null : 1,
+                  overflow: d.poll == null ? null : TextOverflow.ellipsis,
                   style: (d.large ? text.headlineSmall : text.bodyLarge)
                       ?.copyWith(
                         color: d.role == TileRole.history
@@ -168,6 +170,8 @@ class MinimalSkin extends Skin {
                     if (e.locked) 'locked',
                     if (d.voteFailed) 'vote failed',
                   ].where((s) => s.isNotEmpty).join(' / ').toUpperCase(),
+                  maxLines: d.poll == null ? null : 1,
+                  overflow: d.poll == null ? null : TextOverflow.ellipsis,
                   style: _label(t),
                 ),
                 if (d.poll case final poll? when d.role != TileRole.history)

@@ -123,7 +123,9 @@ class _NeoGelPollPieState extends State<NeoGelPollPie> {
                   phase: d.phase,
                   remaining: d.remaining,
                   time: _time,
-                  program: d.animate ? program : null,
+                  program: d.animate && context.fxLevel != FxLevel.off
+                      ? program
+                      : null,
                   t: t,
                 ),
               ),
@@ -478,27 +480,43 @@ class _VoteButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: 'Vote to ${label.toLowerCase()}',
+      onTap: onPressed,
       excludeSemantics: true,
-      child: GestureDetector(
-        onTap: onPressed,
-        child: SizedBox(
-          height: 28 * scale,
-          child: GelSurface(
-            kind: GelKind.candy,
-            radius: 14 * scale,
-            tint: colour,
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 10 * scale),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: 14 * scale, color: foregroundOn(colour, t)),
-                  SizedBox(width: 4 * scale),
-                  Text(
-                    label,
-                    style: figtree(12 * scale, 750, foregroundOn(colour, t)),
-                  ),
-                ],
+      child: FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              onPressed();
+              return null;
+            },
+          ),
+        },
+        child: GestureDetector(
+          onTap: onPressed,
+          child: SizedBox(
+            height: 28 * scale,
+            child: GelSurface(
+              kind: GelKind.candy,
+              radius: 14 * scale,
+              tint: colour,
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 10 * scale),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      icon,
+                      size: 14 * scale,
+                      color: foregroundOn(colour, t),
+                    ),
+                    SizedBox(width: 4 * scale),
+                    Text(
+                      label,
+                      style: figtree(12 * scale, 750, foregroundOn(colour, t)),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

@@ -64,7 +64,12 @@ VoteOptions voteOptions(
   PermissionWindow? quota,
   VoteChoice? pending,
 }) {
-  if (played || self == null || spectator || e.locked || skipping) {
+  if (played ||
+      self == null ||
+      spectator ||
+      e.locked ||
+      skipping ||
+      pending != null) {
     return VoteOptions.none;
   }
   if (!e.hasPoll()) {
@@ -74,7 +79,7 @@ VoteOptions voteOptions(
   final open = serverNowMs == null
       ? p.outcome == PollOutcome.POLL_OUTCOME_UNSPECIFIED
       : pollOpen(p, serverNowMs);
-  if (!open || votedBy(p, self) != null || pending != null) {
+  if (!open || votedBy(p, self) != null) {
     return VoteOptions.none;
   }
   return const VoteOptions(keep: true, skip: true);

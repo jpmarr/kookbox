@@ -17,8 +17,12 @@ class VoteDragRecognizer extends HorizontalDragGestureRecognizer {
   final _starts = <int, Offset>{};
   bool _accepted = false;
 
+  /// The drag ended because the system took the pointer, not a release.
+  bool cancelled = false;
+
   @override
   void addAllowedPointer(PointerDownEvent event) {
+    cancelled = false;
     _starts[event.pointer] = event.position;
     super.addAllowedPointer(event);
   }
@@ -31,6 +35,7 @@ class VoteDragRecognizer extends HorizontalDragGestureRecognizer {
 
   @override
   void handleEvent(PointerEvent event) {
+    if (event is PointerCancelEvent) cancelled = true;
     final start = _starts[event.pointer];
     if (!_accepted && start != null && event is PointerMoveEvent) {
       final d = event.position - start;
@@ -59,11 +64,15 @@ class VoteSwipe extends StatefulWidget {
     required this.onVote,
     this.keep = false,
     this.skip = false,
+    this.target,
   });
 
   final Widget child;
   final ValueChanged<VoteChoice> onVote;
   final bool keep, skip;
+
+  /// What a vote would land on; a drag whose target changes casts nothing.
+  final Object? target;
 
   @override
   State<VoteSwipe> createState() => _VoteSwipeState();
@@ -71,7 +80,10 @@ class VoteSwipe extends StatefulWidget {
 
 class _VoteSwipeState extends State<VoteSwipe> {
   Retarget<double>? _dx;
+  VoteDragRecognizer? _recognizer;
   double _width = 1;
+  double _travel = 0;
+  Object? _startTarget;
 
   bool get _enabled =>
       (widget.keep || widget.skip) && !MotionScope.of(context).profile.reduced;
@@ -92,21 +104,29 @@ class _VoteSwipeState extends State<VoteSwipe> {
     super.dispose();
   }
 
+  void _start(DragStartDetails d) {
+    _travel = 0;
+    _startTarget = widget.target;
+  }
+
   void _update(DragUpdateDetails d) {
-    final dx = _dx!;
+    _travel += d.delta.dx;
     final min = widget.skip ? -_width * .6 : 0.0;
     final max = widget.keep ? _width * .6 : 0.0;
-    dx.jumpTo((dx.value + d.delta.dx).clamp(min, max));
+    _dx!.jumpTo(_travel.clamp(min, max));
   }
 
   void _end(DragEndDetails d) {
     final dx = _dx!;
-    final f = dx.value / _width;
-    if (f <= -voteSwipeCommit && widget.skip) {
+    final f = _travel / _width;
+    final valid =
+        _recognizer?.cancelled != true && _startTarget == widget.target;
+    if (valid && f <= -voteSwipeCommit && widget.skip) {
       widget.onVote(VoteChoice.VOTE_CHOICE_SKIP);
-    } else if (f >= voteSwipeCommit && widget.keep) {
+    } else if (valid && f >= voteSwipeCommit && widget.keep) {
       widget.onVote(VoteChoice.VOTE_CHOICE_KEEP);
     }
+    _travel = 0;
     dx.springTo(
       0,
       spring: MotionScope.of(context).profile.voteSpring,
@@ -131,8 +151,9 @@ class _VoteSwipeState extends State<VoteSwipe> {
             if (enabled)
               VoteDragRecognizer:
                   GestureRecognizerFactoryWithHandlers<VoteDragRecognizer>(
-                    () => VoteDragRecognizer(debugOwner: this),
+                    () => _recognizer = VoteDragRecognizer(debugOwner: this),
                     (r) => r
+                      ..onStart = _start
                       ..onUpdate = _update
                       ..onEnd = _end
                       ..onCancel = () => _dx!.springTo(

@@ -17,7 +17,7 @@ typedef PollTileBuilder = Widget Function(
   bool voteFailed,
 );
 
-typedef WinCallback = void Function(GlobalKey anchor);
+typedef WinCallback = void Function(Offset globalCentre);
 
 /// Plays one entry's poll: grows the pie in, counts down, shrinks it out when
 /// the poll fails or is cancelled, and reports a witnessed win once.
@@ -123,7 +123,7 @@ class _PollSlotState extends State<PollSlot>
     final p = _motion.profile;
 
     if (current == null) {
-      if (shown == null) return;
+      if (shown == null || (_cancelled && presence.isAnimating)) return;
       if (animate && op is PollCancelledOp) {
         _cancelled = true;
         presence.animateTo(0, duration: p.poll, curve: p.fadeCurve).then((ok) {
@@ -179,7 +179,15 @@ class _PollSlotState extends State<PollSlot>
     final onWin = widget.onWin;
     if (onWin == null) return;
     SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (mounted) onWin(_anchor);
+      if (!mounted) return;
+      final pie = _anchor.currentContext?.findRenderObject();
+      if (pie is RenderBox && pie.attached) {
+        return onWin(pie.localToGlobal(pie.size.center(Offset.zero)));
+      }
+      final tile = context.findRenderObject();
+      if (tile is RenderBox && tile.attached) {
+        onWin(tile.localToGlobal(tile.size.centerRight(const Offset(-40, 0))));
+      }
     });
   }
 
@@ -212,7 +220,8 @@ class _PollSlotState extends State<PollSlot>
     }
     final now = widget.serverNow();
     final mine = widget.pending ?? votedBy(poll, widget.self);
-    final v = widget.votes;
+    final open = now == null || pollOpen(poll, now);
+    final v = open ? widget.votes : VoteOptions.none;
     final onVote = widget.onVote;
     final left = now == null ? null : secondsLeft(poll, now);
     return PollControls(

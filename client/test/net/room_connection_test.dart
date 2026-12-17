@@ -411,6 +411,23 @@ void main() {
     });
   });
 
+  test('events replayed on a wakeup rejoin are marked as replays', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.live(seq: 5);
+      h.wakeups.add(null);
+      h.flush();
+      h.joined(epoch: 'e1', seq: 7, resumed: true);
+      h.event(queueEvent(room, 6, [insertOp(0, entry('x'))]));
+      expect(h.views.last.replay, isTrue);
+      h.event(queueEvent(room, 7, [insertOp(0, entry('y'))]));
+      expect(h.views.last.replay, isTrue);
+      h.event(queueEvent(room, 8, [insertOp(0, entry('z'))]));
+      expect(h.views.last.replay, isFalse);
+      expect(h.status, LinkStatus.live);
+    });
+  });
+
   test('a command timeout reconnects', () {
     fakeAsync((async) {
       final h = Harness(async)..conn.start();

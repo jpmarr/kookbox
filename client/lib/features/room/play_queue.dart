@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -66,6 +68,8 @@ class _PlayQueueState extends State<PlayQueue>
   final _pending = <String, (String?, VoteChoice)>{};
   final _bursts = <(int, Offset, Color)>[];
   final _stackKey = GlobalKey();
+  final _slotKeys = <String, GlobalKey>{};
+  Timer? _deadline;
   var _burstId = 0;
   var _pushedLive = true;
   late RoomView _fed;
@@ -96,6 +100,7 @@ class _PlayQueueState extends State<PlayQueue>
       _pushedLive =
           prev.status == LinkStatus.live &&
           next.status == LinkStatus.live &&
+          !next.replay &&
           step.toInt() <= 1;
       _choreographer.push(QueueView.of(next.room), live: _pushedLive);
     }
@@ -130,6 +135,7 @@ class _PlayQueueState extends State<PlayQueue>
   @override
   void dispose() {
     widget.feed?.removeListener(_onFeed);
+    _deadline?.cancel();
     _ticker.dispose();
     _choreographer.dispose();
     _scroll.dispose();
@@ -203,13 +209,10 @@ class _PlayQueueState extends State<PlayQueue>
     }
   }
 
-  void _burst(GlobalKey anchor) {
-    final box = anchor.currentContext?.findRenderObject() as RenderBox?;
+  void _burst(Offset globalCentre) {
     final stack = _stackKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null || stack == null || !box.attached) return;
-    final centre = stack.globalToLocal(
-      box.localToGlobal(box.size.center(Offset.zero)),
-    );
+    if (stack == null || !mounted) return;
+    final centre = stack.globalToLocal(globalCentre);
     final t = context.tokens;
     setState(
       () => _bursts.add((
@@ -286,7 +289,7 @@ class _PlayQueueState extends State<PlayQueue>
   }) {
     final votes = _votes(e);
     return PollSlot(
-      key: ValueKey('poll-${e.id}'),
+      key: effects ? _slotKey(e.id) : ValueKey('poll-${e.id}'),
       entry: e,
       serverNow: () => _serverNow,
       cue: _choreographer.cueFor(e.id),
@@ -299,6 +302,30 @@ class _PlayQueueState extends State<PlayQueue>
       onWin: effects ? _burst : null,
       builder: builder,
     );
+  }
+
+  /// One slot per entry across roles and chrome changes, so cues are not lost.
+  GlobalKey _slotKey(String id) {
+    final key = _slotKeys.remove(id) ?? GlobalKey(debugLabel: 'poll-$id');
+    _slotKeys[id] = key;
+    while (_slotKeys.length > 200) {
+      _slotKeys.remove(_slotKeys.keys.first);
+    }
+    return key;
+  }
+
+  void _watchDeadline(int? now) {
+    _deadline?.cancel();
+    if (now == null) return;
+    final next = [
+      for (final e in [?_room.nowPlaying, ..._room.queue])
+        if (pollRunning(e) && e.poll.endsAtUnixMs.toInt() > now)
+          e.poll.endsAtUnixMs.toInt(),
+    ].fold<int?>(null, (a, b) => a == null || b < a ? b : a);
+    if (next == null) return;
+    _deadline = Timer(Duration(milliseconds: next - now + 1), () {
+      if (mounted) setState(() {});
+    });
   }
 
   Widget _playing(QueueEntry e, {bool compact = false, bool effects = true}) =>
@@ -337,9 +364,12 @@ class _PlayQueueState extends State<PlayQueue>
             ? ('played', 'Played')
             : playedText(played, self: widget.self);
         notes = [note];
-        child = skin.queueTile(
-          context,
-          QueueTileData(entry: e, role: role, flash: flash, detail: detail),
+        child = _polled(
+          e,
+          builder: (context, _, _) => skin.queueTile(
+            context,
+            QueueTileData(entry: e, role: role, flash: flash, detail: detail),
+          ),
         );
       case TileRole.playing:
         notes = _notes(e);
@@ -366,16 +396,15 @@ class _PlayQueueState extends State<PlayQueue>
           ),
         );
     }
-    if (role != TileRole.history) {
-      final v = _votes(e);
-      child = VoteSwipe(
-        key: ValueKey('swipe-${e.id}'),
-        keep: v.keep,
-        skip: v.skip || v.start,
-        onVote: (choice) => _vote(e, choice),
-        child: child,
-      );
-    }
+    final v = role == TileRole.history ? VoteOptions.none : _votes(e);
+    child = VoteSwipe(
+      key: ValueKey('swipe-${e.id}'),
+      keep: v.keep,
+      skip: v.skip || v.start,
+      target: e.hasPoll() ? pollIdentity(e.poll) : null,
+      onVote: (choice) => _vote(e, choice),
+      child: child,
+    );
     return QueueTileChrome(
       key: ValueKey('chrome-${e.id}'),
       notes: notes,
@@ -397,6 +426,7 @@ class _PlayQueueState extends State<PlayQueue>
     final skin = context.skin;
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final now = _serverNow;
+    _watchDeadline(now);
     final due = now == null ? const <String, int>{} : dueTimes(_room, now);
     final nowPlaying = _room.nowPlaying;
     final empty = _room.queue.where((e) => e.id != nowPlaying?.id).isEmpty;

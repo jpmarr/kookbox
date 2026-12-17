@@ -36,17 +36,17 @@ class RoomPage extends ConsumerWidget {
       return SpotifyLinkResult(
         roomId: roomId,
         result: result,
-        child: _RoomView(roomId: roomId),
+        child: _RoomView(key: ValueKey(roomId), roomId: roomId),
       );
     }
-    return _RoomView(roomId: roomId);
+    return _RoomView(key: ValueKey(roomId), roomId: roomId);
   }
 }
 
 enum _MenuItem { handoff, devices, joinSettings, spotify }
 
 class _RoomView extends ConsumerStatefulWidget {
-  const _RoomView({required this.roomId});
+  const _RoomView({super.key, required this.roomId});
 
   final String roomId;
 

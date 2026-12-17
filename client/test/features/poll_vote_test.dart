@@ -29,15 +29,17 @@ class FeedHostState extends State<FeedHost> {
   );
   final sent = <Command>[];
   Error? fail;
+  int now = 100000;
 
   RoomState get state => feed.value.room;
 
-  void apply(List<Event> events) {
+  void apply(List<Event> events, {bool replay = false}) {
     for (final e in events) {
       feed.value = RoomView(
         LinkStatus.live,
         applyEvent(feed.value.room, e),
         serverOffsetMs: 0,
+        replay: replay,
       );
     }
     setState(() {});
@@ -64,7 +66,7 @@ class FeedHostState extends State<FeedHost> {
     self: self,
     canSkip: true,
     canVote: widget.canVote,
-    clock: () => 100000,
+    clock: () => now,
   );
 }
 
@@ -369,5 +371,114 @@ void main() {
       ),
       'Skip vote: 2 to skip, 1 to keep, will be voted off',
     );
+  });
+
+  testWidgets('a playing win and its track change in one frame still burst', (
+    tester,
+  ) async {
+    final p = running(skip: ['u:sam']);
+    final np = song('np', by: 'u:ana')..poll = p;
+    final h = await pumpFeed(tester, seeded([song('a')], now: np));
+    h.apply([
+      at(
+        2,
+        ended: PollEnded(
+          entryId: 'np',
+          poll: ended(p, PollOutcome.POLL_OUTCOME_VOTED_OFF),
+        ),
+      ),
+      Event(
+        roomId: room,
+        seq: Int64(3),
+        trackChanged: TrackChanged(entry: h.state.queue.first),
+      ),
+    ]);
+    await tester.pump(frame);
+    await tester.pump(frame);
+    expect(bursts, findsOneWidget);
+  });
+
+  testWidgets('replayed poll endings never burst', (tester) async {
+    final p = running(skip: ['u:sam', 'u:ben']);
+    final h = await pumpFeed(tester, seeded([song('a', poll: p)]));
+    h.apply([
+      at(
+        2,
+        ended: PollEnded(
+          entryId: 'a',
+          poll: ended(p, PollOutcome.POLL_OUTCOME_VOTED_OFF),
+        ),
+      ),
+    ], replay: true);
+    await tester.pump(frame);
+    await tester.pump(frame);
+    expect(bursts, findsNothing);
+  });
+
+  testWidgets('a cancellation keeps shrinking across rebuilds', (tester) async {
+    final h = await pumpFeed(tester, seeded([song('a', poll: running())]));
+    h.apply([cancelledAt(2, 'a')]);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(frame);
+    }
+    expect(pie, findsOneWidget, reason: 'mid-shrink');
+    await settle(tester);
+    expect(pie, findsNothing);
+  });
+
+  testWidgets('dragging out and back does not vote', (tester) async {
+    final h = await pumpFeed(tester, seeded([song('a')]));
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text('Song a')),
+    );
+    await gesture.moveBy(const Offset(40, 0));
+    await gesture.moveBy(const Offset(300, 0));
+    await gesture.moveBy(const Offset(-300, 0));
+    await gesture.up();
+    await settle(tester);
+    expect(h.sent, isEmpty);
+  });
+
+  testWidgets('a cancelled pointer never votes', (tester) async {
+    final h = await pumpFeed(tester, seeded([song('a')]));
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text('Song a')),
+    );
+    await gesture.moveBy(const Offset(-40, 0));
+    await gesture.moveBy(const Offset(-400, 0));
+    await gesture.cancel();
+    await settle(tester);
+    expect(h.sent, isEmpty);
+  });
+
+  testWidgets('a pending start blocks a second start', (tester) async {
+    final h = await pumpFeed(tester, seeded([song('a')]));
+    await tester.drag(find.text('Song a'), const Offset(-400, 0));
+    await settle(tester);
+    expect(h.sent, hasLength(1));
+    await tester.drag(find.text('Song a'), const Offset(-400, 0));
+    await settle(tester);
+    expect(h.sent, hasLength(1));
+  });
+
+  testWidgets('buttons close at the deadline without a room update', (
+    tester,
+  ) async {
+    final h = await pumpFeed(tester, seeded([song('a', poll: running())]));
+    expect(find.byKey(const Key('vote-keep')), findsOneWidget);
+    h.now = 120001;
+    await tester.pump(const Duration(seconds: 21));
+    await tester.pump(frame);
+    expect(find.byKey(const Key('vote-keep')), findsNothing);
+    expect(find.textContaining('Closing'), findsOneWidget);
+  });
+
+  testWidgets('vote buttons are reachable by assistive tech', (tester) async {
+    final handle = tester.ensureSemantics();
+    final h = await pumpFeed(tester, seeded([song('a', poll: running())]));
+    tester.semantics.tap(find.semantics.byLabel('Vote to skip'));
+    await tester.pump();
+    expect(h.sent.single.vote.choice, VoteChoice.VOTE_CHOICE_SKIP);
+    handle.dispose();
   });
 }
