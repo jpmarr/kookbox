@@ -25,6 +25,12 @@ Listeners are friends, family or colleagues joining a room, often from a phone a
 - go-webauthn is v0 (API may break); pin it and wrap it behind `internal/auth`.
 - Rate limits on join and handoff endpoints. Join-token scans are logged as `play_events`-style audit events.
 
+## Addendum: passkeys (2026-12-17)
+- **Client:** thin hand-rolled `package:web` WebAuthn interop behind the `Browser` seam, with no pub package (user decision). `passkeys` isn't tagged wasm-ready and carries native plugins; `web_authn_web` is too immature. Options are converted from base64url by hand rather than with `parse*OptionsFromJSON`, so older Safari works too. The client fetches ceremony options before the tap, because Safari drops the user gesture across a network round trip.
+- **Relying party:** the RP ID is the host of `KOOKBOX_PUBLIC_URL` and the only allowed origin is that URL's origin. Passkeys are off unless the URL is `https://<hostname>` or `http://localhost`; IP addresses can't be RP IDs. Changing the host orphans every passkey.
+- **Ceremonies:** held in memory for 5 minutes, single use, and capped at 1024 (oldest evicted). A restart drops them. Attestation is `none`, resident keys are required, and user verification is preferred. A signature counter that goes backwards is logged, not refused, because synced passkeys report 0.
+- **Sessions:** a passkey sign-in creates a device session (`devices.passkey_id` records which passkey), with the same existing-session rules as a handoff. Removing a passkey does not sign out devices that used it. Display and dev sessions can't add passkeys. Each user may have at most 20.
+
 ## Sources
 - go-webauthn: https://github.com/go-webauthn/webauthn
 - go-webauthn on pkg.go.dev: https://pkg.go.dev/github.com/go-webauthn/webauthn

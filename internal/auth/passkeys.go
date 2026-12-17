@@ -39,6 +39,7 @@ type PasskeyCeremony struct {
 	Ceremony  string    `json:"ceremony"`
 	Options   any       `json:"options"`
 	ExpiresAt time.Time `json:"expiresAt"`
+	ServerNow time.Time `json:"serverNow"`
 }
 
 type ceremony struct {
@@ -210,8 +211,9 @@ func (s *Service) BeginPasskeyRegistration(ctx context.Context, actor Principal)
 	if err != nil {
 		return PasskeyCeremony{}, err
 	}
-	id, exp := s.passkeys.start(actor.UserID, data, s.now())
-	return PasskeyCeremony{Ceremony: id, Options: creation.Response, ExpiresAt: exp}, nil
+	now := s.now()
+	id, exp := s.passkeys.start(actor.UserID, data, now)
+	return PasskeyCeremony{Ceremony: id, Options: creation.Response, ExpiresAt: exp, ServerNow: now}, nil
 }
 
 // FinishPasskeyRegistration verifies the browser's attestation and stores the passkey.
@@ -341,8 +343,9 @@ func (s *Service) BeginPasskeySignIn() (PasskeyCeremony, error) {
 	if err != nil {
 		return PasskeyCeremony{}, err
 	}
-	id, exp := s.passkeys.start("", data, s.now())
-	return PasskeyCeremony{Ceremony: id, Options: assertion.Response, ExpiresAt: exp}, nil
+	now := s.now()
+	id, exp := s.passkeys.start("", data, now)
+	return PasskeyCeremony{Ceremony: id, Options: assertion.Response, ExpiresAt: exp, ServerNow: now}, nil
 }
 
 // PasskeySignIn verifies the browser's assertion and signs this device in as the passkey's user.

@@ -26,6 +26,17 @@ abstract interface class AudioOutput {
   void dispose();
 }
 
+enum PasskeyFailure { cancelled, alreadyRegistered, unsupported, failed }
+
+class PasskeyException implements Exception {
+  const PasskeyException(this.failure);
+
+  final PasskeyFailure failure;
+
+  @override
+  String toString() => 'PasskeyException(${failure.name})';
+}
+
 class ApiResponse {
   const ApiResponse(this.status, [this.body = const {}]);
 
@@ -54,6 +65,18 @@ abstract interface class Browser {
   Stream<void> get fragmentChanges;
   String? readSetting(String key);
   void writeSetting(String key, String? value);
+
+  /// Whether this browser can create and use passkeys here (WebAuthn in a
+  /// secure context).
+  bool get passkeysSupported;
+
+  /// Runs `navigator.credentials.create` with the server's JSON options and
+  /// returns the credential as WebAuthn JSON. Calls the browser before its
+  /// first await so a tap's user activation still counts.
+  Future<Map<String, Object?>> createPasskey(Map<String, Object?> options);
+
+  /// As [createPasskey], for `navigator.credentials.get`.
+  Future<Map<String, Object?>> getPasskey(Map<String, Object?> options);
 
   Stream<void> get wakeups;
   AudioOutput createAudio();

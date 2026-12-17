@@ -6,6 +6,7 @@ import '../../net/room_connection.dart';
 import '../../state/providers.dart';
 import '../signin/join_waiting.dart';
 import '../signin/signed_out.dart';
+import 'devices_sheet.dart';
 import 'handoff_sheet.dart';
 import 'join_requests.dart';
 import 'join_settings.dart';
@@ -27,7 +28,7 @@ class RoomPage extends ConsumerWidget {
   }
 }
 
-enum _MenuItem { handoff, joinSettings }
+enum _MenuItem { handoff, devices, joinSettings }
 
 class _RoomView extends ConsumerWidget {
   const _RoomView({required this.roomId});
@@ -55,6 +56,7 @@ class _RoomView extends ConsumerWidget {
               key: const Key('room-menu'),
               onSelected: (item) => switch (item) {
                 _MenuItem.handoff => showHandoff(context),
+                _MenuItem.devices => showDevices(context),
                 _MenuItem.joinSettings => showJoinSettings(context, roomId),
               },
               itemBuilder: (_) => [
@@ -64,6 +66,14 @@ class _RoomView extends ConsumerWidget {
                     child: ListTile(
                       leading: Icon(Icons.devices),
                       title: Text('Add another device'),
+                    ),
+                  ),
+                if (session.canHandoff)
+                  const PopupMenuItem(
+                    value: _MenuItem.devices,
+                    child: ListTile(
+                      leading: Icon(Icons.key),
+                      title: Text('My devices & passkeys'),
                     ),
                   ),
                 if (session.may(roomId, 'manage_room'))

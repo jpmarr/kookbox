@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../net/room_connection.dart';
 import '../platform/browser.dart';
 import '../protocol/protocol.dart';
+import 'api.dart';
 
 final browserProvider = Provider<Browser>((ref) => createBrowser());
 
@@ -41,6 +42,7 @@ class SessionState {
     this.unreachable = false,
     this.serverOwner = false,
     this.canHandoff = false,
+    this.passkeys = false,
     this.displayRoom,
     this.rooms = const [],
     this.pending = const [],
@@ -56,6 +58,10 @@ class SessionState {
   final bool unreachable;
   final bool serverOwner;
   final bool canHandoff;
+
+  /// Signed in: this session may add passkeys. Signed out: the server accepts
+  /// passkey sign-in.
+  final bool passkeys;
   final String? displayRoom;
   final List<RoomAccess> rooms;
   final List<String> pending;
@@ -120,6 +126,7 @@ class Session extends Notifier<SessionState> {
   Future<int> refresh() async {
     final res = await _browser.api('GET', '/api/me');
     final devAuth = res.body['devAuth'] == true;
+    final passkeys = res.body['passkeys'] == true;
     if (res.status == 200) {
       final b = res.body;
       final display = b['display'];
@@ -128,6 +135,7 @@ class Session extends Notifier<SessionState> {
         name: b['name'] as String?,
         avatar: b['avatar'] as String?,
         devAuth: devAuth,
+        passkeys: passkeys,
         serverOwner: b['serverOwner'] == true,
         canHandoff: b['canHandoff'] == true,
         displayRoom: display is Map ? display['room'] as String? : null,
@@ -141,7 +149,11 @@ class Session extends Notifier<SessionState> {
         denied: state.denied,
       );
     } else if (res.status == 401) {
-      state = SessionState(devAuth: devAuth, denied: state.denied);
+      state = SessionState(
+        devAuth: devAuth,
+        passkeys: passkeys,
+        denied: state.denied,
+      );
     }
     return res.status;
   }
@@ -151,7 +163,11 @@ class Session extends Notifier<SessionState> {
       final status = await refresh();
       if (status == 200 || status == 401) return;
     } catch (_) {}
-    state = SessionState(devAuth: state.devAuth, unreachable: true);
+    state = SessionState(
+      devAuth: state.devAuth,
+      passkeys: state.passkeys,
+      unreachable: true,
+    );
   }
 
   Future<void> devSignIn(String name) async {
@@ -209,6 +225,7 @@ class Session extends Notifier<SessionState> {
     devAuth: state.devAuth,
     serverOwner: state.serverOwner,
     canHandoff: state.canHandoff,
+    passkeys: state.passkeys,
     displayRoom: state.displayRoom,
     rooms: state.rooms,
     pending: state.pending,
@@ -243,6 +260,27 @@ class Session extends Notifier<SessionState> {
       throw ApiError(res.status, apiErrorMessage(res));
     }
     signedOutByServer();
+  }
+
+  /// Signs this device in with a passkey, using options from
+  /// [KookboxApi.beginPasskeySignIn] fetched before the tap so the browser
+  /// still sees the user's gesture. Throws [PasskeyException] when the browser
+  /// refuses.
+  Future<void> passkeySignIn(
+    PasskeyCeremony ceremony, {
+    required bool replace,
+  }) async {
+    final credential = await _browser.getPasskey(ceremony.options);
+    final res = await _browser.api('POST', '/api/passkey/finish', {
+      'ceremony': ceremony.id,
+      'credential': credential,
+      'label': _browser.deviceLabel,
+      'as': state.userId ?? '',
+      'replace': replace,
+    });
+    if (res.status == 409) await _quietRefresh();
+    if (res.status != 200) throw ApiError(res.status, apiErrorMessage(res));
+    await refresh();
   }
 
   void signedOutByServer() => state = SessionState(devAuth: state.devAuth);

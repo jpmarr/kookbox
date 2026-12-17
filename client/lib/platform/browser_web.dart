@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:web/web.dart' as web;
 
 import 'browser.dart';
+import 'passkeys_web.dart' as passkeys;
 
 Browser createPlatformBrowser() => _WebBrowser();
 
@@ -129,6 +130,17 @@ class _WebBrowser implements Browser {
     );
     return controller.stream;
   }
+
+  @override
+  bool get passkeysSupported => passkeys.passkeysSupported();
+
+  @override
+  Future<Map<String, Object?>> createPasskey(Map<String, Object?> options) =>
+      passkeys.createPasskey(options);
+
+  @override
+  Future<Map<String, Object?>> getPasskey(Map<String, Object?> options) =>
+      passkeys.getPasskey(options);
 
   @override
   AudioOutput createAudio() => _WebAudio();
