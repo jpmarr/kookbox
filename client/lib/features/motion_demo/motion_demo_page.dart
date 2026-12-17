@@ -302,19 +302,16 @@ class _QueueDemo extends StatefulWidget {
 
 class _QueueDemoState extends State<_QueueDemo> {
   late final KookbotSimulator _sim = KookbotSimulator(seed: widget.seed);
-  late QueueView _view = QueueView.of(_sim.state);
-  late Choreography _choreography = Choreography(_view, const []);
+  late final QueueChoreographer _choreographer = QueueChoreographer(
+    QueueView.of(_sim.state),
+  );
   Timer? _timer;
   double _intervalMs = 900;
   int _events = 0;
 
   void _step() {
-    final next = QueueView.of(_sim.step());
-    setState(() {
-      _choreography = choreograph(_view, next, live: _sim.lastWasLive);
-      _view = next;
-      _events++;
-    });
+    _choreographer.push(QueueView.of(_sim.step()), live: _sim.lastWasLive);
+    setState(() => _events++);
   }
 
   void _run(bool on) {
@@ -339,6 +336,7 @@ class _QueueDemoState extends State<_QueueDemo> {
   @override
   void dispose() {
     _timer?.cancel();
+    _choreographer.dispose();
     super.dispose();
   }
 
@@ -395,7 +393,7 @@ class _QueueDemoState extends State<_QueueDemo> {
           Expanded(
             child: SingleChildScrollView(
               child: ChoreographedQueue(
-                choreography: _choreography,
+                choreographer: _choreographer,
                 builder: (context, e, role, flash) =>
                     DemoTile(entry: e, role: role, flash: flash),
               ),

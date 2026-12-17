@@ -1,3 +1,4 @@
+import 'package:fixnum/fixnum.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/domain/choreography.dart';
@@ -5,7 +6,11 @@ import 'package:kookbox_client/features/motion_demo/kookbot_simulator.dart';
 import 'package:kookbox_client/features/motion_demo/motion_demo_page.dart';
 import 'package:kookbox_client/motion/choreographed_queue.dart';
 import 'package:kookbox_client/motion/motion_scope.dart';
+import 'package:kookbox_client/protocol/protocol.dart';
+import 'package:kookbox_client/state/room_state.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../support/fakes.dart';
 
 const frame = Duration(milliseconds: 16);
 
@@ -19,20 +24,24 @@ class Harness extends StatefulWidget {
 }
 
 class HarnessState extends State<Harness> {
-  late QueueView view = QueueView.of(widget.sim.state);
-  late Choreography choreography = Choreography(view, const []);
+  late final choreographer = QueueChoreographer(QueueView.of(widget.sim.state));
 
-  void step() {
-    final next = QueueView.of(widget.sim.step());
-    setState(() {
-      choreography = choreograph(view, next, live: widget.sim.lastWasLive);
-      view = next;
-    });
+  QueueView get view => choreographer.view;
+
+  void step() => choreographer.push(
+    QueueView.of(widget.sim.step()),
+    live: widget.sim.lastWasLive,
+  );
+
+  @override
+  void dispose() {
+    choreographer.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => ChoreographedQueue(
-    choreography: choreography,
+    choreographer: choreographer,
     builder: (_, e, role, flash) =>
         DemoTile(entry: e, role: role, flash: flash),
   );
@@ -154,5 +163,118 @@ void main() {
     }
     expect(find.textContaining('events'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  group('scripted', () {
+    late RoomState s;
+    late QueueChoreographer c;
+    var seq = 5;
+
+    void push(Event e) {
+      s = applyEvent(s, e);
+      c.push(QueueView.of(s));
+    }
+
+    Event track(String id) => Event(
+      roomId: 'main',
+      seq: Int64(++seq),
+      trackChanged: TrackChanged(entry: entry(id)),
+    );
+
+    Widget queue({double queuedExtent = 64, bool reduced = false}) => app(
+      ChoreographedQueue(
+        choreographer: c,
+        queuedExtent: queuedExtent,
+        builder: (_, e, role, flash) =>
+            DemoTile(entry: e, role: role, flash: flash),
+      ),
+      reduced: reduced,
+    );
+
+    double tileHeight(WidgetTester tester, String id) =>
+        tester.getSize(find.byKey(ValueKey('tile-$id'))).height;
+
+    double contentHeight(WidgetTester tester, String id) => tester
+        .getSize(
+          find.descendant(
+            of: find.byKey(ValueKey('tile-$id')),
+            matching: find.byType(DemoTile),
+          ),
+        )
+        .height;
+
+    setUp(() {
+      seq = 5;
+      s = applyEvent(
+        RoomState(roomId: 'main'),
+        snapshotEvent(
+          'main',
+          seq,
+          now: entry('np'),
+          queue: [entry('a'), entry('b'), entry('c')],
+        ),
+      );
+      c = QueueChoreographer(QueueView.of(s));
+    });
+
+    tearDown(() => c.dispose());
+
+    testWidgets('events batched into one frame keep the retired tile', (
+      tester,
+    ) async {
+      await tester.pumpWidget(queue());
+      push(track('a'));
+      push(queueEvent('main', ++seq, [removeOp('a')]));
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(frame);
+      }
+      expect(tileHeight(tester, 'np'), closeTo(35, .01));
+      expect(tileHeight(tester, 'a'), closeTo(96, .01));
+    });
+
+    testWidgets('a retiring tile paints at its animated height', (
+      tester,
+    ) async {
+      await tester.pumpWidget(queue());
+      push(track('a'));
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(frame);
+      }
+      final h = tileHeight(tester, 'np');
+      expect(h, greaterThan(40));
+      expect(contentHeight(tester, 'np'), closeTo(h, .01));
+    });
+
+    testWidgets('switching to reduced motion settles motion in flight', (
+      tester,
+    ) async {
+      await tester.pumpWidget(queue());
+      push(queueEvent('main', ++seq, [moveOp('c', 0), removeOp('b')]));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(frame);
+      }
+      await tester.pumpWidget(queue(reduced: true));
+      await tester.pump(frame);
+      final tops = tileTops(tester);
+      expect(tops['c']! < tops['a']!, isTrue);
+      expect(tops['a']! - tops['c']!, closeTo(64 + 6, .01));
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(frame);
+      }
+      expect(tileTops(tester).containsKey('b'), isFalse);
+    });
+
+    testWidgets('layout changes reconcile without a room event', (
+      tester,
+    ) async {
+      await tester.pumpWidget(queue());
+      await tester.pumpWidget(queue(queuedExtent: 80));
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(frame);
+      }
+      expect(tileHeight(tester, 'a'), closeTo(80, .01));
+      final tops = tileTops(tester);
+      expect(tops['b']! - tops['a']!, closeTo(80 + 6, .01));
+    });
   });
 }

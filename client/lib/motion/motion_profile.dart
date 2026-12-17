@@ -25,7 +25,6 @@ class MotionProfile {
   final Curve enter, move, fadeCurve, promote, settle;
   final SpringDescription dragSpring, voteSpring;
 
-  /// Recipes degrade to fades with no overshoot and no inherited velocity.
   final bool reduced;
 
   static const neoGel = MotionProfile(
@@ -76,7 +75,6 @@ class MotionProfile {
   }
 }
 
-/// The active skin overrides this with its own profile.
 final motionProfileProvider = Provider<MotionProfile>(
   (_) => MotionProfile.neoGel,
 );

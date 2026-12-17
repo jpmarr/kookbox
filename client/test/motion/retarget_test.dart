@@ -85,6 +85,15 @@ void main() {
     expect(r.value, 250);
   });
 
+  test('springTo seeds velocity for an immediate retarget', () {
+    final r = scalar(clock);
+    r.springTo(0, spring: spring, velocity: 800);
+    expect(r.velocity, 800);
+    r.animateTo(10, duration: half, curve: KookCurves.inOutCubic);
+    clock.advance(const Duration(microseconds: 100));
+    expect(r.velocity, closeTo(800, 80));
+  });
+
   test('the residual velocity term is bounded', () {
     final r = scalar(clock);
     r.springTo(0, spring: spring, velocity: 1000);
@@ -145,6 +154,12 @@ void main() {
     expect(await b, isTrue);
     expect(await r.animateTo(3, duration: Duration.zero), isTrue);
     expect(r.value, 3);
+    final c = r.animateTo(100, duration: half);
+    clock.frames(2);
+    expect(await r.animateTo(100, duration: Duration.zero), isTrue);
+    expect(await c, isTrue);
+    expect(r.value, 100);
+    expect(r.isAnimating, isFalse);
   });
 
   test(

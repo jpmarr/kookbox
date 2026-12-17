@@ -34,8 +34,6 @@ const _artists = [
 ];
 const _bots = ['whiplash', 'narky', 'dj-tom', 'kookbot', 'soak'];
 
-/// A deterministic stand-in for the server: random room events in the order
-/// the real room emits them, applied through the client reducer.
 class KookbotSimulator {
   KookbotSimulator({int seed = 1, this.room = 'demo'})
     : _rng = Random(seed),
@@ -61,7 +59,6 @@ class KookbotSimulator {
   int _seq = 0, _next = 0, _epoch = 1;
   final List<Event Function()> _followUps = [];
 
-  /// False after a resync, as a reconnect replay would report.
   bool lastWasLive = true;
 
   QueueEntry _newEntry({bool filler = false}) {
@@ -123,8 +120,17 @@ class KookbotSimulator {
         ),
       ]);
     }
-    final polled = q.where((e) => e.hasPoll()).toList();
-    if (roll < .68 && polled.length < 2) return _startPoll(q);
+    final polled = q
+        .where(
+          (e) =>
+              e.hasPoll() &&
+              e.poll.outcome == PollOutcome.POLL_OUTCOME_UNSPECIFIED,
+        )
+        .toList();
+    final unpolled = q.where((e) => !e.hasPoll()).toList();
+    if (roll < .68 && polled.length < 2 && unpolled.isNotEmpty) {
+      return _startPoll(unpolled);
+    }
     if (roll < .78 && polled.isNotEmpty) {
       final e = polled[_rng.nextInt(polled.length)];
       return _event(
@@ -158,10 +164,6 @@ class KookbotSimulator {
     if (outcome == PollOutcome.POLL_OUTCOME_VOTED_OFF) {
       _followUps.add(
         () => _queue([QueueOp(remove: QueueRemove(entryId: e.id))]),
-      );
-    } else {
-      _followUps.add(
-        () => _event((ev) => ev.pollCancelled = PollCancelled(entryId: e.id)),
       );
     }
     return _event((ev) => ev.pollEnded = PollEnded(entryId: e.id, poll: poll));

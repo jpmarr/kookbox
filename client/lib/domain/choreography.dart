@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../protocol/protocol.dart';
 import '../state/room_state.dart';
 
@@ -77,12 +79,14 @@ PollOutcome _outcome(QueueEntry? e) => e != null && e.hasPoll()
     ? e.poll.outcome
     : PollOutcome.POLL_OUTCOME_UNSPECIFIED;
 
-bool _votedOff(QueueEntry? e) =>
-    _outcome(e) == PollOutcome.POLL_OUTCOME_VOTED_OFF;
-
-/// Ops in the order recipes should start them: retire, promote, poll ends,
-/// collapses, inserts, updates.
-Choreography choreograph(QueueView prev, QueueView next, {bool live = true}) {
+/// [witnessedWins]: entries whose voted-off result was seen live; only those
+/// leave with a win.
+Choreography choreograph(
+  QueueView prev,
+  QueueView next, {
+  bool live = true,
+  Set<String> witnessedWins = const {},
+}) {
   final historical = !live || prev.epoch != next.epoch;
   final retire = <MotionOp>[];
   final promote = <MotionOp>[];
@@ -99,7 +103,7 @@ Choreography choreograph(QueueView prev, QueueView next, {bool live = true}) {
     retire.add(
       RetireOp(
         wasPlaying.id,
-        votedOff: !historical && _votedOff(wasPlaying),
+        votedOff: !historical && witnessedWins.contains(wasPlaying.id),
         historical: historical,
       ),
     );
@@ -128,7 +132,7 @@ Choreography choreograph(QueueView prev, QueueView next, {bool live = true}) {
     collapse.add(
       CollapseOp(
         e.id,
-        votedOff: !historical && _votedOff(e),
+        votedOff: !historical && witnessedWins.contains(e.id),
         historical: historical,
       ),
     );
@@ -151,4 +155,30 @@ Choreography choreograph(QueueView prev, QueueView next, {bool live = true}) {
     ...insert,
     ...update,
   ]);
+}
+
+/// Diffs every state as it arrives, so ops survive several events landing in
+/// one frame.
+class QueueChoreographer extends ChangeNotifier {
+  QueueChoreographer(QueueView initial)
+    : _current = Choreography(initial, const []);
+
+  Choreography _current;
+  final _wins = <String>{};
+
+  Choreography get current => _current;
+
+  QueueView get view => _current.view;
+
+  void push(QueueView next, {bool live = true}) {
+    final c = choreograph(view, next, live: live, witnessedWins: _wins);
+    for (final op in c.ops) {
+      if (op is PollEndedOp && op.votedOff) _wins.add(op.id);
+    }
+    _wins.retainWhere(
+      (id) => id == next.nowPlaying?.id || next.queue.any((e) => e.id == id),
+    );
+    _current = c;
+    notifyListeners();
+  }
 }

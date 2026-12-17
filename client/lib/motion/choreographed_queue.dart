@@ -17,12 +17,10 @@ typedef QueueTileBuilder = Widget Function(
   double flash,
 );
 
-/// Played tiles, the playing tile and the queue in one coordinate space, so a
-/// tile keeps its identity as it is promoted and retired.
 class ChoreographedQueue extends StatefulWidget {
   const ChoreographedQueue({
     super.key,
-    required this.choreography,
+    required this.choreographer,
     required this.builder,
     this.queuedExtent = 64,
     this.playingExtent = 96,
@@ -31,7 +29,7 @@ class ChoreographedQueue extends StatefulWidget {
     this.gap = 6,
   });
 
-  final Choreography choreography;
+  final QueueChoreographer choreographer;
   final QueueTileBuilder builder;
   final double queuedExtent, playingExtent, historyExtent, gap;
   final int historyLimit;
@@ -74,27 +72,64 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final wasReduced = _started && _p.reduced;
     _motion = MotionScope.of(context);
     if (!_started) {
       _started = true;
-      _apply(widget.choreography, initial: true);
+      widget.choreographer.addListener(_onPush);
+      _apply(widget.choreographer.current, initial: true);
+    } else if (_p.reduced && !wasReduced) {
+      _reduceNow();
     }
   }
 
   @override
   void didUpdateWidget(ChoreographedQueue old) {
     super.didUpdateWidget(old);
-    if (!identical(old.choreography, widget.choreography)) {
-      _apply(widget.choreography);
+    if (!identical(old.choreographer, widget.choreographer)) {
+      old.choreographer.removeListener(_onPush);
+      widget.choreographer.addListener(_onPush);
+      _reconcile();
+    } else if (old.queuedExtent != widget.queuedExtent ||
+        old.playingExtent != widget.playingExtent ||
+        old.historyExtent != widget.historyExtent ||
+        old.historyLimit != widget.historyLimit ||
+        old.gap != widget.gap) {
+      _reconcile();
     }
   }
 
   @override
   void dispose() {
+    widget.choreographer.removeListener(_onPush);
     for (final t in _tiles.values) {
       t.dispose();
     }
     super.dispose();
+  }
+
+  void _onPush() {
+    _apply(widget.choreographer.current);
+    _changed();
+  }
+
+  void _reconcile() =>
+      _apply(Choreography(widget.choreographer.view, const []));
+
+  void _reduceNow() {
+    for (final MapEntry(key: id, value: t) in _tiles.entries.toList()) {
+      t.flash.jumpTo(0);
+      t.scale.jumpTo(1);
+      if (t.exiting) {
+        t.height.stop();
+        t.opacity.stop();
+        t.exiting = false;
+        _exit(t, id);
+      } else {
+        t.y.jumpTo(t.y.target);
+        t.height.jumpTo(t.height.target);
+      }
+    }
   }
 
   void _changed() {
@@ -106,6 +141,8 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     TileRole.playing => widget.playingExtent,
     TileRole.queued => widget.queuedExtent,
   };
+
+  double _contentExtent(_Tile t) => math.max(_extent(t.role), t.height.value);
 
   double _opacityOf(TileRole role) => role == TileRole.history ? .5 : 1;
 
@@ -333,9 +370,9 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
                     child: OverflowBox(
                       alignment: Alignment.topCenter,
                       minHeight: 0,
-                      maxHeight: _extent(t.role),
+                      maxHeight: _contentExtent(t),
                       child: SizedBox(
-                        height: _extent(t.role),
+                        height: _contentExtent(t),
                         child: widget.builder(
                           context,
                           t.entry,

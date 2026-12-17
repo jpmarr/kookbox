@@ -162,7 +162,7 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
   T _target;
   _Segment? _segment;
   Duration _start = Duration.zero;
-  final List<Completer<bool>> _pending = [];
+  Completer<bool>? _chain;
   int _generation = 0;
   bool _listening = false;
   bool _disposed = false;
@@ -185,10 +185,8 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
     Curve curve = Curves.linear,
     bool keepVelocity = true,
   }) {
-    if (_segment is _CurveSegment && target == _target && _pending.isNotEmpty) {
-      return _pending.last.future;
-    }
     if (duration <= Duration.zero) return jumpTo(target, completed: true);
+    if (_segment is _CurveSegment && target == _target) return _chain!.future;
     final to = _encode(target);
     if (_segment == null && _equals(to, _pos)) {
       _generation++;
@@ -218,10 +216,11 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
     if (_equals(to, _pos) && v0.every((v) => v == 0)) {
       return jumpTo(target, completed: true);
     }
-    return _begin(target, _SpringSegment(spring, List.of(_pos), to, v0));
+    final chain = _begin(target, _SpringSegment(spring, List.of(_pos), to, v0));
+    _vel.setAll(0, v0);
+    return chain;
   }
 
-  /// Follows a pointer: cancels any motion and holds [value].
   void setDirect(T value) {
     _halt(false);
     codec.write(value, _pos);
@@ -254,20 +253,16 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
       _listening = true;
       clock.addListener(_onFrame);
     }
-    final c = Completer<bool>();
-    _pending.add(c);
-    return c.future;
+    return (_chain ??= Completer<bool>()).future;
   }
 
   Future<bool> _halt(bool completed) {
     _generation++;
     _segment = null;
     _unlisten();
-    final pending = List.of(_pending);
-    _pending.clear();
-    for (final c in pending) {
-      c.complete(completed);
-    }
+    final chain = _chain;
+    _chain = null;
+    chain?.complete(completed);
     return Future.value(completed);
   }
 
@@ -289,12 +284,10 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
       _segment = null;
       _unlisten();
     }
-    final pending = finished ? List.of(_pending) : const <Completer<bool>>[];
-    if (finished) _pending.clear();
+    final chain = finished ? _chain : null;
+    if (finished) _chain = null;
     notifyListeners();
-    for (final c in pending) {
-      c.complete(true);
-    }
+    chain?.complete(true);
   }
 
   List<double> _encode(T v) {

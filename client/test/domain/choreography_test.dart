@@ -33,8 +33,27 @@ List<String> describe(Choreography c) => [
         (op.historical ? ' (historical)' : ''),
 ];
 
-Choreography diff(RoomState a, RoomState b, {bool live = true}) =>
-    choreograph(QueueView.of(a), QueueView.of(b), live: live);
+Choreography diff(
+  RoomState a,
+  RoomState b, {
+  bool live = true,
+  Set<String> wins = const {},
+}) => choreograph(
+  QueueView.of(a),
+  QueueView.of(b),
+  live: live,
+  witnessedWins: wins,
+);
+
+List<String> pushAll(List<(RoomState, bool)> states) {
+  final c = QueueChoreographer(QueueView.of(states.first.$1));
+  final out = <String>[];
+  for (final (s, live) in states.skip(1)) {
+    c.push(QueueView.of(s), live: live);
+    out.addAll(describe(c.current));
+  }
+  return out;
+}
 
 Event pollEnded(int seq, String id, PollOutcome outcome) => Event(
   roomId: room,
@@ -103,7 +122,13 @@ void main() {
       'poll b POLL_OUTCOME_VOTED_OFF',
       'update b',
     ]);
-    expect(describe(diff(ended, gone)), ['collapse b voted']);
+    expect(describe(diff(ended, gone)), ['collapse b']);
+    expect(describe(diff(ended, gone, wins: {'b'})), ['collapse b voted']);
+    expect(pushAll([(s, true), (ended, true), (gone, true)]), [
+      'poll b POLL_OUTCOME_VOTED_OFF',
+      'update b',
+      'collapse b voted',
+    ]);
   });
 
   test('kept and tied polls end without a collapse', () {
@@ -130,7 +155,10 @@ void main() {
       'poll np POLL_OUTCOME_VOTED_OFF',
       'update np',
     ]);
-    expect(describe(diff(ended, next)), ['retire np voted', 'promote a']);
+    expect(pushAll([(s, true), (ended, true), (next, true)]).sublist(2), [
+      'retire np voted',
+      'promote a',
+    ]);
   });
 
   test('replays and new epochs reconcile without win effects', () {
@@ -148,6 +176,25 @@ void main() {
       'promote x (historical)',
       'collapse b (historical)',
       'insert c (historical)',
+    ]);
+  });
+
+  test('a win learned from a snapshot is not celebrated later', () {
+    final s = applyEvent(seeded('np', ['a']), pollStarted(6, 'np'));
+    final ended = applyEvent(
+      s,
+      pollEnded(7, 'np', PollOutcome.POLL_OUTCOME_VOTED_OFF),
+    );
+    final snap = applyEvent(
+      RoomState(roomId: room),
+      snapshotEvent(room, 7, now: ended.nowPlaying, queue: ended.queue),
+    );
+    final next = applyEvent(snap, trackChanged(8, entry('a')));
+    expect(pushAll([(seeded(null, []), true), (snap, false), (next, true)]), [
+      'promote np (historical)',
+      'insert a (historical)',
+      'retire np',
+      'promote a',
     ]);
   });
 }

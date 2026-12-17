@@ -9,7 +9,6 @@ class MotionScope extends ConsumerStatefulWidget {
 
   final Widget child;
 
-  /// Tests inject a clock; otherwise the scope owns a ticker-driven one.
   final FrameClock? clock;
 
   static MotionContext of(BuildContext context) {
@@ -25,11 +24,28 @@ class MotionScope extends ConsumerStatefulWidget {
 
 class _MotionScopeState extends ConsumerState<MotionScope>
     with SingleTickerProviderStateMixin {
-  late final FrameClock _clock = widget.clock ?? TickerFrameClock(this);
+  late final bool _ownsClock;
+  late final FrameClock _clock;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsClock = widget.clock == null;
+    _clock = widget.clock ?? TickerFrameClock(this);
+  }
+
+  @override
+  void didUpdateWidget(MotionScope old) {
+    super.didUpdateWidget(old);
+    assert(
+      identical(old.clock, widget.clock),
+      'a MotionScope keeps its clock for life',
+    );
+  }
 
   @override
   void dispose() {
-    if (widget.clock == null) _clock.dispose();
+    if (_ownsClock) _clock.dispose();
     super.dispose();
   }
 
@@ -47,7 +63,6 @@ class _MotionScopeState extends ConsumerState<MotionScope>
   }
 }
 
-/// Forces reduced motion (or not) for a subtree, e.g. a user setting.
 class MotionOverride extends StatelessWidget {
   const MotionOverride({super.key, required this.reduced, required this.child});
 
