@@ -38,6 +38,8 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
   final _announced = <String, DateTime>{};
   final _expiry = <String, Timer>{};
   final _offers = <String, QueueEntry>{};
+  // Names seen on requests and endings; covers actors the members list lacks.
+  final _heard = <String, String>{};
   DateTime? _membersAt;
   late final ToastQueue _toasts;
   late final ToastInset _inset;
@@ -75,7 +77,7 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
     return NoticeContext(
       self: ref.read(sessionProvider).userId,
       serverNowMs: view.serverNow(local) ?? local,
-      names: {for (final m in _members.values) m.userId: m.name},
+      names: {..._heard, for (final m in _members.values) m.userId: m.name},
     );
   }
 
@@ -87,6 +89,7 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
       _membersAt = clock.now();
     }
     _reconcileOffers(next);
+    _learnNames(next.room);
     final event = next.event;
     if (prev == null ||
         event == null ||
@@ -126,6 +129,20 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
           !canJoinVote(current, room, ctx)) {
         _retract(tag);
       }
+    }
+  }
+
+  void _learnNames(RoomState room) {
+    void heard(String id, String name) {
+      if (id.isNotEmpty && name.trim().isNotEmpty) _heard[id] = name.trim();
+    }
+
+    for (final e in [?room.nowPlaying, ...room.queue]) {
+      heard(e.requestedByUserId, e.requestedByName);
+    }
+    for (final p in room.played) {
+      heard(p.entry.requestedByUserId, p.entry.requestedByName);
+      heard(p.byUserId, p.byName);
     }
   }
 
@@ -192,7 +209,11 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
     }
     final m = _members[userId];
     if (m == null) _refreshMembers();
-    return ActorData(name: m?.name ?? name ?? 'Someone', avatar: m?.avatar);
+    final known = m?.name ?? _heard[userId] ?? name;
+    return ActorData(
+      name: known == null || known.isEmpty ? 'Someone' : known,
+      avatar: m?.avatar,
+    );
   }
 
   void _refreshMembers() {

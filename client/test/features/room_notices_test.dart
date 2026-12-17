@@ -76,6 +76,45 @@ void main() {
     expect(tester.widget<AnimatedOpacity>(overlay).opacity, 0);
   });
 
+  testWidgets('an actor missing from members is named from their requests', (
+    tester,
+  ) async {
+    final t = await liveRoom(tester);
+    t.pushEvent(
+      at(
+        2,
+        (e) => e.queueChanged = QueueChanged(
+          reason: QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_REQUESTED,
+          ops: [
+            insertOp(
+              1,
+              entry('k1', title: 'Kites', by: 'u_kim')..requestedByName = 'Kim',
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    t.pushEvent(
+      at(
+        3,
+        (e) => e.pollStarted = PollStarted(
+          entryId: 'f1',
+          poll: Poll(
+            startedByUserId: 'u_kim',
+            endsAtUnixMs: Int64(DateTime(2100).millisecondsSinceEpoch),
+            durationMs: 30000,
+            skipUserIds: ['u_kim'],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Kim wants to skip Filler One'), findsOneWidget);
+  });
+
   testWidgets('a vote toast votes, and only once', (tester) async {
     final t = await liveRoom(tester);
     final ends = DateTime(2100).millisecondsSinceEpoch;
