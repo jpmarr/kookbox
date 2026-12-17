@@ -1,0 +1,206 @@
+import 'package:flutter/physics.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kookbox_client/motion/easing.dart';
+import 'package:kookbox_client/motion/frame_clock.dart';
+import 'package:kookbox_client/motion/retarget.dart';
+
+const frame = Duration(milliseconds: 16);
+const half = Duration(milliseconds: 500);
+const spring = SpringDescription(mass: 1, stiffness: 320, damping: 24);
+
+Retarget<double> scalar(ManualFrameClock clock, [double v = 0]) =>
+    Retarget(v, clock: clock, codec: const DoubleVector());
+
+/// Runs frames and returns the largest per-frame step and velocity change.
+({double step, double dv}) run(
+  ManualFrameClock clock,
+  Retarget<double> r,
+  int frames, {
+  void Function(int i)? each,
+}) {
+  var step = 0.0, dv = 0.0;
+  for (var i = 0; i < frames; i++) {
+    each?.call(i);
+    final (x, v) = (r.value, r.velocity);
+    clock.advance(frame);
+    step = (r.value - x).abs() > step ? (r.value - x).abs() : step;
+    dv = (r.velocity - v).abs() > dv ? (r.velocity - v).abs() : dv;
+  }
+  return (step: step, dv: dv);
+}
+
+void main() {
+  late ManualFrameClock clock;
+  setUp(() => clock = ManualFrameClock());
+
+  test('reaches the target exactly and stops the clock', () async {
+    final r = scalar(clock);
+    final done = r.animateTo(100, duration: half, curve: KookCurves.outBack);
+    expect(clock.running, isTrue);
+    clock.frames(40);
+    expect(r.value, 100);
+    expect(r.velocity, 0);
+    expect(await done, isTrue);
+    expect(clock.running, isFalse);
+  });
+
+  test('retargeting mid-flight keeps position and velocity', () {
+    for (final curve in [
+      KookCurves.inOutCubic,
+      KookCurves.outBack,
+      KookCurves.inOutSine,
+    ]) {
+      final r = scalar(clock);
+      r.animateTo(300, duration: half, curve: curve);
+      clock.frames(12);
+      final (x, v) = (r.value, r.velocity);
+      expect(v, greaterThan(100));
+      r.animateTo(-200, duration: half, curve: curve);
+      expect(r.value, x);
+      clock.advance(const Duration(microseconds: 100));
+      expect((r.value - x).abs(), lessThan(v * .002 + 1), reason: '$curve');
+      expect(r.velocity, closeTo(v, v * .1 + 30), reason: '$curve');
+      clock.frames(40);
+      expect(r.value, -200);
+    }
+  });
+
+  test('curve to spring and spring to curve are continuous', () {
+    final r = scalar(clock);
+    r.animateTo(400, duration: half, curve: KookCurves.inOutCubic);
+    clock.frames(10);
+    var v = r.velocity;
+    r.springTo(0, spring: spring);
+    expect(r.velocity, v);
+    clock.advance(const Duration(milliseconds: 1));
+    expect(r.velocity, closeTo(v, v.abs() * .1));
+    clock.frames(10);
+    v = r.velocity;
+    final x = r.value;
+    r.animateTo(250, duration: half, curve: KookCurves.inOutSine);
+    clock.advance(const Duration(milliseconds: 1));
+    expect((r.value - x).abs(), lessThan(v.abs() * .002 + 1));
+    expect(r.velocity, closeTo(v, v.abs() * .2 + 40));
+    clock.frames(40);
+    expect(r.value, 250);
+  });
+
+  test('the residual velocity term is bounded', () {
+    final r = scalar(clock);
+    r.springTo(0, spring: spring, velocity: 1000);
+    r.animateTo(1, duration: half, curve: KookCurves.outBack);
+    var peak = 0.0;
+    for (var i = 0; i < 40; i++) {
+      clock.advance(frame);
+      if (r.value > peak) peak = r.value;
+    }
+    expect(peak, lessThan(1000 * residualTau + 2));
+    expect(r.value, 1);
+  });
+
+  test('superseded futures chain to the final target', () async {
+    final r = scalar(clock);
+    final results = <String>[];
+    r
+        .animateTo(100, duration: half)
+        .then((ok) => results.add('a:$ok:${r.value}'));
+    clock.frames(5);
+    r
+        .animateTo(50, duration: half)
+        .then((ok) => results.add('b:$ok:${r.value}'));
+    clock.frames(5);
+    await Future<void>.delayed(Duration.zero);
+    expect(results, isEmpty);
+    clock.frames(40);
+    await Future<void>.delayed(Duration.zero);
+    expect(results, ['a:true:50.0', 'b:true:50.0']);
+  });
+
+  test('stop, jumpTo and dispose cancel pending futures', () async {
+    final r = scalar(clock);
+    final a = r.animateTo(100, duration: half);
+    clock.frames(3);
+    r.stop();
+    expect(await a, isFalse);
+    expect(r.isAnimating, isFalse);
+    final b = r.animateTo(100, duration: half);
+    r.jumpTo(7);
+    expect(await b, isFalse);
+    expect(r.value, 7);
+    final c = r.springTo(100, spring: spring);
+    r.dispose();
+    expect(await c, isFalse);
+    expect(clock.running, isFalse);
+  });
+
+  test('same target in flight does not restart; zero duration jumps', () async {
+    final r = scalar(clock);
+    final a = r.animateTo(100, duration: half);
+    clock.frames(10);
+    final gen = r.generation;
+    final b = r.animateTo(100, duration: half);
+    expect(r.generation, gen);
+    clock.frames(25);
+    expect(await a, isTrue);
+    expect(await b, isTrue);
+    expect(await r.animateTo(3, duration: Duration.zero), isTrue);
+    expect(r.value, 3);
+  });
+
+  test(
+    'setDirect cancels and holds; spring takes the release velocity',
+    () async {
+      final r = Retarget(
+        Offset.zero,
+        clock: clock,
+        codec: const OffsetVector(),
+      );
+      final a = r.animateTo(const Offset(100, 100), duration: half);
+      clock.frames(3);
+      r.setDirect(const Offset(10, 20));
+      expect(await a, isFalse);
+      expect(r.value, const Offset(10, 20));
+      r.springTo(Offset.zero, spring: spring, velocity: const Offset(500, 0));
+      clock.advance(const Duration(milliseconds: 1));
+      expect(r.value.dx, greaterThan(10));
+      clock.frames(200);
+      expect(r.value, Offset.zero);
+      expect(r.isAnimating, isFalse);
+    },
+  );
+
+  test('a flood of retargets stays continuous and keeps moving', () {
+    final r = scalar(clock);
+    r.animateTo(1000, duration: half, curve: KookCurves.inOutCubic);
+    var target = 1000.0;
+    final res = run(
+      clock,
+      r,
+      120,
+      each: (i) {
+        if (i < 100) {
+          target = i.isEven ? 1000.0 + i * 5 : 900.0 - i * 3;
+          r.animateTo(target, duration: half, curve: KookCurves.outBack);
+        }
+      },
+    );
+    expect(res.step, lessThan(120));
+    expect(r.value, isNot(0));
+    clock.frames(40);
+    expect(r.value, target);
+  });
+
+  test('a listener can retarget re-entrantly', () {
+    final r = scalar(clock);
+    var hops = 0;
+    r.addListener(() {
+      if (r.value > 50 && hops == 0) {
+        hops++;
+        r.animateTo(0, duration: half);
+      }
+    });
+    r.animateTo(100, duration: half);
+    clock.frames(80);
+    expect(r.value, 0);
+  });
+}

@@ -1,0 +1,153 @@
+import 'package:fixnum/fixnum.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kookbox_client/domain/choreography.dart';
+import 'package:kookbox_client/protocol/protocol.dart';
+import 'package:kookbox_client/state/room_state.dart';
+
+import '../support/fakes.dart';
+
+const room = 'main';
+
+RoomState seeded(String? now, List<String> queue, {String epoch = 'e1'}) =>
+    applyEvent(
+      RoomState(roomId: room),
+      snapshotEvent(
+        room,
+        5,
+        epoch: epoch,
+        now: now == null ? null : entry(now),
+        queue: [for (final id in queue) entry(id)],
+      ),
+    );
+
+List<String> describe(Choreography c) => [
+  for (final op in c.ops)
+    switch (op) {
+          InsertOp() => 'insert ${op.id}',
+          CollapseOp() => 'collapse ${op.id}${op.votedOff ? ' voted' : ''}',
+          PromoteOp() => 'promote ${op.id}',
+          RetireOp() => 'retire ${op.id}${op.votedOff ? ' voted' : ''}',
+          PollEndedOp() => 'poll ${op.id} ${op.outcome.name}',
+          UpdateOp() => 'update ${op.id}',
+        } +
+        (op.historical ? ' (historical)' : ''),
+];
+
+Choreography diff(RoomState a, RoomState b, {bool live = true}) =>
+    choreograph(QueueView.of(a), QueueView.of(b), live: live);
+
+Event pollEnded(int seq, String id, PollOutcome outcome) => Event(
+  roomId: room,
+  seq: Int64(seq),
+  pollEnded: PollEnded(
+    entryId: id,
+    poll: Poll(outcome: outcome),
+  ),
+);
+
+Event pollStarted(int seq, String id) => Event(
+  roomId: room,
+  seq: Int64(seq),
+  pollStarted: PollStarted(entryId: id, poll: Poll()),
+);
+
+Event trackChanged(int seq, QueueEntry e) => Event(
+  roomId: room,
+  seq: Int64(seq),
+  trackChanged: TrackChanged(entry: e),
+);
+
+void main() {
+  test('an identical state gives no ops', () {
+    final s = seeded('np', ['a', 'b']);
+    expect(describe(diff(s, s)), isEmpty);
+  });
+
+  test('insert, remove and reorder', () {
+    final a = seeded('np', ['a', 'b', 'c']);
+    final b = applyEvent(
+      a,
+      queueEvent(room, 6, [
+        removeOp('b'),
+        insertOp(0, entry('d')),
+        moveOp('c', 1),
+      ]),
+    );
+    final c = diff(a, b);
+    expect(describe(c), ['collapse b', 'insert d']);
+    expect([for (final e in c.view.queue) e.id], ['d', 'c', 'a']);
+  });
+
+  test('track change: promote and retire, with no duplicate tile mid-way', () {
+    final a = seeded('np', ['a', 'b']);
+    final mid = applyEvent(a, trackChanged(6, entry('a')));
+    final end = applyEvent(mid, queueEvent(room, 7, [removeOp('a')]));
+
+    final first = diff(a, mid);
+    expect(describe(first), ['retire np', 'promote a']);
+    expect([for (final e in first.view.queue) e.id], ['b']);
+    expect(describe(diff(mid, end)), isEmpty);
+    expect(describe(diff(a, end)), ['retire np', 'promote a']);
+  });
+
+  test('a voted-off queue entry collapses with the win', () {
+    var s = seeded('np', ['a', 'b']);
+    s = applyEvent(s, pollStarted(6, 'b'));
+    final ended = applyEvent(
+      s,
+      pollEnded(7, 'b', PollOutcome.POLL_OUTCOME_VOTED_OFF),
+    );
+    final gone = applyEvent(ended, queueEvent(room, 8, [removeOp('b')]));
+
+    expect(describe(diff(s, ended)), [
+      'poll b POLL_OUTCOME_VOTED_OFF',
+      'update b',
+    ]);
+    expect(describe(diff(ended, gone)), ['collapse b voted']);
+  });
+
+  test('kept and tied polls end without a collapse', () {
+    for (final outcome in [
+      PollOutcome.POLL_OUTCOME_KEPT,
+      PollOutcome.POLL_OUTCOME_TIED,
+    ]) {
+      final s = applyEvent(seeded('np', ['a']), pollStarted(6, 'a'));
+      final ended = applyEvent(s, pollEnded(7, 'a', outcome));
+      final c = diff(s, ended);
+      expect(c.ops.whereType<PollEndedOp>().single.votedOff, isFalse);
+      expect(c.ops.whereType<CollapseOp>(), isEmpty);
+    }
+  });
+
+  test('a voted-off playing entry retires as voted', () {
+    final s = applyEvent(seeded('np', ['a']), pollStarted(6, 'np'));
+    final ended = applyEvent(
+      s,
+      pollEnded(7, 'np', PollOutcome.POLL_OUTCOME_VOTED_OFF),
+    );
+    final next = applyEvent(ended, trackChanged(8, entry('a')));
+    expect(describe(diff(s, ended)), [
+      'poll np POLL_OUTCOME_VOTED_OFF',
+      'update np',
+    ]);
+    expect(describe(diff(ended, next)), ['retire np voted', 'promote a']);
+  });
+
+  test('replays and new epochs reconcile without win effects', () {
+    final s = applyEvent(seeded('np', ['a', 'b']), pollStarted(6, 'b'));
+    final ended = applyEvent(
+      s,
+      pollEnded(7, 'b', PollOutcome.POLL_OUTCOME_VOTED_OFF),
+    );
+    final gone = applyEvent(ended, queueEvent(room, 8, [removeOp('b')]));
+    expect(describe(diff(s, gone, live: false)), ['collapse b (historical)']);
+
+    final resync = seeded('x', ['a', 'c'], epoch: 'e2');
+    expect(describe(diff(s, resync)), [
+      'retire np (historical)',
+      'promote x (historical)',
+      'collapse b (historical)',
+      'insert c (historical)',
+    ]);
+  });
+}

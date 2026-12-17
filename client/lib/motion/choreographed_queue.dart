@@ -1,0 +1,355 @@
+import 'dart:math' as math;
+
+import 'package:flutter/widgets.dart';
+
+import '../domain/choreography.dart';
+import '../protocol/protocol.dart';
+import 'motion_profile.dart';
+import 'motion_scope.dart';
+import 'retarget.dart';
+
+enum TileRole { history, playing, queued }
+
+typedef QueueTileBuilder = Widget Function(
+  BuildContext context,
+  QueueEntry entry,
+  TileRole role,
+  double flash,
+);
+
+/// Played tiles, the playing tile and the queue in one coordinate space, so a
+/// tile keeps its identity as it is promoted and retired.
+class ChoreographedQueue extends StatefulWidget {
+  const ChoreographedQueue({
+    super.key,
+    required this.choreography,
+    required this.builder,
+    this.queuedExtent = 64,
+    this.playingExtent = 96,
+    this.historyExtent = 35,
+    this.historyLimit = 3,
+    this.gap = 6,
+  });
+
+  final Choreography choreography;
+  final QueueTileBuilder builder;
+  final double queuedExtent, playingExtent, historyExtent, gap;
+  final int historyLimit;
+
+  @override
+  State<ChoreographedQueue> createState() => _ChoreographedQueueState();
+}
+
+class _Tile {
+  _Tile(this.entry, this.role, MotionContext m, double y, double height)
+    : y = Retarget(y, clock: m.clock, codec: const DoubleVector()),
+      height = Retarget(height, clock: m.clock, codec: const DoubleVector()),
+      opacity = Retarget(0.0, clock: m.clock, codec: const DoubleVector()),
+      scale = Retarget(1.0, clock: m.clock, codec: const DoubleVector()),
+      flash = Retarget(0.0, clock: m.clock, codec: const DoubleVector());
+
+  QueueEntry entry;
+  TileRole role;
+  bool exiting = false;
+  int exitToken = 0;
+  final Retarget<double> y, height, opacity, scale, flash;
+
+  Iterable<Retarget<double>> get all => [y, height, opacity, scale, flash];
+
+  void dispose() {
+    for (final r in all) {
+      r.dispose();
+    }
+  }
+}
+
+class _ChoreographedQueueState extends State<ChoreographedQueue> {
+  final _tiles = <String, _Tile>{};
+  final _history = <String>[];
+  late MotionContext _motion;
+  bool _started = false;
+
+  MotionProfile get _p => _motion.profile;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _motion = MotionScope.of(context);
+    if (!_started) {
+      _started = true;
+      _apply(widget.choreography, initial: true);
+    }
+  }
+
+  @override
+  void didUpdateWidget(ChoreographedQueue old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.choreography, widget.choreography)) {
+      _apply(widget.choreography);
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final t in _tiles.values) {
+      t.dispose();
+    }
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  double _extent(TileRole role) => switch (role) {
+    TileRole.history => widget.historyExtent,
+    TileRole.playing => widget.playingExtent,
+    TileRole.queued => widget.queuedExtent,
+  };
+
+  double _opacityOf(TileRole role) => role == TileRole.history ? .5 : 1;
+
+  _Tile _create(QueueEntry e, TileRole role, double y) {
+    final t = _Tile(e, role, _motion, y, _extent(role));
+    for (final r in t.all) {
+      r.addListener(_changed);
+    }
+    return _tiles[e.id] = t;
+  }
+
+  void _apply(Choreography c, {bool initial = false}) {
+    final view = c.view;
+    final reduced = _p.reduced;
+    final ops = initial ? const <MotionOp>[] : c.ops;
+
+    for (final op in ops) {
+      final t = _tiles[op.id];
+      switch (op) {
+        case RetireOp() when t != null && !t.exiting:
+          t.role = TileRole.history;
+          _history.add(op.id);
+          if (op.votedOff && !reduced) _flash(t, 1);
+        case PromoteOp() when t != null && !t.exiting:
+          t.role = TileRole.playing;
+        case PollEndedOp() when t != null && !reduced:
+          _flash(t, op.votedOff ? 1 : .35);
+        case CollapseOp() when t != null:
+          _exit(t, op.id, votedOff: op.votedOff);
+        default:
+      }
+    }
+
+    while (_history.length > widget.historyLimit) {
+      final id = _history.removeAt(0);
+      final t = _tiles[id];
+      if (t != null) _exit(t, id);
+    }
+    final live = {
+      ...?(view.nowPlaying == null ? null : [view.nowPlaying!.id]),
+      for (final e in view.queue) e.id,
+    };
+    _history.removeWhere((id) => live.contains(id));
+    for (final MapEntry(key: id, value: t) in _tiles.entries.toList()) {
+      if (t.exiting || live.contains(id) || _history.contains(id)) continue;
+      _exit(t, id);
+    }
+
+    final targets = <String, (double, TileRole, QueueEntry?)>{};
+    var y = 0.0;
+    void place(String id, TileRole role, QueueEntry? e) {
+      targets[id] = (y, role, e);
+      y += _extent(role) + widget.gap;
+    }
+
+    for (final id in _history) {
+      place(id, TileRole.history, null);
+    }
+    if (view.nowPlaying != null) {
+      place(view.nowPlaying!.id, TileRole.playing, view.nowPlaying);
+    }
+    for (final e in view.queue) {
+      place(e.id, TileRole.queued, e);
+    }
+
+    for (final MapEntry(key: id, value: (ty, role, entry)) in targets.entries) {
+      var t = _tiles[id];
+      if (t == null) {
+        t = _create(entry!, role, ty);
+        _enter(
+          t,
+          initial: initial,
+          historical: c.opFor<MotionOp>(id)?.historical ?? true,
+        );
+        continue;
+      }
+      if (t.exiting) {
+        t.exiting = false;
+        t.exitToken++;
+        t.scale.animateTo(1, duration: _p.standard, curve: _p.move);
+      }
+      if (entry != null) t.entry = entry;
+      final promoted = t.role != role || c.opFor<PromoteOp>(id) != null;
+      t.role = role;
+      _settle(
+        t,
+        ty,
+        promoted: promoted && !initial,
+        historical: c.opFor<PromoteOp>(id)?.historical ?? false,
+      );
+    }
+  }
+
+  void _enter(_Tile t, {required bool initial, required bool historical}) {
+    final target = _opacityOf(t.role);
+    if (initial) {
+      t.opacity.jumpTo(target);
+      return;
+    }
+    t.opacity.animateTo(
+      target,
+      duration: _p.reduced ? _p.fade : _p.standard,
+      curve: _p.fadeCurve,
+      keepVelocity: false,
+    );
+    if (_p.reduced || historical) return;
+    t.scale.jumpTo(.6);
+    t.scale.animateTo(1, duration: _p.standard, curve: _p.enter);
+  }
+
+  void _settle(
+    _Tile t,
+    double ty, {
+    required bool promoted,
+    required bool historical,
+  }) {
+    final p = _p;
+    final h = _extent(t.role), o = _opacityOf(t.role);
+    if (p.reduced) {
+      t.y.jumpTo(ty);
+      t.height.jumpTo(h);
+      t.scale.jumpTo(1);
+      if (t.opacity.target != o) {
+        t.opacity.animateTo(
+          o,
+          duration: p.fade,
+          curve: p.fadeCurve,
+          keepVelocity: false,
+        );
+      }
+      return;
+    }
+    if (t.y.target != ty) {
+      t.y.animateTo(ty, duration: p.standard, curve: p.move);
+    }
+    if (t.opacity.target != o) {
+      t.opacity.animateTo(o, duration: p.standard, curve: p.fadeCurve);
+    }
+    if (t.height.target == h) return;
+    final grows = t.role == TileRole.playing;
+    final done = t.height.animateTo(
+      h,
+      duration: p.standard,
+      curve: grows ? p.promote : p.move,
+    );
+    if (!promoted || historical || !grows) return;
+    final gen = t.height.generation;
+    done.then((ok) {
+      if (!ok || t.exiting || t.height.generation != gen) return;
+      final s = t.scale;
+      s.animateTo(1.06, duration: p.toggle, curve: p.fadeCurve).then((ok) {
+        if (ok && !t.exiting && s.target == 1.06) {
+          s.animateTo(1, duration: p.standard, curve: p.settle);
+        }
+      });
+    });
+  }
+
+  void _flash(_Tile t, double amount) {
+    final f = t.flash;
+    f.animateTo(amount, duration: _p.toggle, curve: _p.fadeCurve).then((ok) {
+      if (ok && f.target == amount) {
+        f.animateTo(0, duration: _p.poll, curve: _p.fadeCurve);
+      }
+    });
+  }
+
+  void _exit(_Tile t, String id, {bool votedOff = false}) {
+    if (t.exiting) return;
+    t.exiting = true;
+    final token = ++t.exitToken;
+    _history.remove(id);
+    final p = _p;
+    final duration = p.reduced ? p.fade : (votedOff ? p.poll : p.standard);
+    if (votedOff && !p.reduced) _flash(t, 1);
+    final faded = t.opacity.animateTo(
+      0,
+      duration: duration,
+      curve: p.fadeCurve,
+      keepVelocity: !p.reduced,
+    );
+    final Future<bool> gone;
+    if (p.reduced) {
+      gone = faded;
+    } else {
+      t.scale.animateTo(.9, duration: duration, curve: p.move);
+      gone = t.height.animateTo(0, duration: duration, curve: p.move);
+    }
+    gone.then((_) {
+      if (!mounted || !t.exiting || t.exitToken != token) return;
+      if (!identical(_tiles[id], t)) return;
+      _tiles.remove(id);
+      t.dispose();
+      _changed();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tiles = [
+      ..._tiles.entries.where((e) => e.value.exiting),
+      ..._tiles.entries.where((e) => !e.value.exiting),
+    ];
+    var extent = 0.0;
+    for (final MapEntry(value: t) in tiles) {
+      extent = math.max(extent, t.y.value + math.max(0, t.height.value));
+    }
+    return SizedBox(
+      height: extent,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          for (final MapEntry(key: id, value: t) in tiles)
+            Positioned(
+              key: ValueKey('tile-$id'),
+              top: t.y.value,
+              left: 0,
+              right: 0,
+              height: math.max(0, t.height.value),
+              child: Opacity(
+                opacity: t.opacity.value.clamp(0, 1),
+                child: Transform.scale(
+                  scale: math.max(0, t.scale.value),
+                  child: ClipRect(
+                    child: OverflowBox(
+                      alignment: Alignment.topCenter,
+                      minHeight: 0,
+                      maxHeight: _extent(t.role),
+                      child: SizedBox(
+                        height: _extent(t.role),
+                        child: widget.builder(
+                          context,
+                          t.entry,
+                          t.role,
+                          t.flash.value.clamp(0, 1),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

@@ -1,0 +1,192 @@
+import 'dart:math';
+
+import 'package:fixnum/fixnum.dart';
+
+import '../../protocol/protocol.dart';
+import '../../state/room_state.dart';
+
+const _titles = [
+  'Blue Monday',
+  'Heroes',
+  'Teardrop',
+  'Windowlicker',
+  'Born Slippy',
+  'Halcyon',
+  'Unfinished Sympathy',
+  'Song 2',
+  'Common People',
+  'Debaser',
+  'Hyperballad',
+  'Archangel',
+];
+const _artists = [
+  'New Order',
+  'Bowie',
+  'Massive Attack',
+  'Aphex Twin',
+  'Underworld',
+  'Orbital',
+  'Blur',
+  'Pulp',
+  'Pixies',
+  'Björk',
+  'Burial',
+];
+const _bots = ['whiplash', 'narky', 'dj-tom', 'kookbot', 'soak'];
+
+/// A deterministic stand-in for the server: random room events in the order
+/// the real room emits them, applied through the client reducer.
+class KookbotSimulator {
+  KookbotSimulator({int seed = 1, this.room = 'demo'})
+    : _rng = Random(seed),
+      state = RoomState(roomId: room) {
+    _seq = 1;
+    state = applyEvent(
+      state,
+      Event(
+        roomId: room,
+        seq: Int64(_seq),
+        snapshot: Snapshot(
+          epoch: 'e$_epoch',
+          nowPlaying: _newEntry(),
+          queue: [for (var i = 0; i < 5; i++) _newEntry()],
+        ),
+      ),
+    );
+  }
+
+  final String room;
+  final Random _rng;
+  RoomState state;
+  int _seq = 0, _next = 0, _epoch = 1;
+  final List<Event Function()> _followUps = [];
+
+  /// False after a resync, as a reconnect replay would report.
+  bool lastWasLive = true;
+
+  QueueEntry _newEntry({bool filler = false}) {
+    final n = _next++;
+    final bot = _bots[_rng.nextInt(_bots.length)];
+    return QueueEntry(
+      id: 'q$n',
+      track: Track(
+        ref: TrackRef(source: 'local', id: 't$n'),
+        title: _titles[_rng.nextInt(_titles.length)],
+        artist: _artists[_rng.nextInt(_artists.length)],
+      ),
+      requestedByUserId: filler ? null : 'bot:$bot',
+      requestedByName: filler ? null : bot,
+    );
+  }
+
+  Event _event(void Function(Event e) fill) {
+    final e = Event(roomId: room, seq: Int64(++_seq));
+    fill(e);
+    return e;
+  }
+
+  Event _queue(List<QueueOp> ops) =>
+      _event((e) => e.queueChanged = QueueChanged(ops: ops));
+
+  RoomState step() {
+    lastWasLive = true;
+    final event = _followUps.isNotEmpty ? _followUps.removeAt(0)() : _choose();
+    state = applyEvent(state, event);
+    return state;
+  }
+
+  Event _choose() {
+    final q = state.queue;
+    final roll = _rng.nextDouble();
+    if (q.length < 3 || (roll < .28 && q.length < 10)) {
+      return _queue([
+        QueueOp(
+          insert: QueueInsert(
+            index: _rng.nextInt(q.length + 1),
+            entry: _newEntry(filler: _rng.nextDouble() < .3),
+          ),
+        ),
+      ]);
+    }
+    if (roll < .40) {
+      return _queue([
+        QueueOp(remove: QueueRemove(entryId: q[_rng.nextInt(q.length)].id)),
+      ]);
+    }
+    if (roll < .56) {
+      return _queue([
+        QueueOp(
+          move: QueueMove(
+            entryId: q[_rng.nextInt(q.length)].id,
+            toIndex: _rng.nextInt(q.length),
+          ),
+        ),
+      ]);
+    }
+    final polled = q.where((e) => e.hasPoll()).toList();
+    if (roll < .68 && polled.length < 2) return _startPoll(q);
+    if (roll < .78 && polled.isNotEmpty) {
+      final e = polled[_rng.nextInt(polled.length)];
+      return _event(
+        (ev) => ev.pollVote = PollVote(
+          entryId: e.id,
+          userId: 'bot:${_rng.nextInt(99)}',
+          choice: _rng.nextBool()
+              ? VoteChoice.VOTE_CHOICE_KEEP
+              : VoteChoice.VOTE_CHOICE_SKIP,
+        ),
+      );
+    }
+    if (roll < .88 && polled.isNotEmpty) return _endPoll(polled.first);
+    if (roll < .98) return _trackChange();
+    return _resync();
+  }
+
+  Event _startPoll(List<QueueEntry> q) {
+    final e = q[_rng.nextInt(q.length)];
+    return _event(
+      (ev) => ev.pollStarted = PollStarted(
+        entryId: e.id,
+        poll: Poll(startedByUserId: 'bot:narky', durationMs: 20000),
+      ),
+    );
+  }
+
+  Event _endPoll(QueueEntry e) {
+    final outcome = PollOutcome.values[1 + _rng.nextInt(3)];
+    final poll = e.poll.rebuild((b) => b.outcome = outcome);
+    if (outcome == PollOutcome.POLL_OUTCOME_VOTED_OFF) {
+      _followUps.add(
+        () => _queue([QueueOp(remove: QueueRemove(entryId: e.id))]),
+      );
+    } else {
+      _followUps.add(
+        () => _event((ev) => ev.pollCancelled = PollCancelled(entryId: e.id)),
+      );
+    }
+    return _event((ev) => ev.pollEnded = PollEnded(entryId: e.id, poll: poll));
+  }
+
+  Event _trackChange() {
+    final next = state.queue.first;
+    _followUps.add(
+      () => _queue([QueueOp(remove: QueueRemove(entryId: next.id))]),
+    );
+    return _event((e) => e.trackChanged = TrackChanged(entry: next));
+  }
+
+  Event _resync() {
+    lastWasLive = false;
+    final queue = List.of(state.queue)..shuffle(_rng);
+    if (_rng.nextBool()) queue.removeLast();
+    queue.insert(_rng.nextInt(queue.length + 1), _newEntry());
+    if (_rng.nextDouble() < .3) _epoch++;
+    return _event(
+      (e) => e.snapshot = Snapshot(
+        epoch: 'e$_epoch',
+        nowPlaying: state.nowPlaying,
+        queue: queue,
+      ),
+    );
+  }
+}

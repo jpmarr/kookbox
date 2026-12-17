@@ -3,6 +3,7 @@ import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app/router.dart';
+import 'motion/motion_scope.dart';
 import 'state/providers.dart';
 
 Future<void> main() async {
@@ -37,6 +38,7 @@ class KookboxApp extends ConsumerWidget {
         ),
       ),
       routerConfig: ref.watch(routerProvider),
+      builder: (_, child) => MotionScope(child: child!),
     );
   }
 }

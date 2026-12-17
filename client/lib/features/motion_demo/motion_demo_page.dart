@@ -1,0 +1,499 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../domain/choreography.dart';
+import '../../motion/choreographed_queue.dart';
+import '../../motion/easing.dart';
+import '../../motion/frame_clock.dart';
+import '../../motion/motion_scope.dart';
+import '../../motion/retarget.dart';
+import '../../protocol/protocol.dart';
+import 'kookbot_simulator.dart';
+
+const motionDemoEnabled = kDebugMode || bool.fromEnvironment('KOOKBOX_DEMOS');
+
+class MotionDemoPage extends StatefulWidget {
+  const MotionDemoPage({super.key, this.seed = 7});
+
+  final int seed;
+
+  @override
+  State<MotionDemoPage> createState() => _MotionDemoPageState();
+}
+
+class _MotionDemoPageState extends State<MotionDemoPage> {
+  bool _reduced = false, _slow = false;
+  late FrameClock clock;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    clock = MotionScope.of(context).clock;
+  }
+
+  @override
+  void dispose() {
+    clock.timeScale = 1;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Motion'),
+        actions: [
+          _Toggle(
+            label: 'Slow-mo',
+            value: _slow,
+            onChanged: (v) {
+              setState(() => _slow = v);
+              clock.timeScale = v ? .2 : 1;
+            },
+          ),
+          _Toggle(
+            label: 'Reduced motion',
+            value: _reduced,
+            onChanged: (v) => setState(() => _reduced = v),
+          ),
+        ],
+      ),
+      body: MotionOverride(
+        reduced:
+            _reduced || (MediaQuery.maybeDisableAnimationsOf(context) ?? false),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final wide = box.maxWidth > 900;
+            const playground = _Playground();
+            final queue = _QueueDemo(seed: widget.seed);
+            return wide
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Expanded(child: playground),
+                      Expanded(child: queue),
+                    ],
+                  )
+                : ListView(
+                    children: [
+                      const SizedBox(height: 420, child: playground),
+                      SizedBox(height: 900, child: queue),
+                    ],
+                  );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _Toggle extends StatelessWidget {
+  const _Toggle({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(right: 12),
+    child: Row(
+      children: [
+        Text(label),
+        Switch(key: Key('toggle-$label'), value: value, onChanged: onChanged),
+      ],
+    ),
+  );
+}
+
+class _Playground extends StatefulWidget {
+  const _Playground();
+
+  @override
+  State<_Playground> createState() => _PlaygroundState();
+}
+
+class _PlaygroundState extends State<_Playground> {
+  Retarget<Offset>? _puck;
+  EasingType _easing = EasingType.outBack;
+  Offset _home = const Offset(160, 160);
+  final _speeds = <double>[];
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final clock = MotionScope.of(context).clock;
+    if (_puck?.clock == clock) return;
+    _puck?.dispose();
+    _puck = Retarget(_home, clock: clock, codec: const OffsetVector())
+      ..addListener(_sample);
+  }
+
+  void _sample() {
+    _speeds.add(_puck!.velocity.distance);
+    if (_speeds.length > 180) _speeds.removeAt(0);
+  }
+
+  @override
+  void dispose() {
+    _puck?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = MotionScope.of(context);
+    final p = m.profile;
+    final puck = _puck!;
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Tap to retarget, mid-flight too. Drag and let go to spring home.',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final e in EasingType.values)
+                ChoiceChip(
+                  key: Key('easing-${e.name}'),
+                  label: Text(e.name),
+                  selected: e == _easing,
+                  onSelected: (_) => setState(() => _easing = e),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: GestureDetector(
+                key: const Key('playground'),
+                behavior: HitTestBehavior.opaque,
+                onTapDown: (d) {
+                  _home = d.localPosition;
+                  puck.animateTo(
+                    d.localPosition,
+                    duration: p.standard,
+                    curve: p.reduced ? p.fadeCurve : _easing.curve,
+                    keepVelocity: !p.reduced,
+                  );
+                },
+                onPanUpdate: (d) => puck.setDirect(d.localPosition),
+                onPanEnd: (d) => puck.springTo(
+                  _home,
+                  spring: p.dragSpring,
+                  velocity: p.reduced
+                      ? Offset.zero
+                      : d.velocity.pixelsPerSecond,
+                ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        scheme.surfaceContainerHighest,
+                        scheme.surfaceContainerLow,
+                      ],
+                    ),
+                  ),
+                  child: ValueListenableBuilder<Offset>(
+                    valueListenable: puck,
+                    builder: (context, at, _) => CustomPaint(
+                      painter: _PlaygroundPainter(
+                        puck: at,
+                        home: _home,
+                        speeds: List.of(_speeds),
+                        color: scheme.primary,
+                        trace: scheme.tertiary,
+                      ),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PlaygroundPainter extends CustomPainter {
+  _PlaygroundPainter({
+    required this.puck,
+    required this.home,
+    required this.speeds,
+    required this.color,
+    required this.trace,
+  });
+
+  final Offset puck, home;
+  final List<double> speeds;
+  final Color color, trace;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawCircle(
+      home,
+      6,
+      Paint()
+        ..color = color.withValues(alpha: .4)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+    if (speeds.length > 1) {
+      final top = speeds.fold<double>(400, math.max);
+      final path = Path();
+      for (final (i, s) in speeds.indexed) {
+        final x = size.width * i / 180;
+        final y = size.height - 8 - (size.height * .3) * s / top;
+        i == 0 ? path.moveTo(x, y) : path.lineTo(x, y);
+      }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = trace
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
+    }
+    final gel = Paint()
+      ..shader = RadialGradient(
+        center: const Alignment(-.4, -.5),
+        colors: [Colors.white, color, color.withValues(alpha: .8)],
+        stops: const [0, .45, 1],
+      ).createShader(Rect.fromCircle(center: puck, radius: 22));
+    canvas.drawCircle(
+      puck + const Offset(0, 4),
+      22,
+      Paint()..color = Colors.black38,
+    );
+    canvas.drawCircle(puck, 22, gel);
+  }
+
+  @override
+  bool shouldRepaint(_PlaygroundPainter old) => true;
+}
+
+class _QueueDemo extends StatefulWidget {
+  const _QueueDemo({required this.seed});
+
+  final int seed;
+
+  @override
+  State<_QueueDemo> createState() => _QueueDemoState();
+}
+
+class _QueueDemoState extends State<_QueueDemo> {
+  late final KookbotSimulator _sim = KookbotSimulator(seed: widget.seed);
+  late QueueView _view = QueueView.of(_sim.state);
+  late Choreography _choreography = Choreography(_view, const []);
+  Timer? _timer;
+  double _intervalMs = 900;
+  int _events = 0;
+
+  void _step() {
+    final next = QueueView.of(_sim.step());
+    setState(() {
+      _choreography = choreograph(_view, next, live: _sim.lastWasLive);
+      _view = next;
+      _events++;
+    });
+  }
+
+  void _run(bool on) {
+    _timer?.cancel();
+    _timer = on
+        ? Timer.periodic(
+            Duration(milliseconds: _intervalMs.round()),
+            (_) => _step(),
+          )
+        : null;
+    setState(() {});
+  }
+
+  void _burst() {
+    var left = 40;
+    Timer.periodic(const Duration(milliseconds: 30), (t) {
+      if (!mounted || left-- <= 0) return t.cancel();
+      _step();
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              FilledButton.tonal(
+                key: const Key('sim-step'),
+                onPressed: _step,
+                child: const Text('Step'),
+              ),
+              FilledButton.tonal(
+                key: const Key('sim-run'),
+                onPressed: () => _run(_timer == null),
+                child: Text(_timer == null ? 'Run' : 'Pause'),
+              ),
+              FilledButton(
+                key: const Key('sim-burst'),
+                onPressed: _burst,
+                child: const Text('Burst ×40 @30 ms'),
+              ),
+              Text('$_events events'),
+            ],
+          ),
+          Row(
+            children: [
+              const Text('Interval'),
+              Expanded(
+                child: Slider(
+                  min: 30,
+                  max: 1500,
+                  value: _intervalMs,
+                  label: '${_intervalMs.round()} ms',
+                  divisions: 49,
+                  onChanged: (v) {
+                    _intervalMs = v;
+                    if (_timer != null) _run(true);
+                    setState(() {});
+                  },
+                ),
+              ),
+              Text('${_intervalMs.round()} ms'),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: SingleChildScrollView(
+              child: ChoreographedQueue(
+                choreography: _choreography,
+                builder: (context, e, role, flash) =>
+                    DemoTile(entry: e, role: role, flash: flash),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class DemoTile extends StatelessWidget {
+  const DemoTile({
+    super.key,
+    required this.entry,
+    required this.role,
+    required this.flash,
+  });
+
+  final QueueEntry entry;
+  final TileRole role;
+  final double flash;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final playing = role == TileRole.playing;
+    final poll = entry.hasPoll() ? entry.poll : null;
+    final base = playing
+        ? scheme.primaryContainer
+        : scheme.surfaceContainerHigh;
+    final glow = Color.lerp(base, const Color(0xFFFFD54F), flash)!;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(playing ? 18 : 12),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color.lerp(glow, Colors.white, .18)!, glow],
+        ),
+        boxShadow: [
+          if (flash > 0)
+            BoxShadow(
+              color: const Color(0xFFFFD54F).withValues(alpha: flash * .8),
+              blurRadius: 18 * flash,
+            ),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        child: Row(
+          children: [
+            Icon(
+              playing
+                  ? Icons.play_arrow_rounded
+                  : role == TileRole.history
+                  ? Icons.history
+                  : Icons.music_note,
+              size: role == TileRole.history ? 16 : 24,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    entry.track.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: playing ? text.titleLarge : text.titleSmall,
+                  ),
+                  if (role != TileRole.history)
+                    Text(
+                      [
+                        entry.track.artist,
+                        entry.hasRequestedByName()
+                            ? 'requested by ${entry.requestedByName}'
+                            : 'shuffle',
+                      ].join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.bodySmall,
+                    ),
+                ],
+              ),
+            ),
+            if (poll != null)
+              Chip(
+                visualDensity: VisualDensity.compact,
+                label: Text(
+                  '${poll.keepUserIds.length} keep · ${poll.skipUserIds.length} skip',
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
