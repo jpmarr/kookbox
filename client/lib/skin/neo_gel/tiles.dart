@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../motion/choreographed_queue.dart';
+import '../../motion/fx_level.dart';
 import '../../protocol/protocol.dart';
 import '../../theme/core_tokens.dart';
 import '../../ui/track_info.dart';
@@ -222,53 +223,64 @@ class NeoGelPlayingTile extends StatelessWidget {
 
   Widget _compact(BuildContext context, QueueEntry e) {
     final t = context.tokens;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
-      child: GelSurface(
-        key: const Key('now-playing-pinned'),
-        kind: GelKind.glass,
-        radius: t.number(Tk.radiusTile) + 4,
-        glow: .6,
-        blur: true,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 8, 12, 6),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  ArtThumb(track: e.track, size: 40, radius: 9),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          e.track.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: figtree(14, 750, t.color(Tk.onSurface)),
-                        ),
-                        Text(
-                          e.track.artist,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: figtree(11.5, 500, glassWhite(t, .62)),
-                        ),
-                      ],
-                    ),
+    final radius = t.number(Tk.radiusTile) + 4;
+    final surface = GelSurface(
+      key: const Key('now-playing-pinned'),
+      kind: GelKind.glass,
+      radius: radius,
+      glow: .6,
+      blur: true,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 8, 12, 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                ArtThumb(track: e.track, size: 40, radius: 9),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        e.track.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: figtree(14, 750, t.color(Tk.onSurface)),
+                      ),
+                      Text(
+                        e.track.artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: figtree(11.5, 500, glassWhite(t, .62)),
+                      ),
+                    ],
                   ),
-                  ?SourceLink.of(e.track),
-                  const SizedBox(width: 8),
-                  requesterAvatar(context, e, 26),
-                ],
-              ),
-              if (_progress(e) case final bar?)
-                Padding(padding: const EdgeInsets.only(top: 4), child: bar(3)),
-            ],
-          ),
+                ),
+                ?SourceLink.of(e.track),
+                const SizedBox(width: 8),
+                requesterAvatar(context, e, 26),
+              ],
+            ),
+            if (_progress(e) case final bar?)
+              Padding(padding: const EdgeInsets.only(top: 4), child: bar(3)),
+          ],
         ),
       ),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+      // Without the backdrop blur, the list scrolling beneath would show through.
+      child: context.fxLevel == FxLevel.full
+          ? surface
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                color: t.color(Tk.background),
+                borderRadius: BorderRadius.circular(radius),
+              ),
+              child: surface,
+            ),
     );
   }
 

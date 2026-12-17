@@ -280,6 +280,21 @@ void main() {
       await settle(tester);
       expect(pinned, findsOneWidget);
       expect(tester.getTopLeft(pinned).dy, lessThan(20));
+      final backing = [
+        for (final b in tester.widgetList<DecoratedBox>(
+          find.ancestor(of: pinned, matching: find.byType(DecoratedBox)),
+        ))
+          if (b.decoration case BoxDecoration(:final color?)) color,
+        for (final b in tester.widgetList<ColoredBox>(
+          find.descendant(of: pinned, matching: find.byType(ColoredBox)),
+        ))
+          b.color,
+      ];
+      expect(
+        backing.any((c) => c.a == 1),
+        isTrue,
+        reason: 'the list must not show through the pinned tile',
+      );
 
       h.apply(
         Event(
