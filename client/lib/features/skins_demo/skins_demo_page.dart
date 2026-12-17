@@ -4,11 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../motion/choreographed_queue.dart';
 import '../../motion/frame_clock.dart';
 import '../../motion/motion_scope.dart';
-import '../../protocol/protocol.dart';
+import '../../protocol/protocol.dart' hide ResolvedTheme;
 import '../../skin/registry.dart';
 import '../../skin/skin.dart';
 import '../../skin/skin_scope.dart';
 import '../../theme/core_tokens.dart';
+import '../../theme/presets.dart';
 import '../../theme/resolver.dart';
 import '../../theme/tokens.dart';
 import '../../ui/avatar.dart';
@@ -17,10 +18,7 @@ import '../../motion/fx_level.dart';
 import '../../ui/ambient_art.dart';
 
 const roomPresets = <String, String?>{
-  'Default': null,
-  'Sunset':
-      '{"color.accent": "#FF7A45", "color.backgroundAlt": "#6A2147", '
-      '"color.balloon": "#FFB38A", "radius.tile": 24}',
+  ...themePresets,
   'Invalid':
       '{"color.accent": "orange", "radius.tile": 99, "sparkle": true, '
       '"gel.gloss": 2}',
@@ -106,6 +104,9 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
   bool _christmas = false, _slow = false;
   int _tab = 0;
   FrameClock? _clock;
+  late final SkinOverride _override = ref.read(skinOverrideProvider.notifier);
+  String? _overrideBefore;
+  bool _pickedSkin = false;
   final _progress = ValueNotifier<double>(.42);
 
   @override
@@ -117,6 +118,12 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
   @override
   void dispose() {
     _clock?.timeScale = 1;
+    if (_pickedSkin) {
+      final override = _override, before = _overrideBefore;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => override.restore(before),
+      );
+    }
     _progress.dispose();
     super.dispose();
   }
@@ -144,8 +151,11 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
               ButtonSegment(value: k.id, label: Text(k.name)),
           ],
           selected: {skin.id},
-          onSelectionChanged: (v) =>
-              ref.read(skinOverrideProvider.notifier).set(v.single),
+          onSelectionChanged: (v) {
+            if (!_pickedSkin) _overrideBefore = ref.read(skinOverrideProvider);
+            _pickedSkin = true;
+            _override.set(v.single);
+          },
         ),
         DropdownButton<String>(
           key: const Key('room-preset'),

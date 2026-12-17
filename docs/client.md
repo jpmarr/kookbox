@@ -78,7 +78,9 @@ These are three layers. See [ADR-0012](adr/0012-skins-themes-and-events.md).
 - Invalid theme values are dropped and reported, never rendered.
 - Feature widgets (`lib/features`, `lib/ui`) get colours, curves and animation durations only from the skin, tokens or `MotionScope`. `test/lint/style_guard_test.dart` enforces this. A line can opt out with `// style-guard: <reason>`.
 - `/skins` (debug builds, or `--dart-define=KOOKBOX_DEMOS=true`) previews every slot. It can switch skin, room preset, the Christmas event and high contrast at runtime.
-- `?skin=minimal` forces a skin on any page.
+- The room and `/display` pages mount `RoomThemeSync`. It converts the room's `ResolvedTheme` with `themeFromProto`, which drops tokens and FX this build doesn't know and fills gaps from the skin's defaults, and feeds `serverThemeProvider`. `SkinScope` then tweens the tokens and cross-fades FX. Leaving the page reverts to the skin's defaults.
+- Owners change the theme from the room menu (**Room theme**): skin, presets, JSON overrides with live validation. The full `/admin` editor with preview and contrast check comes later.
+- `?skin=minimal` forces a skin on any page. It is a dev override: when it names a different skin from the room's, the room's theme is ignored.
 - `?fx=off|lite|full` forces an fx level on any page. Otherwise the level is auto-detected from frame timings with the thresholds in [the FX spike](spikes/fx-spike.md#fx-auto-detect-provisional-thresholds), and reduced motion forces `off`. `/skins` can also switch the fx level and the demo album art (which tints the background).
 
 **Events and the library:** an event can reference **seasonal tracks**, which extends the legacy month/day seasonal window. During the event, the filler shuffle bag includes (and optionally favours) them. When the event ends they drop out again.

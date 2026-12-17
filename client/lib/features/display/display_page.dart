@@ -8,6 +8,7 @@ import '../../net/backoff.dart';
 import '../../net/room_connection.dart';
 import '../../platform/browser.dart';
 import '../../state/providers.dart';
+import '../../ui/room_theme_sync.dart';
 import '../room/queue_view.dart';
 import 'heard_now_playing.dart';
 import 'join_qr_panel.dart';
@@ -202,37 +203,43 @@ class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
       const Divider(),
       QueueList(queue: view.room.queue, large: true),
     ];
-    return Scaffold(
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final side = box.maxWidth >= 720 || box.maxWidth > box.maxHeight;
-            if (!side) {
-              return ListView(
-                padding: const EdgeInsets.all(24),
+    return RoomThemeSync(
+      roomId: widget.roomId,
+      child: Scaffold(
+        body: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final side = box.maxWidth >= 720 || box.maxWidth > box.maxHeight;
+              if (!side) {
+                return ListView(
+                  padding: const EdgeInsets.all(24),
+                  children: [
+                    Center(child: JoinQrPanel(roomId: widget.roomId)),
+                    ...content,
+                  ],
+                );
+              }
+              final qr = min(
+                200.0,
+                min(box.maxWidth * 0.3, box.maxHeight * 0.5),
+              );
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Center(child: JoinQrPanel(roomId: widget.roomId)),
-                  ...content,
+                  Expanded(
+                    child: ListView(
+                      padding: const EdgeInsets.all(24),
+                      children: content,
+                    ),
+                  ),
+                  SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(0, 16, 16, 16),
+                    child: JoinQrPanel(roomId: widget.roomId, qrSize: qr),
+                  ),
                 ],
               );
-            }
-            final qr = min(200.0, min(box.maxWidth * 0.3, box.maxHeight * 0.5));
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.all(24),
-                    children: content,
-                  ),
-                ),
-                SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(0, 16, 16, 16),
-                  child: JoinQrPanel(roomId: widget.roomId, qrSize: qr),
-                ),
-              ],
-            );
-          },
+            },
+          ),
         ),
       ),
     );

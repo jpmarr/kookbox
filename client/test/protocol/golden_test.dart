@@ -113,6 +113,31 @@ Map<String, Envelope> goldens() => {
       ),
     ),
   ),
+  'command_update_room_theme': command(
+    Command(
+      id: 'c10',
+      updateRoomTheme: UpdateRoomTheme(
+        skinId: 'neo-gel',
+        tokensJson: '{"color.accent":"#FF8800"}',
+      ),
+    ),
+  ),
+  'event_theme_changed': event(
+    roomEvent(Int64(12))
+      ..themeChanged = ThemeChanged(
+        theme: ResolvedTheme(
+          skinId: 'neo-gel',
+          tokens: {
+            'bg.artTint': TokenValue(flag: true),
+            'brightness': TokenValue(choice: 'dark'),
+            'color.accent': TokenValue(color: '#FFFF8800'),
+            'gel.gloss': TokenValue(number: 0.75),
+          }.entries,
+          fx: ['glow', 'snow'],
+          activeEventId: 'christmas',
+        ),
+      ),
+  ),
   'event_banned': event(
     roomEvent(Int64(10))
       ..banned = Banned(

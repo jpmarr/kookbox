@@ -16,6 +16,7 @@ import (
 	"github.com/jpmarr/kookbox/internal/gateway"
 	"github.com/jpmarr/kookbox/internal/library"
 	"github.com/jpmarr/kookbox/internal/rules"
+	"github.com/jpmarr/kookbox/internal/theme"
 )
 
 // Defaults for Config.
@@ -55,6 +56,8 @@ type Config struct {
 	LibraryChanged func()
 	// Remote, if set, admits tracks from live-searched sources and says whether their sources can play.
 	Remote RemoteTracks
+	// Themes defaults to the skins built into the client.
+	Themes *theme.Catalog
 
 	Upcoming       int
 	ReplayRing     int
@@ -94,6 +97,9 @@ func (c *Config) defaults() {
 	}
 	if c.PollDuration <= 0 {
 		c.PollDuration = DefaultPollDuration
+	}
+	if c.Themes == nil {
+		c.Themes = theme.Builtin()
 	}
 }
 
@@ -147,6 +153,8 @@ type Room struct {
 	banGen   int
 
 	q quotas
+
+	theme roomTheme
 }
 
 var _ gateway.Room = (*Room)(nil)
@@ -608,6 +616,8 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 		r.memberChanged(ctx, m)
 	case msgSetPolicy:
 		m.reply <- r.setPolicy(m)
+	case msgSetTheme:
+		m.reply <- r.setTheme(m)
 	case msgSetTimeZone:
 		m.reply <- r.setTimeZone(m)
 	case msgPlayer:

@@ -44,6 +44,7 @@ class RoomState {
     List<BanInfo> bans = const [],
     Map<String, PermissionWindow> policy = const {},
     List<ProgressPoint> timeline = const [],
+    this.theme,
   }) : seq = seq ?? Int64.ZERO,
        queue = List.unmodifiable(queue),
        timeline = List.unmodifiable(timeline),
@@ -67,6 +68,8 @@ class RoomState {
   /// What the room stream carried, by stream position, for listeners who hear it late.
   final List<ProgressPoint> timeline;
 
+  final ResolvedTheme? theme;
+
   bool get hasSnapshot => epoch.isNotEmpty;
 
   RoomState _with({
@@ -80,6 +83,7 @@ class RoomState {
     List<BanInfo>? bans,
     Map<String, PermissionWindow>? policy,
     List<ProgressPoint>? timeline,
+    ResolvedTheme? theme,
   }) => RoomState(
     roomId: roomId,
     epoch: epoch,
@@ -95,6 +99,7 @@ class RoomState {
     bans: bans ?? this.bans,
     policy: policy ?? this.policy,
     timeline: timeline ?? this.timeline,
+    theme: theme ?? this.theme,
   );
 }
 
@@ -198,6 +203,7 @@ RoomState applyEvent(RoomState state, Event event) {
       bans: s.bans,
       policy: state.policy,
       timeline: _seedTimeline(state, s),
+      theme: s.hasTheme() ? s.theme : null,
     );
   }
 
@@ -257,6 +263,8 @@ RoomState applyEvent(RoomState state, Event event) {
       return state._with(seq: event.seq, paused: event.transportChanged.paused);
     case Event_Body.volumeChanged:
       return state._with(seq: event.seq, volume: event.volumeChanged.volume);
+    case Event_Body.themeChanged:
+      return state._with(seq: event.seq, theme: event.themeChanged.theme);
     case Event_Body.stallChanged:
       return state._with(seq: event.seq, stalled: event.stallChanged.stalled);
     case Event_Body.banned:

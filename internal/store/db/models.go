@@ -227,6 +227,14 @@ type RoomStreamKey struct {
 	RotatedAt int64
 }
 
+type RoomTheme struct {
+	RoomID    int64
+	Skin      string
+	Tokens    string
+	UpdatedAt int64
+	UpdatedBy sql.NullString
+}
+
 type ShuffleBag struct {
 	RoomID          int64
 	TrackID         int64

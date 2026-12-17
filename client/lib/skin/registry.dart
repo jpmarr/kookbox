@@ -22,6 +22,10 @@ class SkinOverride extends Notifier<String?> {
   }
 
   void set(String? id) => state = id;
+
+  void restore(String? id) {
+    if (ref.mounted) state = id;
+  }
 }
 
 final skinOverrideProvider = NotifierProvider<SkinOverride, String?>(
@@ -29,10 +33,19 @@ final skinOverrideProvider = NotifierProvider<SkinOverride, String?>(
 );
 
 class ServerTheme extends Notifier<ResolvedTheme?> {
+  Object? _owner;
+
   @override
   ResolvedTheme? build() => null;
 
-  void set(ResolvedTheme? theme) => state = theme;
+  void set(ResolvedTheme? theme, {Object? owner}) {
+    _owner = owner;
+    if (theme != state) state = theme;
+  }
+
+  void release(Object owner) {
+    if (ref.mounted && identical(owner, _owner)) set(null);
+  }
 }
 
 final serverThemeProvider = NotifierProvider<ServerTheme, ResolvedTheme?>(
