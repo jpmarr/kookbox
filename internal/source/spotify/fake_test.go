@@ -119,7 +119,6 @@ func (q *memQueries) DeleteSpotifyPending(context.Context) error {
 	return nil
 }
 
-// fakeSpotify serves the token endpoint and whichever API handlers a test registers.
 type fakeSpotify struct {
 	t   *testing.T
 	srv *httptest.Server
@@ -228,7 +227,6 @@ func newFixture(t *testing.T) *fixture {
 	return fx
 }
 
-// link runs the consent flow for user u1 on device d1.
 func (fx *fixture) link(t *testing.T) {
 	t.Helper()
 	state := fx.begin(t)

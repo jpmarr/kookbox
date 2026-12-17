@@ -258,7 +258,6 @@ func (a *Account) Unlink(ctx context.Context) error {
 	return a.cfg.Queries.DeleteSpotifyPending(ctx)
 }
 
-// token returns a valid access token, refreshing it if needed. Refreshes are serialised.
 func (a *Account) token(ctx context.Context) (string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -320,7 +319,6 @@ func (a *Account) token(ctx context.Context) (string, error) {
 	return a.access, nil
 }
 
-// invalidate drops a cached access token that the API rejected.
 func (a *Account) invalidate(access string) {
 	a.mu.Lock()
 	if a.access == access {

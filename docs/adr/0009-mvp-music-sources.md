@@ -22,6 +22,9 @@ A **Spotify Connect spike** comes first, because it carries the most external ri
 ## Consequences
 - Two playback models from day one (ADR-0008), which costs more up front but makes later sources cheap.
 - The policy is re-reviewed after 2027-01-07. If the spike fails (device control is unreliable or policy blocks it), Spotify drops to post-MVP and nothing else changes.
+- 2026-12-17, decided by the user while planning the Spotify source: two clauses the spike's policy table missed are accepted as risks, to be re-read after 2027-01-07.
+  - Policy III.5 (no integration with streams from another service): rooms keep mixing Spotify with other sources, with hard cuts.
+  - Terms IV.3.1.1 (no persistent databases of Spotify Content): requested Spotify tracks stay in the library.
 - Rejected for now: Web Playback SDK, librespot/go-librespot, TIDAL, Deezer. Later: Jellyfin, Chromecast, Sonos, AirPlay via OwnTone, Audius, and spikes for YouTube and Apple.
 
 ## Sources

@@ -90,6 +90,17 @@ type Sink interface { Name() string; Run(ctx, subscribe Subscribe) error }
   - stop on `QUOTA_EXCEEDED`.
 
   The 10-result search cap is documented but not yet enforced.
+- **Implementation (2026-12-17):**
+  - The server owner links through the web, with a callback at `/api/spotify/callback` (`KOOKBOX_SPOTIFY_REDIRECT_URI`; Spotify accepts only HTTPS or a loopback IP).
+  - The refresh token is sealed with AES-256-GCM using `KOOKBOX_SECRET_KEY`.
+  - One room at a time drives the account's Connect device.
+  - Search fetches limit=10 pages.
+  - Requested tracks are added to the library with `autoplay = 0`, so they never fill background play.
+  - Each track carries a link to open.spotify.com for attribution (Policy II.4).
+  - The router holds Spotify back for `KOOKBOX_SPOTIFY_HANDOVER` after streamed audio ends, and starts streamed audio only after Spotify confirms its pause.
+- **Risks the user accepted (2026-12-17); re-check after 7 Jan 2027:**
+  - **Policy III.5** ("Do not create any product or service which is integrated with streams or any other content from another service"): rooms still mix Spotify with local and Navidrome tracks, using hard cuts.
+  - **Terms IV.3.1.1** (no persistent databases of Spotify Content): requested Spotify tracks stay in the library permanently.
 
 ### Navidrome / OpenSubsonic
 

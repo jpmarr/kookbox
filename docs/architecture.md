@@ -169,7 +169,7 @@ The store lives in `internal/store`. The database is `$KOOKBOX_DATA/kookbox.db` 
 
 ## Security
 
-- No secrets in the repo. Configuration comes from env and `/data/config.yaml`, and Spotify client credentials and refresh tokens are stored in the DB, **encrypted** with a key from env.
+- No secrets in the repo. Configuration comes from env and `/data/config.yaml`, and the Spotify refresh token is stored in the DB, **sealed** (AES-256-GCM) with `KOOKBOX_SECRET_KEY` from env. The Spotify Client ID comes from env; with PKCE there is no client secret.
 - Device sessions are random 256-bit tokens, stored hashed, in `HttpOnly; Secure; SameSite=Lax` cookies. The WebSocket authenticates with the same cookie and is checked against `Origin`.
 - Navidrome API keys and Spotify tokens never reach the browser. The server proxies audio and art.
 - Rate limits per device and per IP on auth endpoints. Join QR tokens are short-lived and limited in uses.

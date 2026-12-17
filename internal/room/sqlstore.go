@@ -111,7 +111,6 @@ func track(ctx context.Context, q *db.Queries, id int64) (Track, error) {
 	}, nil
 }
 
-// sourceLink is the attribution link Spotify's terms require beside its metadata.
 func sourceLink(source, ref string) string {
 	if source == "spotify" {
 		return "https://open.spotify.com/track/" + ref

@@ -7,10 +7,17 @@ import '../../protocol/protocol.dart';
 import 'queue_view.dart';
 
 class SearchPanel extends StatefulWidget {
-  const SearchPanel({super.key, required this.send, this.enabled = true});
+  const SearchPanel({
+    super.key,
+    required this.send,
+    this.enabled = true,
+    this.spotify = false,
+  });
 
   final Future<Result> Function(Command) send;
   final bool enabled;
+
+  final bool spotify;
 
   @override
   State<SearchPanel> createState() => _SearchPanelState();
@@ -26,6 +33,18 @@ class _SearchPanelState extends State<SearchPanel>
   List<Track> _results = const [];
   String? _error;
   final _requesting = <String>{};
+  String _source = '';
+
+  String get _activeSource => widget.spotify ? _source : '';
+
+  @override
+  void didUpdateWidget(SearchPanel old) {
+    super.didUpdateWidget(old);
+    if (old.spotify && !widget.spotify && _source.isNotEmpty) {
+      _source = '';
+      _search(_controller.text);
+    }
+  }
 
   @override
   void dispose() {
@@ -51,7 +70,13 @@ class _SearchPanelState extends State<SearchPanel>
     }
     try {
       final res = await widget.send(
-        Command(search: Search(query: text, pageSize: 20)),
+        Command(
+          search: Search(
+            query: text,
+            pageSize: _activeSource.isEmpty ? 20 : 10,
+            source: _activeSource,
+          ),
+        ),
       );
       if (!mounted || generation != _generation) return;
       setState(() {
@@ -95,15 +120,41 @@ class _SearchPanelState extends State<SearchPanel>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.spotify)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: SegmentedButton<String>(
+              key: const Key('search-source'),
+              segments: const [
+                ButtonSegment(
+                  value: '',
+                  icon: Icon(Icons.library_music),
+                  label: Text('Library'),
+                ),
+                ButtonSegment(
+                  value: 'spotify',
+                  icon: Icon(Icons.music_note),
+                  label: Text('Spotify'),
+                ),
+              ],
+              selected: {_activeSource},
+              onSelectionChanged: (s) {
+                setState(() => _source = s.single);
+                _search(_controller.text);
+              },
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: TextField(
             key: const Key('search'),
             controller: _controller,
             enabled: widget.enabled,
-            decoration: const InputDecoration(
-              labelText: 'Search the library',
-              prefixIcon: Icon(Icons.search),
+            decoration: InputDecoration(
+              labelText: _activeSource.isEmpty
+                  ? 'Search the library'
+                  : 'Search Spotify',
+              prefixIcon: const Icon(Icons.search),
             ),
             onChanged: _onChanged,
             onSubmitted: (text) {
@@ -125,13 +176,19 @@ class _SearchPanelState extends State<SearchPanel>
             dense: true,
             title: Text(t.title),
             subtitle: Text(describeTrack(t)),
-            trailing: FilledButton(
-              onPressed:
-                  widget.enabled &&
-                      !_requesting.contains('${t.ref.source}/${t.ref.id}')
-                  ? () => _request(t)
-                  : null,
-              child: const Text('Request'),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ?SourceLink.of(t),
+                FilledButton(
+                  onPressed:
+                      widget.enabled &&
+                          !_requesting.contains('${t.ref.source}/${t.ref.id}')
+                      ? () => _request(t)
+                      : null,
+                  child: const Text('Request'),
+                ),
+              ],
             ),
           ),
       ],

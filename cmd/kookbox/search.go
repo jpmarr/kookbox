@@ -19,7 +19,6 @@ const (
 	maxRemotePage     = 20
 )
 
-// remoteSearch is a live-searched source usable only in rooms where it can play.
 type remoteSearch interface {
 	source.MusicSource
 	roomID(ctx context.Context, slug string) (int64, error)

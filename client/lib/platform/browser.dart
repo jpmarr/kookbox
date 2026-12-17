@@ -79,6 +79,12 @@ abstract interface class Browser {
   Stream<void> get wakeups;
   AudioOutput createAudio();
   void reload();
+
+  /// Leaves the app for [url] in this tab.
+  void navigate(String url);
+
+  /// Opens [url] in a new tab with no opener.
+  void openExternal(String url);
 }
 
 Browser createBrowser() => createPlatformBrowser();

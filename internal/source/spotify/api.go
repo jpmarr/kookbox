@@ -34,7 +34,6 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("spotify api %d", e.Status)
 }
 
-// call performs one Web API request. A 429 without a quota reason honours Retry-After up to maxRetries times.
 func (a *Account) call(ctx context.Context, method, path string, query url.Values, body, out any) (int, error) {
 	for attempt := 0; ; attempt++ {
 		status, wait, err := a.once(ctx, method, path, query, body, out)

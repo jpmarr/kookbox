@@ -26,8 +26,6 @@ type spotifyEnv struct {
 	accountsURL, apiURL, imageURL string
 }
 
-// spotifyFromEnv reads the Spotify settings. Spotify is off (nil) without KOOKBOX_SPOTIFY_CLIENT_ID.
-// The secret key variables are removed from the environment afterwards.
 func spotifyFromEnv(e env, addr string) (*spotifyEnv, error) {
 	defer e.scrubSecretKey()
 	clientID := e.get("KOOKBOX_SPOTIFY_CLIENT_ID")

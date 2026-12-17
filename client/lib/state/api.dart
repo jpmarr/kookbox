@@ -160,6 +160,74 @@ class PasskeyCeremony {
   String get id => json['ceremony'] as String? ?? '';
 }
 
+class SpotifyStatus {
+  const SpotifyStatus({
+    this.linked = false,
+    this.relinkNeeded = false,
+    this.extraScopes = const [],
+    this.expiresAt,
+    this.quotaUntil,
+    this.termsAcked = false,
+    this.termsVersion = '',
+    this.policyUrl = '',
+    this.redirectUri = '',
+    this.linkHere = false,
+  });
+
+  final bool linked;
+  final bool relinkNeeded;
+  final List<String> extraScopes;
+  final DateTime? expiresAt;
+  final DateTime? quotaUntil;
+  final bool termsAcked;
+  final String termsVersion;
+  final String policyUrl;
+  final String redirectUri;
+
+  /// Whether this page is on the host Spotify redirects back to.
+  final bool linkHere;
+
+  bool expiresSoon(DateTime now) =>
+      expiresAt != null &&
+      expiresAt!.difference(now) < const Duration(days: 14);
+}
+
+class RoomSpotify {
+  const RoomSpotify({
+    this.available = false,
+    this.reason = '',
+    this.canManage = false,
+    this.venueUse = false,
+    this.enabled,
+    this.deviceId,
+    this.deviceName,
+  });
+
+  final bool available;
+  final String reason;
+  final bool canManage;
+  final bool venueUse;
+
+  /// Null unless the caller is the server owner.
+  final bool? enabled;
+  final String? deviceId;
+  final String? deviceName;
+}
+
+class SpotifyDevice {
+  const SpotifyDevice({
+    required this.id,
+    required this.name,
+    this.type = '',
+    this.active = false,
+  });
+
+  final String id;
+  final String name;
+  final String type;
+  final bool active;
+}
+
 class KookboxApi {
   KookboxApi(this._browser);
 
@@ -363,6 +431,86 @@ class KookboxApi {
     ];
   }
 
+  Future<SpotifyStatus> spotifyStatus() async {
+    final b = (await _call('GET', '/api/spotify')).body;
+    return SpotifyStatus(
+      linked: b['linked'] == true,
+      relinkNeeded: b['relinkNeeded'] == true,
+      extraScopes: [
+        for (final s in b['extraScopes'] as List? ?? const [])
+          if (s is String) s,
+      ],
+      expiresAt: parseTime(b['expiresAt']),
+      quotaUntil: parseTime(b['quotaUntil']),
+      termsAcked: b['termsAcked'] == true,
+      termsVersion: b['termsVersion'] as String? ?? '',
+      policyUrl: b['policyUrl'] as String? ?? '',
+      redirectUri: b['redirectUri'] as String? ?? '',
+      linkHere: b['linkHere'] == true,
+    );
+  }
+
+  Future<void> acknowledgeSpotifyTerms() =>
+      _call('POST', '/api/spotify/terms', const {}, const {204});
+
+  Future<String> beginSpotifyLink() async =>
+      (await _call('POST', '/api/spotify/link', const {})).body['url']
+          as String? ??
+      '';
+
+  Future<void> unlinkSpotify() =>
+      _call('DELETE', '/api/spotify', null, const {204});
+
+  /// Null when the server has Spotify switched off.
+  Future<RoomSpotify?> roomSpotify(String room) async {
+    final res = await _call('GET', '${_room(room)}/spotify', null, const {
+      200,
+      404,
+    });
+    if (res.status == 404) return null;
+    final b = res.body;
+    return RoomSpotify(
+      available: b['available'] == true,
+      reason: b['reason'] as String? ?? '',
+      canManage: b['canManage'] == true,
+      venueUse: b['venueUse'] == true,
+      enabled: b['enabled'] as bool?,
+      deviceId: b['deviceId'] as String?,
+      deviceName: b['deviceName'] as String?,
+    );
+  }
+
+  Future<List<SpotifyDevice>> spotifyDevices(String room) async {
+    final b = (await _call('GET', '${_room(room)}/spotify/devices')).body;
+    return [
+      for (final d in b['devices'] as List? ?? const [])
+        if (d is Map)
+          SpotifyDevice(
+            id: d['id'] as String? ?? '',
+            name: d['name'] as String? ?? '',
+            type: d['type'] as String? ?? '',
+            active: d['active'] == true,
+          ),
+    ];
+  }
+
+  Future<void> setRoomSpotify(
+    String room, {
+    SpotifyDevice? device,
+    bool? enabled,
+    bool? venueUse,
+  }) => _call(
+    'PUT',
+    '${_room(room)}/spotify',
+    {
+      'deviceId': ?device?.id,
+      'deviceName': ?device?.name,
+      'enabled': ?enabled,
+      'venueUse': ?venueUse,
+    },
+    const {204},
+  );
+
   Future<void> revokeDevice(String id) => _call(
     'DELETE',
     '/api/me/devices/${Uri.encodeComponent(id)}',
@@ -370,6 +518,15 @@ class KookboxApi {
     const {204},
   );
 }
+
+final roomSpotifyProvider = FutureProvider.autoDispose
+    .family<RoomSpotify?, String>((ref, room) async {
+      try {
+        return await ref.read(apiProvider).roomSpotify(room);
+      } on ApiError {
+        return null;
+      }
+    });
 
 final apiProvider = Provider<KookboxApi>(
   (ref) => KookboxApi(ref.read(browserProvider)),

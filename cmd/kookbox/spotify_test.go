@@ -68,7 +68,6 @@ const (
 	testImageID = "ab67616d0000b2738863bc11d2aa12b54f5aeb36"
 )
 
-// fakeSpotifyAPI serves enough of Spotify for the service: tokens, one track, devices and search.
 func fakeSpotifyAPI(t *testing.T) *httptest.Server {
 	track := map[string]any{
 		"id": testTrackID, "name": "Never", "duration_ms": 213560, "track_number": 1, "disc_number": 1,

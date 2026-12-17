@@ -16,24 +16,18 @@ const (
 	deviceSide
 )
 
-// devicePlayer is a room.Player for an external device; Stop releases it without further events.
 type devicePlayer interface {
 	room.Player
 	Stop()
 }
 
-// deviceRouter supplies the device player for a room's external-device items.
 type deviceRouter interface {
-	// Owns reports whether the router plays tracks from source.
 	Owns(source string) bool
-	// Device returns the device a room plays on now, or an error that fails the cued item.
 	Device(ctx context.Context, slug string) (string, error)
 	NewPlayer(slug, deviceID string, emit func(room.PlayerEvent)) devicePlayer
 }
 
-// segmentPlayer sends each item to the stream player or the device player, never both at once, so every
-// change of side is a hard cut: the stream must end and drain before a device starts, and a device must
-// confirm its pause before the stream starts.
+// segmentPlayer lets only one side play at a time, so every change between stream and device is a hard cut.
 type segmentPlayer struct {
 	slug     string
 	stream   room.Player
@@ -69,7 +63,6 @@ func (p *segmentPlayer) start(stream room.Player) {
 	go p.run()
 }
 
-// segmentPlayers wraps a stream player factory so external-device sources play on their device.
 func segmentPlayers(inner room.PlayerFactory, devices deviceRouter, handover time.Duration) room.PlayerFactory {
 	return func(slug string, emit func(room.PlayerEvent)) (room.Player, func(), error) {
 		sp := newSegmentPlayer(slug, devices, handover, emit)
@@ -175,7 +168,6 @@ func (p *segmentPlayer) sideOf(it *room.Item) side {
 	return streamSide
 }
 
-// dispatch hands the cue to the side that will play it, holding it while the other side is still playing.
 func (p *segmentPlayer) dispatch() {
 	if p.cue == nil {
 		p.give(noSide, nil)
@@ -194,7 +186,6 @@ func (p *segmentPlayer) dispatch() {
 	}
 }
 
-// give cues it on one side and clears the other side's cue.
 func (p *segmentPlayer) give(s side, it *room.Item) {
 	if s != streamSide && p.given == streamSide {
 		p.stream.Cue(nil)

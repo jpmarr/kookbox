@@ -147,6 +147,13 @@ class _WebBrowser implements Browser {
 
   @override
   void reload() => web.window.location.reload();
+
+  @override
+  void navigate(String url) => web.window.location.assign(url);
+
+  @override
+  void openExternal(String url) =>
+      web.window.open(url, '_blank', 'noopener,noreferrer');
 }
 
 class _WebTransport implements Transport {

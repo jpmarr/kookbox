@@ -20,13 +20,11 @@ import (
 	"github.com/jpmarr/kookbox/internal/store/db"
 )
 
-// spotifyAuth is what the Spotify endpoints need from the auth service.
 type spotifyAuth interface {
 	Authenticate(w http.ResponseWriter, r *http.Request) (auth.Principal, error)
 	RoomID(ctx context.Context, slug string) (int64, error)
 }
 
-// spotifyService joins the Spotify account, catalogue and Connect players to rooms.
 type spotifyService struct {
 	env *spotifyEnv
 	*spotify.Source
@@ -51,7 +49,6 @@ func newSpotifyService(cfg *spotifyEnv, st *store.Store, authn spotifyAuth, perm
 	return &spotifyService{env: cfg, acct: acct, Source: spotify.NewSource(acct), st: st, auth: authn, perms: perms, log: logger}
 }
 
-// Admit implements room.RemoteTracks: a requested Spotify track joins the library, out of background play.
 func (s *spotifyService) Admit(ctx context.Context, roomID int64, src, id string) (int64, error) {
 	if src != spotify.ID || !spotify.ValidTrackID(id) {
 		return 0, room.ErrGone
@@ -98,7 +95,6 @@ func (s *spotifyService) Admit(ctx context.Context, roomID int64, src, id string
 	return trackID, err
 }
 
-// Playable implements room.RemoteTracks.
 func (s *spotifyService) Playable(ctx context.Context, roomID int64, src string) error {
 	if src != spotify.ID {
 		return nil
@@ -154,10 +150,8 @@ func (s *spotifyService) roomID(ctx context.Context, slug string) (int64, error)
 	return s.auth.RoomID(ctx, slug)
 }
 
-// Owns implements deviceRouter.
 func (s *spotifyService) Owns(src string) bool { return src == spotify.ID }
 
-// Device implements deviceRouter.
 func (s *spotifyService) Device(ctx context.Context, slug string) (string, error) {
 	id, err := s.auth.RoomID(ctx, slug)
 	if err != nil {
@@ -166,7 +160,6 @@ func (s *spotifyService) Device(ctx context.Context, slug string) (string, error
 	return s.roomDevice(ctx, id)
 }
 
-// NewPlayer implements deviceRouter.
 func (s *spotifyService) NewPlayer(slug, deviceID string, emit func(room.PlayerEvent)) devicePlayer {
 	return spotify.NewConnectPlayer(spotify.PlayerConfig{
 		Remote: s.acct, DeviceID: deviceID, TrackID: s.trackID, Emit: emit,
@@ -187,7 +180,6 @@ func (s *spotifyService) trackID(ctx context.Context, t room.Track) (string, err
 
 func nullInt(n int) sql.NullInt64 { return sql.NullInt64{Int64: int64(n), Valid: n > 0} }
 
-// handler serves the Spotify admin API and the OAuth callback.
 func (s *spotifyService) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/spotify", s.owner(s.serveStatus))
