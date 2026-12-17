@@ -97,7 +97,9 @@ class _DevicesSheetState extends ConsumerState<DevicesSheet> {
       final c = await _api.beginPasskeyRegistration();
       if (mounted && generation == _generation) setState(() => _ceremony = c);
     } on ApiError catch (e) {
-      if (mounted && e.status == 409) setState(() => _atLimit = true);
+      if (mounted && generation == _generation && e.status == 409) {
+        setState(() => _atLimit = true);
+      }
     } catch (_) {
     } finally {
       _fetching = false;

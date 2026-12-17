@@ -49,8 +49,7 @@ type ceremony struct {
 }
 
 type passkeys struct {
-	wa     *webauthn.WebAuthn
-	origin string
+	wa *webauthn.WebAuthn
 
 	mu      sync.Mutex
 	pending map[string]ceremony
@@ -79,7 +78,7 @@ func newPasskeys(publicURL string) (*passkeys, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &passkeys{wa: wa, origin: u.Scheme + "://" + u.Host, pending: map[string]ceremony{}}, nil
+	return &passkeys{wa: wa, pending: map[string]ceremony{}}, nil
 }
 
 func (p *passkeys) start(userID string, data *webauthn.SessionData, now time.Time) (string, time.Time) {
@@ -165,11 +164,6 @@ func (s *Service) passkeyUser(ctx context.Context, q *db.Queries, userID string)
 		pu.creds = append(pu.creds, credentialOf(r))
 	}
 	return pu, rows, nil
-}
-
-// PasskeyOrigin reports whether a request from origin can complete a ceremony; an empty origin is not a browser's.
-func (s *Service) PasskeyOrigin(origin string) bool {
-	return s.passkeys != nil && (origin == "" || strings.EqualFold(origin, s.passkeys.origin))
 }
 
 // PasskeysEnabled reports whether the public URL lets browsers use passkeys here.

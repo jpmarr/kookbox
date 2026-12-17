@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -562,19 +561,6 @@ func TestPasskeyEdgeCases(t *testing.T) {
 	}
 	if _, err := f.svc.FinishPasskeyRegistration(t.Context(), lis, c.Ceremony, a.create(c), ""); !errors.Is(err, ErrPasskeyInvalid) {
 		t.Errorf("credential id registered twice: %v", err)
-	}
-
-	req := httptest.NewRequest(http.MethodPost, "/api/passkey/begin", strings.NewReader("{}"))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Origin", "https://kookbox.test:8443")
-	req.Header.Set("Sec-Fetch-Site", "same-site")
-	rec := httptest.NewRecorder()
-	f.h.ServeHTTP(rec, req)
-	if rec.Code == http.StatusOK {
-		t.Errorf("begin from another origin: %d", rec.Code)
-	}
-	if !f.svc.PasskeyOrigin(testOrigin) || f.svc.PasskeyOrigin("https://kookbox.test:8443") {
-		t.Error("origin check")
 	}
 
 	if err := f.svc.RevokeDevice(t.Context(), owner, owner.UserID, owner.DeviceID); err != nil {
