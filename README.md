@@ -40,8 +40,26 @@ Configuration (environment):
 | `KOOKBOX_BOOTSTRAP` | – | `1` issues a new single-use owner link at startup even when an owner exists (recovery) |
 | `KOOKBOX_DEV_AUTH` | – | `1` enables name-only sign-in (`POST /api/dev/session`, or `/ws?dev_name=` for scripts); dev users own every room. Their sessions stop working when it is off. Development only |
 | `KOOKBOX_DEV_PROXY` | – | Serve the client from a `flutter run` web server instead of the embedded build |
+| `KOOKBOX_SINKS` | – | Extra outputs for room streams, `;`-separated `<room>=<sink>`: `snapcast://host[:4953][?control=host:1705\|off&stream=kookbox]` or `soundcard:[device]` (ALSA name on Linux, e.g. `plughw:1,0`; AudioToolbox device index on macOS). See [Snapcast](#snapcast) |
 
 Signing in: on first boot the server prints a single-use link and its QR code (valid 30 minutes) that makes you the owner. `kookbox admin link [--room main]` prints a fresh one against the existing database, even while the server runs (`docker exec <container> kookbox admin link`); it adds an owner without removing the others, so use it for recovery only. Owners and moderators create invite links with `POST /api/rooms/{room}/invites` `{"role":"listener|dj|moderator|owner","ttlSeconds":3600,"maxUses":10}`; the link is `<public URL>/join#t=<token>`. Each device gets a 180-day sliding session; `GET /api/me/devices` and `DELETE /api/me/devices/{id}` manage them, and a revoked device's sockets close with 4003. Room streams need a member's cookie or the room's stream key (`POST /api/rooms/{room}/stream-key`, then `/rooms/{room}/stream.mp3?k=<key>`).
+
+## Snapcast
+
+[Snapcast](https://github.com/snapcast/snapcast) plays a room in sync on several speakers. kookbox writes the room's PCM into a snapserver TCP source, and each speaker runs `snapclient`.
+
+```sh
+brew install snapcast                                   # or: apt install snapserver snapclient
+snapserver -c deploy/snapserver.conf                    # a "kookbox" source on 127.0.0.1:4953
+KOOKBOX_MUSIC=~/Music KOOKBOX_SINKS="main=snapcast://127.0.0.1:4953" bin/kookbox   # needs ffmpeg on PATH
+snapclient --host <server>                              # on each speaker; Snapdroid on Android
+```
+
+- Each room needs its own `source` line (its own port and `name`) in `snapserver.conf`.
+- kookbox logs the stream's status and connected client count from snapserver's JSON-RPC port (1705). Set `?control=off` to skip this.
+- Snapclients play about 1 s (snapserver's `buffer`) behind the stream clock.
+- `deploy/docker-compose.yml` runs kookbox with a snapserver built from Debian's package.
+- `soundcard:` plays the room on the server's own audio output through ffmpeg. In Docker it needs `/dev/snd` and the `audio` group. On Linux, use `plughw:` or `default` rather than `hw:`, which only accepts the card's native format.
 
 Client development against a live server: run the Flutter web server, then point kookbox at it, so `/ws` and the client share an origin and stay cross-origin isolated.
 

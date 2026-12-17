@@ -32,7 +32,9 @@ type Player interface {
 }
 
 // Outputs that consume the room stream (they don't decide what plays):
-type StreamSink interface { Attach(streamURL string) error; Detach() error; Status() SinkStatus }
+// PCM sinks (internal/sink: Snapcast, server sound card) take the mixer's paced PCM via Mixer.SubscribePCM.
+type Sink interface { Name() string; Run(ctx, subscribe Subscribe) error }
+// URL sinks (later: Chromecast, Sonos, OwnTone) will point the device at /rooms/{id}/stream.mp3.
 ```
 
 - **Two playback models:**
@@ -72,7 +74,7 @@ type StreamSink interface { Attach(streamURL string) error; Detach() error; Stat
 1. **Local files**: scan with `dhowden/tag` (MP3, MP4/M4A/ALAC, OGG, FLAC), folder names as a fallback, debounced watcher. Decode with **ffmpeg** (a subprocess, shipped in the Docker image and required on bare installs). It covers every format and resampling, which keeps the Go code small.
 2. **Navidrome / OpenSubsonic**: OpenSubsonic **API-key auth** (don't also send `u`), `search3`, browse, `getCoverArt`, and server-side `stream.view` (format, maxBitRate, timeOffset). Keys stay on the server. Use an existing Go client (`supersonic-app/go-subsonic`, GPL-3) only if licence-compatible; otherwise write a thin client (it's small).
 3. **Spotify Connect**: a Personal-tier app registered by the host. The host authorises once (OAuth PKCE, scopes `user-read-playback-state user-modify-playback-state`), and the server keeps the refresh token encrypted. The server searches (10 results per page; paginate), and plays on a **chosen Connect device** in the room (the Spotify desktop app on the `/display` box, a Spotify Connect speaker, a Sonos with Connect…). Track end is detected by duration timers plus `GET /me/player` polling, backing off within rate limits. Boundaries are hard cuts. Requested Spotify tracks are added to the room library like the legacy Spotify behaviour.
-4. **Outputs**: the `/display` browser speaker tab (plays `stream.mp3`), **Snapcast** (the mixer writes PCM to snapserver over TCP for synced multi-room) and, cheaply, the server sound card.
+4. **Outputs**: the `/display` browser speaker tab (plays `stream.mp3`), **Snapcast** (the mixer writes PCM to snapserver over TCP for synced multi-room) and, cheaply, the server sound card. The sound card goes through an ffmpeg output device (AudioToolbox on macOS, ALSA on Linux) rather than oto: ffmpeg is already required, and oto needs cgo for ALSA. Both are configured per room with `KOOKBOX_SINKS`.
 
 **Room stream encoding:** MP3 (320 kbps CBR) by default, which is universally playable and later works with Sonos `x-rincon-mp3radio` and Chromecast. Ogg/Opus is optional once browser support is confirmed on target devices.
 

@@ -1,7 +1,6 @@
 package local
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -12,10 +11,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jpmarr/kookbox/internal/procio"
 	"github.com/jpmarr/kookbox/internal/source"
 )
-
-const stderrLimit = 4 << 10
 
 // Open decodes the track to source.PCM via an ffmpeg subprocess, starting offset into the track.
 func (s *Source) Open(ctx context.Context, ref source.TrackRef, offset time.Duration) (io.ReadCloser, error) {
@@ -48,7 +46,7 @@ func startDecoder(ctx context.Context, ffmpeg, path string, offset time.Duration
 		"pipe:1")
 	cmd := exec.CommandContext(ctx, ffmpeg, args...)
 	cmd.WaitDelay = 2 * time.Second
-	stderr := &cappedBuffer{limit: stderrLimit}
+	stderr := procio.NewStderr()
 	cmd.Stderr = stderr
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -67,7 +65,7 @@ func startDecoder(ctx context.Context, ffmpeg, path string, offset time.Duration
 type decoder struct {
 	cmd     *exec.Cmd
 	stdout  io.ReadCloser
-	stderr  *cappedBuffer
+	stderr  *procio.CappedBuffer
 	cancel  context.CancelFunc
 	once    sync.Once
 	waitErr error
@@ -87,7 +85,7 @@ func (d *decoder) Read(p []byte) (int, error) {
 	n, err := d.stdout.Read(p)
 	if errors.Is(err, io.EOF) {
 		if werr := d.wait(); werr != nil {
-			return n, fmt.Errorf("ffmpeg: %w: %s", werr, bytes.TrimSpace(d.stderr.Bytes()))
+			return n, fmt.Errorf("ffmpeg: %w: %s", werr, d.stderr.Text())
 		}
 	}
 	return n, err
@@ -101,25 +99,4 @@ func (d *decoder) Close() error {
 	d.cancel()
 	_ = d.wait()
 	return nil
-}
-
-type cappedBuffer struct {
-	mu    sync.Mutex
-	buf   bytes.Buffer
-	limit int
-}
-
-func (c *cappedBuffer) Write(p []byte) (int, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if room := c.limit - c.buf.Len(); room > 0 {
-		c.buf.Write(p[:min(len(p), room)])
-	}
-	return len(p), nil
-}
-
-func (c *cappedBuffer) Bytes() []byte {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return bytes.Clone(c.buf.Bytes())
 }
