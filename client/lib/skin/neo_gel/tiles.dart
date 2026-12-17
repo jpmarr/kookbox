@@ -258,6 +258,7 @@ class NeoGelPlayingTile extends StatelessWidget {
                       ],
                     ),
                   ),
+                  ?SourceLink.of(e.track),
                   const SizedBox(width: 8),
                   requesterAvatar(context, e, 26),
                 ],

@@ -10,6 +10,8 @@ import '../signin/signed_out.dart';
 import 'devices_sheet.dart';
 import 'handoff_sheet.dart';
 import 'join_requests.dart';
+import '../../domain/choreography.dart';
+import '../../motion/queue_choreographer.dart';
 import 'join_settings.dart';
 import 'play_queue.dart';
 import 'queue_view.dart';
@@ -57,10 +59,25 @@ class _RoomView extends ConsumerStatefulWidget {
 class _RoomViewState extends ConsumerState<_RoomView> {
   var _tab = 0;
   final _finder = LibraryFinder();
+  late QueueChoreographer _queue = _newQueue();
+
+  QueueChoreographer _newQueue() => QueueChoreographer(
+    QueueView.of(ref.read(roomProvider(widget.roomId)).room),
+  );
+
+  @override
+  void didUpdateWidget(_RoomView old) {
+    super.didUpdateWidget(old);
+    if (old.roomId != widget.roomId) {
+      _queue.dispose();
+      _queue = _newQueue();
+    }
+  }
 
   @override
   void dispose() {
     _finder.dispose();
+    _queue.dispose();
     super.dispose();
   }
 
@@ -83,6 +100,11 @@ class _RoomViewState extends ConsumerState<_RoomView> {
     final name = session.name;
     redirectWhenSignedOut(ref, context, roomId, '/room/$roomId');
     final spotify = ref.watch(roomSpotifyProvider(roomId)).value;
+    ref.listen(roomProvider(roomId), (prev, next) {
+      if (prev != null && !identical(prev.room, next.room)) {
+        _queue.push(QueueView.of(next.room), live: liveStep(prev, next));
+      }
+    });
     ref.listen(roomProvider(roomId).select((v) => v.status), (prev, next) {
       if (next == LinkStatus.live && prev != LinkStatus.live) {
         ref.invalidate(roomSpotifyProvider(roomId));
@@ -190,6 +212,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                   children: [
                     PlayQueue(
                       view: view,
+                      choreographer: _queue,
                       send: room.send,
                       onFind: _find,
                       self: session.userId,

@@ -33,10 +33,36 @@ func (r *Room) publishQueue(reason kookboxv1.QueueChangeReason, by string, ops [
 	})
 }
 
-func (r *Room) publishTrack() {
+func (r *Room) publishTrack() { r.publishTrackEnding(r.ending()) }
+
+// ending describes how the announced entry is leaving; call it before clearSkip.
+func (r *Room) ending() *kookboxv1.TrackEnding {
+	prev := r.announced
+	if prev == "" || (r.head != nil && r.head.key() == prev) {
+		return nil
+	}
+	end := &kookboxv1.TrackEnding{EntryId: prev, Reason: kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_PLAYING_CHANGED}
+	if r.skipping && r.skipEntry == prev {
+		end.Reason, end.ByUserId, end.ByName = r.skipReason, r.skipBy, r.cfg.Names(r.skipBy)
+	}
+	if r.endedEntry == prev {
+		end.ElapsedMs = r.endedElapsed
+	}
+	return end
+}
+
+func (r *Room) publishTrackRemoved(reason kookboxv1.QueueChangeReason, by string) {
+	end := r.ending()
+	if end != nil {
+		end.Reason, end.ByUserId, end.ByName = reason, by, r.cfg.Names(by)
+	}
+	r.publishTrackEnding(end)
+}
+
+func (r *Room) publishTrackEnding(ending *kookboxv1.TrackEnding) {
 	r.lastHead, r.lastPos = nil, nil
 	r.announced = ""
-	tc := &kookboxv1.TrackChanged{}
+	tc := &kookboxv1.TrackChanged{Previous: ending}
 	if r.head != nil {
 		r.announced = r.head.key()
 		tc.Entry = r.render(r.head)

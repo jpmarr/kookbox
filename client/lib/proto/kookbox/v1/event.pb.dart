@@ -577,12 +577,14 @@ class TrackChanged extends $pb.GeneratedMessage {
     $0.QueueEntry? entry,
     $fixnum.Int64? startsAtStreamPosMs,
     $core.int? myRating,
+    TrackEnding? previous,
   }) {
     final result = TrackChanged._();
     if (entry != null) result.entry = entry;
     if (startsAtStreamPosMs != null)
       result.startsAtStreamPosMs = startsAtStreamPosMs;
     if (myRating != null) result.myRating = myRating;
+    if (previous != null) result.previous = previous;
     return result;
   }
 
@@ -605,6 +607,8 @@ class TrackChanged extends $pb.GeneratedMessage {
         2, _omitFieldNames ? '' : 'startsAtStreamPosMs', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
     ..aI(3, _omitFieldNames ? '' : 'myRating', fieldType: $pb.PbFieldType.OU3)
+    ..aOM<TrackEnding>(4, _omitFieldNames ? '' : 'previous',
+        subBuilder: TrackEnding.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -657,6 +661,126 @@ class TrackChanged extends $pb.GeneratedMessage {
   $core.bool hasMyRating() => $_has(2);
   @$pb.TagNumber(3)
   void clearMyRating() => $_clearField(3);
+
+  /// How the previously announced entry left the playing slot; unset if nothing was playing.
+  @$pb.TagNumber(4)
+  TrackEnding get previous => $_getN(3);
+  @$pb.TagNumber(4)
+  set previous(TrackEnding value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasPrevious() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearPrevious() => $_clearField(4);
+  @$pb.TagNumber(4)
+  TrackEnding ensurePrevious() => $_ensure(3);
+}
+
+class TrackEnding extends $pb.GeneratedMessage {
+  factory TrackEnding({
+    $core.String? entryId,
+    QueueChangeReason? reason,
+    $core.String? byUserId,
+    $core.String? byName,
+    $core.int? elapsedMs,
+  }) {
+    final result = TrackEnding._();
+    if (entryId != null) result.entryId = entryId;
+    if (reason != null) result.reason = reason;
+    if (byUserId != null) result.byUserId = byUserId;
+    if (byName != null) result.byName = byName;
+    if (elapsedMs != null) result.elapsedMs = elapsedMs;
+    return result;
+  }
+
+  TrackEnding._();
+
+  factory TrackEnding.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TrackEnding()..mergeFromBuffer(data, registry);
+  factory TrackEnding.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TrackEnding()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'TrackEnding',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: TrackEnding.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'entryId')
+    ..aE<QueueChangeReason>(2, _omitFieldNames ? '' : 'reason',
+        enumValues: QueueChangeReason.values)
+    ..aOS(3, _omitFieldNames ? '' : 'byUserId')
+    ..aOS(4, _omitFieldNames ? '' : 'byName')
+    ..aI(5, _omitFieldNames ? '' : 'elapsedMs', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TrackEnding clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TrackEnding copyWith(void Function(TrackEnding) updates) =>
+      super.copyWith((message) => updates(message as TrackEnding))
+          as TrackEnding;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use TrackEnding() / TrackEnding.new instead')
+  static TrackEnding create() => TrackEnding._();
+  static $pb.GeneratedMessage $_createMessage() => TrackEnding._();
+  @$core.override
+  TrackEnding createEmptyInstance() => TrackEnding._();
+  @$core.pragma('dart2js:noInline')
+  static TrackEnding getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<TrackEnding>(
+          TrackEnding.$_createMessage);
+  static TrackEnding? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get entryId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set entryId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasEntryId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearEntryId() => $_clearField(1);
+
+  /// TRACK_PLAYING_CHANGED when it played out; TRACK_SKIPPED or TRACK_VOTED otherwise.
+  @$pb.TagNumber(2)
+  QueueChangeReason get reason => $_getN(1);
+  @$pb.TagNumber(2)
+  set reason(QueueChangeReason value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasReason() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearReason() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get byUserId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set byUserId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasByUserId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearByUserId() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get byName => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set byName($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasByName() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearByName() => $_clearField(4);
+
+  /// How much of it played; unset when the stream didn't report it.
+  @$pb.TagNumber(5)
+  $core.int get elapsedMs => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set elapsedMs($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasElapsedMs() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearElapsedMs() => $_clearField(5);
 }
 
 /// Ops apply in order.

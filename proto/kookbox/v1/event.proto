@@ -52,6 +52,18 @@ message TrackChanged {
   QueueEntry entry = 1;
   optional uint64 starts_at_stream_pos_ms = 2;
   optional uint32 my_rating = 3;
+  // How the previously announced entry left the playing slot; unset if nothing was playing.
+  TrackEnding previous = 4;
+}
+
+message TrackEnding {
+  string entry_id = 1;
+  // TRACK_PLAYING_CHANGED when it played out; TRACK_SKIPPED or TRACK_VOTED otherwise.
+  QueueChangeReason reason = 2;
+  string by_user_id = 3;
+  string by_name = 4;
+  // How much of it played; unset when the stream didn't report it.
+  optional uint32 elapsed_ms = 5;
 }
 
 enum QueueChangeReason {

@@ -4,7 +4,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../domain/choreography.dart';
 import '../../domain/queue_timing.dart';
 import '../../motion/choreographed_queue.dart';
 import '../../motion/motion_scope.dart';
@@ -21,12 +20,19 @@ import 'room_shell.dart';
 
 typedef LocalClock = int Function();
 
+/// Whether [next] followed [prev] live; batched replays and resyncs don't.
+bool liveStep(RoomView prev, RoomView next) =>
+    prev.status == LinkStatus.live &&
+    next.status == LinkStatus.live &&
+    (next.room.seq - prev.room.seq).toInt() <= 1;
+
 int _wallClock() => DateTime.now().millisecondsSinceEpoch;
 
 class PlayQueue extends StatefulWidget {
   const PlayQueue({
     super.key,
     required this.view,
+    required this.choreographer,
     required this.send,
     required this.onFind,
     this.self,
@@ -37,6 +43,9 @@ class PlayQueue extends StatefulWidget {
   });
 
   final RoomView view;
+
+  /// Fed every room state as it arrives, so live events keep their effects.
+  final QueueChoreographer choreographer;
   final Future<Result> Function(Command) send;
   final ValueChanged<String> onFind;
   final String? self;
@@ -50,14 +59,13 @@ class PlayQueue extends StatefulWidget {
 
 class _PlayQueueState extends State<PlayQueue>
     with SingleTickerProviderStateMixin {
-  late final QueueChoreographer _choreographer;
   late final Ticker _ticker;
   final _scroll = ScrollController();
   final _slot = ValueNotifier<(double, double)?>(null);
   final _progress = ValueNotifier<double>(0);
   final _skipping = <String>{};
   double? _playingExtent;
-  int? _second;
+  int? _second, _pollTick;
 
   RoomState get _room => widget.view.room;
 
@@ -66,21 +74,14 @@ class _PlayQueueState extends State<PlayQueue>
   @override
   void initState() {
     super.initState();
-    _choreographer = QueueChoreographer(QueueView.of(_room));
     _ticker = createTicker((_) => _tick())..start();
   }
 
   @override
   void didUpdateWidget(PlayQueue old) {
     super.didUpdateWidget(old);
-    final prev = old.view, next = widget.view;
-    if (!identical(prev.room, next.room)) {
-      final step = next.room.seq - prev.room.seq;
-      final live =
-          prev.status == LinkStatus.live &&
-          next.status == LinkStatus.live &&
-          step.toInt() <= 1;
-      _choreographer.push(QueueView.of(next.room), live: live);
+    final next = widget.view;
+    if (!identical(old.view.room, next.room)) {
       final ids = {
         ?next.room.nowPlaying?.id,
         for (final e in next.room.queue) e.id,
@@ -93,7 +94,6 @@ class _PlayQueueState extends State<PlayQueue>
   @override
   void dispose() {
     _ticker.dispose();
-    _choreographer.dispose();
     _scroll.dispose();
     _slot.dispose();
     _progress.dispose();
@@ -114,7 +114,16 @@ class _PlayQueueState extends State<PlayQueue>
       _second = second;
       if (rebuild && mounted) setState(() {});
     }
-    final run = progressRunning(_room) && elapsed != null;
+    final polling = [?_room.nowPlaying, ..._room.queue].any(pollRunning);
+    if (polling) {
+      final now = _serverNow;
+      final tick = now == null ? null : now ~/ 250;
+      if (tick != _pollTick) {
+        _pollTick = tick;
+        if (rebuild && mounted) setState(() {});
+      }
+    }
+    final run = polling || (progressRunning(_room) && elapsed != null);
     if (run && !_ticker.isActive) _ticker.start();
     if (!run && _ticker.isActive) _ticker.stop();
   }
@@ -161,6 +170,14 @@ class _PlayQueueState extends State<PlayQueue>
         );
         if (!ok && mounted) setState(() => _skipping.remove(e.id));
       case QueueAction.voteKeep || QueueAction.voteSkip:
+        final current = [
+          ?_room.nowPlaying,
+          ..._room.queue,
+        ].where((q) => q.id == e.id).firstOrNull;
+        if (current == null || !samePoll(current, e)) {
+          _toast('The vote on ${e.track.title} changed; try again');
+          return;
+        }
         final choice = action == QueueAction.voteKeep
             ? VoteChoice.VOTE_CHOICE_KEEP
             : VoteChoice.VOTE_CHOICE_SKIP;
@@ -171,6 +188,17 @@ class _PlayQueueState extends State<PlayQueue>
           'Could not vote on ${e.track.title}',
         );
     }
+  }
+
+  void _toast(String message) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger != null) toastVia(messenger, ToastData(message));
+  }
+
+  bool _allowed(String permission, bool fallback) {
+    final w = _room.policy[permission];
+    if (w == null) return fallback;
+    return w.allowed && (!w.limited || w.remaining > 0);
   }
 
   Future<bool> _command(Command cmd, String failure) async {
@@ -193,8 +221,8 @@ class _PlayQueueState extends State<PlayQueue>
     final actions = queueActions(
       e,
       played: role == TileRole.history,
-      canSkip: widget.canSkip,
-      canVote: widget.canVote,
+      canSkip: _allowed('skip', widget.canSkip),
+      canVote: _allowed('vote', widget.canVote),
       self: widget.self,
     );
     final picked = await showQueueMenu(
@@ -244,7 +272,9 @@ class _PlayQueueState extends State<PlayQueue>
         final at = due[e.id];
         final clock = at == null ? null : _clockText(at);
         notes = entryNotes(e, dueAt: clock);
-        final i = _choreographer.view.queue.indexWhere((q) => q.id == e.id);
+        final i = widget.choreographer.view.queue.indexWhere(
+          (q) => q.id == e.id,
+        );
         child = skin.queueTile(
           context,
           QueueTileData(
@@ -290,7 +320,7 @@ class _PlayQueueState extends State<PlayQueue>
           children: [
             if (nowPlaying == null) const NowPlaying(entry: null),
             ChoreographedQueue(
-              choreographer: _choreographer,
+              choreographer: widget.choreographer,
               historyLimit: playedLimit,
               gap: 0,
               historyExtent: skin.tileExtent(TileRole.history) * scale,

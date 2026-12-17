@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../motion/choreographed_queue.dart';
 import '../../motion/motion_profile.dart';
+import '../../protocol/protocol.dart';
 import '../../theme/core_tokens.dart';
 import '../../theme/tokens.dart';
 import '../../ui/track_info.dart';
@@ -146,6 +147,8 @@ class MinimalSkin extends Skin {
               children: [
                 Text(
                   e.track.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: (d.large ? text.headlineSmall : text.bodyLarge)
                       ?.copyWith(
                         color: d.role == TileRole.history
@@ -163,6 +166,8 @@ class MinimalSkin extends Skin {
                     ?d.detail,
                     if (e.locked) 'locked',
                   ].where((s) => s.isNotEmpty).join(' / ').toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: _label(t),
                 ),
               ],
@@ -175,11 +180,62 @@ class MinimalSkin extends Skin {
   }
 
   @override
+  double tileExtent(TileRole role) => switch (role) {
+    TileRole.history => 56,
+    TileRole.playing => 140,
+    TileRole.queued => 60,
+  };
+
+  Widget _compactPlaying(BuildContext context, PlayingData d, QueueEntry e) {
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    final progress = d.progress;
+    return Container(
+      key: const Key('now-playing-pinned'),
+      color: t.color(Tk.background),
+      padding: EdgeInsets.fromLTRB(u * 3, u * 1.5, u * 3, u),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  [
+                    e.track.title,
+                    e.track.artist,
+                  ].where((s) => s.isNotEmpty).join(' / '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              ?SourceLink.of(e.track),
+            ],
+          ),
+          if (progress != null && d.elapsedMs != null)
+            ValueListenableBuilder<double>(
+              valueListenable: progress,
+              builder: (context, v, _) => LinearProgressIndicator(
+                value: v.clamp(0.0, 1.0),
+                minHeight: u / 2,
+                color: t.color(Tk.accent),
+                backgroundColor: t.color(Tk.surfaceAlt),
+              ),
+            ),
+          Divider(height: u, color: t.color(Tk.surfaceAlt)),
+        ],
+      ),
+    );
+  }
+
+  @override
   Widget playingTile(BuildContext context, PlayingData d) {
     final t = context.tokens;
     final u = t.number(Tk.spaceUnit);
     final text = Theme.of(context).textTheme;
     final e = d.entry;
+    if (d.compact && e != null) return _compactPlaying(context, d, e);
     return Container(
       key: e == null ? null : const Key('now-playing'),
       margin: EdgeInsets.fromLTRB(u * 3, u * 3, u * 3, u),

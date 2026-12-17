@@ -336,6 +336,14 @@ const TrackChanged$json = {
       '10': 'myRating',
       '17': true
     },
+    {
+      '1': 'previous',
+      '3': 4,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.TrackEnding',
+      '10': 'previous'
+    },
   ],
   '8': [
     {'1': '_starts_at_stream_pos_ms'},
@@ -347,8 +355,46 @@ const TrackChanged$json = {
 final $typed_data.Uint8List trackChangedDescriptor = $convert.base64Decode(
     'CgxUcmFja0NoYW5nZWQSLAoFZW50cnkYASABKAsyFi5rb29rYm94LnYxLlF1ZXVlRW50cnlSBW'
     'VudHJ5EjkKF3N0YXJ0c19hdF9zdHJlYW1fcG9zX21zGAIgASgESABSE3N0YXJ0c0F0U3RyZWFt'
-    'UG9zTXOIAQESIAoJbXlfcmF0aW5nGAMgASgNSAFSCG15UmF0aW5niAEBQhoKGF9zdGFydHNfYX'
-    'Rfc3RyZWFtX3Bvc19tc0IMCgpfbXlfcmF0aW5n');
+    'UG9zTXOIAQESIAoJbXlfcmF0aW5nGAMgASgNSAFSCG15UmF0aW5niAEBEjMKCHByZXZpb3VzGA'
+    'QgASgLMhcua29va2JveC52MS5UcmFja0VuZGluZ1IIcHJldmlvdXNCGgoYX3N0YXJ0c19hdF9z'
+    'dHJlYW1fcG9zX21zQgwKCl9teV9yYXRpbmc=');
+
+@$core.Deprecated('Use trackEndingDescriptor instead')
+const TrackEnding$json = {
+  '1': 'TrackEnding',
+  '2': [
+    {'1': 'entry_id', '3': 1, '4': 1, '5': 9, '10': 'entryId'},
+    {
+      '1': 'reason',
+      '3': 2,
+      '4': 1,
+      '5': 14,
+      '6': '.kookbox.v1.QueueChangeReason',
+      '10': 'reason'
+    },
+    {'1': 'by_user_id', '3': 3, '4': 1, '5': 9, '10': 'byUserId'},
+    {'1': 'by_name', '3': 4, '4': 1, '5': 9, '10': 'byName'},
+    {
+      '1': 'elapsed_ms',
+      '3': 5,
+      '4': 1,
+      '5': 13,
+      '9': 0,
+      '10': 'elapsedMs',
+      '17': true
+    },
+  ],
+  '8': [
+    {'1': '_elapsed_ms'},
+  ],
+};
+
+/// Descriptor for `TrackEnding`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List trackEndingDescriptor = $convert.base64Decode(
+    'CgtUcmFja0VuZGluZxIZCghlbnRyeV9pZBgBIAEoCVIHZW50cnlJZBI1CgZyZWFzb24YAiABKA'
+    '4yHS5rb29rYm94LnYxLlF1ZXVlQ2hhbmdlUmVhc29uUgZyZWFzb24SHAoKYnlfdXNlcl9pZBgD'
+    'IAEoCVIIYnlVc2VySWQSFwoHYnlfbmFtZRgEIAEoCVIGYnlOYW1lEiIKCmVsYXBzZWRfbXMYBS'
+    'ABKA1IAFIJZWxhcHNlZE1ziAEBQg0KC19lbGFwc2VkX21z');
 
 @$core.Deprecated('Use queueChangedDescriptor instead')
 const QueueChanged$json = {

@@ -1,10 +1,14 @@
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/features/motion_demo/kookbot_simulator.dart';
+import 'package:kookbox_client/domain/choreography.dart';
 import 'package:kookbox_client/features/room/play_queue.dart';
+import 'package:kookbox_client/motion/queue_choreographer.dart';
 import 'package:kookbox_client/net/room_connection.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
 import 'package:kookbox_client/state/room_state.dart';
+import 'package:flutter/services.dart';
+import 'package:kookbox_client/skin/neo_gel/controls.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/fakes.dart';
@@ -43,22 +47,26 @@ class HostState extends State<Host> {
     widget.initial,
     serverOffsetMs: 0,
   );
+  late final choreographer = QueueChoreographer(QueueView.of(widget.initial));
   final sent = <Command>[];
   final found = <String>[];
   Error? fail;
   int seq = 1;
+  int now = 100000;
 
-  void show(RoomState state) => setState(
-    () => view = RoomView(LinkStatus.live, state, serverOffsetMs: 0),
-  );
+  @override
+  void dispose() {
+    choreographer.dispose();
+    super.dispose();
+  }
 
-  void apply(Event e) => setState(
-    () => view = RoomView(
-      LinkStatus.live,
-      applyEvent(view.room, e),
-      serverOffsetMs: 0,
-    ),
-  );
+  void show(RoomState state, {LinkStatus status = LinkStatus.live}) {
+    final next = RoomView(status, state, serverOffsetMs: 0);
+    choreographer.push(QueueView.of(state), live: liveStep(view, next));
+    setState(() => view = next);
+  }
+
+  void apply(Event e) => show(applyEvent(view.room, e));
 
   Future<Result> send(Command c) async {
     sent.add(c);
@@ -69,12 +77,13 @@ class HostState extends State<Host> {
   @override
   Widget build(BuildContext context) => PlayQueue(
     view: view,
+    choreographer: choreographer,
     send: send,
     onFind: found.add,
     self: self,
     canSkip: widget.canSkip,
     canVote: widget.canVote,
-    clock: () => 100000,
+    clock: () => now,
   );
 }
 
@@ -103,11 +112,13 @@ Future<HostState> pumpQueue(
   RoomState state, {
   bool canSkip = true,
   bool canVote = true,
+  String skin = 'neo-gel',
 }) async {
   final key = GlobalKey<HostState>();
   await pumpSkinned(
     tester,
     Host(key: key, initial: state, canSkip: canSkip, canVote: canVote),
+    skin: skin,
   );
   await tester.pump(frame);
   await tester.pump(frame);
@@ -150,24 +161,23 @@ void main() {
         roomId: room,
         seq: Int64(2),
         atUnixMs: Int64(160000),
-        trackChanged: TrackChanged(entry: song('a')),
-      ),
-    );
-    h.apply(
-      Event(
-        roomId: room,
-        seq: Int64(3),
-        queueChanged: QueueChanged(
-          reason: QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_SKIPPED,
-          byUserId: 'u:sam',
-          ops: [removeOp('a')],
+        trackChanged: TrackChanged(
+          entry: song('a'),
+          previous: TrackEnding(
+            entryId: 'np',
+            reason: QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_SKIPPED,
+            byUserId: 'u_7f3',
+            byName: 'Sam',
+            elapsedMs: 120000,
+          ),
         ),
       ),
     );
+    h.apply(queueEvent(room, 3, [removeOp('a')]));
     await settle(tester);
     expect(find.textContaining('skipped'), findsOneWidget);
     await openMenu(tester, 'Song np');
-    expect(find.text('Skipped after 2m by sam'), findsOneWidget);
+    expect(find.text('Skipped after 2m by Sam'), findsOneWidget);
     expect(menuItems(tester), ['info', 'find']);
   });
 
@@ -252,38 +262,144 @@ void main() {
     expect(find.text('3:00'), findsOneWidget);
   });
 
-  testWidgets('the playing tile pins once scrolled past', (tester) async {
-    tester.view.physicalSize = const Size(400, 600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final h = await pumpQueue(
+  for (final skin in skinIds) {
+    testWidgets('$skin: the playing tile pins once scrolled past', (
       tester,
-      seeded([for (var i = 0; i < 20; i++) song('q$i')]),
-    );
-    final pinned = find.byKey(const Key('now-playing-pinned'));
-    expect(pinned, findsNothing);
-    await tester.drag(find.byType(ListView), const Offset(0, -500));
-    await settle(tester);
-    expect(pinned, findsOneWidget);
-    expect(tester.getTopLeft(pinned).dy, lessThan(20));
+    ) async {
+      tester.view.physicalSize = const Size(400, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final h = await pumpQueue(
+        tester,
+        seeded([for (var i = 0; i < 20; i++) song('q$i')]),
+        skin: skin,
+      );
+      final pinned = find.byKey(const Key('now-playing-pinned'));
+      expect(pinned, findsNothing);
+      await tester.drag(find.byType(ListView), const Offset(0, -500));
+      await settle(tester);
+      expect(pinned, findsOneWidget);
+      expect(tester.getTopLeft(pinned).dy, lessThan(20));
 
+      h.apply(
+        Event(
+          roomId: room,
+          seq: Int64(2),
+          trackChanged: TrackChanged(entry: song('q0')),
+        ),
+      );
+      h.apply(queueEvent(room, 3, [removeOp('q0')]));
+      await settle(tester);
+      expect(
+        find.descendant(of: pinned, matching: find.textContaining('Song q0')),
+        findsOneWidget,
+      );
+
+      await tester.drag(find.byType(ListView), const Offset(0, 800));
+      await settle(tester);
+      expect(pinned, findsNothing);
+    });
+  }
+
+  testWidgets('back-to-back live events keep their promotion', (tester) async {
+    final h = await pumpQueue(tester, seeded([song('a'), song('b')]));
+    final promotions = <bool>[];
+    h.choreographer.addListener(() {
+      for (final op in h.choreographer.current.ops) {
+        if (op is PromoteOp) promotions.add(op.historical);
+      }
+    });
     h.apply(
       Event(
         roomId: room,
         seq: Int64(2),
-        trackChanged: TrackChanged(entry: song('q0')),
+        trackChanged: TrackChanged(
+          entry: song('a'),
+          previous: TrackEnding(entryId: 'np'),
+        ),
       ),
     );
-    h.apply(queueEvent(room, 3, [removeOp('q0')]));
-    await settle(tester);
-    expect(
-      find.descendant(of: pinned, matching: find.text('Song q0')),
-      findsOneWidget,
-    );
+    h.apply(queueEvent(room, 3, [removeOp('a')]));
+    await tester.pump(frame);
+    expect(promotions, [false]);
+  });
 
-    await tester.drag(find.byType(ListView), const Offset(0, 800));
+  testWidgets('a vote chosen after the poll changed is not sent', (
+    tester,
+  ) async {
+    final h = await pumpQueue(tester, seeded([song('a')]));
+    await openMenu(tester, 'Song a');
+    expect(find.text('Start a skip vote'), findsOneWidget);
+    h.apply(
+      Event(
+        roomId: room,
+        seq: Int64(2),
+        pollStarted: PollStarted(
+          entryId: 'a',
+          poll: Poll(skipUserIds: ['u:sam'], endsAtUnixMs: Int64(130000)),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('menu-voteSkip')));
     await settle(tester);
-    expect(pinned, findsNothing);
+    expect(h.sent, isEmpty);
+    expect(find.textContaining('changed'), findsOneWidget);
+  });
+
+  testWidgets('poll countdowns run while the room is paused', (tester) async {
+    final running = Poll(
+      skipUserIds: ['u:sam'],
+      endsAtUnixMs: Int64(120000),
+      durationMs: 30000,
+    );
+    final h = await pumpQueue(tester, seeded([song('a', poll: running)]));
+    h.apply(
+      Event(
+        roomId: room,
+        seq: Int64(2),
+        transportChanged: TransportChanged(paused: true),
+      ),
+    );
+    await tester.pump(frame);
+    double remaining() =>
+        tester.widget<NeoGelPollPie>(find.byType(NeoGelPollPie)).d.remaining;
+    final before = remaining();
+    h.now += 6000;
+    await settle(tester);
+    expect(remaining(), lessThan(before - .15));
+  });
+
+  testWidgets('live permission windows decide skip and vote', (tester) async {
+    final h = await pumpQueue(tester, seeded([song('a')]));
+    h.apply(
+      Event(
+        roomId: room,
+        policyWindow: PolicyWindow(
+          windows: [
+            PermissionWindow(permission: 'skip'),
+            PermissionWindow(
+              permission: 'vote',
+              allowed: true,
+              limited: true,
+              remaining: 0,
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+    await openMenu(tester, 'Song a');
+    expect(menuItems(tester), ['info', 'find']);
+  });
+
+  testWidgets('the menu opens from the keyboard', (tester) async {
+    await pumpQueue(tester, seeded([song('a')]));
+    Focus.of(tester.element(find.text('Song a'))).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(tester);
+    expect(menuItems(tester), ['info', 'find', 'skip', 'voteSkip']);
   });
 
   for (final skin in skinIds) {

@@ -451,7 +451,12 @@ void main() {
     Event track(String id) => Event(
       roomId: 'main',
       seq: Int64(++seq),
-      trackChanged: TrackChanged(entry: entry(id)),
+      trackChanged: TrackChanged(
+        entry: entry(id),
+        previous: s.nowPlaying == null
+            ? null
+            : TrackEnding(entryId: s.nowPlaying!.id),
+      ),
     );
 
     Widget queue({
