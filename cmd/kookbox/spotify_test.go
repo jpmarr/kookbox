@@ -403,12 +403,22 @@ func TestSpotifyNeverHandsCodesToAPlainHTTPLANAddress(t *testing.T) {
 
 func TestLoopbackPagesGoToLocalhost(t *testing.T) {
 	pages := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
-	signedOut := func(http.ResponseWriter, *http.Request) bool { return false }
-	signedIn := func(http.ResponseWriter, *http.Request) bool { return true }
+	signedOut := func(*http.Request) bool { return true }
+	signedIn := func(*http.Request) bool { return false }
+	page := func(target, mode string) *http.Request {
+		r := httptest.NewRequest(http.MethodGet, target, nil)
+		r.Header.Set("Sec-Fetch-Mode", mode)
+		return r
+	}
 	w := httptest.NewRecorder()
-	toLocalhost("http://localhost:8080", signedIn, pages).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080/display", nil))
+	toLocalhost("http://localhost:8080", signedIn, pages).ServeHTTP(w, page("http://127.0.0.1:8080/display", "navigate"))
 	if w.Code != http.StatusOK {
 		t.Fatalf("signed-in loopback session was moved: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	w = httptest.NewRecorder()
+	toLocalhost("http://localhost:8080", signedOut, pages).ServeHTTP(w, page("http://127.0.0.1:8080/manifest.json", "cors"))
+	if w.Code != http.StatusOK {
+		t.Fatalf("asset fetch was moved: %d %s", w.Code, w.Header().Get("Location"))
 	}
 	for _, tc := range []struct {
 		public, method, url, want string
@@ -422,7 +432,9 @@ func TestLoopbackPagesGoToLocalhost(t *testing.T) {
 		{"https://kookbox.example", "GET", "http://127.0.0.1:8080/", ""},
 	} {
 		w := httptest.NewRecorder()
-		toLocalhost(tc.public, signedOut, pages).ServeHTTP(w, httptest.NewRequest(tc.method, tc.url, nil))
+		r := httptest.NewRequest(tc.method, tc.url, nil)
+		r.Header.Set("Accept", "text/html")
+		toLocalhost(tc.public, signedOut, pages).ServeHTTP(w, r)
 		if got := w.Header().Get("Location"); got != tc.want {
 			t.Errorf("%s %s (public %s): redirect %q, want %q", tc.method, tc.url, tc.public, got, tc.want)
 		}

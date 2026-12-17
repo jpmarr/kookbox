@@ -275,38 +275,54 @@ func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway
 		w.Header().Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok", "version": version})
 	})
-	pages := web.NewHandler(files)
+	var pages http.Handler
 	if opts.devProxy != nil {
 		pages = web.NewDevProxy(opts.devProxy)
+	} else {
+		pages = web.NewHandler(files)
 	}
-	signedIn := func(w http.ResponseWriter, r *http.Request) bool {
+	signedOut := func(r *http.Request) bool {
 		if opts.auth == nil || r.Header.Get("Cookie") == "" {
-			return false
+			return true
 		}
-		_, err := opts.auth.Authenticate(w, r)
-		return err == nil
+		_, err := opts.auth.Authenticate(discardHeaders{}, r)
+		return errors.Is(err, auth.ErrUnauthenticated)
 	}
-	mux.Handle("/", toLocalhost(opts.publicURL, signedIn, pages))
+	mux.Handle("/", toLocalhost(opts.publicURL, signedOut, pages))
 	return mux, gw
 }
 
-// toLocalhost moves signed-out loopback-IP page loads to an http://localhost public URL, the only local origin passkeys
-// accept.
-func toLocalhost(publicURL string, signedIn func(http.ResponseWriter, *http.Request) bool, h http.Handler) http.Handler {
+// toLocalhost moves signed-out page navigations on a loopback IP to an http://localhost public URL, the only local
+// origin passkeys accept.
+func toLocalhost(publicURL string, signedOut func(*http.Request) bool, h http.Handler) http.Handler {
 	pub, err := url.Parse(publicURL)
 	if err != nil || pub.Scheme != "http" || !strings.EqualFold(pub.Hostname(), "localhost") {
 		return h
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := url.URL{Host: r.Host}
-		if (r.Method == http.MethodGet || r.Method == http.MethodHead) && isLoopbackIP(host.Hostname()) &&
-			cmp.Or(host.Port(), "80") == cmp.Or(pub.Port(), "80") && !signedIn(w, r) {
+		if r.Method == http.MethodGet && navigation(r) && isLoopbackIP(host.Hostname()) &&
+			cmp.Or(host.Port(), "80") == cmp.Or(pub.Port(), "80") && signedOut(r) {
 			http.Redirect(w, r, "http://"+pub.Host+r.URL.RequestURI(), http.StatusTemporaryRedirect)
 			return
 		}
 		h.ServeHTTP(w, r)
 	})
 }
+
+func navigation(r *http.Request) bool {
+	if mode := r.Header.Get("Sec-Fetch-Mode"); mode != "" {
+		return mode == "navigate"
+	}
+	return strings.Contains(r.Header.Get("Accept"), "text/html")
+}
+
+// discardHeaders keeps a session check from renewing the cookie on a page response.
+type discardHeaders struct{}
+
+func (discardHeaders) Header() http.Header         { return http.Header{} }
+func (discardHeaders) Write(b []byte) (int, error) { return len(b), nil }
+func (discardHeaders) WriteHeader(int)             {}
 
 func isLocalhost(raw string) bool {
 	u, err := url.Parse(raw)
