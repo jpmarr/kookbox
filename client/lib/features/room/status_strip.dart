@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 
 import 'package:clock/clock.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +10,8 @@ import '../../skin/skin.dart';
 import '../../skin/skin_scope.dart';
 
 const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+const _maxWakeMs = 3600 * 1000;
 
 class RoomStatusStrip extends StatefulWidget {
   const RoomStatusStrip({
@@ -83,13 +84,14 @@ class _RoomStatusStripState extends State<RoomStatusStrip> {
     _wake?.cancel();
     final wake = state.wakeInMs;
     if (wake != null) {
-      _wake = Timer(Duration(milliseconds: max(wake, 16)), () {
+      _wake = Timer(Duration(milliseconds: wake.clamp(16, _maxWakeMs)), () {
         if (mounted) setState(() {});
       });
     }
     final line = state.line;
     final motion = MotionScope.of(context).profile;
     return AnimatedSwitcher(
+      key: ValueKey('strip-${context.skin.id}'),
       duration: motion.fade,
       switchInCurve: motion.fadeCurve,
       switchOutCurve: motion.fadeCurve,

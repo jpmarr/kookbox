@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
@@ -166,10 +167,20 @@ final toastQueueProvider = Provider<ToastQueue>((ref) {
 final toastInsetProvider = NotifierProvider<ToastInset, double>(ToastInset.new);
 
 class ToastInset extends Notifier<double> {
+  final _claims = <Object, double>{};
+
   @override
   double build() => 0;
 
-  void set(double inset) => state = inset;
+  void claim(Object owner, double inset) {
+    _claims[owner] = inset;
+    state = _claims.values.fold(0, max);
+  }
+
+  void release(Object owner) {
+    _claims.remove(owner);
+    state = _claims.values.fold(0, max);
+  }
 }
 
 const statusHold = Duration(milliseconds: 1500);

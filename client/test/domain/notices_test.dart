@@ -111,6 +111,14 @@ void main() {
         ]),
       );
       expect(texts(ns), ['**Ali** requested 3 tracks from **Rumours**']);
+      final dedicated = notices(
+        room(),
+        queueChanged(QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_REQUESTED, [
+          for (final (i, e) in tracks.indexed)
+            insertOp(i, e.deepCopy()..dedication = 'for Sam'),
+        ]),
+      );
+      expect((dedicated.single as ToastNotice).detail, '“for Sam”');
     });
 
     test('own requests, fillers and separators are silent', () {

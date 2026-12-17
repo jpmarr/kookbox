@@ -179,6 +179,7 @@ void main() {
       h.conn.retryNow();
       h.flush();
       expect(h.transports, hasLength(2));
+      expect(h.conn.view.retryAtLocalMs, isNull);
       h.conn.retryNow();
       h.flush();
       expect(h.transports, hasLength(2));

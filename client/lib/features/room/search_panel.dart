@@ -275,11 +275,11 @@ class _SearchPanelState extends State<SearchPanel>
       );
       toast = ToastData('Requested ${t.title}');
     } on CommandError catch (e) {
-      toast = ToastData(switch (e.error.code) {
-        ErrorCode.ERROR_CODE_QUOTA => 'Request limit reached',
-        ErrorCode.ERROR_CODE_BANNED => "You can't request right now",
-        _ => 'Could not request ${t.title}: $e',
-      }, kind: ToastKind.error);
+      final detail = e.error.detail.isEmpty ? '$e' : e.error.detail;
+      toast = ToastData(
+        'Could not request ${t.title}: $detail',
+        kind: ToastKind.error,
+      );
     } catch (_) {
       toast = ToastData(
         'Lost the connection; check the queue before requesting ${t.title} again',

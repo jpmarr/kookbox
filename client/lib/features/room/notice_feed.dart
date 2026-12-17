@@ -10,6 +10,7 @@ import '../../protocol/protocol.dart';
 import '../../skin/skin.dart';
 import '../../state/api.dart';
 import '../../state/providers.dart';
+import '../../state/room_state.dart';
 import '../../ui/toast_queue.dart';
 
 const _echoWindow = Duration(seconds: 10);
@@ -36,6 +37,7 @@ class RoomNoticeFeed extends ConsumerStatefulWidget {
 class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
   final _announced = <String, DateTime>{};
   final _expiry = <String, Timer>{};
+  final _offers = <String, QueueEntry>{};
   DateTime? _membersAt;
   late final ToastQueue _toasts;
   late final ToastInset _inset;
@@ -48,7 +50,7 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
     _membersAt = clock.now();
     ref.listenManual(roomProvider(widget.roomId), _onView);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _inset.set(widget.bottomInset);
+      if (mounted) _inset.claim(this, widget.bottomInset);
     });
   }
 
@@ -57,8 +59,11 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
     for (final t in _expiry.values) {
       t.cancel();
     }
-    _toasts.clearScope(widget.roomId);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _inset.set(0));
+    final room = widget.roomId;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _toasts.clearScope(room);
+      _inset.release(this);
+    });
     super.dispose();
   }
 
@@ -81,6 +86,7 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
       ref.invalidate(roomMembersProvider(widget.roomId));
       _membersAt = clock.now();
     }
+    _reconcileOffers(next);
     final event = next.event;
     if (prev == null ||
         event == null ||
@@ -109,7 +115,29 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
     }
   }
 
+  void _reconcileOffers(RoomView view) {
+    if (_offers.isEmpty) return;
+    final ctx = _context(view);
+    final room = view.room;
+    for (final MapEntry(key: tag, value: offered) in [..._offers.entries]) {
+      final current = _entryIn(room, offered.id);
+      if (current == null ||
+          !_samePoll(current, offered) ||
+          !canJoinVote(current, room, ctx)) {
+        _retract(tag);
+      }
+    }
+  }
+
+  static QueueEntry? _entryIn(RoomState room, String id) =>
+      [?room.nowPlaying, ...room.queue].where((e) => e.id == id).firstOrNull;
+
+  static bool _samePoll(QueueEntry a, QueueEntry b) =>
+      a.poll.endsAtUnixMs == b.poll.endsAtUnixMs &&
+      a.poll.startedByUserId == b.poll.startedByUserId;
+
   void _retract(String tag) {
+    _offers.remove(tag);
     _announced.remove(tag);
     _expiry.remove(tag)?.cancel();
     _toasts.retract(tag);
@@ -128,6 +156,7 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
       final left = offer.poll.endsAtUnixMs.toInt() - ctx.serverNowMs;
       _expiry.remove(tag)?.cancel();
       _expiry[tag] = Timer(Duration(milliseconds: left), () => _retract(tag));
+      _offers[tag] = offer;
     }
     _toasts.show(
       ToastData.rich(
@@ -176,20 +205,19 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
 
   Future<void> _vote(QueueEntry offered, VoteChoice choice) async {
     final tag = pollTag(offered.id);
+    if (_offers[tag] != offered) return;
     _retract(tag);
     final view = ref.read(roomProvider(widget.roomId));
-    final ctx = _context(view);
     final room = view.room;
-    final current = [
-      ?room.nowPlaying,
-      ...room.queue,
-    ].where((e) => e.id == offered.id).firstOrNull;
+    final current = _entryIn(room, offered.id);
     final title = offered.track.title;
     if (current == null ||
-        current.poll.endsAtUnixMs != offered.poll.endsAtUnixMs ||
-        current.poll.startedByUserId != offered.poll.startedByUserId ||
-        !canJoinVote(current, room, ctx)) {
-      _toasts.show(ToastData('The vote on $title has ended'));
+        !_samePoll(current, offered) ||
+        !canJoinVote(current, room, _context(view))) {
+      _toasts.show(
+        ToastData('The vote on $title has ended'),
+        scope: widget.roomId,
+      );
       return;
     }
     try {
@@ -199,11 +227,13 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
         ),
       );
     } catch (e) {
+      if (!mounted) return;
       final detail = e is CommandError && e.error.detail.isNotEmpty
           ? e.error.detail
           : '$e';
       _toasts.show(
         ToastData('Could not vote on $title: $detail', kind: ToastKind.error),
+        scope: widget.roomId,
       );
     }
   }

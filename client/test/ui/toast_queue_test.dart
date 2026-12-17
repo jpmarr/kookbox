@@ -1,4 +1,5 @@
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/skin/skin.dart';
 import 'package:kookbox_client/ui/toast_queue.dart';
@@ -159,5 +160,18 @@ void main() {
       final order = drain(q, async);
       expect(order, ['showing', 'v', '3', '4', '5', '6', '7', '8', '9']);
     });
+  });
+
+  test('a leaving page cannot clear the inset the next page claimed', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final inset = container.read(toastInsetProvider.notifier);
+    final oldPage = Object(), newPage = Object();
+    inset.claim(oldPage, 96);
+    inset.claim(newPage, 80);
+    inset.release(oldPage);
+    expect(container.read(toastInsetProvider), 80);
+    inset.release(newPage);
+    expect(container.read(toastInsetProvider), 0);
   });
 }

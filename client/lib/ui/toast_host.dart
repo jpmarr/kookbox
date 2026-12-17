@@ -39,7 +39,10 @@ class ToastHost extends ConsumerWidget {
         child,
         IgnorePointer(
           child: Center(
-            child: _StatusFlashView(flash: ref.watch(statusFlashProvider)),
+            child: Material(
+              type: MaterialType.transparency,
+              child: _StatusFlashView(flash: ref.watch(statusFlashProvider)),
+            ),
           ),
         ),
         Positioned(
@@ -51,23 +54,29 @@ class ToastHost extends ConsumerWidget {
             builder: (context, _) {
               final shown = queue.current;
               return AnimatedSwitcher(
+                key: ValueKey('toasts-${context.skin.id}'),
                 duration: motion.standard,
                 reverseDuration: motion.fade,
                 switchInCurve: motion.enter,
                 switchOutCurve: motion.fadeCurve,
-                transitionBuilder: (child, animation) => FadeTransition(
-                  opacity: animation,
-                  child: SlideTransition(
-                    position: Tween(
-                      begin: const Offset(0, .35),
-                      end: Offset.zero,
-                    ).animate(animation),
-                    child: ScaleTransition(
-                      scale: Tween(begin: .94, end: 1.0).animate(animation),
-                      child: child,
-                    ),
-                  ),
-                ),
+                transitionBuilder: (child, animation) => motion.reduced
+                    ? FadeTransition(opacity: animation, child: child)
+                    : FadeTransition(
+                        opacity: animation,
+                        child: SlideTransition(
+                          position: Tween(
+                            begin: const Offset(0, .35),
+                            end: Offset.zero,
+                          ).animate(animation),
+                          child: ScaleTransition(
+                            scale: Tween(
+                              begin: .94,
+                              end: 1.0,
+                            ).animate(animation),
+                            child: child,
+                          ),
+                        ),
+                      ),
                 child: shown == null
                     ? const SizedBox.shrink(key: ValueKey('no-toast'))
                     : _Toast(
@@ -92,27 +101,32 @@ class _Toast extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: MouseRegion(
-            onEnter: (_) => queue.pause(),
-            onExit: (_) => queue.resume(),
-            child: Dismissible(
-              key: ValueKey('dismiss-${shown.id}'),
-              onDismissed: (_) => queue.dismiss(shown.id),
-              child: GestureDetector(
-                onTap: () => queue.dismiss(shown.id),
-                child: Semantics(
-                  container: true,
-                  liveRegion: true,
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: KeyedSubtree(
-                      key: shown.data.widgetKey,
-                      child: context.skin.toast(context, shown.data),
+    return ListenableBuilder(
+      listenable: queue,
+      builder: (context, child) =>
+          IgnorePointer(ignoring: queue.current?.id != shown.id, child: child),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: MouseRegion(
+              onEnter: (_) => queue.pause(),
+              onExit: (_) => queue.resume(),
+              child: Dismissible(
+                key: ValueKey('dismiss-${shown.id}'),
+                onDismissed: (_) => queue.dismiss(shown.id),
+                child: GestureDetector(
+                  onTap: () => queue.dismiss(shown.id),
+                  child: Semantics(
+                    container: true,
+                    liveRegion: true,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: KeyedSubtree(
+                        key: shown.data.widgetKey,
+                        child: context.skin.toast(context, shown.data),
+                      ),
                     ),
                   ),
                 ),
@@ -179,7 +193,7 @@ class _StatusFlashViewState extends State<_StatusFlashView> {
       duration: motion.fade,
       curve: motion.fadeCurve,
       child: AnimatedScale(
-        scale: _visible ? 1 : .9,
+        scale: _visible || motion.reduced ? 1 : .9,
         duration: motion.fade,
         curve: motion.enter,
         child: Semantics(

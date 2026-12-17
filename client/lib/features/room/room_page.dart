@@ -224,6 +224,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                   onReload: () => ref.read(browserProvider).reload(),
                 ),
                 RoomNoticeFeed(
+                  key: ValueKey('notices-$roomId'),
                   roomId: roomId,
                   send: room.send,
                   bottomInset: 96,

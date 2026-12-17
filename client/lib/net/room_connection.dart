@@ -153,6 +153,7 @@ class RoomConnection {
     _retry?.cancel();
     _retry = null;
     _opening = true;
+    if (_view.retryAtLocalMs != null) _set(_view.status);
     final AuthCheck auth;
     try {
       auth = await authenticate().timeout(timeout);

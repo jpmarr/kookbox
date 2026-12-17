@@ -101,6 +101,13 @@ void main() {
     final vote = t.sent.last;
     expect(vote.vote.entryId, 'f1');
     expect(vote.vote.choice, VoteChoice.VOTE_CHOICE_SKIP);
+    final sent = t.sent.length;
+    await tester.tap(
+      find.byKey(const Key('toast-action-Skip')),
+      warnIfMissed: false,
+    );
+    await tester.pump();
+    expect(t.sent, hasLength(sent));
     t.pushResult(Result(commandId: vote.id, vote: VoteResult()));
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.text('Sam wants to skip Filler One'), findsNothing);
@@ -128,5 +135,43 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(rich('You can request in 1:05'), findsOneWidget);
+  });
+
+  testWidgets('a ban withdraws a vote offer that is still showing', (
+    tester,
+  ) async {
+    final t = await liveRoom(tester);
+    final ends = DateTime(2100).millisecondsSinceEpoch;
+    t.pushEvent(
+      at(
+        2,
+        (e) => e.pollStarted = PollStarted(
+          entryId: 'f1',
+          poll: Poll(
+            startedByUserId: 'u_sam',
+            endsAtUnixMs: Int64(ends),
+            durationMs: 30000,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byKey(const Key('toast-action-Keep')), findsOneWidget);
+    t.pushEvent(
+      at(
+        3,
+        (e) => e.banned = Banned(
+          ban: BanInfo(
+            target: BanTarget(userId: 'u_jo'),
+            byUserId: 'u_sam',
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byKey(const Key('toast-action-Keep')), findsNothing);
+    expect(find.text('Sam banned you'), findsOneWidget);
   });
 }

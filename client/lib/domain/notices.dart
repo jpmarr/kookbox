@@ -327,6 +327,7 @@ ToastNotice _request(String user, List<QueueEntry> entries, NoticeContext ctx) {
   }
   final albums = {for (final e in entries) e.track.album};
   final album = albums.length == 1 ? _nonEmpty(albums.single) : null;
+  final dedication = _nonEmpty(first.dedication);
   return ToastNotice(
     [
       ...head,
@@ -336,6 +337,7 @@ ToastNotice _request(String user, List<QueueEntry> entries, NoticeContext ctx) {
         TextRun(album, strong: true),
       ],
     ],
+    detail: dedication == null ? null : '“$dedication”',
     actorId: user,
     actorName: name,
   );
