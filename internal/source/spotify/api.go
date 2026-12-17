@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jpmarr/kookbox/internal/source"
@@ -23,15 +24,20 @@ const (
 
 // APIError is a Web API failure without a more specific meaning.
 type APIError struct {
-	Status int
-	Reason string
+	Status  int
+	Reason  string
+	Message string
 }
 
 func (e *APIError) Error() string {
+	msg := fmt.Sprintf("spotify api %d", e.Status)
 	if e.Reason != "" {
-		return fmt.Sprintf("spotify api %d %s", e.Status, e.Reason)
+		msg += " " + e.Reason
 	}
-	return fmt.Sprintf("spotify api %d", e.Status)
+	if e.Message != "" {
+		msg += ": " + e.Message
+	}
+	return msg
 }
 
 func (a *Account) call(ctx context.Context, method, path string, query url.Values, body, out any) (int, error) {
@@ -107,7 +113,8 @@ func (a *Account) once(ctx context.Context, method, path string, query url.Value
 func (a *Account) apiError(ctx context.Context, status int, raw []byte) error {
 	var body struct {
 		Error struct {
-			Reason string `json:"reason"`
+			Reason  string `json:"reason"`
+			Message string `json:"message"`
 		} `json:"error"`
 	}
 	_ = json.Unmarshal(raw, &body)
@@ -123,7 +130,21 @@ func (a *Account) apiError(ctx context.Context, status int, raw []byte) error {
 	case status == http.StatusNotFound:
 		return source.ErrNotFound
 	}
-	return &APIError{Status: status, Reason: reason}
+	return &APIError{Status: status, Reason: reason, Message: safeMessage(body.Error.Message)}
+}
+
+// safeMessage keeps Spotify's error text loggable: short and printable.
+func safeMessage(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if r < ' ' || r > '~' {
+			return -1
+		}
+		return r
+	}, s)
+	if len(s) > 120 {
+		s = s[:120]
+	}
+	return s
 }
 
 func safeReason(s string) string {

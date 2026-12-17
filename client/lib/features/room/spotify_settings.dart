@@ -53,7 +53,11 @@ class _SpotifyLinkResultState extends State<SpotifyLinkResult> {
           content: Text(spotifyLinkMessage(widget.result)),
         ),
       );
-      GoRouter.of(context).go('/room/${Uri.encodeComponent(widget.roomId)}');
+      final router = GoRouter.of(context);
+      Router.neglect(
+        context,
+        () => router.go('/room/${Uri.encodeComponent(widget.roomId)}'),
+      );
     });
   }
 
@@ -128,9 +132,13 @@ class _SpotifySettingsSheetState extends ConsumerState<SpotifySettingsSheet> {
     });
     try {
       await action();
+      if (!mounted) return;
       ref.invalidate(roomSpotifyProvider(widget.roomId));
       await _load();
     } catch (e) {
+      if (!mounted) return;
+      ref.invalidate(roomSpotifyProvider(widget.roomId));
+      await _load();
       if (mounted) setState(() => _error = '$e');
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -271,8 +279,7 @@ class _SpotifySettingsSheetState extends ConsumerState<SpotifySettingsSheet> {
         ),
       if (!s.linkHere)
         Text(
-          'Spotify sends you back to ${Uri.parse(s.redirectUri).origin}, so '
-          'open Kookbox there to link it.',
+          'Open Kookbox at ${s.linkFrom} to connect Spotify.',
           key: const Key('spotify-link-elsewhere'),
           style: text.bodySmall,
         ),

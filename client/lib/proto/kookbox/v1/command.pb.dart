@@ -299,18 +299,21 @@ class Command extends $pb.GeneratedMessage {
 
 /// An empty epoch or a zero last_seq asks for a Snapshot.
 /// policy_windows: the client understands PolicyWindow events.
+/// progress: the client understands ProgressChanged events.
 class JoinRoom extends $pb.GeneratedMessage {
   factory JoinRoom({
     $core.String? roomId,
     $core.String? epoch,
     $fixnum.Int64? lastSeq,
     $core.bool? policyWindows,
+    $core.bool? progress,
   }) {
     final result = JoinRoom._();
     if (roomId != null) result.roomId = roomId;
     if (epoch != null) result.epoch = epoch;
     if (lastSeq != null) result.lastSeq = lastSeq;
     if (policyWindows != null) result.policyWindows = policyWindows;
+    if (progress != null) result.progress = progress;
     return result;
   }
 
@@ -332,6 +335,7 @@ class JoinRoom extends $pb.GeneratedMessage {
     ..a<$fixnum.Int64>(3, _omitFieldNames ? '' : 'lastSeq', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
     ..aOB(4, _omitFieldNames ? '' : 'policyWindows')
+    ..aOB(5, _omitFieldNames ? '' : 'progress')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -389,6 +393,15 @@ class JoinRoom extends $pb.GeneratedMessage {
   $core.bool hasPolicyWindows() => $_has(3);
   @$pb.TagNumber(4)
   void clearPolicyWindows() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.bool get progress => $_getBF(4);
+  @$pb.TagNumber(5)
+  set progress($core.bool value) => $_setBool(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasProgress() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearProgress() => $_clearField(5);
 }
 
 enum Request_Target { track, album, notSet }

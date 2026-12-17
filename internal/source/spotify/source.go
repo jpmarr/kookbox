@@ -68,8 +68,7 @@ func (s *Source) Search(ctx context.Context, q source.Query, page source.Page) (
 				Items []apiTrack `json:"items"`
 			} `json:"tracks"`
 		}
-		qs := url.Values{"q": {text}, "type": {"track"}, "limit": {strconv.Itoa(limit)}, "offset": {strconv.Itoa(offset)},
-			"market": {"from_token"}}
+		qs := url.Values{"q": {text}, "type": {"track"}, "limit": {strconv.Itoa(limit)}, "offset": {strconv.Itoa(offset)}}
 		if _, err := s.a.call(ctx, http.MethodGet, "/search", qs, nil, &body); err != nil {
 			return source.Results{}, err
 		}
@@ -92,18 +91,17 @@ func (*Source) Browse(context.Context, source.NodeRef, source.Page) (source.Resu
 	return source.Results{}, fmt.Errorf("%w: spotify has no browse", source.ErrUnavailable)
 }
 
-// Resolve fetches one track. A track Spotify relinks for the host's market comes back under its playable id.
+// Resolve fetches one track.
 func (s *Source) Resolve(ctx context.Context, ref source.TrackRef) (source.Track, error) {
 	if ref.Source != ID || !ValidTrackID(ref.ID) {
 		return source.Track{}, source.ErrNotFound
 	}
 	var t apiTrack
-	if _, err := s.a.call(ctx, http.MethodGet, "/tracks/"+ref.ID, url.Values{"market": {"from_token"}}, nil, &t); err != nil {
+	if _, err := s.a.call(ctx, http.MethodGet, "/tracks/"+ref.ID, nil, nil, &t); err != nil {
 		return source.Track{}, err
 	}
 	tr, ok := t.track()
-	relinked := t.LinkedFrom != nil && t.LinkedFrom.ID == ref.ID
-	if !ok || tr.Ref.ID != ref.ID && !relinked {
+	if !ok {
 		return source.Track{}, source.ErrNotFound
 	}
 	return tr, nil
@@ -144,10 +142,7 @@ type apiTrack struct {
 	DiscNumber  int    `json:"disc_number"`
 	TrackNumber int    `json:"track_number"`
 	IsPlayable  *bool  `json:"is_playable"`
-	LinkedFrom  *struct {
-		ID string `json:"id"`
-	} `json:"linked_from"`
-	Artists []struct {
+	Artists     []struct {
 		Name string `json:"name"`
 	} `json:"artists"`
 	Album struct {

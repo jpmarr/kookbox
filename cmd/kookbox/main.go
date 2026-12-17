@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -131,6 +132,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	}
 	var spot *spotifyService
 	if spotifyCfg != nil {
+		spotifyCfg.public, _ = url.Parse(opts.publicURL)
 		spot = newSpotifyService(spotifyCfg, st, authn, authn.Access().ForRoom, logger.With("source", "spotify"))
 		opts.spotify = spot.handler()
 		logger.Info("spotify enabled; link it from the room's Spotify settings", "redirect_uri", spotifyCfg.redirect.String())
@@ -270,12 +272,49 @@ func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway
 		w.Header().Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok", "version": version})
 	})
+	var pages http.Handler
 	if opts.devProxy != nil {
-		mux.Handle("/", web.NewDevProxy(opts.devProxy))
+		pages = web.NewDevProxy(opts.devProxy)
 	} else {
-		mux.Handle("/", web.NewHandler(files))
+		pages = web.NewHandler(files)
 	}
+	signedOut := func(w http.ResponseWriter, r *http.Request) bool {
+		if opts.auth == nil || r.Header.Get("Cookie") == "" {
+			return true
+		}
+		_, err := opts.auth.Authenticate(w, r)
+		return errors.Is(err, auth.ErrUnauthenticated)
+	}
+	mux.Handle("/", toLocalhost(opts.publicURL, signedOut, pages))
 	return mux, gw
+}
+
+// toLocalhost moves signed-out app navigations on a loopback IP to an http://localhost public URL, the only local
+// origin passkeys accept. Displays pair without passkeys, so they keep their own host.
+func toLocalhost(publicURL string, signedOut func(http.ResponseWriter, *http.Request) bool, h http.Handler) http.Handler {
+	pub, err := url.Parse(publicURL)
+	if err != nil || pub.Scheme != "http" || !strings.EqualFold(pub.Hostname(), "localhost") {
+		return h
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := url.URL{Host: r.Host}
+		if r.Method == http.MethodGet && navigation(r) && isLoopbackIP(host.Hostname()) &&
+			cmp.Or(host.Port(), "80") == cmp.Or(pub.Port(), "80") && signedOut(w, r) {
+			http.Redirect(w, r, "http://"+pub.Host+r.URL.RequestURI(), http.StatusTemporaryRedirect)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+func navigation(r *http.Request) bool {
+	if path.Ext(r.URL.Path) != "" || r.URL.Path == "/display" || strings.HasPrefix(r.URL.Path, "/display/") {
+		return false
+	}
+	if mode := r.Header.Get("Sec-Fetch-Mode"); mode != "" {
+		return mode == "navigate"
+	}
+	return strings.Contains(r.Header.Get("Accept"), "text/html")
 }
 
 func isLocalhost(raw string) bool {

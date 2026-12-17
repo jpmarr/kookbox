@@ -25,6 +25,7 @@ import (
 	"github.com/jpmarr/kookbox/internal/source/local"
 	"github.com/jpmarr/kookbox/internal/source/spotify"
 	"github.com/jpmarr/kookbox/internal/store"
+	"github.com/jpmarr/kookbox/internal/store/db"
 )
 
 func TestSpotifyFromEnv(t *testing.T) {
@@ -79,6 +80,7 @@ type fakeConnect struct {
 	uri     string
 	playing bool
 	playErr string
+	stuck   bool
 	log     []string
 	onPause func()
 }
@@ -130,7 +132,7 @@ func (d *fakeConnect) routes(mux *http.ServeMux) {
 			d.onPause()
 		}
 		d.mu.Lock()
-		d.playing = false
+		d.playing = d.playing && d.stuck
 		d.mu.Unlock()
 		w.WriteHeader(http.StatusNoContent)
 	})
@@ -171,7 +173,7 @@ func fakeSpotifyAPI(t *testing.T, dev *fakeConnect) *httptest.Server {
 }
 
 // headerAuth authenticates by the X-User header: "owner" is the server owner; others are members.
-type headerAuth struct{ roomID int64 }
+type headerAuth struct{ rooms map[string]int64 }
 
 func (headerAuth) Authenticate(_ http.ResponseWriter, r *http.Request) (auth.Principal, error) {
 	switch u := r.Header.Get("X-User"); u {
@@ -185,10 +187,11 @@ func (headerAuth) Authenticate(_ http.ResponseWriter, r *http.Request) (auth.Pri
 }
 
 func (a headerAuth) RoomID(_ context.Context, slug string) (int64, error) {
-	if slug != "main" {
+	id, ok := a.rooms[slug]
+	if !ok {
 		return 0, auth.ErrNotFound
 	}
-	return a.roomID, nil
+	return id, nil
 }
 
 // testPerms: "host" manages the room, "guest" is a listener, anyone else is a stranger.
@@ -239,8 +242,14 @@ func newSpotifyFixture(t *testing.T) *spotifyFixture {
 	redirect, _ := url.Parse("http://127.0.0.1:8080/api/spotify/callback")
 	cfg := &spotifyEnv{clientID: "client", redirect: redirect, key: key,
 		accountsURL: api.URL + "/accounts", apiURL: api.URL + "/v1", imageURL: api.URL + "/image"}
-	svc := newSpotifyService(cfg, st, headerAuth{roomID: r.ID}, func(int64) rules.Permissions { return testPerms{} }, discard())
-	svc.timings = spotify.Timings{StartPoll: 5 * time.Millisecond, StartTimeout: time.Second, MidPoll: 50 * time.Millisecond}
+	other, err := st.CreateRoom(t.Context(), db.CreateRoomParams{Slug: "other", Name: "Other", CreatedAt: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := newSpotifyService(cfg, st, headerAuth{rooms: map[string]int64{"main": r.ID, "other": other.ID}}, func(int64) rules.Permissions { return testPerms{} }, discard())
+	svc.timings = spotify.Timings{StartPoll: 5 * time.Millisecond, StartTimeout: time.Second, MidPoll: 50 * time.Millisecond,
+		StopSettle: 10 * time.Millisecond}
+	svc.stopWithin = 500 * time.Millisecond
 	return &spotifyFixture{t: t, st: st, svc: svc, h: svc.handler(), room: r.ID, dev: dev}
 }
 
@@ -328,6 +337,112 @@ func TestSpotifyLinkFlow(t *testing.T) {
 	acct, _ := f.st.GetSpotifyAccount(t.Context())
 	if acct.RefreshToken != nil {
 		t.Fatal("token kept after unlink")
+	}
+}
+
+func TestSpotifyLinksFromLocalhostThroughTheLoopbackCallback(t *testing.T) {
+	f := newSpotifyFixture(t)
+	f.svc.env.public, _ = url.Parse("http://localhost:8080")
+	f.h = f.svc.handler()
+	f.call("owner", "POST", "/api/spotify/terms", map[string]any{})
+	at := func(host, user, method, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, "http://"+host+path, strings.NewReader(body))
+		if body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		if user != "" {
+			req.Header.Set("X-User", user)
+		}
+		w := httptest.NewRecorder()
+		f.h.ServeHTTP(w, req)
+		return w
+	}
+	if w := at("192.168.1.5:8080", "owner", "POST", "/api/spotify/link", "{}"); w.Code != http.StatusConflict ||
+		!strings.Contains(w.Body.String(), "http://localhost:8080") {
+		t.Fatalf("link from a LAN address: %d %s", w.Code, w.Body)
+	}
+	w := at("localhost:8080", "owner", "POST", "/api/spotify/link", "{}")
+	if w.Code != http.StatusOK {
+		t.Fatalf("link from localhost: %d %s", w.Code, w.Body)
+	}
+	var out map[string]string
+	_ = json.Unmarshal(w.Body.Bytes(), &out)
+	u, _ := url.Parse(out["url"])
+	query := "code=good&state=" + url.QueryEscape(u.Query().Get("state"))
+
+	w = at("127.0.0.1:8080", "", "GET", "/api/spotify/callback?"+query, "")
+	if want := "http://localhost:8080/api/spotify/callback?" + query; w.Code != http.StatusSeeOther || w.Header().Get("Location") != want {
+		t.Fatalf("loopback callback: %d %q, want %q", w.Code, w.Header().Get("Location"), want)
+	}
+	if w := at("127.0.0.1:8080", "owner", "GET", "/api/spotify/callback?"+query, ""); w.Code != http.StatusSeeOther ||
+		!strings.HasPrefix(w.Header().Get("Location"), "http://localhost:8080/") {
+		t.Fatalf("a loopback session must not consume the attempt: %d %q", w.Code, w.Header().Get("Location"))
+	}
+	if w := at("localhost:8080", "", "GET", "/api/spotify/callback?"+query, ""); w.Header().Get("Location") != "/?spotify=failed" {
+		t.Fatalf("signed-out callback on localhost must not hop again: %s", w.Header().Get("Location"))
+	}
+	if w := at("localhost:8080", "owner", "GET", "/api/spotify/callback?"+query, ""); w.Header().Get("Location") != "/?spotify=linked" {
+		t.Fatalf("callback on localhost: %s", w.Header().Get("Location"))
+	}
+}
+
+func TestSpotifyNeverHandsCodesToAPlainHTTPLANAddress(t *testing.T) {
+	f := newSpotifyFixture(t)
+	f.svc.env.public, _ = url.Parse("http://192.168.1.5:8080")
+	f.h = f.svc.handler()
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080/api/spotify/callback?code=c&state=s", nil)
+	w := httptest.NewRecorder()
+	f.h.ServeHTTP(w, req)
+	if loc := w.Header().Get("Location"); loc != "/?spotify=failed" {
+		t.Fatalf("callback handed off to %q", loc)
+	}
+	_, out, _ := f.call("owner", "GET", "/api/spotify", nil)
+	if out["linkHere"] != true || out["linkFrom"] != "http://127.0.0.1:8080" {
+		t.Fatalf("status: %v", out)
+	}
+}
+
+func TestLoopbackPagesGoToLocalhost(t *testing.T) {
+	pages := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	signedOut := func(http.ResponseWriter, *http.Request) bool { return true }
+	signedIn := func(http.ResponseWriter, *http.Request) bool { return false }
+	page := func(target, mode string) *http.Request {
+		r := httptest.NewRequest(http.MethodGet, target, nil)
+		r.Header.Set("Sec-Fetch-Mode", mode)
+		return r
+	}
+	w := httptest.NewRecorder()
+	toLocalhost("http://localhost:8080", signedIn, pages).ServeHTTP(w, page("http://127.0.0.1:8080/room/main", "navigate"))
+	if w.Code != http.StatusOK {
+		t.Fatalf("signed-in loopback session was moved: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	w = httptest.NewRecorder()
+	toLocalhost("http://localhost:8080", signedOut, pages).ServeHTTP(w, page("http://127.0.0.1:8080/room/main", "cors"))
+	if w.Code != http.StatusOK {
+		t.Fatalf("a non-navigation fetch was moved: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	for _, tc := range []struct {
+		public, method, url, want string
+	}{
+		{"http://localhost:8080", "GET", "http://127.0.0.1:8080/room/main?x=1", "http://localhost:8080/room/main?x=1"},
+		{"http://localhost:8080", "GET", "http://[::1]:8080/", "http://localhost:8080/"},
+		{"http://localhost:8080", "GET", "http://localhost:8080/", ""},
+		{"http://localhost:8080", "GET", "http://192.168.1.5:8080/", ""},
+		{"http://localhost:8080", "GET", "http://127.0.0.1:9090/", ""},
+		{"http://localhost:8080", "POST", "http://127.0.0.1:8080/", ""},
+		{"http://localhost:8080", "GET", "http://127.0.0.1:8080/display", ""},
+		{"http://localhost:8080", "GET", "http://127.0.0.1:8080/display/pair", ""},
+		{"http://localhost:8080", "GET", "http://127.0.0.1:8080/favicon.png", ""},
+		{"http://localhost:8080", "GET", "http://127.0.0.1:8080/displays", "http://localhost:8080/displays"},
+		{"https://kookbox.example", "GET", "http://127.0.0.1:8080/", ""},
+	} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(tc.method, tc.url, nil)
+		r.Header.Set("Accept", "text/html")
+		toLocalhost(tc.public, signedOut, pages).ServeHTTP(w, r)
+		if got := w.Header().Get("Location"); got != tc.want {
+			t.Errorf("%s %s (public %s): redirect %q, want %q", tc.method, tc.url, tc.public, got, tc.want)
+		}
 	}
 }
 
@@ -565,5 +680,105 @@ func TestSpotifyOffRejectsAdmittedTracks(t *testing.T) {
 	}
 	if _, err := (spotifyOff{}).Admit(t.Context(), 1, "spotify", testTrackID); !errors.Is(err, room.ErrGone) {
 		t.Fatalf("Admit = %v", err)
+	}
+}
+
+func TestSpotifyUnlinkKeepsCredentialsWhilePlaybackWontStop(t *testing.T) {
+	f := newSpotifyFixture(t)
+	f.link()
+	f.enable()
+	f.playOn()
+	f.dev.mu.Lock()
+	f.dev.stuck = true
+	f.dev.mu.Unlock()
+	if code, _, _ := f.call("owner", "DELETE", "/api/spotify", nil); code != http.StatusServiceUnavailable {
+		t.Fatalf("unlink: %d", code)
+	}
+	if acct, _ := f.st.GetSpotifyAccount(t.Context()); acct.RefreshToken == nil {
+		t.Fatal("credentials deleted while Spotify still played")
+	}
+}
+
+func TestSpotifyRelinkStopsPlaybackFirst(t *testing.T) {
+	f := newSpotifyFixture(t)
+	f.link()
+	f.enable()
+	_, evs := f.playOn()
+	f.link()
+	if ev := waitEvent(t, evs); ev.Kind != room.Ended || ev.Err == nil {
+		t.Fatalf("event %+v", ev)
+	}
+}
+
+func TestSpotifyStaleCallbackLeavesPlaybackAlone(t *testing.T) {
+	f := newSpotifyFixture(t)
+	f.link()
+	f.enable()
+	_, evs := f.playOn()
+	_, _, resp := f.call("owner", "GET", "/api/spotify/callback?code=good&state=stale", nil)
+	if resp.Get("Location") != "/?spotify=expired" {
+		t.Fatalf("callback: %s", resp.Get("Location"))
+	}
+	select {
+	case ev := <-evs:
+		t.Fatalf("stale callback stopped playback: %+v", ev)
+	case <-time.After(200 * time.Millisecond):
+	}
+}
+
+func TestSpotifyRejectedEnableKeepsTheActiveRoom(t *testing.T) {
+	f := newSpotifyFixture(t)
+	f.link()
+	f.enable()
+	if code, _, _ := f.call("owner", "PUT", "/api/rooms/other/spotify", map[string]any{"enabled": true}); code != http.StatusConflict {
+		t.Fatalf("enable without a device: %d", code)
+	}
+	if _, err := f.svc.Device(t.Context(), "main"); err != nil {
+		t.Fatalf("main lost Spotify: %v", err)
+	}
+	if code, _, _ := f.call("owner", "PUT", "/api/rooms/other/spotify", map[string]any{"deviceId": "dev-1", "enabled": true}); code != http.StatusNoContent {
+		t.Fatalf("move to other: %d", code)
+	}
+	if _, err := f.svc.Device(t.Context(), "main"); err == nil {
+		t.Fatal("main kept Spotify after another room took it")
+	}
+}
+
+func TestSameHostUsesEffectivePorts(t *testing.T) {
+	for _, c := range []struct {
+		host, redirect string
+		want           bool
+	}{
+		{"kookbox.example", "https://kookbox.example:443/api/spotify/callback", true},
+		{"kookbox.example:443", "https://kookbox.example/api/spotify/callback", true},
+		{"127.0.0.1:8080", "http://127.0.0.1:8080/api/spotify/callback", true},
+		{"127.0.0.1", "http://127.0.0.1:8080/api/spotify/callback", false},
+		{"localhost:8080", "http://127.0.0.1:8080/api/spotify/callback", false},
+	} {
+		u, _ := url.Parse(c.redirect)
+		if got := sameHost(c.host, u); got != c.want {
+			t.Errorf("sameHost(%q, %q) = %v", c.host, c.redirect, got)
+		}
+	}
+}
+
+func TestSpotifyTransferKeepsTheRoomWhilePlaybackWontStop(t *testing.T) {
+	f := newSpotifyFixture(t)
+	f.link()
+	f.enable()
+	f.playOn()
+	f.dev.mu.Lock()
+	f.dev.stuck = true
+	f.dev.mu.Unlock()
+	if code, _, _ := f.call("owner", "PUT", "/api/rooms/other/spotify", map[string]any{"deviceId": "dev-1", "enabled": true}); code != http.StatusServiceUnavailable {
+		t.Fatalf("transfer: %d", code)
+	}
+	rs, err := f.st.GetRoomSpotify(t.Context(), f.room)
+	if err != nil || rs.Enabled == 0 {
+		t.Fatalf("main after a failed transfer: %+v %v", rs, err)
+	}
+	code, out, _ := f.call("host", "PUT", "/api/rooms/main/spotify", map[string]any{"venueUse": true})
+	if code != http.StatusServiceUnavailable || !strings.Contains(fmt.Sprint(out["error"]), "Saved") {
+		t.Fatalf("venue while stuck: %d %v", code, out)
 	}
 }

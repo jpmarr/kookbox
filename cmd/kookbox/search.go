@@ -221,6 +221,7 @@ func (s *sourceSearcher) search(ctx context.Context, src, text string, filter ko
 		s.cat.log.Error("library search failed", "err", err)
 		g.status = kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_FAILED
 	default:
+		s.cat.log.Warn("search failed", "source", src, "err", err)
 		g.status = kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_FAILED
 		if g.detail = s.cat.searchError(src, err); g.detail != "" {
 			g.status = kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_UNAVAILABLE

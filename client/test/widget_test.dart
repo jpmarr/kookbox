@@ -1,3 +1,4 @@
+import 'package:fixnum/fixnum.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/platform/browser.dart';
@@ -249,21 +250,133 @@ void main() {
     await tester.pump(const Duration(seconds: 11));
   });
 
-  testWidgets('display starts the speaker on a tap', (tester) async {
+  testWidgets('display starts the speaker by itself', (tester) async {
     final browser = await pumpApp(
       tester,
       name: 'Display · main',
       displayRoom: 'main',
       at: '/display',
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
     await goLive(tester, browser.transports.last);
     expect(find.text('Now Song'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('start-speaker')));
-    await tester.pump();
     expect(browser.audio.played.single, startsWith('/rooms/main/stream.mp3'));
     browser.audio.emit(AudioEvent.playing);
     await tester.pump();
     expect(find.text('Speaker on'), findsOneWidget);
+
+    await tester.tap(find.text('Stop speaker'));
+    await tester.pump();
+    expect(browser.settings['kookbox.speaker'], 'off');
+    expect(find.text('Speaker off'), findsOneWidget);
+  });
+
+  testWidgets('the speaker works without storage', (tester) async {
+    final browser = await pumpApp(
+      tester,
+      name: 'Display · main',
+      displayRoom: 'main',
+      at: '/display',
+    );
+    await tester.pump();
+    await goLive(tester, browser.transports.last);
+    browser.storageFails = true;
+    browser.audio.emit(AudioEvent.playing);
+    await tester.pump();
+    await tester.tap(find.text('Stop speaker'));
+    await tester.pump();
+    expect(find.text('Speaker off'), findsOneWidget);
+    expect(browser.audio.stops, greaterThan(0));
+  });
+
+  testWidgets('a speaker stopped earlier waits for a tap', (tester) async {
+    final browser = await pumpApp(
+      tester,
+      name: 'Display · main',
+      displayRoom: 'main',
+      at: '/display',
+      setUp: (b) => b.settings['kookbox.speaker'] = 'off',
+    );
+    await tester.pump();
+    await goLive(tester, browser.transports.last);
+    expect(browser.audio.played, isEmpty);
+    await tester.tap(find.byKey(const Key('start-speaker')));
+    await tester.pump();
+    expect(browser.audio.played, hasLength(1));
+    expect(browser.settings.containsKey('kookbox.speaker'), isFalse);
+  });
+
+  testWidgets('a blocked speaker starts on a tap anywhere', (tester) async {
+    final browser = await pumpApp(
+      tester,
+      name: 'Display · main',
+      displayRoom: 'main',
+      at: '/display',
+      setUp: (b) => b.audio.refuse = PlaybackBlocked(),
+    );
+    await tester.pump();
+    await goLive(tester, browser.transports.last);
+    expect(find.text('Tap anywhere to start the speaker'), findsOneWidget);
+    expect(browser.gestures, hasLength(1));
+
+    browser.audio.refuse = null;
+    browser.gesture();
+    await tester.pump();
+    expect(browser.audio.played, hasLength(2));
+    expect(browser.gestures, isEmpty);
+    expect(find.text('Connecting to the stream…'), findsOneWidget);
+  });
+
+  testWidgets('display shows what the speaker is playing out', (tester) async {
+    final browser = await pumpApp(
+      tester,
+      name: 'Display · main',
+      displayRoom: 'main',
+      at: '/display',
+    );
+    await tester.pump();
+    final t = browser.transports.last;
+    await goLive(tester, t);
+    final song = entry('a', title: 'Heard Song')..track.durationMs = 120000;
+    t.pushEvent(
+      Event(
+        roomId: 'main',
+        seq: Int64(1),
+        snapshot: Snapshot(
+          epoch: 'e2',
+          nowPlaying: song,
+          nowPlayingStartsAtStreamPosMs: Int64(1000),
+        ),
+      ),
+    );
+    await tester.pump();
+    t.pushEvent(
+      Event(
+        roomId: 'main',
+        seq: Int64(2),
+        trackChanged: TrackChanged(
+          entry: entry('b', title: 'Next Song'),
+          startsAtStreamPosMs: Int64(91000),
+        ),
+      ),
+    );
+    browser.audio
+      ..positionSeconds = 31.5
+      ..emit(AudioEvent.playing);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(find.text('Heard Song'), findsOneWidget);
+    expect(find.text('0:30'), findsOneWidget);
+    expect(find.text('2:00'), findsOneWidget);
+
+    browser.audio.positionSeconds = 91.2;
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(find.text('Next Song'), findsOneWidget);
+    expect(find.byKey(const Key('track-progress')), findsNothing);
+
+    browser.audio.emit(AudioEvent.error);
+    await tester.pump();
+    expect(find.text('Next Song'), findsOneWidget);
+    await tester.pump(const Duration(minutes: 1));
   });
 }

@@ -230,3 +230,61 @@ func TestUnauthorizedRefreshesOnce(t *testing.T) {
 		t.Fatalf("err = %v, calls %d, refreshes %d", err, calls, fx.f.refreshes)
 	}
 }
+
+func TestUnreadableTokenNeedsRelink(t *testing.T) {
+	fx := newFixture(t)
+	fx.link(t)
+	fx.q.acct.RefreshToken = []byte("not sealed with this key")
+	*fx.now = fx.now.Add(time.Hour)
+	if _, err := fx.a.token(context.Background()); !errors.Is(err, ErrRelink) {
+		t.Fatalf("token err = %v", err)
+	}
+	if st, _ := fx.a.Status(context.Background()); !st.RelinkNeeded {
+		t.Fatal("not marked for re-link")
+	}
+}
+
+func TestRotatedTokenIsStoredWhenTheCallerGivesUp(t *testing.T) {
+	fx := newFixture(t)
+	fx.link(t)
+	before := string(fx.q.acct.RefreshToken)
+	*fx.now = fx.now.Add(time.Hour)
+	fx.f.rotate = true
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := fx.a.token(ctx); err != nil {
+		t.Fatalf("token err = %v", err)
+	}
+	if string(fx.q.acct.RefreshToken) == before {
+		t.Fatal("rotated refresh token not stored")
+	}
+}
+
+func TestLostScopesNeedRelink(t *testing.T) {
+	fx := newFixture(t)
+	fx.link(t)
+	*fx.now = fx.now.Add(time.Hour)
+	fx.f.scope = "user-read-playback-state"
+	if _, err := fx.a.token(context.Background()); !errors.Is(err, ErrScope) {
+		t.Fatalf("token err = %v", err)
+	}
+	if st, _ := fx.a.Status(context.Background()); !st.RelinkNeeded {
+		t.Fatal("not marked for re-link")
+	}
+}
+
+func TestSupersededLinkAttemptIsRefused(t *testing.T) {
+	fx := newFixture(t)
+	first, second := fx.begin(t), fx.begin(t)
+	if err := fx.a.CompleteLink(context.Background(), first, "good-code", "u1", "d1"); err != nil {
+		t.Fatal(err)
+	}
+	guarded := false
+	fx.a.cfg.LinkGuard = func(_ context.Context, install func() error) error {
+		guarded = true
+		return install()
+	}
+	if err := fx.a.CompleteLink(context.Background(), second, "good-code", "u1", "d1"); !errors.Is(err, ErrLinkExpired) || guarded {
+		t.Fatalf("second attempt: err %v, guard ran %v", err, guarded)
+	}
+}

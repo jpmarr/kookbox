@@ -149,7 +149,7 @@ class RoomConnection {
   void _join(Transport t) {
     final room = _view.room;
     final resume = !_resync && room.hasSnapshot;
-    final join = JoinRoom(roomId: roomId, policyWindows: true);
+    final join = JoinRoom(roomId: roomId, policyWindows: true, progress: true);
     if (resume) {
       join
         ..epoch = room.epoch

@@ -10,6 +10,8 @@ import (
 
 type side int
 
+const streamSettle = 500 * time.Millisecond
+
 const (
 	noSide side = iota
 	streamSide
@@ -49,7 +51,7 @@ type segmentPlayer struct {
 	playing  string
 	cue      *room.Item
 	given    side
-	givenID  string
+	givenIt  *room.Item
 	// withdrawing holds every handover until the device confirms nothing is starting.
 	withdrawing bool
 	paused      bool
@@ -187,6 +189,10 @@ func (p *segmentPlayer) dispatch() {
 		p.give(noSide, nil)
 	case want == deviceSide && p.draining:
 		p.give(noSide, nil)
+	case want == deviceSide && p.given == streamSide:
+		// The stream may already have started the withdrawn cue; give its Started time to arrive.
+		p.give(noSide, nil)
+		p.drain(max(p.handover, streamSettle))
 	case want == deviceSide:
 		p.giveDevice()
 	default:
@@ -195,15 +201,11 @@ func (p *segmentPlayer) dispatch() {
 }
 
 func (p *segmentPlayer) give(s side, it *room.Item) {
-	id := ""
-	if it != nil {
-		id = it.EntryID
-	}
-	if s == p.given && id == p.givenID {
+	if s == p.given && it == p.givenIt {
 		return
 	}
 	if p.given == deviceSide && s != deviceSide && p.device != nil {
-		p.given, p.givenID, p.withdrawing = noSide, "", true
+		p.given, p.givenIt, p.withdrawing = noSide, nil, true
 		p.device.Withdraw(func() {
 			p.post(func() {
 				p.withdrawing = false
@@ -221,7 +223,7 @@ func (p *segmentPlayer) give(s side, it *room.Item) {
 	case deviceSide:
 		p.device.Cue(it)
 	}
-	p.given, p.givenID = s, id
+	p.given, p.givenIt = s, it
 }
 
 func (p *segmentPlayer) giveDevice() {
@@ -250,7 +252,6 @@ func (p *segmentPlayer) giveDevice() {
 		if p.volume >= 0 {
 			p.device.SetVolume(p.volume)
 		}
-		p.given, p.givenID = noSide, ""
 	}
 	p.give(deviceSide, it)
 }
@@ -266,22 +267,19 @@ func (p *segmentPlayer) event(from side, ev room.PlayerEvent) {
 		if p.cue != nil && p.cue.EntryID == ev.EntryID {
 			p.cue = nil
 		}
-		if p.givenID == ev.EntryID {
-			p.given, p.givenID = noSide, ""
-		}
 	case room.Ended:
 		if p.active == from && p.playing == ev.EntryID {
 			p.active, p.playing = noSide, ""
 			if from == streamSide && p.handover > 0 {
-				p.drain()
+				p.drain(p.handover)
 			}
 		}
 	case room.Failed:
 		if p.cue != nil && p.cue.EntryID == ev.EntryID {
 			p.cue = nil
 		}
-		if p.givenID == ev.EntryID {
-			p.given, p.givenID = noSide, ""
+		if p.givenIt != nil && p.givenIt.EntryID == ev.EntryID {
+			p.given, p.givenIt = noSide, nil
 		}
 	}
 	p.emit(ev)
@@ -291,11 +289,11 @@ func (p *segmentPlayer) event(from side, ev room.PlayerEvent) {
 }
 
 // drain holds device items back while the stream's last audio leaves sink and browser buffers.
-func (p *segmentPlayer) drain() {
+func (p *segmentPlayer) drain(d time.Duration) {
 	p.draining = true
 	p.drainGen++
 	gen := p.drainGen
-	time.AfterFunc(p.handover, func() {
+	time.AfterFunc(d, func() {
 		p.post(func() {
 			if p.drainGen == gen {
 				p.draining = false

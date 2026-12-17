@@ -25,11 +25,13 @@ message Command {
 
 // An empty epoch or a zero last_seq asks for a Snapshot.
 // policy_windows: the client understands PolicyWindow events.
+// progress: the client understands ProgressChanged events.
 message JoinRoom {
   string room_id = 1;
   string epoch = 2;
   uint64 last_seq = 3;
   bool policy_windows = 4;
+  bool progress = 5;
 }
 
 message Request {

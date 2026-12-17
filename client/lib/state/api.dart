@@ -174,6 +174,7 @@ class SpotifyStatus {
     this.policyUrl = '',
     this.redirectUri = '',
     this.linkHere = false,
+    this.linkFrom = '',
   });
 
   final bool linked;
@@ -186,8 +187,11 @@ class SpotifyStatus {
   final String policyUrl;
   final String redirectUri;
 
-  /// Whether this page is on the host Spotify redirects back to.
+  /// Whether a link started from this page can complete.
   final bool linkHere;
+
+  /// The origin to open Kookbox at to link Spotify.
+  final String linkFrom;
 
   bool expiresSoon(DateTime now) =>
       expiresAt != null &&
@@ -449,6 +453,7 @@ class KookboxApi {
       policyUrl: b['policyUrl'] as String? ?? '',
       redirectUri: b['redirectUri'] as String? ?? '',
       linkHere: b['linkHere'] == true,
+      linkFrom: b['linkFrom'] as String? ?? '',
     );
   }
 

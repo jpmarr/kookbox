@@ -33,6 +33,10 @@ type fakeDevice struct {
 	deafTo    int
 	repeat    bool
 	slowStart bool
+	playDelay time.Duration
+	stateErr  error
+	volumeErr error
+	resumes   int
 	plays     int
 }
 
@@ -50,6 +54,9 @@ func (d *fakeDevice) progress() time.Duration {
 func (d *fakeDevice) State(context.Context) (*PlayerState, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.stateErr != nil {
+		return nil, d.stateErr
+	}
 	if d.uri == "" {
 		return nil, nil
 	}
@@ -85,6 +92,14 @@ func (d *fakeDevice) Play(_ context.Context, device, uri string) error {
 		uri = r
 	}
 	d.plays++
+	if d.playDelay > 0 {
+		time.AfterFunc(d.playDelay, func() {
+			d.mu.Lock()
+			defer d.mu.Unlock()
+			d.device, d.uri, d.playing, d.base, d.since = device, uri, true, 0, time.Now()
+		})
+		return nil
+	}
 	d.device, d.uri, d.playing, d.base, d.since = device, uri, true, 0, time.Now()
 	return nil
 }
@@ -92,6 +107,7 @@ func (d *fakeDevice) Play(_ context.Context, device, uri string) error {
 func (d *fakeDevice) Resume(context.Context, string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	d.resumes++
 	if d.slowStart {
 		time.AfterFunc(150*time.Millisecond, func() {
 			d.mu.Lock()
@@ -125,6 +141,9 @@ func (d *fakeDevice) RepeatOff(context.Context, string) error { return nil }
 func (d *fakeDevice) SetVolume(_ context.Context, _ string, v int) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.volumeErr != nil {
+		return d.volumeErr
+	}
 	d.volumes = append(d.volumes, v)
 	return nil
 }
@@ -184,7 +203,7 @@ func newAllowedPlayer(t *testing.T, dev *fakeDevice, allowed func(context.Contex
 		Timings: Timings{
 			StartPoll: 5 * time.Millisecond, StartTimeout: 300 * time.Millisecond,
 			MidPoll: 200 * time.Millisecond, NearPoll: 50 * time.Millisecond, NearWindow: 600 * time.Millisecond,
-			FinalPoll: 20 * time.Millisecond, FinalWindow: 300 * time.Millisecond,
+			FinalPoll: 20 * time.Millisecond, FinalWindow: 300 * time.Millisecond, StopSettle: 30 * time.Millisecond,
 		},
 	})
 	t.Cleanup(p.Stop)
@@ -397,6 +416,7 @@ func TestRecheckRevokesPlayback(t *testing.T) {
 	mu.Unlock()
 	p.Cue(item(2))
 	done := p.Recheck()
+	expect(t, ev.next(t, time.Second), room.Failed, "e2", revoked)
 	expect(t, ev.next(t, time.Second), room.Ended, "e1", revoked)
 	<-done
 	ev.none(t, 200*time.Millisecond)
@@ -441,4 +461,126 @@ func TestRepeatRolloverEnds(t *testing.T) {
 	p.Cue(item(1))
 	expect(t, ev.next(t, time.Second), room.Started, "e1", nil)
 	expect(t, ev.next(t, 2*time.Second), room.Ended, "e1", nil)
+}
+
+func TestWithdrawCatchesAPlayThatLandsLate(t *testing.T) {
+	dev := newFakeDevice()
+	dev.dur = 3 * time.Second
+	dev.playDelay = 20 * time.Millisecond
+	p, ev := newTestPlayer(t, dev)
+	p.Cue(item(1))
+	time.Sleep(5 * time.Millisecond)
+	done := make(chan struct{})
+	p.Withdraw(func() { close(done) })
+	<-done
+	if _, _, playing := dev.stats(); playing {
+		t.Fatal("device still playing after the withdraw settled")
+	}
+	ev.none(t, 100*time.Millisecond)
+}
+
+func TestRoomPauseIsConfirmed(t *testing.T) {
+	dev := newFakeDevice()
+	dev.dur = 3 * time.Second
+	p, ev := newTestPlayer(t, dev)
+	p.Cue(item(1))
+	expect(t, ev.next(t, time.Second), room.Started, "e1", nil)
+	dev.mu.Lock()
+	dev.deafTo = dev.pauses + 1
+	dev.mu.Unlock()
+	p.Pause()
+	time.Sleep(200 * time.Millisecond)
+	if _, _, playing := dev.stats(); playing {
+		t.Fatal("device kept playing through a room pause")
+	}
+}
+
+func TestQuotaHoldsTheHandoverUntilTheTrackEnds(t *testing.T) {
+	dev := newFakeDevice()
+	dev.dur = 600 * time.Millisecond
+	p, ev := newTestPlayer(t, dev)
+	p.Cue(item(1))
+	start := time.Now()
+	expect(t, ev.next(t, time.Second), room.Started, "e1", nil)
+	dev.mu.Lock()
+	dev.stateErr = ErrQuota
+	dev.mu.Unlock()
+	expect(t, ev.next(t, 3*time.Second), room.Ended, "e1", ErrLost)
+	if took := time.Since(start); took < 600*time.Millisecond {
+		t.Fatalf("handover released after %v of a 600ms track", took)
+	}
+}
+
+func TestResumeLeavesTheHostsOwnTrack(t *testing.T) {
+	dev := newFakeDevice()
+	dev.dur = 3 * time.Second
+	p, ev := newTestPlayer(t, dev)
+	p.Cue(item(1))
+	expect(t, ev.next(t, time.Second), room.Started, "e1", nil)
+	p.Pause()
+	time.Sleep(100 * time.Millisecond)
+	dev.mu.Lock()
+	dev.uri, dev.resumes = URI(spotifyID(50)), 0
+	dev.mu.Unlock()
+	p.Resume()
+	expect(t, ev.next(t, time.Second), room.Ended, "e1", ErrInterrupted)
+	dev.mu.Lock()
+	defer dev.mu.Unlock()
+	if dev.resumes != 0 {
+		t.Fatal("resumed the host's track")
+	}
+}
+
+func TestRefusedMuteHoldsPlaybackUntilUnmuted(t *testing.T) {
+	dev := newFakeDevice()
+	dev.dur = 3 * time.Second
+	p, ev := newTestPlayer(t, dev)
+	p.Cue(item(1))
+	expect(t, ev.next(t, time.Second), room.Started, "e1", nil)
+	dev.mu.Lock()
+	dev.volumeErr = &APIError{Status: 403, Reason: "VOLUME_CONTROL_DISALLOW"}
+	dev.mu.Unlock()
+	p.SetVolume(0)
+	time.Sleep(100 * time.Millisecond)
+	if _, _, playing := dev.stats(); playing {
+		t.Fatal("still audible after a refused mute")
+	}
+	ev.none(t, 200*time.Millisecond)
+	p.SetVolume(50)
+	time.Sleep(100 * time.Millisecond)
+	if _, _, playing := dev.stats(); !playing {
+		t.Fatal("not resumed after unmuting")
+	}
+}
+
+func TestMutedStartOnADeviceWithoutVolumeControl(t *testing.T) {
+	dev := newFakeDevice()
+	dev.dur = 3 * time.Second
+	dev.volumeErr = &APIError{Status: 403, Reason: "VOLUME_CONTROL_DISALLOW"}
+	p, ev := newTestPlayer(t, dev)
+	p.SetVolume(0)
+	p.Cue(item(1))
+	expect(t, ev.next(t, time.Second), room.Started, "e1", nil)
+	time.Sleep(100 * time.Millisecond)
+	if _, _, playing := dev.stats(); playing {
+		t.Fatal("muted track audible")
+	}
+	ev.none(t, 300*time.Millisecond)
+}
+
+func TestRecheckDoesNotWaitOnAnAllowedStop(t *testing.T) {
+	dev := newFakeDevice()
+	dev.dur = 3 * time.Second
+	p, ev := newAllowedPlayer(t, dev, func(context.Context) error { return nil })
+	p.Cue(item(1))
+	expect(t, ev.next(t, time.Second), room.Started, "e1", nil)
+	dev.mu.Lock()
+	dev.deafTo = 1000
+	dev.mu.Unlock()
+	p.Skip("e1")
+	select {
+	case <-p.Recheck():
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("recheck waited on a stop it didn't ask for")
+	}
 }

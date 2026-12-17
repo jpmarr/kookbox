@@ -373,8 +373,12 @@ func TestStallAndReplace(t *testing.T) {
 		time.Sleep(time.Second)
 		gate <- dcPCM(1000, 7)
 		time.Sleep(time.Second)
-		if len(h.eventsOf(Stalled, "a")) != 2 || len(h.eventsOf(Unstalled, "a")) != 1 {
+		stalls, unstalls := h.eventsOf(Stalled, "a"), h.eventsOf(Unstalled, "a")
+		if len(stalls) != 2 || len(unstalls) != 1 {
 			t.Fatalf("events %+v", h.events)
+		}
+		if stalls[0].Elapsed != 1000 || unstalls[0].Elapsed != 1000 || stalls[1].Elapsed != 2000 {
+			t.Fatalf("elapsed: stalls %d, %d; unstall %d", stalls[0].Elapsed, stalls[1].Elapsed, unstalls[0].Elapsed)
 		}
 
 		pending, _, pClosed := gatedItem("pending")
@@ -412,7 +416,10 @@ func TestPause(t *testing.T) {
 		time.Sleep(time.Second)
 		h.stop()
 
-		p, r := h.one(Paused, ""), h.one(Resumed, "")
+		s, p, r := h.one(Started, "a"), h.one(Paused, "a"), h.one(Resumed, "a")
+		if s.Elapsed != 0 || p.Elapsed != p.StreamPos-s.StreamPos || r.Elapsed != p.Elapsed {
+			t.Fatalf("elapsed: started %d, paused %d at +%d, resumed %d", s.Elapsed, p.Elapsed, p.StreamPos-s.StreamPos, r.Elapsed)
+		}
 		pcm := h.enc.left()
 		if slices.ContainsFunc(pcm[p.StreamPos:r.StreamPos], func(v int16) bool { return v != 0 }) {
 			t.Fatal("audio while paused")

@@ -95,10 +95,13 @@ type Sink interface { Name() string; Run(ctx, subscribe Subscribe) error }
   - The refresh token is sealed with AES-256-GCM using `KOOKBOX_SECRET_KEY`.
   - One room at a time drives the account's Connect device.
   - Search fetches limit=10 pages.
+  - Search and track lookups send no `market`: `market=from_token` needs the `user-read-private` scope, which Kookbox does not request. Spotify still applies the account's country. A track unavailable there can appear in search and then fail at play, and the room skips it.
   - Requested tracks are added to the library with `autoplay = 0`, so they never fill background play.
   - Each track carries a link to open.spotify.com for attribution (Policy II.4).
-  - The router holds Spotify back for `KOOKBOX_SPOTIFY_HANDOVER` after streamed audio ends. It starts streamed audio only after Spotify confirms the device has stopped, including when a Spotify start is withdrawn. While Spotify can't be reached the handover stays blocked.
-  - Every Spotify start and resume re-checks the room's settings. Changing them (venue use, disabling, enabling another room) or unlinking stops Spotify playback first, and unlinking deletes the token only after that.
+  - The router holds Spotify back for `KOOKBOX_SPOTIFY_HANDOVER` after streamed audio ends. It starts streamed audio only after Spotify confirms the device has stopped, including when a Spotify start is withdrawn. While Spotify can't be reached the handover stays blocked. If Spotify refuses to answer (quota, lost link), it stays blocked until the track would have ended.
+  - Every Spotify start and resume re-checks the room's settings. Changing them (venue use, disabling, enabling another room) stops Spotify playback. Linking again and unlinking stop it first and change the token only once it has stopped; otherwise they fail and the token is kept.
+  - If the host plays something else on the device, the room carries on without pausing them, so their song can overlap the room's next streamed track.
+  - A device that refuses volume changes is paused while the room is muted. Its first moments can still be heard if a track starts while muted.
   - `NO_ACTIVE_DEVICE` and `PREMIUM_REQUIRED` during playback make Spotify unavailable in the room until the host chooses the device again.
   - Requested Spotify tracks are fetched as pending rows. They join the library only when the request is accepted (see [Merged search](#merged-search-and-adding-to-the-library)).
   - Without `KOOKBOX_SPOTIFY_CLIENT_ID`, Spotify tracks already in the library can't be requested.

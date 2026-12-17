@@ -63,6 +63,8 @@ class FakeAudio implements AudioOutput {
   final played = <String>[];
   int stops = 0;
   Object? refuse;
+  @override
+  double? positionSeconds;
 
   @override
   Stream<AudioEvent> get events => _events.stream;
@@ -111,6 +113,10 @@ class FakeBrowser implements Browser {
   final wakeupController = StreamController<void>.broadcast();
   final posted = <String>[];
   int reloads = 0;
+  ApiResponse anchorReply = const ApiResponse(200, {
+    'firstFrameStreamPosMs': 0,
+    'epoch': 0,
+  });
   bool passkeys = false;
   @override
   bool passkeysSupported = true;
@@ -179,6 +185,7 @@ class FakeBrowser implements Browser {
     (bodies[route] ??= []).add(body);
     if (gates[route] case final gate?) await gate.future;
     if (handlers[route] case final handler?) return handler(body);
+    if (method == 'GET' && path.contains('/stream/anchor?')) return anchorReply;
     switch (route) {
       case 'GET /api/me':
         if (meFailure case final status?) return ApiResponse(status);
@@ -239,12 +246,19 @@ class FakeBrowser implements Browser {
     return null;
   }
 
-  @override
-  String? readSetting(String key) => settings[key];
+  bool storageFails = false;
 
   @override
-  void writeSetting(String key, String? value) =>
-      value == null ? settings.remove(key) : settings[key] = value;
+  String? readSetting(String key) {
+    if (storageFails) throw StateError('storage unavailable');
+    return settings[key];
+  }
+
+  @override
+  void writeSetting(String key, String? value) {
+    if (storageFails) throw StateError('storage unavailable');
+    value == null ? settings.remove(key) : settings[key] = value;
+  }
 
   @override
   Stream<void> get wakeups => wakeupController.stream;
@@ -274,6 +288,23 @@ class FakeBrowser implements Browser {
 
   @override
   void openExternal(String url) => opened.add(url);
+
+  final gestures = <void Function()>[];
+
+  void gesture() {
+    for (final g in List.of(gestures)) {
+      g();
+    }
+  }
+
+  @override
+  void Function() onActivation(void Function() onGesture) {
+    gestures.add(onGesture);
+    return () => gestures.remove(onGesture);
+  }
+
+  @override
+  double monotonicMs = 0;
 }
 
 QueueEntry entry(String id, {String title = '', String by = ''}) => QueueEntry(
