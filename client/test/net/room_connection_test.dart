@@ -151,6 +151,40 @@ void main() {
     });
   });
 
+  test('live views carry the event that produced them', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.live(seq: 5);
+      final ev = queueEvent(room, 6, [insertOp(0, entry('r'))]);
+      h.event(ev);
+      expect(h.views.last.event?.queueChanged.ops.single.insert.entry.id, 'r');
+      expect(h.views.last.replayed, isFalse);
+      h.t.serverClose(1006);
+      h.flush();
+      expect(h.views.last.event, isNull);
+    });
+  });
+
+  test('a scheduled retry is visible and retryNow skips the wait', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.live(seq: 5);
+      h.localNow = 1000;
+      h.t.serverClose(1006);
+      h.flush();
+      final retryAt = h.conn.view.retryAtLocalMs;
+      expect(retryAt, isNotNull);
+      expect(retryAt, greaterThanOrEqualTo(1000));
+      expect(h.transports, hasLength(1));
+      h.conn.retryNow();
+      h.flush();
+      expect(h.transports, hasLength(2));
+      h.conn.retryNow();
+      h.flush();
+      expect(h.transports, hasLength(2));
+    });
+  });
+
   test('a resume with nothing missed goes live at once', () {
     fakeAsync((async) {
       final h = Harness(async)..conn.start();

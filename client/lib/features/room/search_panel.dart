@@ -263,7 +263,7 @@ class _SearchPanelState extends State<SearchPanel>
     final key = _key(t);
     setState(() => _requesting.add(key));
     final messenger = ScaffoldMessenger.of(context);
-    String message;
+    ToastData toast;
     try {
       await widget.send(
         Command(
@@ -273,16 +273,22 @@ class _SearchPanelState extends State<SearchPanel>
           ),
         ),
       );
-      message = 'Requested ${t.title}';
+      toast = ToastData('Requested ${t.title}');
     } on CommandError catch (e) {
-      message = 'Could not request ${t.title}: $e';
+      toast = ToastData(switch (e.error.code) {
+        ErrorCode.ERROR_CODE_QUOTA => 'Request limit reached',
+        ErrorCode.ERROR_CODE_BANNED => "You can't request right now",
+        _ => 'Could not request ${t.title}: $e',
+      }, kind: ToastKind.error);
     } catch (_) {
-      message =
-          'Lost the connection; check the queue before requesting ${t.title} again';
+      toast = ToastData(
+        'Lost the connection; check the queue before requesting ${t.title} again',
+        kind: ToastKind.error,
+      );
     }
     if (!mounted) return;
     setState(() => _requesting.remove(key));
-    toastVia(messenger, ToastData(message));
+    toastVia(messenger, toast);
   }
 
   @override

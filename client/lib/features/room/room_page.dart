@@ -14,8 +14,9 @@ import '../../domain/choreography.dart';
 import '../../motion/queue_choreographer.dart';
 import 'join_settings.dart';
 import 'play_queue.dart';
-import 'queue_view.dart';
+import 'notice_feed.dart';
 import 'search_panel.dart';
+import 'status_strip.dart';
 import 'room_shell.dart';
 import 'spotify_settings.dart';
 import 'theme_settings.dart';
@@ -216,9 +217,16 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                     ),
                   ],
                 ),
-                LinkBanner(
-                  status: view.status,
+                RoomStatusStrip(
+                  view: view,
+                  self: session.userId,
+                  onRetry: room.retryNow,
                   onReload: () => ref.read(browserProvider).reload(),
+                ),
+                RoomNoticeFeed(
+                  roomId: roomId,
+                  send: room.send,
+                  bottomInset: 96,
                 ),
                 Expanded(
                   child: IndexedStack(

@@ -10,6 +10,7 @@ import '../../platform/browser.dart';
 import '../../state/providers.dart';
 import '../../ui/room_theme_sync.dart';
 import '../room/queue_view.dart';
+import '../room/status_strip.dart';
 import 'heard_now_playing.dart';
 import 'join_qr_panel.dart';
 import 'pairing_screen.dart';
@@ -181,8 +182,10 @@ class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
       }
     });
     final content = [
-      LinkBanner(
-        status: view.status,
+      RoomStatusStrip(
+        view: view,
+        personal: false,
+        onRetry: ref.read(roomProvider(widget.roomId).notifier).retryNow,
         onReload: () => ref.read(browserProvider).reload(),
       ),
       if (view.status != LinkStatus.roomNotFound &&

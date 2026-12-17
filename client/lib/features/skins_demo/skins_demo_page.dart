@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/notices.dart';
+import '../../domain/room_strip.dart';
 import '../../motion/choreographed_queue.dart';
 import '../../motion/frame_clock.dart';
 import '../../motion/motion_scope.dart';
@@ -238,15 +240,24 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
           children: [
             Padding(padding: EdgeInsets.all(u * 2), child: controls),
             if (local.errors.isNotEmpty)
-              s.statusOverlay(
-                context,
-                StatusData('Theme rejected: ${local.errors.join('; ')}'),
+              _Padded(
+                s.quotaStrip(
+                  context,
+                  QuotaData(
+                    line: StripLine(StripIcon.closed, [
+                      TextRun('Theme rejected: ${local.errors.join('; ')}'),
+                    ], tone: StripTone.danger),
+                  ),
+                ),
               ),
             _Section(
               'Status overlay',
-              s.statusOverlay(
-                context,
-                const StatusData('Reconnecting…', actionLabel: 'Retry'),
+              Wrap(
+                spacing: u * 2,
+                runSpacing: u,
+                children: [
+                  for (final d in _statusSamples) s.statusOverlay(context, d),
+                ],
               ),
             ),
             _Section('Playing tile', NowPlaying(entry: playing)),
@@ -375,7 +386,27 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
             _Section(
               'Quota strip',
               _Padded(
-                s.quotaStrip(context, const QuotaData(used: 2, limit: 5)),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final line in _stripSamples)
+                      Padding(
+                        padding: EdgeInsets.only(bottom: u),
+                        child: s.quotaStrip(
+                          context,
+                          QuotaData(
+                            line: line,
+                            actionLabel: switch (line.action) {
+                              StripAction.retry => 'Retry now',
+                              StripAction.reload => 'Reload',
+                              null => null,
+                            },
+                            onAction: line.action == null ? null : () {},
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
             _Section(
@@ -385,17 +416,15 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
                   spacing: u * 2,
                   runSpacing: u,
                   children: [
-                    s.toast(
-                      context,
-                      const ToastData('Requested Soft Gradient'),
-                    ),
+                    for (final d in _toastSamples(() {})) s.toast(context, d),
                     TextButton(
                       key: const Key('show-toast'),
-                      onPressed: () => showToast(
-                        context,
-                        const ToastData('Requested Soft Gradient'),
-                      ),
-                      child: const Text('Show toast'),
+                      onPressed: () {
+                        for (final d in _toastSamples(() {})) {
+                          showToast(context, d);
+                        }
+                      },
+                      child: const Text('Show toasts'),
                     ),
                   ],
                 ),
@@ -521,3 +550,79 @@ class _TokenList extends StatelessWidget {
     );
   }
 }
+
+const _ali = ActorData(name: 'Ali', avatar: 'favorite:pink');
+const _sam = ActorData(name: 'Sam', avatar: 'headphones:teal');
+
+List<ToastData> _toastSamples(VoidCallback onAction) => [
+  const ToastData.rich(
+    [
+      TextRun('Ali', strong: true),
+      TextRun(' requested '),
+      TextRun('Dreams', strong: true),
+    ],
+    actor: _ali,
+    detail: 'Fleetwood Mac',
+    position: 1,
+    count: 3,
+  ),
+  const ToastData.rich(
+    [
+      TextRun('Ali', strong: true),
+      TextRun(' requested '),
+      TextRun('Heart of Glass', strong: true),
+    ],
+    actor: _ali,
+    detail: '“This one\'s for you…”',
+  ),
+  ToastData.rich(
+    const [
+      TextRun('Sam', strong: true),
+      TextRun(' wants to skip '),
+      TextRun('Midnight City', strong: true),
+    ],
+    kind: ToastKind.vote,
+    actor: _sam,
+    detail: 'Keep it or skip it?',
+    actions: [
+      ToastAction('Keep', onAction, tone: ToastActionTone.keep),
+      ToastAction('Skip', onAction, tone: ToastActionTone.skip),
+    ],
+  ),
+  const ToastData.rich([
+    TextRun("Couldn't play "),
+    TextRun('Teardrop', strong: true),
+  ], kind: ToastKind.error),
+];
+
+const _statusSamples = [
+  StatusData(glyph: StatusGlyph.pause, actor: _sam),
+  StatusData(glyph: StatusGlyph.volume, label: '40 %', actor: _ali),
+  StatusData(glyph: StatusGlyph.stall, label: 'Buffering…'),
+];
+
+const _stripSamples = [
+  StripLine(StripIcon.timer, [
+    TextRun('2', strong: true),
+    TextRun(' of 5 requests left · another in '),
+    TextRun('12:34', strong: true),
+  ]),
+  StripLine(StripIcon.timer, [
+    TextRun('You can request in '),
+    TextRun('4:05', strong: true),
+  ], tone: StripTone.warning),
+  StripLine(StripIcon.open, [
+    TextRun('Unlimited requests until '),
+    TextRun('5:30 PM', strong: true),
+  ]),
+  StripLine(StripIcon.banned, [
+    TextRun("You're banned until "),
+    TextRun('9:00 PM', strong: true),
+  ], tone: StripTone.danger),
+  StripLine(
+    StripIcon.offline,
+    [TextRun('Connection lost · retrying in '), TextRun('0:07', strong: true)],
+    tone: StripTone.warning,
+    action: StripAction.retry,
+  ),
+];

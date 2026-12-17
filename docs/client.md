@@ -100,8 +100,14 @@ It is the 2008 feel in a 2026 form: dark, lit by the album, with gel kept for th
 - **Poll pie:** the signature element. Each vote **wedge springs in**; a silver countdown sweeps; a win **bursts** (particle FX) and the tile collapses.
 - **Charts:** big outlined rank numerals with staggered OutBack entries; the Narky Chart gets its own tear-drop particle gag.
 - **Toolbar** built from permissions; an **accordion tab bar** (icon only when inactive; the active tab expands with a label, 150 ms).
-- **Status overlay:** a translucent circular glyph plus the actor's avatar, fading after 1.5 s.
-- **Quota strip:** live countdowns ("You can request in 12:34").
+- **Toasts** (`ui/toast_queue.dart`, `ui/toast_host.dart`): one at a time above the bottom bar, as a glass pill with the actor's avatar, a bold-name title and a sub-line (detail, "1 of 3"). They stay 2 s, or 6 s for errors and toasts with actions. Hovering pauses them and a tap or swipe dismisses. Vote toasts go ahead of the rest, and a toast with the same tag replaces the older one. `showToast` / `toastVia` feed the same queue. `features/room/notice_feed.dart` turns live room events into toasts through `domain/notices.dart`: requests (with the dedication), skips, polls (a running poll offers Keep / Skip unless you've voted, it's locked or you're banned; the result follows), failed tracks, and bans. Your own requests and replayed events stay silent. Names and avatars come from `GET /api/rooms/{room}/members`. Presence and new-music toasts need server events and come later.
+- **Status overlay:** a translucent circular glyph (play, pause, volume, buffering) plus the actor's avatar, fading after 1.5 s.
+- **Status strip** (`features/room/status_strip.dart`, the `quotaStrip` slot), under the header, shows one line, in this priority:
+  1. The connection: "Connection lost · retrying in 0:07" with **Retry now**, signed out, or a new version with **Reload**.
+  2. Your own ban.
+  3. Your request quota from `PolicyWindow`, counted down on server time: "2 of 5 requests left · another in 12:34", "You can request in 4:05" (or "at Mon 8:00 AM" beyond an hour), "Unlimited requests until 5:30 PM" (within 12 hours), "Requests are closed".
+
+  A reset is only promised when it comes before the next rule change. Once a deadline passes, the strip shows "Checking…" until the server sends the next window. `/display` shows only the connection line.
 - **Sound cues** (optional, off by default on phones): subtle UI clicks and a poll-won sting, played *only on* `/display`.
 
 **Flair budget:** effects target 60 fps on a mid-range phone (Chromium wasm) and a `/display` screen (the dev Mac for now; a Pi-class device later). Every effect has a static fallback, and a `fx: off | lite | full` setting (auto-detected from frame times).

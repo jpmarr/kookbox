@@ -8,6 +8,7 @@ import 'app/router.dart';
 import 'motion/motion_scope.dart';
 import 'skin/skin_scope.dart';
 import 'state/providers.dart';
+import 'ui/toast_host.dart';
 
 Future<void> main() async {
   usePathUrlStrategy();
@@ -42,7 +43,9 @@ class KookboxApp extends ConsumerWidget {
       title: 'kookbox',
       debugShowCheckedModeBanner: false,
       routerConfig: ref.watch(routerProvider),
-      builder: (_, child) => MotionScope(child: SkinScope(child: child!)),
+      builder: (_, child) => MotionScope(
+        child: SkinScope(child: ToastHost(child: child!)),
+      ),
     );
   }
 }

@@ -5,6 +5,8 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kookbox_client/domain/notices.dart';
+import 'package:kookbox_client/domain/room_strip.dart';
 import 'package:kookbox_client/motion/choreographed_queue.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
 import 'package:kookbox_client/skin/skin.dart';
@@ -108,9 +110,10 @@ class _Gallery extends StatelessWidget {
             s.quotaStrip(
               context,
               const QuotaData(
-                used: 3,
-                limit: 3,
-                resetsIn: Duration(minutes: 12, seconds: 34),
+                line: StripLine(StripIcon.timer, [
+                  TextRun('You can request in '),
+                  TextRun('12:34', strong: true),
+                ], tone: StripTone.warning),
               ),
             ),
           ),
@@ -120,8 +123,29 @@ class _Gallery extends StatelessWidget {
               const BalloonData(text: 'for the night shift', author: 'Ana'),
             ),
           ),
-          pad(s.toast(context, const ToastData('Ali requested Dreams'))),
-          s.statusOverlay(context, const StatusData('Reconnecting…')),
+          pad(
+            s.toast(
+              context,
+              const ToastData.rich(
+                [
+                  TextRun('Ali', strong: true),
+                  TextRun(' requested '),
+                  TextRun('Dreams', strong: true),
+                ],
+                actor: ActorData(name: 'Ali', avatar: 'favorite:pink'),
+                detail: 'Fleetwood Mac',
+                position: 1,
+                count: 2,
+              ),
+            ),
+          ),
+          s.statusOverlay(
+            context,
+            const StatusData(
+              glyph: StatusGlyph.pause,
+              actor: ActorData(name: 'Sam', avatar: 'headphones:teal'),
+            ),
+          ),
           s.chartRow(
             context,
             const ChartRowData(
