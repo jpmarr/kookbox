@@ -213,6 +213,14 @@ type RoomPolicy struct {
 	Policy     string
 }
 
+type RoomSpotify struct {
+	RoomID     int64
+	DeviceID   string
+	DeviceName string
+	Enabled    int64
+	VenueUse   int64
+}
+
 type RoomStreamKey struct {
 	RoomID    int64
 	KeyHash   []byte
@@ -225,6 +233,27 @@ type ShuffleBag struct {
 	Cycle           int64
 	DrawnAt         sql.NullInt64
 	ReservedEntryID sql.NullInt64
+}
+
+type SpotifyAccount struct {
+	ID           int64
+	Generation   int64
+	RefreshToken []byte
+	Scope        string
+	LinkedBy     sql.NullString
+	ConsentedAt  sql.NullInt64
+	RelinkNeeded int64
+	QuotaUntil   int64
+	TermsAck     string
+}
+
+type SpotifyOauthPending struct {
+	State      string
+	Verifier   []byte
+	UserID     string
+	DeviceID   string
+	Generation int64
+	CreatedAt  int64
 }
 
 type Track struct {
