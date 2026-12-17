@@ -368,4 +368,35 @@ void main() {
     expect(r.value, -50);
     expect(calls, lessThan(80));
   });
+
+  test('a stop then restart does not replay the stopped value', () {
+    final r = scalar(clock);
+    r.addListener(() {
+      if (r.target == 100 && r.value >= 50) r.stop();
+    });
+    r.animateTo(100, duration: half);
+    clock.frames(40);
+    expect(r.isAnimating, isFalse);
+    r.animateTo(0, duration: half);
+    clock.frames(1);
+    expect(r.isAnimating, isTrue);
+    clock.frames(40);
+    expect(r.value, 0);
+  });
+
+  test(
+    'an elapsed segment completes before a cross-listener retarget',
+    () async {
+      final leader = scalar(clock), follower = scalar(clock);
+      var frames = 0;
+      leader.addListener(() {
+        if (++frames == 2) follower.animateTo(20, duration: half);
+      });
+      leader.animateTo(100, duration: half);
+      final first = follower.animateTo(10, duration: frame * 2);
+      clock.frames(3);
+      follower.stop();
+      expect(await first, isTrue);
+    },
+  );
 }

@@ -281,6 +281,7 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
 
   Future<bool> _halt(bool completed) {
     _generation++;
+    _unannounced = false;
     _segment = null;
     _unlisten();
     final chain = _chain;
@@ -298,9 +299,14 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
   void _sync() {
     final segment = _segment;
     if (segment == null || clock.now == _start) return;
-    segment.sample((clock.now - _start).inMicroseconds / 1e6, _pos, _vel);
+    final t = (clock.now - _start).inMicroseconds / 1e6;
+    segment.sample(t, _pos, _vel);
+    if (_finished(segment, t)) _halt(true);
     _unannounced = true;
   }
+
+  static bool _finished(_Segment segment, double t) =>
+      segment is _SpringSegment ? segment.done(t) : t >= segment.duration;
 
   void _onFrame(Duration now) {
     final segment = _segment;
@@ -315,9 +321,7 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
     _unannounced = false;
     final t = (now - _start).inMicroseconds / 1e6;
     segment.sample(t, _pos, _vel);
-    final finished = segment is _SpringSegment
-        ? segment.done(t)
-        : t >= segment.duration;
+    final finished = _finished(segment, t);
     if (finished) {
       _segment = null;
       _unlisten();

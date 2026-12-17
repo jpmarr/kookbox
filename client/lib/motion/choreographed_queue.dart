@@ -209,10 +209,12 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
       }
     }
 
+    final reconciling =
+        !initial && (ops.isEmpty || ops.any((o) => o.historical));
     while (_history.length > widget.historyLimit) {
       final id = _history.removeAt(0);
       final t = _tiles[id];
-      if (t != null) _exit(t, id);
+      if (t != null) _exit(t, id, historical: reconciling);
     }
     final live = {
       ...?(view.nowPlaying == null ? null : [view.nowPlaying!.id]),
@@ -221,7 +223,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     _history.removeWhere((id) => live.contains(id));
     for (final MapEntry(key: id, value: t) in _tiles.entries.toList()) {
       if (t.exiting || live.contains(id) || _history.contains(id)) continue;
-      _exit(t, id);
+      _exit(t, id, historical: reconciling);
     }
 
     final targets = <String, (double, TileRole, QueueEntry?)>{};

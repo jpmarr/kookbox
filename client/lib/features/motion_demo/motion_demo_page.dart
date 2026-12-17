@@ -432,17 +432,25 @@ class _QueueDemoState extends State<_QueueDemo> {
     setState(() {});
   }
 
+  final _bursts = <Timer>{};
+
   void _burst() {
     var left = 40;
-    Timer.periodic(const Duration(milliseconds: 30), (t) {
-      if (!mounted || left-- <= 0) return t.cancel();
-      _step();
-    });
+    _bursts.add(
+      Timer.periodic(const Duration(milliseconds: 30), (t) {
+        if (left-- > 0) return _step();
+        t.cancel();
+        _bursts.remove(t);
+      }),
+    );
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    for (final t in _bursts) {
+      t.cancel();
+    }
     _choreographer.dispose();
     super.dispose();
   }
