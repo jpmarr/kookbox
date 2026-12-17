@@ -66,8 +66,6 @@ abstract interface class Browser {
   String? readSetting(String key);
   void writeSetting(String key, String? value);
 
-  /// Whether this browser can create and use passkeys here (WebAuthn in a
-  /// secure context).
   bool get passkeysSupported;
 
   /// Runs `navigator.credentials.create` with the server's JSON options and

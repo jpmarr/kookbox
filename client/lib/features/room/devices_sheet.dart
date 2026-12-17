@@ -67,14 +67,8 @@ class _DevicesSheetState extends ConsumerState<DevicesSheet> {
     }
   }
 
-  bool _fresh(PasskeyCeremony? c) =>
-      c != null &&
-      clock.now().isBefore(c.expiresAt.subtract(const Duration(seconds: 30)));
-
-  // Fetched ahead of the tap: Safari refuses WebAuthn once a network round
-  // trip separates it from the gesture.
   Future<void> _prefetch() async {
-    if (!_canAdd || _fresh(_ceremony)) return;
+    if (!_canAdd || (_ceremony?.fresh ?? false)) return;
     try {
       final c = await _api.beginPasskeyRegistration();
       if (mounted) setState(() => _ceremony = c);
@@ -82,7 +76,7 @@ class _DevicesSheetState extends ConsumerState<DevicesSheet> {
   }
 
   Future<void> _addPasskey() async {
-    final prefetched = _fresh(_ceremony) ? _ceremony : null;
+    final prefetched = (_ceremony?.fresh ?? false) ? _ceremony : null;
     setState(() {
       _busy = true;
       _passkeyError = null;

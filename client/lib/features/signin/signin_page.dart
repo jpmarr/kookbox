@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'package:clock/clock.dart';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -39,14 +37,8 @@ class _SignInPageState extends ConsumerState<SignInPage> {
     });
   }
 
-  bool _fresh(PasskeyCeremony? c) =>
-      c != null &&
-      clock.now().isBefore(c.expiresAt.subtract(const Duration(seconds: 30)));
-
-  // Fetched ahead of the tap: Safari refuses WebAuthn once a network round
-  // trip separates it from the gesture.
   Future<void> _prefetchPasskey() async {
-    if (_fetching || _fresh(_ceremony)) return;
+    if (_fetching || (_ceremony?.fresh ?? false)) return;
     if (!ref.read(browserProvider).passkeysSupported) return;
     _fetching = true;
     try {
@@ -66,7 +58,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
       replace = await _confirmReplace(session.name ?? 'someone') ?? false;
       if (!replace || !mounted) return;
     }
-    final prefetched = _fresh(_ceremony) ? _ceremony : null;
+    final prefetched = (_ceremony?.fresh ?? false) ? _ceremony : null;
     setState(() {
       _busy = true;
       _passkeyError = null;

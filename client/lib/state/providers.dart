@@ -262,10 +262,7 @@ class Session extends Notifier<SessionState> {
     signedOutByServer();
   }
 
-  /// Signs this device in with a passkey, using options from
-  /// [KookboxApi.beginPasskeySignIn] fetched before the tap so the browser
-  /// still sees the user's gesture. Throws [PasskeyException] when the browser
-  /// refuses.
+  /// Throws [PasskeyException] when the browser refuses.
   Future<void> passkeySignIn(
     PasskeyCeremony ceremony, {
     required bool replace,

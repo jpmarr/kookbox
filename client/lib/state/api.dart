@@ -144,13 +144,16 @@ class PasskeyInfo {
   );
 }
 
-/// WebAuthn options for the browser plus the server's ceremony id; valid until
-/// [expiresAt] on this device's clock.
+/// Fetch ahead of the tap: Safari refuses WebAuthn once a network round trip
+/// separates it from the gesture.
 class PasskeyCeremony {
   const PasskeyCeremony(this.json, this.expiresAt);
 
   final Map<String, Object?> json;
   final DateTime expiresAt;
+
+  bool get fresh =>
+      clock.now().isBefore(expiresAt.subtract(const Duration(seconds: 30)));
 
   Map<String, Object?> get options =>
       (json['options'] as Map? ?? const {}).cast<String, Object?>();
