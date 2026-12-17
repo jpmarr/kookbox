@@ -49,6 +49,7 @@ class _Tile {
   QueueEntry entry;
   TileRole role;
   bool exiting = false;
+  Poll? flashPoll;
   late double floor = height.value;
   int exitToken = 0;
   final Retarget<double> y, height, opacity, scale, flash;
@@ -180,6 +181,9 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     final reduced = _p.reduced;
     final ops = initial ? const <MotionOp>[] : c.ops;
 
+    final byId = {
+      for (final e in [?view.nowPlaying, ...view.queue]) e.id: e,
+    };
     for (final op in ops) {
       final t = _tiles[op.id];
       switch (op) {
@@ -197,6 +201,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
         case PromoteOp() when t != null && !t.exiting:
           t.role = TileRole.playing;
         case PollEndedOp() when t != null && !reduced:
+          t.entry = byId[op.id] ?? t.entry;
           _flash(t, op.votedOff ? 1 : .35);
         case CollapseOp() when t != null:
           _exit(t, op.id, votedOff: op.votedOff);
@@ -253,7 +258,14 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
         t.floor = _extent(role);
         t.scale.animateTo(1, duration: _p.standard, curve: _p.move);
       }
-      if (entry != null) t.entry = entry;
+      if (entry != null) {
+        t.entry = entry;
+        final flashed = t.flashPoll;
+        if (flashed != null && (!entry.hasPoll() || entry.poll != flashed)) {
+          t.flashPoll = null;
+          t.flash.jumpTo(0);
+        }
+      }
       final promoted = t.role != role || c.opFor<PromoteOp>(id) != null;
       t.role = role;
       _settle(
@@ -327,18 +339,14 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     }
     if (t.height.target == h) return;
     final grows = t.role == TileRole.playing;
-    final done = t.height.animateTo(
-      h,
-      duration: p.standard,
-      curve: grows && !historical ? p.promote : p.move,
-    );
+    final done = t.height.animateTo(h, duration: p.standard, curve: p.move);
     if (!promoted || historical || !grows) return;
     final gen = t.height.generation;
     done.then((ok) {
       if (!ok || t.exiting || t.role != TileRole.playing) return;
       if (t.height.generation != gen) return;
       final s = t.scale;
-      s.animateTo(1.06, duration: p.toggle, curve: p.fadeCurve).then((ok) {
+      s.animateTo(1.06, duration: p.toggle, curve: p.promote).then((ok) {
         if (ok &&
             !t.exiting &&
             t.role == TileRole.playing &&
@@ -350,6 +358,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
   }
 
   void _flash(_Tile t, double amount) {
+    t.flashPoll = t.entry.hasPoll() ? t.entry.poll : null;
     final f = t.flash;
     f.animateTo(amount, duration: _p.toggle, curve: _p.fadeCurve).then((ok) {
       if (ok && f.target == amount) {

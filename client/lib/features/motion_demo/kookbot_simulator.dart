@@ -82,6 +82,9 @@ class KookbotSimulator {
     return e;
   }
 
+  static bool _active(QueueEntry e) =>
+      e.hasPoll() && e.poll.outcome == PollOutcome.POLL_OUTCOME_UNSPECIFIED;
+
   Event _queue(List<QueueOp> ops) =>
       _event((e) => e.queueChanged = QueueChanged(ops: ops));
 
@@ -106,9 +109,11 @@ class KookbotSimulator {
       ]);
     }
     if (roll < .40) {
-      return _queue([
-        QueueOp(remove: QueueRemove(entryId: q[_rng.nextInt(q.length)].id)),
-      ]);
+      final e = q[_rng.nextInt(q.length)];
+      Event remove() => _queue([QueueOp(remove: QueueRemove(entryId: e.id))]);
+      if (!_active(e)) return remove();
+      _followUps.add(remove);
+      return _event((ev) => ev.pollCancelled = PollCancelled(entryId: e.id));
     }
     if (roll < .56) {
       return _queue([
@@ -120,10 +125,8 @@ class KookbotSimulator {
         ),
       ]);
     }
-    bool active(QueueEntry e) =>
-        e.hasPoll() && e.poll.outcome == PollOutcome.POLL_OUTCOME_UNSPECIFIED;
     final candidates = [?state.nowPlaying, ...q];
-    final polled = candidates.where(active).toList();
+    final polled = candidates.where(_active).toList();
     final unpolled = candidates.where((e) => !e.hasPoll()).toList();
     if (roll < .68 && polled.length < 2 && unpolled.isNotEmpty) {
       return _startPoll(unpolled);

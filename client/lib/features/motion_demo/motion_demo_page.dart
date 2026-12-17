@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/choreography.dart';
 import '../../motion/choreographed_queue.dart';
 import '../../motion/easing.dart';
 import '../../motion/frame_clock.dart';
+import '../../motion/motion_profile.dart';
 import '../../motion/motion_scope.dart';
 import '../../motion/retarget.dart';
 import '../../protocol/protocol.dart';
@@ -70,7 +72,11 @@ class _MotionDemoPageState extends State<MotionDemoPage> {
           builder: (context, box) {
             final wide = box.maxWidth > 900 && box.maxHeight > 600;
             final playground = _Playground(key: _playgroundKey, compact: !wide);
-            final queue = _QueueDemo(key: _queueKey, seed: widget.seed);
+            final queue = _QueueDemo(
+              key: _queueKey,
+              seed: widget.seed,
+              compact: !wide,
+            );
             return wide
                 ? Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -82,10 +88,7 @@ class _MotionDemoPageState extends State<MotionDemoPage> {
                 : SingleChildScrollView(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        playground,
-                        SizedBox(height: 900, child: queue),
-                      ],
+                      children: [playground, queue],
                     ),
                   );
           },
@@ -201,30 +204,35 @@ class _PlaygroundState extends State<_Playground> {
                 box.biggest,
                 ClipRRect(
                   borderRadius: BorderRadius.circular(16),
-                  child: GestureDetector(
+                  child: RawGestureDetector(
                     key: const Key('playground'),
                     behavior: HitTestBehavior.opaque,
-                    onTapUp: (d) {
-                      _home = d.localPosition;
-                      if (p.reduced) {
-                        puck.jumpTo(d.localPosition);
-                        return;
-                      }
-                      puck.animateTo(
-                        d.localPosition,
-                        duration: p.standard,
-                        curve: p.reduced ? p.fadeCurve : _easing.curve,
-                        keepVelocity: !p.reduced,
-                      );
-                    },
-                    onPanUpdate: (d) => puck.setDirect(d.localPosition),
-                    onPanEnd: (d) => p.reduced
-                        ? puck.jumpTo(_home)
-                        : puck.springTo(
-                            _home,
-                            spring: p.dragSpring,
-                            velocity: d.velocity.pixelsPerSecond,
+                    gestures: {
+                      TapGestureRecognizer:
+                          GestureRecognizerFactoryWithHandlers<
+                            TapGestureRecognizer
+                          >(
+                            TapGestureRecognizer.new,
+                            (r) => r.onTapUp = (d) => _tap(d.localPosition, p),
                           ),
+                      _PuckPan: GestureRecognizerFactoryWithHandlers<_PuckPan>(
+                        () => _PuckPan((at) => (at - puck.value).distance < 40),
+                        (r) {
+                          r.onUpdate = (d) => puck.setDirect(d.localPosition);
+                          r.onEnd = (d) {
+                            if (p.reduced) {
+                              puck.jumpTo(_home);
+                            } else {
+                              puck.springTo(
+                                _home,
+                                spring: p.dragSpring,
+                                velocity: d.velocity.pixelsPerSecond,
+                              );
+                            }
+                          };
+                        },
+                      ),
+                    },
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
@@ -260,6 +268,15 @@ class _PlaygroundState extends State<_Playground> {
     );
   }
 
+  void _tap(Offset at, MotionProfile p) {
+    _home = at;
+    if (p.reduced) {
+      _puck!.jumpTo(at);
+      return;
+    }
+    _puck!.animateTo(at, duration: p.standard, curve: _easing.curve);
+  }
+
   Widget _canvas(Widget child) => widget.compact
       ? SizedBox(height: 300, child: child)
       : Expanded(child: child);
@@ -287,6 +304,20 @@ class _PlaygroundState extends State<_Playground> {
     final at = clamp(puck.target);
     if (at != puck.target) puck.jumpTo(at);
     setState(() {});
+  }
+}
+
+/// Claims the arena at once when the pointer lands on the puck, so page
+/// scrolling can't steal the drag.
+class _PuckPan extends PanGestureRecognizer {
+  _PuckPan(this.onPuck);
+
+  final bool Function(Offset at) onPuck;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    if (onPuck(event.localPosition)) resolve(GestureDisposition.accepted);
   }
 }
 
@@ -348,9 +379,10 @@ class _PlaygroundPainter extends CustomPainter {
 }
 
 class _QueueDemo extends StatefulWidget {
-  const _QueueDemo({super.key, required this.seed});
+  const _QueueDemo({super.key, required this.seed, this.compact = false});
 
   final int seed;
+  final bool compact;
 
   @override
   State<_QueueDemo> createState() => _QueueDemoState();
@@ -398,9 +430,15 @@ class _QueueDemoState extends State<_QueueDemo> {
 
   @override
   Widget build(BuildContext context) {
+    final list = ChoreographedQueue(
+      choreographer: _choreographer,
+      builder: (context, e, role, flash) =>
+          DemoTile(entry: e, role: role, flash: flash),
+    );
     return Padding(
       padding: const EdgeInsets.all(12),
       child: Column(
+        mainAxisSize: widget.compact ? MainAxisSize.min : MainAxisSize.max,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Wrap(
@@ -446,15 +484,10 @@ class _QueueDemoState extends State<_QueueDemo> {
             ],
           ),
           const SizedBox(height: 8),
-          Expanded(
-            child: SingleChildScrollView(
-              child: ChoreographedQueue(
-                choreographer: _choreographer,
-                builder: (context, e, role, flash) =>
-                    DemoTile(entry: e, role: role, flash: flash),
-              ),
-            ),
-          ),
+          if (widget.compact)
+            list
+          else
+            Expanded(child: SingleChildScrollView(child: list)),
         ],
       ),
     );

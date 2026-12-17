@@ -231,6 +231,31 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('dragging the puck on a narrow page does not scroll', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(home: MotionScope(child: MotionDemoPage())),
+      ),
+    );
+    final canvas = tester.getTopLeft(find.byKey(const Key('playground')));
+    final scroll = tester.state<ScrollableState>(find.byType(Scrollable).first);
+    await tester.timedDragFrom(
+      canvas + const Offset(160, 160),
+      const Offset(0, -120),
+      const Duration(milliseconds: 400),
+    );
+    await tester.pump(frame);
+    expect(scroll.position.pixels, 0);
+    for (var i = 0; i < 90; i++) {
+      await tester.pump(frame);
+    }
+  });
+
   testWidgets('demo keeps its state across the layout breakpoint', (
     tester,
   ) async {
@@ -405,6 +430,60 @@ void main() {
         await tester.pump(frame);
       }
       expect(tileTops(tester).containsKey('np'), isFalse);
+    });
+
+    testWidgets('a promoted tile never overlaps the next one', (tester) async {
+      await tester.pumpWidget(queue());
+      push(track('a'));
+      push(queueEvent('main', ++seq, [removeOp('a')]));
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(frame);
+        final tops = tileTops(tester);
+        expect(
+          tops['a']! + tileHeight(tester, 'a'),
+          lessThanOrEqualTo(tops['b']! + .5),
+          reason: 'frame $i',
+        );
+      }
+    });
+
+    testWidgets('a resync that replaces the poll cancels its flash', (
+      tester,
+    ) async {
+      await tester.pumpWidget(queue());
+      push(
+        Event(
+          roomId: 'main',
+          seq: Int64(++seq),
+          pollStarted: PollStarted(entryId: 'b', poll: Poll()),
+        ),
+      );
+      push(
+        Event(
+          roomId: 'main',
+          seq: Int64(++seq),
+          pollEnded: PollEnded(
+            entryId: 'b',
+            poll: Poll(outcome: PollOutcome.POLL_OUTCOME_KEPT),
+          ),
+        ),
+      );
+      await tester.pump(frame);
+      c.push(
+        QueueView(s.epoch, s.nowPlaying, [entry('a'), entry('b'), entry('c')]),
+        live: false,
+      );
+      await tester.pump(frame);
+      final tile = tester.widget<DemoTile>(
+        find.descendant(
+          of: find.byKey(const ValueKey('tile-b')),
+          matching: find.byType(DemoTile),
+        ),
+      );
+      expect(tile.flash, 0);
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(frame);
+      }
     });
 
     testWidgets('exiting tiles ignore pointers', (tester) async {
