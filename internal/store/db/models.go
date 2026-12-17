@@ -61,6 +61,7 @@ type Device struct {
 	RevokedAt     sql.NullInt64
 	DisplayRoomID sql.NullInt64
 	PairedBy      sql.NullString
+	PasskeyID     sql.NullString
 }
 
 type DisplayPairing struct {
@@ -132,6 +133,22 @@ type Membership struct {
 	UserID    string
 	Role      string
 	CreatedAt int64
+}
+
+type Passkey struct {
+	ID                string
+	UserID            string
+	CredentialID      []byte
+	PublicKey         []byte
+	AttestationType   string
+	AttestationFormat string
+	Aaguid            []byte
+	SignCount         int64
+	Flags             int64
+	Transports        string
+	Name              string
+	CreatedAt         int64
+	LastUsedAt        sql.NullInt64
 }
 
 type PermissionOverride struct {

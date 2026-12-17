@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -245,5 +246,54 @@ func TestJoinRequestIDMigration(t *testing.T) {
 	}
 	if n, err := s.DecideJoinRequest(ctx, db.DecideJoinRequestParams{Status: "approved", RoomID: 1, UserID: rows[0].UserID, ID: rows[0].ID}); err != nil || n != 1 {
 		t.Errorf("migrated request not decidable: %d %v", n, err)
+	}
+}
+
+func TestPasskeysMigrationKeepsAuthEvents(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "k.db")
+	old, err := open(ctx, path, migrationsUpTo(t, 9))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`INSERT INTO users (id, name, created_at) VALUES ('u1', 'Pat', 1)`,
+		`INSERT INTO devices (id, user_id, token_hash, label, created_at, last_seen_at, expires_at) VALUES ('d1', 'u1', x'01', 'Phone', 1, 1, 9)`,
+		`INSERT INTO auth_events (kind, actor_id, at, data) VALUES ('handoff_created', 'u1', 5, '{"x":1}')`,
+	} {
+		if _, err := old.DB.ExecContext(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = old.Close()
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	events, err := s.ListAuthEvents(ctx)
+	if err != nil || len(events) != 1 || events[0].Kind != "handoff_created" || events[0].Data.String != `{"x":1}` {
+		t.Fatalf("events %+v %v", events, err)
+	}
+	if err := s.AppendAuthEvent(ctx, db.AppendAuthEventParams{Kind: "passkey_signin", At: 6}); err != nil {
+		t.Errorf("new kind refused: %v", err)
+	}
+	if _, err := s.DB.ExecContext(ctx, `DELETE FROM auth_events`); err == nil {
+		t.Error("auth_events lost its append-only trigger")
+	}
+	if err := s.InsertPasskey(ctx, db.InsertPasskeyParams{
+		ID: "pk1", UserID: "u1", CredentialID: []byte{1}, PublicKey: []byte{2}, AttestationType: "none", AttestationFormat: "none", Flags: 0x1d, Name: "Key", CreatedAt: 1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetDevicePasskey(ctx, db.SetDevicePasskeyParams{PasskeyID: sql.NullString{String: "pk1", Valid: true}, ID: "d1"}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.DeletePasskey(ctx, db.DeletePasskeyParams{ID: "pk1", UserID: "u1"}); err != nil || n != 1 {
+		t.Fatalf("delete %d %v", n, err)
+	}
+	var linked sql.NullString
+	if err := s.DB.QueryRowContext(ctx, `SELECT passkey_id FROM devices WHERE id = 'd1'`).Scan(&linked); err != nil || linked.Valid {
+		t.Errorf("device kept a deleted passkey: %v %v", linked, err)
 	}
 }

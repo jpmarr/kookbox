@@ -42,8 +42,9 @@ type Config struct {
 	TrustedProxies  []netip.Prefix
 	Logger          *slog.Logger
 	Now             func() time.Time
-	// PublicURL prefixes the absolute links put in QR codes.
-	PublicURL string
+	// PublicURL prefixes the absolute links put in QR codes. Its host is the passkey relying party ID.
+	PublicURL       string
+	DisablePasskeys bool
 }
 
 // Service owns users, devices, memberships, invites and stream keys.
@@ -67,12 +68,14 @@ type Service struct {
 	streams   map[*streamConn]struct{}
 
 	joinCodes map[int64]*joinCode
+	passkeys  *passkeys
 
-	failures *limiter
-	joins    *limiter
-	actions  *limiter
-	claims   *limiter
-	handoffs *limiter
+	failures      *limiter
+	joins         *limiter
+	actions       *limiter
+	claims        *limiter
+	handoffs      *limiter
+	passkeyLogins *limiter
 }
 
 // New loads the access cache from the store. With dev auth off it revokes every dev device.
@@ -88,6 +91,13 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 		subs: map[int]func(Revocation){}, memberSubs: map[int]func(int64, string){}, streamKeys: map[int64][]byte{}, streams: map[*streamConn]struct{}{},
 		joinCodes: map[int64]*joinCode{},
 		failures:  newLimiter(30, 10), joins: newLimiter(10, 5), actions: newLimiter(60, 20), claims: newLimiter(60, 30), handoffs: newLimiter(20, 10),
+		passkeyLogins: newLimiter(20, 10),
+	}
+	if !cfg.DisablePasskeys {
+		var err error
+		if s.passkeys, err = newPasskeys(cfg.PublicURL); err != nil {
+			return nil, err
+		}
 	}
 	if !cfg.DevAuth {
 		if _, err := s.st.RevokeDevDevices(ctx, s.nowNull()); err != nil {
