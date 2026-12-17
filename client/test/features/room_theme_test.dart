@@ -257,4 +257,42 @@ void main() {
       expect(find.text('Room theme'), findsNothing);
     }
   });
+
+  testWidgets('the owner sheet waits for the room before loading', (
+    tester,
+  ) async {
+    final browser = await pumpApp(tester, setUp: (b) => b.serverOwner = true);
+    await tester.pumpAndSettle();
+    final t = browser.transports.single;
+    await tester.tap(find.byKey(const Key('room-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Room theme'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byKey(const Key('theme-json')), findsNothing);
+    await goLive(tester, t);
+    t.pushEvent(
+      themeEvent(2, skin: 'minimal', tokens: {'rule.width': number(3)}),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byKey(const Key('theme-json')), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('theme-json')), '{}');
+    await tester.tap(find.byKey(const Key('theme-apply')));
+    await tester.pump();
+    expect(
+      tester.widget<TextField>(find.byKey(const Key('theme-json'))).enabled,
+      isFalse,
+    );
+    Navigator.of(tester.element(find.byKey(const Key('theme-json')))).pop();
+    t.pushResult(
+      pb.Result(
+        commandId: t.sent.last.id,
+        updateRoomTheme: pb.UpdateRoomThemeResult(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('room-menu')), findsOneWidget);
+  });
 }

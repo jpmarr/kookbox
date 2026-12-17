@@ -30,17 +30,15 @@ class ThemeSettingsSheet extends ConsumerStatefulWidget {
 }
 
 class _ThemeSettingsSheetState extends ConsumerState<ThemeSettingsSheet> {
-  late String _skinId;
+  String _skinId = defaultSkinId;
+  bool _loaded = false;
   final _json = TextEditingController();
   List<TokenError> _errors = const [];
   String? _serverError;
   bool _saving = false;
 
-  @override
-  void initState() {
-    super.initState();
+  void _load(pb.ResolvedTheme? current) {
     final skins = ref.read(skinRegistryProvider);
-    final current = ref.read(roomProvider(widget.roomId)).room.theme;
     final theme = current == null ? null : themeFromProto(current, skins);
     _skinId = theme?.skinId ?? defaultSkinId;
     final overrides = theme == null
@@ -50,6 +48,7 @@ class _ThemeSettingsSheetState extends ConsumerState<ThemeSettingsSheet> {
         ? ''
         : const JsonEncoder.withIndent('  ').convert(overrides);
     _validate();
+    _loaded = true;
   }
 
   @override
@@ -90,16 +89,25 @@ class _ThemeSettingsSheetState extends ConsumerState<ThemeSettingsSheet> {
       _saving = false;
       _serverError = error;
     });
-    if (error == null) Navigator.of(context).pop();
+    if (error == null && (ModalRoute.of(context)?.isCurrent ?? false)) {
+      Navigator.of(context).pop();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final skins = ref.watch(skinRegistryProvider);
-    final live =
-        ref.watch(roomProvider(widget.roomId).select((v) => v.status)) ==
-        LinkStatus.live;
+    final view = ref.watch(roomProvider(widget.roomId));
+    final live = view.status == LinkStatus.live;
     final text = Theme.of(context).textTheme;
+    if (!_loaded && view.room.hasSnapshot) _load(view.room.theme);
+    if (!_loaded) {
+      return const Padding(
+        padding: EdgeInsets.all(32),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    final editable = !_saving;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         20,
@@ -122,10 +130,12 @@ class _ThemeSettingsSheetState extends ConsumerState<ThemeSettingsSheet> {
                 for (final s in skins.values)
                   DropdownMenuItem(value: s.id, child: Text(s.name)),
               ],
-              onChanged: (id) => setState(() {
-                _skinId = id ?? defaultSkinId;
-                _validate();
-              }),
+              onChanged: editable
+                  ? (id) => setState(() {
+                      _skinId = id ?? defaultSkinId;
+                      _validate();
+                    })
+                  : null,
             ),
             const SizedBox(height: 12),
             Wrap(
@@ -135,10 +145,12 @@ class _ThemeSettingsSheetState extends ConsumerState<ThemeSettingsSheet> {
                   ActionChip(
                     key: Key('theme-preset-$key'),
                     label: Text(key),
-                    onPressed: () => setState(() {
-                      _json.text = value ?? '';
-                      _validate();
-                    }),
+                    onPressed: editable
+                        ? () => setState(() {
+                            _json.text = value ?? '';
+                            _validate();
+                          })
+                        : null,
                   ),
               ],
             ),
@@ -146,6 +158,7 @@ class _ThemeSettingsSheetState extends ConsumerState<ThemeSettingsSheet> {
             TextField(
               key: const Key('theme-json'),
               controller: _json,
+              enabled: editable,
               minLines: 4,
               maxLines: 12,
               decoration: const InputDecoration(
