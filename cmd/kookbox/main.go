@@ -279,12 +279,20 @@ func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway
 	if opts.devProxy != nil {
 		pages = web.NewDevProxy(opts.devProxy)
 	}
-	mux.Handle("/", toLocalhost(opts.publicURL, pages))
+	signedIn := func(w http.ResponseWriter, r *http.Request) bool {
+		if opts.auth == nil || r.Header.Get("Cookie") == "" {
+			return false
+		}
+		_, err := opts.auth.Authenticate(w, r)
+		return err == nil
+	}
+	mux.Handle("/", toLocalhost(opts.publicURL, signedIn, pages))
 	return mux, gw
 }
 
-// toLocalhost moves loopback-IP page loads to an http://localhost public URL, the only local origin passkeys accept.
-func toLocalhost(publicURL string, h http.Handler) http.Handler {
+// toLocalhost moves signed-out loopback-IP page loads to an http://localhost public URL, the only local origin passkeys
+// accept.
+func toLocalhost(publicURL string, signedIn func(http.ResponseWriter, *http.Request) bool, h http.Handler) http.Handler {
 	pub, err := url.Parse(publicURL)
 	if err != nil || pub.Scheme != "http" || !strings.EqualFold(pub.Hostname(), "localhost") {
 		return h
@@ -292,7 +300,7 @@ func toLocalhost(publicURL string, h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := url.URL{Host: r.Host}
 		if (r.Method == http.MethodGet || r.Method == http.MethodHead) && isLoopbackIP(host.Hostname()) &&
-			cmp.Or(host.Port(), "80") == cmp.Or(pub.Port(), "80") {
+			cmp.Or(host.Port(), "80") == cmp.Or(pub.Port(), "80") && !signedIn(w, r) {
 			http.Redirect(w, r, "http://"+pub.Host+r.URL.RequestURI(), http.StatusTemporaryRedirect)
 			return
 		}

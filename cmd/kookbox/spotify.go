@@ -342,8 +342,21 @@ func sameHost(host string, u *url.URL) bool {
 	return strings.EqualFold(r.Hostname(), u.Hostname()) && cmp.Or(r.Port(), def) == cmp.Or(u.Port(), def)
 }
 
+// handBack is the http://localhost public URL a loopback callback returns the browser to, if there is one.
+func (s *spotifyService) handBack() *url.URL {
+	p := s.env.public
+	if p != nil && p.Scheme == "http" && strings.EqualFold(p.Hostname(), "localhost") && isLoopbackIP(s.env.redirect.Hostname()) {
+		return p
+	}
+	return nil
+}
+
+func (s *spotifyService) linkFrom() *url.URL {
+	return cmp.Or(s.handBack(), s.env.redirect)
+}
+
 func (s *spotifyService) linkHere(host string) bool {
-	return sameHost(host, s.env.redirect) || s.env.public != nil && sameHost(host, s.env.public)
+	return sameHost(host, s.linkFrom())
 }
 
 func isJSONRequest(r *http.Request) bool {
@@ -418,6 +431,11 @@ type spotifyStatusJSON struct {
 	PolicyURL    string   `json:"policyUrl"`
 	RedirectURI  string   `json:"redirectUri"`
 	LinkHere     bool     `json:"linkHere"`
+	LinkFrom     string   `json:"linkFrom"`
+}
+
+func origin(u *url.URL) string {
+	return u.Scheme + "://" + u.Host
 }
 
 func millis(t time.Time) *int64 {
@@ -439,17 +457,13 @@ func (s *spotifyService) serveStatus(w http.ResponseWriter, r *http.Request, _ a
 		Linked: st.Linked, RelinkNeeded: st.RelinkNeeded, ExtraScopes: append([]string{}, st.ExtraScopes...),
 		ConsentedAt: millis(st.ConsentedAt), ExpiresAt: millis(st.ExpiresAt), QuotaUntil: millis(st.QuotaUntil),
 		TermsAcked: st.TermsAcked, TermsVersion: st.TermsVersion, PolicyURL: spotify.PolicyURL,
-		RedirectURI: s.env.redirect.String(), LinkHere: s.linkHere(r.Host),
+		RedirectURI: s.env.redirect.String(), LinkHere: s.linkHere(r.Host), LinkFrom: origin(s.linkFrom()),
 	})
 }
 
 func (s *spotifyService) serveLink(w http.ResponseWriter, r *http.Request, p auth.Principal) {
 	if !s.linkHere(r.Host) {
-		home := s.env.redirect
-		if s.env.public != nil {
-			home = s.env.public
-		}
-		writeAPIError(w, http.StatusConflict, fmt.Sprintf("open Kookbox at %s to link Spotify", home.Scheme+"://"+home.Host))
+		writeAPIError(w, http.StatusConflict, fmt.Sprintf("open Kookbox at %s to link Spotify", origin(s.linkFrom())))
 		return
 	}
 	st, err := s.acct.Status(r.Context())
@@ -470,12 +484,12 @@ func (s *spotifyService) serveLink(w http.ResponseWriter, r *http.Request, p aut
 }
 
 func (s *spotifyService) serveCallback(w http.ResponseWriter, r *http.Request) {
-	p, err := s.auth.Authenticate(w, r)
-	if errors.Is(err, auth.ErrUnauthenticated) && s.env.public != nil && !sameHost(r.Host, s.env.public) {
-		// Spotify only returns to a loopback IP over http, but the session cookie lives on the public host.
-		http.Redirect(w, r, s.env.public.Scheme+"://"+s.env.public.Host+spotifyCallbackPath+"?"+r.URL.RawQuery, http.StatusSeeOther)
+	if back := s.handBack(); back != nil && !sameHost(r.Host, back) {
+		// Spotify only returns to a loopback IP over http, but the link was started, and its session lives, on localhost.
+		http.Redirect(w, r, origin(back)+spotifyCallbackPath+"?"+r.URL.RawQuery, http.StatusSeeOther)
 		return
 	}
+	p, err := s.auth.Authenticate(w, r)
 	q := r.URL.Query()
 	r.URL.RawQuery = ""
 	state, code := q.Get("state"), q.Get("code")

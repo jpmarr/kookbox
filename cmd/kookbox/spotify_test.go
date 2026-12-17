@@ -373,6 +373,10 @@ func TestSpotifyLinksFromLocalhostThroughTheLoopbackCallback(t *testing.T) {
 	if want := "http://localhost:8080/api/spotify/callback?" + query; w.Code != http.StatusSeeOther || w.Header().Get("Location") != want {
 		t.Fatalf("loopback callback: %d %q, want %q", w.Code, w.Header().Get("Location"), want)
 	}
+	if w := at("127.0.0.1:8080", "owner", "GET", "/api/spotify/callback?"+query, ""); w.Code != http.StatusSeeOther ||
+		!strings.HasPrefix(w.Header().Get("Location"), "http://localhost:8080/") {
+		t.Fatalf("a loopback session must not consume the attempt: %d %q", w.Code, w.Header().Get("Location"))
+	}
 	if w := at("localhost:8080", "", "GET", "/api/spotify/callback?"+query, ""); w.Header().Get("Location") != "/?spotify=failed" {
 		t.Fatalf("signed-out callback on localhost must not hop again: %s", w.Header().Get("Location"))
 	}
@@ -381,8 +385,31 @@ func TestSpotifyLinksFromLocalhostThroughTheLoopbackCallback(t *testing.T) {
 	}
 }
 
+func TestSpotifyNeverHandsCodesToAPlainHTTPLANAddress(t *testing.T) {
+	f := newSpotifyFixture(t)
+	f.svc.env.public, _ = url.Parse("http://192.168.1.5:8080")
+	f.h = f.svc.handler()
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080/api/spotify/callback?code=c&state=s", nil)
+	w := httptest.NewRecorder()
+	f.h.ServeHTTP(w, req)
+	if loc := w.Header().Get("Location"); loc != "/?spotify=failed" {
+		t.Fatalf("callback handed off to %q", loc)
+	}
+	_, out, _ := f.call("owner", "GET", "/api/spotify", nil)
+	if out["linkHere"] != true || out["linkFrom"] != "http://127.0.0.1:8080" {
+		t.Fatalf("status: %v", out)
+	}
+}
+
 func TestLoopbackPagesGoToLocalhost(t *testing.T) {
 	pages := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	signedOut := func(http.ResponseWriter, *http.Request) bool { return false }
+	signedIn := func(http.ResponseWriter, *http.Request) bool { return true }
+	w := httptest.NewRecorder()
+	toLocalhost("http://localhost:8080", signedIn, pages).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080/display", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("signed-in loopback session was moved: %d %s", w.Code, w.Header().Get("Location"))
+	}
 	for _, tc := range []struct {
 		public, method, url, want string
 	}{
@@ -395,7 +422,7 @@ func TestLoopbackPagesGoToLocalhost(t *testing.T) {
 		{"https://kookbox.example", "GET", "http://127.0.0.1:8080/", ""},
 	} {
 		w := httptest.NewRecorder()
-		toLocalhost(tc.public, pages).ServeHTTP(w, httptest.NewRequest(tc.method, tc.url, nil))
+		toLocalhost(tc.public, signedOut, pages).ServeHTTP(w, httptest.NewRequest(tc.method, tc.url, nil))
 		if got := w.Header().Get("Location"); got != tc.want {
 			t.Errorf("%s %s (public %s): redirect %q, want %q", tc.method, tc.url, tc.public, got, tc.want)
 		}

@@ -279,8 +279,7 @@ class _SpotifySettingsSheetState extends ConsumerState<SpotifySettingsSheet> {
         ),
       if (!s.linkHere)
         Text(
-          'Open Kookbox at the address in your owner link to connect '
-          'Spotify.',
+          'Open Kookbox at ${s.linkFrom} to connect Spotify.',
           key: const Key('spotify-link-elsewhere'),
           style: text.bodySmall,
         ),

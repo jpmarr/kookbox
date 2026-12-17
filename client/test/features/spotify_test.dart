@@ -144,6 +144,54 @@ void main() {
       expect(browser.opened, ['https://developer.spotify.com/policy']);
     });
 
+    testWidgets('elsewhere, the sheet says where to connect Spotify', (
+      tester,
+    ) async {
+      final browser = await pumpApp(
+        tester,
+        setUp: (b) => b
+          ..serverOwner = true
+          ..member('main', ['join', 'manage_room'])
+          ..on(
+            'GET /api/rooms/main/join-requests',
+            (_) => const ApiResponse(200, {'requests': []}),
+          )
+          ..on(
+            'GET /api/rooms/main/spotify',
+            (_) => const ApiResponse(200, {
+              'available': false,
+              'reason': "Spotify isn't set up in this room",
+              'canManage': true,
+            }),
+          )
+          ..on(
+            'GET /api/spotify',
+            (_) => const ApiResponse(200, {
+              'linked': false,
+              'termsAcked': true,
+              'linkHere': false,
+              'linkFrom': 'http://localhost:8080',
+            }),
+          ),
+      );
+      await tester.pumpAndSettle();
+      await goLive(tester, browser.transports.single);
+      await tester.tap(find.byKey(const Key('room-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Spotify'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Open Kookbox at http://localhost:8080 to connect Spotify.'),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<ButtonStyleButton>(find.byKey(const Key('spotify-link')))
+            .onPressed,
+        isNull,
+      );
+    });
+
     testWidgets('a room manager marks the room for venue use', (tester) async {
       var venue = false;
       final browser = await pumpApp(
