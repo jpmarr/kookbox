@@ -388,6 +388,7 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(23)
   PolicyWindow ensurePolicyWindow() => $_ensure(16);
 
+  /// Per-connection: zero seq, not replayed; only for clients that set JoinRoom.progress.
   @$pb.TagNumber(24)
   ProgressChanged get progressChanged => $_getN(17);
   @$pb.TagNumber(24)
@@ -1757,7 +1758,7 @@ class Progress extends $pb.GeneratedMessage {
   void clearRunning() => $_clearField(3);
 }
 
-/// The playing entry paused, resumed, stalled or recovered on the room stream.
+/// The playing entry started, paused, resumed, stalled, recovered or ended on the room stream.
 class ProgressChanged extends $pb.GeneratedMessage {
   factory ProgressChanged({
     $core.String? entryId,

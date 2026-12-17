@@ -44,8 +44,8 @@ class _HeardNowPlayingState extends State<HeardNowPlaying>
     if (old.speaker != widget.speaker) {
       old.speaker.anchored.removeListener(_anchoredChanged);
       widget.speaker.anchored.addListener(_anchoredChanged);
-      _setTicker();
     }
+    _setTicker();
     _accept(_resolve());
   }
 
@@ -79,6 +79,7 @@ class _HeardNowPlayingState extends State<HeardNowPlaying>
     } else {
       _accept(h);
     }
+    if (!h.moving && _ticker.isActive) _ticker.stop();
   }
 
   bool _differs(Heard h) =>

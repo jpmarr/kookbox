@@ -773,6 +773,7 @@ func progressEvents(sub *subscriber) []string {
 func TestProgressFollowsTheStream(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r, p, _, sub := scripted(t, 5, 2)
+		sub.progress = true
 		id := startCued(t, r, p)
 		ev := func(k PlayerEventKind, entry string, pos, elapsed time.Duration) {
 			p.send(PlayerEvent{Kind: k, EntryID: entry, Pos: pos, Elapsed: elapsed, OnStream: true})
@@ -808,6 +809,7 @@ func TestProgressFollowsTheStream(t *testing.T) {
 func TestProgressAfterPausedStart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r, p, _, sub := scripted(t, 5, 2)
+		sub.progress = true
 		p.send(PlayerEvent{Kind: Paused, Pos: time.Second, OnStream: true})
 		id := startCued(t, r, p)
 		late := &subscriber{}
@@ -815,10 +817,10 @@ func TestProgressAfterPausedStart(t *testing.T) {
 		if g := late.events[0].GetSnapshot().GetNowPlayingProgress(); g.GetAtStreamPosMs() != 1500 || g.GetRunning() {
 			t.Fatalf("snapshot progress %v", g)
 		}
-		p.send(PlayerEvent{Kind: Ended, EntryID: id})
+		p.send(PlayerEvent{Kind: Ended, EntryID: id, Pos: 9 * time.Second, Elapsed: 0, OnStream: true})
 		stateOf(t, r)
-		if progressEvents(sub) != nil {
-			t.Fatalf("unexpected progress events %v", progressEvents(sub))
+		if got := progressEvents(sub); !slices.Equal(got, []string{id + "@9000:0:false"}) {
+			t.Fatalf("progress events %v", got)
 		}
 	})
 }
@@ -826,6 +828,7 @@ func TestProgressAfterPausedStart(t *testing.T) {
 func TestTimerPlayerHasNoProgress(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r, p, _, sub := scripted(t, 5, 2)
+		sub.progress = true
 		stateOf(t, r)
 		id := p.lastCue()
 		p.send(PlayerEvent{Kind: Started, EntryID: id})
@@ -850,6 +853,26 @@ func TestIdleTrackChangedCarriesTheEndPosition(t *testing.T) {
 		last := tcs[len(tcs)-1].GetTrackChanged()
 		if last.Entry != nil || last.GetStartsAtStreamPosMs() != 70000 {
 			t.Fatalf("idle TrackChanged %v", last)
+		}
+	})
+}
+
+func TestProgressIsOptInAndResentOnResume(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, _, old := scripted(t, 5, 2)
+		id := startCued(t, r, p)
+		p.send(PlayerEvent{Kind: Paused, EntryID: id, Pos: 5 * time.Second, Elapsed: 3500 * time.Millisecond, OnStream: true})
+		stateOf(t, r)
+		if progressEvents(old) != nil {
+			t.Fatal("progress sent to a client that did not ask for it")
+		}
+		checkModel(t, r, old)
+
+		st := stateOf(t, r)
+		back := &subscriber{progress: true}
+		join(t, r, back, st.epoch, st.seq)
+		if got := progressEvents(back); !slices.Equal(got, []string{id + "@5000:3500:false"}) {
+			t.Fatalf("progress on resume %v", got)
 		}
 	})
 }

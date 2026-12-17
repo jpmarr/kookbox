@@ -116,13 +116,17 @@ List<ProgressPoint> _seedTimeline(RoomState old, Snapshot s) {
     return const [ProgressPoint(entry: null, atStreamPosMs: 0)];
   }
   if (!s.hasNowPlayingStartsAtStreamPosMs()) return const [];
-  var timeline = _appendPoint(
-    old.epoch == s.epoch ? old.timeline : const [],
-    ProgressPoint(
-      entry: s.nowPlaying,
-      atStreamPosMs: s.nowPlayingStartsAtStreamPosMs.toInt(),
-    ),
+  final start = s.nowPlayingStartsAtStreamPosMs.toInt();
+  var timeline = old.epoch == s.epoch ? old.timeline : const <ProgressPoint>[];
+  final known = timeline.any(
+    (p) => p.entry?.id == s.nowPlaying.id && p.atStreamPosMs == start,
   );
+  if (!known) {
+    timeline = _appendPoint(
+      timeline,
+      ProgressPoint(entry: s.nowPlaying, atStreamPosMs: start),
+    );
+  }
   if (s.hasNowPlayingProgress()) {
     final g = s.nowPlayingProgress;
     timeline = _appendPoint(
@@ -150,6 +154,24 @@ RoomState applyEvent(RoomState state, Event event) {
     if (!state.hasSnapshot) return state;
     return state._with(
       policy: {for (final w in event.policyWindow.windows) w.permission: w},
+    );
+  }
+
+  if (event.whichBody() == Event_Body.progressChanged) {
+    if (!state.hasSnapshot) return state;
+    final c = event.progressChanged;
+    final i = state.timeline.lastIndexWhere((p) => p.entry?.id == c.entryId);
+    if (i < 0) return state;
+    return state._with(
+      timeline: _appendPoint(
+        state.timeline,
+        ProgressPoint(
+          entry: state.timeline[i].entry,
+          atStreamPosMs: c.progress.atStreamPosMs.toInt(),
+          elapsedMs: c.progress.elapsedMs,
+          running: c.progress.running,
+        ),
+      ),
     );
   }
 
@@ -230,22 +252,6 @@ RoomState applyEvent(RoomState state, Event event) {
       return state._with(seq: event.seq, paused: event.transportChanged.paused);
     case Event_Body.volumeChanged:
       return state._with(seq: event.seq, volume: event.volumeChanged.volume);
-    case Event_Body.progressChanged:
-      final c = event.progressChanged;
-      final i = state.timeline.lastIndexWhere((p) => p.entry?.id == c.entryId);
-      if (i < 0) return state._with(seq: event.seq);
-      return state._with(
-        seq: event.seq,
-        timeline: _appendPoint(
-          state.timeline,
-          ProgressPoint(
-            entry: state.timeline[i].entry,
-            atStreamPosMs: c.progress.atStreamPosMs.toInt(),
-            elapsedMs: c.progress.elapsedMs,
-            running: c.progress.running,
-          ),
-        ),
-      );
     case Event_Body.stallChanged:
       return state._with(seq: event.seq, stalled: event.stallChanged.stalled);
     case Event_Body.banned:

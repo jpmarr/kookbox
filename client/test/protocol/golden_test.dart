@@ -124,7 +124,7 @@ Map<String, Envelope> goldens() => {
       ),
   ),
   'event_progress_changed': event(
-    roomEvent(Int64(11))
+    Event(roomId: 'room-1', atUnixMs: atMs)
       ..progressChanged = ProgressChanged(
         entryId: 'e2',
         progress: Progress(

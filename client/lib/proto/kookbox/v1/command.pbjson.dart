@@ -169,6 +169,7 @@ const JoinRoom$json = {
     {'1': 'epoch', '3': 2, '4': 1, '5': 9, '10': 'epoch'},
     {'1': 'last_seq', '3': 3, '4': 1, '5': 4, '10': 'lastSeq'},
     {'1': 'policy_windows', '3': 4, '4': 1, '5': 8, '10': 'policyWindows'},
+    {'1': 'progress', '3': 5, '4': 1, '5': 8, '10': 'progress'},
   ],
 };
 
@@ -176,7 +177,7 @@ const JoinRoom$json = {
 final $typed_data.Uint8List joinRoomDescriptor = $convert.base64Decode(
     'CghKb2luUm9vbRIXCgdyb29tX2lkGAEgASgJUgZyb29tSWQSFAoFZXBvY2gYAiABKAlSBWVwb2'
     'NoEhkKCGxhc3Rfc2VxGAMgASgEUgdsYXN0U2VxEiUKDnBvbGljeV93aW5kb3dzGAQgASgIUg1w'
-    'b2xpY3lXaW5kb3dz');
+    'b2xpY3lXaW5kb3dzEhoKCHByb2dyZXNzGAUgASgIUghwcm9ncmVzcw==');
 
 @$core.Deprecated('Use requestDescriptor instead')
 const Request$json = {

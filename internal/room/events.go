@@ -101,6 +101,9 @@ func (r *Room) join(sub gateway.Subscription, epoch string, lastSeq uint64) {
 		}
 	}
 	r.subs[sub] = struct{}{}
+	if resumed {
+		r.sendProgress(sub, r.progressEvent())
+	}
 	r.sendWindow(sub, true, time.Now())
 	r.armPolicyTimer()
 }
@@ -115,4 +118,18 @@ func (r *Room) resync() {
 		}
 	}
 	r.refreshWindows()
+}
+
+func (r *Room) progressEvent() *kookboxv1.Event {
+	if r.progress == nil {
+		return nil
+	}
+	return &kookboxv1.Event{RoomId: r.cfg.Slug, AtUnixMs: time.Now().UnixMilli(), Body: &kookboxv1.Event_ProgressChanged{
+		ProgressChanged: &kookboxv1.ProgressChanged{EntryId: r.playing, Progress: r.progress}}}
+}
+
+func (r *Room) sendProgress(sub gateway.Subscription, ev *kookboxv1.Event) {
+	if ev != nil && sub.Progress() && !sub.Deliver(ev) {
+		r.dropSub(sub)
+	}
 }

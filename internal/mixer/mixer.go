@@ -460,7 +460,7 @@ func (m *Mixer) promote(kind fadeKind, frames int) {
 func (m *Mixer) endCurrent(reason EndReason, err error, kind fadeKind, frames int) {
 	d := m.current
 	m.current = nil
-	m.emit(Event{Kind: Ended, ItemID: d.item.ID, StreamPos: m.framePos, Reason: reason, Err: err})
+	m.emit(Event{Kind: Ended, ItemID: d.item.ID, StreamPos: m.framePos, Elapsed: d.played, Reason: reason, Err: err})
 	if kind == fadeNone || d.ring.len() == 0 {
 		d.retire()
 		return

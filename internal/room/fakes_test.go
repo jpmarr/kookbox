@@ -446,12 +446,14 @@ type subscriber struct {
 	lastSeq  uint64
 	modelErr error
 	policy   bool
+	progress bool
 	windows  []*kookboxv1.PolicyWindow
 }
 
 func (s *subscriber) Principal() auth.Principal { return auth.Principal{UserID: "dev:test"} }
 func (s *subscriber) ReplayBudget() int         { return s.budget }
 func (s *subscriber) PolicyWindows() bool       { return s.policy }
+func (s *subscriber) Progress() bool            { return s.progress }
 
 func (s *subscriber) Joined(ok *kookboxv1.JoinRoomResult, err *kookboxv1.Error) bool {
 	s.mu.Lock()
@@ -471,6 +473,13 @@ func (s *subscriber) Deliver(ev *kookboxv1.Event) bool {
 			s.fail("policy window with seq %d", ev.GetSeq())
 		}
 		s.windows = append(s.windows, pw)
+		return true
+	}
+	if ev.GetProgressChanged() != nil {
+		if ev.GetSeq() != 0 || !s.progress {
+			s.fail("progress with seq %d to a subscriber that wants it: %v", ev.GetSeq(), s.progress)
+		}
+		s.events = append(s.events, ev)
 		return true
 	}
 	s.events = append(s.events, ev)

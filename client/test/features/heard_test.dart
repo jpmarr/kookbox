@@ -35,7 +35,10 @@ class Script {
       );
 
   void _apply(Object body) {
-    final ev = Event(roomId: room, seq: Int64(++seq));
+    final ev = Event(
+      roomId: room,
+      seq: body is ProgressChanged ? null : Int64(++seq),
+    );
     switch (body) {
       case TrackChanged t:
         ev.trackChanged = t;
@@ -221,5 +224,69 @@ void main() {
     );
     expect([for (final p in s.state.timeline) p.entry!.id], ['z']);
     expect(s.at(1200), ('z', 0));
+  });
+
+  test('a resync snapshot keeps the pauses it already knew', () {
+    final s = Script(snap(now: song('a'), startsAt: 0));
+    s
+      ..progress('a', 10000, 10000, running: false)
+      ..progress('a', 40000, 10000);
+    s.state = applyEvent(
+      s.state,
+      Event(
+        roomId: room,
+        seq: Int64(60),
+        snapshot: Snapshot(
+          epoch: 'e1',
+          nowPlaying: song('a'),
+          nowPlayingStartsAtStreamPosMs: Int64(0),
+          nowPlayingProgress: Progress(
+            atStreamPosMs: Int64(40000),
+            elapsedMs: 10000,
+            running: true,
+          ),
+        ),
+      ),
+    );
+    expect(s.at(39000), ('a', 10000));
+    expect(s.at(45000), ('a', 15000));
+  });
+
+  test('elapsed never runs past a later point for the same track', () {
+    final s = Script(
+      snap(
+        now: song('b'),
+        startsAt: 20000,
+        progress: Progress(atStreamPosMs: Int64(30000), elapsedMs: 4000),
+      ),
+    );
+    expect(s.at(29000), ('b', 4000));
+  });
+
+  test('progress before the first snapshot is ignored', () {
+    final empty = RoomState(roomId: room);
+    final s = applyEvent(
+      empty,
+      Event(
+        roomId: room,
+        progressChanged: ProgressChanged(
+          entryId: 'a',
+          progress: Progress(atStreamPosMs: Int64(1)),
+        ),
+      ),
+    );
+    expect(s.timeline, isEmpty);
+  });
+
+  test('only a running track or an unheard point keeps the clock moving', () {
+    final s = Script(snap(now: song('a'), startsAt: 0));
+    expect(heardAt(s.state, 1000).moving, isTrue);
+    s.progress('a', 2000, 2000, running: false);
+    expect(heardAt(s.state, 1000).moving, isTrue);
+    expect(heardAt(s.state, 3000).moving, isFalse);
+    s.track(null, 2500);
+    expect(heardAt(s.state, 3000).moving, isFalse);
+    s.track(song('b'), 9000);
+    expect(heardAt(s.state, 3000).moving, isTrue);
   });
 }

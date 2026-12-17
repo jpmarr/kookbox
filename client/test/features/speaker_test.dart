@@ -154,7 +154,7 @@ void main() {
     });
   });
 
-  test('retries a missing anchor, then reconnects', () {
+  test('retries a missing anchor without interrupting playback', () {
     fakeAsync((async) {
       final audio = FakeAudio()..positionSeconds = 0;
       var calls = 0;
@@ -165,15 +165,16 @@ void main() {
       async.elapse(const Duration(seconds: 1));
       expect(s.heardPosMs(), 5);
 
-      anchors.reply = (_) => const ApiResponse(404);
+      anchors.reply = (_) => const ApiResponse(503);
       audio.emit(AudioEvent.error);
       async.elapse(const Duration(seconds: 1));
       audio.emit(AudioEvent.playing);
-      async.elapse(const Duration(seconds: 4));
+      final before = anchors.paths.length;
+      async.elapse(const Duration(minutes: 2));
       expect(s.value, SpeakerStatus.playing);
       expect(audio.played, hasLength(2));
-      async.elapse(const Duration(seconds: 2));
-      expect(audio.played, hasLength(3));
+      expect(anchors.paths.length - before, lessThan(15));
+      expect(s.heardPosMs(), isNull);
     });
   });
 

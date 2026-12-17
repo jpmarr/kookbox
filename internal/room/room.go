@@ -849,6 +849,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 
 func (r *Room) ended(ctx context.Context, ev PlayerEvent) error {
 	if r.playing == ev.EntryID {
+		r.progressed(ev)
 		r.clearStall(r.playing)
 		r.playing, r.playingPos, r.progress = "", nil, nil
 	}

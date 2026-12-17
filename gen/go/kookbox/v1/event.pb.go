@@ -377,6 +377,7 @@ type Event_PolicyWindow struct {
 }
 
 type Event_ProgressChanged struct {
+	// Per-connection: zero seq, not replayed; only for clients that set JoinRoom.progress.
 	ProgressChanged *ProgressChanged `protobuf:"bytes,24,opt,name=progress_changed,json=progressChanged,proto3,oneof"`
 }
 
@@ -1436,7 +1437,7 @@ func (x *Progress) GetRunning() bool {
 	return false
 }
 
-// The playing entry paused, resumed, stalled or recovered on the room stream.
+// The playing entry started, paused, resumed, stalled, recovered or ended on the room stream.
 type ProgressChanged struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	EntryId       string                 `protobuf:"bytes,1,opt,name=entry_id,json=entryId,proto3" json:"entry_id,omitempty"`

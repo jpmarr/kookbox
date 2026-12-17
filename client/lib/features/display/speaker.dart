@@ -18,8 +18,8 @@ class Speaker extends ValueNotifier<SpeakerStatus> {
     Backoff? backoff,
     Random? random,
     this.stallLimit = const Duration(seconds: 5),
-    this.anchorTries = 20,
     this.anchorRetry = const Duration(milliseconds: 250),
+    this.anchorRetryMax = const Duration(seconds: 30),
     this.driftCheck = const Duration(seconds: 30),
     this.maxLagMs = 4000,
   }) : _backoff = backoff ?? Backoff(),
@@ -30,8 +30,8 @@ class Speaker extends ValueNotifier<SpeakerStatus> {
 
   final String roomId;
   final Duration stallLimit;
-  final int anchorTries;
   final Duration anchorRetry;
+  final Duration anchorRetryMax;
   final Duration driftCheck;
   final int maxLagMs;
   final AudioOutput _audio;
@@ -155,9 +155,8 @@ class Speaker extends ValueNotifier<SpeakerStatus> {
 
   Future<void> _anchor(int attempt, String sid) async {
     _anchoring = true;
-    for (var i = 0; i < anchorTries; i++) {
-      if (i > 0) await Future<void>.delayed(anchorRetry);
-      if (attempt != _attempt || _disposed) return;
+    var delay = anchorRetry;
+    while (true) {
       final (_, body) = await _read(sid);
       if (attempt != _attempt || _disposed) return;
       if (body != null) {
@@ -168,8 +167,10 @@ class Speaker extends ValueNotifier<SpeakerStatus> {
         _drift = Timer.periodic(driftCheck, (_) => _checkDrift(attempt, sid));
         return;
       }
+      await Future<void>.delayed(delay);
+      if (attempt != _attempt || _disposed) return;
+      delay = delay * 2 > anchorRetryMax ? anchorRetryMax : delay * 2;
     }
-    _reconnect();
   }
 
   Future<void> _checkDrift(int attempt, String sid) async {

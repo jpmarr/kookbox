@@ -4,12 +4,15 @@ import '../../protocol/protocol.dart';
 import '../../state/room_state.dart';
 
 class Heard {
-  const Heard(this.entry, {this.elapsedMs});
+  const Heard(this.entry, {this.elapsedMs, this.moving = false});
 
   final QueueEntry? entry;
 
   /// Null when the position of the stream being heard is unknown.
   final int? elapsedMs;
+
+  /// False when nothing will change until the room sends more.
+  final bool moving;
 
   int get durationMs => entry?.track.durationMs ?? 0;
 }
@@ -17,15 +20,21 @@ class Heard {
 Heard heardAt(RoomState state, int? heardPosMs) {
   final timeline = state.timeline;
   if (heardPosMs == null || timeline.isEmpty) return Heard(state.nowPlaying);
-  final i = timeline.lastIndexWhere((p) => p.atStreamPosMs <= heardPosMs);
-  final p = timeline[max(i, 0)];
+  final i = max(
+    timeline.lastIndexWhere((p) => p.atStreamPosMs <= heardPosMs),
+    0,
+  );
+  final p = timeline[i];
+  final next = i + 1 < timeline.length ? timeline[i + 1] : null;
+  final pending = next != null && next.atStreamPosMs > heardPosMs;
   final entry = p.entry;
-  if (entry == null) return const Heard(null);
+  if (entry == null) return Heard(null, moving: pending);
   final now = state.nowPlaying;
   final shown = now != null && now.id == entry.id ? now : entry;
   final at = max(heardPosMs, p.atStreamPosMs);
   var elapsed = max(p.elapsedMs + (p.running ? at - p.atStreamPosMs : 0), 0);
+  if (next?.entry?.id == entry.id) elapsed = min(elapsed, next!.elapsedMs);
   final duration = shown.track.durationMs;
   if (duration > 0) elapsed = min(elapsed, duration);
-  return Heard(shown, elapsedMs: elapsed);
+  return Heard(shown, elapsedMs: elapsed, moving: p.running || pending);
 }

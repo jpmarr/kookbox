@@ -321,12 +321,14 @@ func (*Command_SetRoomTimeZone) isCommand_Kind() {}
 
 // An empty epoch or a zero last_seq asks for a Snapshot.
 // policy_windows: the client understands PolicyWindow events.
+// progress: the client understands ProgressChanged events.
 type JoinRoom struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RoomId        string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
 	Epoch         string                 `protobuf:"bytes,2,opt,name=epoch,proto3" json:"epoch,omitempty"`
 	LastSeq       uint64                 `protobuf:"varint,3,opt,name=last_seq,json=lastSeq,proto3" json:"last_seq,omitempty"`
 	PolicyWindows bool                   `protobuf:"varint,4,opt,name=policy_windows,json=policyWindows,proto3" json:"policy_windows,omitempty"`
+	Progress      bool                   `protobuf:"varint,5,opt,name=progress,proto3" json:"progress,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -385,6 +387,13 @@ func (x *JoinRoom) GetLastSeq() uint64 {
 func (x *JoinRoom) GetPolicyWindows() bool {
 	if x != nil {
 		return x.PolicyWindows
+	}
+	return false
+}
+
+func (x *JoinRoom) GetProgress() bool {
+	if x != nil {
+		return x.Progress
 	}
 	return false
 }
@@ -1856,12 +1865,13 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\n" +
 	"set_policy\x18\x13 \x01(\v2\x15.kookbox.v1.SetPolicyH\x00R\tsetPolicy\x12J\n" +
 	"\x12set_room_time_zone\x18\x14 \x01(\v2\x1b.kookbox.v1.SetRoomTimeZoneH\x00R\x0fsetRoomTimeZoneB\x06\n" +
-	"\x04kind\"{\n" +
+	"\x04kind\"\x97\x01\n" +
 	"\bJoinRoom\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x14\n" +
 	"\x05epoch\x18\x02 \x01(\tR\x05epoch\x12\x19\n" +
 	"\blast_seq\x18\x03 \x01(\x04R\alastSeq\x12%\n" +
-	"\x0epolicy_windows\x18\x04 \x01(\bR\rpolicyWindows\"\xca\x01\n" +
+	"\x0epolicy_windows\x18\x04 \x01(\bR\rpolicyWindows\x12\x1a\n" +
+	"\bprogress\x18\x05 \x01(\bR\bprogress\"\xca\x01\n" +
 	"\aRequest\x12\x1e\n" +
 	"\n" +
 	"dedication\x18\x01 \x01(\tR\n" +

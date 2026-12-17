@@ -510,11 +510,12 @@ func (r *Room) progressed(ev PlayerEvent) {
 	r.progress = &kookboxv1.Progress{
 		AtStreamPosMs: *pos,
 		ElapsedMs:     uint32(max(ev.Elapsed.Milliseconds(), 0)),
-		Running:       !r.streamPaused && !r.stalled,
+		Running:       ev.Kind != Ended && !r.streamPaused && !r.stalled,
 	}
-	r.publish(func(e *kookboxv1.Event) {
-		e.Body = &kookboxv1.Event_ProgressChanged{ProgressChanged: &kookboxv1.ProgressChanged{EntryId: ev.EntryID, Progress: r.progress}}
-	})
+	pe := r.progressEvent()
+	for sub := range r.subs {
+		r.sendProgress(sub, pe)
+	}
 }
 
 func (r *Room) clearStall(entryID string) {

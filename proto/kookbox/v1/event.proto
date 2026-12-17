@@ -27,6 +27,7 @@ message Event {
     Unbanned unbanned = 22;
     // Per-connection: zero seq, not replayed; always the complete map.
     PolicyWindow policy_window = 23;
+    // Per-connection: zero seq, not replayed; only for clients that set JoinRoom.progress.
     ProgressChanged progress_changed = 24;
   }
 }
@@ -151,7 +152,7 @@ message Progress {
   bool running = 3;
 }
 
-// The playing entry paused, resumed, stalled or recovered on the room stream.
+// The playing entry started, paused, resumed, stalled, recovered or ended on the room stream.
 message ProgressChanged {
   string entry_id = 1;
   Progress progress = 2;
