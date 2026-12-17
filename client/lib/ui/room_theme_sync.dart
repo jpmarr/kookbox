@@ -6,7 +6,6 @@ import '../skin/registry.dart';
 import '../state/providers.dart';
 import '../theme/server_theme.dart';
 
-/// Feeds the room's server-resolved theme to the skin while mounted.
 class RoomThemeSync extends ConsumerStatefulWidget {
   const RoomThemeSync({super.key, required this.roomId, required this.child});
 

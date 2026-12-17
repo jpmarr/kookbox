@@ -31,7 +31,6 @@ ResolvedTheme themeFromProto(pb.ResolvedTheme t, Map<String, Skin> skins) {
   );
 }
 
-/// The JSON overrides that turn [skin]'s defaults into [theme]'s tokens.
 Map<String, Object?> themeOverrides(Skin skin, ThemeTokens tokens) => {
   for (final key in skin.schema.defaults.keys)
     if (tokens[key] != null && tokens[key] != skin.schema.defaults[key])
