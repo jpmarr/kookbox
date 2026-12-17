@@ -283,8 +283,7 @@ func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway
 	return mux, gw
 }
 
-// toLocalhost sends pages opened on a loopback IP to the public URL when that is http://localhost, the only local
-// origin where passkeys work and so where the session cookie lives.
+// toLocalhost moves loopback-IP page loads to an http://localhost public URL, the only local origin passkeys accept.
 func toLocalhost(publicURL string, h http.Handler) http.Handler {
 	pub, err := url.Parse(publicURL)
 	if err != nil || pub.Scheme != "http" || !strings.EqualFold(pub.Hostname(), "localhost") {

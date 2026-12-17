@@ -342,8 +342,6 @@ func sameHost(host string, u *url.URL) bool {
 	return strings.EqualFold(r.Hostname(), u.Hostname()) && cmp.Or(r.Port(), def) == cmp.Or(u.Port(), def)
 }
 
-// linkHere reports whether a link started from this host can finish: on the callback's host, or on the public URL's
-// host, which the callback hands the browser back to.
 func (s *spotifyService) linkHere(host string) bool {
 	return sameHost(host, s.env.redirect) || s.env.public != nil && sameHost(host, s.env.public)
 }
