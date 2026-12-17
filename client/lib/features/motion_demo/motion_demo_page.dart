@@ -216,7 +216,10 @@ class _PlaygroundState extends State<_Playground> {
                             (r) => r.onTapUp = (d) => _tap(d.localPosition, p),
                           ),
                       _PuckPan: GestureRecognizerFactoryWithHandlers<_PuckPan>(
-                        () => _PuckPan((at) => (at - puck.value).distance < 40),
+                        // Recognizers outlive builds, so read the current puck
+                        // (a new clock replaces it) when the press lands.
+                        () =>
+                            _PuckPan((at) => (at - _puck!.value).distance < 40),
                         (r) {
                           r.onStart = (d) {
                             _dragStart = d.localPosition;

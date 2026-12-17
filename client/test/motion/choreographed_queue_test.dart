@@ -286,6 +286,49 @@ void main() {
     }
   });
 
+  testWidgets('the puck drags where it is after a clock change', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final page = GlobalKey();
+    Widget host(Key scope) => ProviderScope(
+      child: MaterialApp(
+        home: MotionScope(
+          key: scope,
+          child: MotionDemoPage(key: page),
+        ),
+      ),
+    );
+    await tester.pumpWidget(host(const ValueKey(1)));
+    final canvas = tester.getTopLeft(find.byKey(const Key('playground')));
+    await tester.tapAt(canvas + const Offset(40, 180));
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(frame);
+    }
+    // A new scope brings a new clock, which replaces the puck; send the
+    // new one elsewhere so the old one's spot is just canvas.
+    await tester.pumpWidget(host(const ValueKey(2)));
+    await tester.tapAt(canvas + const Offset(280, 60));
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(frame);
+    }
+    final scroll = tester.state<ScrollableState>(find.byType(Scrollable).first);
+    final gesture = await tester.startGesture(canvas + const Offset(40, 180));
+    await tester.pump(frame);
+    await gesture.moveBy(const Offset(0, -60));
+    await tester.pump(frame);
+    await gesture.moveBy(const Offset(0, -60));
+    await tester.pump(frame);
+    await gesture.up();
+    await tester.pump(frame);
+    expect(scroll.position.pixels, greaterThan(0));
+    for (var i = 0; i < 90; i++) {
+      await tester.pump(frame);
+    }
+  });
+
   testWidgets('demo keeps its state across the layout breakpoint', (
     tester,
   ) async {
@@ -485,31 +528,66 @@ void main() {
       }
     });
 
-    testWidgets('an insertion ahead of the queue never overlaps', (
+    for (final (name, between) in [
+      ('in one event', null),
+      ('in back-to-back events', 0),
+      for (final gap in [3, 8, 12, 20]) ('in events $gap frames apart', gap),
+    ]) {
+      testWidgets('insertions ahead of the queue $name never overlap', (
+        tester,
+      ) async {
+        await tester.pumpWidget(queue());
+        if (between == null) {
+          push(
+            queueEvent('main', ++seq, [
+              insertOp(0, entry('x')),
+              insertOp(1, entry('y')),
+            ]),
+          );
+        } else {
+          push(queueEvent('main', ++seq, [insertOp(0, entry('x'))]));
+          for (var i = 0; i < between; i++) {
+            await tester.pump(frame);
+          }
+          push(queueEvent('main', ++seq, [insertOp(1, entry('y'))]));
+        }
+        for (var i = 0; i < 40; i++) {
+          await tester.pump(frame);
+          expect(contentHeight(tester, 'x'), closeTo(64, .01));
+          final tops = tileTops(tester);
+          final order = ['np', 'x', 'y', 'a', 'b', 'c'];
+          for (var k = 0; k + 1 < order.length; k++) {
+            expect(
+              tops[order[k]]! + tileHeight(tester, order[k]),
+              lessThanOrEqualTo(tops[order[k + 1]]! + .5),
+              reason: 'frame $i: ${order[k]} over ${order[k + 1]}',
+            );
+          }
+        }
+        expect(tileHeight(tester, 'x'), closeTo(64, .01));
+        expect(contentHeight(tester, 'x'), closeTo(64, .01));
+      });
+    }
+
+    testWidgets('a historical removal holds a moving tile in place', (
       tester,
     ) async {
       await tester.pumpWidget(queue());
-      push(
-        queueEvent('main', ++seq, [
-          insertOp(0, entry('x')),
-          insertOp(1, entry('y')),
-        ]),
-      );
-      for (var i = 0; i < 40; i++) {
+      push(queueEvent('main', ++seq, [moveOp('c', 0)]));
+      for (var i = 0; i < 8; i++) {
         await tester.pump(frame);
-        expect(contentHeight(tester, 'x'), closeTo(64, .01));
-        final tops = tileTops(tester);
-        final order = ['np', 'x', 'y', 'a', 'b', 'c'];
-        for (var k = 0; k + 1 < order.length; k++) {
-          expect(
-            tops[order[k]]! + tileHeight(tester, order[k]),
-            lessThanOrEqualTo(tops[order[k + 1]]! + .5),
-            reason: 'frame $i: ${order[k]} over ${order[k + 1]}',
-          );
-        }
       }
-      expect(tileHeight(tester, 'x'), closeTo(64, .01));
-      expect(contentHeight(tester, 'x'), closeTo(64, .01));
+      final top = tileTops(tester)['c']!;
+      c.push(
+        QueueView(s.epoch, s.nowPlaying, [
+          ...s.queue.where((e) => e.id != 'c'),
+        ]),
+        live: false,
+      );
+      for (var i = 0; i < 10 && tileTops(tester).containsKey('c'); i++) {
+        await tester.pump(frame);
+        expect(tileTops(tester)['c'], closeTo(top, 2));
+      }
     });
 
     testWidgets('a resync that replaces the poll cancels its flash', (

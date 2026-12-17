@@ -50,6 +50,9 @@ class _Tile {
   QueueEntry entry;
   TileRole role;
   bool exiting = false;
+
+  /// Inserted ahead of existing tiles and still growing into its gap.
+  bool opening = false;
   Poll? flashPoll;
   double floor;
   int exitToken = 0;
@@ -244,40 +247,48 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
       place(e.id, TileRole.queued, e);
     }
 
-    // An entry inserted ahead of existing tiles lands where they still are;
-    // it opens its own gap, growing in step with their move down.
+    // An entry inserted ahead of existing tiles starts as a sliver at the
+    // current top of the tile it displaces and opens its gap in step with
+    // that tile's move, so it never sits in the path of anything below it,
+    // however many insertions arrive together or in quick succession.
     final order = targets.keys.toList();
-    final lastExisting = order.lastIndexWhere(_tiles.containsKey);
-    _Tile? above, opening;
+    final successors = List<_Tile?>.filled(order.length, null);
+    _Tile? next;
+    for (var i = order.length - 1; i >= 0; i--) {
+      successors[i] = next;
+      next = _tiles[order[i]] ?? next;
+    }
+    _Tile? above;
     var index = -1;
     for (final MapEntry(key: id, value: (ty, role, entry)) in targets.entries) {
       index++;
       var t = _tiles[id];
       if (t == null) {
         final animated = !initial && !_p.reduced;
-        final displacing = animated && index < lastExisting;
-        // A run of insertions ahead of existing tiles opens as one group
-        // from where the run starts, so none sits in the path of the tiles
-        // it displaces.
+        final successor = animated ? successors[index] : null;
+        final displacing = successor != null;
         final clear = !animated
             ? ty
-            : displacing && opening != null
-            ? opening.y.value
+            : successor != null
+            ? successor.y.value
             : above == null
             ? ty
             : math.max(ty, above.y.value + above.height.value + widget.gap);
         t = above = _create(entry!, role, clear);
-        opening = displacing ? (opening ?? t) : null;
         if (clear != ty) {
           t.y.animateTo(ty, duration: _p.standard, curve: _p.move);
         }
         if (displacing) {
+          // Tiles above still opening from an earlier insertion restart with
+          // this one: with the whole run on one timeline and curve, each gap
+          // eases between two non-negative sizes and never closes.
+          for (var k = index - 1; k >= 0; k--) {
+            final o = _tiles[order[k]];
+            if (o == null || !o.opening || !o.height.isAnimating) break;
+            _open(o);
+          }
           t.height.jumpTo(0);
-          t.height.animateTo(
-            _extent(role),
-            duration: _p.standard,
-            curve: _p.move,
-          );
+          _open(t);
         }
         _enter(
           t,
@@ -287,7 +298,6 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
         continue;
       }
       above = t;
-      opening = null;
       if (t.exiting) {
         t.exiting = false;
         t.exitToken++;
@@ -344,6 +354,35 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     t.scale.animateTo(1, duration: _p.standard, curve: _p.enter);
   }
 
+  /// Grows an inserted tile to full size (and finishes any move) on a fresh
+  /// timeline, without carried velocity.
+  void _open(_Tile t) {
+    final p = _p;
+    t.opening = true;
+    if (t.y.isAnimating) {
+      final ty = t.y.target;
+      t.y
+        ..stop()
+        ..animateTo(
+          ty,
+          duration: p.standard,
+          curve: p.move,
+          keepVelocity: false,
+        );
+    }
+    final h = t.height..stop();
+    h
+        .animateTo(
+          _extent(t.role),
+          duration: p.standard,
+          curve: p.move,
+          keepVelocity: false,
+        )
+        .then((ok) {
+          if (ok) t.opening = false;
+        });
+  }
+
   void _settle(
     _Tile t,
     double ty, {
@@ -374,6 +413,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
       t.opacity.animateTo(o, duration: p.standard, curve: p.fadeCurve);
     }
     if (t.height.target == h) return;
+    t.opening = false;
     final grows = t.role == TileRole.playing;
     final done = t.height.animateTo(h, duration: p.standard, curve: p.move);
     if (!promoted || historical || !grows) return;
@@ -411,6 +451,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
   }) {
     if (t.exiting) return;
     t.exiting = true;
+    t.opening = false;
     final token = ++t.exitToken;
     _history.remove(id);
     final p = _p;
@@ -425,6 +466,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     );
     final Future<bool> gone;
     if (fadeOnly) {
+      t.y.stop();
       t.height.stop();
       t.scale.stop();
       gone = faded;
