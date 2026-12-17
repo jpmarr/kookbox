@@ -71,7 +71,7 @@ var (
 
 func newSpotifyService(cfg *spotifyEnv, st *store.Store, authn spotifyAuth, perms func(int64) rules.Permissions, logger *slog.Logger) *spotifyService {
 	s := &spotifyService{env: cfg, st: st, auth: authn, perms: perms, log: logger,
-		players: map[*spotifyPlayer]struct{}{}, faults: map[string]string{}, stopWithin: 15 * time.Second}
+		players: map[*spotifyPlayer]struct{}{}, faults: map[string]string{}, stopWithin: 8 * time.Second}
 	s.acct = spotify.NewAccount(spotify.Config{
 		ClientID: cfg.clientID, RedirectURI: cfg.redirect.String(), Key: cfg.key, Queries: st.Queries, Logger: logger,
 		AccountsURL: cfg.accountsURL, APIURL: cfg.apiURL, ImageURL: cfg.imageURL, LinkGuard: s.withPlaybackStopped,

@@ -567,3 +567,20 @@ func TestMutedStartOnADeviceWithoutVolumeControl(t *testing.T) {
 	}
 	ev.none(t, 300*time.Millisecond)
 }
+
+func TestRecheckDoesNotWaitOnAnAllowedStop(t *testing.T) {
+	dev := newFakeDevice()
+	dev.dur = 3 * time.Second
+	p, ev := newAllowedPlayer(t, dev, func(context.Context) error { return nil })
+	p.Cue(item(1))
+	expect(t, ev.next(t, time.Second), room.Started, "e1", nil)
+	dev.mu.Lock()
+	dev.deafTo = 1000
+	dev.mu.Unlock()
+	p.Skip("e1")
+	select {
+	case <-p.Recheck():
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("recheck waited on a stop it didn't ask for")
+	}
+}

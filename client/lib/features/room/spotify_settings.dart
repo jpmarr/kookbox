@@ -132,9 +132,11 @@ class _SpotifySettingsSheetState extends ConsumerState<SpotifySettingsSheet> {
     });
     try {
       await action();
+      if (!mounted) return;
       ref.invalidate(roomSpotifyProvider(widget.roomId));
       await _load();
     } catch (e) {
+      if (!mounted) return;
       ref.invalidate(roomSpotifyProvider(widget.roomId));
       await _load();
       if (mounted) setState(() => _error = '$e');

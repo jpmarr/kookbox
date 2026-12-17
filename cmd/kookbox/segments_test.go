@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -308,5 +309,56 @@ func TestSegmentsForwardARecueWithNewMetadata(t *testing.T) {
 	time.Sleep(20 * time.Millisecond)
 	if n := r.player(t).cueCount("s"); n != 2 {
 		t.Fatalf("s cued %d times", n)
+	}
+}
+
+type fakeStream struct {
+	mu   sync.Mutex
+	cues []string
+	emit func(room.PlayerEvent)
+}
+
+func (s *fakeStream) Cue(it *room.Item) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if it == nil {
+		s.cues = append(s.cues, "")
+		return
+	}
+	s.cues = append(s.cues, it.EntryID)
+}
+func (*fakeStream) Skip(string)   {}
+func (*fakeStream) Pause()        {}
+func (*fakeStream) Resume()       {}
+func (*fakeStream) SetVolume(int) {}
+
+func (s *fakeStream) log() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.cues...)
+}
+
+func TestSegmentsWithdrawAStreamCopyCuedAfterItStarted(t *testing.T) {
+	stream := &fakeStream{}
+	inner := func(_ string, emit func(room.PlayerEvent)) (room.Player, func(), error) {
+		stream.emit = emit
+		return stream, func() {}, nil
+	}
+	rec := &recorder{ch: make(chan room.PlayerEvent, 32)}
+	p, stop, err := segmentPlayers(inner, &fakeRouter{device: "dev"}, 0)("main", rec.emit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(stop)
+	p.Cue(localItem("a", time.Minute))
+	time.Sleep(20 * time.Millisecond)
+	stream.emit(room.PlayerEvent{Kind: room.Started, EntryID: "a"})
+	rec.want(t, room.Started, "a")
+	p.Cue(localItem("a", time.Minute))
+	time.Sleep(20 * time.Millisecond)
+	p.Cue(spotifyItem("s"))
+	time.Sleep(20 * time.Millisecond)
+	if got := fmt.Sprint(stream.log()); got != "[a  a ]" {
+		t.Fatalf("stream cues %s", got)
 	}
 }

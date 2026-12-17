@@ -171,13 +171,16 @@ func (p *ConnectPlayer) Withdraw(done func()) {
 func (p *ConnectPlayer) Recheck() <-chan struct{} {
 	done := make(chan struct{})
 	p.post(func() {
-		if err := p.allowed(); err != nil {
-			if p.cue != nil {
-				p.cfg.Emit(room.PlayerEvent{Kind: room.Failed, EntryID: p.cue.EntryID, Err: err})
-				p.cue = nil
-			}
-			p.halt(p.event(err))
+		err := p.allowed()
+		if err == nil {
+			close(done)
+			return
 		}
+		if p.cue != nil {
+			p.cfg.Emit(room.PlayerEvent{Kind: room.Failed, EntryID: p.cue.EntryID, Err: err})
+			p.cue = nil
+		}
+		p.halt(p.event(err))
 		p.whenSettled(func() { close(done) })
 	})
 	return done
@@ -543,7 +546,7 @@ func (p *ConnectPlayer) pollStop(ctx context.Context, st *PlayerState, err error
 		p.finish(p.pend)
 	case err != nil && !isTransient(err):
 		p.stopTries++
-	case err == nil && p.stopTries > 0 && st.Item != nil && st.Item.URI != p.uri:
+	case err == nil && p.stopTries > 0 && p.pend != nil && p.pend.Kind == room.Ended && st.Item != nil && st.Item.URI != p.uri:
 		// Something else started after our pause: the host has taken the device over.
 		p.finish(p.pend)
 	default:

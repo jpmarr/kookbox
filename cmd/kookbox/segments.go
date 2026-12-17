@@ -267,9 +267,6 @@ func (p *segmentPlayer) event(from side, ev room.PlayerEvent) {
 		if p.cue != nil && p.cue.EntryID == ev.EntryID {
 			p.cue = nil
 		}
-		if p.givenIt != nil && p.givenIt.EntryID == ev.EntryID {
-			p.given, p.givenIt = noSide, nil
-		}
 	case room.Ended:
 		if p.active == from && p.playing == ev.EntryID {
 			p.active, p.playing = noSide, ""
