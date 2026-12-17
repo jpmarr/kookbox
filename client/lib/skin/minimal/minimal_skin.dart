@@ -192,7 +192,7 @@ class MinimalSkin extends Skin {
     final progress = d.progress;
     return Container(
       key: const Key('now-playing-pinned'),
-      color: t.color(Tk.background),
+      color: t.color(Tk.background).withValues(alpha: 1),
       padding: EdgeInsets.fromLTRB(u * 3, u * 1.5, u * 3, u),
       child: Column(
         mainAxisSize: MainAxisSize.min,

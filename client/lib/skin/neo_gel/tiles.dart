@@ -276,7 +276,7 @@ class NeoGelPlayingTile extends StatelessWidget {
           ? surface
           : DecoratedBox(
               decoration: BoxDecoration(
-                color: t.color(Tk.background),
+                color: t.color(Tk.background).withValues(alpha: 1),
                 borderRadius: BorderRadius.circular(radius),
               ),
               child: surface,
