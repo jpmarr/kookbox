@@ -109,6 +109,57 @@ class HandoffPreview {
   final String? avatar;
 }
 
+class DeviceInfo {
+  const DeviceInfo({
+    required this.id,
+    required this.label,
+    this.lastSeenAt,
+    this.current = false,
+  });
+
+  final String id;
+  final String label;
+  final DateTime? lastSeenAt;
+  final bool current;
+}
+
+class PasskeyInfo {
+  const PasskeyInfo({
+    required this.id,
+    required this.name,
+    this.createdAt,
+    this.lastUsedAt,
+  });
+
+  final String id;
+  final String name;
+  final DateTime? createdAt;
+  final DateTime? lastUsedAt;
+
+  static PasskeyInfo fromJson(Map<Object?, Object?> b) => PasskeyInfo(
+    id: b['id'] as String? ?? '',
+    name: b['name'] as String? ?? '',
+    createdAt: parseTime(b['createdAt']),
+    lastUsedAt: parseTime(b['lastUsedAt']),
+  );
+}
+
+/// Fetch ahead of the tap: Safari refuses WebAuthn once a network round trip
+/// separates it from the gesture.
+class PasskeyCeremony {
+  const PasskeyCeremony(this.json, this.expiresAt);
+
+  final Map<String, Object?> json;
+  final DateTime expiresAt;
+
+  bool get fresh =>
+      clock.now().isBefore(expiresAt.subtract(const Duration(seconds: 30)));
+
+  Map<String, Object?> get options =>
+      (json['options'] as Map? ?? const {}).cast<String, Object?>();
+  String get id => json['ceremony'] as String? ?? '';
+}
+
 class KookboxApi {
   KookboxApi(this._browser);
 
@@ -239,6 +290,85 @@ class KookboxApi {
       avatar: b['avatar'] as String?,
     );
   }
+
+  /// Null when the server has passkeys off.
+  Future<PasskeyCeremony?> beginPasskeySignIn() async {
+    final res = await _call('POST', '/api/passkey/begin', const {}, const {
+      200,
+      404,
+    });
+    return res.status == 404 ? null : _ceremony(res.body);
+  }
+
+  Future<PasskeyCeremony> beginPasskeyRegistration() async => _ceremony(
+    (await _call('POST', '/api/me/passkeys/register/begin', const {})).body,
+  );
+
+  PasskeyCeremony _ceremony(Map<String, Object?> b) {
+    final ttl = parseTime(b['expiresAt'])
+        ?.difference(parseTime(b['serverNow']) ?? clock.now());
+    final life = ttl == null || ttl.isNegative
+        ? const Duration(minutes: 5)
+        : ttl;
+    return PasskeyCeremony(b, clock.now().add(life));
+  }
+
+  Future<PasskeyInfo> finishPasskeyRegistration(
+    PasskeyCeremony ceremony,
+    Map<String, Object?> credential,
+    String name,
+  ) async {
+    final b = (await _call(
+      'POST',
+      '/api/me/passkeys/register/finish',
+      {'ceremony': ceremony.id, 'credential': credential, 'name': name},
+      const {201},
+    )).body;
+    return PasskeyInfo.fromJson(b);
+  }
+
+  Future<List<PasskeyInfo>> passkeys() async {
+    final b = (await _call('GET', '/api/me/passkeys')).body;
+    return [
+      for (final p in b['passkeys'] as List? ?? const [])
+        if (p is Map) PasskeyInfo.fromJson(p),
+    ];
+  }
+
+  Future<void> renamePasskey(String id, String name) => _call(
+    'PUT',
+    '/api/me/passkeys/${Uri.encodeComponent(id)}',
+    {'name': name},
+    const {204},
+  );
+
+  Future<void> removePasskey(String id) => _call(
+    'DELETE',
+    '/api/me/passkeys/${Uri.encodeComponent(id)}',
+    null,
+    const {204},
+  );
+
+  Future<List<DeviceInfo>> devices() async {
+    final b = (await _call('GET', '/api/me/devices')).body;
+    return [
+      for (final d in b['devices'] as List? ?? const [])
+        if (d is Map)
+          DeviceInfo(
+            id: d['id'] as String? ?? '',
+            label: d['label'] as String? ?? '',
+            lastSeenAt: parseTime(d['lastSeenAt']),
+            current: d['current'] == true,
+          ),
+    ];
+  }
+
+  Future<void> revokeDevice(String id) => _call(
+    'DELETE',
+    '/api/me/devices/${Uri.encodeComponent(id)}',
+    null,
+    const {204},
+  );
 }
 
 final apiProvider = Provider<KookboxApi>(

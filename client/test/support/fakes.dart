@@ -110,6 +110,27 @@ class FakeBrowser implements Browser {
   final wakeupController = StreamController<void>.broadcast();
   final posted = <String>[];
   int reloads = 0;
+  bool passkeys = false;
+  @override
+  bool passkeysSupported = true;
+  PasskeyException? passkeyError;
+  final passkeyOptions = <Map<String, Object?>>[];
+
+  @override
+  Future<Map<String, Object?>> createPasskey(
+    Map<String, Object?> options,
+  ) async {
+    passkeyOptions.add(options);
+    if (passkeyError case final e?) throw e;
+    return {'id': 'cred', 'made': true};
+  }
+
+  @override
+  Future<Map<String, Object?>> getPasskey(Map<String, Object?> options) async {
+    passkeyOptions.add(options);
+    if (passkeyError case final e?) throw e;
+    return {'id': 'cred', 'used': true};
+  }
 
   @override
   Uri get base => Uri.parse('http://kookbox.test:8080/room/main');
@@ -161,7 +182,9 @@ class FakeBrowser implements Browser {
       case 'GET /api/me':
         if (meFailure case final status?) return ApiResponse(status);
         final n = name;
-        if (n == null) return ApiResponse(401, {'devAuth': devAuth});
+        if (n == null) {
+          return ApiResponse(401, {'devAuth': devAuth, 'passkeys': passkeys});
+        }
         return ApiResponse(200, {
           'userId': userId ?? 'u_$n',
           'name': n,
@@ -171,6 +194,7 @@ class FakeBrowser implements Browser {
           'rooms': ?rooms,
           'pending': pending,
           'canHandoff': ?canHandoff,
+          'passkeys': passkeys,
         });
       case 'POST /api/dev/session':
         posted.add(body!['name']! as String);

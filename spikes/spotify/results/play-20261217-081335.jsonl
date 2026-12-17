@@ -1,0 +1,8 @@
+{"at":"2026-12-17T08:13:35.103958Z","kind":"call","latency_ms":73,"method":"GET","path":"/me/player/devices","status":200,"t_ms":73}
+{"at":"2026-12-17T08:13:35.15823Z","kind":"call","latency_ms":54,"method":"PUT","path":"/me/player/play?device_id=REDACTED","status":204,"t_ms":127}
+{"at":"2026-12-17T08:13:35.285194Z","kind":"call","latency_ms":126,"method":"GET","path":"/me/player","status":200,"t_ms":254}
+{"at":"2026-12-17T08:13:35.28549Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":26733,"t_ms":255,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:35.500845Z","kind":"call","latency_ms":64,"method":"GET","path":"/me/player","status":200,"t_ms":470}
+{"at":"2026-12-17T08:13:35.501029Z","kind":"relinked","playing":"spotify:track:0yNttAVwMr39qyODHNIkrY","requested":"spotify:track:4cOdK2wGLETKBW3PvgPWqT","t_ms":470}
+{"at":"2026-12-17T08:13:35.501071Z","device":"Host Mac","kind":"started","start_lag_ms":396,"t_ms":470}
+{"api_calls":4,"at":"2026-12-17T08:13:35.50117Z","kind":"summary","rate_limited":0,"t_ms":470}

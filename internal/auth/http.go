@@ -35,6 +35,13 @@ func (s *Service) Handler() http.Handler {
 	mux.Handle("PUT /api/rooms/{room}/join-settings", s.inRoom(s.serveSetJoinSettings))
 	mux.Handle("GET /api/rooms/{room}/join-requests", s.inRoom(s.serveListJoinRequests))
 	mux.Handle("POST /api/rooms/{room}/join-requests/{user}", s.inRoom(s.serveDecideJoinRequest))
+	mux.Handle("POST /api/me/passkeys/register/begin", s.signedIn(s.serveBeginPasskeyRegistration))
+	mux.Handle("POST /api/me/passkeys/register/finish", s.signedIn(s.serveFinishPasskeyRegistration))
+	mux.Handle("GET /api/me/passkeys", s.signedIn(s.serveListPasskeys))
+	mux.Handle("PUT /api/me/passkeys/{passkey}", s.signedIn(s.serveRenamePasskey))
+	mux.Handle("DELETE /api/me/passkeys/{passkey}", s.signedIn(s.serveRemovePasskey))
+	mux.HandleFunc("POST /api/passkey/begin", s.serveBeginPasskeySignIn)
+	mux.HandleFunc("POST /api/passkey/finish", s.servePasskeySignIn)
 	mux.Handle("GET /api/me/devices", s.signedIn(s.serveMyDevices))
 	mux.Handle("DELETE /api/me/devices/{device}", s.signedIn(s.serveRevokeMyDevice))
 	mux.Handle("DELETE /api/users/{user}/devices/{device}", s.signedIn(s.serveRevokeUserDevice))
@@ -87,6 +94,8 @@ func (s *Service) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, "invalid request")
 	case errors.Is(err, ErrInviteInvalid):
 		writeError(w, http.StatusGone, "this link has expired, been used up or been revoked")
+	case errors.Is(err, ErrPasskeyInvalid):
+		writeError(w, http.StatusBadRequest, "passkey not recognised; try again")
 	case errors.Is(err, ErrConflict):
 		writeError(w, http.StatusConflict, "this has changed in the meantime; reload")
 	default:
@@ -236,7 +245,7 @@ func signedInAs(p *Principal) string {
 func (s *Service) serveMe(w http.ResponseWriter, r *http.Request) {
 	p, err := s.Authenticate(w, r)
 	if errors.Is(err, ErrUnauthenticated) {
-		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "sign in first", "devAuth": s.cfg.DevAuth})
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "sign in first", "devAuth": s.cfg.DevAuth, "passkeys": s.PasskeysEnabled()})
 		return
 	}
 	if err != nil {

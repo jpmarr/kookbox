@@ -11,16 +11,18 @@ import (
 
 // Me is what /api/me reports about the caller.
 type Me struct {
-	UserID      string       `json:"userId"`
-	Name        string       `json:"name"`
-	Avatar      *string      `json:"avatar"`
-	DeviceID    string       `json:"deviceId"`
-	ServerOwner bool         `json:"serverOwner"`
-	DevAuth     bool         `json:"devAuth"`
-	CanHandoff  bool         `json:"canHandoff"`
-	Display     *DisplayOf   `json:"display"`
-	Rooms       []RoomAccess `json:"rooms"`
-	Pending     []string     `json:"pending"`
+	UserID       string       `json:"userId"`
+	Name         string       `json:"name"`
+	Avatar       *string      `json:"avatar"`
+	DeviceID     string       `json:"deviceId"`
+	ServerOwner  bool         `json:"serverOwner"`
+	DevAuth      bool         `json:"devAuth"`
+	CanHandoff   bool         `json:"canHandoff"`
+	Passkeys     bool         `json:"passkeys"`
+	PasskeyCount int64        `json:"passkeyCount"`
+	Display      *DisplayOf   `json:"display"`
+	Rooms        []RoomAccess `json:"rooms"`
+	Pending      []string     `json:"pending"`
 }
 
 // DisplayOf names the room a display session shows.
@@ -57,6 +59,10 @@ func (s *Service) Me(ctx context.Context, p Principal) (Me, error) {
 			return Me{}, err
 		}
 		me.CanHandoff = d.Dev == 0 && !d.DisplayRoomID.Valid
+		me.Passkeys = me.CanHandoff && s.PasskeysEnabled()
+		if me.PasskeyCount, err = s.st.CountUserPasskeys(ctx, p.UserID); err != nil {
+			return Me{}, err
+		}
 	}
 	if p.Display != 0 {
 		slug, err := s.st.GetRoomSlug(ctx, p.Display)

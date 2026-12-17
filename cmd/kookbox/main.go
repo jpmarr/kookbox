@@ -87,10 +87,15 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	}
 	authn, err := auth.New(ctx, auth.Config{
 		Store: st, InsecureCookies: opts.insecureCookies, DevAuth: opts.devAuth, TrustedProxies: opts.trustedProxies, Logger: logger,
-		PublicURL: opts.publicURL,
+		PublicURL: opts.publicURL, DisablePasskeys: opts.disablePasskeys,
 	})
 	if err != nil {
 		return err
+	}
+	if authn.PasskeysEnabled() {
+		logger.Info("passkeys enabled; they are bound to this host, so changing KOOKBOX_PUBLIC_URL's host orphans them", "url", opts.publicURL)
+	} else if !opts.disablePasskeys {
+		logger.Info("passkeys off: KOOKBOX_PUBLIC_URL must be https on a hostname, or http://localhost", "url", opts.publicURL)
 	}
 	go authn.Sweep(ctx)
 	if token, ok, err := authn.Bootstrap(ctx, defaultRoom.ID, opts.forceBootstrap); err != nil {
@@ -180,6 +185,7 @@ type options struct {
 	allowedOrigins  []string
 	insecureCookies bool
 	forceBootstrap  bool
+	disablePasskeys bool
 	publicURL       string
 	trustedProxies  []netip.Prefix
 }
@@ -189,6 +195,7 @@ func optionsFromEnv(addr string) (options, error) {
 		devAuth:         os.Getenv("KOOKBOX_DEV_AUTH") == "1",
 		insecureCookies: os.Getenv("KOOKBOX_INSECURE_COOKIES") == "1",
 		forceBootstrap:  os.Getenv("KOOKBOX_BOOTSTRAP") == "1",
+		disablePasskeys: os.Getenv("KOOKBOX_PASSKEYS") == "0",
 		publicURL:       os.Getenv("KOOKBOX_PUBLIC_URL"),
 	}
 	if opts.publicURL == "" {

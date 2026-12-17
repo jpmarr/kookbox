@@ -1,0 +1,47 @@
+{"at":"2026-12-17T08:15:31.767859Z","kind":"call","latency_ms":185,"method":"GET","path":"/me/player/devices","status":200,"t_ms":185}
+{"at":"2026-12-17T08:15:31.770891Z","kind":"ours_start","round":0,"t_ms":188}
+{"at":"2026-12-17T08:15:37.776811Z","kind":"ours_stop","round":0,"t_ms":6194}
+{"at":"2026-12-17T08:15:37.834017Z","kind":"call","latency_ms":56,"method":"PUT","path":"/me/player/play?device_id=REDACTED","status":204,"t_ms":6251}
+{"at":"2026-12-17T08:15:37.955829Z","kind":"call","latency_ms":121,"method":"GET","path":"/me/player","status":200,"t_ms":6373}
+{"at":"2026-12-17T08:15:37.955998Z","device":"Host Mac","is_playing":false,"kind":"waiting_start","progress_ms":0,"t_ms":6373,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:15:38.171303Z","kind":"call","latency_ms":64,"method":"GET","path":"/me/player","status":200,"t_ms":6589}
+{"at":"2026-12-17T08:15:38.171495Z","device":"Host Mac","is_playing":false,"kind":"waiting_start","progress_ms":0,"t_ms":6589,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:15:38.436857Z","kind":"call","latency_ms":114,"method":"GET","path":"/me/player","status":200,"t_ms":6854}
+{"at":"2026-12-17T08:15:38.437059Z","kind":"relinked","playing":"spotify:track:0yNttAVwMr39qyODHNIkrY","requested":"spotify:track:4cOdK2wGLETKBW3PvgPWqT","t_ms":6854}
+{"api_lag_ms":660,"at":"2026-12-17T08:15:38.437092Z","gap_ms":660,"kind":"spotify_audible","round":0,"t_ms":6854}
+{"at":"2026-12-17T08:15:44.487267Z","kind":"call","latency_ms":49,"method":"PUT","path":"/me/player/pause?device_id=REDACTED","status":200,"t_ms":12905}
+{"at":"2026-12-17T08:15:44.557024Z","kind":"call","latency_ms":69,"method":"GET","path":"/me/player","status":200,"t_ms":12974}
+{"at":"2026-12-17T08:15:44.763115Z","kind":"call","latency_ms":105,"method":"GET","path":"/me/player","status":200,"t_ms":13180}
+{"at":"2026-12-17T08:15:45.01944Z","kind":"call","latency_ms":155,"method":"GET","path":"/me/player","status":200,"t_ms":13437}
+{"at":"2026-12-17T08:15:45.019619Z","gap_ms":581,"kind":"spotify_paused","round":0,"t_ms":13437}
+{"at":"2026-12-17T08:15:45.023422Z","kind":"ours_start","round":1,"t_ms":13441}
+{"at":"2026-12-17T08:15:51.026041Z","kind":"ours_stop","round":1,"t_ms":19443}
+{"at":"2026-12-17T08:15:51.082609Z","kind":"call","latency_ms":56,"method":"PUT","path":"/me/player/play?device_id=REDACTED","status":204,"t_ms":19500}
+{"at":"2026-12-17T08:15:51.154787Z","kind":"call","latency_ms":72,"method":"GET","path":"/me/player","status":200,"t_ms":19572}
+{"at":"2026-12-17T08:15:51.154871Z","device":"Host Mac","is_playing":false,"kind":"waiting_start","progress_ms":6283,"t_ms":19572,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:15:51.393274Z","kind":"call","latency_ms":87,"method":"GET","path":"/me/player","status":200,"t_ms":19811}
+{"at":"2026-12-17T08:15:51.393367Z","device":"Host Mac","is_playing":false,"kind":"waiting_start","progress_ms":6283,"t_ms":19811,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:15:51.613449Z","kind":"call","latency_ms":68,"method":"GET","path":"/me/player","status":200,"t_ms":20031}
+{"at":"2026-12-17T08:15:51.61362Z","kind":"relinked","playing":"spotify:track:0yNttAVwMr39qyODHNIkrY","requested":"spotify:track:4cOdK2wGLETKBW3PvgPWqT","t_ms":20031}
+{"api_lag_ms":587,"at":"2026-12-17T08:15:51.613648Z","gap_ms":587,"kind":"spotify_audible","round":1,"t_ms":20031}
+{"at":"2026-12-17T08:15:57.676715Z","kind":"call","latency_ms":62,"method":"PUT","path":"/me/player/pause?device_id=REDACTED","status":200,"t_ms":26094}
+{"at":"2026-12-17T08:15:57.75439Z","kind":"call","latency_ms":77,"method":"GET","path":"/me/player","status":200,"t_ms":26172}
+{"at":"2026-12-17T08:15:57.91834Z","kind":"call","latency_ms":62,"method":"GET","path":"/me/player","status":200,"t_ms":26336}
+{"at":"2026-12-17T08:15:58.088963Z","kind":"call","latency_ms":69,"method":"GET","path":"/me/player","status":200,"t_ms":26506}
+{"at":"2026-12-17T08:15:58.089231Z","gap_ms":475,"kind":"spotify_paused","round":1,"t_ms":26506}
+{"at":"2026-12-17T08:15:58.093193Z","kind":"ours_start","round":2,"t_ms":26510}
+{"at":"2026-12-17T08:16:04.100525Z","kind":"ours_stop","round":2,"t_ms":32518}
+{"at":"2026-12-17T08:16:04.154557Z","kind":"call","latency_ms":53,"method":"PUT","path":"/me/player/play?device_id=REDACTED","status":204,"t_ms":32572}
+{"at":"2026-12-17T08:16:04.309794Z","kind":"call","latency_ms":155,"method":"GET","path":"/me/player","status":200,"t_ms":32727}
+{"at":"2026-12-17T08:16:04.309939Z","device":"Host Mac","is_playing":false,"kind":"waiting_start","progress_ms":6325,"t_ms":32727,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:16:04.798453Z","kind":"call","latency_ms":337,"method":"GET","path":"/me/player","status":200,"t_ms":33216}
+{"at":"2026-12-17T08:16:04.798782Z","device":"Host Mac","is_playing":false,"kind":"waiting_start","progress_ms":6325,"t_ms":33216,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:16:05.035485Z","kind":"call","latency_ms":85,"method":"GET","path":"/me/player","status":200,"t_ms":33453}
+{"at":"2026-12-17T08:16:05.035748Z","kind":"relinked","playing":"spotify:track:0yNttAVwMr39qyODHNIkrY","requested":"spotify:track:4cOdK2wGLETKBW3PvgPWqT","t_ms":33453}
+{"api_lag_ms":935,"at":"2026-12-17T08:16:05.035814Z","gap_ms":935,"kind":"spotify_audible","round":2,"t_ms":33453}
+{"at":"2026-12-17T08:16:11.093201Z","kind":"call","latency_ms":56,"method":"PUT","path":"/me/player/pause?device_id=REDACTED","status":200,"t_ms":39510}
+{"at":"2026-12-17T08:16:11.154539Z","kind":"call","latency_ms":61,"method":"GET","path":"/me/player","status":200,"t_ms":39572}
+{"at":"2026-12-17T08:16:11.323813Z","kind":"call","latency_ms":67,"method":"GET","path":"/me/player","status":200,"t_ms":39741}
+{"at":"2026-12-17T08:16:11.632329Z","kind":"call","latency_ms":207,"method":"GET","path":"/me/player","status":200,"t_ms":40050}
+{"at":"2026-12-17T08:16:11.63253Z","gap_ms":595,"kind":"spotify_paused","round":2,"t_ms":40050}
+{"api_calls":25,"at":"2026-12-17T08:16:11.632665Z","kind":"summary","rate_limited":0,"t_ms":40050}
