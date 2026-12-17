@@ -23,8 +23,6 @@ typedef LocalClock = int Function();
 
 int _wallClock() => DateTime.now().millisecondsSinceEpoch;
 
-/// The room's queue: played history, the playing tile (pinned while scrolled
-/// past) and what's up next, with tooltips and per-entry menus.
 class PlayQueue extends StatefulWidget {
   const PlayQueue({
     super.key,

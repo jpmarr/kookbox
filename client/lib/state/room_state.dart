@@ -106,7 +106,6 @@ class RoomState {
   /// The promoted entry whose queue removal says how [played]'s last one ended.
   final String? endingOf;
 
-  /// The listener's rating of [nowPlaying], when the server sent one.
   final int? myRating;
 
   bool get hasSnapshot => epoch.isNotEmpty;
@@ -160,7 +159,6 @@ int? elapsedAt(RoomState state, int atUnixMs) {
   return duration > 0 ? min(elapsed, duration) : elapsed;
 }
 
-/// Whether the room stream is advancing through [RoomState.nowPlaying].
 bool progressRunning(RoomState state) {
   final now = state.nowPlaying;
   if (now == null || state.paused || state.stalled) return false;

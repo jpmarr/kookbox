@@ -6,7 +6,6 @@ import 'queue_text.dart';
 
 enum QueueAction { info, find, skip, voteKeep, voteSkip }
 
-/// What the listener may do to [e], by the server's rules.
 List<QueueAction> queueActions(
   QueueEntry e, {
   required bool played,
@@ -145,7 +144,6 @@ Future<void> showTrackInfo(BuildContext context, QueueEntry e, {String? self}) {
   );
 }
 
-/// Hover tooltip, right-click / long-press menu and a hover "more" button.
 class QueueTileChrome extends StatefulWidget {
   const QueueTileChrome({
     super.key,

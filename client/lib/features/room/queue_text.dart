@@ -2,7 +2,6 @@ import '../../domain/queue_timing.dart';
 import '../../protocol/protocol.dart';
 import '../../state/room_state.dart';
 
-/// Who did something, as the listener should read it.
 String who(String userId, {String? self, QueueEntry? entry}) {
   if (userId.isEmpty) return 'someone';
   if (userId == self) return 'you';
@@ -42,7 +41,6 @@ String who(String userId, {String? self, QueueEntry? entry}) {
 bool pollRunning(QueueEntry e) =>
     e.hasPoll() && e.poll.outcome == PollOutcome.POLL_OUTCOME_UNSPECIFIED;
 
-/// Tooltip lines for a live entry.
 List<String> entryNotes(QueueEntry e, {String? dueAt}) => [
   if (dueAt != null) 'Due to play at $dueAt',
   if (e.locked) "Locked: it can't be voted off",

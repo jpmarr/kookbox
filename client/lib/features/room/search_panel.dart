@@ -31,7 +31,6 @@ class SearchPanel extends StatefulWidget {
   State<SearchPanel> createState() => _SearchPanelState();
 }
 
-/// Asks a [SearchPanel] to search for something from elsewhere in the room.
 class LibraryFinder extends ChangeNotifier {
   String _query = '';
 

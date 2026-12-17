@@ -47,7 +47,6 @@ class PlayingData {
   final QueueEntry? entry;
   final bool large;
 
-  /// The pinned header form.
   final bool compact;
   final int? elapsedMs;
   final ValueListenable<double>? progress;

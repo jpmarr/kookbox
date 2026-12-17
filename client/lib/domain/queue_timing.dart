@@ -20,7 +20,6 @@ Map<String, int> dueTimes(RoomState state, int serverNowMs) {
   return due;
 }
 
-/// How a poll stands, or how it ended.
 String pollForecast(Poll poll) {
   final keep = poll.keepUserIds.length, skip = poll.skipUserIds.length;
   switch (poll.outcome) {
