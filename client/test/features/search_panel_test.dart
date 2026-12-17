@@ -37,18 +37,23 @@ SearchGroup _g(String source, List<Track> tracks, {bool more = false}) =>
       status: SearchGroupStatus.SEARCH_GROUP_STATUS_OK,
     );
 
-Widget _panel(_Server server, {Object? sources, bool enabled = true}) =>
-    MaterialApp(
-      home: Scaffold(
-        body: SingleChildScrollView(
-          child: SearchPanel(
-            send: server.send,
-            sources: sources,
-            enabled: enabled,
-          ),
-        ),
+Widget _panel(
+  _Server server, {
+  Object? sources,
+  bool enabled = true,
+  LibraryFinder? finder,
+}) => MaterialApp(
+  home: Scaffold(
+    body: SingleChildScrollView(
+      child: SearchPanel(
+        send: server.send,
+        sources: sources,
+        enabled: enabled,
+        finder: finder,
       ),
-    );
+    ),
+  ),
+);
 
 Future<_Server> _pump(WidgetTester tester, {Object? sources}) async {
   final server = _Server();
@@ -310,5 +315,35 @@ void main() {
     expect(server.sent.length, 2);
     server.reply(SearchResult());
     await tester.pump();
+  });
+
+  testWidgets('a find from the queue searches, and again for the same query', (
+    tester,
+  ) async {
+    final server = _Server();
+    final finder = LibraryFinder();
+    addTearDown(finder.dispose);
+    await tester.pumpWidget(_panel(server, finder: finder));
+    finder.find('Blur Song 2');
+    await tester.pump();
+    expect(server.sent.single.search.query, 'Blur Song 2');
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('search')))
+          .controller!
+          .text,
+      'Blur Song 2',
+    );
+    server.reply(
+      SearchResult(
+        groups: [
+          _g('library', [_t('local', '1')]),
+        ],
+      ),
+    );
+    await tester.pump();
+    finder.find('Blur Song 2');
+    await tester.pump();
+    expect(server.sent, hasLength(2));
   });
 }

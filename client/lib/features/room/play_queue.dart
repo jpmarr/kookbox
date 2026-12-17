@@ -267,7 +267,12 @@ class _PlayQueueState extends State<PlayQueue>
           ? Alignment.topRight
           : Alignment.centerRight,
       onMenu: (at) => _menu(at, e, role, notes),
-      child: child,
+      child: OverflowBox(
+        alignment: Alignment.topCenter,
+        minHeight: 0,
+        maxHeight: double.infinity,
+        child: child,
+      ),
     );
   }
 
