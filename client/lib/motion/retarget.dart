@@ -228,7 +228,10 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
     final v0 = velocity == null ? List.of(_vel) : _encode(velocity);
     final to = _encode(target);
     if (_equals(to, _pos) && v0.every((v) => v == 0)) {
-      return jumpTo(target, completed: true);
+      if (_segment != null) return jumpTo(target, completed: true);
+      _generation++;
+      _target = target;
+      return Future.value(true);
     }
     return _begin(target, _SpringSegment(spring, List.of(_pos), to, v0));
   }

@@ -69,7 +69,7 @@ class _MotionDemoPageState extends State<MotionDemoPage> {
         child: LayoutBuilder(
           builder: (context, box) {
             final wide = box.maxWidth > 900;
-            final playground = _Playground(key: _playgroundKey);
+            final playground = _Playground(key: _playgroundKey, compact: !wide);
             final queue = _QueueDemo(key: _queueKey, seed: widget.seed);
             return wide
                 ? Row(
@@ -83,7 +83,7 @@ class _MotionDemoPageState extends State<MotionDemoPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        SizedBox(height: 420, child: playground),
+                        playground,
                         SizedBox(height: 900, child: queue),
                       ],
                     ),
@@ -124,7 +124,9 @@ class _Toggle extends StatelessWidget {
 }
 
 class _Playground extends StatefulWidget {
-  const _Playground({super.key});
+  const _Playground({super.key, this.compact = false});
+
+  final bool compact;
 
   @override
   State<_Playground> createState() => _PlaygroundState();
@@ -171,6 +173,7 @@ class _PlaygroundState extends State<_Playground> {
     return Padding(
       padding: const EdgeInsets.all(12),
       child: Column(
+        mainAxisSize: widget.compact ? MainAxisSize.min : MainAxisSize.max,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
@@ -192,8 +195,8 @@ class _PlaygroundState extends State<_Playground> {
             ],
           ),
           const SizedBox(height: 8),
-          Expanded(
-            child: LayoutBuilder(
+          _canvas(
+            LayoutBuilder(
               builder: (context, box) => _sized(
                 box.biggest,
                 ClipRRect(
@@ -256,6 +259,10 @@ class _PlaygroundState extends State<_Playground> {
       ),
     );
   }
+
+  Widget _canvas(Widget child) => widget.compact
+      ? SizedBox(height: 300, child: child)
+      : Expanded(child: child);
 
   Size? _size;
 
@@ -420,7 +427,7 @@ class _QueueDemoState extends State<_QueueDemo> {
           ),
           Row(
             children: [
-              const Text('Interval'),
+              const Icon(Icons.timer_outlined),
               Expanded(
                 child: Slider(
                   min: 30,

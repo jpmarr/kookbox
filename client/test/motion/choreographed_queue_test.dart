@@ -160,6 +160,10 @@ void main() {
         scope: const ValueKey(1),
       ),
     );
+    for (var f = 0; f < 120; f++) {
+      if (f.isEven) key.currentState!.step();
+      await tester.pump(frame);
+    }
     await tester.pumpWidget(
       app(
         Harness(key: key, sim: sim),
@@ -204,6 +208,27 @@ void main() {
     for (var i = 0; i < 30; i++) {
       await tester.pump(frame);
     }
+  });
+
+  testWidgets('narrow demo with large text lays out', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(
+              size: Size(360, 800),
+              textScaler: TextScaler.linear(2),
+            ),
+            child: MotionScope(child: MotionDemoPage()),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(frame);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('demo keeps its state across the layout breakpoint', (

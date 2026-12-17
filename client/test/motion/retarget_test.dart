@@ -316,4 +316,17 @@ void main() {
     clock.frames(40);
     expect(r.value, x);
   });
+
+  test('springTo an idle value at its target does not notify', () {
+    final r = scalar(clock, 50);
+    var calls = 0;
+    r.addListener(() {
+      calls++;
+      if (r.value >= 50) r.springTo(50, spring: spring);
+    });
+    r.springTo(50, spring: spring);
+    r.animateTo(60, duration: half);
+    clock.frames(40);
+    expect(calls, lessThan(200));
+  });
 }

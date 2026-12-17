@@ -128,6 +128,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
       t.dispose();
     }
     _tiles.clear();
+    _history.clear();
     _total?.dispose();
     _total = null;
     _apply(Choreography(widget.choreographer.view, const []), initial: true);

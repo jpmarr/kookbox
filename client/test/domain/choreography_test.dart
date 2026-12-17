@@ -212,4 +212,35 @@ void main() {
       ['update np (historical)', 'retire np', 'promote a'],
     );
   });
+
+  test(
+    'a different voted-off poll after a resync is not the witnessed one',
+    () {
+      final s = applyEvent(seeded('np', ['a']), pollStarted(6, 'np'));
+      final ended = applyEvent(
+        s,
+        pollEnded(7, 'np', PollOutcome.POLL_OUTCOME_VOTED_OFF),
+      );
+      final restarted = applyEvent(
+        RoomState(roomId: room),
+        snapshotEvent(
+          room,
+          3,
+          epoch: 'e2',
+          now: entry('np')
+            ..poll = Poll(
+              startedByUserId: 'someone-else',
+              outcome: PollOutcome.POLL_OUTCOME_VOTED_OFF,
+            ),
+          queue: [entry('a')],
+        ),
+      );
+      final next = applyEvent(restarted, trackChanged(4, entry('a')));
+      expect(
+        pushAll([(s, true), (ended, true), (restarted, false), (next, true)])
+            .sublist(2),
+        ['update np (historical)', 'retire np', 'promote a'],
+      );
+    },
+  );
 }

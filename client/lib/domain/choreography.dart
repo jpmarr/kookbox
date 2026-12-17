@@ -164,23 +164,33 @@ class QueueChoreographer extends ChangeNotifier {
     : _current = Choreography(initial, const []);
 
   Choreography _current;
-  final _wins = <String>{};
+  final _wins = <String, Poll>{};
 
   Choreography get current => _current;
 
   QueueView get view => _current.view;
 
   void push(QueueView next, {bool live = true}) {
-    final c = choreograph(view, next, live: live, witnessedWins: _wins);
-    for (final op in c.ops) {
-      if (op is PollEndedOp && op.votedOff) _wins.add(op.id);
-    }
-    final votedOff = {
-      for (final e in [?next.nowPlaying, ...next.queue])
-        if (e.hasPoll() && e.poll.outcome == PollOutcome.POLL_OUTCOME_VOTED_OFF)
-          e.id,
+    final c = choreograph(
+      view,
+      next,
+      live: live,
+      witnessedWins: _wins.keys.toSet(),
+    );
+    final entries = {
+      for (final e in [?next.nowPlaying, ...next.queue]) e.id: e,
     };
-    _wins.retainWhere(votedOff.contains);
+    for (final op in c.ops) {
+      if (op is PollEndedOp && op.votedOff) _wins[op.id] = entries[op.id]!.poll;
+    }
+    _wins.removeWhere((id, poll) {
+      final e = entries[id];
+      return e == null ||
+          !e.hasPoll() ||
+          e.poll.outcome != PollOutcome.POLL_OUTCOME_VOTED_OFF ||
+          e.poll.startedByUserId != poll.startedByUserId ||
+          e.poll.endsAtUnixMs != poll.endsAtUnixMs;
+    });
     _current = c;
     notifyListeners();
   }
