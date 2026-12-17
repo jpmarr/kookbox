@@ -28,19 +28,24 @@ class MotionDemoPage extends StatefulWidget {
 
 class _MotionDemoPageState extends State<MotionDemoPage> {
   bool _reduced = false, _slow = false;
-  late FrameClock clock;
+  FrameClock? _clock;
   final _playgroundKey = GlobalKey();
   final _queueKey = GlobalKey();
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    clock = MotionScope.of(context).clock;
+    final clock = MotionScope.of(context).clock;
+    if (identical(clock, _clock)) return;
+    // Slow motion belongs to this page: give the old clock back at normal
+    // speed and carry the toggle to the new one.
+    _clock?.timeScale = 1;
+    _clock = clock..timeScale = _slow ? .2 : 1;
   }
 
   @override
   void dispose() {
-    clock.timeScale = 1;
+    _clock?.timeScale = 1;
     super.dispose();
   }
 
@@ -55,7 +60,7 @@ class _MotionDemoPageState extends State<MotionDemoPage> {
             value: _slow,
             onChanged: (v) {
               setState(() => _slow = v);
-              clock.timeScale = v ? .2 : 1;
+              _clock?.timeScale = v ? .2 : 1;
             },
           ),
           _Toggle(
@@ -466,9 +471,14 @@ class _QueueDemoState extends State<_QueueDemo> {
 
   @override
   Widget build(BuildContext context) {
+    // Tile extents follow the text size so enlarged labels still fit.
+    final grow = math.max(1.0, MediaQuery.textScalerOf(context).scale(16) / 16);
     final list = ChoreographedQueue(
       key: _listKey,
       choreographer: _choreographer,
+      queuedExtent: 64 * grow,
+      playingExtent: 96 * grow,
+      historyExtent: 35 * grow,
       builder: (context, e, role, flash) =>
           DemoTile(entry: e, role: role, flash: flash),
     );

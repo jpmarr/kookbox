@@ -1,12 +1,14 @@
 import 'dart:math' as math;
 
 import 'package:fixnum/fixnum.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/domain/choreography.dart';
 import 'package:kookbox_client/features/motion_demo/kookbot_simulator.dart';
 import 'package:kookbox_client/features/motion_demo/motion_demo_page.dart';
 import 'package:kookbox_client/motion/choreographed_queue.dart';
+import 'package:kookbox_client/motion/frame_clock.dart';
 import 'package:kookbox_client/motion/motion_scope.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
 import 'package:kookbox_client/state/room_state.dart';
@@ -358,6 +360,63 @@ void main() {
     }
   });
 
+  testWidgets('demo tiles keep doubled labels unclipped', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(2)),
+            child: MotionScope(child: MotionDemoPage()),
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(frame);
+    }
+    final labels = tester.renderObjectList<RenderParagraph>(
+      find.descendant(
+        of: find.byType(DemoTile),
+        matching: find.byType(RichText),
+      ),
+    );
+    expect(labels, isNotEmpty);
+    for (final p in labels) {
+      expect(
+        p.size.height,
+        greaterThanOrEqualTo(p.getMaxIntrinsicHeight(p.size.width) - .5),
+        reason: p.text.toPlainText(),
+      );
+    }
+  });
+
+  testWidgets('slow motion follows the page to a new clock', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final page = GlobalKey();
+    final first = ManualFrameClock(), second = ManualFrameClock();
+    Widget host(FrameClock clock) => ProviderScope(
+      child: MaterialApp(
+        home: MotionScope(
+          key: ObjectKey(clock),
+          clock: clock,
+          child: MotionDemoPage(key: page),
+        ),
+      ),
+    );
+    await tester.pumpWidget(host(first));
+    await tester.tap(find.byKey(const Key('toggle-Slow-mo')));
+    await tester.pump();
+    expect(first.timeScale, .2);
+    await tester.pumpWidget(host(second));
+    expect(first.timeScale, 1);
+    expect(second.timeScale, .2);
+  });
+
   testWidgets('demo page renders and survives a burst', (tester) async {
     tester.view.physicalSize = const Size(1400, 1000);
     tester.view.devicePixelRatio = 1;
@@ -528,10 +587,11 @@ void main() {
       }
     });
 
-    for (final (name, between) in [
-      ('in one event', null),
-      ('in back-to-back events', 0),
-      for (final gap in [3, 8, 12, 20]) ('in events $gap frames apart', gap),
+    for (final (name, between, at) in [
+      ('in one event', null, 1),
+      ('in back-to-back events', 0, 1),
+      for (final gap in [3, 8, 12, 20]) ('in events $gap frames apart', gap, 1),
+      for (final gap in [0, 8, 15]) ('at one index $gap frames apart', gap, 0),
     ]) {
       testWidgets('insertions ahead of the queue $name never overlap', (
         tester,
@@ -549,13 +609,15 @@ void main() {
           for (var i = 0; i < between; i++) {
             await tester.pump(frame);
           }
-          push(queueEvent('main', ++seq, [insertOp(1, entry('y'))]));
+          push(queueEvent('main', ++seq, [insertOp(at, entry('y'))]));
         }
         for (var i = 0; i < 40; i++) {
           await tester.pump(frame);
           expect(contentHeight(tester, 'x'), closeTo(64, .01));
           final tops = tileTops(tester);
-          final order = ['np', 'x', 'y', 'a', 'b', 'c'];
+          final order = at == 0
+              ? ['np', 'y', 'x', 'a', 'b', 'c']
+              : ['np', 'x', 'y', 'a', 'b', 'c'];
           for (var k = 0; k + 1 < order.length; k++) {
             expect(
               tops[order[k]]! + tileHeight(tester, order[k]),
@@ -568,6 +630,24 @@ void main() {
         expect(contentHeight(tester, 'x'), closeTo(64, .01));
       });
     }
+
+    testWidgets('a sustained insertion burst keeps opening its tiles', (
+      tester,
+    ) async {
+      await tester.pumpWidget(queue());
+      for (var k = 0; k < 20; k++) {
+        push(queueEvent('main', ++seq, [insertOp(k, entry('n$k'))]));
+        await tester.pump(frame);
+        await tester.pump(const Duration(milliseconds: 14));
+      }
+      expect(tileHeight(tester, 'n0'), greaterThan(60));
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(frame);
+      }
+      for (var k = 0; k < 20; k++) {
+        expect(tileHeight(tester, 'n$k'), closeTo(64, .01), reason: 'n$k');
+      }
+    });
 
     testWidgets('a historical removal holds a moving tile in place', (
       tester,
@@ -755,7 +835,7 @@ void main() {
     ) async {
       await tester.pumpWidget(queue());
       push(queueEvent('main', ++seq, [insertOp(0, entry('x'))]));
-      for (var i = 0; i < 6; i++) {
+      for (var i = 0; i < 12; i++) {
         await tester.pump(frame);
       }
       final h = tileHeight(tester, 'x');

@@ -70,6 +70,9 @@ class _Tile {
 class _ChoreographedQueueState extends State<ChoreographedQueue> {
   final _tiles = <String, _Tile>{};
   final _history = <String>[];
+
+  /// Live tile ids in layout order, as last placed.
+  var _order = const <String>[];
   late MotionContext _motion;
   Retarget<double>? _total;
   bool _started = false;
@@ -188,6 +191,14 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     final byId = {
       for (final e in [?view.nowPlaying, ...view.queue]) e.id: e,
     };
+    // An insertion stops clamping once it and the tile below have settled,
+    // so later reorders move it freely.
+    final settling = _successors();
+    for (final MapEntry(key: id, value: t) in _tiles.entries) {
+      if (!t.opening || t.y.isAnimating || t.height.isAnimating) continue;
+      if (settling[id]?.y.isAnimating ?? false) continue;
+      t.opening = false;
+    }
     for (final op in ops) {
       final t = _tiles[op.id];
       switch (op) {
@@ -248,10 +259,9 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     }
 
     // An entry inserted ahead of existing tiles starts as a sliver at the
-    // current top of the tile it displaces and opens its gap in step with
-    // that tile's move, so it never sits in the path of anything below it,
-    // however many insertions arrive together or in quick succession.
-    final order = targets.keys.toList();
+    // current top of the tile it displaces and shows only as much as the
+    // gap above its successor has opened (see [_shown]).
+    final order = _order = targets.keys.toList();
     final successors = List<_Tile?>.filled(order.length, null);
     _Tile? next;
     for (var i = order.length - 1; i >= 0; i--) {
@@ -279,16 +289,13 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
           t.y.animateTo(ty, duration: _p.standard, curve: _p.move);
         }
         if (displacing) {
-          // Tiles above still opening from an earlier insertion restart with
-          // this one: with the whole run on one timeline and curve, each gap
-          // eases between two non-negative sizes and never closes.
-          for (var k = index - 1; k >= 0; k--) {
-            final o = _tiles[order[k]];
-            if (o == null || !o.opening || !o.height.isAnimating) break;
-            _open(o);
-          }
+          t.opening = true;
           t.height.jumpTo(0);
-          _open(t);
+          t.height.animateTo(
+            _extent(role),
+            duration: _p.standard,
+            curve: _p.move,
+          );
         }
         _enter(
           t,
@@ -354,33 +361,26 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     t.scale.animateTo(1, duration: _p.standard, curve: _p.enter);
   }
 
-  /// Grows an inserted tile to full size (and finishes any move) on a fresh
-  /// timeline, without carried velocity.
-  void _open(_Tile t) {
-    final p = _p;
-    t.opening = true;
-    if (t.y.isAnimating) {
-      final ty = t.y.target;
-      t.y
-        ..stop()
-        ..animateTo(
-          ty,
-          duration: p.standard,
-          curve: p.move,
-          keepVelocity: false,
-        );
+  /// The live tile below each live tile, in layout order.
+  Map<String, _Tile> _successors() {
+    final next = <String, _Tile>{};
+    _Tile? below;
+    for (final id in _order.reversed) {
+      final t = _tiles[id];
+      if (t == null || t.exiting) continue;
+      if (below != null) next[id] = below;
+      below = t;
     }
-    final h = t.height..stop();
-    h
-        .animateTo(
-          _extent(t.role),
-          duration: p.standard,
-          curve: p.move,
-          keepVelocity: false,
-        )
-        .then((ok) {
-          if (ok) t.opening = false;
-        });
+    return next;
+  }
+
+  /// How much of [t] shows. An inserted tile shows only as much as the gap
+  /// opening above its successor allows, so it never overlaps the tiles it
+  /// displaces however insertions are timed against their moves.
+  double _shown(_Tile t, _Tile? next) {
+    final h = math.max(0.0, t.height.value);
+    if (!t.opening || next == null) return h;
+    return h.clamp(0.0, math.max(0.0, next.y.value - widget.gap - t.y.value));
   }
 
   void _settle(
@@ -413,7 +413,6 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
       t.opacity.animateTo(o, duration: p.standard, curve: p.fadeCurve);
     }
     if (t.height.target == h) return;
-    t.opening = false;
     final grows = t.role == TileRole.playing;
     final done = t.height.animateTo(h, duration: p.standard, curve: p.move);
     if (!promoted || historical || !grows) return;
@@ -450,8 +449,12 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     bool historical = false,
   }) {
     if (t.exiting) return;
+    if (t.opening) {
+      // Leave from the size it shows, not the size it was growing towards.
+      t.height.jumpTo(_shown(t, _successors()[id]));
+      t.opening = false;
+    }
     t.exiting = true;
-    t.opening = false;
     final token = ++t.exitToken;
     _history.remove(id);
     final p = _p;
@@ -489,6 +492,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
       ..._tiles.entries.where((e) => e.value.exiting),
       ..._tiles.entries.where((e) => !e.value.exiting),
     ];
+    final next = _successors();
     return SizedBox(
       height: math.max(0, _total?.value ?? 0),
       child: Stack(
@@ -500,7 +504,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
               top: t.y.value,
               left: 0,
               right: 0,
-              height: math.max(0, t.height.value),
+              height: _shown(t, next[id]),
               child: IgnorePointer(
                 ignoring: t.exiting || t.opacity.value < .5,
                 child: Opacity(
