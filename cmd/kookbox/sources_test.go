@@ -101,8 +101,15 @@ func TestServeArt(t *testing.T) {
 	}
 	h := rec.Header()
 	if h.Get("Content-Type") != "image/png" || h.Get("X-Content-Type-Options") != "nosniff" ||
-		h.Get("Cross-Origin-Resource-Policy") != "same-origin" || !strings.HasPrefix(h.Get("Cache-Control"), "private") {
+		h.Get("Cross-Origin-Resource-Policy") != "same-origin" || h.Get("Cache-Control") != "private, no-cache" || h.Get("ETag") == "" {
 		t.Errorf("headers: %v", h)
+	}
+	req := httptest.NewRequest(http.MethodGet, artPath(&source.ArtRef{Source: "subsonic:home", ID: "al-1"}), nil)
+	req.Header.Set("If-None-Match", h.Get("ETag"))
+	again := httptest.NewRecorder()
+	mux.ServeHTTP(again, req)
+	if again.Code != http.StatusNotModified || again.Body.Len() != 0 {
+		t.Errorf("revalidation: %d, %d bytes", again.Code, again.Body.Len())
 	}
 	for path, want := range map[string]int{
 		"/art/svg/x":     http.StatusBadGateway,

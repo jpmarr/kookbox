@@ -3,14 +3,15 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
-	"strconv"
 	"time"
 
 	"github.com/jpmarr/kookbox/internal/library"
@@ -93,13 +94,14 @@ func (s *sourceSet) serveArt(logger *slog.Logger) http.Handler {
 			http.Error(w, "artwork unavailable", http.StatusBadGateway)
 			return
 		}
+		sum := sha256.Sum256(body)
 		h := w.Header()
 		h.Set("Content-Type", typ)
-		h.Set("Content-Length", strconv.Itoa(len(body)))
-		h.Set("Cache-Control", "private, max-age=86400")
+		h.Set("ETag", `"`+hex.EncodeToString(sum[:16])+`"`)
+		h.Set("Cache-Control", "private, no-cache")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Cross-Origin-Resource-Policy", "same-origin")
-		_, _ = w.Write(body)
+		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
 	})
 }
 

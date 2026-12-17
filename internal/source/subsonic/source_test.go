@@ -918,3 +918,62 @@ func TestArtistPagesAreCopies(t *testing.T) {
 		t.Fatalf("cache shared with a caller: %+v, %v", again, err)
 	}
 }
+
+func TestNon200GenericEnvelopeBacksOff(t *testing.T) {
+	f, srv := newFake(t, extAPIKey, extFormPost)
+	f.handlers["getSong"] = func(w http.ResponseWriter, _ url.Values) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write(envelope(map[string]any{"status": "failed", "error": map[string]any{"code": 0, "message": "busy"}}))
+	}
+	src, _ := newSource(t, srv)
+	if err := src.Probe(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	_, err := src.Resolve(t.Context(), source.TrackRef{Source: src.ID(), ID: "s"})
+	var ae *APIError
+	if !errors.Is(err, source.ErrUnavailable) || !errors.As(err, &ae) {
+		t.Fatalf("503 with code 0: %v", err)
+	}
+	src.mu.Lock()
+	ready := src.ready
+	src.mu.Unlock()
+	if ready {
+		t.Fatal("source still ready after a 503")
+	}
+}
+
+func TestEncodedKeyIsRedacted(t *testing.T) {
+	const key = "nds_a+b/c=d"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		if strings.HasSuffix(r.URL.Path, "/getOpenSubsonicExtensions") {
+			ok(w, map[string]any{"openSubsonic": true, "openSubsonicExtensions": []extension{{Name: extAPIKey, Versions: []int{1}}}})
+			return
+		}
+		fail(w, 44, "bad request "+url.Values{"apiKey": {key}}.Encode())
+	}))
+	defer srv.Close()
+	src, logs := newSource(t, srv, func(c *Config) { c.APIKey = key })
+	err := src.Probe(t.Context())
+	if !errors.Is(err, ErrAuth) {
+		t.Fatalf("got %v", err)
+	}
+	for _, s := range []string{err.Error(), logs.String()} {
+		if strings.Contains(s, url.QueryEscape(key)) || strings.Contains(s, key) {
+			t.Fatalf("key leaked: %s", s)
+		}
+	}
+}
+
+func TestXMLAuthFailureOnCatalogueCall(t *testing.T) {
+	f, srv := newFake(t, extAPIKey, extFormPost)
+	f.handlers["getSong"] = func(w http.ResponseWriter, _ url.Values) {
+		w.Header().Set("Content-Type", "text/xml")
+		_, _ = io.WriteString(w, `<subsonic-response status="failed"><error code="44" message="revoked"/></subsonic-response>`)
+	}
+	src, _ := newSource(t, srv)
+	if _, err := src.Resolve(t.Context(), source.TrackRef{Source: src.ID(), ID: "s"}); !errors.Is(err, ErrAuth) {
+		t.Fatalf("xml 44 on getSong: %v", err)
+	}
+}

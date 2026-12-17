@@ -257,3 +257,26 @@ func TestFormatsArgs(t *testing.T) {
 		t.Errorf("stream args: %s", got)
 	}
 }
+
+type closedPipeReader struct{ r io.Reader }
+
+func (c closedPipeReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	if errors.Is(err, io.EOF) {
+		return n, io.ErrClosedPipe
+	}
+	return n, err
+}
+
+func TestStreamReadPipeErrorIsNotEOF(t *testing.T) {
+	ffmpeg := ffmpegOrSkip(t)
+	audio := encode(t, ffmpeg, "flac", 2)
+	d, err := Start(t.Context(), ffmpeg, Input{Stream: io.NopCloser(closedPipeReader{r: bytes.NewReader(audio)})}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if _, err := io.Copy(io.Discard, d); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("upstream closed-pipe error: got %v", err)
+	}
+}

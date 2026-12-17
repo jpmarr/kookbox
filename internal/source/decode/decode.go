@@ -110,11 +110,28 @@ func args(in Input, offset time.Duration) []string {
 
 func (d *Decoder) feed(stdin io.WriteCloser) {
 	defer close(d.copied)
-	_, err := io.Copy(stdin, d.stream)
-	if err != nil && !errors.Is(err, syscall.EPIPE) && !errors.Is(err, io.ErrClosedPipe) {
+	src := &readErr{r: d.stream}
+	_, err := io.Copy(stdin, src)
+	switch {
+	case src.err != nil:
+		d.copyErr = src.err
+	case err != nil && !errors.Is(err, syscall.EPIPE) && !errors.Is(err, io.ErrClosedPipe):
 		d.copyErr = err
 	}
 	_ = stdin.Close()
+}
+
+type readErr struct {
+	r   io.Reader
+	err error
+}
+
+func (r *readErr) Read(p []byte) (int, error) {
+	n, err := r.r.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) {
+		r.err = err
+	}
+	return n, err
 }
 
 func (d *Decoder) wait() error {

@@ -86,6 +86,9 @@ func TestNavidromeThroughTheMixer(t *testing.T) {
 		case failedOK:
 			t.Fatalf("playback failed: %v", failed.Err)
 		case startedOK && endedOK:
+			if ended.Err != nil {
+				t.Fatalf("playback ended with %v", ended.Err)
+			}
 			if started.EntryID != "e1" || ended.EntryID != "e1" {
 				t.Fatalf("events for %q/%q", started.EntryID, ended.EntryID)
 			}

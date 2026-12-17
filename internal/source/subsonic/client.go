@@ -132,12 +132,16 @@ func (c *client) do(hc *http.Client, req *http.Request, name string) (*http.Resp
 	}
 	if resp.StatusCode != http.StatusOK {
 		defer resp.Body.Close()
-		if err := c.statusEnvelope(resp); err != nil {
-			return nil, fmt.Errorf("subsonic %s: HTTP %d: %w", name, resp.StatusCode, err)
+		env := c.statusEnvelope(resp)
+		if errors.Is(env, ErrAuth) || errors.Is(env, source.ErrNotFound) {
+			return nil, fmt.Errorf("subsonic %s: HTTP %d: %w", name, resp.StatusCode, env)
 		}
 		kind := source.ErrUnavailable
 		if resp.StatusCode == http.StatusNotFound {
 			kind = source.ErrNotFound
+		}
+		if env != nil {
+			return nil, fmt.Errorf("%w: subsonic %s: HTTP %d: %w", kind, name, resp.StatusCode, env)
 		}
 		return nil, fmt.Errorf("%w: subsonic %s: HTTP %d", kind, name, resp.StatusCode)
 	}
@@ -172,10 +176,18 @@ func (c *client) redact(err error) error {
 	if errors.As(err, &ue) {
 		err = &url.Error{Op: ue.Op, URL: c.endpoint(""), Err: ue.Err}
 	}
-	if k := string(c.key); k != "" && strings.Contains(err.Error(), k) {
-		return &redacted{msg: strings.ReplaceAll(err.Error(), k, "REDACTED"), err: err}
+	if msg := c.scrub(err.Error()); msg != err.Error() {
+		return &redacted{msg: msg, err: err}
 	}
 	return err
+}
+
+func (c *client) scrub(s string) string {
+	k := string(c.key)
+	if k == "" {
+		return s
+	}
+	return strings.NewReplacer(k, "REDACTED", url.QueryEscape(k), "REDACTED").Replace(s)
 }
 
 type redacted struct {
@@ -282,9 +294,7 @@ func (c *client) statusError(status string, e *APIError) error {
 	if e == nil {
 		return fmt.Errorf("subsonic: status %q", status)
 	}
-	if k := string(c.key); k != "" {
-		e.Message = strings.ReplaceAll(e.Message, k, "REDACTED")
-	}
+	e.Message = c.scrub(e.Message)
 	return e.mapped()
 }
 
@@ -298,6 +308,9 @@ func (c *client) call(ctx context.Context, name string, p url.Values, auth bool)
 		return nil, err
 	}
 	defer resp.Body.Close()
+	if envelopeKind(resp.Header.Get("Content-Type")) == "xml" {
+		return nil, c.decodeXMLError(resp.Body)
+	}
 	return c.decodeEnvelope(resp.Body)
 }
 
