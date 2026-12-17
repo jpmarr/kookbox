@@ -91,17 +91,29 @@ func secretKey(envFile string) ([]byte, error) {
 	if _, err := rand.Read(key); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(envFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
 	enc := base64.StdEncoding.EncodeToString(key)
-	if _, err := fmt.Fprintf(f, "KOOKBOX_SECRET_KEY=%s\n", enc); err != nil {
+	if err := appendEnvLine(envFile, "KOOKBOX_SECRET_KEY="+enc); err != nil {
 		return nil, err
 	}
 	os.Setenv("KOOKBOX_SECRET_KEY", enc)
 	return key, nil
+}
+
+func appendEnvLine(path, line string) error {
+	existing, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if len(existing) > 0 && existing[len(existing)-1] != '\n' {
+		line = "\n" + line
+	}
+	_, err = fmt.Fprintln(f, line)
+	return err
 }
 
 const sealAD = "kookbox/spotify-token/v1"

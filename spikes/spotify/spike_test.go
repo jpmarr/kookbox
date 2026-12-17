@@ -82,6 +82,27 @@ func TestLoadEnvFileDoesNotOverride(t *testing.T) {
 	}
 }
 
+func TestGeneratedKeyGoesOnItsOwnLine(t *testing.T) {
+	p := filepath.Join(t.TempDir(), ".env.local")
+	os.WriteFile(p, []byte("SPIKE_ID=abc"), 0o600)
+	t.Setenv("KOOKBOX_SECRET_KEY", "")
+	os.Unsetenv("KOOKBOX_SECRET_KEY")
+	key, err := secretKey(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Unsetenv("KOOKBOX_SECRET_KEY")
+	t.Setenv("SPIKE_ID", "")
+	os.Unsetenv("SPIKE_ID")
+	if err := loadEnvFile(p); err != nil {
+		t.Fatal(err)
+	}
+	again, err := secretKey(p)
+	if err != nil || !bytes.Equal(key, again) || os.Getenv("SPIKE_ID") != "abc" {
+		t.Fatalf("key not reloaded or id corrupted: id=%q err=%v", os.Getenv("SPIKE_ID"), err)
+	}
+}
+
 func TestPollIntervalTightensNearEnd(t *testing.T) {
 	if pollInterval(3*time.Minute) <= pollInterval(10*time.Second) || pollInterval(10*time.Second) <= pollInterval(time.Second) {
 		t.Fatal("poll interval must shrink as the end approaches")
