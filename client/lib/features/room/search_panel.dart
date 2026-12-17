@@ -141,8 +141,12 @@ class _SearchPanelState extends State<SearchPanel>
         ),
       );
       if (!mounted || generation != _generation) return;
+      final seen = <String>{};
       setState(() {
-        _groups = groupsOf(res.search).map(_Group.new).toList();
+        _groups = [
+          for (final g in groupsOf(res.search))
+            _Group(g)..tracks.retainWhere((t) => seen.add(_key(t))),
+        ];
         _error = null;
       });
     } catch (e) {
@@ -203,7 +207,7 @@ class _SearchPanelState extends State<SearchPanel>
           }
         }
         final shown = _shown;
-        g.tracks.addAll(next.tracks.where((t) => !shown.contains(_key(t))));
+        g.tracks.addAll(next.tracks.where((t) => shown.add(_key(t))));
         g.more = g.flat
             ? res.search.total > offset + res.search.tracks.length
             : next.more;
@@ -282,6 +286,7 @@ class _SearchPanelState extends State<SearchPanel>
                 selected: _recent,
                 onSelected: widget.enabled
                     ? (v) {
+                        _debounce?.cancel();
                         setState(() => _recent = v);
                         _search(_controller.text);
                       }

@@ -362,7 +362,8 @@ func (r *Room) resolveAlbum(ctx context.Context, ref *kookboxv1.AlbumRef) ([]Tra
 func (r *Room) resolve(ctx context.Context, ref *kookboxv1.TrackRef, request bool) (Track, *kookboxv1.Error) {
 	unknown := rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown track")
 	id, err := r.trackID(ctx, ref)
-	if errors.Is(err, ErrGone) && request && ref.GetSource() != library.Source && r.cfg.Remote != nil {
+	fetch := errors.Is(err, ErrGone) && request && ref.GetSource() != library.Source && r.cfg.Remote != nil
+	if fetch {
 		id, err = r.cfg.Remote.Admit(ctx, r.cfg.ID, ref.GetSource(), ref.GetId())
 		if e := r.remoteError(err); e != nil {
 			return Track{}, e
@@ -375,18 +376,32 @@ func (r *Room) resolve(ctx context.Context, ref *kookboxv1.TrackRef, request boo
 		r.log.Error("resolve track", "ref", ref.GetId(), "err", err)
 		return Track{}, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")
 	}
-	t, err := r.cfg.Store.Track(ctx, id)
-	switch {
-	case errors.Is(err, ErrGone), err == nil && t.Source != ref.GetSource():
-		return Track{}, unknown
-	case err != nil:
-		r.log.Error("resolve track", "id", id, "err", err)
-		return Track{}, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")
+	t, e := r.storedTrack(ctx, id, ref)
+	if e == nil && !fetch && request && t.Pending && r.cfg.Remote != nil {
+		_, err = r.cfg.Remote.Admit(ctx, r.cfg.ID, ref.GetSource(), ref.GetId())
+		if e = r.remoteError(err); e == nil {
+			t, e = r.storedTrack(ctx, id, ref)
+		}
+	}
+	if e != nil {
+		return Track{}, e
 	}
 	if request && r.cfg.Remote != nil {
 		if e := r.remoteError(r.cfg.Remote.Playable(ctx, r.cfg.ID, t.Source)); e != nil {
 			return Track{}, e
 		}
+	}
+	return t, nil
+}
+
+func (r *Room) storedTrack(ctx context.Context, id int64, ref *kookboxv1.TrackRef) (Track, *kookboxv1.Error) {
+	t, err := r.cfg.Store.Track(ctx, id)
+	switch {
+	case errors.Is(err, ErrGone), err == nil && t.Source != ref.GetSource():
+		return Track{}, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown track")
+	case err != nil:
+		r.log.Error("resolve track", "id", id, "err", err)
+		return Track{}, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")
 	}
 	return t, nil
 }

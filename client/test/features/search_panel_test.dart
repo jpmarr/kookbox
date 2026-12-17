@@ -71,7 +71,10 @@ void main() {
       SearchResult(
         groups: [
           _g('library', [_t('local', '1')], more: true),
-          _g('subsonic:home', [_t('subsonic:home', 'n1')], more: true),
+          _g('subsonic:home', [
+            _t('subsonic:home', 'n1'),
+            _t('subsonic:home', 'n1'),
+          ], more: true),
         ],
       ),
     );
@@ -85,6 +88,7 @@ void main() {
         groups: [
           _g('subsonic:home', [
             _t('subsonic:home', 'n1'),
+            _t('subsonic:home', 'n2'),
             _t('subsonic:home', 'n2'),
           ]),
         ],

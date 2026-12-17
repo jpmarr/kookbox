@@ -12,11 +12,12 @@ import (
 type fakeRemote struct {
 	store   *memStore
 	blocked string
+	gone    bool
 	admits  int
 }
 
 func (f *fakeRemote) Admit(_ context.Context, _ int64, source, id string) (int64, error) {
-	if source != "remote" || (id != "abc" && id != "7") {
+	if f.gone || source != "remote" || (id != "abc" && id != "7") {
 		return 0, ErrGone
 	}
 	if f.blocked != "" {
@@ -107,9 +108,20 @@ func TestRejectedRequestLeavesTrackPending(t *testing.T) {
 			t.Fatalf("banned requester: %v", e)
 		}
 		store.mu.Lock()
-		defer store.mu.Unlock()
 		if len(store.admitted) != 0 || !store.tracks[100].Pending {
 			t.Fatalf("admitted %+v, track %+v", store.admitted, store.tracks[100])
+		}
+		store.mu.Unlock()
+		r.do(func() { delete(r.bans, BanTarget{UserID: "dev:amy"}) })
+
+		remote.gone = true
+		if _, e := ask(r, remoteReq("remote", "abc")); e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_INVALID {
+			t.Fatalf("pending track the source no longer has: %v", e)
+		}
+		remote.gone = false
+		mustAsk(t, r, remoteReq("remote", "abc"))
+		if remote.admits != 2 {
+			t.Fatalf("pending track fetched %d times, want it fetched again", remote.admits)
 		}
 	})
 }

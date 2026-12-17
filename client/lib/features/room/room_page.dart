@@ -144,7 +144,7 @@ class _RoomView extends ConsumerWidget {
           SearchPanel(
             send: room.send,
             enabled: view.status == LinkStatus.live,
-            sources: spotify?.available,
+            sources: (view.room.epoch, spotify?.available),
           ),
           const Divider(),
           const ListTile(title: Text('Up next')),
