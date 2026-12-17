@@ -90,7 +90,6 @@ class Speaker extends ValueNotifier<SpeakerStatus> {
     }
   }
 
-  /// Retries at once after the device wakes or comes back online.
   void wake() {
     if (value == SpeakerStatus.retrying) unawaited(start());
   }
@@ -138,7 +137,7 @@ class Speaker extends ValueNotifier<SpeakerStatus> {
     }
   }
 
-  Future<Map<String, Object?>?> _read(String sid) async {
+  Future<(int, Map<String, Object?>?)> _read(String sid) async {
     try {
       final res = await _fetch(
         '/rooms/${Uri.encodeComponent(roomId)}/stream/anchor?sid=$sid',
@@ -146,10 +145,12 @@ class Speaker extends ValueNotifier<SpeakerStatus> {
       if (res.status == 200 &&
           res.body['firstFrameStreamPosMs'] is int &&
           res.body['epoch'] is int) {
-        return res.body;
+        return (200, res.body);
       }
-    } catch (_) {}
-    return null;
+      return (res.status, null);
+    } catch (_) {
+      return (0, null);
+    }
   }
 
   Future<void> _anchor(int attempt, String sid) async {
@@ -157,7 +158,7 @@ class Speaker extends ValueNotifier<SpeakerStatus> {
     for (var i = 0; i < anchorTries; i++) {
       if (i > 0) await Future<void>.delayed(anchorRetry);
       if (attempt != _attempt || _disposed) return;
-      final body = await _read(sid);
+      final (_, body) = await _read(sid);
       if (attempt != _attempt || _disposed) return;
       if (body != null) {
         _anchoring = false;
@@ -172,11 +173,13 @@ class Speaker extends ValueNotifier<SpeakerStatus> {
   }
 
   Future<void> _checkDrift(int attempt, String sid) async {
-    final body = await _read(sid);
-    if (attempt != _attempt || _disposed || body == null) return;
+    final (status, body) = await _read(sid);
+    if (attempt != _attempt || _disposed) return;
+    if (status == 404) return _reconnect();
+    if (body == null) return;
     final heard = heardPosMs();
     final live = body['liveStreamPosMs'];
-    if (body['epoch'] != _epoch ||
+    if ((body['liveEpoch'] ?? body['epoch']) != _epoch ||
         heard != null && live is int && live - heard > maxLagMs) {
       _reconnect();
     }

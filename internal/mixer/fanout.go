@@ -71,6 +71,12 @@ func (f *fanout) subscribe() (*listener, []frame, uint64, error) {
 	return l, append([]frame(nil), f.burst...), f.epoch, nil
 }
 
+func (f *fanout) currentEpoch() uint64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.epoch
+}
+
 func (f *fanout) unsubscribe(l *listener) {
 	f.mu.Lock()
 	delete(f.listeners, l)

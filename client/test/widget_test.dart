@@ -271,6 +271,24 @@ void main() {
     expect(find.text('Speaker off'), findsOneWidget);
   });
 
+  testWidgets('the speaker works without storage', (tester) async {
+    final browser = await pumpApp(
+      tester,
+      name: 'Display · main',
+      displayRoom: 'main',
+      at: '/display',
+    );
+    await tester.pump();
+    await goLive(tester, browser.transports.last);
+    browser.storageFails = true;
+    browser.audio.emit(AudioEvent.playing);
+    await tester.pump();
+    await tester.tap(find.text('Stop speaker'));
+    await tester.pump();
+    expect(find.text('Speaker off'), findsOneWidget);
+    expect(browser.audio.stops, greaterThan(0));
+  });
+
   testWidgets('a speaker stopped earlier waits for a tap', (tester) async {
     final browser = await pumpApp(
       tester,

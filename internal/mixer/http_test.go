@@ -148,11 +148,12 @@ func TestStreamHTTP(t *testing.T) {
 	var an struct {
 		Anchor
 		LiveStreamPosMs int64
+		LiveEpoch       uint64
 	}
 	if err := json.NewDecoder(ar.Body).Decode(&an); err != nil {
 		t.Fatal(err)
 	}
-	if an.LiveStreamPosMs < an.FirstFrameStreamPosMs {
+	if an.LiveEpoch != an.Epoch || an.LiveStreamPosMs < an.FirstFrameStreamPosMs {
 		t.Fatalf("live position %d before the first frame %d", an.LiveStreamPosMs, an.FirstFrameStreamPosMs)
 	}
 	if strconv.FormatInt(an.FirstFrameStreamPosMs, 10) != resp.Header.Get("X-Kookbox-Stream-Pos") {

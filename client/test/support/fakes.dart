@@ -244,12 +244,19 @@ class FakeBrowser implements Browser {
     return null;
   }
 
-  @override
-  String? readSetting(String key) => settings[key];
+  bool storageFails = false;
 
   @override
-  void writeSetting(String key, String? value) =>
-      value == null ? settings.remove(key) : settings[key] = value;
+  String? readSetting(String key) {
+    if (storageFails) throw StateError('storage unavailable');
+    return settings[key];
+  }
+
+  @override
+  void writeSetting(String key, String? value) {
+    if (storageFails) throw StateError('storage unavailable');
+    value == null ? settings.remove(key) : settings[key] = value;
+  }
 
   @override
   Stream<void> get wakeups => wakeupController.stream;

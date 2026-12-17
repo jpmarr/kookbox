@@ -114,6 +114,7 @@ type Room struct {
 	playing    string
 	playingPos *uint64
 	progress   *kookboxv1.Progress
+	endedPos   *uint64
 	// streamPaused is the player's confirmed transport; paused is the requested one.
 	streamPaused bool
 	unsaved      int64
@@ -794,7 +795,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 	if r.playing != ev.EntryID {
 		r.clearStall(r.playing)
 	}
-	r.playing, r.playingPos = ev.EntryID, position(ev)
+	r.playing, r.playingPos, r.endedPos = ev.EntryID, position(ev), nil
 	r.progress = nil
 	if r.playingPos != nil {
 		r.progress = &kookboxv1.Progress{AtStreamPosMs: *r.playingPos, Running: !r.streamPaused}
@@ -863,7 +864,7 @@ func (r *Room) ended(ctx context.Context, ev PlayerEvent) error {
 	if err := r.commit(ctx, Change{Removed: []*Entry{r.head}, Order: r.upcoming}); err != nil {
 		return err
 	}
-	r.lastHead, r.lastPos = r.head, r.headPos
+	r.lastHead, r.lastPos, r.endedPos = r.head, r.headPos, position(ev)
 	r.head, r.headStarted, r.headPos = nil, false, nil
 	r.graceGen++
 	gen := r.graceGen

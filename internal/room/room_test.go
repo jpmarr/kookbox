@@ -838,3 +838,18 @@ func TestTimerPlayerHasNoProgress(t *testing.T) {
 		}
 	})
 }
+
+func TestIdleTrackChangedCarriesTheEndPosition(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, _, sub := scripted(t, 1, 0)
+		id := startCued(t, r, p)
+		p.send(PlayerEvent{Kind: Ended, EntryID: id, Pos: 70 * time.Second, OnStream: true})
+		time.Sleep(2 * DefaultEndGrace)
+		synctest.Wait()
+		tcs := sub.trackChanges()
+		last := tcs[len(tcs)-1].GetTrackChanged()
+		if last.Entry != nil || last.GetStartsAtStreamPosMs() != 70000 {
+			t.Fatalf("idle TrackChanged %v", last)
+		}
+	})
+}

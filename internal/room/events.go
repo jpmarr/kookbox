@@ -41,6 +41,8 @@ func (r *Room) publishTrack() {
 		r.announced = r.head.key()
 		tc.Entry = r.render(r.head)
 		tc.StartsAtStreamPosMs = r.headPos
+	} else {
+		tc.StartsAtStreamPosMs, r.endedPos = r.endedPos, nil
 	}
 	r.publish(func(ev *kookboxv1.Event) { ev.Body = &kookboxv1.Event_TrackChanged{TrackChanged: tc} })
 }

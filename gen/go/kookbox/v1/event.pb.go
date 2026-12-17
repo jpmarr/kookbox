@@ -528,7 +528,7 @@ func (x *Snapshot) GetNowPlayingProgress() *Progress {
 	return nil
 }
 
-// Unset starts_at_stream_pos_ms: the track is not on the room stream.
+// Unset starts_at_stream_pos_ms: the track is not on the room stream. Without an entry it is where the stream went idle.
 type TrackChanged struct {
 	state               protoimpl.MessageState `protogen:"open.v1"`
 	Entry               *QueueEntry            `protobuf:"bytes,1,opt,name=entry,proto3" json:"entry,omitempty"`

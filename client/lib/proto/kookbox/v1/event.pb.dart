@@ -570,7 +570,7 @@ class Snapshot extends $pb.GeneratedMessage {
   Progress ensureNowPlayingProgress() => $_ensure(9);
 }
 
-/// Unset starts_at_stream_pos_ms: the track is not on the room stream.
+/// Unset starts_at_stream_pos_ms: the track is not on the room stream. Without an entry it is where the stream went idle.
 class TrackChanged extends $pb.GeneratedMessage {
   factory TrackChanged({
     $0.QueueEntry? entry,

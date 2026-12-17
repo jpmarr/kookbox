@@ -124,12 +124,62 @@ void main() {
     expect(s.at(2100), ('d', 100));
   });
 
-  test('idle shows once the last track has been heard to its end', () {
+  test('idle shows once the stream is heard going idle', () {
     final s = Script(snap(now: song('a', durationMs: 5000), startsAt: 0));
-    s.track(null, null);
+    s.track(null, 5000);
     expect(s.state.nowPlaying, isNull);
     expect(s.at(4000), ('a', 4000));
     expect(s.at(5000), (null, null));
+  });
+
+  test('a track skipped while paused goes idle where it ended', () {
+    final s = Script(snap(now: song('a'), startsAt: 0));
+    s
+      ..progress('a', 10000, 10000, running: false)
+      ..track(null, 12000);
+    expect(s.at(11000), ('a', 10000));
+    expect(s.at(30000), (null, null));
+  });
+
+  test('an idle room stays idle until its first track is heard', () {
+    final s = Script(snap());
+    s.track(song('a'), 10000);
+    expect(s.at(9000), (null, null));
+    expect(s.at(10500), ('a', 500));
+  });
+
+  test('heard before the oldest idle point is idle', () {
+    final s = Script(snap(now: song('a'), startsAt: 0));
+    s.track(null, 10000);
+    for (var i = 1; i <= 8; i++) {
+      s.track(null, 10000 + i * 20000);
+    }
+    s.track(song('b'), 200000);
+    expect(s.state.timeline.first.entry, isNull);
+    expect(s.at(1000), (null, null));
+  });
+
+  test('a resync snapshot keeps the start of a missed track', () {
+    final s = Script(snap(now: song('a'), startsAt: 0));
+    s.state = applyEvent(
+      s.state,
+      Event(
+        roomId: room,
+        seq: Int64(40),
+        snapshot: Snapshot(
+          epoch: 'e1',
+          nowPlaying: song('b'),
+          nowPlayingStartsAtStreamPosMs: Int64(20000),
+          nowPlayingProgress: Progress(
+            atStreamPosMs: Int64(30000),
+            elapsedMs: 10000,
+          ),
+        ),
+      ),
+    );
+    expect(s.at(19000), ('a', 19000));
+    expect(s.at(29000), ('b', 9000));
+    expect(s.at(40000), ('b', 10000));
   });
 
   test('progress clamps to the duration; zero duration is unbounded', () {
@@ -155,8 +205,8 @@ void main() {
     expect(s.state.timeline, hasLength(7));
   });
 
-  test('a stream restart drops later history', () {
-    final s = Script(snap(now: song('a'), startsAt: 90000));
+  test('a new room epoch drops all history', () {
+    final s = Script(snap(now: song('a'), startsAt: 1000));
     s.state = applyEvent(
       s.state,
       Event(
@@ -165,10 +215,11 @@ void main() {
         snapshot: Snapshot(
           epoch: 'e2',
           nowPlaying: song('z'),
-          nowPlayingStartsAtStreamPosMs: Int64(500),
+          nowPlayingStartsAtStreamPosMs: Int64(1500),
         ),
       ),
     );
     expect([for (final p in s.state.timeline) p.entry!.id], ['z']);
+    expect(s.at(1200), ('z', 0));
   });
 }

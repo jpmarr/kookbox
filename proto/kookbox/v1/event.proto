@@ -46,7 +46,7 @@ message Snapshot {
   optional Progress now_playing_progress = 10;
 }
 
-// Unset starts_at_stream_pos_ms: the track is not on the room stream.
+// Unset starts_at_stream_pos_ms: the track is not on the room stream. Without an entry it is where the stream went idle.
 message TrackChanged {
   QueueEntry entry = 1;
   optional uint64 starts_at_stream_pos_ms = 2;

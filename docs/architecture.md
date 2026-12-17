@@ -123,10 +123,11 @@ The mixer never calls back into the room for work. The room cues the next item a
 - `GET /rooms/{id}/stream.mp3[?sid=…]` sends an `audio/mpeg` stream with no ICY metadata and no Content-Length. A new listener gets about 1 s of burst, then live frames.
 - A listener whose 5 s buffer fills, or whose write blocks for 5 s, is dropped. There are at most 32 listeners per room.
 - Response headers: `X-Kookbox-Stream-Pos` (ms) is the stream position of the first byte, and `X-Kookbox-Stream-Epoch` is the stream epoch.
-- An `<audio>` element can't read headers, so `/display` passes a random `sid` and reads `GET /rooms/{id}/stream/anchor?sid=…` → `{firstFrameStreamPosMs, epoch, liveStreamPosMs}`.
+- An `<audio>` element can't read headers, so `/display` passes a random `sid` and reads `GET /rooms/{id}/stream/anchor?sid=…` → `{firstFrameStreamPosMs, epoch, liveStreamPosMs, liveEpoch}`.
   - The heard position is `firstFrameStreamPosMs` + `audio.currentTime`. Frame positions already exclude the encoder delay, and Chrome's `currentTime` already allows for output latency, so no other correction is applied.
   - Track progress comes from the newest `Progress{atStreamPos, elapsed, running}` at or before the heard position: elapsed + (running ? heard − atStreamPos : 0). The mixer reports `elapsed` (frames of the item actually played) on every pause, resume, stall and recovery, so paused and stalled time is never counted.
-  - `/display` re-reads the anchor every 30 s and reconnects when `liveStreamPosMs` − heard exceeds 4 s, or when the epoch changes.
+  - `/display` re-reads the anchor every 30 s and reconnects when `liveStreamPosMs` − heard exceeds 4 s, when `liveEpoch` differs from its own epoch, or when the anchor is gone.
+  - A `TrackChanged` without an entry carries the stream position where the room went idle, so the display stops showing a track (even a paused one that was skipped) once that point is heard.
 
 **PCM sinks (`internal/sink`)**
 - `Mixer.SubscribePCM` hands out the paced 20 ms blocks (after volume and pause) with their `StreamPos`. Up to 8 subscribers per room are allowed. A subscriber that falls 1 s behind is dropped, so it can't slow the mixer.

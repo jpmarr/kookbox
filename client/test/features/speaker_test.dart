@@ -22,11 +22,13 @@ class FakeAnchors {
   }
 }
 
-ApiResponse anchor(int first, {int epoch = 0, int? live}) => ApiResponse(200, {
-  'firstFrameStreamPosMs': first,
-  'epoch': epoch,
-  'liveStreamPosMs': ?live,
-});
+ApiResponse anchor(int first, {int epoch = 0, int? live, int? liveEpoch}) =>
+    ApiResponse(200, {
+      'firstFrameStreamPosMs': first,
+      'epoch': epoch,
+      'liveStreamPosMs': ?live,
+      'liveEpoch': ?liveEpoch,
+    });
 
 void main() {
   late FakeAnchors anchors;
@@ -221,7 +223,7 @@ void main() {
       anchors.reply = (_) => anchor(0, live: 10000);
       async.elapse(const Duration(seconds: 31));
       expect(audio.played, hasLength(2));
-      anchors.reply = (_) => anchor(0, epoch: 1, live: 10000);
+      anchors.reply = (_) => anchor(0, live: 10000, liveEpoch: 1);
       async.elapse(const Duration(seconds: 31));
       expect(audio.played, hasLength(3));
       expect(s.value, isNot(SpeakerStatus.playing));
@@ -249,6 +251,22 @@ void main() {
       async.flushMicrotasks();
       expect(audio.played, hasLength(3));
       expect(s.value, SpeakerStatus.connecting);
+    });
+  });
+
+  test('a vanished anchor during a drift check reconnects', () {
+    fakeAsync((async) {
+      final audio = FakeAudio()..positionSeconds = 1;
+      final s = make(audio)..start();
+      async.flushMicrotasks();
+      audio.emit(AudioEvent.playing);
+      async.flushMicrotasks();
+      anchors.reply = (_) => const ApiResponse(503);
+      async.elapse(const Duration(seconds: 31));
+      expect(s.value, SpeakerStatus.playing);
+      anchors.reply = (_) => const ApiResponse(404);
+      async.elapse(const Duration(seconds: 30));
+      expect(audio.played, hasLength(2));
     });
   });
 }

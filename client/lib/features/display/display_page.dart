@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../net/backoff.dart';
 import '../../net/room_connection.dart';
+import '../../platform/browser.dart';
 import '../../state/providers.dart';
 import '../room/queue_view.dart';
 import 'heard_now_playing.dart';
@@ -112,9 +113,7 @@ class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
       fetch: (path) => browser.api('GET', path),
     )..addListener(_speakerChanged);
     _wakeups = browser.wakeups.listen((_) => _speaker.wake());
-    if (browser.readSetting(speakerSetting) != 'off') {
-      unawaited(_speaker.start());
-    }
+    if (_readSetting(browser) != 'off') unawaited(_speaker.start());
   }
 
   void _speakerChanged() {
@@ -129,14 +128,28 @@ class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
     }
   }
 
+  String? _readSetting(Browser browser) {
+    try {
+      return browser.readSetting(speakerSetting);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _saveSetting(String? value) {
+    try {
+      ref.read(browserProvider).writeSetting(speakerSetting, value);
+    } catch (_) {}
+  }
+
   void _startSpeaker() {
-    ref.read(browserProvider).writeSetting(speakerSetting, null);
     _speaker.startFromGesture();
+    _saveSetting(null);
   }
 
   void _stopSpeaker() {
-    ref.read(browserProvider).writeSetting(speakerSetting, 'off');
     _speaker.stop();
+    _saveSetting('off');
   }
 
   void _logShown(String? entryId) {

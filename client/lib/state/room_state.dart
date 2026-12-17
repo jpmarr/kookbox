@@ -112,18 +112,30 @@ List<ProgressPoint> _appendPoint(
 }
 
 List<ProgressPoint> _seedTimeline(RoomState old, Snapshot s) {
-  if (!s.hasNowPlaying() || !s.hasNowPlayingStartsAtStreamPosMs()) {
-    return const [];
+  if (!s.hasNowPlaying()) {
+    return const [ProgressPoint(entry: null, atStreamPosMs: 0)];
   }
-  final g = s.hasNowPlayingProgress() ? s.nowPlayingProgress : null;
-  final point = ProgressPoint(
-    entry: s.nowPlaying,
-    atStreamPosMs: (g?.atStreamPosMs ?? s.nowPlayingStartsAtStreamPosMs)
-        .toInt(),
-    elapsedMs: g?.elapsedMs ?? 0,
-    running: g?.running ?? true,
+  if (!s.hasNowPlayingStartsAtStreamPosMs()) return const [];
+  var timeline = _appendPoint(
+    old.epoch == s.epoch ? old.timeline : const [],
+    ProgressPoint(
+      entry: s.nowPlaying,
+      atStreamPosMs: s.nowPlayingStartsAtStreamPosMs.toInt(),
+    ),
   );
-  return _appendPoint(old.timeline, point);
+  if (s.hasNowPlayingProgress()) {
+    final g = s.nowPlayingProgress;
+    timeline = _appendPoint(
+      timeline,
+      ProgressPoint(
+        entry: s.nowPlaying,
+        atStreamPosMs: g.atStreamPosMs.toInt(),
+        elapsedMs: g.elapsedMs,
+        running: g.running,
+      ),
+    );
+  }
+  return timeline;
 }
 
 /// Events at or below the current seq are ignored.
@@ -172,27 +184,17 @@ RoomState applyEvent(RoomState state, Event event) {
     case Event_Body.trackChanged:
       final t = event.trackChanged;
       final entry = t.hasEntry() ? t.entry : null;
-      final startsAt = entry != null && t.hasStartsAtStreamPosMs()
-          ? t.startsAtStreamPosMs
-          : null;
+      final at = t.hasStartsAtStreamPosMs() ? t.startsAtStreamPosMs : null;
       return state._with(
         seq: event.seq,
         nowPlaying: () => entry,
-        startsAt: () => startsAt,
-        timeline: switch ((entry, startsAt)) {
-          (null, _) when state.timeline.isNotEmpty => _appendPoint(
-            state.timeline,
-            ProgressPoint(
-              entry: null,
-              atStreamPosMs: state.timeline.last.atStreamPosMs,
-            ),
-          ),
-          (_, final at?) => _appendPoint(
-            state.timeline,
-            ProgressPoint(entry: entry, atStreamPosMs: at.toInt()),
-          ),
-          _ => const [],
-        },
+        startsAt: () => entry != null ? at : null,
+        timeline: at == null
+            ? const []
+            : _appendPoint(
+                state.timeline,
+                ProgressPoint(entry: entry, atStreamPosMs: at.toInt()),
+              ),
       );
     case Event_Body.queueChanged:
       return state._with(

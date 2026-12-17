@@ -6,7 +6,6 @@ import '../room/queue_view.dart';
 import 'heard.dart';
 import 'speaker.dart';
 
-/// Now playing as the speaker is heard, with the track's progress.
 class HeardNowPlaying extends StatefulWidget {
   const HeardNowPlaying({
     super.key,
