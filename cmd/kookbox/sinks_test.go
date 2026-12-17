@@ -25,7 +25,7 @@ func TestParseSinks(t *testing.T) {
 		" ; ":                        {},
 		"main=snapcast://snapserver": {"main": {snap("snapserver:4953", "snapserver:1705", "kookbox")}},
 		"main=snapcast://127.0.0.1:5000?control=off&stream=lounge": {"main": {snap("127.0.0.1:5000", "", "lounge")}},
-		"main=snapcast://[::1]?control=ctl.lan":                    {"main": {snap("[::1]:4953", "ctl.lan:1705", "kookbox")}},
+		"main=snapcast://[::1]?control=Ctl.LAN":                    {"main": {snap("[::1]:4953", "ctl.lan:1705", "kookbox")}},
 		"main=snapcast://a:1?control=b:2;party=snapcast://a:3 party=soundcard:": {
 			"main":  {snap("a:1", "b:2", "kookbox")},
 			"party": {snap("a:3", "a:1705", "kookbox"), {kind: "soundcard"}},
@@ -40,21 +40,23 @@ func TestParseSinks(t *testing.T) {
 
 func TestParseSinksErrors(t *testing.T) {
 	for in, wantErr := range map[string]string{
-		"main":                                  "want <room>=<sink>",
-		"=soundcard:":                           "want <room>=<sink>",
-		"main=":                                 "want <room>=<sink>",
-		"main=http://snapserver":                "want snapcast://",
-		"main=snapcast://":                      "want snapcast://",
-		"main=snapcast://h/path":                "want snapcast://",
-		"main=snapcast://u@h":                   "want snapcast://",
-		"main=snapcast://h?volume=3":            "unknown option",
-		"main=snapcast://h?stream=":             "empty stream name",
-		"main=snapcast://h:":                    "bad address",
-		"main=snapcast://h:65536":               "bad address",
-		"main=snapcast://h:0":                   "bad address",
-		"main=snapcast://h?control=h:x":         "bad address",
-		"main=snapcast://h a=snapcast://h:4953": "rooms main and a both use",
-		"main=soundcard: b=soundcard:":          "both use soundcard",
+		"main":                                   "want <room>=<sink>",
+		"=soundcard:":                            "want <room>=<sink>",
+		"main=":                                  "want <room>=<sink>",
+		"main=http://snapserver":                 "want snapcast://",
+		"main=snapcast://":                       "want snapcast://",
+		"main=snapcast://h/path":                 "want snapcast://",
+		"main=snapcast://u@h":                    "want snapcast://",
+		"main=snapcast://h?volume=3":             "unknown option",
+		"main=snapcast://h?stream=":              "empty stream name",
+		"main=snapcast://h:":                     "bad address",
+		"main=snapcast://h:65536":                "bad address",
+		"main=snapcast://h:0":                    "bad address",
+		"main=snapcast://h?control=h:x":          "bad address",
+		"main=snapcast://h?stream=100%Hits":      "invalid URL escape",
+		"main=snapcast://H a=snapcast://h:04953": "rooms main and a both use",
+		"main=snapcast://h a=snapcast://h:4953":  "rooms main and a both use",
+		"main=soundcard: b=soundcard:":           "both use soundcard",
 	} {
 		_, err := parseSinks(in)
 		if err == nil || !strings.Contains(err.Error(), wantErr) {

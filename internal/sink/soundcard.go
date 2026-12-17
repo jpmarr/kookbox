@@ -42,10 +42,11 @@ func OutputArgs(goos, device string) ([]string, error) {
 		if device == "" {
 			return []string{"-f", "audiotoolbox", "-"}, nil
 		}
-		if _, err := strconv.Atoi(device); err != nil {
-			return nil, fmt.Errorf("sound card %q: want an AudioToolbox device index on macOS", device)
+		n, err := strconv.Atoi(device)
+		if err != nil || n < 0 {
+			return nil, fmt.Errorf("sound card %q: want an AudioToolbox device index (0 or more) on macOS", device)
 		}
-		return []string{"-f", "audiotoolbox", "-audio_device_index", device, "-"}, nil
+		return []string{"-f", "audiotoolbox", "-audio_device_index", strconv.Itoa(n), "-"}, nil
 	case "linux":
 		if device == "" {
 			device = "default"

@@ -24,6 +24,8 @@ func TestOutputArgs(t *testing.T) {
 	}{
 		{"darwin", "", []string{"-f", "audiotoolbox", "-"}, true},
 		{"darwin", "2", []string{"-f", "audiotoolbox", "-audio_device_index", "2", "-"}, true},
+		{"darwin", "02", []string{"-f", "audiotoolbox", "-audio_device_index", "2", "-"}, true},
+		{"darwin", "-1", nil, false},
 		{"darwin", "hw:1", nil, false},
 		{"linux", "", []string{"-f", "alsa", "default"}, true},
 		{"linux", "plughw:1,0", []string{"-f", "alsa", "plughw:1,0"}, true},

@@ -84,16 +84,20 @@ func parseSink(raw string) (sinkSpec, error) {
 	if err != nil || u.Scheme != "snapcast" || u.Hostname() == "" || u.User != nil || (u.Path != "" && u.Path != "/") {
 		return sinkSpec{}, fmt.Errorf("want snapcast://host[:port][?control=host:port|off&stream=name] or soundcard:[device], got %q", raw)
 	}
-	spec := sinkSpec{kind: "snapcast", addr: withPort(u.Host, snapcastPort), stream: "kookbox"}
-	spec.control = net.JoinHostPort(u.Hostname(), snapcastControlPort)
-	for k, vs := range u.Query() {
+	query, qerr := url.ParseQuery(u.RawQuery)
+	if qerr != nil {
+		return sinkSpec{}, fmt.Errorf("%q: %w", raw, qerr)
+	}
+	spec := sinkSpec{kind: "snapcast", stream: "kookbox"}
+	if spec.addr, err = hostPort(u.Host, snapcastPort); err != nil {
+		return sinkSpec{}, fmt.Errorf("%q: %w", raw, err)
+	}
+	control := u.Hostname()
+	for k, vs := range query {
 		val := vs[len(vs)-1]
 		switch k {
 		case "control":
-			spec.control = ""
-			if val != "off" {
-				spec.control = withPort(val, snapcastControlPort)
-			}
+			control = val
 		case "stream":
 			if val == "" {
 				return sinkSpec{}, fmt.Errorf("%q: empty stream name", raw)
@@ -103,23 +107,24 @@ func parseSink(raw string) (sinkSpec, error) {
 			return sinkSpec{}, fmt.Errorf("%q: unknown option %q", raw, k)
 		}
 	}
-	for _, hp := range []string{spec.addr, spec.control} {
-		if hp == "" {
-			continue
-		}
-		h, p, err := net.SplitHostPort(hp)
-		if n, perr := strconv.Atoi(p); err != nil || h == "" || perr != nil || n < 1 || n > 65535 {
-			return sinkSpec{}, fmt.Errorf("%q: bad address %q", raw, hp)
+	if control != "off" {
+		if spec.control, err = hostPort(control, snapcastControlPort); err != nil {
+			return sinkSpec{}, fmt.Errorf("%q: %w", raw, err)
 		}
 	}
 	return spec, nil
 }
 
-func withPort(hostport, port string) string {
-	if _, _, err := net.SplitHostPort(hostport); err == nil {
-		return hostport
+func hostPort(hp, defaultPort string) (string, error) {
+	host, port, err := net.SplitHostPort(hp)
+	if err != nil {
+		host, port = strings.Trim(hp, "[]"), defaultPort
 	}
-	return net.JoinHostPort(strings.Trim(hostport, "[]"), port)
+	n, perr := strconv.Atoi(port)
+	if host == "" || perr != nil || n < 1 || n > 65535 {
+		return "", fmt.Errorf("bad address %q", hp)
+	}
+	return net.JoinHostPort(strings.ToLower(host), strconv.Itoa(n)), nil
 }
 
 func (s sinkSpec) build(ffmpeg string, log *slog.Logger) sink.Sink {

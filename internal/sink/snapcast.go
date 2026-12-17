@@ -45,11 +45,15 @@ func (s *Snapcast) Run(ctx context.Context, subscribe Subscribe) error {
 
 	blocks, unsubscribe := subscribe()
 	defer unsubscribe()
-	return pump(ctx, blocks, func(p []byte) error {
+	err = pump(ctx, blocks, func(p []byte) error {
 		if err := conn.SetWriteDeadline(time.Now().Add(writeTimeout)); err != nil {
 			return err
 		}
 		_, err := conn.Write(p)
 		return err
 	})
+	if tc, ok := conn.(*net.TCPConn); ok && err != nil {
+		_ = tc.SetLinger(0)
+	}
+	return err
 }
