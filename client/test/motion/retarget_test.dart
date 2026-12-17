@@ -329,4 +329,24 @@ void main() {
     clock.frames(40);
     expect(calls, lessThan(200));
   });
+
+  test('velocity near a bounce impact keeps its direction', () {
+    final r = scalar(clock);
+    r.animateTo(100, duration: half, curve: KookCurves.outBounce);
+    clock.advance(const Duration(milliseconds: 182));
+    expect(r.velocity, lessThan(0));
+  });
+
+  test('zero-duration clamps from a listener do not recurse', () {
+    final r = scalar(clock);
+    var calls = 0;
+    r.addListener(() {
+      calls++;
+      if (r.value >= 50) r.animateTo(50, duration: Duration.zero);
+    });
+    r.animateTo(100, duration: half);
+    clock.frames(40);
+    expect(r.value, 50);
+    expect(calls, lessThan(80));
+  });
 }

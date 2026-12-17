@@ -5,6 +5,7 @@ import 'package:flutter/animation.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/physics.dart';
 
+import 'easing.dart';
 import 'frame_clock.dart';
 
 abstract class MotionVector<T> {
@@ -85,6 +86,8 @@ class _CurveSegment implements _Segment {
   /// Wide enough for Cubic's solver tolerance, and never samples the clamped
   /// endpoints, which some curves only approach.
   double _slope(double u) {
+    final c = curve;
+    if (c is SlopedCurve) return (c as SlopedCurve).slope(u.clamp(0.0, 1.0));
     const h = .01;
     final a = (u - h / 2).clamp(1e-6, 1 - h - 1e-6), b = a + h;
     return (curve.transform(b) - curve.transform(a)) / h;
@@ -196,6 +199,11 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
     bool keepVelocity = true,
   }) {
     if (_disposed) return Future.value(false);
+    if (_segment == null && _equals(_encode(target), _pos)) {
+      _generation++;
+      _target = target;
+      return Future.value(true);
+    }
     if (duration <= Duration.zero) return jumpTo(target, completed: true);
     if (_segment is _CurveSegment && target == _target) return _chain!.future;
     _sync();

@@ -404,22 +404,25 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
               left: 0,
               right: 0,
               height: math.max(0, t.height.value),
-              child: Opacity(
-                opacity: t.opacity.value.clamp(0, 1),
-                child: Transform.scale(
-                  scale: math.max(0, t.scale.value),
-                  child: ClipRect(
-                    child: OverflowBox(
-                      alignment: Alignment.topCenter,
-                      minHeight: 0,
-                      maxHeight: _contentExtent(t),
-                      child: SizedBox(
-                        height: _contentExtent(t),
-                        child: widget.builder(
-                          context,
-                          t.entry,
-                          t.role,
-                          t.flash.value.clamp(0, 1),
+              child: IgnorePointer(
+                ignoring: t.exiting || t.opacity.value < .5,
+                child: Opacity(
+                  opacity: t.opacity.value.clamp(0, 1),
+                  child: Transform.scale(
+                    scale: math.max(0, t.scale.value),
+                    child: ClipRect(
+                      child: OverflowBox(
+                        alignment: Alignment.topCenter,
+                        minHeight: 0,
+                        maxHeight: _contentExtent(t),
+                        child: SizedBox(
+                          height: _contentExtent(t),
+                          child: widget.builder(
+                            context,
+                            t.entry,
+                            t.role,
+                            t.flash.value.clamp(0, 1),
+                          ),
                         ),
                       ),
                     ),

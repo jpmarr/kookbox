@@ -543,10 +543,13 @@ class DemoTile extends StatelessWidget {
               ),
             ),
             if (poll != null && role != TileRole.history)
-              Chip(
-                visualDensity: VisualDensity.compact,
-                label: Text(
-                  '${poll.keepUserIds.length} keep · ${poll.skipUserIds.length} skip',
+              Flexible(
+                child: Chip(
+                  visualDensity: VisualDensity.compact,
+                  label: Text(
+                    '${poll.keepUserIds.length}/${poll.skipUserIds.length}',
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
           ],

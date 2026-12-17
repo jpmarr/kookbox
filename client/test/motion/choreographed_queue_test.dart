@@ -407,6 +407,25 @@ void main() {
       expect(tileTops(tester).containsKey('np'), isFalse);
     });
 
+    testWidgets('exiting tiles ignore pointers', (tester) async {
+      await tester.pumpWidget(queue());
+      push(queueEvent('main', ++seq, [removeOp('b')]));
+      await tester.pump(frame);
+      IgnorePointer ignore(String id) => tester.widget<IgnorePointer>(
+        find
+            .descendant(
+              of: find.byKey(ValueKey('tile-$id')),
+              matching: find.byType(IgnorePointer),
+            )
+            .first,
+      );
+      expect(ignore('b').ignoring, isTrue);
+      expect(ignore('a').ignoring, isFalse);
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(frame);
+      }
+    });
+
     testWidgets('a revived tile lays out at full size', (tester) async {
       await tester.pumpWidget(queue());
       push(queueEvent('main', ++seq, [removeOp('c')]));
