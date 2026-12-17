@@ -170,6 +170,11 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
       switch (op) {
         case RetireOp() when t != null && !t.exiting:
           t.role = TileRole.history;
+          if (reduced) {
+            t.scale.jumpTo(1);
+          } else {
+            t.scale.animateTo(1, duration: _p.standard, curve: _p.move);
+          }
           _history.add(op.id);
           if (op.votedOff && !reduced) _flash(t, 1);
         case PromoteOp() when t != null && !t.exiting:
@@ -311,10 +316,14 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     if (!promoted || historical || !grows) return;
     final gen = t.height.generation;
     done.then((ok) {
-      if (!ok || t.exiting || t.height.generation != gen) return;
+      if (!ok || t.exiting || t.role != TileRole.playing) return;
+      if (t.height.generation != gen) return;
       final s = t.scale;
       s.animateTo(1.06, duration: p.toggle, curve: p.fadeCurve).then((ok) {
-        if (ok && !t.exiting && s.target == 1.06) {
+        if (ok &&
+            !t.exiting &&
+            t.role == TileRole.playing &&
+            s.target == 1.06) {
           s.animateTo(1, duration: p.standard, curve: p.settle);
         }
       });

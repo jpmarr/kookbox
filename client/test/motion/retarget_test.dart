@@ -275,4 +275,29 @@ void main() {
     expect(other.isAnimating, isFalse);
     expect(seen.last, other.value);
   });
+
+  test('retargets before the clock moves inherit no phantom velocity', () {
+    final r = scalar(clock);
+    r.animateTo(1000, duration: half, curve: KookCurves.outBack);
+    r.animateTo(0, duration: half, curve: KookCurves.outBack);
+    var peak = 0.0;
+    for (var i = 0; i < 40; i++) {
+      clock.advance(frame);
+      if (r.value.abs() > peak) peak = r.value.abs();
+    }
+    expect(peak, lessThan(1));
+  });
+
+  test('stop from its own listener does not recurse', () {
+    final r = scalar(clock);
+    var calls = 0;
+    r.addListener(() {
+      calls++;
+      if (r.value >= 50) r.stop();
+    });
+    r.animateTo(100, duration: half);
+    clock.frames(40);
+    expect(r.isAnimating, isFalse);
+    expect(calls, lessThan(40));
+  });
 }

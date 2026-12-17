@@ -140,7 +140,10 @@ class KookbotSimulator {
         ),
       );
     }
-    if (roll < .88 && polled.isNotEmpty) return _endPoll(polled.first);
+    final voted = polled
+        .where((e) => e.poll.keepUserIds.length + e.poll.skipUserIds.length > 1)
+        .toList();
+    if (roll < .88 && voted.isNotEmpty) return _endPoll(voted.first);
     if (roll < .98) return _trackChange();
     return _resync();
   }
@@ -150,13 +153,22 @@ class KookbotSimulator {
     return _event(
       (ev) => ev.pollStarted = PollStarted(
         entryId: e.id,
-        poll: Poll(startedByUserId: 'bot:narky', durationMs: 20000),
+        poll: Poll(
+          startedByUserId: 'bot:narky',
+          durationMs: 20000,
+          skipUserIds: ['bot:narky'],
+        ),
       ),
     );
   }
 
   Event _endPoll(QueueEntry e) {
-    final outcome = PollOutcome.values[1 + _rng.nextInt(3)];
+    final keep = e.poll.keepUserIds.length, skip = e.poll.skipUserIds.length;
+    final outcome = skip > keep
+        ? PollOutcome.POLL_OUTCOME_VOTED_OFF
+        : skip == keep
+        ? PollOutcome.POLL_OUTCOME_TIED
+        : PollOutcome.POLL_OUTCOME_KEPT;
     final poll = e.poll.rebuild((b) => b.outcome = outcome);
     if (outcome == PollOutcome.POLL_OUTCOME_VOTED_OFF) {
       if (e.id == state.nowPlaying?.id) {

@@ -243,6 +243,7 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
   }
 
   void stop() {
+    if (_segment == null) return;
     _sync();
     _halt(false);
     _vel.fillRange(0, _vel.length, 0);
@@ -280,7 +281,7 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
 
   void _sync() {
     final segment = _segment;
-    if (segment == null) return;
+    if (segment == null || clock.now == _start) return;
     segment.sample((clock.now - _start).inMicroseconds / 1e6, _pos, _vel);
   }
 

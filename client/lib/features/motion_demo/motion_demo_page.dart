@@ -79,11 +79,14 @@ class _MotionDemoPageState extends State<MotionDemoPage> {
                       Expanded(child: queue),
                     ],
                   )
-                : ListView(
-                    children: [
-                      SizedBox(height: 420, child: playground),
-                      SizedBox(height: 900, child: queue),
-                    ],
+                : SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(height: 420, child: playground),
+                        SizedBox(height: 900, child: queue),
+                      ],
+                    ),
                   );
           },
         ),
@@ -195,6 +198,10 @@ class _PlaygroundState extends State<_Playground> {
                     behavior: HitTestBehavior.opaque,
                     onTapUp: (d) {
                       _home = d.localPosition;
+                      if (p.reduced) {
+                        puck.jumpTo(d.localPosition);
+                        return;
+                      }
                       puck.animateTo(
                         d.localPosition,
                         duration: p.standard,
@@ -203,13 +210,13 @@ class _PlaygroundState extends State<_Playground> {
                       );
                     },
                     onPanUpdate: (d) => puck.setDirect(d.localPosition),
-                    onPanEnd: (d) => puck.springTo(
-                      _home,
-                      spring: p.dragSpring,
-                      velocity: p.reduced
-                          ? Offset.zero
-                          : d.velocity.pixelsPerSecond,
-                    ),
+                    onPanEnd: (d) => p.reduced
+                        ? puck.jumpTo(_home)
+                        : puck.springTo(
+                            _home,
+                            spring: p.dragSpring,
+                            velocity: d.velocity.pixelsPerSecond,
+                          ),
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
@@ -248,7 +255,7 @@ class _PlaygroundState extends State<_Playground> {
   Size? _size;
 
   Widget _sized(Size size, Widget child) {
-    if (_size != null && _size != size) {
+    if (_size != size) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _fit(size);
       });
