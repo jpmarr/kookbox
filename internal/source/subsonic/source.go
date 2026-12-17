@@ -1,0 +1,399 @@
+package subsonic
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/jpmarr/kookbox/internal/source"
+	"github.com/jpmarr/kookbox/internal/source/decode"
+)
+
+const (
+	// Prefix starts every Subsonic source id.
+	Prefix = "subsonic:"
+
+	maxPage     = 500
+	artSize     = 600
+	maxArt      = 10 << 20
+	rootTTL     = time.Minute
+	minBackoff  = time.Second
+	maxBackoff  = 5 * time.Minute
+	defaultIdle = 30 * time.Second
+)
+
+// Config describes one server.
+type Config struct {
+	Name       string
+	BaseURL    *url.URL
+	APIKey     Secret
+	Format     string
+	MaxBitRate int
+	FFmpeg     string
+	Logger     *slog.Logger
+	// Transport and IdleTimeout are for tests; zero values use the defaults.
+	Transport   http.RoundTripper
+	IdleTimeout time.Duration
+}
+
+// Source is one OpenSubsonic server.
+type Source struct {
+	id   string
+	cfg  Config
+	c    *client
+	log  *slog.Logger
+	now  func() time.Time
+	idle time.Duration
+
+	mu        sync.Mutex
+	ready     bool
+	authErr   error
+	nextProbe time.Time
+	backoff   time.Duration
+	lastErr   string
+
+	rootMu sync.Mutex
+	root   []source.Node
+	rootAt time.Time
+}
+
+var _ source.AudioStreamSource = (*Source)(nil)
+
+// New returns the source "subsonic:<name>". It does not contact the server; Probe or any call does.
+func New(cfg Config) *Source {
+	log := cfg.Logger
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	id := Prefix + cfg.Name
+	log = log.With("source", id)
+	if cfg.BaseURL.Scheme == "http" && !isPrivateHost(cfg.BaseURL.Hostname()) {
+		log.Warn("the subsonic server is reached over plain http on a public address; its API key can be intercepted")
+	}
+	return &Source{
+		id: id, cfg: cfg, c: newClient(cfg.BaseURL, cfg.APIKey, cfg.Transport), log: log, now: time.Now,
+		idle: cmp.Or(cfg.IdleTimeout, defaultIdle),
+	}
+}
+
+// String names the source and server without the key.
+func (s *Source) String() string { return s.id + " at " + s.c.String() }
+
+// GoString keeps the key out of %#v.
+func (s *Source) GoString() string { return s.String() }
+
+// ID returns "subsonic:<name>".
+func (s *Source) ID() string { return s.id }
+
+// Capabilities reports search, browse, art and ISRC support.
+func (s *Source) Capabilities() source.Caps {
+	return source.Caps{Search: true, Browse: true, Art: true, ISRC: true}
+}
+
+// Delivery reports that tracks are decoded into the room stream.
+func (s *Source) Delivery() source.DeliveryKind { return source.AudioStream }
+
+// Probe checks the server now and logs the outcome. Calls probe on demand anyway; this just surfaces problems at startup.
+func (s *Source) Probe(ctx context.Context) error {
+	err := s.ensure(ctx)
+	if err == nil {
+		s.log.Info("subsonic source ready", "server", s.c)
+	}
+	return err
+}
+
+// ensure probes the server when needed. After an auth failure it refuses everything without contacting the server.
+func (s *Source) ensure(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case s.authErr != nil:
+		return s.authErr
+	case s.ready:
+		return nil
+	case s.now().Before(s.nextProbe):
+		return fmt.Errorf("%w: %s is unreachable; retrying later", source.ErrUnavailable, s.id)
+	}
+	err := s.probe(ctx)
+	switch {
+	case err == nil:
+		s.ready, s.backoff, s.lastErr = true, 0, ""
+	case errors.Is(err, ErrAuth):
+		s.authErr = err
+		s.log.Error("subsonic server rejected the API key or does not support API-key auth; fix the key and restart", "err", err)
+	default:
+		s.backoff = min(max(s.backoff*2, minBackoff), maxBackoff)
+		s.nextProbe = s.now().Add(s.backoff)
+		if msg := err.Error(); msg != s.lastErr {
+			s.lastErr = msg
+			s.log.Warn("subsonic server unreachable", "err", err, "retry_in", s.backoff)
+		}
+		err = fmt.Errorf("%w: %w", source.ErrUnavailable, err)
+	}
+	return err
+}
+
+func (s *Source) probe(ctx context.Context) error {
+	s.c.form = false
+	resp, err := s.c.call(ctx, "getOpenSubsonicExtensions", nil, false)
+	if err != nil {
+		return err
+	}
+	ext := map[string]bool{}
+	for _, e := range resp.Extensions {
+		ext[e.Name] = true
+	}
+	if !ext[extAPIKey] {
+		return fmt.Errorf("%w: server does not offer the %s extension", ErrAuth, extAPIKey)
+	}
+	s.c.form = ext[extFormPost]
+	if !s.c.form {
+		s.log.Warn("server lacks formPost; the API key will travel in request URLs")
+	}
+	_, err = s.c.call(ctx, "ping", nil, true)
+	return err
+}
+
+// guard runs an authenticated call and remembers an auth failure.
+func (s *Source) guard(err error) error {
+	if errors.Is(err, ErrAuth) {
+		s.mu.Lock()
+		if s.authErr == nil {
+			s.authErr = err
+			s.log.Error("subsonic server rejected the API key; fix the key and restart", "err", err)
+		}
+		s.mu.Unlock()
+	}
+	return err
+}
+
+func (s *Source) call(ctx context.Context, name string, p url.Values) (*response, error) {
+	if err := s.ensure(ctx); err != nil {
+		return nil, err
+	}
+	resp, err := s.c.call(ctx, name, p, true)
+	return resp, s.guard(err)
+}
+
+func clampPage(p source.Page) source.Page {
+	if p.Limit <= 0 || p.Limit > maxPage {
+		p.Limit = maxPage
+	}
+	p.Offset = max(p.Offset, 0)
+	return p
+}
+
+func (s *Source) track(x song) source.Track {
+	t := source.Track{
+		Ref: source.TrackRef{Source: s.id, ID: x.ID}, Title: x.Title, Artist: x.Artist, Album: x.Album,
+		DiscNo: x.DiscNumber, TrackNo: x.Track, Duration: time.Duration(x.Duration) * time.Second,
+	}
+	if len(x.ISRC) > 0 {
+		t.ISRC = x.ISRC[0]
+	}
+	if x.CoverArt != "" {
+		t.Art = &source.ArtRef{Source: s.id, ID: x.CoverArt}
+	}
+	return t
+}
+
+// Search runs search3 for songs.
+func (s *Source) Search(ctx context.Context, q source.Query, page source.Page) (source.Results, error) {
+	page = clampPage(page)
+	resp, err := s.call(ctx, "search3", url.Values{
+		"query": {q.Text}, "artistCount": {"0"}, "albumCount": {"0"},
+		"songCount": {strconv.Itoa(page.Limit + 1)}, "songOffset": {strconv.Itoa(page.Offset)},
+	})
+	if err != nil {
+		return source.Results{}, err
+	}
+	var songs []song
+	if resp.SearchResult3 != nil {
+		songs = resp.SearchResult3.Song
+	}
+	res := source.Results{More: len(songs) > page.Limit}
+	for _, x := range songs[:min(len(songs), page.Limit)] {
+		res.Tracks = append(res.Tracks, s.track(x))
+	}
+	return res, nil
+}
+
+func window[T any](items []T, page source.Page) ([]T, bool) {
+	if page.Offset >= len(items) {
+		return nil, false
+	}
+	end := min(len(items), page.Offset+page.Limit)
+	return items[page.Offset:end], end < len(items)
+}
+
+// Browse lists artists (root), an artist's albums, or an album's songs.
+func (s *Source) Browse(ctx context.Context, node source.NodeRef, page source.Page) (source.Results, error) {
+	if node.Source != s.id {
+		return source.Results{}, source.ErrNotFound
+	}
+	page = clampPage(page)
+	switch node.Kind {
+	case source.NodeRoot:
+		nodes, err := s.artists(ctx)
+		if err != nil {
+			return source.Results{}, err
+		}
+		w, more := window(nodes, page)
+		return source.Results{Nodes: w, More: more}, nil
+	case source.NodeArtist:
+		if node.ID == "" {
+			return source.Results{}, source.ErrNotFound
+		}
+		resp, err := s.call(ctx, "getArtist", url.Values{"id": {node.ID}})
+		if err != nil || resp.Artist == nil {
+			return source.Results{}, orNotFound(err)
+		}
+		w, more := window(resp.Artist.Album, page)
+		res := source.Results{More: more}
+		for _, a := range w {
+			res.Nodes = append(res.Nodes, source.Node{Ref: source.NodeRef{Source: s.id, Kind: source.NodeAlbum, ID: a.ID}, Title: a.Name, Year: a.Year})
+		}
+		return res, nil
+	case source.NodeAlbum:
+		if node.ID == "" {
+			return source.Results{}, source.ErrNotFound
+		}
+		resp, err := s.call(ctx, "getAlbum", url.Values{"id": {node.ID}})
+		if err != nil || resp.Album == nil {
+			return source.Results{}, orNotFound(err)
+		}
+		w, more := window(resp.Album.Song, page)
+		res := source.Results{More: more}
+		for _, x := range w {
+			res.Tracks = append(res.Tracks, s.track(x))
+		}
+		return res, nil
+	}
+	return source.Results{}, source.ErrNotFound
+}
+
+func orNotFound(err error) error {
+	if err != nil {
+		return err
+	}
+	return source.ErrNotFound
+}
+
+func (s *Source) artists(ctx context.Context) ([]source.Node, error) {
+	s.rootMu.Lock()
+	defer s.rootMu.Unlock()
+	if s.root != nil && s.now().Sub(s.rootAt) < rootTTL {
+		return s.root, nil
+	}
+	resp, err := s.call(ctx, "getArtists", nil)
+	if err != nil {
+		return nil, err
+	}
+	nodes := []source.Node{}
+	if resp.Artists != nil {
+		for _, ix := range resp.Artists.Index {
+			for _, a := range ix.Artist {
+				nodes = append(nodes, source.Node{Ref: source.NodeRef{Source: s.id, Kind: source.NodeArtist, ID: a.ID}, Title: a.Name})
+			}
+		}
+	}
+	s.root, s.rootAt = nodes, s.now()
+	return nodes, nil
+}
+
+// Resolve returns a song by id.
+func (s *Source) Resolve(ctx context.Context, ref source.TrackRef) (source.Track, error) {
+	if ref.Source != s.id || ref.ID == "" {
+		return source.Track{}, source.ErrNotFound
+	}
+	resp, err := s.call(ctx, "getSong", url.Values{"id": {ref.ID}})
+	if err != nil || resp.Song == nil {
+		return source.Track{}, orNotFound(err)
+	}
+	return s.track(*resp.Song), nil
+}
+
+// Art fetches cover art through the server, so the key never reaches the browser.
+func (s *Source) Art(ctx context.Context, ref source.ArtRef) (io.ReadCloser, string, error) {
+	if ref.Source != s.id || ref.ID == "" {
+		return nil, "", source.ErrNotFound
+	}
+	if err := s.ensure(ctx); err != nil {
+		return nil, "", err
+	}
+	body, typ, err := s.c.binary(ctx, s.c.api, "getCoverArt", url.Values{"id": {ref.ID}, "size": {strconv.Itoa(artSize)}})
+	if err != nil {
+		return nil, "", s.guard(err)
+	}
+	return limitedBody{Reader: io.LimitReader(body, maxArt), Closer: body}, typ, nil
+}
+
+type limitedBody struct {
+	io.Reader
+	io.Closer
+}
+
+// Open streams the song from the server and decodes it to source.PCM, starting offset into it.
+func (s *Source) Open(ctx context.Context, ref source.TrackRef, offset time.Duration) (io.ReadCloser, error) {
+	if s.cfg.FFmpeg == "" {
+		return nil, fmt.Errorf("%w: ffmpeg not configured", source.ErrUnavailable)
+	}
+	if ref.Source != s.id || ref.ID == "" {
+		return nil, source.ErrNotFound
+	}
+	if err := s.ensure(ctx); err != nil {
+		return nil, err
+	}
+	p := url.Values{"id": {ref.ID}}
+	if s.cfg.Format != "" {
+		p.Set("format", s.cfg.Format)
+	}
+	if s.cfg.MaxBitRate > 0 {
+		p.Set("maxBitRate", strconv.Itoa(s.cfg.MaxBitRate))
+	}
+	reqCtx, cancel := context.WithCancelCause(ctx)
+	stream, _, err := s.c.binary(reqCtx, s.c.stream, "stream", p)
+	if err != nil {
+		cancel(nil)
+		return nil, s.guard(err)
+	}
+	body := &idleReader{body: stream, idle: s.idle, cancel: cancel, ctx: reqCtx, redact: s.c.redact}
+	return decode.Start(ctx, s.cfg.FFmpeg, decode.Input{Stream: body}, offset)
+}
+
+var errStalled = errors.New("subsonic stream stalled")
+
+// idleReader fails a body read that waits longer than idle. Time spent blocked writing to ffmpeg doesn't count.
+type idleReader struct {
+	body   io.ReadCloser
+	idle   time.Duration
+	ctx    context.Context
+	cancel context.CancelCauseFunc
+	redact func(error) error
+}
+
+func (r *idleReader) Read(p []byte) (int, error) {
+	t := time.AfterFunc(r.idle, func() { r.cancel(errStalled) })
+	n, err := r.body.Read(p)
+	t.Stop()
+	if err != nil && !errors.Is(err, io.EOF) {
+		if cause := context.Cause(r.ctx); errors.Is(cause, errStalled) {
+			return n, errStalled
+		}
+		return n, r.redact(err)
+	}
+	return n, err
+}
+
+func (r *idleReader) Close() error {
+	r.cancel(nil)
+	return r.body.Close()
+}

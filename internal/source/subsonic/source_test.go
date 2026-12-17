@@ -1,0 +1,516 @@
+package subsonic
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jpmarr/kookbox/internal/source"
+)
+
+const testKey = "nds_secretsecretsecret123"
+
+type fakeServer struct {
+	t        *testing.T
+	ext      []string
+	handlers map[string]func(w http.ResponseWriter, q url.Values)
+
+	mu   sync.Mutex
+	reqs []*http.Request
+	qs   []url.Values
+}
+
+func newFake(t *testing.T, ext ...string) (*fakeServer, *httptest.Server) {
+	f := &fakeServer{t: t, ext: ext, handlers: map[string]func(http.ResponseWriter, url.Values){}}
+	srv := httptest.NewServer(f)
+	t.Cleanup(srv.Close)
+	return f, srv
+}
+
+func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		f.t.Errorf("parse form: %v", err)
+	}
+	name := strings.TrimPrefix(r.URL.Path, "/rest/")
+	f.mu.Lock()
+	f.reqs = append(f.reqs, r)
+	f.qs = append(f.qs, r.Form)
+	f.mu.Unlock()
+	if name == "getOpenSubsonicExtensions" {
+		var exts []extension
+		for _, e := range f.ext {
+			exts = append(exts, extension{Name: e, Versions: []int{1}})
+		}
+		ok(w, map[string]any{"openSubsonic": true, "openSubsonicExtensions": exts})
+		return
+	}
+	if r.Form.Get("apiKey") != testKey {
+		fail(w, 44, "invalid key")
+		return
+	}
+	if h, found := f.handlers[name]; found {
+		h(w, r.Form)
+		return
+	}
+	if name == "ping" {
+		ok(w, nil)
+		return
+	}
+	fail(w, 0, "unknown endpoint "+name)
+}
+
+func (f *fakeServer) requests(name string) []url.Values {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []url.Values
+	for i, r := range f.reqs {
+		if strings.HasSuffix(r.URL.Path, "/"+name) {
+			out = append(out, f.qs[i])
+		}
+	}
+	return out
+}
+
+func envelope(body map[string]any) []byte {
+	if body == nil {
+		body = map[string]any{}
+	}
+	if _, set := body["status"]; !set {
+		body["status"] = "ok"
+	}
+	body["version"] = "1.16.1"
+	b, _ := json.Marshal(map[string]any{"subsonic-response": body})
+	return b
+}
+
+func ok(w http.ResponseWriter, body map[string]any) {
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(envelope(body))
+}
+
+func fail(w http.ResponseWriter, code int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(envelope(map[string]any{"status": "failed", "error": map[string]any{"code": code, "message": msg}}))
+}
+
+type logBuf struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (l *logBuf) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.Write(p)
+}
+
+func (l *logBuf) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.String()
+}
+
+func newSource(t *testing.T, srv *httptest.Server, mod ...func(*Config)) (*Source, *logBuf) {
+	t.Helper()
+	u, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logs := &logBuf{}
+	cfg := Config{Name: "home", BaseURL: u, APIKey: testKey, Logger: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))}
+	for _, m := range mod {
+		m(&cfg)
+	}
+	return New(cfg), logs
+}
+
+func TestAuthSendsKeyNeverUser(t *testing.T) {
+	for _, form := range []bool{true, false} {
+		t.Run(fmt.Sprintf("formPost=%v", form), func(t *testing.T) {
+			exts := []string{extAPIKey}
+			if form {
+				exts = append(exts, extFormPost)
+			}
+			f, srv := newFake(t, exts...)
+			src, _ := newSource(t, srv)
+			if err := src.Probe(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			for i, r := range f.reqs {
+				q := f.qs[i]
+				if q.Has("u") || q.Has("p") || q.Has("t") || q.Has("s") {
+					t.Errorf("%s sent password credentials: %v", r.URL.Path, q)
+				}
+				discovery := strings.HasSuffix(r.URL.Path, "getOpenSubsonicExtensions")
+				if discovery && q.Has("apiKey") {
+					t.Error("discovery sent the API key")
+				}
+				if !discovery {
+					if q.Get("apiKey") != testKey {
+						t.Errorf("%s: missing apiKey", r.URL.Path)
+					}
+					if form && (r.Method != http.MethodPost || strings.Contains(r.URL.RawQuery, testKey)) {
+						t.Errorf("formPost server: %s %s?%s", r.Method, r.URL.Path, r.URL.RawQuery)
+					}
+					if !form && r.Method != http.MethodGet {
+						t.Errorf("no formPost: want GET, got %s", r.Method)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestMissingAPIKeyExtensionIsAuthFailure(t *testing.T) {
+	f, srv := newFake(t, extFormPost)
+	src, logs := newSource(t, srv)
+	if err := src.Probe(t.Context()); !errors.Is(err, ErrAuth) || !errors.Is(err, source.ErrUnavailable) {
+		t.Fatalf("got %v, want ErrAuth", err)
+	}
+	if _, err := src.Search(t.Context(), source.Query{Text: "x"}, source.Page{}); !errors.Is(err, ErrAuth) {
+		t.Fatalf("search after auth failure: %v", err)
+	}
+	if n := len(f.requests("search3")) + len(f.requests("ping")); n != 0 {
+		t.Fatalf("contacted the server %d times after an auth failure", n)
+	}
+	if !strings.Contains(logs.String(), "API-key auth") {
+		t.Errorf("auth failure not logged: %s", logs)
+	}
+}
+
+func TestErrorCodes(t *testing.T) {
+	for _, tc := range []struct {
+		code int
+		want error
+	}{{40, ErrAuth}, {42, ErrAuth}, {43, ErrAuth}, {44, ErrAuth}, {70, source.ErrNotFound}, {0, nil}} {
+		t.Run(fmt.Sprint(tc.code), func(t *testing.T) {
+			f, srv := newFake(t, extAPIKey, extFormPost)
+			f.handlers["getSong"] = func(w http.ResponseWriter, _ url.Values) { fail(w, tc.code, "boom") }
+			src, _ := newSource(t, srv)
+			_, err := src.Resolve(t.Context(), source.TrackRef{Source: src.ID(), ID: "s1"})
+			var apiErr *APIError
+			if !errors.As(err, &apiErr) || apiErr.Code != tc.code {
+				t.Fatalf("got %v, want API error %d", err, tc.code)
+			}
+			if tc.want != nil && !errors.Is(err, tc.want) {
+				t.Fatalf("got %v, want %v", err, tc.want)
+			}
+			_, err = src.Resolve(t.Context(), source.TrackRef{Source: src.ID(), ID: "s1"})
+			if calls := len(f.requests("getSong")); errors.Is(tc.want, ErrAuth) && calls != 1 {
+				t.Fatalf("retried after auth error %d: %d calls (%v)", tc.code, calls, err)
+			}
+		})
+	}
+}
+
+func TestUnreachableBacksOffAndRecovers(t *testing.T) {
+	f, _ := newFake(t, extAPIKey, extFormPost)
+	var down sync.Mutex
+	isDown := true
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		down.Lock()
+		d := isDown
+		down.Unlock()
+		if d {
+			http.Error(w, "maintenance", http.StatusServiceUnavailable)
+			return
+		}
+		f.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	src, logs := newSource(t, srv)
+	now := time.Unix(1000, 0)
+	src.now = func() time.Time { return now }
+	for range 3 {
+		if err := src.Probe(t.Context()); !errors.Is(err, source.ErrUnavailable) || errors.Is(err, ErrAuth) {
+			t.Fatalf("down server: %v", err)
+		}
+	}
+	if n := strings.Count(logs.String(), "unreachable"); n != 1 {
+		t.Errorf("logged %d times, want once while backing off:\n%s", n, logs)
+	}
+	down.Lock()
+	isDown = false
+	down.Unlock()
+	if err := src.Probe(t.Context()); err == nil {
+		t.Fatal("probed again before the backoff elapsed")
+	}
+	now = now.Add(maxBackoff)
+	if err := src.Probe(t.Context()); err != nil {
+		t.Fatalf("after backoff: %v", err)
+	}
+}
+
+func TestErrorsNeverContainKey(t *testing.T) {
+	_, srv := newFake(t, extAPIKey)
+	src, logs := newSource(t, srv)
+	if err := src.Probe(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	srv.Close()
+	_, err := src.Search(t.Context(), source.Query{Text: "x"}, source.Page{})
+	if err == nil {
+		t.Fatal("closed server: want error")
+	}
+	if strings.Contains(err.Error(), testKey) {
+		t.Fatalf("error leaks the key: %v", err)
+	}
+	for _, v := range []any{src.c, *src.c, src.cfg, src} {
+		for _, verb := range []string{"%v", "%+v", "%#v"} {
+			if strings.Contains(fmt.Sprintf(verb, v), testKey) {
+				t.Fatalf("%s of %T shows the key", verb, v)
+			}
+		}
+	}
+	slog.New(slog.NewTextHandler(logs, nil)).Info("x", "server", src.c)
+	if strings.Contains(logs.String(), testKey) {
+		t.Fatalf("logs leak the key: %s", logs)
+	}
+}
+
+func TestRedirectsAreRefused(t *testing.T) {
+	var hits int
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		ok(w, nil)
+	}))
+	defer other.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+r.URL.Path, http.StatusFound)
+	}))
+	defer srv.Close()
+	src, _ := newSource(t, srv)
+	if err := src.Probe(t.Context()); !errors.Is(err, source.ErrUnavailable) {
+		t.Fatalf("redirect: %v", err)
+	}
+	if hits != 0 {
+		t.Fatal("followed a redirect")
+	}
+}
+
+func songs(n int) []map[string]any {
+	out := make([]map[string]any, n)
+	for i := range out {
+		out[i] = map[string]any{"id": fmt.Sprintf("s%d", i), "title": fmt.Sprintf("Song %d", i), "artist": "A", "album": "B",
+			"discNumber": 1, "track": i + 1, "duration": 200, "coverArt": "al-1", "isrc": []string{"GBAAA0000001"}}
+	}
+	return out
+}
+
+func TestSearchPaging(t *testing.T) {
+	f, srv := newFake(t, extAPIKey, extFormPost)
+	f.handlers["search3"] = func(w http.ResponseWriter, q url.Values) {
+		n := 0
+		_, _ = fmt.Sscan(q.Get("songCount"), &n)
+		ok(w, map[string]any{"searchResult3": map[string]any{"song": songs(min(n, 3))}})
+	}
+	src, _ := newSource(t, srv)
+	res, err := src.Search(t.Context(), source.Query{Text: "song"}, source.Page{Offset: 4, Limit: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Tracks) != 2 || !res.More {
+		t.Fatalf("got %d tracks more=%v", len(res.Tracks), res.More)
+	}
+	q := f.requests("search3")[0]
+	if q.Get("songCount") != "3" || q.Get("songOffset") != "4" || q.Get("artistCount") != "0" || q.Get("query") != "song" {
+		t.Errorf("search3 params: %v", q)
+	}
+	tr := res.Tracks[0]
+	if tr.Ref != (source.TrackRef{Source: "subsonic:home", ID: "s0"}) || tr.Duration != 200*time.Second || tr.ISRC != "GBAAA0000001" ||
+		tr.Art == nil || tr.Art.ID != "al-1" || tr.TrackNo != 1 {
+		t.Errorf("track: %+v", tr)
+	}
+}
+
+func TestBrowse(t *testing.T) {
+	f, srv := newFake(t, extAPIKey, extFormPost)
+	f.handlers["getArtists"] = func(w http.ResponseWriter, _ url.Values) {
+		ok(w, map[string]any{"artists": map[string]any{"index": []any{
+			map[string]any{"name": "A", "artist": []any{map[string]any{"id": "ar1", "name": "Abba"}, map[string]any{"id": "ar2", "name": "Air"}}},
+			map[string]any{"name": "B", "artist": []any{map[string]any{"id": "ar3", "name": "Blur"}}},
+		}}})
+	}
+	f.handlers["getArtist"] = func(w http.ResponseWriter, q url.Values) {
+		if q.Get("id") != "ar1" {
+			fail(w, 70, "not found")
+			return
+		}
+		ok(w, map[string]any{"artist": map[string]any{"id": "ar1", "name": "Abba", "album": []any{map[string]any{"id": "al1", "name": "Arrival", "year": 1976}}}})
+	}
+	f.handlers["getAlbum"] = func(w http.ResponseWriter, _ url.Values) {
+		ok(w, map[string]any{"album": map[string]any{"id": "al1", "name": "Arrival", "song": songs(3)}})
+	}
+	src, _ := newSource(t, srv)
+	id := src.ID()
+	root, err := src.Browse(t.Context(), source.NodeRef{Source: id}, source.Page{Offset: 1, Limit: 1})
+	if err != nil || len(root.Nodes) != 1 || root.Nodes[0].Title != "Air" || !root.More {
+		t.Fatalf("root page: %+v %v", root, err)
+	}
+	last, _ := src.Browse(t.Context(), source.NodeRef{Source: id}, source.Page{Offset: 2, Limit: 5})
+	if len(last.Nodes) != 1 || last.More {
+		t.Fatalf("last root page: %+v", last)
+	}
+	if n := len(f.requests("getArtists")); n != 1 {
+		t.Errorf("root fetched %d times, want cached", n)
+	}
+	albums, err := src.Browse(t.Context(), source.NodeRef{Source: id, Kind: source.NodeArtist, ID: "ar1"}, source.Page{})
+	if err != nil || len(albums.Nodes) != 1 || albums.Nodes[0].Year != 1976 || albums.Nodes[0].Ref.Kind != source.NodeAlbum {
+		t.Fatalf("artist: %+v %v", albums, err)
+	}
+	if _, err := src.Browse(t.Context(), source.NodeRef{Source: id, Kind: source.NodeArtist, ID: "nope"}, source.Page{}); !errors.Is(err, source.ErrNotFound) {
+		t.Fatalf("unknown artist: %v", err)
+	}
+	tracks, err := src.Browse(t.Context(), source.NodeRef{Source: id, Kind: source.NodeAlbum, ID: "al1"}, source.Page{Limit: 2})
+	if err != nil || len(tracks.Tracks) != 2 || !tracks.More {
+		t.Fatalf("album: %+v %v", tracks, err)
+	}
+	if _, err := src.Browse(t.Context(), source.NodeRef{Source: "local"}, source.Page{}); !errors.Is(err, source.ErrNotFound) {
+		t.Fatalf("other source: %v", err)
+	}
+}
+
+func TestArt(t *testing.T) {
+	f, srv := newFake(t, extAPIKey, extFormPost)
+	png := []byte("\x89PNG\r\n\x1a\nimage")
+	f.handlers["getCoverArt"] = func(w http.ResponseWriter, q url.Values) {
+		if q.Get("id") != "al-1" {
+			fail(w, 70, "no art")
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(png)
+	}
+	src, _ := newSource(t, srv)
+	rc, typ, err := src.Art(t.Context(), source.ArtRef{Source: src.ID(), ID: "al-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(rc)
+	rc.Close()
+	if typ != "image/png" || !bytes.Equal(b, png) {
+		t.Fatalf("art: %q %q", typ, b)
+	}
+	if q := f.requests("getCoverArt")[0]; q.Get("size") != "600" {
+		t.Errorf("size: %v", q)
+	}
+	if _, _, err := src.Art(t.Context(), source.ArtRef{Source: src.ID(), ID: "zz"}); !errors.Is(err, source.ErrNotFound) {
+		t.Fatalf("missing art: %v", err)
+	}
+}
+
+func fakeFFmpeg(t *testing.T) (bin, argsFile string) {
+	t.Helper()
+	dir := t.TempDir()
+	argsFile = filepath.Join(dir, "args")
+	bin = filepath.Join(dir, "ffmpeg")
+	script := "#!/bin/sh\necho \"$@\" > " + argsFile + "\nenv > " + argsFile + ".env\ncat > /dev/null\nprintf pcm\n"
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return bin, argsFile
+}
+
+func TestOpenStreamsIntoDecoder(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("no sh")
+	}
+	f, srv := newFake(t, extAPIKey, extFormPost, "transcodeOffset")
+	f.handlers["stream"] = func(w http.ResponseWriter, _ url.Values) {
+		w.Header().Set("Content-Type", "audio/mpeg")
+		_, _ = w.Write([]byte("mp3 bytes"))
+	}
+	bin, argsFile := fakeFFmpeg(t)
+	src, _ := newSource(t, srv, func(c *Config) { c.FFmpeg, c.Format, c.MaxBitRate = bin, "mp3", 320 })
+	r, err := src.Open(t.Context(), source.TrackRef{Source: src.ID(), ID: "s1"}, 2500*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := io.ReadAll(r)
+	r.Close()
+	if err != nil || string(out) != "pcm" {
+		t.Fatalf("decoded %q, %v", out, err)
+	}
+	q := f.requests("stream")[0]
+	if q.Get("id") != "s1" || q.Get("format") != "mp3" || q.Get("maxBitRate") != "320" || q.Has("timeOffset") {
+		t.Errorf("stream params: %v", q)
+	}
+	args, _ := os.ReadFile(argsFile)
+	if !strings.Contains(string(args), "-i pipe:0 -ss 2.500") {
+		t.Errorf("ffmpeg args: %s", args)
+	}
+	if strings.Contains(string(args), testKey) {
+		t.Error("ffmpeg saw the key")
+	}
+}
+
+func TestOpenErrorEnvelope(t *testing.T) {
+	f, srv := newFake(t, extAPIKey, extFormPost)
+	f.handlers["stream"] = func(w http.ResponseWriter, _ url.Values) { fail(w, 70, "gone") }
+	bin, _ := fakeFFmpeg(t)
+	src, _ := newSource(t, srv, func(c *Config) { c.FFmpeg = bin })
+	if _, err := src.Open(t.Context(), source.TrackRef{Source: src.ID(), ID: "s1"}, 0); !errors.Is(err, source.ErrNotFound) {
+		t.Fatalf("got %v, want not found", err)
+	}
+	if _, err := New(Config{Name: "x", BaseURL: mustURL(srv.URL)}).Open(t.Context(), source.TrackRef{Source: "subsonic:x", ID: "1"}, 0); !errors.Is(err, source.ErrUnavailable) {
+		t.Fatalf("no ffmpeg: %v", err)
+	}
+}
+
+func TestOpenStalledStreamFails(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	f, srv := newFake(t, extAPIKey, extFormPost)
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	f.handlers["stream"] = func(w http.ResponseWriter, _ url.Values) {
+		w.Header().Set("Content-Type", "audio/flac")
+		_, _ = w.Write([]byte("fLaC"))
+		w.(http.Flusher).Flush()
+		<-release
+	}
+	src, _ := newSource(t, srv, func(c *Config) { c.FFmpeg, c.IdleTimeout = ffmpeg, 200*time.Millisecond })
+	r, err := src.Open(t.Context(), source.TrackRef{Source: src.ID(), ID: "s1"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	done := make(chan error, 1)
+	go func() {
+		_, err := io.Copy(io.Discard, r)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, errStalled) {
+			t.Fatalf("got %v, want stalled", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("stalled stream never failed")
+	}
+}
+
+func mustURL(s string) *url.URL {
+	u, err := url.Parse(s)
+	if err != nil {
+		panic(err)
+	}
+	return u
+}
