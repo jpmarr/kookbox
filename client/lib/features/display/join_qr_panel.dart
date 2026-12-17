@@ -11,17 +11,14 @@ import '../../ui/countdown.dart';
 import '../../ui/qr_view.dart';
 
 const joinCodeMinRefetch = Duration(seconds: 5);
-const joinCodeFrozenRefetch = Duration(seconds: 60);
-const joinCodeHiddenRefetch = Duration(seconds: 30);
+const joinCodeMaxRefetch = Duration(seconds: 10);
 
 Duration joinCodeRefetchDelay(JoinCode code, DateTime now) {
-  final delay = switch (code.mode) {
-    JoinMode.rotating =>
-      code.rotatesAt?.difference(now) ?? joinCodeFrozenRefetch,
-    JoinMode.frozen => joinCodeFrozenRefetch,
-    JoinMode.hidden => joinCodeHiddenRefetch,
-  };
-  return delay < joinCodeMinRefetch ? joinCodeMinRefetch : delay;
+  final delay = code.mode == JoinMode.rotating
+      ? code.rotatesAt?.difference(now) ?? joinCodeMaxRefetch
+      : joinCodeMaxRefetch;
+  if (delay < joinCodeMinRefetch) return joinCodeMinRefetch;
+  return delay > joinCodeMaxRefetch ? joinCodeMaxRefetch : delay;
 }
 
 class JoinCodePoller extends ValueNotifier<JoinCode?> {

@@ -14,12 +14,16 @@ import '../support/fakes.dart';
 void main() {
   final now = DateTime.utc(2026, 12, 16, 20);
 
-  test('the refetch delay follows the mode with a 5 s floor', () {
+  test('the refetch delay stays between 5 s and 10 s so setting changes show quickly', () {
     JoinCode rotating(Duration left) =>
         JoinCode(mode: JoinMode.rotating, url: 'u', rotatesAt: now.add(left));
     expect(
       joinCodeRefetchDelay(rotating(const Duration(seconds: 90)), now),
-      const Duration(seconds: 90),
+      const Duration(seconds: 10),
+    );
+    expect(
+      joinCodeRefetchDelay(rotating(const Duration(seconds: 7)), now),
+      const Duration(seconds: 7),
     );
     expect(
       joinCodeRefetchDelay(rotating(const Duration(seconds: 2)), now),
@@ -31,11 +35,11 @@ void main() {
     );
     expect(
       joinCodeRefetchDelay(const JoinCode(mode: JoinMode.frozen), now),
-      const Duration(seconds: 60),
+      const Duration(seconds: 10),
     );
     expect(
       joinCodeRefetchDelay(const JoinCode(mode: JoinMode.hidden), now),
-      const Duration(seconds: 30),
+      const Duration(seconds: 10),
     );
   });
 
@@ -47,11 +51,16 @@ void main() {
           url: 'a',
           rotatesAt: clock.now().add(const Duration(minutes: 2)),
         ),
-        () => const JoinCode(mode: JoinMode.frozen, url: 'b'),
+        () => JoinCode(
+          mode: JoinMode.rotating,
+          url: 'b',
+          rotatesAt: clock.now().add(const Duration(seconds: 7)),
+        ),
+        () => const JoinCode(mode: JoinMode.frozen, url: 'c'),
         () => const JoinCode(mode: JoinMode.hidden),
         () => JoinCode(
           mode: JoinMode.rotating,
-          url: 'c',
+          url: 'd',
           rotatesAt: clock.now().add(const Duration(seconds: 1)),
         ),
       ];
@@ -63,32 +72,38 @@ void main() {
       expect(fetches, 1);
       expect(poller.value?.url, 'a');
 
-      async.elapse(const Duration(seconds: 119));
+      async.elapse(const Duration(seconds: 9));
       expect(fetches, 1);
       async.elapse(const Duration(seconds: 1));
       expect(fetches, 2);
-      expect(poller.value?.mode, JoinMode.frozen);
+      expect(poller.value?.url, 'b');
 
-      async.elapse(const Duration(seconds: 59));
+      async.elapse(const Duration(seconds: 6));
       expect(fetches, 2);
       async.elapse(const Duration(seconds: 1));
       expect(fetches, 3);
-      expect(poller.value?.mode, JoinMode.hidden);
+      expect(poller.value?.mode, JoinMode.frozen);
 
-      async.elapse(const Duration(seconds: 29));
+      async.elapse(const Duration(seconds: 9));
       expect(fetches, 3);
       async.elapse(const Duration(seconds: 1));
       expect(fetches, 4);
-      expect(poller.value?.url, 'c');
+      expect(poller.value?.mode, JoinMode.hidden);
 
-      async.elapse(const Duration(seconds: 4));
+      async.elapse(const Duration(seconds: 9));
       expect(fetches, 4);
       async.elapse(const Duration(seconds: 1));
       expect(fetches, 5);
+      expect(poller.value?.url, 'd');
+
+      async.elapse(const Duration(seconds: 4));
+      expect(fetches, 5);
+      async.elapse(const Duration(seconds: 1));
+      expect(fetches, 6);
 
       poller.dispose();
       async.elapse(const Duration(minutes: 10));
-      expect(fetches, 5);
+      expect(fetches, 6);
     });
   });
 
@@ -110,20 +125,45 @@ void main() {
       )..start();
       async.flushMicrotasks();
       fail = true;
-      async.elapse(const Duration(seconds: 60));
+      async.elapse(const Duration(seconds: 10));
       expect(fetches, 2);
       expect(poller.value?.url, 'a');
       async.elapse(const Duration(seconds: 8));
       expect(fetches, 3);
       async.elapse(const Duration(seconds: 16));
       expect(fetches, 4);
+      expect(poller.value?.url, 'a');
       fail = false;
-      async.elapse(const Duration(seconds: 32));
+      async.elapse(const Duration(seconds: 31));
+      expect(fetches, 4);
+      async.elapse(const Duration(seconds: 1));
       expect(fetches, 5);
-      async.elapse(const Duration(seconds: 59));
+      async.elapse(const Duration(seconds: 9));
       expect(fetches, 5);
       async.elapse(const Duration(seconds: 1));
       expect(fetches, 6);
+      poller.dispose();
+    });
+  });
+
+  test('switching to hidden clears the code within 10 s', () {
+    fakeAsync((async) {
+      var hidden = false;
+      final poller = JoinCodePoller(
+        () async => hidden
+            ? const JoinCode(mode: JoinMode.hidden)
+            : JoinCode(
+                mode: JoinMode.rotating,
+                url: 'a',
+                rotatesAt: clock.now().add(const Duration(minutes: 2)),
+              ),
+      )..start();
+      async.flushMicrotasks();
+      expect(poller.value?.url, 'a');
+      hidden = true;
+      async.elapse(const Duration(seconds: 10));
+      expect(poller.value?.mode, JoinMode.hidden);
+      expect(poller.value?.url, isNull);
       poller.dispose();
     });
   });
@@ -208,13 +248,13 @@ void main() {
             mode: JoinMode.rotating,
             url: 'u$fetches',
             serverNow: server,
-            rotatesAt: server.add(const Duration(minutes: 2)),
+            rotatesAt: server.add(const Duration(seconds: 7)),
             expiresAt: server.add(const Duration(minutes: 3)),
           );
         })..start();
         async.flushMicrotasks();
         expect(poller.value?.url, 'u1');
-        async.elapse(const Duration(seconds: 119));
+        async.elapse(const Duration(seconds: 6));
         expect(fetches, 1);
         expect(poller.value?.url, 'u1');
         async.elapse(const Duration(seconds: 1));
@@ -264,8 +304,12 @@ void main() {
         return const JoinCode(mode: JoinMode.frozen, url: 'a');
       }, onUnauthorized: () => lost++)..start();
       async.flushMicrotasks();
+      expect(poller.value?.url, 'a');
       fail = true;
-      async.elapse(const Duration(seconds: 60));
+      async.elapse(const Duration(seconds: 9));
+      expect(poller.value?.url, 'a');
+      expect(lost, 0);
+      async.elapse(const Duration(seconds: 1));
       expect(poller.value, isNull);
       expect(lost, 1);
       poller.dispose();

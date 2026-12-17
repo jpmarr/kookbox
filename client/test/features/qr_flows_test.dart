@@ -580,6 +580,40 @@ void main() {
       expect(find.text('7K3M-ZQ9H'), findsOneWidget);
     });
 
+    testWidgets('hiding the join QR clears the panel within 10 s', (
+      tester,
+    ) async {
+      var hidden = false;
+      final browser = await pumpApp(
+        tester,
+        name: 'Display · main',
+        displayRoom: 'main',
+        at: '/display',
+        setUp: (b) => b.on(
+          'POST /api/rooms/main/join-code',
+          (_) => hidden
+              ? const ApiResponse(200, {'mode': 'hidden', 'approval': false})
+              : ApiResponse(200, {
+                  'mode': 'rotating',
+                  'approval': false,
+                  'url': 'https://kookbox.test/join#t=abc',
+                  'rotatesAt': clock
+                      .now()
+                      .add(const Duration(minutes: 2))
+                      .toIso8601String(),
+                }),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const Key('join-qr')), findsOneWidget);
+      await goLive(tester, browser.transports.single);
+      hidden = true;
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump();
+      expect(find.byKey(const Key('join-qr')), findsNothing);
+    });
+
     testWidgets('a hidden join code shows nothing', (tester) async {
       final browser = await pumpApp(
         tester,
@@ -595,9 +629,12 @@ void main() {
       await tester.pump();
       expect(browser.count('POST /api/rooms/main/join-code'), 1);
       expect(find.byKey(const Key('join-qr')), findsNothing);
-      await tester.pump(const Duration(seconds: 30));
+      await goLive(tester, browser.transports.single);
+      await tester.pump(const Duration(seconds: 9));
+      expect(browser.count('POST /api/rooms/main/join-code'), 1);
+      await tester.pump(const Duration(seconds: 1));
       expect(browser.count('POST /api/rooms/main/join-code'), 2);
-      await goLive(tester, browser.transports.last);
+      expect(find.byKey(const Key('join-qr')), findsNothing);
     });
   });
 
