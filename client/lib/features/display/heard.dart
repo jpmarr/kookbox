@@ -33,7 +33,10 @@ Heard heardAt(RoomState state, int? heardPosMs) {
   final shown = now != null && now.id == entry.id ? now : entry;
   final at = max(heardPosMs, p.atStreamPosMs);
   var elapsed = max(p.elapsedMs + (p.running ? at - p.atStreamPosMs : 0), 0);
-  if (next?.entry?.id == entry.id) elapsed = min(elapsed, next!.elapsedMs);
+  if (next != null && next.entry?.id == entry.id) {
+    final ahead = next.atStreamPosMs - at;
+    elapsed = min(max(elapsed, next.elapsedMs - ahead), next.elapsedMs);
+  }
   final duration = shown.track.durationMs;
   if (duration > 0) elapsed = min(elapsed, duration);
   return Heard(shown, elapsedMs: elapsed, moving: p.running || pending);

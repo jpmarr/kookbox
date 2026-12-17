@@ -502,9 +502,16 @@ func (r *Room) stall(ev PlayerEvent) bool {
 	return true
 }
 
+func (r *Room) beginProgress(entryID string) {
+	r.endedPos, r.progress, r.progressOf = nil, nil, ""
+	if r.playingPos != nil {
+		r.progress, r.progressOf = &kookboxv1.Progress{AtStreamPosMs: *r.playingPos, Running: !r.streamPaused}, entryID
+	}
+}
+
 func (r *Room) progressed(ev PlayerEvent) {
 	pos := position(ev)
-	if pos == nil || r.progress == nil || ev.EntryID != r.playing {
+	if pos == nil || r.progress == nil || ev.EntryID == "" || ev.EntryID != r.playing || ev.EntryID != r.progressOf {
 		return
 	}
 	r.progress = &kookboxv1.Progress{

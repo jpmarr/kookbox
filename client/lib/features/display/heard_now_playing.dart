@@ -95,9 +95,9 @@ class _HeardNowPlayingState extends State<HeardNowPlaying>
     _progress.value = d > 0 ? (h.elapsedMs ?? 0) / d : 0;
     if (changed && widget.onShown != null) {
       final id = h.entry?.id;
-      SchedulerBinding.instance.addPostFrameCallback(
-        (_) => widget.onShown?.call(id),
-      );
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _heard.entry?.id == id) widget.onShown?.call(id);
+      });
     }
   }
 

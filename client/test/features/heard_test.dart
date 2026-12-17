@@ -329,4 +329,28 @@ void main() {
     );
     expect(s.at(89000), ('a', 79000));
   });
+
+  test('elapsed is bounded below by a later point after a missed resume', () {
+    final s = Script(snap(now: song('a'), startsAt: 0));
+    s
+      ..progress('a', 10000, 10000, running: false)
+      ..progress('a', 60000, 30000, running: false);
+    expect(s.at(30000), ('a', 10000));
+    expect(s.at(59000), ('a', 29000));
+  });
+
+  test('an idle resync keeps a known idle boundary', () {
+    final s = Script(snap(now: song('a'), startsAt: 0));
+    s.track(null, 50000);
+    s.state = applyEvent(
+      s.state,
+      Event(
+        roomId: room,
+        seq: Int64(80),
+        snapshot: Snapshot(epoch: 'e1'),
+      ),
+    );
+    expect(s.at(49000), ('a', 49000));
+    expect(s.at(50000), (null, null));
+  });
 }

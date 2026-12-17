@@ -115,7 +115,11 @@ List<ProgressPoint> _appendPoint(
 
 List<ProgressPoint> _seedTimeline(RoomState old, Snapshot s) {
   if (!s.hasNowPlaying()) {
-    return const [ProgressPoint(entry: null, atStreamPosMs: 0)];
+    final known =
+        old.epoch == s.epoch && old.timeline.lastOrNull?.entry == null;
+    return known && old.timeline.isNotEmpty
+        ? old.timeline
+        : const [ProgressPoint(entry: null, atStreamPosMs: 0)];
   }
   if (!s.hasNowPlayingStartsAtStreamPosMs()) return const [];
   final start = s.nowPlayingStartsAtStreamPosMs.toInt();

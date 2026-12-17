@@ -796,12 +796,9 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 	if r.playing != ev.EntryID {
 		r.clearStall(r.playing)
 	}
-	r.playing, r.playingPos, r.endedPos = ev.EntryID, position(ev), nil
-	r.progress, r.progressOf = nil, ""
-	if r.playingPos != nil {
-		r.progress, r.progressOf = &kookboxv1.Progress{AtStreamPosMs: *r.playingPos, Running: !r.streamPaused}, ev.EntryID
-	}
+	r.playing, r.playingPos = ev.EntryID, position(ev)
 	if r.head != nil && r.head.key() == ev.EntryID {
+		r.beginProgress(ev.EntryID)
 		if r.headStarted {
 			return nil
 		}
@@ -822,6 +819,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 		r.player.Skip(ev.EntryID)
 		return nil
 	}
+	r.beginProgress(ev.EntryID)
 	e := r.upcoming[idx]
 	up := without(r.upcoming, e)
 	var removed []*Entry

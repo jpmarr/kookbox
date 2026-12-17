@@ -909,3 +909,33 @@ func TestFinalProgressSurvivesTheHandoffGrace(t *testing.T) {
 		}
 	})
 }
+
+func TestGraceKeepsTheEndedTrackState(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, _, sub := scripted(t, 1, 0)
+		sub.progress = true
+		id := startCued(t, r, p)
+		p.send(PlayerEvent{Kind: Paused, EntryID: id, Pos: 5 * time.Second, Elapsed: 3500 * time.Millisecond, OnStream: true})
+		p.send(PlayerEvent{Kind: Ended, EntryID: id, Pos: 6 * time.Second, Elapsed: 3500 * time.Millisecond, OnStream: true})
+		p.send(PlayerEvent{Kind: Resumed, Pos: 7 * time.Second, OnStream: true})
+		p.send(PlayerEvent{Kind: Started, EntryID: "ghost", Pos: 7 * time.Second, OnStream: true})
+		stateOf(t, r)
+
+		late := &subscriber{}
+		join(t, r, late, "", 0)
+		if g := late.events[0].GetSnapshot().GetNowPlayingProgress(); g.GetAtStreamPosMs() != 6000 || g.GetRunning() {
+			t.Fatalf("snapshot progress %v", g)
+		}
+		want := []string{id + "@1500:0:true", id + "@5000:3500:false", id + "@6000:3500:false"}
+		if got := progressEvents(sub); !slices.Equal(got, want) {
+			t.Fatalf("progress events %v, want %v", got, want)
+		}
+		p.send(PlayerEvent{Kind: Ended, EntryID: "ghost", Pos: 7 * time.Second, OnStream: true})
+		time.Sleep(2 * DefaultEndGrace)
+		synctest.Wait()
+		tcs := sub.trackChanges()
+		if last := tcs[len(tcs)-1].GetTrackChanged(); last.Entry != nil || last.GetStartsAtStreamPosMs() != 6000 {
+			t.Fatalf("idle TrackChanged %v", last)
+		}
+	})
+}
