@@ -602,7 +602,7 @@ func (x *TrackChanged) GetPrevious() *TrackEnding {
 type TrackEnding struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	EntryId string                 `protobuf:"bytes,1,opt,name=entry_id,json=entryId,proto3" json:"entry_id,omitempty"`
-	// TRACK_PLAYING_CHANGED when it played out; TRACK_SKIPPED or TRACK_VOTED otherwise.
+	// TRACK_PLAYING_CHANGED when it played out.
 	Reason   QueueChangeReason `protobuf:"varint,2,opt,name=reason,proto3,enum=kookbox.v1.QueueChangeReason" json:"reason,omitempty"`
 	ByUserId string            `protobuf:"bytes,3,opt,name=by_user_id,json=byUserId,proto3" json:"by_user_id,omitempty"`
 	ByName   string            `protobuf:"bytes,4,opt,name=by_name,json=byName,proto3" json:"by_name,omitempty"`

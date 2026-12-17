@@ -58,7 +58,7 @@ message TrackChanged {
 
 message TrackEnding {
   string entry_id = 1;
-  // TRACK_PLAYING_CHANGED when it played out; TRACK_SKIPPED or TRACK_VOTED otherwise.
+  // TRACK_PLAYING_CHANGED when it played out.
   QueueChangeReason reason = 2;
   string by_user_id = 3;
   string by_name = 4;

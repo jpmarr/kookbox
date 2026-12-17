@@ -744,7 +744,7 @@ class TrackEnding extends $pb.GeneratedMessage {
   @$pb.TagNumber(1)
   void clearEntryId() => $_clearField(1);
 
-  /// TRACK_PLAYING_CHANGED when it played out; TRACK_SKIPPED or TRACK_VOTED otherwise.
+  /// TRACK_PLAYING_CHANGED when it played out.
   @$pb.TagNumber(2)
   QueueChangeReason get reason => $_getN(1);
   @$pb.TagNumber(2)

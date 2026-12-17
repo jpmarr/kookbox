@@ -36,7 +36,6 @@ String who(String userId, {String name = '', String? self, QueueEntry? entry}) {
   };
 }
 
-/// Whether [a] and [b] carry the same poll, or both none.
 bool samePoll(QueueEntry a, QueueEntry b) {
   if (a.hasPoll() != b.hasPoll()) return false;
   if (!a.hasPoll()) return true;
