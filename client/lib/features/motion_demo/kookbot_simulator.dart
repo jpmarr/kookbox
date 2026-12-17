@@ -120,14 +120,11 @@ class KookbotSimulator {
         ),
       ]);
     }
-    final polled = q
-        .where(
-          (e) =>
-              e.hasPoll() &&
-              e.poll.outcome == PollOutcome.POLL_OUTCOME_UNSPECIFIED,
-        )
-        .toList();
-    final unpolled = q.where((e) => !e.hasPoll()).toList();
+    bool active(QueueEntry e) =>
+        e.hasPoll() && e.poll.outcome == PollOutcome.POLL_OUTCOME_UNSPECIFIED;
+    final candidates = [?state.nowPlaying, ...q];
+    final polled = candidates.where(active).toList();
+    final unpolled = candidates.where((e) => !e.hasPoll()).toList();
     if (roll < .68 && polled.length < 2 && unpolled.isNotEmpty) {
       return _startPoll(unpolled);
     }
@@ -162,19 +159,36 @@ class KookbotSimulator {
     final outcome = PollOutcome.values[1 + _rng.nextInt(3)];
     final poll = e.poll.rebuild((b) => b.outcome = outcome);
     if (outcome == PollOutcome.POLL_OUTCOME_VOTED_OFF) {
-      _followUps.add(
-        () => _queue([QueueOp(remove: QueueRemove(entryId: e.id))]),
-      );
+      if (e.id == state.nowPlaying?.id) {
+        _followUps.addAll(_advance());
+      } else {
+        _followUps.add(
+          () => _queue([QueueOp(remove: QueueRemove(entryId: e.id))]),
+        );
+      }
     }
     return _event((ev) => ev.pollEnded = PollEnded(entryId: e.id, poll: poll));
   }
 
-  Event _trackChange() {
+  List<Event Function()> _advance() {
     final next = state.queue.first;
-    _followUps.add(
+    return [
+      () => _event((e) => e.trackChanged = TrackChanged(entry: next)),
       () => _queue([QueueOp(remove: QueueRemove(entryId: next.id))]),
-    );
-    return _event((e) => e.trackChanged = TrackChanged(entry: next));
+    ];
+  }
+
+  Event _trackChange() {
+    final steps = _advance();
+    final now = state.nowPlaying;
+    if (now != null &&
+        now.hasPoll() &&
+        now.poll.outcome == PollOutcome.POLL_OUTCOME_UNSPECIFIED) {
+      _followUps.addAll(steps);
+      return _event((e) => e.pollCancelled = PollCancelled(entryId: now.id));
+    }
+    _followUps.add(steps.last);
+    return steps.first();
   }
 
   Event _resync() {

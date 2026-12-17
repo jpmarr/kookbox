@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 
 typedef FrameListener = void Function(Duration now);
@@ -34,7 +35,18 @@ abstract class FrameClock {
   void advance(Duration delta) {
     _now += delta * timeScale;
     for (final l in List.of(_listeners)) {
-      if (_listeners.contains(l)) l(_now);
+      if (!_listeners.contains(l)) continue;
+      try {
+        l(_now);
+      } catch (error, stack) {
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stack,
+            library: 'kookbox motion',
+          ),
+        );
+      }
     }
   }
 }

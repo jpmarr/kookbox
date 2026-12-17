@@ -82,22 +82,33 @@ void main() {
     );
 
     var prev = tileTops(tester);
-    var worst = 0.0;
+    var steps = <String, double>{};
+    var worstStep = 0.0, worstJerk = 0.0;
     var moved = 0;
     for (var f = 0; f < 190; f++) {
       if (f.isEven && f < 180) key.currentState!.step();
       await tester.pump(frame);
       final now = tileTops(tester);
+      final nextSteps = <String, double>{};
       for (final MapEntry(:key, :value) in now.entries) {
         final before = prev[key];
         if (before == null) continue;
-        final d = (value - before).abs();
-        if (d > 0) moved++;
-        if (d > worst) worst = d;
+        final d = value - before;
+        nextSteps[key] = d;
+        if (d != 0) moved++;
+        if (d.abs() > worstStep) worstStep = d.abs();
+        final jerk = (d - (steps[key] ?? 0)).abs();
+        if (jerk > worstJerk) worstJerk = jerk;
       }
       prev = now;
+      steps = nextSteps;
     }
-    expect(worst, lessThan(48), reason: 'a tile moved $worst px in one frame');
+    expect(worstStep, lessThan(120), reason: 'a tile moved $worstStep px');
+    expect(
+      worstJerk,
+      lessThan(32),
+      reason: 'a tile changed speed by $worstJerk px/frame in one frame',
+    );
     expect(moved, greaterThan(100));
 
     for (var i = 0; i < 120; i++) {

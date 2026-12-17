@@ -1,4 +1,5 @@
 import 'package:flutter/animation.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/motion/easing.dart';
 import 'package:kookbox_client/motion/frame_clock.dart';
@@ -245,5 +246,33 @@ void main() {
     leader.animateTo(100, duration: half);
     clock.frames(10);
     expect(follower.value, greaterThan(50));
+  });
+
+  test('a throwing listener does not stop the clock for others', () {
+    final errors = <FlutterErrorDetails>[];
+    final previous = FlutterError.onError;
+    FlutterError.onError = errors.add;
+    addTearDown(() => FlutterError.onError = previous);
+    clock.addListener((_) => throw StateError('boom'));
+    final r = scalar(clock);
+    r.animateTo(100, duration: half);
+    clock.frames(40);
+    expect(r.value, 100);
+    expect(errors, isNotEmpty);
+  });
+
+  test('stopping from another listener notifies with the current value', () {
+    final leader = scalar(clock), other = scalar(clock);
+    final seen = <double>[];
+    other.addListener(() => seen.add(other.value));
+    other.animateTo(100, duration: half);
+    clock.frames(3);
+    leader.addListener(() {
+      if (other.isAnimating) other.stop();
+    });
+    leader.animateTo(10, duration: half);
+    clock.frames(1);
+    expect(other.isAnimating, isFalse);
+    expect(seen.last, other.value);
   });
 }

@@ -185,50 +185,55 @@ class _PlaygroundState extends State<_Playground> {
           ),
           const SizedBox(height: 8),
           Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: GestureDetector(
-                key: const Key('playground'),
-                behavior: HitTestBehavior.opaque,
-                onTapDown: (d) {
-                  _home = d.localPosition;
-                  puck.animateTo(
-                    d.localPosition,
-                    duration: p.standard,
-                    curve: p.reduced ? p.fadeCurve : _easing.curve,
-                    keepVelocity: !p.reduced,
-                  );
-                },
-                onPanUpdate: (d) => puck.setDirect(d.localPosition),
-                onPanEnd: (d) => puck.springTo(
-                  _home,
-                  spring: p.dragSpring,
-                  velocity: p.reduced
-                      ? Offset.zero
-                      : d.velocity.pixelsPerSecond,
-                ),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        scheme.surfaceContainerHighest,
-                        scheme.surfaceContainerLow,
-                      ],
+            child: LayoutBuilder(
+              builder: (context, box) => _sized(
+                box.biggest,
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: GestureDetector(
+                    key: const Key('playground'),
+                    behavior: HitTestBehavior.opaque,
+                    onTapUp: (d) {
+                      _home = d.localPosition;
+                      puck.animateTo(
+                        d.localPosition,
+                        duration: p.standard,
+                        curve: p.reduced ? p.fadeCurve : _easing.curve,
+                        keepVelocity: !p.reduced,
+                      );
+                    },
+                    onPanUpdate: (d) => puck.setDirect(d.localPosition),
+                    onPanEnd: (d) => puck.springTo(
+                      _home,
+                      spring: p.dragSpring,
+                      velocity: p.reduced
+                          ? Offset.zero
+                          : d.velocity.pixelsPerSecond,
                     ),
-                  ),
-                  child: ValueListenableBuilder<Offset>(
-                    valueListenable: puck,
-                    builder: (context, at, _) => CustomPaint(
-                      painter: _PlaygroundPainter(
-                        puck: at,
-                        home: _home,
-                        speeds: List.of(_speeds),
-                        color: scheme.primary,
-                        trace: scheme.tertiary,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            scheme.surfaceContainerHighest,
+                            scheme.surfaceContainerLow,
+                          ],
+                        ),
                       ),
-                      child: const SizedBox.expand(),
+                      child: ValueListenableBuilder<Offset>(
+                        valueListenable: puck,
+                        builder: (context, at, _) => CustomPaint(
+                          painter: _PlaygroundPainter(
+                            puck: at,
+                            home: _home,
+                            speeds: List.of(_speeds),
+                            color: scheme.primary,
+                            trace: scheme.tertiary,
+                          ),
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -238,6 +243,31 @@ class _PlaygroundState extends State<_Playground> {
         ],
       ),
     );
+  }
+
+  Size? _size;
+
+  Widget _sized(Size size, Widget child) {
+    if (_size != null && _size != size) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _fit(size);
+      });
+    }
+    _size = size;
+    return child;
+  }
+
+  void _fit(Size size) {
+    const r = 22.0;
+    Offset clamp(Offset o) => Offset(
+      o.dx.clamp(r, math.max(r, size.width - r)),
+      o.dy.clamp(r, math.max(r, size.height - r)),
+    );
+    _home = clamp(_home);
+    final puck = _puck!;
+    final at = clamp(puck.target);
+    if (at != puck.target) puck.jumpTo(at);
+    setState(() {});
   }
 }
 

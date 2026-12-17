@@ -247,6 +247,7 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
     _halt(false);
     _vel.fillRange(0, _vel.length, 0);
     _target = value;
+    notifyListeners();
   }
 
   Future<bool> _begin(T target, _Segment segment) {
