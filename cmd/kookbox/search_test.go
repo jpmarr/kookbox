@@ -53,7 +53,7 @@ func TestSourceSearcher(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			src := &fakeSource{res: c.res, err: c.err}
-			out, e := sourceSearcher{src: src}.Search(t.Context(), auth.Principal{}, c.q)
+			out, e := sourceSearcher{src: src}.Search(t.Context(), auth.Principal{}, "", c.q)
 			if c.wantCode != kookboxv1.ErrorCode_ERROR_CODE_UNSPECIFIED {
 				if e.GetCode() != c.wantCode || out != nil {
 					t.Fatalf("got %v, %v; want code %v", out, e, c.wantCode)

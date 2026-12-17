@@ -22,7 +22,7 @@ type roomAccess interface {
 	Name(userID string) string
 }
 
-func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, streams *mixer.Streams, access roomAccess, onBan func(roomID int64, userID string), remote []source.MusicSource) (reg *room.Registry, stop func(), err error) {
+func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, streams *mixer.Streams, access roomAccess, onBan func(roomID int64, userID string), remote []source.MusicSource, spot *spotifyService) (reg *room.Registry, stop func(), err error) {
 	crossfade, err := crossfadeFromEnv()
 	if err != nil {
 		return nil, nil, err
@@ -42,8 +42,13 @@ func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, strea
 			logger.Warn("KOOKBOX_SINKS ignored: sinks need ffmpeg")
 		}
 	}
-	reg = room.NewRegistry(room.RegistryConfig{Rooms: st, Store: room.NewSQLStore(st), Players: players, Logger: logger,
-		PermissionsFor: access.ForRoom, Names: access.Name, UserBanned: onBan})
+	cfg := room.RegistryConfig{Rooms: st, Store: room.NewSQLStore(st), Players: players, Logger: logger,
+		PermissionsFor: access.ForRoom, Names: access.Name, UserBanned: onBan}
+	if spot != nil {
+		cfg.Players = segmentPlayers(players, spot, spot.env.handover)
+		cfg.Remote = spot
+	}
+	reg = room.NewRegistry(cfg)
 	stop = func() {
 		cancel()
 		reg.Wait()

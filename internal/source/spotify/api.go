@@ -132,7 +132,7 @@ func safeReason(s string) string {
 		return ""
 	}
 	for _, r := range s {
-		if !(r == '_' || r >= 'A' && r <= 'Z') {
+		if r != '_' && (r < 'A' || r > 'Z') {
 			return ""
 		}
 	}

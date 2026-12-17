@@ -59,6 +59,10 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	if err != nil {
 		return err
 	}
+	spotifyCfg, err := spotifyFromEnv(osEnv, addr)
+	if err != nil {
+		return err
+	}
 	st, err := store.Open(ctx, filepath.Join(dataDir, "kookbox.db"))
 	if err != nil {
 		if ctx.Err() != nil {
@@ -125,7 +129,14 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 		go func() { _ = src.Probe(ctx) }()
 		remoteSources = append(remoteSources, src)
 	}
-	reg, stopRooms, err := startRooms(ctx, logger, st, streams, authn.Access(), authn.UserBanned, remoteSources)
+	var spot *spotifyService
+	if spotifyCfg != nil {
+		spot = newSpotifyService(spotifyCfg, st, authn, authn.Access().ForRoom, logger.With("source", "spotify"))
+		remoteSources = append(remoteSources, spot.Source)
+		opts.spotify = spot.handler()
+		logger.Info("spotify enabled; link it from the room's Spotify settings", "redirect_uri", spotifyCfg.redirect.String())
+	}
+	reg, stopRooms, err := startRooms(ctx, logger, st, streams, authn.Access(), authn.UserBanned, remoteSources, spot)
 	if err != nil {
 		return err
 	}
@@ -134,7 +145,11 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	rooms.Store(reg)
 	reg.LibraryChanged()
 	opts.hub = reg
-	opts.searcher = sourceSearcher{src: local.New(st, ""), access: authn.Access()}
+	searcher := sourceSearcher{src: local.New(st, ""), access: authn.Access()}
+	if spot != nil {
+		searcher.remote = spot
+	}
+	opts.searcher = searcher
 	opts.art = authn.MemberGate(newSourceSet(st, append([]source.MusicSource{local.New(st, "")}, remoteSources...)...).serveArt(logger))
 
 	ln, err := net.Listen("tcp", addr)
@@ -179,6 +194,7 @@ type options struct {
 	hub             gateway.Hub
 	searcher        gateway.Searcher
 	art             http.Handler
+	spotify         http.Handler
 	auth            *auth.Service
 	devAuth         bool
 	devProxy        *url.URL
@@ -247,6 +263,11 @@ func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway
 	mux.Handle("GET /ws", gw)
 	if opts.art != nil {
 		mux.Handle("GET /art/{source}/{id}", opts.art)
+	}
+	if opts.spotify != nil {
+		for _, pattern := range []string{"/api/spotify", "/api/spotify/", "/api/rooms/{room}/spotify", "/api/rooms/{room}/spotify/devices"} {
+			mux.Handle(pattern, opts.spotify)
+		}
 	}
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

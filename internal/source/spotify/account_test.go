@@ -174,7 +174,7 @@ func TestAPIErrors(t *testing.T) {
 	fx := newFixture(t)
 	fx.link(t)
 	var limited int
-	fx.f.handle("GET /me/player/devices", func(w http.ResponseWriter, r *http.Request) {
+	fx.f.handle("GET /me/player/devices", func(w http.ResponseWriter, _ *http.Request) {
 		limited++
 		w.Header().Set("Retry-After", "0")
 		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": map[string]any{"status": 429}})
@@ -185,7 +185,7 @@ func TestAPIErrors(t *testing.T) {
 		t.Fatalf("rate limit: err = %v, attempts %d", err, limited)
 	}
 
-	fx.f.handle("PUT /me/player/play", func(w http.ResponseWriter, r *http.Request) {
+	fx.f.handle("PUT /me/player/play", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": map[string]any{"status": 403, "reason": "PREMIUM_REQUIRED"}})
 	})
 	if err := fx.a.Play(context.Background(), "dev", URI("0123456789abcdefghijkl")); !errors.Is(err, ErrPremiumRequired) {
@@ -193,7 +193,7 @@ func TestAPIErrors(t *testing.T) {
 	}
 
 	quota := 0
-	fx.f.handle("GET /me/player", func(w http.ResponseWriter, r *http.Request) {
+	fx.f.handle("GET /me/player", func(w http.ResponseWriter, _ *http.Request) {
 		quota++
 		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": map[string]any{"status": 429, "reason": "QUOTA_EXCEEDED"}})
 	})
@@ -214,7 +214,7 @@ func TestUnauthorizedRefreshesOnce(t *testing.T) {
 	fx := newFixture(t)
 	fx.link(t)
 	calls := 0
-	fx.f.handle("GET /me/player/devices", func(w http.ResponseWriter, r *http.Request) {
+	fx.f.handle("GET /me/player/devices", func(w http.ResponseWriter, _ *http.Request) {
 		calls++
 		if calls == 1 {
 			w.WriteHeader(http.StatusUnauthorized)

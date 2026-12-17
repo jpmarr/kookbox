@@ -406,7 +406,7 @@ func extraScopes(granted string) []string {
 }
 
 func safeCode(s string) string {
-	if len(s) > 40 || strings.ContainsFunc(s, func(r rune) bool { return !(r == '_' || r >= 'a' && r <= 'z') }) {
+	if len(s) > 40 || strings.ContainsFunc(s, func(r rune) bool { return r != '_' && (r < 'a' || r > 'z') }) {
 		return "error"
 	}
 	return s

@@ -70,7 +70,7 @@ func TestResolve(t *testing.T) {
 	fx := newFixture(t)
 	fx.link(t)
 	id := fmt.Sprintf("%022d", 7)
-	fx.f.handle("GET /tracks/"+id, func(w http.ResponseWriter, r *http.Request) {
+	fx.f.handle("GET /tracks/"+id, func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, fakeTrack(7))
 	})
 	src := NewSource(fx.a)

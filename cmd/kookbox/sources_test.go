@@ -129,7 +129,7 @@ func TestSearchFillsArtURL(t *testing.T) {
 		{Ref: source.TrackRef{Source: "subsonic:home", ID: "s1"}, Title: "T", Art: &source.ArtRef{Source: "subsonic:home", ID: "al 1/2"}},
 		{Ref: source.TrackRef{Source: "local", ID: "2"}, Title: "U"},
 	}}}
-	out, e := sourceSearcher{src: src}.Search(t.Context(), auth.Principal{}, &kookboxv1.Search{Query: "t"})
+	out, e := sourceSearcher{src: src}.Search(t.Context(), auth.Principal{}, "", &kookboxv1.Search{Query: "t"})
 	if e != nil {
 		t.Fatal(e)
 	}

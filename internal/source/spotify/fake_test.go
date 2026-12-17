@@ -132,7 +132,6 @@ type fakeSpotify struct {
 	refresh    string
 	accessN    int
 	api        map[string]http.HandlerFunc
-	calls      []string
 }
 
 func newFakeSpotify(t *testing.T) *fakeSpotify {
@@ -148,12 +147,6 @@ func (f *fakeSpotify) handle(pattern string, h http.HandlerFunc) {
 	f.api[pattern] = h
 }
 
-func (f *fakeSpotify) callLog() []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]string(nil), f.calls...)
-}
-
 func (f *fakeSpotify) serve(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/accounts/api/token" {
 		f.token(w, r)
@@ -161,7 +154,6 @@ func (f *fakeSpotify) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	f.mu.Lock()
 	key := r.Method + " " + strings.TrimPrefix(r.URL.Path, "/v1")
-	f.calls = append(f.calls, key)
 	h := f.api[key]
 	f.mu.Unlock()
 	if h == nil {
@@ -203,7 +195,7 @@ func (f *fakeSpotify) token(w http.ResponseWriter, r *http.Request) {
 	body := map[string]any{"access_token": "access-" + string(rune('a'+f.accessN)), "expires_in": 3600, "scope": f.scope}
 	if r.Form.Get("grant_type") == "authorization_code" || f.rotate {
 		if f.rotate {
-			f.refresh = f.refresh + "x"
+			f.refresh += "x"
 		}
 		body["refresh_token"] = f.refresh
 	}
