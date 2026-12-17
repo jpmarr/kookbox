@@ -49,7 +49,8 @@ type ceremony struct {
 }
 
 type passkeys struct {
-	wa *webauthn.WebAuthn
+	wa     *webauthn.WebAuthn
+	origin string
 
 	mu      sync.Mutex
 	pending map[string]ceremony
@@ -78,7 +79,7 @@ func newPasskeys(publicURL string) (*passkeys, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &passkeys{wa: wa, pending: map[string]ceremony{}}, nil
+	return &passkeys{wa: wa, origin: u.Scheme + "://" + u.Host, pending: map[string]ceremony{}}, nil
 }
 
 func (p *passkeys) start(userID string, data *webauthn.SessionData, now time.Time) (string, time.Time) {
@@ -164,6 +165,11 @@ func (s *Service) passkeyUser(ctx context.Context, q *db.Queries, userID string)
 		pu.creds = append(pu.creds, credentialOf(r))
 	}
 	return pu, rows, nil
+}
+
+// PasskeyOrigin reports whether a request from origin can complete a ceremony; an empty origin is not a browser's.
+func (s *Service) PasskeyOrigin(origin string) bool {
+	return s.passkeys != nil && (origin == "" || strings.EqualFold(origin, s.passkeys.origin))
 }
 
 // PasskeysEnabled reports whether the public URL lets browsers use passkeys here.
@@ -272,6 +278,9 @@ func (s *Service) FinishPasskeyRegistration(ctx context.Context, actor Principal
 			AttestationType: row.AttestationType, AttestationFormat: row.AttestationFormat, Aaguid: row.Aaguid,
 			SignCount: row.SignCount, Flags: row.Flags, Transports: row.Transports, Name: row.Name, CreatedAt: row.CreatedAt,
 		}); err != nil {
+			if strings.Contains(err.Error(), "UNIQUE constraint failed: passkeys.credential_id") {
+				return ErrPasskeyInvalid
+			}
 			return err
 		}
 		return s.audit(ctx, q, "passkey_added", actor.UserID, "", 0, map[string]any{"passkey": row.ID, "device": actor.DeviceID})
@@ -303,9 +312,6 @@ func (s *Service) ListPasskeys(ctx context.Context, actor Principal) ([]Passkey,
 
 // RenamePasskey renames one of the actor's passkeys.
 func (s *Service) RenamePasskey(ctx context.Context, actor Principal, id, name string) error {
-	if actor.Display != 0 {
-		return ErrForbidden
-	}
 	name, ok := validName(name)
 	if !ok {
 		return ErrInvalid
@@ -313,6 +319,9 @@ func (s *Service) RenamePasskey(ctx context.Context, actor Principal, id, name s
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.st.InTx(ctx, func(q *db.Queries) error {
+		if err := s.passkeyActor(ctx, q, actor); err != nil {
+			return err
+		}
 		n, err := q.RenamePasskey(ctx, db.RenamePasskeyParams{Name: name, ID: id, UserID: actor.UserID})
 		if err != nil {
 			return err
@@ -326,12 +335,12 @@ func (s *Service) RenamePasskey(ctx context.Context, actor Principal, id, name s
 
 // RemovePasskey deletes one of the actor's passkeys. Devices signed in with it stay signed in.
 func (s *Service) RemovePasskey(ctx context.Context, actor Principal, id string) error {
-	if actor.Display != 0 {
-		return ErrForbidden
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.st.InTx(ctx, func(q *db.Queries) error {
+		if err := s.passkeyActor(ctx, q, actor); err != nil {
+			return err
+		}
 		n, err := q.DeletePasskey(ctx, db.DeletePasskeyParams{ID: id, UserID: actor.UserID})
 		if err != nil {
 			return err

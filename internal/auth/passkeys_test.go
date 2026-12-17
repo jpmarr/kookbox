@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -545,5 +546,44 @@ func TestPasskeyRegistrationRefusedAfterRevocation(t *testing.T) {
 	}
 	if pks, _ := f.svc.ListPasskeys(t.Context(), lis); len(pks) != 0 {
 		t.Errorf("passkeys %+v", pks)
+	}
+}
+
+func TestPasskeyEdgeCases(t *testing.T) {
+	f := newPasskeyFixture(t)
+	owner, _ := f.owner()
+	lis, _ := f.join(f.invite(owner, f.room, rules.RoleListener), "Lee")
+	a := newAuthenticator(t)
+	pk := f.register(owner, a, "")
+
+	c, err := f.svc.BeginPasskeyRegistration(t.Context(), lis)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.FinishPasskeyRegistration(t.Context(), lis, c.Ceremony, a.create(c), ""); !errors.Is(err, ErrPasskeyInvalid) {
+		t.Errorf("credential id registered twice: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/passkey/begin", strings.NewReader("{}"))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", "https://kookbox.test:8443")
+	req.Header.Set("Sec-Fetch-Site", "same-site")
+	rec := httptest.NewRecorder()
+	f.h.ServeHTTP(rec, req)
+	if rec.Code == http.StatusOK {
+		t.Errorf("begin from another origin: %d", rec.Code)
+	}
+	if !f.svc.PasskeyOrigin(testOrigin) || f.svc.PasskeyOrigin("https://kookbox.test:8443") {
+		t.Error("origin check")
+	}
+
+	if err := f.svc.RevokeDevice(t.Context(), owner, owner.UserID, owner.DeviceID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.RenamePasskey(t.Context(), owner, pk.ID, "x"); !errors.Is(err, ErrUnauthenticated) {
+		t.Errorf("rename from a revoked device: %v", err)
+	}
+	if err := f.svc.RemovePasskey(t.Context(), owner, pk.ID); !errors.Is(err, ErrUnauthenticated) {
+		t.Errorf("remove from a revoked device: %v", err)
 	}
 }

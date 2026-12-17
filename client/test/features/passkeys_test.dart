@@ -46,6 +46,7 @@ void main() {
       expect(sent['label'], 'Test');
       expect(sent['replace'], false);
       expect(find.text('kookbox · main'), findsOneWidget);
+      expect(browser.count('POST /api/passkey/begin'), 1);
       await goLive(tester, browser.transports.single);
     });
 
@@ -277,6 +278,20 @@ void main() {
         find.text('This device already has a passkey for you.'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('explains the passkey limit and stops asking', (tester) async {
+      final browser = await openSheet(
+        tester,
+        setUp: (b) => b.on(
+          'POST /api/me/passkeys/register/begin',
+          (_) => const ApiResponse(409, {'error': 'conflict'}),
+        ),
+      );
+      expect(find.byKey(const Key('passkey-limit')), findsOneWidget);
+      expect(find.byKey(const Key('add-passkey')), findsNothing);
+      await tester.pump(const Duration(seconds: 12));
+      expect(browser.count('POST /api/me/passkeys/register/begin'), 1);
     });
 
     testWidgets('hides adding when the browser cannot', (tester) async {

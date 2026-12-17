@@ -265,6 +265,7 @@ class Session extends Notifier<SessionState> {
   /// Throws [PasskeyException] when the browser refuses.
   Future<void> passkeySignIn(
     PasskeyCeremony ceremony, {
+    required String as,
     required bool replace,
   }) async {
     final credential = await _browser.getPasskey(ceremony.options);
@@ -272,17 +273,29 @@ class Session extends Notifier<SessionState> {
       'ceremony': ceremony.id,
       'credential': credential,
       'label': _browser.deviceLabel,
-      'as': state.userId ?? '',
+      'as': as,
       'replace': replace,
     });
     if (res.status == 409) await _quietRefresh();
     if (res.status != 200) throw ApiError(res.status, apiErrorMessage(res));
-    final status = await refresh();
-    if (status != 200) {
+    var status = 0;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      if (attempt > 0) await Future<void>.delayed(const Duration(seconds: 1));
+      try {
+        status = await refresh();
+      } catch (_) {
+        status = 0;
+      }
+      if (status == 200 || status == 401) break;
+    }
+    if (status == 401) {
       throw ApiError(
-        status,
+        401,
         "Signed in, but this browser didn't keep the session.",
       );
+    }
+    if (status != 200) {
+      throw ApiError(status, 'Signed in; reload to continue.');
     }
     if (state.userId != res.body['userId']) {
       throw ApiError(409, 'You are signed in as someone else now.');

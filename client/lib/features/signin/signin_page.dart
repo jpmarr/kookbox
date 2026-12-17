@@ -69,6 +69,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
     }
     final ceremony = _ceremony;
     if (ceremony == null || !ceremony.fresh) return;
+    var signedIn = false;
     setState(() {
       _busy = true;
       _passkeyError = null;
@@ -77,7 +78,8 @@ class _SignInPageState extends ConsumerState<SignInPage> {
     try {
       await ref
           .read(sessionProvider.notifier)
-          .passkeySignIn(ceremony, replace: replace);
+          .passkeySignIn(ceremony, as: session.userId ?? '', replace: replace);
+      signedIn = true;
       if (mounted) _goBack();
     } on PasskeyException catch (e) {
       if (mounted && e.failure != PasskeyFailure.cancelled) {
@@ -95,7 +97,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
       if (mounted) setState(() => _passkeyError = 'Passkey sign-in failed: $e');
     } finally {
       if (mounted) setState(() => _busy = false);
-      _prefetchPasskey();
+      if (!signedIn) _prefetchPasskey();
     }
   }
 

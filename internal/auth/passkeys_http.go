@@ -22,6 +22,10 @@ func decodePasskey(w http.ResponseWriter, r *http.Request, v any) error {
 }
 
 func (s *Service) serveBeginPasskeyRegistration(w http.ResponseWriter, r *http.Request, p Principal) {
+	if !s.PasskeyOrigin(r.Header.Get("Origin")) {
+		s.fail(w, ErrNotFound)
+		return
+	}
 	c, err := s.BeginPasskeyRegistration(r.Context(), p)
 	if err != nil {
 		s.fail(w, err)
@@ -81,6 +85,10 @@ func (s *Service) serveRemovePasskey(w http.ResponseWriter, r *http.Request, p P
 
 func (s *Service) serveBeginPasskeySignIn(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.openRoute(w, r, s.passkeyLogins); !ok {
+		return
+	}
+	if !s.PasskeyOrigin(r.Header.Get("Origin")) {
+		s.fail(w, ErrNotFound)
 		return
 	}
 	c, err := s.BeginPasskeySignIn()

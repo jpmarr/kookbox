@@ -15,6 +15,8 @@ Future<void> showDevices(BuildContext context) => showModalBottomSheet<void>(
   builder: (_) => const DevicesSheet(),
 );
 
+const maxPasskeys = 20;
+
 String ago(DateTime? t) {
   if (t == null) return 'never';
   final d = clock.now().difference(t);
@@ -40,6 +42,8 @@ class _DevicesSheetState extends ConsumerState<DevicesSheet> {
   String? _passkeyError;
   bool _busy = false;
   bool _fetching = false;
+  bool _atLimit = false;
+  int _generation = 0;
   late final Timer _refresh;
 
   KookboxApi get _api => ref.read(apiProvider);
@@ -73,6 +77,9 @@ class _DevicesSheetState extends ConsumerState<DevicesSheet> {
         _devices = devices;
         _passkeys = passkeys;
         _error = null;
+        _ceremony = null;
+        _generation++;
+        _atLimit = (passkeys?.length ?? 0) >= maxPasskeys;
       });
       _prefetch();
     } catch (e) {
@@ -81,11 +88,16 @@ class _DevicesSheetState extends ConsumerState<DevicesSheet> {
   }
 
   Future<void> _prefetch() async {
-    if (!mounted || _fetching || !_canAdd || _ready) return;
+    if (!mounted || _fetching || _busy || _atLimit || !_canAdd || _ready) {
+      return;
+    }
     _fetching = true;
+    final generation = _generation;
     try {
       final c = await _api.beginPasskeyRegistration();
-      if (mounted) setState(() => _ceremony = c);
+      if (mounted && generation == _generation) setState(() => _ceremony = c);
+    } on ApiError catch (e) {
+      if (mounted && e.status == 409) setState(() => _atLimit = true);
     } catch (_) {
     } finally {
       _fetching = false;
@@ -133,6 +145,7 @@ class _DevicesSheetState extends ConsumerState<DevicesSheet> {
       if (mounted) setState(() => _error = '$what failed: $e');
     } finally {
       if (mounted) setState(() => _busy = false);
+      _prefetch();
     }
   }
 
@@ -258,7 +271,15 @@ class _DevicesSheetState extends ConsumerState<DevicesSheet> {
                     ],
                   ),
                 ),
-              if (_canAdd)
+              if (_atLimit)
+                const ListTile(
+                  key: Key('passkey-limit'),
+                  subtitle: Text(
+                    'You have the most passkeys allowed. Remove one to add '
+                    'another.',
+                  ),
+                )
+              else if (_canAdd)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Align(
