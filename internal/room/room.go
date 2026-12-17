@@ -50,6 +50,8 @@ type Config struct {
 	AllowConsecutiveArtists bool
 	// UserBanned, if set, runs on its own goroutine after a user ban is committed.
 	UserBanned func(roomID int64, userID string)
+	// Remote, if set, admits tracks from live-searched sources and says whether their sources can play.
+	Remote RemoteTracks
 
 	Upcoming       int
 	ReplayRing     int
@@ -343,6 +345,12 @@ func (r *Room) resolveAlbum(ctx context.Context, ref *kookboxv1.AlbumRef) ([]Tra
 func (r *Room) resolve(ctx context.Context, ref *kookboxv1.TrackRef) (Track, *kookboxv1.Error) {
 	unknown := rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown track")
 	id, err := strconv.ParseInt(ref.GetId(), 10, 64)
+	if (err != nil || id <= 0) && r.cfg.Remote != nil {
+		id, err = r.cfg.Remote.Admit(ctx, r.cfg.ID, ref.GetSource(), ref.GetId())
+		if e := r.remoteError(err); e != nil {
+			return Track{}, e
+		}
+	}
 	if err != nil || id <= 0 {
 		return Track{}, unknown
 	}
@@ -354,7 +362,26 @@ func (r *Room) resolve(ctx context.Context, ref *kookboxv1.TrackRef) (Track, *ko
 		r.log.Error("resolve track", "id", id, "err", err)
 		return Track{}, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")
 	}
+	if r.cfg.Remote != nil {
+		if e := r.remoteError(r.cfg.Remote.Playable(ctx, r.cfg.ID, t.Source)); e != nil {
+			return Track{}, e
+		}
+	}
 	return t, nil
+}
+
+func (r *Room) remoteError(err error) *kookboxv1.Error {
+	var ue *UnavailableError
+	switch {
+	case err == nil:
+		return nil
+	case errors.As(err, &ue):
+		return rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, ue.Reason)
+	case errors.Is(err, ErrGone):
+		return rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown track")
+	}
+	r.log.Error("remote track", "err", err)
+	return rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")
 }
 
 // Next skips the current track. It returns once the player has been told.

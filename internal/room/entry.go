@@ -18,6 +18,7 @@ type Track struct {
 	Artist   string
 	Album    string
 	Duration time.Duration
+	Link     string
 }
 
 // Ref is the track's public id within its source.
@@ -62,6 +63,7 @@ func (e *Entry) proto() *kookboxv1.QueueEntry {
 			Artist:     text(e.Track.Artist),
 			Album:      text(e.Track.Album),
 			DurationMs: uint32(e.Track.Duration.Milliseconds()),
+			Link:       e.Track.Link,
 		},
 		RequestedByUserId: e.RequestedBy,
 		Dedication:        text(e.Dedication),

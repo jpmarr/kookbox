@@ -37,6 +37,15 @@ func (q *Queries) DisableOtherRoomSpotify(ctx context.Context, roomID int64) err
 	return err
 }
 
+const disableTrackAutoplay = `-- name: DisableTrackAutoplay :exec
+UPDATE tracks SET autoplay = 0 WHERE id = ?1
+`
+
+func (q *Queries) DisableTrackAutoplay(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, disableTrackAutoplay, id)
+	return err
+}
+
 const getRoomSpotify = `-- name: GetRoomSpotify :one
 SELECT room_id, device_id, device_name, enabled, venue_use FROM room_spotify WHERE room_id = ?1
 `

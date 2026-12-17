@@ -291,13 +291,15 @@ func (x *AlbumRef) GetId() string {
 }
 
 type Track struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Ref           *TrackRef              `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
-	Title         string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
-	Artist        string                 `protobuf:"bytes,3,opt,name=artist,proto3" json:"artist,omitempty"`
-	Album         string                 `protobuf:"bytes,4,opt,name=album,proto3" json:"album,omitempty"`
-	DurationMs    uint32                 `protobuf:"varint,5,opt,name=duration_ms,json=durationMs,proto3" json:"duration_ms,omitempty"`
-	ArtUrl        string                 `protobuf:"bytes,6,opt,name=art_url,json=artUrl,proto3" json:"art_url,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Ref        *TrackRef              `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	Title      string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
+	Artist     string                 `protobuf:"bytes,3,opt,name=artist,proto3" json:"artist,omitempty"`
+	Album      string                 `protobuf:"bytes,4,opt,name=album,proto3" json:"album,omitempty"`
+	DurationMs uint32                 `protobuf:"varint,5,opt,name=duration_ms,json=durationMs,proto3" json:"duration_ms,omitempty"`
+	ArtUrl     string                 `protobuf:"bytes,6,opt,name=art_url,json=artUrl,proto3" json:"art_url,omitempty"`
+	// The track's page on its source, for sources whose terms require attribution.
+	Link          string `protobuf:"bytes,7,opt,name=link,proto3" json:"link,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -370,6 +372,13 @@ func (x *Track) GetDurationMs() uint32 {
 func (x *Track) GetArtUrl() string {
 	if x != nil {
 		return x.ArtUrl
+	}
+	return ""
+}
+
+func (x *Track) GetLink() string {
+	if x != nil {
+		return x.Link
 	}
 	return ""
 }
@@ -845,7 +854,7 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"\x02id\x18\x02 \x01(\tR\x02id\"2\n" +
 	"\bAlbumRef\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\"\xad\x01\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"\xc1\x01\n" +
 	"\x05Track\x12&\n" +
 	"\x03ref\x18\x01 \x01(\v2\x14.kookbox.v1.TrackRefR\x03ref\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x16\n" +
@@ -853,7 +862,8 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"\x05album\x18\x04 \x01(\tR\x05album\x12\x1f\n" +
 	"\vduration_ms\x18\x05 \x01(\rR\n" +
 	"durationMs\x12\x17\n" +
-	"\aart_url\x18\x06 \x01(\tR\x06artUrl\"\xbe\x02\n" +
+	"\aart_url\x18\x06 \x01(\tR\x06artUrl\x12\x12\n" +
+	"\x04link\x18\a \x01(\tR\x04link\"\xbe\x02\n" +
 	"\n" +
 	"QueueEntry\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12'\n" +

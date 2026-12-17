@@ -77,6 +77,7 @@ func (s *SQLStore) Load(ctx context.Context, roomID int64) ([]*Entry, error) {
 				Track: Track{
 					ID: r.TrackID, Source: r.Source, Title: r.Title, ArtistID: r.ArtistID.Int64, Artist: r.ArtistName.String,
 					Album: r.AlbumTitle.String, Duration: time.Duration(r.DurationMs) * time.Millisecond,
+					Link: sourceLink(r.Source, r.SourceRef),
 				},
 				Kind:        Kind(r.Kind),
 				RequestedBy: r.RequestedBy.String,
@@ -106,8 +107,16 @@ func track(ctx context.Context, q *db.Queries, id int64) (Track, error) {
 	}
 	return Track{
 		ID: v.ID, Source: v.Source, Title: v.Title, ArtistID: v.ArtistID.Int64, Artist: v.ArtistName.String, Album: v.AlbumTitle.String,
-		Duration: time.Duration(v.DurationMs) * time.Millisecond,
+		Duration: time.Duration(v.DurationMs) * time.Millisecond, Link: sourceLink(v.Source, v.SourceRef),
 	}, nil
+}
+
+// sourceLink is the attribution link Spotify's terms require beside its metadata.
+func sourceLink(source, ref string) string {
+	if source == "spotify" {
+		return "https://open.spotify.com/track/" + ref
+	}
+	return ""
 }
 
 // Draw implements Store.

@@ -1,0 +1,202 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jpmarr/kookbox/internal/room"
+)
+
+type fakeDev struct {
+	mu      sync.Mutex
+	id      string
+	emit    func(room.PlayerEvent)
+	cues    []string
+	cuedAt  time.Time
+	paused  bool
+	volume  int
+	stopped bool
+}
+
+func (d *fakeDev) Cue(it *room.Item) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if it == nil {
+		d.cues = append(d.cues, "")
+		return
+	}
+	d.cues = append(d.cues, it.EntryID)
+	d.cuedAt = time.Now()
+}
+func (d *fakeDev) Skip(string) {}
+func (d *fakeDev) Pause()      { d.mu.Lock(); d.paused = true; d.mu.Unlock() }
+func (d *fakeDev) Resume()     { d.mu.Lock(); d.paused = false; d.mu.Unlock() }
+func (d *fakeDev) SetVolume(v int) {
+	d.mu.Lock()
+	d.volume = v
+	d.mu.Unlock()
+}
+func (d *fakeDev) Stop() { d.mu.Lock(); d.stopped = true; d.mu.Unlock() }
+
+func (d *fakeDev) lastCue() (string, time.Time) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if len(d.cues) == 0 {
+		return "", time.Time{}
+	}
+	return d.cues[len(d.cues)-1], d.cuedAt
+}
+
+type fakeRouter struct {
+	mu      sync.Mutex
+	device  string
+	err     error
+	players []*fakeDev
+}
+
+func (r *fakeRouter) Owns(source string) bool { return source == "spotify" }
+
+func (r *fakeRouter) Device(context.Context, string) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.device, r.err
+}
+
+func (r *fakeRouter) NewPlayer(_, id string, emit func(room.PlayerEvent)) devicePlayer {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	d := &fakeDev{id: id, emit: emit, volume: -1}
+	r.players = append(r.players, d)
+	return d
+}
+
+func (r *fakeRouter) player(t *testing.T) *fakeDev {
+	t.Helper()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.players) == 0 {
+		t.Fatal("no device player")
+	}
+	return r.players[len(r.players)-1]
+}
+
+type recorder struct {
+	ch chan room.PlayerEvent
+}
+
+func (r *recorder) emit(ev room.PlayerEvent) { r.ch <- ev }
+
+func (r *recorder) want(t *testing.T, kind room.PlayerEventKind, entry string) time.Time {
+	t.Helper()
+	select {
+	case ev := <-r.ch:
+		if ev.Kind != kind || ev.EntryID != entry {
+			t.Fatalf("event %+v, want kind %d for %s", ev, kind, entry)
+		}
+		return time.Now()
+	case <-time.After(2 * time.Second):
+		t.Fatalf("no event %d for %s", kind, entry)
+	}
+	return time.Time{}
+}
+
+func localItem(id string, d time.Duration) *room.Item {
+	return &room.Item{EntryID: id, Track: room.Track{Source: "local", Duration: d}}
+}
+
+func spotifyItem(id string) *room.Item {
+	return &room.Item{EntryID: id, Track: room.Track{Source: "spotify", Duration: time.Minute}}
+}
+
+func newTestSegments(t *testing.T, r *fakeRouter, handover time.Duration) (room.Player, *recorder) {
+	t.Helper()
+	rec := &recorder{ch: make(chan room.PlayerEvent, 32)}
+	p, stop, err := segmentPlayers(room.TimerPlayers, r, handover)("main", rec.emit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(stop)
+	return p, rec
+}
+
+func TestSegmentsStreamToDeviceIsAHardCut(t *testing.T) {
+	r := &fakeRouter{device: "dev"}
+	p, rec := newTestSegments(t, r, 100*time.Millisecond)
+	p.Cue(localItem("a", 80*time.Millisecond))
+	rec.want(t, room.Started, "a")
+	p.Cue(spotifyItem("s"))
+	ended := rec.want(t, room.Ended, "a")
+	time.Sleep(50 * time.Millisecond)
+	r.mu.Lock()
+	early := len(r.players)
+	r.mu.Unlock()
+	if early != 0 {
+		t.Fatal("device cued during the handover")
+	}
+	time.Sleep(100 * time.Millisecond)
+	cue, at := r.player(t).lastCue()
+	if cue != "s" || at.Sub(ended) < 100*time.Millisecond {
+		t.Fatalf("device cue %q after %v", cue, at.Sub(ended))
+	}
+}
+
+func TestSegmentsDeviceToStreamWaitsForTheDevice(t *testing.T) {
+	r := &fakeRouter{device: "dev"}
+	p, rec := newTestSegments(t, r, 0)
+	p.Cue(spotifyItem("s"))
+	time.Sleep(20 * time.Millisecond)
+	d := r.player(t)
+	d.emit(room.PlayerEvent{Kind: room.Started, EntryID: "s"})
+	rec.want(t, room.Started, "s")
+	p.Cue(localItem("a", time.Second))
+	select {
+	case ev := <-rec.ch:
+		t.Fatalf("stream started while the device played: %+v", ev)
+	case <-time.After(100 * time.Millisecond):
+	}
+	d.emit(room.PlayerEvent{Kind: room.Ended, EntryID: "s"})
+	rec.want(t, room.Ended, "s")
+	rec.want(t, room.Started, "a")
+}
+
+func TestSegmentsDeviceUnavailableFailsTheCue(t *testing.T) {
+	r := &fakeRouter{err: errors.New("no device")}
+	p, rec := newTestSegments(t, r, 0)
+	p.Cue(spotifyItem("s"))
+	rec.want(t, room.Failed, "s")
+}
+
+func TestSegmentsCarriesControlsToANewDevice(t *testing.T) {
+	r := &fakeRouter{device: "dev"}
+	p, _ := newTestSegments(t, r, 0)
+	p.SetVolume(30)
+	p.Pause()
+	p.Cue(spotifyItem("s"))
+	time.Sleep(20 * time.Millisecond)
+	d := r.player(t)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.paused || d.volume != 30 {
+		t.Fatalf("device paused %v volume %d", d.paused, d.volume)
+	}
+}
+
+func TestSegmentsDeviceChangeReplacesThePlayer(t *testing.T) {
+	r := &fakeRouter{device: "dev"}
+	p, _ := newTestSegments(t, r, 0)
+	p.Cue(spotifyItem("s"))
+	time.Sleep(20 * time.Millisecond)
+	first := r.player(t)
+	r.mu.Lock()
+	r.device = "other"
+	r.mu.Unlock()
+	p.Cue(spotifyItem("t"))
+	time.Sleep(20 * time.Millisecond)
+	second := r.player(t)
+	if first == second || !first.stopped || second.id != "other" {
+		t.Fatalf("device player not replaced: first stopped %v, second %q", first.stopped, second.id)
+	}
+}

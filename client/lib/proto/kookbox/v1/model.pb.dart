@@ -163,6 +163,7 @@ class Track extends $pb.GeneratedMessage {
     $core.String? album,
     $core.int? durationMs,
     $core.String? artUrl,
+    $core.String? link,
   }) {
     final result = Track._();
     if (ref != null) result.ref = ref;
@@ -171,6 +172,7 @@ class Track extends $pb.GeneratedMessage {
     if (album != null) result.album = album;
     if (durationMs != null) result.durationMs = durationMs;
     if (artUrl != null) result.artUrl = artUrl;
+    if (link != null) result.link = link;
     return result;
   }
 
@@ -194,6 +196,7 @@ class Track extends $pb.GeneratedMessage {
     ..aOS(4, _omitFieldNames ? '' : 'album')
     ..aI(5, _omitFieldNames ? '' : 'durationMs', fieldType: $pb.PbFieldType.OU3)
     ..aOS(6, _omitFieldNames ? '' : 'artUrl')
+    ..aOS(7, _omitFieldNames ? '' : 'link')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -271,6 +274,16 @@ class Track extends $pb.GeneratedMessage {
   $core.bool hasArtUrl() => $_has(5);
   @$pb.TagNumber(6)
   void clearArtUrl() => $_clearField(6);
+
+  /// The track's page on its source, for sources whose terms require attribution.
+  @$pb.TagNumber(7)
+  $core.String get link => $_getSZ(6);
+  @$pb.TagNumber(7)
+  set link($core.String value) => $_setString(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasLink() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearLink() => $_clearField(7);
 }
 
 class QueueEntry extends $pb.GeneratedMessage {

@@ -223,13 +223,14 @@ const Search$json = {
     {'1': 'query', '3': 1, '4': 1, '5': 9, '10': 'query'},
     {'1': 'page', '3': 2, '4': 1, '5': 13, '10': 'page'},
     {'1': 'page_size', '3': 3, '4': 1, '5': 13, '10': 'pageSize'},
+    {'1': 'source', '3': 4, '4': 1, '5': 9, '10': 'source'},
   ],
 };
 
 /// Descriptor for `Search`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List searchDescriptor = $convert.base64Decode(
     'CgZTZWFyY2gSFAoFcXVlcnkYASABKAlSBXF1ZXJ5EhIKBHBhZ2UYAiABKA1SBHBhZ2USGwoJcG'
-    'FnZV9zaXplGAMgASgNUghwYWdlU2l6ZQ==');
+    'FnZV9zaXplGAMgASgNUghwYWdlU2l6ZRIWCgZzb3VyY2UYBCABKAlSBnNvdXJjZQ==');
 
 @$core.Deprecated('Use skipDescriptor instead')
 const Skip$json = {

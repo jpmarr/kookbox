@@ -496,10 +496,12 @@ func (*Request_Track) isRequest_Target() {}
 func (*Request_Album) isRequest_Target() {}
 
 type Search struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Query         string                 `protobuf:"bytes,1,opt,name=query,proto3" json:"query,omitempty"`
-	Page          uint32                 `protobuf:"varint,2,opt,name=page,proto3" json:"page,omitempty"`
-	PageSize      uint32                 `protobuf:"varint,3,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Query    string                 `protobuf:"bytes,1,opt,name=query,proto3" json:"query,omitempty"`
+	Page     uint32                 `protobuf:"varint,2,opt,name=page,proto3" json:"page,omitempty"`
+	PageSize uint32                 `protobuf:"varint,3,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// Empty searches the library; "spotify" searches Spotify for the joined room.
+	Source        string `protobuf:"bytes,4,opt,name=source,proto3" json:"source,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -553,6 +555,13 @@ func (x *Search) GetPageSize() uint32 {
 		return x.PageSize
 	}
 	return 0
+}
+
+func (x *Search) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
 }
 
 type Skip struct {
@@ -1871,11 +1880,12 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\x05track\x18\n" +
 	" \x01(\v2\x14.kookbox.v1.TrackRefH\x00R\x05track\x12,\n" +
 	"\x05album\x18\v \x01(\v2\x14.kookbox.v1.AlbumRefH\x00R\x05albumB\b\n" +
-	"\x06target\"O\n" +
+	"\x06target\"g\n" +
 	"\x06Search\x12\x14\n" +
 	"\x05query\x18\x01 \x01(\tR\x05query\x12\x12\n" +
 	"\x04page\x18\x02 \x01(\rR\x04page\x12\x1b\n" +
-	"\tpage_size\x18\x03 \x01(\rR\bpageSize\"!\n" +
+	"\tpage_size\x18\x03 \x01(\rR\bpageSize\x12\x16\n" +
+	"\x06source\x18\x04 \x01(\tR\x06source\"!\n" +
 	"\x04Skip\x12\x19\n" +
 	"\bentry_id\x18\x01 \x01(\tR\aentryId\"Q\n" +
 	"\x04Vote\x12\x19\n" +

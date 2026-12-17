@@ -520,11 +520,13 @@ class Search extends $pb.GeneratedMessage {
     $core.String? query,
     $core.int? page,
     $core.int? pageSize,
+    $core.String? source,
   }) {
     final result = Search._();
     if (query != null) result.query = query;
     if (page != null) result.page = page;
     if (pageSize != null) result.pageSize = pageSize;
+    if (source != null) result.source = source;
     return result;
   }
 
@@ -544,6 +546,7 @@ class Search extends $pb.GeneratedMessage {
     ..aOS(1, _omitFieldNames ? '' : 'query')
     ..aI(2, _omitFieldNames ? '' : 'page', fieldType: $pb.PbFieldType.OU3)
     ..aI(3, _omitFieldNames ? '' : 'pageSize', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(4, _omitFieldNames ? '' : 'source')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -592,6 +595,16 @@ class Search extends $pb.GeneratedMessage {
   $core.bool hasPageSize() => $_has(2);
   @$pb.TagNumber(3)
   void clearPageSize() => $_clearField(3);
+
+  /// Empty searches the library; "spotify" searches Spotify for the joined room.
+  @$pb.TagNumber(4)
+  $core.String get source => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set source($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasSource() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearSource() => $_clearField(4);
 }
 
 class Skip extends $pb.GeneratedMessage {

@@ -36,6 +36,7 @@ type RegistryConfig struct {
 	AllowConsecutiveArtists bool
 	PollDuration            time.Duration
 	UserBanned              func(roomID int64, userID string)
+	Remote                  RemoteTracks
 }
 
 // Registry runs every room and finds them by slug for the gateway.
@@ -81,7 +82,7 @@ func (g *Registry) start(ctx context.Context, row db.Room) {
 		ID: row.ID, Slug: row.Slug, Store: g.cfg.Store, Players: g.cfg.Players, Eligible: g.cfg.Eligible,
 		Upcoming: g.cfg.Upcoming, Logger: g.cfg.Logger,
 		Permissions: g.permissions(row.ID), Names: g.cfg.Names, AllowConsecutiveArtists: g.cfg.AllowConsecutiveArtists,
-		PollDuration: g.cfg.PollDuration, UserBanned: g.cfg.UserBanned,
+		PollDuration: g.cfg.PollDuration, UserBanned: g.cfg.UserBanned, Remote: g.cfg.Remote,
 	})
 	g.mu.Lock()
 	g.rooms[row.Slug] = r

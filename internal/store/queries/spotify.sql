@@ -55,3 +55,6 @@ ON CONFLICT (room_id) DO UPDATE SET
 
 -- name: DisableOtherRoomSpotify :exec
 UPDATE room_spotify SET enabled = 0 WHERE room_id != @room_id AND enabled = 1;
+
+-- name: DisableTrackAutoplay :exec
+UPDATE tracks SET autoplay = 0 WHERE id = @id;

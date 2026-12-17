@@ -46,6 +46,8 @@ message Search {
   string query = 1;
   uint32 page = 2;
   uint32 page_size = 3;
+  // Empty searches the library; "spotify" searches Spotify for the joined room.
+  string source = 4;
 }
 
 message Skip {
