@@ -2,8 +2,14 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kookbox_client/skin/minimal/minimal_skin.dart';
+import 'package:kookbox_client/skin/neo_gel/neo_gel_skin.dart';
+import 'package:kookbox_client/skin/registry.dart';
+import 'package:kookbox_client/theme/core_tokens.dart';
 import 'package:kookbox_client/ui/avatar.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../support/skinned.dart';
 
 const contractIcons = [
   'music_note',
@@ -40,7 +46,7 @@ const sharedGolden = '../testdata/avatars.json';
 void main() {
   test('avatar keys match the API contract', () {
     expect(avatarIcons.keys.toList(), contractIcons);
-    expect(avatarColours.keys.toList(), contractColours);
+    expect(avatarColours, contractColours);
   });
 
   test('avatar keys match the shared server golden', () {
@@ -48,7 +54,7 @@ void main() {
       File(sharedGolden).readAsStringSync(),
     ) as Map<String, Object?>;
     expect(avatarIcons.keys.toList(), golden['icons']);
-    expect(avatarColours.keys.toList(), golden['colours']);
+    expect(avatarColours, golden['colours']);
   }, skip: File(sharedGolden).existsSync() ? false : 'no $sharedGolden yet');
 
   test('parse accepts only known keys', () {
@@ -60,63 +66,84 @@ void main() {
     expect(Avatar.parse(null), isNull);
   });
 
-  testWidgets('the picker changes icon and colour', (tester) async {
-    var value = const Avatar('music_note', 'red');
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: StatefulBuilder(
-            builder: (context, setState) => Column(
-              children: [
-                AvatarPicker(
-                  value: value,
-                  onChanged: (a) => setState(() => value = a),
-                ),
-                AvatarBadge(avatar: value.key, name: 'Gus'),
-              ],
-            ),
+  for (final skin in skinIds) {
+    testWidgets('$skin: the picker changes icon and colour', (tester) async {
+      var value = const Avatar('music_note', 'red');
+      final container = await pumpSkinned(
+        tester,
+        StatefulBuilder(
+          builder: (context, setState) => Column(
+            children: [
+              AvatarPicker(
+                value: value,
+                onChanged: (a) => setState(() => value = a),
+              ),
+              AvatarBadge(avatar: value.key, name: 'Gus'),
+            ],
           ),
         ),
-      ),
-    );
-    for (final icon in contractIcons) {
-      expect(find.byKey(Key('avatar-icon-$icon')), findsOneWidget);
-    }
-    await tester.tap(find.byKey(const Key('avatar-icon-pets')));
-    await tester.pump();
-    await tester.tap(find.byKey(const Key('avatar-colour-indigo')));
-    await tester.pump();
-    expect(value, const Avatar('pets', 'indigo'));
-    final badge = tester.widget<CircleAvatar>(find.byType(CircleAvatar));
-    expect(badge.backgroundColor, Colors.indigo);
-    expect(
-      find.descendant(
-        of: find.byType(AvatarBadge),
-        matching: find.byIcon(Icons.pets),
-      ),
-      findsOneWidget,
-    );
-  });
+        skin: skin,
+      );
+      for (final icon in contractIcons) {
+        expect(find.byKey(Key('avatar-icon-$icon')), findsOneWidget);
+      }
+      await tester.tap(find.byKey(const Key('avatar-icon-pets')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('avatar-colour-indigo')));
+      await tester.pump();
+      expect(value, const Avatar('pets', 'indigo'));
+      final indigo = container
+          .read(resolvedThemeProvider)
+          .tokens
+          .color(Tk.avatar('indigo'));
+      expect(
+        find.descendant(
+          of: find.byType(AvatarBadge),
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is Icon && w.color == indigo ||
+                w is Container &&
+                    w.decoration is BoxDecoration &&
+                    (w.decoration as BoxDecoration).color == indigo,
+          ),
+        ),
+        findsWidgets,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(AvatarBadge),
+          matching: find.byIcon(Icons.pets),
+        ),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel('Gus'), findsOneWidget);
+    });
 
-  testWidgets('a badge without an avatar shows an initial', (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(home: AvatarBadge(avatar: null, name: 'gus')),
-    );
-    expect(find.text('G'), findsOneWidget);
-  });
-
-  testWidgets('the initial is the first grapheme', (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Column(
+    testWidgets('$skin: a badge without an avatar shows an initial', (
+      tester,
+    ) async {
+      await pumpSkinned(
+        tester,
+        const Column(
           children: [
+            AvatarBadge(avatar: null, name: 'gus'),
             AvatarBadge(avatar: null, name: '👩‍👩‍👧 crew'),
             AvatarBadge(avatar: null, name: ' émile'),
           ],
         ),
-      ),
-    );
-    expect(find.text('👩‍👩‍👧'), findsOneWidget);
-    expect(find.text('É'), findsOneWidget);
+        skin: skin,
+      );
+      expect(find.text('G'), findsOneWidget);
+      expect(find.text('👩‍👩‍👧'), findsOneWidget);
+      expect(find.text('É'), findsOneWidget);
+    });
+  }
+
+  test('every skin defines every avatar colour', () {
+    for (final skin in const [NeoGelSkin(), MinimalSkin()]) {
+      for (final name in contractColours) {
+        expect(skin.schema.defaults[Tk.avatar(name)], isA<Color>());
+      }
+    }
   });
 }

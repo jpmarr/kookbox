@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../state/api.dart';
 import '../../state/providers.dart';
+import '../../skin/skin.dart';
+import '../../skin/skin_scope.dart';
 
 Future<void> showSpotifySettings(BuildContext context, String roomId) =>
     showModalBottomSheet<void>(
@@ -47,11 +49,10 @@ class _SpotifyLinkResultState extends State<SpotifyLinkResult> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          key: const Key('spotify-link-result'),
-          content: Text(spotifyLinkMessage(widget.result)),
-        ),
+      showToast(
+        context,
+        ToastData(spotifyLinkMessage(widget.result)),
+        key: const Key('spotify-link-result'),
       );
       final router = GoRouter.of(context);
       Router.neglect(

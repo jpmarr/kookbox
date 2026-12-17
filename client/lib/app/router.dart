@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/display/display_page.dart';
 import '../features/handoff/handoff_page.dart';
 import '../features/motion_demo/motion_demo_page.dart';
+import '../features/skins_demo/skins_demo_page.dart';
 import '../features/pair/pair_page.dart';
 import '../features/room/room_page.dart';
 import '../features/signin/join_page.dart';
@@ -12,7 +14,16 @@ import '../state/providers.dart';
 
 const defaultRoom = 'main';
 
-const _openRoutes = {'/signin', '/join', '/display', '/handoff', '/motion'};
+const demosEnabled = kDebugMode || bool.fromEnvironment('KOOKBOX_DEMOS');
+
+const _openRoutes = {
+  '/signin',
+  '/join',
+  '/display',
+  '/handoff',
+  '/motion',
+  '/skins',
+};
 
 final routerProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
@@ -53,8 +64,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(path: '/display', builder: (_, _) => const DisplayPage()),
-      if (motionDemoEnabled)
+      if (demosEnabled) ...[
         GoRoute(path: '/motion', builder: (_, _) => const MotionDemoPage()),
+        GoRoute(path: '/skins', builder: (_, _) => const SkinsDemoPage()),
+      ],
       GoRoute(path: '/pair', builder: (_, _) => const PairPage()),
       GoRoute(
         path: '/join',

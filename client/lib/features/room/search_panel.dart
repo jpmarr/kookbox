@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../net/room_connection.dart';
 import '../../protocol/protocol.dart';
 import 'queue_view.dart';
+import '../../skin/skin.dart';
+import '../../skin/skin_scope.dart';
 
 const _libraryPage = 20;
 const _remotePage = 10;
@@ -216,8 +218,10 @@ class _SearchPanelState extends State<SearchPanel>
     } catch (e) {
       if (!mounted || generation != _generation) return;
       setState(() => g.loading = false);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Could not load more: $e')));
+      showToast(
+        context,
+        ToastData('Could not load more: $e', kind: ToastKind.error),
+      );
     }
   }
 
@@ -246,7 +250,7 @@ class _SearchPanelState extends State<SearchPanel>
     }
     if (!mounted) return;
     setState(() => _requesting.remove(key));
-    messenger.showSnackBar(SnackBar(content: Text(message)));
+    toastVia(messenger, ToastData(message));
   }
 
   @override
@@ -305,7 +309,7 @@ class _SearchPanelState extends State<SearchPanel>
           ListTile(
             title: Text(
               _error!,
-              style: const TextStyle(color: Colors.redAccent),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ),
         for (final g in _groups) ..._group(g),

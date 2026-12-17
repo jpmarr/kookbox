@@ -5,6 +5,7 @@ import 'package:kookbox_client/platform/browser.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
 
 import 'support/app.dart';
+import 'support/skinned.dart';
 import 'support/fakes.dart';
 
 void main() {
@@ -327,56 +328,61 @@ void main() {
     expect(find.text('Connecting to the stream…'), findsOneWidget);
   });
 
-  testWidgets('display shows what the speaker is playing out', (tester) async {
-    final browser = await pumpApp(
+  for (final skin in skinIds) {
+    testWidgets('$skin: display shows what the speaker is playing out', (
       tester,
-      name: 'Display · main',
-      displayRoom: 'main',
-      at: '/display',
-    );
-    await tester.pump();
-    final t = browser.transports.last;
-    await goLive(tester, t);
-    final song = entry('a', title: 'Heard Song')..track.durationMs = 120000;
-    t.pushEvent(
-      Event(
-        roomId: 'main',
-        seq: Int64(1),
-        snapshot: Snapshot(
-          epoch: 'e2',
-          nowPlaying: song,
-          nowPlayingStartsAtStreamPosMs: Int64(1000),
+    ) async {
+      final browser = await pumpApp(
+        tester,
+        name: 'Display · main',
+        displayRoom: 'main',
+        at: '/display',
+        skin: skin,
+      );
+      await tester.pump();
+      final t = browser.transports.last;
+      await goLive(tester, t);
+      final song = entry('a', title: 'Heard Song')..track.durationMs = 120000;
+      t.pushEvent(
+        Event(
+          roomId: 'main',
+          seq: Int64(1),
+          snapshot: Snapshot(
+            epoch: 'e2',
+            nowPlaying: song,
+            nowPlayingStartsAtStreamPosMs: Int64(1000),
+          ),
         ),
-      ),
-    );
-    await tester.pump();
-    t.pushEvent(
-      Event(
-        roomId: 'main',
-        seq: Int64(2),
-        trackChanged: TrackChanged(
-          entry: entry('b', title: 'Next Song'),
-          startsAtStreamPosMs: Int64(91000),
+      );
+      await tester.pump();
+      t.pushEvent(
+        Event(
+          roomId: 'main',
+          seq: Int64(2),
+          trackChanged: TrackChanged(
+            entry: entry('b', title: 'Next Song'),
+            startsAtStreamPosMs: Int64(91000),
+          ),
         ),
-      ),
-    );
-    browser.audio
-      ..positionSeconds = 31.5
-      ..emit(AudioEvent.playing);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 20));
-    expect(find.text('Heard Song'), findsOneWidget);
-    expect(find.text('0:30'), findsOneWidget);
-    expect(find.text('2:00'), findsOneWidget);
+      );
+      browser.audio
+        ..positionSeconds = 31.5
+        ..emit(AudioEvent.playing);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(find.text('Heard Song'), findsOneWidget);
+      expect(find.text('0:30'), findsOneWidget);
+      expect(find.text('2:00'), findsOneWidget);
 
-    browser.audio.positionSeconds = 91.2;
-    await tester.pump(const Duration(milliseconds: 20));
-    expect(find.text('Next Song'), findsOneWidget);
-    expect(find.byKey(const Key('track-progress')), findsNothing);
+      browser.audio.positionSeconds = 91.2;
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(find.text('Next Song'), findsOneWidget);
+      expect(find.byKey(const Key('track-progress')), findsNothing);
 
-    browser.audio.emit(AudioEvent.error);
-    await tester.pump();
-    expect(find.text('Next Song'), findsOneWidget);
-    await tester.pump(const Duration(minutes: 1));
-  });
+      browser.audio.emit(AudioEvent.error);
+      await tester.pump();
+      expect(find.text('Next Song'), findsOneWidget);
+      await tester.pump(const Duration(minutes: 1));
+    });
+  }
 }

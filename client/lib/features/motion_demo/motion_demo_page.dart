@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -15,8 +14,6 @@ import '../../motion/motion_scope.dart';
 import '../../motion/retarget.dart';
 import '../../protocol/protocol.dart';
 import 'kookbot_simulator.dart';
-
-const motionDemoEnabled = kDebugMode || bool.fromEnvironment('KOOKBOX_DEMOS');
 
 class MotionDemoPage extends StatefulWidget {
   const MotionDemoPage({super.key, this.seed = 7});

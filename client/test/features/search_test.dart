@@ -61,6 +61,7 @@ void main() {
     expect(find.text("didn't answer in time"), findsOneWidget);
     expect(find.textContaining('also on home'), findsOneWidget);
 
+    await tester.ensureVisible(find.byKey(const Key('more-subsonic:home')));
     await tester.tap(find.byKey(const Key('more-subsonic:home')));
     await tester.pump();
     final more = t.sent.last;

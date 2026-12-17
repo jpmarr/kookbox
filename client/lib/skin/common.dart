@@ -1,0 +1,198 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../theme/core_tokens.dart';
+import '../theme/tokens.dart';
+import '../ui/track_info.dart';
+import 'skin.dart';
+import 'skin_scope.dart';
+
+ThemeData materialFromTokens(
+  ThemeTokens t, {
+  TextTheme Function(TextTheme base)? text,
+  double? buttonRadius,
+}) {
+  final dark = t.choice(Tk.brightness) == 'dark';
+  final scheme = ColorScheme(
+    brightness: dark ? Brightness.dark : Brightness.light,
+    primary: t.color(Tk.accent),
+    onPrimary: t.color(Tk.onAccent),
+    secondary: t.color(Tk.accent),
+    onSecondary: t.color(Tk.onAccent),
+    error: t.color(Tk.danger),
+    onError: t.color(Tk.onAccent),
+    surface: t.color(Tk.surface),
+    onSurface: t.color(Tk.onSurface),
+    onSurfaceVariant: t.color(Tk.muted),
+    surfaceContainerLowest: t.color(Tk.surface),
+    surfaceContainerLow: t.color(Tk.surface),
+    surfaceContainer: t.color(Tk.surfaceAlt),
+    surfaceContainerHigh: t.color(Tk.surfaceAlt),
+    surfaceContainerHighest: t.color(Tk.surfaceAlt),
+    secondaryContainer: t.color(Tk.surfaceAlt),
+    onSecondaryContainer: t.color(Tk.onSurface),
+    primaryContainer: t.color(Tk.surfaceAlt),
+    onPrimaryContainer: t.color(Tk.onSurface),
+    outline: t.color(Tk.outline),
+    outlineVariant: t.color(Tk.outline),
+  );
+  final base = ThemeData.from(colorScheme: scheme, useMaterial3: true);
+  final panel = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(t.number(Tk.radiusPanel)),
+  );
+  final button = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(
+      buttonRadius ?? t.number(Tk.radiusTile),
+    ),
+  );
+  return base.copyWith(
+    scaffoldBackgroundColor: Colors.transparent,
+    canvasColor: scheme.surface,
+    textTheme: text?.call(base.textTheme) ?? base.textTheme,
+    appBarTheme: AppBarTheme(
+      backgroundColor: Colors.transparent,
+      foregroundColor: scheme.onSurface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+    ),
+    cardTheme: CardThemeData(color: scheme.surface, shape: panel),
+    dialogTheme: DialogThemeData(backgroundColor: scheme.surface, shape: panel),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: scheme.surface,
+      shape: panel,
+    ),
+    popupMenuTheme: PopupMenuThemeData(color: scheme.surface),
+    dividerTheme: DividerThemeData(color: scheme.outline),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(shape: button),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(shape: button),
+    ),
+  );
+}
+
+Color foregroundOn(Color bg, ThemeTokens t) {
+  final a = t.color(Tk.surface), b = t.color(Tk.onSurface);
+  final (light, dark) = a.computeLuminance() > b.computeLuminance()
+      ? (a, b)
+      : (b, a);
+  return ThemeData.estimateBrightnessForColor(bg) == Brightness.dark
+      ? light
+      : dark;
+}
+
+class SnowLayer extends StatefulWidget {
+  const SnowLayer({super.key, required this.color, required this.animate});
+
+  final Color color;
+  final bool animate;
+
+  @override
+  State<SnowLayer> createState() => _SnowLayerState();
+}
+
+class _SnowLayerState extends State<SnowLayer>
+    with SingleTickerProviderStateMixin {
+  late final Ticker _ticker = createTicker(
+    (elapsed) => _time.value = elapsed.inMicroseconds / 1e6,
+  );
+  final _time = ValueNotifier<double>(0);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.animate) _ticker.start();
+  }
+
+  @override
+  void didUpdateWidget(SnowLayer old) {
+    super.didUpdateWidget(old);
+    if (widget.animate && !_ticker.isActive) _ticker.start();
+    if (!widget.animate && _ticker.isActive) _ticker.stop();
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _time.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(
+      key: const Key('fx-snow'),
+      painter: _SnowPainter(_time, widget.color),
+    ),
+  );
+}
+
+class _SnowPainter extends CustomPainter {
+  _SnowPainter(this.time, this.color) : super(repaint: time);
+
+  final ValueListenable<double> time;
+  final Color color;
+
+  static final _flakes = List.generate(70, (i) {
+    final r = math.Random(i);
+    return (r.nextDouble(), r.nextDouble(), 1.5 + r.nextDouble() * 2.5);
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    final t = time.value;
+    for (final (x, y, radius) in _flakes) {
+      final speed = .02 + radius * .01;
+      final dy = (y + t * speed) % 1;
+      final dx = x + math.sin(t * .8 + y * 10) * .01;
+      canvas.drawCircle(
+        Offset(dx * size.width, dy * size.height),
+        radius,
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SnowPainter old) => old.color != color;
+}
+
+class HeroProgress extends StatelessWidget {
+  const HeroProgress({super.key, required this.data, required this.bar});
+
+  final HeroData data;
+  final Widget Function(double value) bar;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final u = context.tokens.number(Tk.spaceUnit);
+    final progress = data.progress;
+    return Row(
+      children: [
+        Text(
+          formatClock(data.elapsedMs!),
+          key: const Key('elapsed'),
+          style: text.titleMedium,
+        ),
+        SizedBox(width: u * 1.5),
+        Expanded(
+          child: progress == null
+              ? bar(0)
+              : ValueListenableBuilder<double>(
+                  valueListenable: progress,
+                  builder: (context, v, _) => bar(v),
+                ),
+        ),
+        SizedBox(width: u * 1.5),
+        Text(formatClock(data.durationMs), style: text.titleMedium),
+      ],
+    );
+  }
+}

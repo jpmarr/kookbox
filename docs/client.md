@@ -73,6 +73,13 @@ These are three layers. See [ADR-0012](adr/0012-skins-themes-and-events.md).
 
 **Contract:** a skin declares which **token keys** and **FX slots** it supports. Themes are validated against the active skin in `/admin` (preview + contrast check), so a room theme can never put the UI into an unreadable state.
 
+**In code:**
+- Every skin includes the core token keys in `lib/theme/core_tokens.dart` (palette, radii, spacing, avatar colours) and may add its own.
+- Invalid theme values are dropped and reported, never rendered.
+- Feature widgets (`lib/features`, `lib/ui`) get colours, curves and animation durations only from the skin, tokens or `MotionScope`. `test/lint/style_guard_test.dart` enforces this. A line can opt out with `// style-guard: <reason>`.
+- `/skins` (debug builds, or `--dart-define=KOOKBOX_DEMOS=true`) previews every slot. It can switch skin, room preset, the Christmas event and high contrast at runtime.
+- `?skin=minimal` forces a skin on any page.
+
 **Events and the library:** an event can reference **seasonal tracks**, which extends the legacy month/day seasonal window. During the event, the filler shuffle bag includes (and optionally favours) them. When the event ends they drop out again.
 
 ## 5. Neo-gel: design direction for the default skin

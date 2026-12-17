@@ -1,0 +1,173 @@
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../motion/choreographed_queue.dart';
+import '../motion/motion_profile.dart';
+import '../protocol/protocol.dart';
+import '../theme/core_tokens.dart';
+import '../theme/tokens.dart';
+
+enum FxSlot { snow, sparkle, glow }
+
+enum ToastKind { info, error }
+
+class QueueTileData {
+  const QueueTileData({
+    required this.entry,
+    this.role = TileRole.queued,
+    this.flash = 0,
+    this.position,
+    this.large = false,
+  });
+
+  final QueueEntry entry;
+  final TileRole role;
+  final double flash;
+  final int? position;
+  final bool large;
+}
+
+class PlayingData {
+  const PlayingData({required this.entry, this.large = false});
+
+  final QueueEntry? entry;
+  final bool large;
+}
+
+class PollOption {
+  const PollOption(this.label, this.votes);
+
+  final String label;
+  final int votes;
+}
+
+class PollData {
+  const PollData({required this.options, required this.remaining});
+
+  final List<PollOption> options;
+
+  /// Fraction of the poll's time left, 1 → 0.
+  final double remaining;
+}
+
+class ToastData {
+  const ToastData(this.message, {this.kind = ToastKind.info});
+
+  final String message;
+  final ToastKind kind;
+}
+
+class TabBarData {
+  const TabBarData({
+    required this.tabs,
+    required this.selected,
+    required this.onSelect,
+  });
+
+  final List<(IconData, String)> tabs;
+  final int selected;
+  final ValueChanged<int> onSelect;
+}
+
+class BalloonData {
+  const BalloonData({required this.text, required this.author});
+
+  final String text, author;
+}
+
+class AvatarData {
+  const AvatarData({
+    required this.icon,
+    required this.colour,
+    required this.initial,
+    required this.size,
+  });
+
+  final IconData? icon;
+  final Color colour;
+  final String initial;
+  final double size;
+}
+
+class ChartRowData {
+  const ChartRowData({
+    required this.rank,
+    required this.title,
+    required this.subtitle,
+    this.delta = 0,
+  });
+
+  final int rank;
+  final String title, subtitle;
+
+  /// Places moved since the last chart; positive is up.
+  final int delta;
+}
+
+class StatusData {
+  const StatusData(this.text, {this.actionLabel, this.onAction});
+
+  final String text;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+}
+
+class QuotaData {
+  const QuotaData({required this.used, required this.limit, this.resetsIn});
+
+  final int used, limit;
+  final Duration? resetsIn;
+}
+
+class HeroData {
+  const HeroData({
+    required this.entry,
+    this.elapsedMs,
+    this.durationMs = 0,
+    this.progress,
+  });
+
+  final QueueEntry? entry;
+  final int? elapsedMs;
+  final int durationMs;
+  final ValueListenable<double>? progress;
+}
+
+abstract class Skin {
+  const Skin();
+
+  String get id;
+  String get name;
+  TokenSchema get schema;
+  TokenPatch get highContrast;
+  MotionProfile get motion;
+  Set<FxSlot> get supportedFx;
+  Set<String> get shaders => const {};
+  Set<String> get assets => const {};
+
+  ThemeData material(ThemeTokens t);
+
+  Widget background(BuildContext context, ThemeTokens t);
+  Widget queueTile(BuildContext context, QueueTileData d);
+  Widget playingTile(BuildContext context, PlayingData d);
+  Widget pollPie(BuildContext context, PollData d);
+  Widget toast(BuildContext context, ToastData d);
+  Widget tabBar(BuildContext context, TabBarData d);
+  Widget balloon(BuildContext context, BalloonData d);
+  Widget avatarFrame(BuildContext context, AvatarData d);
+  Widget chartRow(BuildContext context, ChartRowData d);
+  Widget statusOverlay(BuildContext context, StatusData d);
+  Widget quotaStrip(BuildContext context, QuotaData d);
+  Widget displayHero(BuildContext context, HeroData d);
+  Widget fx(BuildContext context, FxSlot slot, {required bool animate});
+
+  void verify() {
+    schema.requireAll(coreTokenSpecs);
+    for (final key in highContrast.values.keys) {
+      final error = schema.specs[key]?.check(highContrast.values[key]);
+      if (schema.specs[key] == null || error != null) {
+        throw ArgumentError('$id high-contrast $key: ${error ?? 'unknown'}');
+      }
+    }
+  }
+}

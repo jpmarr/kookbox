@@ -2,6 +2,12 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../skin/common.dart';
+import '../skin/skin.dart';
+import '../skin/skin_scope.dart';
+import '../theme/core_tokens.dart';
+import '../theme/tokens.dart';
+
 const avatarIcons = <String, IconData>{
   'music_note': Icons.music_note,
   'headphones': Icons.headphones,
@@ -21,16 +27,7 @@ const avatarIcons = <String, IconData>{
   'celebration': Icons.celebration,
 };
 
-const avatarColours = <String, Color>{
-  'red': Colors.red,
-  'orange': Colors.orange,
-  'amber': Colors.amber,
-  'green': Colors.green,
-  'teal': Colors.teal,
-  'blue': Colors.blue,
-  'indigo': Colors.indigo,
-  'pink': Colors.pink,
-};
+const avatarColours = avatarColourNames;
 
 class Avatar {
   const Avatar(this.icon, this.colour);
@@ -39,7 +36,7 @@ class Avatar {
     final parts = key?.split(':');
     if (parts == null || parts.length != 2) return null;
     if (!avatarIcons.containsKey(parts[0])) return null;
-    if (!avatarColours.containsKey(parts[1])) return null;
+    if (!avatarColours.contains(parts[1])) return null;
     return Avatar(parts[0], parts[1]);
   }
 
@@ -47,7 +44,7 @@ class Avatar {
     final r = random ?? Random();
     return Avatar(
       avatarIcons.keys.elementAt(r.nextInt(avatarIcons.length)),
-      avatarColours.keys.elementAt(r.nextInt(avatarColours.length)),
+      avatarColours[r.nextInt(avatarColours.length)],
     );
   }
 
@@ -56,7 +53,7 @@ class Avatar {
 
   String get key => '$icon:$colour';
   IconData get iconData => avatarIcons[icon]!;
-  Color get color => avatarColours[colour]!;
+  Color colorIn(ThemeTokens t) => t.color(Tk.avatar(colour));
 
   Avatar withIcon(String i) => Avatar(i, colour);
   Avatar withColour(String c) => Avatar(icon, c);
@@ -68,11 +65,6 @@ class Avatar {
   @override
   int get hashCode => Object.hash(icon, colour);
 }
-
-Color _foregroundOn(Color bg) =>
-    ThemeData.estimateBrightnessForColor(bg) == Brightness.dark
-    ? Colors.white
-    : Colors.black;
 
 class AvatarBadge extends StatelessWidget {
   const AvatarBadge({
@@ -89,9 +81,7 @@ class AvatarBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = Avatar.parse(avatar);
-    final colors = Theme.of(context).colorScheme;
-    final bg = a?.color ?? colors.secondaryContainer;
-    final fg = a == null ? colors.onSecondaryContainer : _foregroundOn(bg);
+    final t = context.tokens;
     final trimmed = name.trim();
     final initial = trimmed.isEmpty
         ? '?'
@@ -99,13 +89,14 @@ class AvatarBadge extends StatelessWidget {
     return Semantics(
       label: name,
       excludeSemantics: true,
-      child: CircleAvatar(
-        radius: size / 2,
-        backgroundColor: bg,
-        foregroundColor: fg,
-        child: a == null
-            ? Text(initial, style: TextStyle(fontSize: size * 0.45))
-            : Icon(a.iconData, size: size * 0.55),
+      child: context.skin.avatarFrame(
+        context,
+        AvatarData(
+          icon: a?.iconData,
+          colour: a?.colorIn(t) ?? t.color(Tk.surfaceAlt),
+          initial: initial,
+          size: size,
+        ),
       ),
     );
   }
@@ -120,6 +111,8 @@ class AvatarPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final t = context.tokens;
+    final selected = value.colorIn(t);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -134,9 +127,9 @@ class AvatarPicker extends StatelessWidget {
                 tooltip: name.replaceAll('_', ' '),
                 isSelected: value.icon == name,
                 style: IconButton.styleFrom(
-                  backgroundColor: value.icon == name ? value.color : null,
+                  backgroundColor: value.icon == name ? selected : null,
                   foregroundColor: value.icon == name
-                      ? _foregroundOn(value.color)
+                      ? foregroundOn(selected, t)
                       : colors.onSurfaceVariant,
                 ),
                 icon: Icon(icon),
@@ -150,8 +143,7 @@ class AvatarPicker extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final MapEntry(key: name, value: color)
-                in avatarColours.entries)
+            for (final name in avatarColours)
               Semantics(
                 button: true,
                 selected: value.colour == name,
@@ -164,7 +156,7 @@ class AvatarPicker extends StatelessWidget {
                     width: 32,
                     height: 32,
                     decoration: BoxDecoration(
-                      color: color,
+                      color: t.color(Tk.avatar(name)),
                       shape: BoxShape.circle,
                       border: value.colour == name
                           ? Border.all(color: colors.onSurface, width: 3)

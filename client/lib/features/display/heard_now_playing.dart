@@ -2,7 +2,8 @@ import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../state/room_state.dart';
-import '../room/queue_view.dart';
+import '../../skin/skin.dart';
+import '../../skin/skin_scope.dart';
 import 'heard.dart';
 import 'speaker.dart';
 
@@ -104,43 +105,14 @@ class _HeardNowPlayingState extends State<HeardNowPlaying>
   @override
   Widget build(BuildContext context) {
     final h = _heard;
-    final elapsed = h.elapsedMs;
-    final text = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        NowPlaying(entry: h.entry, large: true),
-        if (elapsed != null && h.durationMs > 0)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                Text(
-                  formatClock(elapsed),
-                  key: const Key('elapsed'),
-                  style: text.titleMedium,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ValueListenableBuilder(
-                    valueListenable: _progress,
-                    builder: (context, v, _) => LinearProgressIndicator(
-                      key: const Key('track-progress'),
-                      value: v,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Text(formatClock(h.durationMs), style: text.titleMedium),
-              ],
-            ),
-          ),
-      ],
+    return context.skin.displayHero(
+      context,
+      HeroData(
+        entry: h.entry,
+        elapsedMs: h.elapsedMs,
+        durationMs: h.durationMs,
+        progress: _progress,
+      ),
     );
   }
-}
-
-String formatClock(int ms) {
-  final s = ms ~/ 1000;
-  return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
 }

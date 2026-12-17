@@ -1,6 +1,7 @@
 import 'package:flutter/animation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../skin/registry.dart';
 import 'easing.dart';
 
 class MotionProfile {
@@ -43,6 +44,22 @@ class MotionProfile {
     voteSpring: SpringDescription(mass: 1, stiffness: 500, damping: 18),
   );
 
+  static const minimal = MotionProfile(
+    standard: Duration(milliseconds: 220),
+    poll: Duration(milliseconds: 200),
+    toggle: Duration(milliseconds: 100),
+    themeTween: Duration(milliseconds: 400),
+    fade: Duration(milliseconds: 150),
+    stagger: Duration(milliseconds: 25),
+    enter: KookCurves.outCubic,
+    move: KookCurves.outCubic,
+    fadeCurve: KookCurves.outCubic,
+    promote: KookCurves.outCubic,
+    settle: KookCurves.outCubic,
+    dragSpring: SpringDescription(mass: 1, stiffness: 600, damping: 49),
+    voteSpring: SpringDescription(mass: 1, stiffness: 700, damping: 53),
+  );
+
   static final _reducedOf = Expando<MotionProfile>();
 
   MotionProfile asReduced() {
@@ -76,5 +93,5 @@ class MotionProfile {
 }
 
 final motionProfileProvider = Provider<MotionProfile>(
-  (_) => MotionProfile.neoGel,
+  (ref) => ref.watch(activeSkinProvider).motion,
 );

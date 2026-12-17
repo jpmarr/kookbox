@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/app/router.dart';
 import 'package:kookbox_client/main.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
+import 'package:kookbox_client/skin/registry.dart';
 import 'package:kookbox_client/state/providers.dart';
 
 import 'fakes.dart';
@@ -17,6 +18,7 @@ Future<FakeBrowser> pumpApp(
   int? meFailure,
   String? displayRoom,
   void Function(FakeBrowser)? setUp,
+  String? skin,
 }) async {
   final browser = FakeBrowser(name: name, devAuth: devAuth)
     ..joinToken = joinToken
@@ -27,6 +29,7 @@ Future<FakeBrowser> pumpApp(
     overrides: [browserProvider.overrideWithValue(browser)],
   );
   addTearDown(container.dispose);
+  if (skin != null) container.read(skinOverrideProvider.notifier).set(skin);
   await tester.runAsync(() => startSession(container));
   if (at != null) container.read(routerProvider).go(at);
   await tester.pumpWidget(

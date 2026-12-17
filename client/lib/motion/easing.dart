@@ -35,6 +35,7 @@ abstract final class KookCurves {
   static const Curve outBounce = _OutBounce();
   static const Curve inOutElastic = _InOutElastic();
   static const Curve outBack = _OutBack();
+  static const Curve outCubic = _OutCubic();
 }
 
 class _InOutSine extends Curve implements SlopedCurve {
@@ -155,4 +156,14 @@ class _OutBack extends Curve implements SlopedCurve {
     t -= 1;
     return t * t * ((_s + 1) * t + _s) + 1;
   }
+}
+
+class _OutCubic extends Curve implements SlopedCurve {
+  const _OutCubic();
+
+  @override
+  double slope(double t) => 3 * (1 - t) * (1 - t);
+
+  @override
+  double transformInternal(double t) => 1 - (1 - t) * (1 - t) * (1 - t);
 }

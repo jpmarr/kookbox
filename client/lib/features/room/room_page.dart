@@ -14,6 +14,8 @@ import 'join_settings.dart';
 import 'queue_view.dart';
 import 'search_panel.dart';
 import 'spotify_settings.dart';
+import '../../skin/skin.dart';
+import '../../skin/skin_scope.dart';
 
 class RoomPage extends ConsumerWidget {
   const RoomPage({super.key, required this.roomId, this.spotifyResult});
@@ -125,8 +127,12 @@ class _RoomView extends ConsumerWidget {
                 if (context.mounted) context.go('/signin');
               } catch (e) {
                 if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Sign-out failed: $e. Try again.')),
+                showToast(
+                  context,
+                  ToastData(
+                    'Sign-out failed: $e. Try again.',
+                    kind: ToastKind.error,
+                  ),
                 );
               }
             },

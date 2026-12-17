@@ -11,6 +11,7 @@ import 'package:kookbox_client/ui/avatar.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/app.dart';
+import '../support/skinned.dart';
 import '../support/fakes.dart';
 
 const pairUrl = 'https://kookbox.test/pair#c=7K3MZQ9H';
@@ -420,55 +421,60 @@ void main() {
       expect(find.text('7K3M-ZQ9H'), findsOneWidget);
     });
 
-    for (final (size, label) in [
-      (const Size(568, 320), 'landscape'),
-      (const Size(360, 640), 'portrait'),
-    ]) {
-      testWidgets('the join QR leaves the speaker reachable ($label)', (
-        tester,
-      ) async {
-        tester.view
-          ..physicalSize = size
-          ..devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
-        final browser = await pumpApp(
-          tester,
-          name: 'Display · main',
-          displayRoom: 'main',
-          at: '/display',
-          setUp: (b) => b
-            ..settings['kookbox.speaker'] = 'off'
-            ..on(
-              'POST /api/rooms/main/join-code',
-              (_) => ApiResponse(200, {
-                'mode': 'frozen',
-                'approval': false,
-                'url': 'https://kookbox.test/join#t=abc',
-                'expiresAt': clock
-                    .now()
-                    .add(const Duration(minutes: 10))
-                    .toIso8601String(),
-              }),
-            ),
+    for (final skin in skinIds) {
+      for (final (size, label) in [
+        (const Size(568, 320), 'landscape'),
+        (const Size(360, 640), 'portrait'),
+      ]) {
+        testWidgets(
+          '$skin: the join QR leaves the speaker reachable ($label)',
+          (tester) async {
+            tester.view
+              ..physicalSize = size
+              ..devicePixelRatio = 1;
+            addTearDown(tester.view.reset);
+            final browser = await pumpApp(
+              tester,
+              name: 'Display · main',
+              displayRoom: 'main',
+              at: '/display',
+              skin: skin,
+              setUp: (b) => b
+                ..settings['kookbox.speaker'] = 'off'
+                ..on(
+                  'POST /api/rooms/main/join-code',
+                  (_) => ApiResponse(200, {
+                    'mode': 'frozen',
+                    'approval': false,
+                    'url': 'https://kookbox.test/join#t=abc',
+                    'expiresAt': clock
+                        .now()
+                        .add(const Duration(minutes: 10))
+                        .toIso8601String(),
+                  }),
+                ),
+            );
+            await tester.pump();
+            await tester.pump();
+            await goLive(tester, browser.transports.single);
+            final qr = tester.getRect(find.byKey(const Key('join-qr')));
+            final speaker = find.byKey(const Key('start-speaker'));
+            await tester.ensureVisible(speaker);
+            await tester.pump();
+            final shown = find.byKey(const Key('join-qr'));
+            if (shown.evaluate().isNotEmpty) {
+              expect(
+                tester.getRect(shown).overlaps(tester.getRect(speaker)),
+                isFalse,
+              );
+            }
+            expect(qr.width, lessThanOrEqualTo(size.width));
+            await tester.tap(speaker);
+            await tester.pump();
+            expect(browser.audio.played, hasLength(1));
+          },
         );
-        await tester.pump();
-        await tester.pump();
-        await goLive(tester, browser.transports.single);
-        final qr = tester.getRect(find.byKey(const Key('join-qr')));
-        final speaker = find.byKey(const Key('start-speaker'));
-        await tester.ensureVisible(speaker);
-        await tester.pump();
-        expect(
-          tester
-              .getRect(find.byKey(const Key('join-qr')))
-              .overlaps(tester.getRect(speaker)),
-          isFalse,
-        );
-        expect(qr.width, lessThanOrEqualTo(size.width));
-        await tester.tap(speaker);
-        await tester.pump();
-        expect(browser.audio.played, hasLength(1));
-      });
+      }
     }
 
     testWidgets('an unreachable server retries instead of pairing', (

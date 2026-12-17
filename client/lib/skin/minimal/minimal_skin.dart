@@ -1,0 +1,464 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../motion/choreographed_queue.dart';
+import '../../motion/motion_profile.dart';
+import '../../theme/core_tokens.dart';
+import '../../theme/tokens.dart';
+import '../../ui/track_info.dart';
+import '../common.dart';
+import '../skin.dart';
+import '../skin_scope.dart';
+
+const _rule = 'rule.width';
+const _tabular = [FontFeature.tabularFigures()];
+
+class MinimalSkin extends Skin {
+  const MinimalSkin();
+
+  static const skinId = 'minimal';
+
+  static final _schema = TokenSchema(
+    [...coreTokenSpecs, const TokenSpec.number(_rule, min: .5, max: 4)],
+    {
+      Tk.brightness: 'light',
+      Tk.background: const Color(0xFFF6F4EF),
+      Tk.backgroundAlt: const Color(0xFFF6F4EF),
+      Tk.surface: const Color(0xFFFFFFFF),
+      Tk.surfaceAlt: const Color(0xFFECE9E1),
+      Tk.onSurface: const Color(0xFF151515),
+      Tk.muted: const Color(0xFF5E5E5E),
+      Tk.outline: const Color(0xFF151515),
+      Tk.accent: const Color(0xFFD7261E),
+      Tk.onAccent: const Color(0xFFFFFFFF),
+      Tk.danger: const Color(0xFFB3141B),
+      Tk.balloon: const Color(0xFF151515),
+      Tk.onBalloon: const Color(0xFF151515),
+      Tk.radiusTile: 0.0,
+      Tk.radiusPanel: 0.0,
+      Tk.spaceUnit: 6.0,
+      Tk.elevation: 0.0,
+      Tk.avatar('red'): const Color(0xFFD7261E),
+      Tk.avatar('orange'): const Color(0xFFE2711D),
+      Tk.avatar('amber'): const Color(0xFFE8B10E),
+      Tk.avatar('green'): const Color(0xFF2E7D32),
+      Tk.avatar('teal'): const Color(0xFF00796B),
+      Tk.avatar('blue'): const Color(0xFF1F4FB8),
+      Tk.avatar('indigo'): const Color(0xFF34306E),
+      Tk.avatar('pink'): const Color(0xFFC2185B),
+      _rule: 1.0,
+    },
+  );
+
+  static final _highContrast = TokenPatch({
+    Tk.background: const Color(0xFFFFFFFF),
+    Tk.backgroundAlt: const Color(0xFFFFFFFF),
+    Tk.onSurface: const Color(0xFF000000),
+    Tk.muted: const Color(0xFF000000),
+    Tk.outline: const Color(0xFF000000),
+    Tk.accent: const Color(0xFFA00000),
+    _rule: 2.0,
+  });
+
+  @override
+  String get id => skinId;
+
+  @override
+  String get name => 'Minimal';
+
+  @override
+  TokenSchema get schema => _schema;
+
+  @override
+  TokenPatch get highContrast => _highContrast;
+
+  @override
+  MotionProfile get motion => MotionProfile.minimal;
+
+  @override
+  Set<FxSlot> get supportedFx => const {};
+
+  @override
+  ThemeData material(ThemeTokens t) => materialFromTokens(
+    t,
+    text: (base) => base.copyWith(
+      displayMedium: base.displayMedium?.copyWith(
+        fontWeight: FontWeight.w300,
+        letterSpacing: -1,
+      ),
+      headlineSmall: base.headlineSmall?.copyWith(fontWeight: FontWeight.w300),
+      titleLarge: base.titleLarge?.copyWith(fontWeight: FontWeight.w600),
+    ),
+  );
+
+  BorderSide _side(ThemeTokens t, {bool strong = false}) => BorderSide(
+    color: strong ? t.color(Tk.onSurface) : t.color(Tk.surfaceAlt),
+    width: t.number(_rule),
+  );
+
+  TextStyle _label(ThemeTokens t) => TextStyle(
+    color: t.color(Tk.muted),
+    fontSize: 11,
+    letterSpacing: 1.5,
+    fontFeatures: _tabular,
+  );
+
+  @override
+  Widget background(BuildContext context, ThemeTokens t) =>
+      ColoredBox(color: t.color(Tk.background));
+
+  @override
+  Widget queueTile(BuildContext context, QueueTileData d) {
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    final text = Theme.of(context).textTheme;
+    final e = d.entry;
+    return Container(
+      margin: EdgeInsets.symmetric(horizontal: u * 3),
+      padding: EdgeInsets.symmetric(vertical: d.large ? u * 2 : u * 1.5),
+      decoration: BoxDecoration(
+        color: d.flash > 0
+            ? t.color(Tk.accent).withValues(alpha: .12 * d.flash)
+            : null,
+        border: Border(bottom: _side(t)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          SizedBox(
+            width: u * 6,
+            child: Text(
+              d.position?.toString().padLeft(2, '0') ??
+                  (d.role == TileRole.history ? '—' : ''),
+              style: _label(t).copyWith(fontSize: d.large ? 16 : 12),
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  e.track.title,
+                  style: (d.large ? text.headlineSmall : text.bodyLarge)
+                      ?.copyWith(
+                        color: d.role == TileRole.history
+                            ? t.color(Tk.muted)
+                            : t.color(Tk.onSurface),
+                      ),
+                ),
+                Text(
+                  [
+                    describeTrack(e.track),
+                    requester(e),
+                  ].where((s) => s.isNotEmpty).join(' / ').toUpperCase(),
+                  style: _label(t),
+                ),
+              ],
+            ),
+          ),
+          ?SourceLink.of(e.track),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget playingTile(BuildContext context, PlayingData d) {
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    final text = Theme.of(context).textTheme;
+    final e = d.entry;
+    return Container(
+      key: e == null ? null : const Key('now-playing'),
+      margin: EdgeInsets.fromLTRB(u * 3, u * 3, u * 3, u),
+      padding: EdgeInsets.only(left: u * 2),
+      decoration: BoxDecoration(
+        border: Border(
+          left: BorderSide(color: t.color(Tk.accent), width: u / 1.5),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('NOW PLAYING', style: _label(t)),
+          Text(
+            e?.track.title ?? 'Nothing playing',
+            style: d.large ? text.displayMedium : text.headlineSmall,
+          ),
+          if (e != null) ...[
+            Text(
+              [
+                describeTrack(e.track),
+                requester(e),
+              ].where((s) => s.isNotEmpty).join(' / '),
+              style: TextStyle(color: t.color(Tk.muted)),
+            ),
+            if (e.dedication.isNotEmpty)
+              Text(
+                '“${e.dedication}”',
+                style: const TextStyle(fontStyle: FontStyle.italic),
+              ),
+            ?SourceLink.of(e.track),
+          ],
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget pollPie(BuildContext context, PollData d) {
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    final total = d.options.fold(0, (s, o) => s + o.votes);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final o in d.options)
+          Padding(
+            padding: EdgeInsets.only(bottom: u),
+            child: Row(
+              children: [
+                SizedBox(width: u * 12, child: Text(o.label)),
+                Expanded(
+                  child: LinearProgressIndicator(
+                    value: total == 0 ? 0 : o.votes / total,
+                    minHeight: u / 2,
+                    color: t.color(Tk.onSurface),
+                    backgroundColor: t.color(Tk.surfaceAlt),
+                  ),
+                ),
+                SizedBox(
+                  width: u * 5,
+                  child: Text(
+                    '${o.votes}',
+                    textAlign: TextAlign.end,
+                    style: _label(t),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        LinearProgressIndicator(
+          value: d.remaining,
+          minHeight: t.number(_rule),
+          color: t.color(Tk.accent),
+          backgroundColor: Colors.transparent,
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget toast(BuildContext context, ToastData d) {
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    return Container(
+      padding: EdgeInsets.all(u * 2),
+      decoration: BoxDecoration(
+        color: t.color(Tk.surface),
+        border: Border.fromBorderSide(
+          _side(t, strong: true).copyWith(
+            color: d.kind == ToastKind.error
+                ? t.color(Tk.danger)
+                : t.color(Tk.onSurface),
+          ),
+        ),
+      ),
+      child: Text(d.message, style: TextStyle(color: t.color(Tk.onSurface))),
+    );
+  }
+
+  @override
+  Widget tabBar(BuildContext context, TabBarData d) {
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    return DecoratedBox(
+      decoration: BoxDecoration(border: Border(bottom: _side(t))),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (i, (_, label)) in d.tabs.indexed)
+            InkWell(
+              onTap: () => d.onSelect(i),
+              child: Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: u * 2,
+                  vertical: u * 1.5,
+                ),
+                decoration: BoxDecoration(
+                  border: i == d.selected
+                      ? Border(
+                          bottom: BorderSide(
+                            color: t.color(Tk.accent),
+                            width: t.number(_rule) * 3,
+                          ),
+                        )
+                      : null,
+                ),
+                child: Text(
+                  label.toUpperCase(),
+                  style: _label(t).copyWith(
+                    color: i == d.selected
+                        ? t.color(Tk.onSurface)
+                        : t.color(Tk.muted),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget balloon(BuildContext context, BalloonData d) {
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    return Container(
+      padding: EdgeInsets.only(left: u * 2),
+      decoration: BoxDecoration(border: Border(left: _side(t, strong: true))),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '“${d.text}”',
+            style: TextStyle(
+              color: t.color(Tk.onBalloon),
+              fontSize: 18,
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+          Text('— ${d.author.toUpperCase()}', style: _label(t)),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget avatarFrame(BuildContext context, AvatarData d) {
+    final t = context.tokens;
+    return Container(
+      width: d.size,
+      height: d.size,
+      decoration: BoxDecoration(
+        color: t.color(Tk.surface),
+        border: Border.fromBorderSide(
+          BorderSide(color: d.colour, width: d.size / 12),
+        ),
+      ),
+      alignment: Alignment.center,
+      child: d.icon == null
+          ? Text(
+              d.initial,
+              style: TextStyle(
+                fontSize: d.size * .45,
+                color: t.color(Tk.onSurface),
+                fontWeight: FontWeight.w300,
+              ),
+            )
+          : Icon(d.icon, size: d.size * .5, color: d.colour),
+    );
+  }
+
+  @override
+  Widget chartRow(BuildContext context, ChartRowData d) {
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    final delta = switch (d.delta) {
+      0 => '=',
+      > 0 => '+${d.delta}',
+      _ => '${d.delta}',
+    };
+    return Container(
+      padding: EdgeInsets.symmetric(vertical: u),
+      decoration: BoxDecoration(border: Border(bottom: _side(t))),
+      child: Row(
+        children: [
+          SizedBox(
+            width: u * 6,
+            child: Text(
+              d.rank.toString().padLeft(2, '0'),
+              style: const TextStyle(fontSize: 22, fontFeatures: _tabular),
+            ),
+          ),
+          Expanded(child: Text('${d.title} / ${d.subtitle}')),
+          Text(
+            delta,
+            style: _label(t).copyWith(
+              color: d.delta < 0 ? t.color(Tk.danger) : t.color(Tk.onSurface),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget statusOverlay(BuildContext context, StatusData d) {
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    return Container(
+      color: t.color(Tk.onSurface),
+      padding: EdgeInsets.symmetric(horizontal: u * 3, vertical: u),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              d.text.toUpperCase(),
+              style: _label(t).copyWith(color: t.color(Tk.background)),
+            ),
+          ),
+          if (d.actionLabel != null)
+            TextButton(
+              onPressed: d.onAction,
+              style: TextButton.styleFrom(
+                foregroundColor: t.color(Tk.background),
+              ),
+              child: Text(d.actionLabel!),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget quotaStrip(BuildContext context, QuotaData d) {
+    final t = context.tokens;
+    return Text(
+      'REQUESTS ${d.used}/${d.limit}',
+      style: _label(t).copyWith(color: t.color(Tk.onSurface)),
+    );
+  }
+
+  @override
+  Widget displayHero(BuildContext context, HeroData d) {
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        playingTile(context, PlayingData(entry: d.entry, large: true)),
+        if (d.elapsedMs != null && d.durationMs > 0)
+          Padding(
+            padding: EdgeInsets.fromLTRB(u * 3, u, u * 3, u * 2),
+            child: HeroProgress(
+              data: d,
+              bar: (v) => LinearProgressIndicator(
+                key: const Key('track-progress'),
+                value: v,
+                minHeight: t.number(_rule) * 2,
+                color: t.color(Tk.accent),
+                backgroundColor: t.color(Tk.surfaceAlt),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget fx(BuildContext context, FxSlot slot, {required bool animate}) =>
+      const SizedBox.shrink();
+}

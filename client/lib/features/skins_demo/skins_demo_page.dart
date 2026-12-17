@@ -1,0 +1,415 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../motion/choreographed_queue.dart';
+import '../../motion/frame_clock.dart';
+import '../../motion/motion_scope.dart';
+import '../../protocol/protocol.dart';
+import '../../skin/registry.dart';
+import '../../skin/skin.dart';
+import '../../skin/skin_scope.dart';
+import '../../theme/core_tokens.dart';
+import '../../theme/resolver.dart';
+import '../../theme/tokens.dart';
+import '../../ui/avatar.dart';
+import '../room/queue_view.dart';
+
+const roomPresets = <String, String?>{
+  'Default': null,
+  'Sunset':
+      '{"color.accent": "#FF7A45", "color.backgroundAlt": "#6A2147", '
+      '"color.balloon": "#FFB38A", "radius.tile": 24}',
+  'Invalid':
+      '{"color.accent": "orange", "radius.tile": 99, "sparkle": true, '
+      '"gel.gloss": 2}',
+};
+
+const christmas = EventInput(
+  id: 'christmas',
+  priority: 10,
+  patch: {
+    'color.accent': '#E53935',
+    'color.backgroundAlt': '#0F4D2A',
+    'color.balloon': '#F5F5F5',
+  },
+  fx: {FxSlot.snow},
+);
+
+QueueEntry _sample(
+  String id,
+  String title,
+  String artist, {
+  String? by,
+  String dedication = '',
+}) => QueueEntry(
+  id: id,
+  track: Track(
+    ref: TrackRef(source: 'local', id: id),
+    title: title,
+    artist: artist,
+    album: 'Demo',
+    durationMs: 214000,
+  ),
+  requestedByUserId: by == null ? null : 'demo:$by',
+  requestedByName: by,
+  dedication: dedication,
+);
+
+final _playing = _sample(
+  'np',
+  'Gel Highlights',
+  'The Specular Band',
+  by: 'Ana',
+  dedication: 'for the night shift',
+);
+final _queue = [
+  _sample('q1', 'Soft Gradient', 'Noise Floor', by: 'Ben'),
+  _sample('q2', 'Scanline Lullaby', 'CRT Dreams'),
+  _sample('q3', 'Album Art Accent', 'Dominant Colour', by: 'Cat'),
+];
+
+class SkinsDemoPage extends ConsumerStatefulWidget {
+  const SkinsDemoPage({super.key});
+
+  @override
+  ConsumerState<SkinsDemoPage> createState() => _SkinsDemoPageState();
+}
+
+class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
+  String _preset = 'Default';
+  bool _christmas = false, _slow = false;
+  int _tab = 0;
+  FrameClock? _clock;
+  final _progress = ValueNotifier<double>(.42);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _clock = MotionScope.of(context).clock;
+  }
+
+  @override
+  void dispose() {
+    _clock?.timeScale = 1;
+    _progress.dispose();
+    super.dispose();
+  }
+
+  void _apply() => ref
+      .read(localThemeInputProvider.notifier)
+      .set(
+        ThemeInput(
+          roomJson: roomPresets[_preset],
+          events: [if (_christmas) christmas],
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final skins = ref.watch(skinRegistryProvider);
+    final skin = ref.watch(activeSkinProvider);
+    final a11y = ref.watch(a11yPrefsProvider);
+    final local = ref.watch(localThemeProvider);
+    final resolved = ref.watch(resolvedThemeProvider);
+    final s = context.skin;
+    final u = context.tokens.number(Tk.spaceUnit);
+    final text = Theme.of(context).textTheme;
+
+    Widget section(String title, Widget child) => Padding(
+      padding: EdgeInsets.symmetric(vertical: u),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: u * 2, vertical: u),
+            child: Text(title, style: text.labelLarge),
+          ),
+          child,
+        ],
+      ),
+    );
+
+    Widget padded(Widget child) => Padding(
+      padding: EdgeInsets.symmetric(horizontal: u * 2),
+      child: Align(alignment: Alignment.centerLeft, child: child),
+    );
+
+    final controls = Wrap(
+      spacing: u * 2,
+      runSpacing: u,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        SegmentedButton<String>(
+          key: const Key('skin-picker'),
+          segments: [
+            for (final k in skins.values)
+              ButtonSegment(value: k.id, label: Text(k.name)),
+          ],
+          selected: {skin.id},
+          onSelectionChanged: (v) =>
+              ref.read(skinOverrideProvider.notifier).set(v.single),
+        ),
+        DropdownButton<String>(
+          key: const Key('room-preset'),
+          value: _preset,
+          items: [
+            for (final p in roomPresets.keys)
+              DropdownMenuItem(value: p, child: Text('Room: $p')),
+          ],
+          onChanged: (v) {
+            setState(() => _preset = v!);
+            _apply();
+          },
+        ),
+        _Toggle(
+          label: 'Christmas',
+          value: _christmas,
+          onChanged: (v) {
+            setState(() => _christmas = v);
+            _apply();
+          },
+        ),
+        _Toggle(
+          label: 'High contrast',
+          value: a11y.highContrast,
+          onChanged: (v) => ref
+              .read(a11yPrefsProvider.notifier)
+              .set(A11yPrefs(highContrast: v)),
+        ),
+        _Toggle(
+          label: 'Slow-mo',
+          value: _slow,
+          onChanged: (v) {
+            setState(() => _slow = v);
+            _clock?.timeScale = v ? .2 : 1;
+          },
+        ),
+      ],
+    );
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Skins')),
+      body: ListView(
+        padding: EdgeInsets.only(bottom: u * 4),
+        children: [
+          Padding(padding: EdgeInsets.all(u * 2), child: controls),
+          if (local.errors.isNotEmpty)
+            s.statusOverlay(
+              context,
+              StatusData('Room theme rejected: ${local.errors.join('; ')}'),
+            ),
+          section(
+            'Status overlay',
+            s.statusOverlay(
+              context,
+              const StatusData('Reconnecting…', actionLabel: 'Retry'),
+            ),
+          ),
+          section('Playing tile', NowPlaying(entry: _playing)),
+          section('Queue tiles', QueueList(queue: _queue)),
+          section(
+            'History tile',
+            s.queueTile(
+              context,
+              QueueTileData(entry: _queue.last, role: TileRole.history),
+            ),
+          ),
+          section(
+            'Display hero',
+            s.displayHero(
+              context,
+              HeroData(
+                entry: _playing,
+                elapsedMs: 90000,
+                durationMs: 214000,
+                progress: _progress,
+              ),
+            ),
+          ),
+          section(
+            'Poll',
+            padded(
+              s.pollPie(
+                context,
+                const PollData(
+                  options: [
+                    PollOption('Keep', 7),
+                    PollOption('Skip', 3),
+                    PollOption('Meh', 2),
+                  ],
+                  remaining: .65,
+                ),
+              ),
+            ),
+          ),
+          section(
+            'Tab bar',
+            padded(
+              s.tabBar(
+                context,
+                TabBarData(
+                  tabs: const [
+                    (Icons.queue_music, 'Queue'),
+                    (Icons.search, 'Search'),
+                    (Icons.bar_chart, 'Charts'),
+                  ],
+                  selected: _tab,
+                  onSelect: (i) => setState(() => _tab = i),
+                ),
+              ),
+            ),
+          ),
+          section(
+            'Balloon',
+            padded(
+              s.balloon(
+                context,
+                const BalloonData(
+                  text: 'This one is for everyone still dancing',
+                  author: 'Ana',
+                ),
+              ),
+            ),
+          ),
+          section(
+            'Avatars',
+            padded(
+              Wrap(
+                spacing: u * 2,
+                children: const [
+                  AvatarBadge(avatar: 'headphones:teal', name: 'Ana'),
+                  AvatarBadge(avatar: 'bolt:amber', name: 'Ben', size: 56),
+                  AvatarBadge(avatar: null, name: 'cat'),
+                ],
+              ),
+            ),
+          ),
+          section(
+            'Chart rows',
+            Column(
+              children: [
+                s.chartRow(
+                  context,
+                  const ChartRowData(
+                    rank: 1,
+                    title: 'Gel Highlights',
+                    subtitle: 'The Specular Band',
+                    delta: 2,
+                  ),
+                ),
+                s.chartRow(
+                  context,
+                  const ChartRowData(
+                    rank: 2,
+                    title: 'Soft Gradient',
+                    subtitle: 'Noise Floor',
+                    delta: -1,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          section(
+            'Quota strip',
+            padded(s.quotaStrip(context, const QuotaData(used: 2, limit: 5))),
+          ),
+          section(
+            'Toast',
+            padded(
+              Wrap(
+                spacing: u * 2,
+                runSpacing: u,
+                children: [
+                  s.toast(context, const ToastData('Requested Soft Gradient')),
+                  TextButton(
+                    key: const Key('show-toast'),
+                    onPressed: () => showToast(
+                      context,
+                      const ToastData('Requested Soft Gradient'),
+                    ),
+                    child: const Text('Show toast'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          section('Resolved tokens', _TokenList(resolved)),
+        ],
+      ),
+    );
+  }
+}
+
+class _Toggle extends StatelessWidget {
+  const _Toggle({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(label),
+      Switch(key: Key('toggle-$label'), value: value, onChanged: onChanged),
+    ],
+  );
+}
+
+class _TokenList extends StatelessWidget {
+  const _TokenList(this.theme);
+
+  final ResolvedTheme theme;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    final style = Theme.of(context).textTheme.bodySmall;
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: u * 2),
+      child: Wrap(
+        spacing: u * 2,
+        runSpacing: u / 2,
+        children: [
+          Text(
+            'skin ${theme.skinId} · event ${theme.activeEventId ?? '-'} · '
+            'fx ${theme.fx.map((f) => f.name).join(',')}',
+            style: style,
+          ),
+          for (final key in t.keys)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (t[key] case final Color c)
+                  Container(
+                    width: u * 2,
+                    height: u * 2,
+                    margin: EdgeInsets.only(right: u / 2),
+                    decoration: BoxDecoration(
+                      color: c,
+                      border: Border.all(color: t.color(Tk.outline)),
+                    ),
+                  ),
+                Flexible(
+                  child: Text(
+                    '$key ${switch (t[key]) {
+                      final Color c => formatHexColor(c),
+                      final double d => d.toStringAsFixed(1),
+                      final v => '$v',
+                    }}',
+                    style: style,
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
