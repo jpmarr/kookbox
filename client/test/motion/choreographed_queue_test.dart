@@ -459,12 +459,14 @@ void main() {
 
     Widget queue({
       double queuedExtent = 64,
+      double gap = 6,
       int historyLimit = 3,
       bool reduced = false,
     }) => app(
       ChoreographedQueue(
         choreographer: c,
         queuedExtent: queuedExtent,
+        gap: gap,
         historyLimit: historyLimit,
         builder: (_, e, role, flash) =>
             DemoTile(entry: e, role: role, flash: flash),
@@ -664,6 +666,53 @@ void main() {
       for (var i = 0; i < 40; i++) {
         await tester.pump(frame);
         expectNoOverlap(tester, 'frame $i');
+      }
+    });
+
+    testWidgets('a reconcile that removes and inserts never overlaps', (
+      tester,
+    ) async {
+      await tester.pumpWidget(queue());
+      c.push(
+        QueueView(s.epoch, s.nowPlaying, [entry('b'), entry('x'), entry('c')]),
+        live: false,
+      );
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(frame);
+        final tops = tileTops(tester);
+        final order = ['np', 'b', 'x', 'c'];
+        for (var k = 0; k + 1 < order.length; k++) {
+          expect(
+            tops[order[k]]! + tileHeight(tester, order[k]),
+            lessThanOrEqualTo(tops[order[k + 1]]! + .5),
+            reason: 'frame $i: ${order[k]} over ${order[k + 1]}',
+          );
+        }
+      }
+    });
+
+    testWidgets('a reorder keeps the scroll extent', (tester) async {
+      await tester.pumpWidget(queue());
+      final extent = tester.getSize(find.byType(ChoreographedQueue)).height;
+      push(queueEvent('main', ++seq, [moveOp('c', 0)]));
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(frame);
+        expect(
+          tester.getSize(find.byType(ChoreographedQueue)).height,
+          closeTo(extent, .01),
+        );
+      }
+    });
+
+    testWidgets('a new gap eases in without a jump', (tester) async {
+      await tester.pumpWidget(queue());
+      var top = tileTops(tester)['c']!;
+      await tester.pumpWidget(queue(gap: 16));
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(frame);
+        final now = tileTops(tester)['c']!;
+        expect((now - top).abs(), lessThan(12), reason: 'frame $i');
+        top = now;
       }
     });
 

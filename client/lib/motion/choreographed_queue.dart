@@ -89,6 +89,9 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
 
   /// Tops as they were when the current [_apply] began.
   Map<String, double>? _before;
+
+  /// Tops as last built.
+  Map<String, double> _drawn = const {};
   late MotionContext _motion;
   bool _started = false;
 
@@ -124,7 +127,8 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
         old.historyExtent != widget.historyExtent ||
         old.historyLimit != widget.historyLimit ||
         old.gap != widget.gap) {
-      _reconcile();
+      // New extents and gap already apply, so start from what was drawn.
+      _reconcile(from: _drawn);
     }
   }
 
@@ -142,8 +146,8 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     _changed();
   }
 
-  void _reconcile() =>
-      _apply(Choreography(widget.choreographer.view, const []));
+  void _reconcile({Map<String, double>? from}) =>
+      _apply(Choreography(widget.choreographer.view, const []), from: from);
 
   void _rebind() {
     for (final t in _tiles.values) {
@@ -195,6 +199,20 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     return h + widget.gap * (h / _extent(t.role)).clamp(0.0, 1.0);
   }
 
+  /// The height of the flow itself, without movement offsets or tiles
+  /// fading out of it, so reorders never change the scroll extent.
+  double _flowExtent() {
+    var y = 0.0, trailing = 0.0;
+    for (final id in _flow) {
+      final t = _tiles[id];
+      if (t == null || t.fixedTop != null) continue;
+      final h = math.max(0.0, t.height.value);
+      y += _span(t);
+      trailing = _span(t) - h;
+    }
+    return y - trailing;
+  }
+
   /// Every tile's top as it is drawn now.
   Map<String, double> _tops() {
     final tops = <String, double>{};
@@ -219,8 +237,12 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     return _tiles[e.id] = t;
   }
 
-  void _apply(Choreography c, {bool initial = false}) {
-    final before = _before = _tops();
+  void _apply(
+    Choreography c, {
+    bool initial = false,
+    Map<String, double>? from,
+  }) {
+    final before = _before = from ?? _tops();
     try {
       _place(c, initial: initial);
     } finally {
@@ -229,18 +251,32 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     // Keep every tile where it is drawn now, then ease away the difference
     // its new place in the flow makes.
     final after = _tops();
+    final fresh = <_Tile>[];
     for (final id in _flow) {
       final t = _tiles[id]!;
       final from = before[id];
-      if (from == null || t.fixedTop != null) continue;
+      if (t.fixedTop != null) continue;
+      if (from == null) {
+        fresh.add(t);
+        continue;
+      }
       if (initial || _p.reduced) {
         t.offset.jumpTo(0);
+        fresh.clear();
         continue;
       }
       final d = from - after[id]!;
-      if (d.abs() < 1e-6) continue;
-      t.offset.jumpTo(t.offset.value + d);
-      t.offset.animateTo(0, duration: _p.standard, curve: _p.move);
+      if (d.abs() >= 1e-6) {
+        t.offset.jumpTo(t.offset.value + d);
+        t.offset.animateTo(0, duration: _p.standard, curve: _p.move);
+      }
+      // New tiles just above move with the tile they precede, so a gap
+      // opening among tiles that shift together opens where they are.
+      for (final n in fresh) {
+        n.offset.jumpTo(t.offset.value);
+        n.offset.animateTo(0, duration: _p.standard, curve: _p.move);
+      }
+      fresh.clear();
     }
   }
 
@@ -480,12 +516,8 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
 
   @override
   Widget build(BuildContext context) {
-    final tops = _tops();
-    var extent = 0.0;
-    for (final MapEntry(key: id, value: t) in _tiles.entries) {
-      final bottom = tops[id]! + math.max(0, t.height.value);
-      extent = math.max(extent, bottom);
-    }
+    final tops = _drawn = _tops();
+    final extent = _flowExtent();
     final tiles = [
       ..._tiles.entries.where((e) => e.value.exiting),
       ..._tiles.entries.where((e) => !e.value.exiting),
