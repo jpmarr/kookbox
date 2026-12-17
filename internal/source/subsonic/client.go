@@ -164,7 +164,6 @@ func badRequest(code int) bool {
 	return false
 }
 
-// statusEnvelope returns the Subsonic error carried by a non-200 response, if any.
 func (c *client) statusEnvelope(resp *http.Response) error {
 	stop := time.AfterFunc(headerWait, func() { _ = resp.Body.Close() })
 	defer stop.Stop()

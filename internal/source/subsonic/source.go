@@ -203,7 +203,7 @@ func (s *Source) probe(ctx context.Context) error {
 	return err
 }
 
-// guard records what a failed call says about the server. Missing items and the caller's own cancellation say nothing.
+// guard records what a call's outcome says about the server. Missing items and the caller's own cancellation say nothing.
 func (s *Source) guard(ctx context.Context, err error) error {
 	if ctx.Err() != nil || errors.Is(err, source.ErrNotFound) {
 		return err
