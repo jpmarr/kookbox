@@ -88,7 +88,7 @@ func TestSinksFromEnv(t *testing.T) {
 	if _, err := sinksFromEnv(); err == nil || !strings.HasPrefix(err.Error(), "KOOKBOX_SINKS: ") {
 		t.Fatalf("sinksFromEnv = %v", err)
 	}
-	if _, _, err := startRooms(t.Context(), discard(), nil, mixer.NewStreams(), listenerAccess{}, nil); err == nil {
+	if _, _, err := startRooms(t.Context(), discard(), nil, mixer.NewStreams(), listenerAccess{}, nil, nil); err == nil {
 		t.Fatal("bad sinks: want startRooms error")
 	}
 }

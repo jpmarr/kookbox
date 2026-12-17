@@ -26,6 +26,7 @@ import (
 	"github.com/jpmarr/kookbox/internal/gateway"
 	"github.com/jpmarr/kookbox/internal/mixer"
 	"github.com/jpmarr/kookbox/internal/room"
+	"github.com/jpmarr/kookbox/internal/source"
 	"github.com/jpmarr/kookbox/internal/source/local"
 	"github.com/jpmarr/kookbox/internal/store"
 	"github.com/jpmarr/kookbox/internal/web"
@@ -51,6 +52,10 @@ func main() {
 
 func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err error) {
 	opts, err := optionsFromEnv(addr)
+	if err != nil {
+		return err
+	}
+	remote, err := subsonicFromEnv(osEnv, lookBinary(logger, "KOOKBOX_FFMPEG", "ffmpeg"), logger)
 	if err != nil {
 		return err
 	}
@@ -115,7 +120,12 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 
 	streams := mixer.NewStreams()
 	context.AfterFunc(ctx, streams.Close)
-	reg, stopRooms, err := startRooms(ctx, logger, st, streams, authn.Access(), authn.UserBanned)
+	var remoteSources []source.MusicSource
+	for _, src := range remote {
+		go func() { _ = src.Probe(ctx) }()
+		remoteSources = append(remoteSources, src)
+	}
+	reg, stopRooms, err := startRooms(ctx, logger, st, streams, authn.Access(), authn.UserBanned, remoteSources)
 	if err != nil {
 		return err
 	}
@@ -125,6 +135,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	reg.LibraryChanged()
 	opts.hub = reg
 	opts.searcher = sourceSearcher{src: local.New(st, ""), access: authn.Access()}
+	opts.art = authn.MemberGate(newSourceSet(st, append([]source.MusicSource{local.New(st, "")}, remoteSources...)...).serveArt(logger))
 
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -167,6 +178,7 @@ func serve(ctx context.Context, logger *slog.Logger, ln net.Listener, handler ht
 type options struct {
 	hub             gateway.Hub
 	searcher        gateway.Searcher
+	art             http.Handler
 	auth            *auth.Service
 	devAuth         bool
 	devProxy        *url.URL
@@ -233,6 +245,9 @@ func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway
 		AllowedOrigins: opts.allowedOrigins,
 	})
 	mux.Handle("GET /ws", gw)
+	if opts.art != nil {
+		mux.Handle("GET /art/{source}/{id}", opts.art)
+	}
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")

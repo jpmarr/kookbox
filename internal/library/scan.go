@@ -683,7 +683,7 @@ func findSidecar(dir string) (string, error) {
 	for _, e := range entries {
 		name := e.Name()
 		ext := strings.ToLower(filepath.Ext(name))
-		if e.IsDir() || !imageExts[ext] || !coverStem[strings.ToLower(strings.TrimSuffix(name, filepath.Ext(name)))] {
+		if !e.Type().IsRegular() || !imageExts[ext] || !coverStem[strings.ToLower(strings.TrimSuffix(name, filepath.Ext(name)))] {
 			continue
 		}
 		if best == "" || name < best {

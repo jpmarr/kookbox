@@ -290,7 +290,7 @@ func (s *Source) Art(ctx context.Context, ref source.ArtRef) (io.ReadCloser, str
 		return nil, "", err
 	}
 	if typ := mime.TypeByExtension(strings.ToLower(filepath.Ext(path.String))); strings.HasPrefix(typ, "image/") {
-		f, err := os.Open(path.String)
+		f, err := library.OpenRegular(path.String)
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, "", source.ErrNotFound
 		}
@@ -300,7 +300,7 @@ func (s *Source) Art(ctx context.Context, ref source.ArtRef) (io.ReadCloser, str
 }
 
 func embeddedPicture(path string) (io.ReadCloser, string, error) {
-	f, err := os.Open(path)
+	f, err := library.OpenRegular(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, "", source.ErrNotFound
 	}

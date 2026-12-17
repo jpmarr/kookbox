@@ -187,3 +187,24 @@ func (r roomAccess) Outranks(actorID, targetID string) bool {
 	_, rt := r.a.effective(r.room, targetID)
 	return ra > rt
 }
+
+// InAnyRoom reports whether a user, display or not, may currently join some room.
+func (a *Access) InAnyRoom(userID string) bool {
+	a.mu.RLock()
+	var rooms []int64
+	for id, ms := range a.members {
+		if _, ok := ms[userID]; ok {
+			rooms = append(rooms, id)
+		}
+	}
+	a.mu.RUnlock()
+	if a.serverOwner(userID) || a.isDev(userID) {
+		return true
+	}
+	for _, id := range rooms {
+		if set, _ := a.effective(id, userID); set.Has(rules.Join) {
+			return true
+		}
+	}
+	return false
+}

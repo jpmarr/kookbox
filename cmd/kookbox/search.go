@@ -49,6 +49,7 @@ func (s sourceSearcher) Search(ctx context.Context, p auth.Principal, q *kookbox
 			Artist:     validUTF8(t.Artist),
 			Album:      validUTF8(t.Album),
 			DurationMs: uint32(t.Duration.Milliseconds()),
+			ArtUrl:     artPath(t.Art),
 		})
 	}
 	if n := len(out.Tracks); n > 0 {
