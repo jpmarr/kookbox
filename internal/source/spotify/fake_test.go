@@ -40,6 +40,7 @@ func (q *memQueries) LinkSpotifyAccount(_ context.Context, p db.LinkSpotifyAccou
 	}
 	q.acct.RefreshToken, q.acct.Scope, q.acct.LinkedBy, q.acct.ConsentedAt = p.RefreshToken, p.Scope, p.LinkedBy, p.ConsentedAt
 	q.acct.RelinkNeeded, q.acct.QuotaUntil = 0, 0
+	q.acct.Generation++
 	return 1, nil
 }
 

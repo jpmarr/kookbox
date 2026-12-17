@@ -12,14 +12,17 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
 	"github.com/jpmarr/kookbox/internal/auth"
 	"github.com/jpmarr/kookbox/internal/room"
 	"github.com/jpmarr/kookbox/internal/rules"
 	"github.com/jpmarr/kookbox/internal/seal"
+	"github.com/jpmarr/kookbox/internal/source/spotify"
 	"github.com/jpmarr/kookbox/internal/store"
 )
 
@@ -69,7 +72,73 @@ const (
 	testImageID = "ab67616d0000b2738863bc11d2aa12b54f5aeb36"
 )
 
-func fakeSpotifyAPI(t *testing.T) *httptest.Server {
+// fakeConnect is the Spotify account's playback state as the fake API sees it.
+type fakeConnect struct {
+	mu      sync.Mutex
+	uri     string
+	playing bool
+	playErr string
+	log     []string
+	onPause func()
+}
+
+func (d *fakeConnect) record(s string) {
+	d.mu.Lock()
+	d.log = append(d.log, s)
+	d.mu.Unlock()
+}
+
+func (d *fakeConnect) calls() []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return append([]string(nil), d.log...)
+}
+
+func (d *fakeConnect) routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /v1/me/player", func(w http.ResponseWriter, _ *http.Request) {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		if d.uri == "" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		writeAPI(w, http.StatusOK, map[string]any{"device": map[string]any{"id": "dev-1"}, "is_playing": d.playing,
+			"progress_ms": 1000, "item": map[string]any{"uri": d.uri, "duration_ms": 213560}})
+	})
+	mux.HandleFunc("PUT /v1/me/player/play", func(w http.ResponseWriter, r *http.Request) {
+		d.record("play")
+		var body struct {
+			URIs []string `json:"uris"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		if d.playErr != "" {
+			writeAPI(w, http.StatusNotFound, map[string]any{"error": map[string]any{"status": 404, "reason": d.playErr}})
+			return
+		}
+		if len(body.URIs) > 0 {
+			d.uri = body.URIs[0]
+		}
+		d.playing = true
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("PUT /v1/me/player/pause", func(w http.ResponseWriter, _ *http.Request) {
+		d.record("pause")
+		if d.onPause != nil {
+			d.onPause()
+		}
+		d.mu.Lock()
+		d.playing = false
+		d.mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	for _, path := range []string{"PUT /v1/me/player/repeat", "PUT /v1/me/player/volume"} {
+		mux.HandleFunc(path, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	}
+}
+
+func fakeSpotifyAPI(t *testing.T, dev *fakeConnect) *httptest.Server {
 	track := map[string]any{
 		"id": testTrackID, "name": "Never", "duration_ms": 213560, "track_number": 1, "disc_number": 1,
 		"artists":      []any{map[string]any{"name": "Rick"}},
@@ -94,6 +163,7 @@ func fakeSpotifyAPI(t *testing.T) *httptest.Server {
 	mux.HandleFunc("GET /v1/me/player/devices", func(w http.ResponseWriter, _ *http.Request) {
 		writeAPI(w, http.StatusOK, map[string]any{"devices": []any{map[string]any{"id": "dev-1", "name": "Mac", "type": "Computer"}}})
 	})
+	dev.routes(mux)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv
@@ -139,6 +209,7 @@ type spotifyFixture struct {
 	svc  *spotifyService
 	h    http.Handler
 	room int64
+	dev  *fakeConnect
 }
 
 func newSpotifyFixture(t *testing.T) *spotifyFixture {
@@ -161,13 +232,15 @@ func newSpotifyFixture(t *testing.T) *spotifyFixture {
 			t.Fatal(err)
 		}
 	}
-	api := fakeSpotifyAPI(t)
+	dev := &fakeConnect{}
+	api := fakeSpotifyAPI(t, dev)
 	key, _ := seal.ParseKey(seal.GenerateKey())
 	redirect, _ := url.Parse("http://127.0.0.1:8080/api/spotify/callback")
 	cfg := &spotifyEnv{clientID: "client", redirect: redirect, key: key,
 		accountsURL: api.URL + "/accounts", apiURL: api.URL + "/v1", imageURL: api.URL + "/image"}
 	svc := newSpotifyService(cfg, st, headerAuth{roomID: r.ID}, func(int64) rules.Permissions { return testPerms{} }, discard())
-	return &spotifyFixture{t: t, st: st, svc: svc, h: svc.handler(), room: r.ID}
+	svc.timings = spotify.Timings{StartPoll: 5 * time.Millisecond, StartTimeout: time.Second, MidPoll: 50 * time.Millisecond}
+	return &spotifyFixture{t: t, st: st, svc: svc, h: svc.handler(), room: r.ID, dev: dev}
 }
 
 func (f *spotifyFixture) call(user, method, path string, body any) (int, map[string]any, http.Header) {
@@ -383,5 +456,113 @@ func TestMuxRoutesSpotify(t *testing.T) {
 		if w.Code != http.StatusTeapot {
 			t.Errorf("%s: %d", path, w.Code)
 		}
+	}
+}
+
+// playOn starts a Spotify track on a Connect player for the main room and waits for it to start.
+func (f *spotifyFixture) playOn() (devicePlayer, chan room.PlayerEvent) {
+	f.t.Helper()
+	id, err := f.svc.Admit(f.t.Context(), f.room, "spotify", testTrackID)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	evs := make(chan room.PlayerEvent, 8)
+	p := f.svc.NewPlayer("main", "dev-1", func(ev room.PlayerEvent) { evs <- ev })
+	f.t.Cleanup(p.Stop)
+	p.Cue(&room.Item{EntryID: "e1", Track: room.Track{ID: id, Source: "spotify"}})
+	if ev := waitEvent(f.t, evs); ev.Kind != room.Started {
+		f.t.Fatalf("event %+v", ev)
+	}
+	return p, evs
+}
+
+func waitEvent(t *testing.T, evs chan room.PlayerEvent) room.PlayerEvent {
+	t.Helper()
+	select {
+	case ev := <-evs:
+		return ev
+	case <-time.After(3 * time.Second):
+		t.Fatal("no player event")
+		return room.PlayerEvent{}
+	}
+}
+
+func TestSpotifyUnlinkStopsPlaybackFirst(t *testing.T) {
+	f := newSpotifyFixture(t)
+	f.link()
+	f.enable()
+	_, evs := f.playOn()
+	linkedAtPause := false
+	f.dev.mu.Lock()
+	f.dev.onPause = func() {
+		acct, _ := f.st.GetSpotifyAccount(context.Background())
+		linkedAtPause = acct.RefreshToken != nil
+	}
+	f.dev.mu.Unlock()
+	if code, _, _ := f.call("owner", "DELETE", "/api/spotify", nil); code != http.StatusNoContent {
+		t.Fatalf("unlink: %d", code)
+	}
+	if !linkedAtPause {
+		t.Fatal("device paused after the credentials were gone, or not at all")
+	}
+	if ev := waitEvent(t, evs); ev.Kind != room.Ended || ev.Err == nil {
+		t.Fatalf("event %+v", ev)
+	}
+}
+
+func TestSpotifyVenueFlagRevokesPlayback(t *testing.T) {
+	f := newSpotifyFixture(t)
+	f.link()
+	f.enable()
+	_, evs := f.playOn()
+	if code, _, _ := f.call("host", "PUT", "/api/rooms/main/spotify", map[string]any{"venueUse": true}); code != http.StatusNoContent {
+		t.Fatalf("venue: %d", code)
+	}
+	if ev := waitEvent(t, evs); ev.Kind != room.Ended || !strings.Contains(fmt.Sprint(ev.Err), "venue") {
+		t.Fatalf("event %+v", ev)
+	}
+	if calls := f.dev.calls(); calls[len(calls)-1] != "pause" {
+		t.Fatalf("calls %v", calls)
+	}
+}
+
+func TestSpotifyPlaybackFaultsBlockRequestsUntilReselected(t *testing.T) {
+	f := newSpotifyFixture(t)
+	f.link()
+	f.enable()
+	id, err := f.svc.Admit(t.Context(), f.room, "spotify", testTrackID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.dev.mu.Lock()
+	f.dev.playErr = "NO_ACTIVE_DEVICE"
+	f.dev.mu.Unlock()
+	evs := make(chan room.PlayerEvent, 8)
+	p := f.svc.NewPlayer("main", "dev-1", func(ev room.PlayerEvent) { evs <- ev })
+	t.Cleanup(p.Stop)
+	p.Cue(&room.Item{EntryID: "e1", Track: room.Track{ID: id, Source: "spotify"}})
+	if ev := waitEvent(t, evs); ev.Kind != room.Failed || !errors.Is(ev.Err, spotify.ErrNoActiveDevice) {
+		t.Fatalf("event %+v", ev)
+	}
+	_, out, _ := f.call("guest", "GET", "/api/rooms/main/spotify", nil)
+	if out["available"] != false || !strings.Contains(fmt.Sprint(out["reason"]), "offline") {
+		t.Fatalf("after the fault: %v", out)
+	}
+	f.enable()
+	if _, out, _ := f.call("guest", "GET", "/api/rooms/main/spotify", nil); out["available"] != true {
+		t.Fatalf("after reselecting: %v", out)
+	}
+}
+
+func TestSpotifyOffRejectsAdmittedTracks(t *testing.T) {
+	var ue *room.UnavailableError
+	if err := (spotifyOff{}).Playable(t.Context(), 1, "spotify"); !errors.As(err, &ue) {
+		t.Fatalf("Playable = %v", err)
+	}
+	if err := (spotifyOff{}).Playable(t.Context(), 1, "subsonic"); err != nil {
+		t.Fatalf("Playable(subsonic) = %v", err)
+	}
+	if _, err := (spotifyOff{}).Admit(t.Context(), 1, "spotify", testTrackID); !errors.Is(err, room.ErrGone) {
+		t.Fatalf("Admit = %v", err)
 	}
 }

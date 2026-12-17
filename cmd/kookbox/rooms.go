@@ -47,6 +47,8 @@ func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, strea
 	if spot != nil {
 		cfg.Players = segmentPlayers(players, spot, spot.env.handover)
 		cfg.Remote = spot
+	} else {
+		cfg.Remote = spotifyOff{}
 	}
 	reg = room.NewRegistry(cfg)
 	stop = func() {

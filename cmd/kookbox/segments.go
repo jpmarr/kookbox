@@ -18,6 +18,8 @@ const (
 
 type devicePlayer interface {
 	room.Player
+	// Withdraw drops the cue and abandons a start in flight; done runs once nothing is starting.
+	Withdraw(done func())
 	Stop()
 }
 
@@ -47,10 +49,13 @@ type segmentPlayer struct {
 	playing  string
 	cue      *room.Item
 	given    side
-	paused   bool
-	volume   int
-	drainGen int
-	draining bool
+	givenID  string
+	// withdrawing holds every handover until the device confirms nothing is starting.
+	withdrawing bool
+	paused      bool
+	volume      int
+	drainGen    int
+	draining    bool
 }
 
 func newSegmentPlayer(slug string, devices deviceRouter, handover time.Duration, emit func(room.PlayerEvent)) *segmentPlayer {
@@ -169,6 +174,9 @@ func (p *segmentPlayer) sideOf(it *room.Item) side {
 }
 
 func (p *segmentPlayer) dispatch() {
+	if p.withdrawing {
+		return
+	}
 	if p.cue == nil {
 		p.give(noSide, nil)
 		return
@@ -187,11 +195,25 @@ func (p *segmentPlayer) dispatch() {
 }
 
 func (p *segmentPlayer) give(s side, it *room.Item) {
+	id := ""
+	if it != nil {
+		id = it.EntryID
+	}
+	if s == p.given && id == p.givenID {
+		return
+	}
+	if p.given == deviceSide && s != deviceSide && p.device != nil {
+		p.given, p.givenID, p.withdrawing = noSide, "", true
+		p.device.Withdraw(func() {
+			p.post(func() {
+				p.withdrawing = false
+				p.dispatch()
+			})
+		})
+		return
+	}
 	if s != streamSide && p.given == streamSide {
 		p.stream.Cue(nil)
-	}
-	if s != deviceSide && p.given == deviceSide && p.device != nil {
-		p.device.Cue(nil)
 	}
 	switch s {
 	case streamSide:
@@ -199,7 +221,7 @@ func (p *segmentPlayer) give(s side, it *room.Item) {
 	case deviceSide:
 		p.device.Cue(it)
 	}
-	p.given = s
+	p.given, p.givenID = s, id
 }
 
 func (p *segmentPlayer) giveDevice() {
@@ -213,7 +235,7 @@ func (p *segmentPlayer) giveDevice() {
 	}
 	if p.device == nil || p.deviceID != id {
 		if p.device != nil {
-			if p.active == deviceSide {
+			if p.active == deviceSide || p.given == deviceSide {
 				p.give(noSide, nil)
 				return
 			}
@@ -228,7 +250,7 @@ func (p *segmentPlayer) giveDevice() {
 		if p.volume >= 0 {
 			p.device.SetVolume(p.volume)
 		}
-		p.given = noSide
+		p.given, p.givenID = noSide, ""
 	}
 	p.give(deviceSide, it)
 }
@@ -242,7 +264,10 @@ func (p *segmentPlayer) event(from side, ev room.PlayerEvent) {
 	case room.Started:
 		p.active, p.playing = from, ev.EntryID
 		if p.cue != nil && p.cue.EntryID == ev.EntryID {
-			p.cue, p.given = nil, noSide
+			p.cue = nil
+		}
+		if p.givenID == ev.EntryID {
+			p.given, p.givenID = noSide, ""
 		}
 	case room.Ended:
 		if p.active == from && p.playing == ev.EntryID {
@@ -253,7 +278,10 @@ func (p *segmentPlayer) event(from side, ev room.PlayerEvent) {
 		}
 	case room.Failed:
 		if p.cue != nil && p.cue.EntryID == ev.EntryID {
-			p.cue, p.given = nil, noSide
+			p.cue = nil
+		}
+		if p.givenID == ev.EntryID {
+			p.given, p.givenID = noSide, ""
 		}
 	}
 	p.emit(ev)

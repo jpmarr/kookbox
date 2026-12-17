@@ -50,7 +50,7 @@ LEFT JOIN albums al ON al.id = t.album_id
 WHERE t.id = ?;
 
 -- name: ListAlbumTrackViews :many
-SELECT t.id, t.source, t.title, t.artist_id, t.duration_ms,
+SELECT t.id, t.source, t.source_ref, t.title, t.artist_id, t.duration_ms,
     ar.name AS artist_name, al.title AS album_title
 FROM tracks t
 LEFT JOIN artists ar ON ar.id = t.artist_id

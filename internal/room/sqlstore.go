@@ -226,6 +226,7 @@ func (s *SQLStore) AlbumTracks(ctx context.Context, source string, albumID int64
 		out[i] = Track{
 			ID: r.ID, Source: r.Source, Title: r.Title, ArtistID: r.ArtistID.Int64, Artist: r.ArtistName.String,
 			Album: r.AlbumTitle.String, Duration: time.Duration(r.DurationMs) * time.Millisecond,
+			Link: sourceLink(r.Source, r.SourceRef),
 		}
 	}
 	return out, nil

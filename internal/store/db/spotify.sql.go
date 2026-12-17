@@ -113,7 +113,7 @@ func (q *Queries) InsertSpotifyPending(ctx context.Context, arg InsertSpotifyPen
 const linkSpotifyAccount = `-- name: LinkSpotifyAccount :execrows
 UPDATE spotify_account
 SET refresh_token = ?1, scope = ?2, linked_by = ?3, consented_at = ?4,
-    relink_needed = 0, quota_until = 0
+    relink_needed = 0, quota_until = 0, generation = generation + 1
 WHERE id = 1 AND generation = ?5
 `
 

@@ -1,5 +1,6 @@
 import 'package:clock/clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../state/api.dart';
@@ -12,6 +13,53 @@ Future<void> showSpotifySettings(BuildContext context, String roomId) =>
       isScrollControlled: true,
       builder: (_) => SpotifySettingsSheet(roomId: roomId),
     );
+
+String spotifyLinkMessage(String result) => switch (result) {
+  'linked' =>
+    'Spotify is linked. Choose a device for this room in the Spotify settings.',
+  'expired' =>
+    'That Spotify link attempt expired. Try again from the Spotify settings.',
+  'scope' => "Spotify didn't grant the playback permissions Kookbox needs. Try linking again.",
+  'denied' => 'Spotify linking was cancelled.',
+  _ => 'Linking Spotify failed. Try again from the Spotify settings.',
+};
+
+/// Shows how linking went after Spotify sends the owner back, then drops the result from the address.
+class SpotifyLinkResult extends StatefulWidget {
+  const SpotifyLinkResult({
+    super.key,
+    required this.roomId,
+    required this.result,
+    required this.child,
+  });
+
+  final String roomId;
+  final String result;
+  final Widget child;
+
+  @override
+  State<SpotifyLinkResult> createState() => _SpotifyLinkResultState();
+}
+
+class _SpotifyLinkResultState extends State<SpotifyLinkResult> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          key: const Key('spotify-link-result'),
+          content: Text(spotifyLinkMessage(widget.result)),
+        ),
+      );
+      GoRouter.of(context).go('/room/${Uri.encodeComponent(widget.roomId)}');
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
 
 class SpotifySettingsSheet extends ConsumerStatefulWidget {
   const SpotifySettingsSheet({super.key, required this.roomId});

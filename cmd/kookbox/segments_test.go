@@ -19,6 +19,35 @@ type fakeDev struct {
 	paused  bool
 	volume  int
 	stopped bool
+	// hold, if set, delays Withdraw's done until it is closed.
+	hold chan struct{}
+}
+
+func (d *fakeDev) Withdraw(done func()) {
+	d.mu.Lock()
+	d.cues = append(d.cues, "")
+	hold := d.hold
+	d.mu.Unlock()
+	if hold == nil {
+		done()
+		return
+	}
+	go func() {
+		<-hold
+		done()
+	}()
+}
+
+func (d *fakeDev) cueCount(id string) int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	n := 0
+	for _, c := range d.cues {
+		if c == id {
+			n++
+		}
+	}
+	return n
 }
 
 func (d *fakeDev) Cue(it *room.Item) {
@@ -199,4 +228,45 @@ func TestSegmentsDeviceChangeReplacesThePlayer(t *testing.T) {
 	if first == second || !first.stopped || second.id != "other" {
 		t.Fatalf("device player not replaced: first stopped %v, second %q", first.stopped, second.id)
 	}
+}
+
+func TestSegmentsDoNotRecueADeliveredItem(t *testing.T) {
+	r := &fakeRouter{device: "dev"}
+	p, rec := newTestSegments(t, r, 0)
+	p.Cue(spotifyItem("s"))
+	time.Sleep(20 * time.Millisecond)
+	d := r.player(t)
+	d.emit(room.PlayerEvent{Kind: room.Started, EntryID: "s"})
+	rec.want(t, room.Started, "s")
+	p.Cue(spotifyItem("t"))
+	time.Sleep(20 * time.Millisecond)
+	d.emit(room.PlayerEvent{Kind: room.Ended, EntryID: "s"})
+	rec.want(t, room.Ended, "s")
+	time.Sleep(20 * time.Millisecond)
+	if n := d.cueCount("t"); n != 1 {
+		t.Fatalf("t cued %d times", n)
+	}
+}
+
+func TestSegmentsWaitForAWithdrawnStart(t *testing.T) {
+	r := &fakeRouter{device: "dev"}
+	p, rec := newTestSegments(t, r, 0)
+	p.Cue(spotifyItem("s"))
+	time.Sleep(20 * time.Millisecond)
+	d := r.player(t)
+	hold := make(chan struct{})
+	d.mu.Lock()
+	d.hold = hold
+	d.mu.Unlock()
+	p.Cue(localItem("a", time.Second))
+	select {
+	case ev := <-rec.ch:
+		t.Fatalf("stream started before the device settled: %+v", ev)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if cue, _ := d.lastCue(); cue != "" {
+		t.Fatalf("device cue %q not withdrawn", cue)
+	}
+	close(hold)
+	rec.want(t, room.Started, "a")
 }

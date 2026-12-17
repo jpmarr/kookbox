@@ -227,6 +227,9 @@ func (a *Account) CompleteLink(ctx context.Context, state, code, userID, deviceI
 	if err != nil {
 		return err
 	}
+	// Holding mu waits out any refresh of the old link; the new generation then shuts out its stale writes.
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	n, err := a.cfg.Queries.LinkSpotifyAccount(ctx, db.LinkSpotifyAccountParams{
 		RefreshToken: sealed, Scope: tok.scope, Generation: p.Generation,
 		LinkedBy:    sql.NullString{String: userID, Valid: true},
@@ -238,9 +241,7 @@ func (a *Account) CompleteLink(ctx context.Context, state, code, userID, deviceI
 	if n == 0 {
 		return ErrLinkExpired
 	}
-	a.mu.Lock()
-	a.access, a.expiry, a.generation = tok.access, tok.expiry, p.Generation
-	a.mu.Unlock()
+	a.access, a.expiry, a.generation = tok.access, tok.expiry, p.Generation+1
 	if extra := extraScopes(tok.scope); len(extra) > 0 {
 		a.log.Warn("spotify granted more scopes than requested; remove access at spotify.com/account/apps or use a dedicated app", "extra", extra)
 	}

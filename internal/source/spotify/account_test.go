@@ -34,9 +34,13 @@ func TestBeginLinkURL(t *testing.T) {
 
 func TestLinkStoresSealedToken(t *testing.T) {
 	fx := newFixture(t)
+	before := fx.q.acct.Generation
 	fx.link(t)
 	if bytes.Contains(fx.q.acct.RefreshToken, []byte("refresh-1")) {
 		t.Fatal("refresh token stored in plaintext")
+	}
+	if fx.q.acct.Generation != before+1 || fx.a.generation != fx.q.acct.Generation {
+		t.Fatalf("generation %d → %d, cached %d", before, fx.q.acct.Generation, fx.a.generation)
 	}
 	st, err := fx.a.Status(context.Background())
 	if err != nil || !st.Linked || len(st.ExtraScopes) != 0 {

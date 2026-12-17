@@ -339,6 +339,11 @@ func (r *Room) resolveAlbum(ctx context.Context, ref *kookboxv1.AlbumRef) ([]Tra
 	case len(tracks) == 0:
 		return nil, unknown
 	}
+	if r.cfg.Remote != nil {
+		if e := r.remoteError(r.cfg.Remote.Playable(ctx, r.cfg.ID, tracks[0].Source)); e != nil {
+			return nil, e
+		}
+	}
 	return tracks, nil
 }
 

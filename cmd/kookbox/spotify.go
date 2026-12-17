@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jpmarr/kookbox/internal/auth"
@@ -34,9 +36,30 @@ type spotifyService struct {
 	perms   func(roomID int64) rules.Permissions
 	log     *slog.Logger
 	timings spotify.Timings
+
+	// unlinking refuses every start while the account is being torn down.
+	unlinking atomic.Bool
+	mu        sync.Mutex
+	players   map[*spotifyPlayer]struct{}
+	// faults holds playback failures by device id until the host chooses the device again or it plays.
+	faults map[string]string
+}
+
+// spotifyPlayer is a Connect player the service can recheck when room settings change.
+type spotifyPlayer struct {
+	*spotify.ConnectPlayer
+	s *spotifyService
+}
+
+func (p *spotifyPlayer) Stop() {
+	p.s.mu.Lock()
+	delete(p.s.players, p)
+	p.s.mu.Unlock()
+	p.ConnectPlayer.Stop()
 }
 
 var (
+	_ room.RemoteTracks = spotifyOff{}
 	_ room.RemoteTracks = (*spotifyService)(nil)
 	_ deviceRouter      = (*spotifyService)(nil)
 )
@@ -46,7 +69,8 @@ func newSpotifyService(cfg *spotifyEnv, st *store.Store, authn spotifyAuth, perm
 		ClientID: cfg.clientID, RedirectURI: cfg.redirect.String(), Key: cfg.key, Queries: st.Queries, Logger: logger,
 		AccountsURL: cfg.accountsURL, APIURL: cfg.apiURL, ImageURL: cfg.imageURL,
 	})
-	return &spotifyService{env: cfg, acct: acct, Source: spotify.NewSource(acct), st: st, auth: authn, perms: perms, log: logger}
+	return &spotifyService{env: cfg, acct: acct, Source: spotify.NewSource(acct), st: st, auth: authn, perms: perms, log: logger,
+		players: map[*spotifyPlayer]struct{}{}, faults: map[string]string{}}
 }
 
 func (s *spotifyService) Admit(ctx context.Context, roomID int64, src, id string) (int64, error) {
@@ -104,6 +128,9 @@ func (s *spotifyService) Playable(ctx context.Context, roomID int64, src string)
 }
 
 func (s *spotifyService) roomDevice(ctx context.Context, roomID int64) (string, error) {
+	if s.unlinking.Load() {
+		return "", &room.UnavailableError{Reason: "the host is unlinking Spotify"}
+	}
 	rs, err := s.st.GetRoomSpotify(ctx, roomID)
 	switch {
 	case errors.Is(err, sql.ErrNoRows), err == nil && (rs.Enabled == 0 || rs.DeviceID == ""):
@@ -124,6 +151,12 @@ func (s *spotifyService) roomDevice(ctx context.Context, roomID int64) (string, 
 		return "", &room.UnavailableError{Reason: "the host needs to link Spotify again"}
 	case !st.QuotaUntil.IsZero():
 		return "", &room.UnavailableError{Reason: "Spotify is resting until " + st.QuotaUntil.Format("15:04")}
+	}
+	s.mu.Lock()
+	fault := s.faults[rs.DeviceID]
+	s.mu.Unlock()
+	if fault != "" {
+		return "", &room.UnavailableError{Reason: fault}
 	}
 	return rs.DeviceID, nil
 }
@@ -150,6 +183,20 @@ func (s *spotifyService) roomID(ctx context.Context, slug string) (int64, error)
 	return s.auth.RoomID(ctx, slug)
 }
 
+// spotifyOff stands in when Spotify isn't configured, so tracks admitted earlier can't be requested.
+type spotifyOff struct{}
+
+func (spotifyOff) Admit(context.Context, int64, string, string) (int64, error) {
+	return 0, room.ErrGone
+}
+
+func (spotifyOff) Playable(_ context.Context, _ int64, src string) error {
+	if src == spotify.ID {
+		return &room.UnavailableError{Reason: "Spotify isn't set up on this server"}
+	}
+	return nil
+}
+
 func (s *spotifyService) Owns(src string) bool { return src == spotify.ID }
 
 func (s *spotifyService) Device(ctx context.Context, slug string) (string, error) {
@@ -161,10 +208,64 @@ func (s *spotifyService) Device(ctx context.Context, slug string) (string, error
 }
 
 func (s *spotifyService) NewPlayer(slug, deviceID string, emit func(room.PlayerEvent)) devicePlayer {
-	return spotify.NewConnectPlayer(spotify.PlayerConfig{
-		Remote: s.acct, DeviceID: deviceID, TrackID: s.trackID, Emit: emit,
+	p := &spotifyPlayer{s: s}
+	p.ConnectPlayer = spotify.NewConnectPlayer(spotify.PlayerConfig{
+		Remote: s.acct, DeviceID: deviceID, TrackID: s.trackID,
+		Allowed: func(ctx context.Context) error {
+			id, err := s.Device(ctx, slug)
+			if err == nil && id != deviceID {
+				err = &room.UnavailableError{Reason: "the room's Spotify device changed"}
+			}
+			return err
+		},
+		Emit: func(ev room.PlayerEvent) {
+			s.notePlayback(deviceID, ev)
+			emit(ev)
+		},
 		Logger: s.log.With("room", slug), Timings: s.timings,
 	})
+	s.mu.Lock()
+	s.players[p] = struct{}{}
+	s.mu.Unlock()
+	return p
+}
+
+// notePlayback records failures the host must fix on the device or account, so requests stop until then.
+func (s *spotifyService) notePlayback(deviceID string, ev room.PlayerEvent) {
+	reason := ""
+	switch {
+	case ev.Kind == room.Started:
+	case errors.Is(ev.Err, spotify.ErrNoActiveDevice):
+		reason = "the room's Spotify device is offline: open Spotify on it, then choose it again in the Spotify settings"
+	case errors.Is(ev.Err, spotify.ErrPremiumRequired):
+		reason = "the host's Spotify account needs Premium"
+	default:
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if reason == "" {
+		delete(s.faults, deviceID)
+	} else {
+		s.faults[deviceID] = reason
+	}
+}
+
+// recheck makes every Connect player stop what its room may no longer play, and waits until they have or ctx ends.
+func (s *spotifyService) recheck(ctx context.Context) {
+	s.mu.Lock()
+	var done []<-chan struct{}
+	for p := range s.players {
+		done = append(done, p.Recheck())
+	}
+	s.mu.Unlock()
+	for _, d := range done {
+		select {
+		case <-d:
+		case <-ctx.Done():
+			return
+		}
+	}
 }
 
 func (s *spotifyService) trackID(ctx context.Context, t room.Track) (string, error) {
@@ -352,6 +453,11 @@ func (s *spotifyService) serveTerms(w http.ResponseWriter, r *http.Request, _ au
 }
 
 func (s *spotifyService) serveUnlink(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	s.unlinking.Store(true)
+	defer s.unlinking.Store(false)
+	stopCtx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	s.recheck(stopCtx)
+	cancel()
 	err := s.acct.Unlink(r.Context())
 	if err == nil {
 		err = s.st.InTx(r.Context(), func(q *db.Queries) error {
@@ -373,6 +479,9 @@ func (s *spotifyService) serveUnlink(w http.ResponseWriter, r *http.Request, p a
 		writeAPIError(w, http.StatusInternalServerError, "something went wrong")
 		return
 	}
+	s.mu.Lock()
+	clear(s.faults)
+	s.mu.Unlock()
 	s.log.Info("spotify unlinked", "user", p.UserID)
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -509,6 +618,14 @@ func (s *spotifyService) serveSetRoom(w http.ResponseWriter, r *http.Request, p 
 		writeAPIError(w, http.StatusInternalServerError, "something went wrong")
 		return
 	}
+	if in.DeviceID != nil {
+		s.mu.Lock()
+		delete(s.faults, *in.DeviceID)
+		s.mu.Unlock()
+	}
+	stopCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	s.recheck(stopCtx)
+	cancel()
 	w.WriteHeader(http.StatusNoContent)
 }
 

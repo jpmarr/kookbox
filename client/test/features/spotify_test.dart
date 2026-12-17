@@ -176,5 +176,19 @@ void main() {
       ]);
       expect(find.text('Spotify is off'), findsOneWidget);
     });
+
+    testWidgets('shows the link result when Spotify sends the owner back', (
+      tester,
+    ) async {
+      final browser = await pumpApp(
+        tester,
+        at: '/?spotify=scope',
+        setUp: (b) => b.serverOwner = true,
+      );
+      await tester.pumpAndSettle();
+      await goLive(tester, browser.transports.single);
+      expect(find.byKey(const Key('spotify-link-result')), findsOneWidget);
+      expect(find.textContaining('playback permissions'), findsOneWidget);
+    });
   });
 }

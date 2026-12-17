@@ -52,22 +52,24 @@ func ValidTrackID(id string) bool { return trackID.MatchString(id) }
 // URI is the Spotify URI for a track id.
 func URI(id string) string { return "spotify:track:" + id }
 
-// Search pages through Spotify in steps of pageSize, ignoring Spotify's unreliable total.
+// Search reads exactly the raw window [Offset, Offset+Limit) of Spotify's results, so pages stay disjoint even
+// though unplayable tracks are dropped. Spotify's total is unreliable and ignored.
 func (s *Source) Search(ctx context.Context, q source.Query, page source.Page) (source.Results, error) {
 	text := strings.TrimSpace(q.Text)
 	if text == "" || page.Limit <= 0 {
 		return source.Results{}, nil
 	}
 	var out source.Results
-	offset := page.Offset
-	for len(out.Tracks) < page.Limit && offset < maxOffset {
-		limit := min(pageSize, page.Limit-len(out.Tracks), maxOffset-offset)
+	offset, end := page.Offset, min(page.Offset+page.Limit, maxOffset)
+	for offset < end {
+		limit := min(pageSize, end-offset)
 		var body struct {
 			Tracks struct {
 				Items []apiTrack `json:"items"`
 			} `json:"tracks"`
 		}
-		qs := url.Values{"q": {text}, "type": {"track"}, "limit": {strconv.Itoa(limit)}, "offset": {strconv.Itoa(offset)}}
+		qs := url.Values{"q": {text}, "type": {"track"}, "limit": {strconv.Itoa(limit)}, "offset": {strconv.Itoa(offset)},
+			"market": {"from_token"}}
 		if _, err := s.a.call(ctx, http.MethodGet, "/search", qs, nil, &body); err != nil {
 			return source.Results{}, err
 		}
@@ -76,10 +78,10 @@ func (s *Source) Search(ctx context.Context, q source.Query, page source.Page) (
 				out.Tracks = append(out.Tracks, tr)
 			}
 		}
-		offset += len(body.Tracks.Items)
 		if len(body.Tracks.Items) < limit {
 			return out, nil
 		}
+		offset += limit
 	}
 	out.More = offset < maxOffset
 	return out, nil
@@ -90,17 +92,18 @@ func (*Source) Browse(context.Context, source.NodeRef, source.Page) (source.Resu
 	return source.Results{}, fmt.Errorf("%w: spotify has no browse", source.ErrUnavailable)
 }
 
-// Resolve fetches one track.
+// Resolve fetches one track. A track Spotify relinks for the host's market comes back under its playable id.
 func (s *Source) Resolve(ctx context.Context, ref source.TrackRef) (source.Track, error) {
 	if ref.Source != ID || !ValidTrackID(ref.ID) {
 		return source.Track{}, source.ErrNotFound
 	}
 	var t apiTrack
-	if _, err := s.a.call(ctx, http.MethodGet, "/tracks/"+ref.ID, nil, nil, &t); err != nil {
+	if _, err := s.a.call(ctx, http.MethodGet, "/tracks/"+ref.ID, url.Values{"market": {"from_token"}}, nil, &t); err != nil {
 		return source.Track{}, err
 	}
 	tr, ok := t.track()
-	if !ok || tr.Ref.ID != ref.ID {
+	relinked := t.LinkedFrom != nil && t.LinkedFrom.ID == ref.ID
+	if !ok || tr.Ref.ID != ref.ID && !relinked {
 		return source.Track{}, source.ErrNotFound
 	}
 	return tr, nil
@@ -131,7 +134,7 @@ func (s *Source) Art(ctx context.Context, ref source.ArtRef) (io.ReadCloser, str
 	return struct {
 		io.Reader
 		io.Closer
-	}{io.LimitReader(resp.Body, maxArt), resp.Body}, typ, nil
+	}{io.LimitReader(resp.Body, maxArt+1), resp.Body}, typ, nil
 }
 
 type apiTrack struct {
@@ -141,7 +144,10 @@ type apiTrack struct {
 	DiscNumber  int    `json:"disc_number"`
 	TrackNumber int    `json:"track_number"`
 	IsPlayable  *bool  `json:"is_playable"`
-	Artists     []struct {
+	LinkedFrom  *struct {
+		ID string `json:"id"`
+	} `json:"linked_from"`
+	Artists []struct {
 		Name string `json:"name"`
 	} `json:"artists"`
 	Album struct {

@@ -97,7 +97,11 @@ type Sink interface { Name() string; Run(ctx, subscribe Subscribe) error }
   - Search fetches limit=10 pages.
   - Requested tracks are added to the library with `autoplay = 0`, so they never fill background play.
   - Each track carries a link to open.spotify.com for attribution (Policy II.4).
-  - The router holds Spotify back for `KOOKBOX_SPOTIFY_HANDOVER` after streamed audio ends, and starts streamed audio only after Spotify confirms its pause.
+  - The router holds Spotify back for `KOOKBOX_SPOTIFY_HANDOVER` after streamed audio ends. It starts streamed audio only after Spotify confirms the device has stopped, including when a Spotify start is withdrawn. While Spotify can't be reached the handover stays blocked.
+  - Every Spotify start and resume re-checks the room's settings. Changing them (venue use, disabling, enabling another room) or unlinking stops Spotify playback first, and unlinking deletes the token only after that.
+  - `NO_ACTIVE_DEVICE` and `PREMIUM_REQUIRED` during playback make Spotify unavailable in the room until the host chooses the device again.
+  - Spotify tracks are admitted to the library before the room checks bans and quotas. Only the request permission is checked first, so a listener over quota can still add a track. Deferring admission is a follow-up.
+  - Without `KOOKBOX_SPOTIFY_CLIENT_ID`, Spotify tracks already in the library can't be requested.
 - **Risks the user accepted (2026-12-17); re-check after 7 Jan 2027:**
   - **Policy III.5** ("Do not create any product or service which is integrated with streams or any other content from another service"): rooms still mix Spotify with local and Navidrome tracks, using hard cuts.
   - **Terms IV.3.1.1** (no persistent databases of Spotify Content): requested Spotify tracks stay in the library permanently.

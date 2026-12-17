@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -519,8 +521,11 @@ class KookboxApi {
   );
 }
 
+/// Spotify availability for a room. It refreshes every minute so guests see the host's changes.
 final roomSpotifyProvider = FutureProvider.autoDispose
     .family<RoomSpotify?, String>((ref, room) async {
+      final refresh = Timer(const Duration(minutes: 1), ref.invalidateSelf);
+      ref.onDispose(refresh.cancel);
       try {
         return await ref.read(apiProvider).roomSpotify(room);
       } on ApiError {

@@ -53,5 +53,12 @@ func TestRemoteTracksAreAdmitted(t *testing.T) {
 		if _, e := ask(r, remoteReq("remote", "100")); e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE {
 			t.Fatalf("library copy of a blocked source: %v", e)
 		}
+		store.mu.Lock()
+		store.albums[100] = 9
+		store.mu.Unlock()
+		album := &kookboxv1.Request{Target: &kookboxv1.Request_Album{Album: &kookboxv1.AlbumRef{Source: "remote", Id: "9"}}}
+		if _, e := ask(r, album); e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE {
+			t.Fatalf("album of a blocked source: %v", e)
+		}
 	})
 }

@@ -4,7 +4,7 @@ SELECT * FROM spotify_account WHERE id = 1;
 -- name: LinkSpotifyAccount :execrows
 UPDATE spotify_account
 SET refresh_token = @refresh_token, scope = @scope, linked_by = @linked_by, consented_at = @consented_at,
-    relink_needed = 0, quota_until = 0
+    relink_needed = 0, quota_until = 0, generation = generation + 1
 WHERE id = 1 AND generation = @generation;
 
 -- name: StoreSpotifyRefresh :execrows

@@ -42,14 +42,18 @@ func TestSearchPaging(t *testing.T) {
 		lim, _ := strconv.Atoi(q.Get("limit"))
 		var items []any
 		for i := off; i < min(off+lim, total); i++ {
-			items = append(items, fakeTrack(i))
+			tr := fakeTrack(i)
+			if i == 3 {
+				tr["is_playable"] = false
+			}
+			items = append(items, tr)
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"tracks": map[string]any{"items": items, "total": 9999}})
 	})
 	src := NewSource(fx.a)
 
 	res, err := src.Search(context.Background(), source.Query{Text: "song"}, source.Page{Offset: 0, Limit: 20})
-	if err != nil || len(res.Tracks) != 20 || !res.More {
+	if err != nil || len(res.Tracks) != 19 || !res.More {
 		t.Fatalf("page 1: %d tracks, more %v, %v", len(res.Tracks), res.More, err)
 	}
 	if fmt.Sprint(limits) != "[10 10]" {
@@ -73,10 +77,19 @@ func TestResolve(t *testing.T) {
 	fx.f.handle("GET /tracks/"+id, func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, fakeTrack(7))
 	})
+	old := fmt.Sprintf("%022d", 70)
+	fx.f.handle("GET /tracks/"+old, func(w http.ResponseWriter, _ *http.Request) {
+		tr := fakeTrack(71)
+		tr["linked_from"] = map[string]any{"id": old}
+		writeJSON(w, http.StatusOK, tr)
+	})
 	src := NewSource(fx.a)
 	tr, err := src.Resolve(context.Background(), source.TrackRef{Source: ID, ID: id})
 	if err != nil || tr.Title != "Song 7" {
 		t.Fatalf("Resolve = %+v, %v", tr, err)
+	}
+	if tr, err := src.Resolve(context.Background(), source.TrackRef{Source: ID, ID: old}); err != nil || tr.Ref.ID != fmt.Sprintf("%022d", 71) {
+		t.Fatalf("relinked Resolve = %+v, %v", tr, err)
 	}
 	for _, bad := range []string{"../me/player", "short", id + "x"} {
 		if _, err := src.Resolve(context.Background(), source.TrackRef{Source: ID, ID: bad}); !errors.Is(err, source.ErrNotFound) {

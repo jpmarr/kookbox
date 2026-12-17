@@ -16,15 +16,24 @@ import 'search_panel.dart';
 import 'spotify_settings.dart';
 
 class RoomPage extends ConsumerWidget {
-  const RoomPage({super.key, required this.roomId});
+  const RoomPage({super.key, required this.roomId, this.spotifyResult});
 
   final String roomId;
+  final String? spotifyResult;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionProvider);
     if (session.isPending(roomId) || session.wasDenied(roomId)) {
       return JoinWaitingView(room: roomId);
+    }
+    final result = spotifyResult;
+    if (result != null) {
+      return SpotifyLinkResult(
+        roomId: roomId,
+        result: result,
+        child: _RoomView(roomId: roomId),
+      );
     }
     return _RoomView(roomId: roomId);
   }
@@ -45,6 +54,11 @@ class _RoomView extends ConsumerWidget {
     final name = session.name;
     redirectWhenSignedOut(ref, context, roomId, '/room/$roomId');
     final spotify = ref.watch(roomSpotifyProvider(roomId)).value;
+    ref.listen(roomProvider(roomId).select((v) => v.status), (prev, next) {
+      if (next == LinkStatus.live && prev != LinkStatus.live) {
+        ref.invalidate(roomSpotifyProvider(roomId));
+      }
+    });
     final manage = session.may(roomId, 'manage_room') || session.serverOwner;
     return Scaffold(
       appBar: AppBar(
