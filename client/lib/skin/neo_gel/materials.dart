@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -7,6 +8,7 @@ import '../../motion/frame_clock.dart';
 import '../../motion/fx_level.dart';
 import '../../motion/motion_scope.dart';
 import '../../protocol/protocol.dart';
+import '../../theme/art_palette.dart';
 import '../../theme/core_tokens.dart';
 import '../../theme/tokens.dart';
 import '../skin_scope.dart';
@@ -26,22 +28,18 @@ abstract final class NgTk {
 
 const fontFamily = 'Figtree';
 
+TextStyle _weighted(TextStyle s, double weight) => s.copyWith(
+  fontFamily: fontFamily,
+  fontWeight: FontWeight.values[((weight / 100).round() - 1).clamp(0, 8)],
+  fontVariations: [ui.FontVariation('wght', weight)],
+);
+
 TextStyle figtree(double size, double weight, Color color, {double? height}) =>
-    TextStyle(
-      fontFamily: fontFamily,
-      fontSize: size,
-      fontWeight: FontWeight.values[((weight / 100).round() - 1).clamp(0, 8)],
-      fontVariations: [ui.FontVariation('wght', weight)],
-      color: color,
-      height: height,
-    );
+    _weighted(TextStyle(fontSize: size, color: color, height: height), weight);
 
 TextTheme figtreeTheme(TextTheme base) {
-  TextStyle? w(TextStyle? s, double weight) => s?.copyWith(
-    fontFamily: fontFamily,
-    fontWeight: FontWeight.values[((weight / 100).round() - 1).clamp(0, 8)],
-    fontVariations: [ui.FontVariation('wght', weight)],
-  );
+  TextStyle? w(TextStyle? s, double weight) =>
+      s == null ? null : _weighted(s, weight);
   return base.copyWith(
     displayLarge: w(base.displayLarge, 800),
     displayMedium: w(base.displayMedium, 800),
@@ -64,10 +62,6 @@ TextTheme figtreeTheme(TextTheme base) {
 Color glassWhite(ThemeTokens t, double alpha) =>
     t.color(Tk.onSurface).withValues(alpha: alpha);
 
-/// Text on glass, at a share of full contrast.
-Color dim(ThemeTokens t, double share) =>
-    t.color(Tk.onSurface).withValues(alpha: share);
-
 class NeoGelShaders {
   static final bg = _program('shaders/neo_gel_bg.frag');
   static final gel = _program('shaders/gel.frag');
@@ -75,12 +69,11 @@ class NeoGelShaders {
   static ValueNotifier<ui.FragmentProgram?> _program(String asset) {
     final v = ValueNotifier<ui.FragmentProgram?>(null);
     ui.FragmentProgram.fromAsset(asset)
-        .then((p) => v.value = p, onError: (_) {});
+        .then<void>((p) => v.value = p, onError: (Object _) {});
     return v;
   }
 }
 
-/// Seconds on the shared frame clock while [animate]; frozen otherwise.
 class ClockTime extends ValueNotifier<double> {
   ClockTime() : super(0);
 
@@ -103,7 +96,6 @@ class ClockTime extends ValueNotifier<double> {
 
 enum GelKind { glass, candy }
 
-/// The neo-gel highlight frame: a shader at fx lite/full, a gradient at off.
 class GelSurface extends StatefulWidget {
   const GelSurface({
     super.key,
@@ -266,7 +258,8 @@ class _GelFallbackPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    final rr = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+    final r = radius.clamp(0, size.shortestSide / 2).toDouble();
+    final rr = RRect.fromRectAndRadius(rect, Radius.circular(r));
     final white = t.color(Tk.onSurface);
     final gloss = t.number(NgTk.gloss);
     final Gradient body = kind == GelKind.candy
@@ -294,8 +287,8 @@ class _GelFallbackPainter extends CustomPainter {
     canvas.drawRRect(
       RRect.fromRectAndCorners(
         band,
-        topLeft: Radius.circular(radius - 1),
-        topRight: Radius.circular(radius - 1),
+        topLeft: Radius.circular(math.max(0, r - 1)),
+        topRight: Radius.circular(math.max(0, r - 1)),
         bottomLeft: Radius.elliptical(size.width / 2, size.height * .1),
         bottomRight: Radius.elliptical(size.width / 2, size.height * .1),
       ),
@@ -325,7 +318,6 @@ class _GelFallbackPainter extends CustomPainter {
       old.t != t;
 }
 
-/// A flat translucent panel for secondary surfaces (tiles, strips, toasts).
 class GlassPanel extends StatelessWidget {
   const GlassPanel({
     super.key,
@@ -372,7 +364,6 @@ class GlassPanel extends StatelessWidget {
   }
 }
 
-/// A candy-gel pill button (primary actions, skip, request).
 class GelButton extends StatelessWidget {
   const GelButton({
     super.key,
@@ -400,21 +391,27 @@ class GelButton extends StatelessWidget {
         child: child,
       ),
     );
+    final ShapeBorder shape = circle
+        ? const CircleBorder()
+        : const StadiumBorder();
     return Semantics(
       button: true,
       label: semanticLabel,
-      child: GestureDetector(
-        onTap: onPressed,
-        child: MouseRegion(
-          cursor: onPressed == null
-              ? SystemMouseCursors.basic
-              : SystemMouseCursors.click,
-          child: Opacity(
-            opacity: onPressed == null ? .5 : 1,
-            child: GelSurface(
-              kind: GelKind.candy,
-              radius: circle ? 24 : 999,
-              tint: tint ?? t.color(Tk.accent),
+      child: Opacity(
+        opacity: onPressed == null ? .5 : 1,
+        child: GelSurface(
+          kind: GelKind.candy,
+          radius: circle ? 24 : 999,
+          tint: tint ?? t.color(Tk.accent),
+          child: Material(
+            type: MaterialType.transparency,
+            shape: shape,
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onPressed,
+              customBorder: shape,
+              focusColor: glassWhite(t, .25),
+              hoverColor: glassWhite(t, .08),
               child: circle
                   ? SizedBox.square(
                       dimension: 48,
@@ -435,7 +432,6 @@ class GelButton extends StatelessWidget {
   }
 }
 
-/// Album art with a generated fallback when there's no art or it fails.
 class ArtThumb extends StatelessWidget {
   const ArtThumb({
     super.key,
@@ -461,7 +457,11 @@ class ArtThumb extends StatelessWidget {
           ],
         ),
       ),
-      child: Icon(Icons.music_note, size: size * .45, color: dim(t, .85)),
+      child: Icon(
+        Icons.music_note,
+        size: size * .45,
+        color: glassWhite(t, .85),
+      ),
     );
     return Container(
       width: size,
@@ -483,10 +483,13 @@ class ArtThumb extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: track.artUrl.isEmpty
           ? fallback
-          : Image.network(
-              track.artUrl,
+          : Image(
+              image: ResizeImage.resizeIfNeeded(
+                (size * 3).round(),
+                null,
+                artImage(track.artUrl),
+              ),
               fit: BoxFit.cover,
-              cacheWidth: (size * 3).round(),
               errorBuilder: (_, _, _) => fallback,
             ),
     );

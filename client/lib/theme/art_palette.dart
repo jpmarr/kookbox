@@ -6,9 +6,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Up to [count] vivid, mutually distinct colours from RGBA pixels, most
-/// prominent first, weighted towards bright, saturated colours. Greys and
-/// dark pixels are ignored.
 List<Color> dominantColours(Uint8List rgba, {int count = 3}) {
   final buckets = <int, ({int n, double r, double g, double b})>{};
   for (var i = 0; i + 3 < rgba.length; i += 4) {
@@ -51,8 +48,14 @@ List<Color> dominantColours(Uint8List rgba, {int count = 3}) {
   return picked;
 }
 
+const _assetScheme = 'asset:';
+
+ImageProvider artImage(String url) => url.startsWith(_assetScheme)
+    ? AssetImage(url.substring(_assetScheme.length))
+    : NetworkImage(url);
+
 Future<List<Color>> _load(String url) async {
-  final provider = ResizeImage(NetworkImage(url), width: 24, height: 24);
+  final provider = ResizeImage(artImage(url), width: 24, height: 24);
   final stream = provider.resolve(ImageConfiguration.empty);
   final done = Completer<ui.Image>();
   late final ImageStreamListener listener;
@@ -68,7 +71,13 @@ Future<List<Color>> _load(String url) async {
     },
   );
   stream.addListener(listener);
-  final image = await done.future.timeout(const Duration(seconds: 10));
+  final ui.Image image;
+  try {
+    image = await done.future.timeout(const Duration(seconds: 10));
+  } on TimeoutException {
+    stream.removeListener(listener);
+    rethrow;
+  }
   try {
     final bytes = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
     if (bytes == null) return const [];
@@ -90,20 +99,17 @@ class AmbientArt extends Notifier<String?> {
     if (next != state) state = next;
   }
 
-  /// Clears the art only if [owner] set it last.
   void release(Object owner) {
     if (ref.mounted && identical(owner, _owner)) set(null);
   }
 }
 
-/// The art URL of whatever the screen is playing; skins tint from it.
 final ambientArtProvider = NotifierProvider<AmbientArt, String?>(
   AmbientArt.new,
 );
 
-final artPaletteProvider = FutureProvider.family<List<Color>, String>(
-  (ref, url) => _load(url),
-);
+final artPaletteProvider = FutureProvider.autoDispose
+    .family<List<Color>, String>((ref, url) => _load(url));
 
 /// Null while the art is still loading, so callers can keep what they show.
 final ambientPaletteProvider = Provider<List<Color>?>((ref) {

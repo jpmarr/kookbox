@@ -52,7 +52,6 @@ class NeoGelAvatar extends StatelessWidget {
   }
 }
 
-/// The requester's avatar for a queue entry, or a disc for shuffle fill.
 Widget requesterAvatar(BuildContext context, QueueEntry e, double size) {
   final t = context.tokens;
   final id = e.requestedByUserId;
@@ -71,8 +70,7 @@ Widget requesterAvatar(BuildContext context, QueueEntry e, double size) {
   final name = e.hasRequestedByName() && e.requestedByName.trim().isNotEmpty
       ? e.requestedByName.trim()
       : id.substring(id.indexOf(':') + 1);
-  final colour =
-      avatarColourNames[id.hashCode.abs() % avatarColourNames.length];
+  final colour = avatarColourNames[_stableHash(id) % avatarColourNames.length];
   return Tooltip(
     message: requester(e),
     child: context.skin.avatarFrame(
@@ -86,6 +84,9 @@ Widget requesterAvatar(BuildContext context, QueueEntry e, double size) {
     ),
   );
 }
+
+int _stableHash(String s) =>
+    s.codeUnits.fold(0, (h, c) => (h * 31 + c) & 0x3fffffff);
 
 class Bubble extends StatelessWidget {
   const Bubble({super.key, required this.text, this.fontSize = 12});
@@ -167,7 +168,7 @@ class NeoGelBalloon extends StatelessWidget {
         Bubble(text: d.text, fontSize: 15),
         Padding(
           padding: const EdgeInsets.only(left: 14, top: 4),
-          child: Text(d.author, style: figtree(12, 600, dim(t, .6))),
+          child: Text(d.author, style: figtree(12, 600, glassWhite(t, .6))),
         ),
       ],
     );
@@ -198,12 +199,12 @@ class NeoGelPlayingTile extends StatelessWidget {
           padding: const EdgeInsets.all(18),
           child: Row(
             children: [
-              Icon(Icons.music_off, color: dim(t, .5)),
+              Icon(Icons.music_off, color: glassWhite(t, .5)),
               const SizedBox(width: 12),
               Flexible(
                 child: Text(
                   'Nothing playing',
-                  style: figtree(16 * scale, 600, dim(t, .7)),
+                  style: figtree(16 * scale, 600, glassWhite(t, .7)),
                 ),
               ),
             ],
@@ -280,34 +281,10 @@ class NeoGelPlayingTile extends StatelessWidget {
                         describeTrack(e.track),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: figtree(13 * scale, 500, dim(t, .66)),
+                        style: figtree(13 * scale, 500, glassWhite(t, .66)),
                       ),
                       SizedBox(height: 10 * scale),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          requesterAvatar(context, e, 32 * scale),
-                          SizedBox(width: 8 * scale),
-                          Flexible(
-                            child: e.dedication.isNotEmpty
-                                ? Bubble(
-                                    text: e.dedication,
-                                    fontSize: 12 * scale,
-                                  )
-                                : Padding(
-                                    padding: EdgeInsets.only(top: 8 * scale),
-                                    child: Text(
-                                      requester(e),
-                                      style: figtree(
-                                        12 * scale,
-                                        600,
-                                        dim(t, .6),
-                                      ),
-                                    ),
-                                  ),
-                          ),
-                        ],
-                      ),
+                      _requesterRow(context, e, scale),
                       ?SourceLink.of(e.track),
                     ],
                   ),
@@ -319,6 +296,28 @@ class NeoGelPlayingTile extends StatelessWidget {
       ),
     );
   }
+}
+
+Widget _requesterRow(BuildContext context, QueueEntry e, double scale) {
+  final t = context.tokens;
+  return Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      requesterAvatar(context, e, 32 * scale),
+      SizedBox(width: 8 * scale),
+      Flexible(
+        child: e.dedication.isNotEmpty
+            ? Bubble(text: e.dedication, fontSize: 12 * scale)
+            : Padding(
+                padding: EdgeInsets.only(top: 8 * scale),
+                child: Text(
+                  requester(e),
+                  style: figtree(12 * scale, 600, glassWhite(t, .6)),
+                ),
+              ),
+      ),
+    ],
+  );
 }
 
 class NeoGelQueueTile extends StatelessWidget {
@@ -398,7 +397,7 @@ class NeoGelQueueTile extends StatelessWidget {
                               style: figtree(
                                 (played ? 10 : 11.5) * scale,
                                 500,
-                                dim(t, .55),
+                                glassWhite(t, .55),
                               ),
                             ),
                           ),

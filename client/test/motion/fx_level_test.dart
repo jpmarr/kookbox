@@ -48,6 +48,29 @@ void main() {
       expect(g.addWindow(smooth()), FxLevel.full);
     });
 
+    test('a device rendering at 30 fps on a 60 Hz display steps down', () {
+      final halfRate = List.filled(150, const FrameSample(_c * 2, 4));
+      expect(g.addWindow(halfRate), FxLevel.lite);
+    });
+
+    test('a 120 Hz display is judged against its own cadence', () {
+      final fast = List.filled(600, const FrameSample(1000 / 120, 3));
+      expect(g.addWindow(fast), FxLevel.full);
+      final dropped = [
+        for (var i = 0; i < 600; i++)
+          FrameSample(1000 / 120 * (i.isEven ? 1 : 2), 3),
+      ];
+      g.addWindow(dropped);
+      expect(g.addWindow(dropped), FxLevel.lite);
+    });
+
+    test('stalls between 100 ms and 1 s count as misses', () {
+      g.addWindow(smooth());
+      final stalled = [...smooth(), const FrameSample(400, 4)];
+      g.addWindow(stalled);
+      expect(g.addWindow(stalled), FxLevel.lite);
+    });
+
     test('start-up probes step down until a level holds', () {
       expect(g.addWindow(janky()), FxLevel.lite);
       expect(g.addWindow(janky()), FxLevel.off);

@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/art_palette.dart';
 
-/// Publishes [url] as the art the skin tints the screen from.
 class AmbientArtSync extends ConsumerStatefulWidget {
   const AmbientArtSync({super.key, required this.url, required this.child});
 

@@ -137,7 +137,7 @@ class _Layers extends StatelessWidget {
               fit: StackFit.expand,
               children: [
                 for (final f in fx)
-                  skin.fx(context, f, animate: !motion.reduced),
+                  skin.fx(context, f, animate: context.fxLevel != FxLevel.off),
               ],
             ),
           ),

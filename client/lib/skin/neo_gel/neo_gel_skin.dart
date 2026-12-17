@@ -40,7 +40,7 @@ class NeoGelSkin extends Skin {
       Tk.muted: const Color(0xFFA39BB5),
       Tk.outline: const Color(0xFF3A3150),
       Tk.accent: const Color(0xFFFF4D7A),
-      Tk.onAccent: const Color(0xFFFFFFFF),
+      Tk.onAccent: const Color(0xFF1A0010),
       Tk.danger: const Color(0xFFFF4D6A),
       Tk.balloon: const Color(0xFFFFE066),
       Tk.onBalloon: const Color(0xFF3B3000),

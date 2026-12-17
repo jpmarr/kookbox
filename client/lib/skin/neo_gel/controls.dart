@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../motion/motion_scope.dart';
@@ -119,7 +120,13 @@ class _PiePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_PiePainter old) => true;
+  bool shouldRepaint(_PiePainter old) =>
+      old.d.remaining != d.remaining ||
+      !listEquals(_votes(old.d), _votes(d)) ||
+      !listEquals(old.colours, colours) ||
+      old.t != t;
+
+  static List<int> _votes(PollData d) => [for (final o in d.options) o.votes];
 }
 
 class NeoGelTabBar extends StatelessWidget {
@@ -184,7 +191,7 @@ class _Tab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final fg = selected ? t.color(Tk.onSurface) : dim(t, .6);
+    final fg = selected ? t.color(Tk.onSurface) : glassWhite(t, .6);
     final body = AnimatedSize(
       duration: duration,
       curve: curve,
@@ -210,22 +217,29 @@ class _Tab extends StatelessWidget {
       button: true,
       selected: selected,
       label: label,
+      onTap: onTap,
       excludeSemantics: true,
       child: Tooltip(
         message: label,
         child: InkWell(
           borderRadius: BorderRadius.circular(22),
           onTap: onTap,
-          child: AnimatedSwitcher(
-            duration: duration,
-            child: selected
-                ? GelSurface(
-                    key: const ValueKey('on'),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: AnimatedOpacity(
+                  opacity: selected ? 1 : 0,
+                  duration: duration,
+                  curve: curve,
+                  child: const GelSurface(
                     kind: GelKind.glass,
                     radius: 22,
-                    child: body,
-                  )
-                : KeyedSubtree(key: const ValueKey('off'), child: body),
+                    child: SizedBox.expand(),
+                  ),
+                ),
+              ),
+              body,
+            ],
           ),
         ),
       ),
@@ -326,7 +340,7 @@ class NeoGelQuotaStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final left = math.max(0, d.limit - d.used);
-    final base = figtree(12.5, 500, dim(t, .78));
+    final base = figtree(12.5, 500, glassWhite(t, .78));
     final strong = figtree(12.5, 800, t.color(Tk.balloon));
     final wait = d.resetsIn;
     return GlassPanel(
@@ -337,7 +351,7 @@ class NeoGelQuotaStrip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.timer_outlined, size: 15, color: dim(t, .78)),
+          Icon(Icons.timer_outlined, size: 15, color: glassWhite(t, .78)),
           const SizedBox(width: 6),
           Flexible(
             child: Text.rich(
@@ -418,7 +432,7 @@ class NeoGelChartRow extends StatelessWidget {
                     d.subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: figtree(11.5, 500, dim(t, .55)),
+                    style: figtree(11.5, 500, glassWhite(t, .55)),
                   ),
                 ],
               ),
@@ -440,7 +454,7 @@ class _Delta extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     if (delta == 0) {
-      return Text('–', style: figtree(14, 600, dim(t, .5)));
+      return Text('–', style: figtree(14, 600, glassWhite(t, .5)));
     }
     final up = delta > 0;
     final c = up ? t.color(NgTk.keep) : t.color(Tk.danger);

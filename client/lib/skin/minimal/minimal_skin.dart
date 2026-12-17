@@ -281,7 +281,10 @@ class MinimalSkin extends Skin {
     final t = context.tokens;
     final u = t.number(Tk.spaceUnit);
     return DecoratedBox(
-      decoration: BoxDecoration(border: Border(bottom: _side(t))),
+      decoration: BoxDecoration(
+        color: t.color(Tk.surface),
+        border: Border(bottom: _side(t)),
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

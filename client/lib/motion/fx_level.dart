@@ -12,16 +12,19 @@ class FrameSample {
   final double intervalMs, rasterMs;
 }
 
-/// Picks an fx level from frame windows, using the thresholds in
-/// docs/spikes/fx-spike.md: a level holds when at most 2 % of refreshes are
-/// missed with no back-to-back misses, and raster p95 stays under half the
-/// achievable cadence.
 class FxGovernor {
   FxGovernor({this.level = FxLevel.full, DateTime Function()? now})
     : _now = now ?? DateTime.now;
 
   static const window = Duration(seconds: 5);
   static const _upgradeGap = Duration(minutes: 1);
+  static const _refreshIntervals = [
+    1000 / 240,
+    1000 / 144,
+    1000 / 120,
+    1000 / 90,
+    1000 / 60,
+  ];
 
   final DateTime Function() _now;
   FxLevel level;
@@ -49,7 +52,11 @@ class FxGovernor {
     if (frames.length < 10) return level;
     final intervals = frames.map((f) => f.intervalMs).toList()..sort();
     final median = intervals[intervals.length ~/ 2];
-    _cadence = math.min(_cadence ?? median, math.max(median, 1000 / 240));
+    final snapped = _refreshIntervals.lastWhere(
+      (r) => r <= median * 1.1,
+      orElse: () => _refreshIntervals.first,
+    );
+    _cadence = math.min(_cadence ?? snapped, snapped);
     final ok = holds(frames, _cadence!);
     if (_probing) {
       if (ok || level == FxLevel.off) {
@@ -95,7 +102,7 @@ final fxOverrideProvider = NotifierProvider<FxOverride, FxLevel?>(
 );
 
 class FxAuto extends Notifier<FxLevel> {
-  static const _idleGapMicros = 100000;
+  static const _idleGapMicros = 1000000;
 
   final _governor = FxGovernor();
   final _frames = <FrameSample>[];

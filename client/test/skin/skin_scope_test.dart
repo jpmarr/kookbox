@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/features/room/queue_view.dart';
 import 'package:kookbox_client/motion/frame_clock.dart';
+import 'package:kookbox_client/motion/fx_level.dart';
 import 'package:kookbox_client/motion/motion_profile.dart';
 import 'package:kookbox_client/motion/motion_scope.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
@@ -179,6 +180,7 @@ void main() {
         const SizedBox(),
         clock: clock,
         reduced: reduced,
+        fx: FxLevel.lite,
       );
       container
           .read(localThemeInputProvider.notifier)

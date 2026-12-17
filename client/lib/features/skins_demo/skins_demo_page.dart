@@ -60,9 +60,9 @@ QueueEntry _sample(
 );
 
 const _covers = {
-  'Sunset': 'assets/assets/demo/cover-sunset.png',
-  'Ocean': 'assets/assets/demo/cover-ocean.png',
-  'Citrus': 'assets/assets/demo/cover-citrus.png',
+  'Sunset': 'asset:assets/demo/cover-sunset.png',
+  'Ocean': 'asset:assets/demo/cover-ocean.png',
+  'Citrus': 'asset:assets/demo/cover-citrus.png',
   'No art': '',
 };
 

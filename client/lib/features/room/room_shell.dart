@@ -52,7 +52,6 @@ class Wordmark extends StatelessWidget {
   }
 }
 
-/// The room header: wordmark, room, the user's permitted actions, avatar.
 class RoomHeader extends StatelessWidget {
   const RoomHeader({
     super.key,
@@ -160,7 +159,6 @@ class SectionLabel extends StatelessWidget {
   );
 }
 
-/// The accordion tab bar plus the request button, floating over the content.
 class RoomNavBar extends StatelessWidget {
   const RoomNavBar({
     super.key,

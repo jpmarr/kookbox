@@ -12,8 +12,6 @@ import '../../theme/tokens.dart';
 import '../skin_scope.dart';
 import 'materials.dart';
 
-/// The album's colours when [NgTk.artTint] is on and the art has loaded,
-/// else the theme's; the theme's alphas either way.
 List<Color> blobColours(ThemeTokens t, List<Color> art) {
   final theme = [t.color(NgTk.blob1), t.color(NgTk.blob2), t.color(NgTk.blob3)];
   if (!t.flag(NgTk.artTint) || art.isEmpty) return theme;

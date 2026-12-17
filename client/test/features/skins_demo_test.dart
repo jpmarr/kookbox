@@ -4,6 +4,7 @@ import 'package:kookbox_client/features/skins_demo/skins_demo_page.dart';
 import 'package:kookbox_client/motion/motion_scope.dart';
 import 'package:kookbox_client/skin/registry.dart';
 import 'package:kookbox_client/skin/skin_scope.dart';
+import 'package:kookbox_client/theme/art_palette.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/skinned.dart';
@@ -13,7 +14,9 @@ Future<ProviderContainer> pumpDemo(WidgetTester tester, Size size) async {
     ..physicalSize = size
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final container = ProviderContainer();
+  final container = ProviderContainer(
+    overrides: [artPaletteProvider.overrideWith((ref, url) async => const [])],
+  );
   addTearDown(container.dispose);
   await tester.pumpWidget(
     UncontrolledProviderScope(

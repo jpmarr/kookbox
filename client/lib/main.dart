@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,11 +11,18 @@ import 'state/providers.dart';
 
 Future<void> main() async {
   usePathUrlStrategy();
+  LicenseRegistry.addLicense(_fontLicences);
   final container = ProviderContainer();
   await startSession(container);
   runApp(
     UncontrolledProviderScope(container: container, child: const KookboxApp()),
   );
+}
+
+Stream<LicenseEntry> _fontLicences() async* {
+  yield LicenseEntryWithLineBreaks(const [
+    'Figtree',
+  ], await rootBundle.loadString('assets/fonts/Figtree-OFL.txt'));
 }
 
 Future<void> startSession(ProviderContainer container) async {
