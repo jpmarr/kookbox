@@ -79,6 +79,7 @@ These are three layers. See [ADR-0012](adr/0012-skins-themes-and-events.md).
 - Feature widgets (`lib/features`, `lib/ui`) get colours, curves and animation durations only from the skin, tokens or `MotionScope`. `test/lint/style_guard_test.dart` enforces this. A line can opt out with `// style-guard: <reason>`.
 - `/skins` (debug builds, or `--dart-define=KOOKBOX_DEMOS=true`) previews every slot. It can switch skin, room preset, the Christmas event and high contrast at runtime.
 - `?skin=minimal` forces a skin on any page.
+- `?fx=off|lite|full` forces an fx level on any page. Otherwise the level is auto-detected from frame timings with the thresholds in [the FX spike](spikes/fx-spike.md#fx-auto-detect-provisional-thresholds), and reduced motion forces `off`. `/skins` can also switch the fx level and the demo album art (which tints the background).
 
 **Events and the library:** an event can reference **seasonal tracks**, which extends the legacy month/day seasonal window. During the event, the filler shuffle bag includes (and optionally favours) them. When the event ends they drop out again.
 
