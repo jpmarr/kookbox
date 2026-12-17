@@ -457,6 +457,27 @@ void main() {
       }
     });
 
+    testWidgets('an insertion ahead of the queue never overlaps', (
+      tester,
+    ) async {
+      await tester.pumpWidget(queue());
+      push(queueEvent('main', ++seq, [insertOp(0, entry('x'))]));
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(frame);
+        final tops = tileTops(tester);
+        final order = ['np', 'x', 'a', 'b', 'c'];
+        for (var k = 0; k + 1 < order.length; k++) {
+          expect(
+            tops[order[k]]! + tileHeight(tester, order[k]),
+            lessThanOrEqualTo(tops[order[k + 1]]! + .5),
+            reason: 'frame $i: ${order[k]} over ${order[k + 1]}',
+          );
+        }
+      }
+      expect(tileHeight(tester, 'x'), closeTo(64, .01));
+      expect(contentHeight(tester, 'x'), closeTo(64, .01));
+    });
+
     testWidgets('a resync that replaces the poll cancels its flash', (
       tester,
     ) async {

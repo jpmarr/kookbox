@@ -243,16 +243,31 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
       place(e.id, TileRole.queued, e);
     }
 
+    // An entry inserted ahead of existing tiles lands where they still are;
+    // it opens its own gap, growing in step with their move down.
+    final order = targets.keys.toList();
+    final lastExisting = order.lastIndexWhere(_tiles.containsKey);
     _Tile? above;
+    var index = -1;
     for (final MapEntry(key: id, value: (ty, role, entry)) in targets.entries) {
+      index++;
       var t = _tiles[id];
       if (t == null) {
-        final clear = above == null || initial || _p.reduced
+        final animated = !initial && !_p.reduced;
+        final clear = above == null || !animated
             ? ty
             : math.max(ty, above.y.value + above.height.value + widget.gap);
         t = above = _create(entry!, role, clear);
         if (clear != ty) {
           t.y.animateTo(ty, duration: _p.standard, curve: _p.move);
+        }
+        if (animated && index < lastExisting) {
+          t.height.jumpTo(0);
+          t.height.animateTo(
+            _extent(role),
+            duration: _p.standard,
+            curve: _p.move,
+          );
         }
         _enter(
           t,

@@ -228,7 +228,7 @@ class _PlaygroundState extends State<_Playground> {
                                 kTouchSlop) {
                               _dragged = true;
                             }
-                            puck.setDirect(d.localPosition);
+                            if (_dragged) puck.setDirect(d.localPosition);
                           };
                           r.onEnd = (d) {
                             final from = _dragStart;

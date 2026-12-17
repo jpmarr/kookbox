@@ -211,6 +211,7 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
     if (_segment == null && _equals(to, _pos)) {
       _generation++;
       _target = target;
+      _announce();
       return Future.value(true);
     }
     return _begin(
@@ -239,6 +240,7 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
       if (_segment != null) return jumpTo(target, completed: true);
       _generation++;
       _target = target;
+      _announce();
       return Future.value(true);
     }
     return _begin(target, _SpringSegment(spring, List.of(_pos), to, v0));
@@ -303,6 +305,14 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
     segment.sample(t, _pos, _vel);
     if (_finished(segment, t)) _halt(true);
     _unannounced = true;
+  }
+
+  /// Delivers a value [_sync] sampled after the segment it finished stopped
+  /// listening, so a no-op retarget still reports where it settled.
+  void _announce() {
+    if (!_unannounced || _segment != null) return;
+    _unannounced = false;
+    notifyListeners();
   }
 
   static bool _finished(_Segment segment, double t) =>

@@ -399,4 +399,19 @@ void main() {
       expect(await first, isTrue);
     },
   );
+
+  test('a no-op retarget announces the value its sync settled on', () {
+    final leader = scalar(clock), follower = scalar(clock);
+    final seen = <double>[];
+    follower.addListener(() => seen.add(follower.value));
+    var frames = 0;
+    leader.addListener(() {
+      if (++frames == 2) follower.springTo(10, spring: spring, velocity: 0);
+    });
+    leader.animateTo(100, duration: half);
+    follower.animateTo(10, duration: frame * 2);
+    clock.frames(4);
+    expect(follower.value, 10);
+    expect(seen.last, 10);
+  });
 }
