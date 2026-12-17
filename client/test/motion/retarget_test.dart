@@ -49,17 +49,23 @@ void main() {
       KookCurves.inOutCubic,
       KookCurves.outBack,
       KookCurves.inOutSine,
+      KookCurves.inOutElastic,
+      KookCurves.outBounce,
     ]) {
       final r = scalar(clock);
       r.animateTo(300, duration: half, curve: curve);
       clock.frames(12);
       final (x, v) = (r.value, r.velocity);
-      expect(v, greaterThan(100));
+      expect(v.abs(), greaterThan(100), reason: '$curve');
       r.animateTo(-200, duration: half, curve: curve);
       expect(r.value, x);
       clock.advance(const Duration(microseconds: 100));
-      expect((r.value - x).abs(), lessThan(v * .002 + 1), reason: '$curve');
-      expect(r.velocity, closeTo(v, v * .1 + 30), reason: '$curve');
+      expect(
+        (r.value - x).abs(),
+        lessThan(v.abs() * .002 + 1),
+        reason: '$curve',
+      );
+      expect(r.velocity, closeTo(v, v.abs() * .1 + 30), reason: '$curve');
       clock.frames(40);
       expect(r.value, -200);
     }

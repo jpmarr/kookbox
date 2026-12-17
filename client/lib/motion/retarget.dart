@@ -77,10 +77,11 @@ class _CurveSegment implements _Segment {
   final double duration;
   final Curve curve;
 
+  /// Never samples the clamped endpoints: some curves only approach 0 and 1.
   double _slope(double u) {
     const h = 1e-4;
-    final a = math.max(0.0, u - h), b = math.min(1.0, u + h);
-    return (curve.transform(b) - curve.transform(a)) / (b - a);
+    final a = (u - h).clamp(h, 1 - 2 * h), b = a + h;
+    return (curve.transform(b) - curve.transform(a)) / h;
   }
 
   @override

@@ -129,8 +129,13 @@ class _PlaygroundState extends State<_Playground> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final clock = MotionScope.of(context).clock;
-    if (_puck?.clock == clock) return;
+    final m = MotionScope.of(context);
+    final clock = m.clock;
+    final puck = _puck;
+    if (puck != null && m.profile.reduced && puck.isAnimating) {
+      puck.jumpTo(puck.target);
+    }
+    if (puck?.clock == clock) return;
     _puck?.dispose();
     _puck = Retarget(_home, clock: clock, codec: const OffsetVector())
       ..addListener(_sample);

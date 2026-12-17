@@ -175,9 +175,12 @@ class QueueChoreographer extends ChangeNotifier {
     for (final op in c.ops) {
       if (op is PollEndedOp && op.votedOff) _wins.add(op.id);
     }
-    _wins.retainWhere(
-      (id) => id == next.nowPlaying?.id || next.queue.any((e) => e.id == id),
-    );
+    final votedOff = {
+      for (final e in [?next.nowPlaying, ...next.queue])
+        if (e.hasPoll() && e.poll.outcome == PollOutcome.POLL_OUTCOME_VOTED_OFF)
+          e.id,
+    };
+    _wins.retainWhere(votedOff.contains);
     _current = c;
     notifyListeners();
   }

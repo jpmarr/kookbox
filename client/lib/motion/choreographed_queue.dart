@@ -65,6 +65,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
   final _tiles = <String, _Tile>{};
   final _history = <String>[];
   late MotionContext _motion;
+  Retarget<double>? _total;
   bool _started = false;
 
   MotionProfile get _p => _motion.profile;
@@ -89,6 +90,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     if (!identical(old.choreographer, widget.choreographer)) {
       old.choreographer.removeListener(_onPush);
       widget.choreographer.addListener(_onPush);
+      _history.clear();
       _reconcile();
     } else if (old.queuedExtent != widget.queuedExtent ||
         old.playingExtent != widget.playingExtent ||
@@ -101,6 +103,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
 
   @override
   void dispose() {
+    _total?.dispose();
     widget.choreographer.removeListener(_onPush);
     for (final t in _tiles.values) {
       t.dispose();
@@ -121,6 +124,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
       t.flash.jumpTo(0);
       t.scale.jumpTo(1);
       if (t.exiting) {
+        t.y.stop();
         t.height.stop();
         t.opacity.stop();
         t.exiting = false;
@@ -234,6 +238,20 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
         historical: c.opFor<PromoteOp>(id)?.historical ?? false,
       );
     }
+    _resize(math.max(0, y - widget.gap), jump: initial);
+  }
+
+  void _resize(double total, {required bool jump}) {
+    final r = _total ??= Retarget(
+      total,
+      clock: _motion.clock,
+      codec: const DoubleVector(),
+    )..addListener(_changed);
+    if (jump || _p.reduced) {
+      r.jumpTo(total);
+    } else if (r.target != total) {
+      r.animateTo(total, duration: _p.standard, curve: _p.move);
+    }
   }
 
   void _enter(_Tile t, {required bool initial, required bool historical}) {
@@ -286,7 +304,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     final done = t.height.animateTo(
       h,
       duration: p.standard,
-      curve: grows ? p.promote : p.move,
+      curve: grows && !historical ? p.promote : p.move,
     );
     if (!promoted || historical || !grows) return;
     final gen = t.height.generation;
@@ -346,12 +364,8 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
       ..._tiles.entries.where((e) => e.value.exiting),
       ..._tiles.entries.where((e) => !e.value.exiting),
     ];
-    var extent = 0.0;
-    for (final MapEntry(value: t) in tiles) {
-      extent = math.max(extent, t.y.value + math.max(0, t.height.value));
-    }
     return SizedBox(
-      height: extent,
+      height: math.max(0, _total?.value ?? 0),
       child: Stack(
         clipBehavior: Clip.none,
         children: [

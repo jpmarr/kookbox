@@ -264,6 +264,57 @@ void main() {
       expect(tileTops(tester).containsKey('b'), isFalse);
     });
 
+    testWidgets('a bulk tail removal shrinks the extent smoothly', (
+      tester,
+    ) async {
+      await tester.pumpWidget(queue());
+      double extent() => tester.getSize(find.byType(ChoreographedQueue)).height;
+      final start = extent();
+      push(queueEvent('main', ++seq, [removeOp('b'), removeOp('c')]));
+      var prev = start, worst = 0.0;
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(frame);
+        worst = (extent() - prev).abs() > worst
+            ? (extent() - prev).abs()
+            : worst;
+        prev = extent();
+      }
+      expect(start - prev, closeTo(2 * (64 + 6), .01));
+      expect(worst, lessThan(20));
+    });
+
+    testWidgets('a new choreographer drops the old history', (tester) async {
+      await tester.pumpWidget(queue());
+      push(track('a'));
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(frame);
+      }
+      expect(tileTops(tester).containsKey('np'), isTrue);
+      final old = c;
+      c = QueueChoreographer(QueueView('e9', entry('x'), [entry('y')]));
+      await tester.pumpWidget(queue());
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(frame);
+      }
+      expect(tileTops(tester).keys.toSet(), {'x', 'y'});
+      old.dispose();
+    });
+
+    testWidgets('a historical promotion does not overshoot', (tester) async {
+      await tester.pumpWidget(queue());
+      c.push(
+        QueueView('e2', entry('a'), [entry('b'), entry('c')]),
+        live: false,
+      );
+      var peak = 0.0;
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(frame);
+        final h = tileHeight(tester, 'a');
+        if (h > peak) peak = h;
+      }
+      expect(peak, closeTo(96, .01));
+    });
+
     testWidgets('layout changes reconcile without a room event', (
       tester,
     ) async {
