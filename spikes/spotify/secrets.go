@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -66,6 +67,15 @@ func repoRoot() (string, error) {
 		}
 		dir = parent
 	}
+}
+
+// mainCheckout returns the primary checkout for a linked worktree, or root itself.
+func mainCheckout(root string) string {
+	out, err := exec.Command("git", "-C", root, "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
+	if err != nil {
+		return root
+	}
+	return filepath.Dir(strings.TrimSpace(string(out)))
 }
 
 // secretKey returns KOOKBOX_SECRET_KEY, generating one into envFile on first use.

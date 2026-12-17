@@ -43,9 +43,11 @@ func run(ctx context.Context, cmd string, args []string) error {
 	if err != nil {
 		return err
 	}
-	envFile := filepath.Join(root, ".env.local")
-	if err := loadEnvFile(envFile); err != nil {
-		return err
+	envFile := filepath.Join(mainCheckout(root), ".env.local")
+	for _, p := range []string{filepath.Join(root, ".env.local"), envFile} {
+		if err := loadEnvFile(p); err != nil {
+			return err
+		}
 	}
 	clientID := os.Getenv("KOOKBOX_SPOTIFY_CLIENT_ID")
 	if clientID == "" {
