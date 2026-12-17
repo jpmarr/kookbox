@@ -39,5 +39,6 @@ Heard heardAt(RoomState state, int? heardPosMs) {
   }
   final duration = shown.track.durationMs;
   if (duration > 0) elapsed = min(elapsed, duration);
-  return Heard(shown, elapsedMs: elapsed, moving: p.running || pending);
+  final advancing = p.running && duration > 0 && elapsed < duration;
+  return Heard(shown, elapsedMs: elapsed, moving: advancing || pending);
 }

@@ -290,6 +290,16 @@ void main() {
     expect(heardAt(s.state, 3000).moving, isTrue);
   });
 
+  test('the clock stops with no duration or once the duration is reached', () {
+    final u = Script(snap(now: song('u', durationMs: 0), startsAt: 0));
+    expect(heardAt(u.state, 1000).moving, isFalse);
+    final s = Script(snap(now: song('a', durationMs: 5000), startsAt: 0));
+    expect(heardAt(s.state, 4000).moving, isTrue);
+    expect(heardAt(s.state, 6000).moving, isFalse);
+    s.track(song('b'), 9000);
+    expect(heardAt(s.state, 6000).moving, isTrue);
+  });
+
   test('re-sent progress neither piles up nor rewinds', () {
     final s = Script(snap(now: song('a'), startsAt: 0));
     s.progress('a', 10000, 10000, running: false);
