@@ -272,3 +272,19 @@ func TestLostScopesNeedRelink(t *testing.T) {
 		t.Fatal("not marked for re-link")
 	}
 }
+
+func TestSupersededLinkAttemptIsRefused(t *testing.T) {
+	fx := newFixture(t)
+	first, second := fx.begin(t), fx.begin(t)
+	if err := fx.a.CompleteLink(context.Background(), first, "good-code", "u1", "d1"); err != nil {
+		t.Fatal(err)
+	}
+	guarded := false
+	fx.a.cfg.LinkGuard = func(_ context.Context, install func() error) error {
+		guarded = true
+		return install()
+	}
+	if err := fx.a.CompleteLink(context.Background(), second, "good-code", "u1", "d1"); !errors.Is(err, ErrLinkExpired) || guarded {
+		t.Fatalf("second attempt: err %v, guard ran %v", err, guarded)
+	}
+}

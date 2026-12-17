@@ -296,3 +296,17 @@ func TestSegmentsFirstDeviceClearsTheStreamCue(t *testing.T) {
 		t.Fatalf("device cue %q", cue)
 	}
 }
+
+func TestSegmentsForwardARecueWithNewMetadata(t *testing.T) {
+	r := &fakeRouter{device: "dev"}
+	p, _ := newTestSegments(t, r, 0)
+	p.Cue(spotifyItem("s"))
+	time.Sleep(20 * time.Millisecond)
+	updated := spotifyItem("s")
+	updated.Track.Title = "Renamed"
+	p.Cue(updated)
+	time.Sleep(20 * time.Millisecond)
+	if n := r.player(t).cueCount("s"); n != 2 {
+		t.Fatalf("s cued %d times", n)
+	}
+}

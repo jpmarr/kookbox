@@ -209,6 +209,13 @@ func (a *Account) CompleteLink(ctx context.Context, state, code, userID, deviceI
 	if p.UserID != userID || p.DeviceID != deviceID || a.now().Sub(time.UnixMilli(p.CreatedAt)) > pendingTTL {
 		return ErrLinkExpired
 	}
+	row, err := a.cfg.Queries.GetSpotifyAccount(ctx)
+	if err != nil {
+		return err
+	}
+	if row.Generation != p.Generation {
+		return ErrLinkExpired
+	}
 	verifier, err := a.cfg.Key.Open(p.Verifier, pkceAD+state)
 	if err != nil {
 		return ErrLinkExpired

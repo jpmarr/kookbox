@@ -654,3 +654,24 @@ func TestSameHostUsesEffectivePorts(t *testing.T) {
 		}
 	}
 }
+
+func TestSpotifyTransferKeepsTheRoomWhilePlaybackWontStop(t *testing.T) {
+	f := newSpotifyFixture(t)
+	f.link()
+	f.enable()
+	f.playOn()
+	f.dev.mu.Lock()
+	f.dev.stuck = true
+	f.dev.mu.Unlock()
+	if code, _, _ := f.call("owner", "PUT", "/api/rooms/other/spotify", map[string]any{"deviceId": "dev-1", "enabled": true}); code != http.StatusServiceUnavailable {
+		t.Fatalf("transfer: %d", code)
+	}
+	rs, err := f.st.GetRoomSpotify(t.Context(), f.room)
+	if err != nil || rs.Enabled == 0 {
+		t.Fatalf("main after a failed transfer: %+v %v", rs, err)
+	}
+	code, out, _ := f.call("host", "PUT", "/api/rooms/main/spotify", map[string]any{"venueUse": true})
+	if code != http.StatusServiceUnavailable || !strings.Contains(fmt.Sprint(out["error"]), "Saved") {
+		t.Fatalf("venue while stuck: %d %v", code, out)
+	}
+}

@@ -51,7 +51,7 @@ type segmentPlayer struct {
 	playing  string
 	cue      *room.Item
 	given    side
-	givenID  string
+	givenIt  *room.Item
 	// withdrawing holds every handover until the device confirms nothing is starting.
 	withdrawing bool
 	paused      bool
@@ -201,15 +201,11 @@ func (p *segmentPlayer) dispatch() {
 }
 
 func (p *segmentPlayer) give(s side, it *room.Item) {
-	id := ""
-	if it != nil {
-		id = it.EntryID
-	}
-	if s == p.given && id == p.givenID {
+	if s == p.given && it == p.givenIt {
 		return
 	}
 	if p.given == deviceSide && s != deviceSide && p.device != nil {
-		p.given, p.givenID, p.withdrawing = noSide, "", true
+		p.given, p.givenIt, p.withdrawing = noSide, nil, true
 		p.device.Withdraw(func() {
 			p.post(func() {
 				p.withdrawing = false
@@ -227,7 +223,7 @@ func (p *segmentPlayer) give(s side, it *room.Item) {
 	case deviceSide:
 		p.device.Cue(it)
 	}
-	p.given, p.givenID = s, id
+	p.given, p.givenIt = s, it
 }
 
 func (p *segmentPlayer) giveDevice() {
@@ -271,8 +267,8 @@ func (p *segmentPlayer) event(from side, ev room.PlayerEvent) {
 		if p.cue != nil && p.cue.EntryID == ev.EntryID {
 			p.cue = nil
 		}
-		if p.givenID == ev.EntryID {
-			p.given, p.givenID = noSide, ""
+		if p.givenIt != nil && p.givenIt.EntryID == ev.EntryID {
+			p.given, p.givenIt = noSide, nil
 		}
 	case room.Ended:
 		if p.active == from && p.playing == ev.EntryID {
@@ -285,8 +281,8 @@ func (p *segmentPlayer) event(from side, ev room.PlayerEvent) {
 		if p.cue != nil && p.cue.EntryID == ev.EntryID {
 			p.cue = nil
 		}
-		if p.givenID == ev.EntryID {
-			p.given, p.givenID = noSide, ""
+		if p.givenIt != nil && p.givenIt.EntryID == ev.EntryID {
+			p.given, p.givenIt = noSide, nil
 		}
 	}
 	p.emit(ev)

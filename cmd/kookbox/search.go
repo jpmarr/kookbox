@@ -75,7 +75,7 @@ func (s sourceSearcher) Search(ctx context.Context, p auth.Principal, roomSlug s
 			Link:       remoteLink(t.Ref),
 		})
 	}
-	if n := len(out.Tracks); n > 0 {
+	if n := len(out.Tracks); n > 0 || res.More {
 		out.Total = uint32(offset + n)
 		if res.More {
 			out.Total++

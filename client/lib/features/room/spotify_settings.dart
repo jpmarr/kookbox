@@ -53,7 +53,11 @@ class _SpotifyLinkResultState extends State<SpotifyLinkResult> {
           content: Text(spotifyLinkMessage(widget.result)),
         ),
       );
-      GoRouter.of(context).go('/room/${Uri.encodeComponent(widget.roomId)}');
+      final router = GoRouter.of(context);
+      Router.neglect(
+        context,
+        () => router.go('/room/${Uri.encodeComponent(widget.roomId)}'),
+      );
     });
   }
 
@@ -131,6 +135,8 @@ class _SpotifySettingsSheetState extends ConsumerState<SpotifySettingsSheet> {
       ref.invalidate(roomSpotifyProvider(widget.roomId));
       await _load();
     } catch (e) {
+      ref.invalidate(roomSpotifyProvider(widget.roomId));
+      await _load();
       if (mounted) setState(() => _error = '$e');
     } finally {
       if (mounted) setState(() => _busy = false);

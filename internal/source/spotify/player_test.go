@@ -552,3 +552,18 @@ func TestRefusedMuteHoldsPlaybackUntilUnmuted(t *testing.T) {
 		t.Fatal("not resumed after unmuting")
 	}
 }
+
+func TestMutedStartOnADeviceWithoutVolumeControl(t *testing.T) {
+	dev := newFakeDevice()
+	dev.dur = 3 * time.Second
+	dev.volumeErr = &APIError{Status: 403, Reason: "VOLUME_CONTROL_DISALLOW"}
+	p, ev := newTestPlayer(t, dev)
+	p.SetVolume(0)
+	p.Cue(item(1))
+	expect(t, ev.next(t, time.Second), room.Started, "e1", nil)
+	time.Sleep(100 * time.Millisecond)
+	if _, _, playing := dev.stats(); playing {
+		t.Fatal("muted track audible")
+	}
+	ev.none(t, 300*time.Millisecond)
+}

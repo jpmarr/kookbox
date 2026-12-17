@@ -608,6 +608,8 @@ func (s *spotifyService) serveSetRoom(w http.ResponseWriter, r *http.Request, p 
 		writeAPIError(w, http.StatusBadRequest, "invalid request")
 		return
 	}
+	s.holding.Lock()
+	defer s.holding.Unlock()
 	if in.Enabled != nil && *in.Enabled {
 		st, err := s.acct.Status(r.Context())
 		if err != nil || !st.Linked || !st.TermsAcked {
@@ -615,8 +617,6 @@ func (s *spotifyService) serveSetRoom(w http.ResponseWriter, r *http.Request, p 
 			return
 		}
 	}
-	s.holding.Lock()
-	defer s.holding.Unlock()
 	update := func(q *db.Queries) (db.RoomSpotify, error) {
 		rs, err := q.GetRoomSpotify(r.Context(), roomID)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -632,9 +632,14 @@ func (s *spotifyService) serveSetRoom(w http.ResponseWriter, r *http.Request, p 
 		return rs, nil
 	}
 	_, err := update(s.st.Queries)
+	var losing []db.RoomSpotify
 	if err == nil && in.Enabled != nil && *in.Enabled {
+		losing, err = s.otherEnabledRooms(r.Context(), roomID)
 		// The room losing Spotify must stop before this one may start.
-		if err = s.st.DisableOtherRoomSpotify(r.Context(), roomID); err == nil {
+		if err == nil {
+			err = s.st.DisableOtherRoomSpotify(r.Context(), roomID)
+		}
+		if err == nil {
 			err = s.recheck(r.Context(), s.stopWithin)
 		}
 	}
@@ -646,6 +651,9 @@ func (s *spotifyService) serveSetRoom(w http.ResponseWriter, r *http.Request, p 
 			}
 			return q.UpsertRoomSpotify(r.Context(), db.UpsertRoomSpotifyParams(rs))
 		})
+	}
+	if err != nil {
+		s.restoreRooms(losing)
 	}
 	switch {
 	case errors.Is(err, errNoDevice):
@@ -664,10 +672,35 @@ func (s *spotifyService) serveSetRoom(w http.ResponseWriter, r *http.Request, p 
 		delete(s.faults, *in.DeviceID)
 		s.mu.Unlock()
 	}
-	if err := s.recheck(r.Context(), 5*time.Second); err != nil {
-		s.log.Warn("spotify playback still stopping after a settings change")
+	if err := s.recheck(r.Context(), s.stopWithin); err != nil {
+		writeAPIError(w, http.StatusServiceUnavailable, "Saved, but Spotify hasn't confirmed it stopped playing: check the device")
+		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *spotifyService) otherEnabledRooms(ctx context.Context, roomID int64) ([]db.RoomSpotify, error) {
+	rows, err := s.st.ListRoomSpotify(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []db.RoomSpotify
+	for _, rs := range rows {
+		if rs.Enabled != 0 && rs.RoomID != roomID {
+			out = append(out, rs)
+		}
+	}
+	return out, nil
+}
+
+func (s *spotifyService) restoreRooms(rows []db.RoomSpotify) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for _, rs := range rows {
+		if err := s.st.UpsertRoomSpotify(ctx, db.UpsertRoomSpotifyParams(rs)); err != nil {
+			s.log.Error("spotify room settings: restoring a room", "room", rs.RoomID, "err", err)
+		}
+	}
 }
 
 var errNoDevice = errors.New("no device")
