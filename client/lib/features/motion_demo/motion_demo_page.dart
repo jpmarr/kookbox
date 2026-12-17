@@ -218,15 +218,23 @@ class _PlaygroundState extends State<_Playground> {
                       _PuckPan: GestureRecognizerFactoryWithHandlers<_PuckPan>(
                         () => _PuckPan((at) => (at - puck.value).distance < 40),
                         (r) {
-                          Offset? start, last;
-                          r.onStart = (d) => start = last = d.localPosition;
+                          r.onStart = (d) {
+                            _dragStart = d.localPosition;
+                            _dragged = false;
+                          };
                           r.onUpdate = (d) {
-                            last = d.localPosition;
+                            final from = _dragStart ?? d.localPosition;
+                            if ((d.localPosition - from).distance >=
+                                kTouchSlop) {
+                              _dragged = true;
+                            }
                             puck.setDirect(d.localPosition);
                           };
                           r.onEnd = (d) {
-                            if ((last! - start!).distance < kTouchSlop) {
-                              _tap(start!, p);
+                            final from = _dragStart;
+                            _dragStart = null;
+                            if (!_dragged && from != null) {
+                              _tap(from, p);
                             } else if (p.reduced) {
                               puck.jumpTo(_home);
                             } else {
@@ -274,6 +282,9 @@ class _PlaygroundState extends State<_Playground> {
       ),
     );
   }
+
+  Offset? _dragStart;
+  bool _dragged = false;
 
   void _tap(Offset at, MotionProfile p) {
     _home = at;

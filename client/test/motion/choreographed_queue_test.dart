@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -566,19 +568,53 @@ void main() {
       old.dispose();
     });
 
-    testWidgets('a historical promotion does not overshoot', (tester) async {
+    Future<(double, double)> promote(WidgetTester tester, bool live) async {
       await tester.pumpWidget(queue());
       c.push(
-        QueueView('e2', entry('a'), [entry('b'), entry('c')]),
+        QueueView(live ? s.epoch : 'e2', entry('a'), [entry('b'), entry('c')]),
+        live: live,
+      );
+      var height = 0.0, scale = 0.0;
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(frame);
+        height = [height, tileHeight(tester, 'a')].reduce(math.max);
+        final t = tester.widget<Transform>(
+          find
+              .descendant(
+                of: find.byKey(const ValueKey('tile-a')),
+                matching: find.byType(Transform),
+              )
+              .first,
+        );
+        scale = [scale, t.transform.entry(0, 0)].reduce(math.max);
+      }
+      return (height, scale);
+    }
+
+    testWidgets('a historical promotion does not overshoot', (tester) async {
+      final (height, scale) = await promote(tester, false);
+      expect(height, closeTo(96, .01));
+      expect(scale, closeTo(1, 1e-9));
+    });
+
+    testWidgets('a live promotion bounces', (tester) async {
+      final (_, scale) = await promote(tester, true);
+      expect(scale, greaterThan(1.03));
+    });
+
+    testWidgets('a historical removal only fades', (tester) async {
+      await tester.pumpWidget(queue());
+      c.push(
+        QueueView(s.epoch, s.nowPlaying, [entry('a'), entry('c')]),
         live: false,
       );
-      var peak = 0.0;
-      for (var i = 0; i < 40; i++) {
+      await tester.pump(frame);
+      await tester.pump(frame);
+      expect(tileHeight(tester, 'b'), closeTo(64, .01));
+      for (var i = 0; i < 30; i++) {
         await tester.pump(frame);
-        final h = tileHeight(tester, 'a');
-        if (h > peak) peak = h;
       }
-      expect(peak, closeTo(96, .01));
+      expect(tileTops(tester).containsKey('b'), isFalse);
     });
 
     testWidgets('layout changes reconcile without a room event', (

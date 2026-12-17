@@ -204,7 +204,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
           t.entry = byId[op.id] ?? t.entry;
           _flash(t, op.votedOff ? 1 : .35);
         case CollapseOp() when t != null:
-          _exit(t, op.id, votedOff: op.votedOff);
+          _exit(t, op.id, votedOff: op.votedOff, historical: op.historical);
         default:
       }
     }
@@ -375,22 +375,28 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     });
   }
 
-  void _exit(_Tile t, String id, {bool votedOff = false}) {
+  void _exit(
+    _Tile t,
+    String id, {
+    bool votedOff = false,
+    bool historical = false,
+  }) {
     if (t.exiting) return;
     t.exiting = true;
     final token = ++t.exitToken;
     _history.remove(id);
     final p = _p;
-    final duration = p.reduced ? p.fade : (votedOff ? p.poll : p.standard);
+    final fadeOnly = p.reduced || historical;
+    final duration = fadeOnly ? p.fade : (votedOff ? p.poll : p.standard);
     if (votedOff && !p.reduced) _flash(t, 1);
     final faded = t.opacity.animateTo(
       0,
       duration: duration,
       curve: p.fadeCurve,
-      keepVelocity: !p.reduced,
+      keepVelocity: !fadeOnly,
     );
     final Future<bool> gone;
-    if (p.reduced) {
+    if (fadeOnly) {
       gone = faded;
     } else {
       t.scale.animateTo(.9, duration: duration, curve: p.move);
