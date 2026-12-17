@@ -1082,3 +1082,31 @@ func TestPartialOutageBacksOffExponentially(t *testing.T) {
 		t.Fatalf("backoff %v after a success, want 0", got)
 	}
 }
+
+func TestCompleteArtResetsBackoff(t *testing.T) {
+	f, srv := newFake(t, extAPIKey, extFormPost)
+	f.handlers["getCoverArt"] = func(w http.ResponseWriter, _ url.Values) {
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write([]byte("\x89PNG\r\n\x1a\n"))
+	}
+	src, _ := newSource(t, srv)
+	if err := src.Probe(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	src.mu.Lock()
+	src.backoff = maxBackoff
+	src.mu.Unlock()
+	body, _, err := src.Art(t.Context(), source.ArtRef{Source: src.ID(), ID: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadAll(body); err != nil {
+		t.Fatal(err)
+	}
+	body.Close()
+	src.mu.Lock()
+	defer src.mu.Unlock()
+	if src.backoff != 0 {
+		t.Fatalf("backoff %v after a complete transfer", src.backoff)
+	}
+}

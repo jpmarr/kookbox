@@ -409,7 +409,7 @@ func (s *Source) Art(ctx context.Context, ref source.ArtRef) (io.ReadCloser, str
 	if err != nil {
 		return nil, "", s.guard(ctx, err)
 	}
-	guarded := &guardedReader{r: body, fail: func(err error) error { return s.bodyFailed(ctx, err) }}
+	guarded := &guardedReader{r: body, fail: func(err error) error { return s.bodyFailed(ctx, s.c.redact(err)) }, ok: func() { _ = s.guard(ctx, nil) }}
 	return limitedBody{Reader: io.LimitReader(guarded, maxArt+1), Closer: body}, typ, nil
 }
 
@@ -426,11 +426,15 @@ func (s *Source) bodyFailed(ctx context.Context, err error) error {
 type guardedReader struct {
 	r    io.Reader
 	fail func(error) error
+	ok   func()
 }
 
 func (g *guardedReader) Read(p []byte) (int, error) {
 	n, err := g.r.Read(p)
-	if err != nil && !errors.Is(err, io.EOF) {
+	switch {
+	case errors.Is(err, io.EOF):
+		g.ok()
+	case err != nil:
 		err = g.fail(err)
 	}
 	return n, err
@@ -461,7 +465,7 @@ func (s *Source) Open(ctx context.Context, ref source.TrackRef, offset time.Dura
 		return nil, s.guard(ctx, err)
 	}
 	idle := &idleReader{body: stream, idle: s.idle, cancel: cancel, ctx: reqCtx, redact: s.c.redact,
-		fail: func(err error) error { return s.bodyFailed(ctx, err) }}
+		fail: func(err error) error { return s.bodyFailed(ctx, err) }, ok: func() { _ = s.guard(ctx, nil) }}
 	buf := bufio.NewReader(idle)
 	head, _ := buf.Peek(12)
 	body := bufferedBody{Reader: buf, Closer: idle}
@@ -542,12 +546,16 @@ type idleReader struct {
 	cancel context.CancelCauseFunc
 	redact func(error) error
 	fail   func(error) error
+	ok     func()
 }
 
 func (r *idleReader) Read(p []byte) (int, error) {
 	t := time.AfterFunc(r.idle, func() { r.cancel(errStalled) })
 	n, err := r.body.Read(p)
 	t.Stop()
+	if errors.Is(err, io.EOF) {
+		r.ok()
+	}
 	if err == nil || errors.Is(err, io.EOF) {
 		return n, err
 	}

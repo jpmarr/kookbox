@@ -64,6 +64,7 @@ func TestSubsonicFromEnvErrors(t *testing.T) {
 		"query":               {"KOOKBOX_SUBSONIC": "home=http://x/?apiKey=k", "KOOKBOX_SUBSONIC_HOME_API_KEY": "k"},
 		"empty query":         {"KOOKBOX_SUBSONIC": "home=http://x/?", "KOOKBOX_SUBSONIC_HOME_API_KEY": "k"},
 		"fragment":            {"KOOKBOX_SUBSONIC": "home=http://x/#/library", "KOOKBOX_SUBSONIC_HOME_API_KEY": "k"},
+		"no hostname":         {"KOOKBOX_SUBSONIC": "home=http://:4533", "KOOKBOX_SUBSONIC_HOME_API_KEY": "k"},
 		"duplicate":           {"KOOKBOX_SUBSONIC": "home=http://x,home=http://y", "KOOKBOX_SUBSONIC_HOME_API_KEY": "k"},
 		"missing key":         {"KOOKBOX_SUBSONIC": "home=http://x"},
 		"both keys":           {"KOOKBOX_SUBSONIC": "home=http://x", "KOOKBOX_SUBSONIC_HOME_API_KEY": "k", "KOOKBOX_SUBSONIC_HOME_API_KEY_FILE": "/run/secrets/nd"},
