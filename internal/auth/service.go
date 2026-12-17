@@ -96,7 +96,7 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 	if !cfg.DisablePasskeys {
 		var err error
 		if s.passkeys, err = newPasskeys(cfg.PublicURL); err != nil {
-			return nil, err
+			cfg.Logger.Warn("passkeys off: the public URL's host can't be a passkey relying party ID", "url", cfg.PublicURL, "err", err)
 		}
 	}
 	if !cfg.DevAuth {

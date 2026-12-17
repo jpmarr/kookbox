@@ -169,16 +169,19 @@ func (s *Service) passkeyUser(ctx context.Context, q *db.Queries, userID string)
 // PasskeysEnabled reports whether the public URL lets browsers use passkeys here.
 func (s *Service) PasskeysEnabled() bool { return s.passkeys != nil }
 
-func (s *Service) passkeyActor(ctx context.Context, actor Principal) error {
+func (s *Service) passkeyActor(ctx context.Context, q *db.Queries, actor Principal) error {
 	if s.passkeys == nil {
 		return ErrNotFound
 	}
 	if actor.Display != 0 || actor.DeviceID == "" {
 		return ErrForbidden
 	}
-	d, err := s.st.GetDevice(ctx, actor.DeviceID)
+	d, err := q.GetDevice(ctx, actor.DeviceID)
 	if err != nil {
 		return err
+	}
+	if d.RevokedAt.Valid || d.ExpiresAt <= s.now().UnixMilli() {
+		return ErrUnauthenticated
 	}
 	if d.Dev == 1 || d.DisplayRoomID.Valid || d.UserID != actor.UserID {
 		return ErrForbidden
@@ -188,7 +191,7 @@ func (s *Service) passkeyActor(ctx context.Context, actor Principal) error {
 
 // BeginPasskeyRegistration starts adding a passkey for the actor. Display and dev sessions may not.
 func (s *Service) BeginPasskeyRegistration(ctx context.Context, actor Principal) (PasskeyCeremony, error) {
-	if err := s.passkeyActor(ctx, actor); err != nil {
+	if err := s.passkeyActor(ctx, s.st.Queries, actor); err != nil {
 		return PasskeyCeremony{}, err
 	}
 	user, _, err := s.passkeyUser(ctx, s.st.Queries, actor.UserID)
@@ -218,7 +221,7 @@ func (s *Service) BeginPasskeyRegistration(ctx context.Context, actor Principal)
 
 // FinishPasskeyRegistration verifies the browser's attestation and stores the passkey.
 func (s *Service) FinishPasskeyRegistration(ctx context.Context, actor Principal, ceremonyID string, response []byte, name string) (Passkey, error) {
-	if err := s.passkeyActor(ctx, actor); err != nil {
+	if err := s.passkeyActor(ctx, s.st.Queries, actor); err != nil {
 		return Passkey{}, err
 	}
 	data, ok := s.passkeys.take(ceremonyID, actor.UserID, s.now())
@@ -236,6 +239,9 @@ func (s *Service) FinishPasskeyRegistration(ctx context.Context, actor Principal
 	defer s.mu.Unlock()
 	var row db.Passkey
 	err = s.st.InTx(ctx, func(q *db.Queries) error {
+		if err := s.passkeyActor(ctx, q, actor); err != nil {
+			return err
+		}
 		user, _, err := s.passkeyUser(ctx, q, actor.UserID)
 		if err != nil {
 			return err
@@ -246,6 +252,9 @@ func (s *Service) FinishPasskeyRegistration(ctx context.Context, actor Principal
 		cred, err := s.passkeys.wa.CreateCredential(user, data, parsed)
 		if err != nil {
 			s.cfg.Logger.Info("passkey registration refused", "user", actor.UserID, "err", err)
+			return ErrPasskeyInvalid
+		}
+		if rk := cred.Extensions.RK; rk != nil && !*rk {
 			return ErrPasskeyInvalid
 		}
 		transports := make([]string, 0, len(cred.Transport))

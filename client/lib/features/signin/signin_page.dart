@@ -26,6 +26,8 @@ class _SignInPageState extends ConsumerState<SignInPage> {
   late final Timer _retryTimer;
   PasskeyCeremony? _ceremony;
   bool _fetching = false;
+  bool _passkeysOff = false;
+  bool _passkeysOn = false;
 
   @override
   void initState() {
@@ -37,13 +39,20 @@ class _SignInPageState extends ConsumerState<SignInPage> {
     });
   }
 
+  bool get _ready => _ceremony?.fresh ?? false;
+
   Future<void> _prefetchPasskey() async {
-    if (_fetching || (_ceremony?.fresh ?? false)) return;
+    if (!mounted || _fetching || _passkeysOff || _ready) return;
     if (!ref.read(browserProvider).passkeysSupported) return;
     _fetching = true;
     try {
       final c = await ref.read(apiProvider).beginPasskeySignIn();
-      if (mounted) setState(() => _ceremony = c);
+      if (!mounted) return;
+      setState(() {
+        _ceremony = c;
+        _passkeysOff = c == null;
+        _passkeysOn = c != null;
+      });
     } catch (_) {
     } finally {
       _fetching = false;
@@ -58,18 +67,14 @@ class _SignInPageState extends ConsumerState<SignInPage> {
       replace = await _confirmReplace(session.name ?? 'someone') ?? false;
       if (!replace || !mounted) return;
     }
-    final prefetched = (_ceremony?.fresh ?? false) ? _ceremony : null;
+    final ceremony = _ceremony;
+    if (ceremony == null || !ceremony.fresh) return;
     setState(() {
       _busy = true;
       _passkeyError = null;
       _ceremony = null;
     });
     try {
-      final ceremony =
-          prefetched ?? await ref.read(apiProvider).beginPasskeySignIn();
-      if (ceremony == null) {
-        throw const PasskeyException(PasskeyFailure.unsupported);
-      }
       await ref
           .read(sessionProvider.notifier)
           .passkeySignIn(ceremony, replace: replace);
@@ -82,7 +87,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
       if (mounted) {
         setState(
           () => _passkeyError = e.status == 400
-              ? "That passkey isn't registered here."
+              ? "That passkey didn't work here. Try again."
               : 'Passkey sign-in failed: $e',
         );
       }
@@ -181,11 +186,11 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                   child: const Text('Try again'),
                 ),
               ] else ...[
-                if (_ceremony != null || _passkeyError != null) ...[
+                if (_passkeysOn) ...[
                   const SizedBox(height: 12),
                   FilledButton.icon(
                     key: const Key('passkey-signin'),
-                    onPressed: _busy ? null : _passkeySignIn,
+                    onPressed: _busy || !_ready ? null : _passkeySignIn,
                     icon: const Icon(Icons.key),
                     label: const Text('Sign in with a passkey'),
                   ),

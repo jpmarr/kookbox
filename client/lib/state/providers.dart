@@ -277,7 +277,16 @@ class Session extends Notifier<SessionState> {
     });
     if (res.status == 409) await _quietRefresh();
     if (res.status != 200) throw ApiError(res.status, apiErrorMessage(res));
-    await refresh();
+    final status = await refresh();
+    if (status != 200) {
+      throw ApiError(
+        status,
+        "Signed in, but this browser didn't keep the session.",
+      );
+    }
+    if (state.userId != res.body['userId']) {
+      throw ApiError(409, 'You are signed in as someone else now.');
+    }
   }
 
   void signedOutByServer() => state = SessionState(devAuth: state.devAuth);

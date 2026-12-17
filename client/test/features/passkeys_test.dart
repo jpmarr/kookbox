@@ -59,6 +59,31 @@ void main() {
       await tester.pump();
       expect(browser.count('POST /api/passkey/begin'), 1);
       expect(find.byKey(const Key('passkey-signin')), findsNothing);
+      await tester.pump(const Duration(seconds: 12));
+      expect(browser.count('POST /api/passkey/begin'), 1);
+    });
+
+    testWidgets('reports a session the browser did not keep', (tester) async {
+      await pumpApp(
+        tester,
+        name: null,
+        devAuth: false,
+        at: '/signin',
+        setUp: (b) {
+          serveSignIn(b);
+          b.on(
+            'POST /api/passkey/finish',
+            (_) => const ApiResponse(200, {'userId': 'u_Lee', 'name': 'Lee'}),
+          );
+        },
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('passkey-signin')));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining("this browser didn't keep the session"),
+        findsOneWidget,
+      );
     });
 
     testWidgets('is hidden when the browser cannot use passkeys', (
@@ -121,7 +146,10 @@ void main() {
       await tester.pump();
       await tester.tap(find.byKey(const Key('passkey-signin')));
       await tester.pumpAndSettle();
-      expect(find.text("That passkey isn't registered here."), findsOneWidget);
+      expect(
+        find.text("That passkey didn't work here. Try again."),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('passkey-signin')), findsOneWidget);
     });
 

@@ -42,6 +42,7 @@ type authenticator struct {
 	flags      byte
 	rpID       string
 	origin     string
+	rk         bool
 }
 
 func newAuthenticator(t *testing.T) *authenticator {
@@ -52,7 +53,7 @@ func newAuthenticator(t *testing.T) *authenticator {
 	}
 	id := make([]byte, 16)
 	_, _ = rand.Read(id)
-	return &authenticator{t: t, key: key, id: id, flags: flagUP | flagUV | flagBE | flagBS, rpID: testRP, origin: testOrigin}
+	return &authenticator{t: t, key: key, id: id, flags: flagUP | flagUV | flagBE | flagBS, rpID: testRP, origin: testOrigin, rk: true}
 }
 
 func optionsOf(t *testing.T, c PasskeyCeremony) map[string]any {
@@ -115,7 +116,7 @@ func (a *authenticator) create(c PasskeyCeremony) []byte {
 			"attestationObject": b64.EncodeToString(att),
 			"transports":        []string{"internal", "hybrid"},
 		},
-		"clientExtensionResults": map[string]any{"credProps": map[string]any{"rk": true}},
+		"clientExtensionResults": map[string]any{"credProps": map[string]any{"rk": a.rk}},
 	})
 	return out
 }
@@ -395,6 +396,7 @@ func TestPasskeysEnabledOnlyInASecureContext(t *testing.T) {
 		"http://kookbox.lan:8080":     false,
 		"https://192.168.1.5":         false,
 		"http://127.0.0.1:8080":       false,
+		"https://kookbox":             false,
 		"":                            false,
 	} {
 		f := newFixture(t, func(c *Config) { c.PublicURL = url })
@@ -509,5 +511,39 @@ func TestPasskeySignInRateLimited(t *testing.T) {
 	}
 	if !limited {
 		t.Error("passkey sign-in never rate limited")
+	}
+}
+
+func TestPasskeyRegistrationRefusesNonDiscoverable(t *testing.T) {
+	f := newPasskeyFixture(t)
+	owner, _ := f.owner()
+	a := newAuthenticator(t)
+	a.rk = false
+	c, err := f.svc.BeginPasskeyRegistration(t.Context(), owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.FinishPasskeyRegistration(t.Context(), owner, c.Ceremony, a.create(c), ""); !errors.Is(err, ErrPasskeyInvalid) {
+		t.Errorf("rk=false stored: %v", err)
+	}
+}
+
+func TestPasskeyRegistrationRefusedAfterRevocation(t *testing.T) {
+	f := newPasskeyFixture(t)
+	owner, _ := f.owner()
+	lis, _ := f.join(f.invite(owner, f.room, rules.RoleListener), "Lee")
+	a := newAuthenticator(t)
+	c, err := f.svc.BeginPasskeyRegistration(t.Context(), lis)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.RevokeDevice(t.Context(), owner, lis.UserID, lis.DeviceID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.FinishPasskeyRegistration(t.Context(), lis, c.Ceremony, a.create(c), ""); !errors.Is(err, ErrUnauthenticated) {
+		t.Errorf("revoked device added a passkey: %v", err)
+	}
+	if pks, _ := f.svc.ListPasskeys(t.Context(), lis); len(pks) != 0 {
+		t.Errorf("passkeys %+v", pks)
 	}
 }

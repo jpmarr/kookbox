@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -37,6 +39,8 @@ class _DevicesSheetState extends ConsumerState<DevicesSheet> {
   String? _error;
   String? _passkeyError;
   bool _busy = false;
+  bool _fetching = false;
+  late final Timer _refresh;
 
   KookboxApi get _api => ref.read(apiProvider);
   bool get _canAdd =>
@@ -47,7 +51,16 @@ class _DevicesSheetState extends ConsumerState<DevicesSheet> {
   void initState() {
     super.initState();
     _load();
+    _refresh = Timer.periodic(const Duration(seconds: 5), (_) => _prefetch());
   }
+
+  @override
+  void dispose() {
+    _refresh.cancel();
+    super.dispose();
+  }
+
+  bool get _ready => _ceremony?.fresh ?? false;
 
   Future<void> _load() async {
     try {
@@ -68,15 +81,20 @@ class _DevicesSheetState extends ConsumerState<DevicesSheet> {
   }
 
   Future<void> _prefetch() async {
-    if (!_canAdd || (_ceremony?.fresh ?? false)) return;
+    if (!mounted || _fetching || !_canAdd || _ready) return;
+    _fetching = true;
     try {
       final c = await _api.beginPasskeyRegistration();
       if (mounted) setState(() => _ceremony = c);
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      _fetching = false;
+    }
   }
 
   Future<void> _addPasskey() async {
-    final prefetched = (_ceremony?.fresh ?? false) ? _ceremony : null;
+    final c = _ceremony;
+    if (c == null || !c.fresh) return;
     setState(() {
       _busy = true;
       _passkeyError = null;
@@ -84,7 +102,6 @@ class _DevicesSheetState extends ConsumerState<DevicesSheet> {
     });
     final browser = ref.read(browserProvider);
     try {
-      final c = prefetched ?? await _api.beginPasskeyRegistration();
       final credential = await browser.createPasskey(c.options);
       await _api.finishPasskeyRegistration(c, credential, browser.deviceLabel);
       await ref.read(sessionProvider.notifier).refresh();
@@ -248,7 +265,7 @@ class _DevicesSheetState extends ConsumerState<DevicesSheet> {
                     alignment: Alignment.centerLeft,
                     child: FilledButton.icon(
                       key: const Key('add-passkey'),
-                      onPressed: _busy ? null : _addPasskey,
+                      onPressed: _busy || !_ready ? null : _addPasskey,
                       icon: const Icon(Icons.add),
                       label: const Text('Add a passkey'),
                     ),
