@@ -6,22 +6,59 @@ import '../../net/room_connection.dart';
 import '../../protocol/protocol.dart';
 import 'queue_view.dart';
 
+const _libraryPage = 20;
+const _remotePage = 10;
+
 class SearchPanel extends StatefulWidget {
-  const SearchPanel({
-    super.key,
-    required this.send,
-    this.enabled = true,
-    this.spotify = false,
-  });
+  const SearchPanel({super.key, required this.send, this.enabled = true});
 
   final Future<Result> Function(Command) send;
   final bool enabled;
 
-  final bool spotify;
-
   @override
   State<SearchPanel> createState() => _SearchPanelState();
 }
+
+class _Group {
+  _Group(SearchGroup g)
+    : source = g.source,
+      label = g.label,
+      status = g.status,
+      detail = g.detail,
+      tracks = [...g.tracks],
+      more = g.more;
+
+  final String source;
+  final String label;
+  final SearchGroupStatus status;
+  final String detail;
+  final List<Track> tracks;
+  bool more;
+  int page = 0;
+  bool loading = false;
+
+  int get pageSize => source == 'library' ? _libraryPage : _remotePage;
+
+  String? get note => switch (status) {
+    SearchGroupStatus.SEARCH_GROUP_STATUS_TIMED_OUT => "didn't answer in time",
+    SearchGroupStatus.SEARCH_GROUP_STATUS_UNAVAILABLE => detail,
+    SearchGroupStatus.SEARCH_GROUP_STATUS_FAILED => 'search failed',
+    _ => tracks.isEmpty ? 'no matches' : null,
+  };
+}
+
+/// Groups a result, treating a server without merged search as one library group.
+List<SearchGroup> groupsOf(SearchResult r) => r.groups.isNotEmpty
+    ? r.groups
+    : [
+        SearchGroup(
+          source: 'library',
+          label: 'Library',
+          tracks: r.tracks,
+          more: r.total > r.tracks.length,
+          status: SearchGroupStatus.SEARCH_GROUP_STATUS_OK,
+        ),
+      ];
 
 class _SearchPanelState extends State<SearchPanel>
     with AutomaticKeepAliveClientMixin {
@@ -30,21 +67,15 @@ class _SearchPanelState extends State<SearchPanel>
   final _controller = TextEditingController();
   Timer? _debounce;
   int _generation = 0;
-  List<Track> _results = const [];
+  List<_Group> _groups = const [];
   String? _error;
   final _requesting = <String>{};
-  String _source = '';
+  bool _recent = false;
+  bool _nonAutoplay = false;
 
-  String get _activeSource => widget.spotify ? _source : '';
-
-  @override
-  void didUpdateWidget(SearchPanel old) {
-    super.didUpdateWidget(old);
-    if (old.spotify && !widget.spotify && _source.isNotEmpty) {
-      _source = '';
-      _search(_controller.text);
-    }
-  }
+  SearchFilter get _filter => _recent
+      ? SearchFilter.SEARCH_FILTER_RECENTLY_ADDED
+      : SearchFilter.SEARCH_FILTER_UNSPECIFIED;
 
   @override
   void dispose() {
@@ -61,9 +92,9 @@ class _SearchPanelState extends State<SearchPanel>
 
   Future<void> _search(String text) async {
     final generation = ++_generation;
-    if (text.trim().isEmpty) {
+    if (text.trim().isEmpty && !_recent) {
       setState(() {
-        _results = const [];
+        _groups = const [];
         _error = null;
       });
       return;
@@ -73,22 +104,53 @@ class _SearchPanelState extends State<SearchPanel>
         Command(
           search: Search(
             query: text,
-            pageSize: _activeSource.isEmpty ? 20 : 10,
-            source: _activeSource,
+            merged: true,
+            filter: _recent ? _filter : null,
           ),
         ),
       );
       if (!mounted || generation != _generation) return;
       setState(() {
-        _results = res.search.tracks;
+        _groups = groupsOf(res.search).map(_Group.new).toList();
         _error = null;
       });
     } catch (e) {
       if (!mounted || generation != _generation) return;
       setState(() {
-        _results = const [];
+        _groups = const [];
         _error = '$e';
       });
+    }
+  }
+
+  Future<void> _more(_Group g) async {
+    final generation = _generation;
+    setState(() => g.loading = true);
+    try {
+      final res = await widget.send(
+        Command(
+          search: Search(
+            query: _controller.text,
+            source: g.source,
+            page: g.page + 1,
+            pageSize: g.pageSize,
+            filter: g.source == 'library' && _recent ? _filter : null,
+          ),
+        ),
+      );
+      if (!mounted || generation != _generation) return;
+      final next = groupsOf(res.search).first;
+      setState(() {
+        g.page++;
+        g.tracks.addAll(next.tracks);
+        g.more = next.more;
+        g.loading = false;
+      });
+    } catch (e) {
+      if (!mounted || generation != _generation) return;
+      setState(() => g.loading = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Could not load more: $e')));
     }
   }
 
@@ -98,7 +160,14 @@ class _SearchPanelState extends State<SearchPanel>
     final messenger = ScaffoldMessenger.of(context);
     String message;
     try {
-      await widget.send(Command(request: Request(track: t.ref)));
+      await widget.send(
+        Command(
+          request: Request(
+            track: t.ref,
+            nonAutoplay: _nonAutoplay ? true : null,
+          ),
+        ),
+      );
       message = 'Requested ${t.title}';
     } on CommandError catch (e) {
       message = 'Could not request ${t.title}: $e';
@@ -120,47 +189,46 @@ class _SearchPanelState extends State<SearchPanel>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (widget.spotify)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: SegmentedButton<String>(
-              key: const Key('search-source'),
-              segments: const [
-                ButtonSegment(
-                  value: '',
-                  icon: Icon(Icons.library_music),
-                  label: Text('Library'),
-                ),
-                ButtonSegment(
-                  value: 'spotify',
-                  icon: Icon(Icons.music_note),
-                  label: Text('Spotify'),
-                ),
-              ],
-              selected: {_activeSource},
-              onSelectionChanged: (s) {
-                setState(() => _source = s.single);
-                _search(_controller.text);
-              },
-            ),
-          ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: TextField(
             key: const Key('search'),
             controller: _controller,
             enabled: widget.enabled,
-            decoration: InputDecoration(
-              labelText: _activeSource.isEmpty
-                  ? 'Search the library'
-                  : 'Search Spotify',
-              prefixIcon: const Icon(Icons.search),
+            decoration: const InputDecoration(
+              labelText: 'Search',
+              prefixIcon: Icon(Icons.search),
             ),
             onChanged: _onChanged,
             onSubmitted: (text) {
               _debounce?.cancel();
               _search(text);
             },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Wrap(
+            spacing: 8,
+            children: [
+              FilterChip(
+                key: const Key('filter-recent'),
+                label: const Text('Recently added'),
+                selected: _recent,
+                onSelected: widget.enabled
+                    ? (v) {
+                        setState(() => _recent = v);
+                        _search(_controller.text);
+                      }
+                    : null,
+              ),
+              FilterChip(
+                key: const Key('non-autoplay'),
+                label: const Text('Keep my requests out of background play'),
+                selected: _nonAutoplay,
+                onSelected: (v) => setState(() => _nonAutoplay = v),
+              ),
+            ],
           ),
         ),
         if (_error != null)
@@ -170,28 +238,55 @@ class _SearchPanelState extends State<SearchPanel>
               style: const TextStyle(color: Colors.redAccent),
             ),
           ),
-        for (final t in _results)
-          ListTile(
-            key: ValueKey('result-${t.ref.source}/${t.ref.id}'),
-            dense: true,
-            title: Text(t.title),
-            subtitle: Text(describeTrack(t)),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ?SourceLink.of(t),
-                FilledButton(
-                  onPressed:
-                      widget.enabled &&
-                          !_requesting.contains('${t.ref.source}/${t.ref.id}')
-                      ? () => _request(t)
-                      : null,
-                  child: const Text('Request'),
-                ),
-              ],
-            ),
-          ),
+        for (final g in _groups) ..._group(g),
       ],
+    );
+  }
+
+  Iterable<Widget> _group(_Group g) sync* {
+    if (_groups.length > 1 || g.note != null) {
+      yield ListTile(
+        key: ValueKey('group-${g.source}'),
+        dense: true,
+        title: Text(g.label, style: Theme.of(context).textTheme.titleSmall),
+        subtitle: g.note == null ? null : Text(g.note!),
+      );
+    }
+    for (final t in g.tracks) {
+      yield _result(t);
+    }
+    if (g.more) {
+      yield Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton(
+          key: ValueKey('more-${g.source}'),
+          onPressed: widget.enabled && !g.loading ? () => _more(g) : null,
+          child: Text('More from ${g.label}'),
+        ),
+      );
+    }
+  }
+
+  Widget _result(Track t) {
+    final key = '${t.ref.source}/${t.ref.id}';
+    final also = t.alsoOn.isEmpty ? '' : ' · also on ${t.alsoOn.join(', ')}';
+    return ListTile(
+      key: ValueKey('result-$key'),
+      dense: true,
+      title: Text(t.title),
+      subtitle: Text('${describeTrack(t)}$also'),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ?SourceLink.of(t),
+          FilledButton(
+            onPressed: widget.enabled && !_requesting.contains(key)
+                ? () => _request(t)
+                : null,
+            child: const Text('Request'),
+          ),
+        ],
+      ),
     );
   }
 }

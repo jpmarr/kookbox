@@ -9,9 +9,7 @@ const _link = 'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT';
 
 void main() {
   group('Spotify', () {
-    testWidgets('searches Spotify in a room that has it, with attribution', (
-      tester,
-    ) async {
+    testWidgets('shows a Spotify group with attribution', (tester) async {
       final browser = await pumpApp(
         tester,
         setUp: (b) => b.on(
@@ -22,23 +20,34 @@ void main() {
       await tester.pumpAndSettle();
       final t = browser.transports.single;
       await goLive(tester, t);
-      expect(find.byKey(const Key('search-source')), findsOneWidget);
-      await tester.tap(find.text('Spotify'));
-      await tester.pump();
       await tester.enterText(find.byKey(const Key('search')), 'never');
       await tester.pump(const Duration(milliseconds: 300));
       final search = t.sent.last;
-      expect(search.search.source, 'spotify');
-      expect(search.search.pageSize, 10);
+      expect(search.search.merged, isTrue);
       t.pushResult(
         Result(
           commandId: search.id,
           search: SearchResult(
-            tracks: [
-              Track(
-                ref: TrackRef(source: 'spotify', id: '4cOdK2wGLETKBW3PvgPWqT'),
-                title: 'Never',
-                link: _link,
+            groups: [
+              SearchGroup(
+                source: 'library',
+                label: 'Library',
+                status: SearchGroupStatus.SEARCH_GROUP_STATUS_OK,
+              ),
+              SearchGroup(
+                source: 'spotify',
+                label: 'Spotify',
+                status: SearchGroupStatus.SEARCH_GROUP_STATUS_OK,
+                tracks: [
+                  Track(
+                    ref: TrackRef(
+                      source: 'spotify',
+                      id: '4cOdK2wGLETKBW3PvgPWqT',
+                    ),
+                    title: 'Never',
+                    link: _link,
+                  ),
+                ],
               ),
             ],
           ),
@@ -46,6 +55,7 @@ void main() {
       );
       await tester.pump();
       await tester.pump();
+      expect(find.byKey(const Key('group-spotify')), findsOneWidget);
       await tester.tap(find.byKey(const Key('source-link')));
       expect(browser.opened, [_link]);
     });

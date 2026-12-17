@@ -16,18 +16,18 @@ import (
 )
 
 type memStore struct {
-	mu      sync.Mutex
-	tracks  map[int64]Track
-	removed map[int64]bool
-	cycle   int64
-	bag     map[int64]int64
-	drawn   map[int64]bool
-	reserve map[int64]int64
-	queue   []*Entry
-	albums  map[int64]int64
-	onAlbum func()
-	nextID  int64
-	panicOn string
+	mu       sync.Mutex
+	tracks   map[int64]Track
+	removed  map[int64]bool
+	cycle    int64
+	bag      map[int64]int64
+	drawn    map[int64]bool
+	reserve  map[int64]int64
+	queue    []*Entry
+	albums   map[int64]int64
+	onAlbum  func()
+	nextID   int64
+	panicOn  string
 	bans     map[BanTarget]Ban
 	volume   int
 	admitted []Admission
