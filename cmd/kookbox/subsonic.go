@@ -79,8 +79,9 @@ func subsonicConfig(e env, name, rawURL string) (subsonic.Config, error) {
 	prefix := subsonicEnv + "_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_")) + "_"
 	cfg := subsonic.Config{Name: name, Format: e.get(prefix + "FORMAT")}
 	u, err := url.Parse(strings.TrimSpace(rawURL))
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" {
-		return cfg, fmt.Errorf("%s: server %q: want an http(s) base URL without credentials or query", subsonicEnv, name)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil ||
+		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(rawURL, "#") {
+		return cfg, fmt.Errorf("%s: server %q: want an http(s) base URL without credentials, query or fragment", subsonicEnv, name)
 	}
 	cfg.BaseURL = u
 	key, err := subsonicKey(e, prefix+"API_KEY")

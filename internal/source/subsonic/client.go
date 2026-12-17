@@ -24,6 +24,7 @@ const (
 	apiVersion   = "1.16.1"
 	clientName   = "kookbox"
 	maxJSON      = 32 << 20
+	maxErrorBody = 64 << 10
 	callTimeout  = 10 * time.Second
 	headerWait   = 15 * time.Second
 	extAPIKey    = "apiKeyAuthentication"
@@ -130,7 +131,10 @@ func (c *client) do(hc *http.Client, req *http.Request, name string) (*http.Resp
 		return nil, fmt.Errorf("%w: subsonic %s: %w", source.ErrUnavailable, name, c.redact(err))
 	}
 	if resp.StatusCode != http.StatusOK {
-		resp.Body.Close()
+		defer resp.Body.Close()
+		if err := c.statusEnvelope(resp); err != nil {
+			return nil, fmt.Errorf("subsonic %s: HTTP %d: %w", name, resp.StatusCode, err)
+		}
 		kind := source.ErrUnavailable
 		if resp.StatusCode == http.StatusNotFound {
 			kind = source.ErrNotFound
@@ -138,6 +142,25 @@ func (c *client) do(hc *http.Client, req *http.Request, name string) (*http.Resp
 		return nil, fmt.Errorf("%w: subsonic %s: HTTP %d", kind, name, resp.StatusCode)
 	}
 	return resp, nil
+}
+
+// statusEnvelope returns the Subsonic error carried by a non-200 response, if any.
+func (c *client) statusEnvelope(resp *http.Response) error {
+	stop := time.AfterFunc(headerWait, func() { _ = resp.Body.Close() })
+	defer stop.Stop()
+	body := io.LimitReader(resp.Body, maxErrorBody)
+	var err error
+	switch envelopeKind(resp.Header.Get("Content-Type")) {
+	case "json":
+		_, err = c.decodeEnvelope(body)
+	case "xml":
+		err = c.decodeXMLError(body)
+	}
+	var ae *APIError
+	if errors.As(err, &ae) {
+		return err
+	}
+	return nil
 }
 
 // redact strips the key from an error; *url.Error would otherwise print the full request URL.
@@ -233,7 +256,7 @@ func (c *client) decodeEnvelope(r io.Reader) (*response, error) {
 		Resp *response `json:"subsonic-response"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r, maxJSON)).Decode(&env); err != nil {
-		return nil, fmt.Errorf("subsonic: bad response: %w", err)
+		return nil, fmt.Errorf("%w: subsonic: bad response: %w", source.ErrUnavailable, c.redact(err))
 	}
 	if env.Resp == nil {
 		return nil, errors.New("subsonic: response has no subsonic-response")
@@ -250,7 +273,7 @@ func (c *client) decodeXMLError(r io.Reader) error {
 		Error  *APIError `xml:"error"`
 	}
 	if err := xml.NewDecoder(io.LimitReader(r, maxJSON)).Decode(&env); err != nil {
-		return fmt.Errorf("subsonic: bad response: %w", err)
+		return fmt.Errorf("%w: subsonic: bad response: %w", source.ErrUnavailable, c.redact(err))
 	}
 	return c.statusError(env.Status, env.Error)
 }

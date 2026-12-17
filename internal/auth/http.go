@@ -132,13 +132,18 @@ func (s *Service) authed(display bool, h principalHandler) http.Handler {
 func (s *Service) inRoom(h roomHandler) http.Handler { return s.roomRoute(false, h) }
 
 // MemberGate admits signed-in devices, displays included, whose user still belongs to some room.
+// Responses are no-store unless h says otherwise.
 func (s *Service) MemberGate(h http.Handler) http.Handler {
-	return s.authed(true, func(w http.ResponseWriter, r *http.Request, p Principal) {
+	gate := s.authed(true, func(w http.ResponseWriter, r *http.Request, p Principal) {
 		if !s.access.InAnyRoom(p.UserID) {
 			s.fail(w, ErrForbidden)
 			return
 		}
 		h.ServeHTTP(w, r)
+	})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		gate.ServeHTTP(w, r)
 	})
 }
 

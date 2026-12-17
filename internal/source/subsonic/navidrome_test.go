@@ -1,6 +1,7 @@
 package subsonic
 
 import (
+	"cmp"
 	"errors"
 	"io"
 	"net/url"
@@ -28,7 +29,10 @@ func navidrome(t *testing.T, mod ...func(*Config)) *Source {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ffmpeg, _ := exec.LookPath("ffmpeg")
+	ffmpeg, err := exec.LookPath(cmp.Or(os.Getenv("KOOKBOX_FFMPEG"), "ffmpeg"))
+	if err != nil {
+		t.Fatalf("ffmpeg is required: %v", err)
+	}
 	cfg := Config{Name: "it", BaseURL: u, APIKey: Secret(key), FFmpeg: ffmpeg}
 	for _, m := range mod {
 		m(&cfg)
@@ -135,10 +139,6 @@ func decodedSeconds(t *testing.T, src *Source, ref source.TrackRef, offset time.
 }
 
 func TestNavidromeOpenDecodes(t *testing.T) {
-	navidrome(t)
-	if _, err := exec.LookPath("ffmpeg"); err != nil {
-		t.Fatal("ffmpeg is required")
-	}
 	for _, format := range []string{"", "raw", "mp3"} {
 		t.Run("format="+format, func(t *testing.T) {
 			src := navidrome(t, func(c *Config) { c.Format = format })

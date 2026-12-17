@@ -794,3 +794,127 @@ func TestCachedArtistsRefusedAfterAuthFailure(t *testing.T) {
 		t.Fatalf("cached browse after a revoked key: %v", err)
 	}
 }
+
+func TestNon200AuthEnvelopeLocksOut(t *testing.T) {
+	f, srv := newFake(t, extAPIKey, extFormPost)
+	f.handlers["getSong"] = func(w http.ResponseWriter, _ url.Values) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write(envelope(map[string]any{"status": "failed", "error": map[string]any{"code": 44, "message": "revoked"}}))
+	}
+	src, _ := newSource(t, srv)
+	if _, err := src.Resolve(t.Context(), source.TrackRef{Source: src.ID(), ID: "s"}); !errors.Is(err, ErrAuth) {
+		t.Fatalf("401 with code 44: %v", err)
+	}
+	pings := len(f.requests("ping"))
+	if err := src.Probe(t.Context()); !errors.Is(err, ErrAuth) {
+		t.Fatalf("after lockout: %v", err)
+	}
+	if len(f.requests("ping")) != pings {
+		t.Fatal("probed again with a rejected key")
+	}
+}
+
+func truncated(w http.ResponseWriter, typ, partial string) {
+	w.Header().Set("Content-Type", typ)
+	w.Header().Set("Content-Length", "100000")
+	_, _ = io.WriteString(w, partial)
+	if fl, ok := w.(http.Flusher); ok {
+		fl.Flush()
+	}
+	panic(http.ErrAbortHandler)
+}
+
+func TestBrokenBodiesBackOff(t *testing.T) {
+	for name, read := range map[string]func(*Source) error{
+		"catalogue": func(src *Source) error {
+			_, err := src.Resolve(context.Background(), source.TrackRef{Source: src.ID(), ID: "s"})
+			return err
+		},
+		"art": func(src *Source) error {
+			body, _, err := src.Art(context.Background(), source.ArtRef{Source: src.ID(), ID: "a"})
+			if err != nil {
+				return err
+			}
+			defer body.Close()
+			_, err = io.ReadAll(body)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, srv := newFake(t, extAPIKey, extFormPost)
+			f.handlers["getSong"] = func(w http.ResponseWriter, _ url.Values) {
+				truncated(w, "application/json", `{"subsonic-response":{"status":"ok","song":{`)
+			}
+			f.handlers["getCoverArt"] = func(w http.ResponseWriter, _ url.Values) {
+				truncated(w, "image/png", "\x89PNG")
+			}
+			src, _ := newSource(t, srv)
+			if err := src.Probe(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if err := read(src); !errors.Is(err, source.ErrUnavailable) {
+				t.Fatalf("broken body: %v", err)
+			}
+			src.mu.Lock()
+			ready := src.ready
+			src.mu.Unlock()
+			if ready {
+				t.Fatal("source still ready after a broken body")
+			}
+		})
+	}
+}
+
+func TestArtistWaiterIsCancellable(t *testing.T) {
+	release := make(chan struct{})
+	f, srv := newFake(t, extAPIKey, extFormPost)
+	f.handlers["getArtists"] = func(w http.ResponseWriter, _ url.Values) {
+		<-release
+		ok(w, map[string]any{"artists": map[string]any{"index": []any{}}})
+	}
+	src, _ := newSource(t, srv)
+	defer close(release)
+	if err := src.Probe(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	go func() { _, _ = src.Browse(context.Background(), source.NodeRef{Source: src.ID()}, source.Page{}) }()
+	for {
+		src.rootMu.Lock()
+		loading := src.rootLoading
+		src.rootMu.Unlock()
+		if loading != nil {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if _, err := src.Browse(ctx, source.NodeRef{Source: src.ID()}, source.Page{}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("got %v", err)
+	}
+	if waited := time.Since(start); waited > 2*time.Second {
+		t.Fatalf("cancelled browse waited %v", waited)
+	}
+}
+
+func TestArtistPagesAreCopies(t *testing.T) {
+	f, srv := newFake(t, extAPIKey, extFormPost)
+	f.handlers["getArtists"] = func(w http.ResponseWriter, _ url.Values) {
+		ok(w, map[string]any{"artists": map[string]any{"index": []any{
+			map[string]any{"artist": []any{map[string]any{"id": "a1", "name": "One"}}},
+		}}})
+	}
+	src, _ := newSource(t, srv)
+	root := source.NodeRef{Source: src.ID()}
+	res, err := src.Browse(t.Context(), root, source.Page{})
+	if err != nil || len(res.Nodes) != 1 {
+		t.Fatalf("%+v, %v", res, err)
+	}
+	res.Nodes[0].Title = "changed"
+	again, err := src.Browse(t.Context(), root, source.Page{})
+	if err != nil || again.Nodes[0].Title != "One" {
+		t.Fatalf("cache shared with a caller: %+v, %v", again, err)
+	}
+}

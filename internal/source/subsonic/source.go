@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -65,9 +66,10 @@ type Source struct {
 	lastErr   string
 	probing   chan struct{}
 
-	rootMu sync.Mutex
-	root   []source.Node
-	rootAt time.Time
+	rootMu      sync.Mutex
+	root        []source.Node
+	rootAt      time.Time
+	rootLoading chan struct{}
 }
 
 var _ source.AudioStreamSource = (*Source)(nil)
@@ -290,7 +292,7 @@ func (s *Source) Browse(ctx context.Context, node source.NodeRef, page source.Pa
 			return source.Results{}, err
 		}
 		w, more := window(nodes, page)
-		return source.Results{Nodes: w, More: more}, nil
+		return source.Results{Nodes: slices.Clone(w), More: more}, nil
 	case source.NodeArtist:
 		if node.ID == "" {
 			return source.Results{}, source.ErrNotFound
@@ -334,11 +336,38 @@ func (s *Source) artists(ctx context.Context) ([]source.Node, error) {
 	if err := s.ensure(ctx); err != nil {
 		return nil, err
 	}
-	s.rootMu.Lock()
-	defer s.rootMu.Unlock()
-	if s.root != nil && s.now().Sub(s.rootAt) < rootTTL {
-		return s.root, nil
+	for {
+		s.rootMu.Lock()
+		if s.root != nil && s.now().Sub(s.rootAt) < rootTTL {
+			nodes := s.root
+			s.rootMu.Unlock()
+			return nodes, nil
+		}
+		if wait := s.rootLoading; wait != nil {
+			s.rootMu.Unlock()
+			select {
+			case <-wait:
+				continue
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		done := make(chan struct{})
+		s.rootLoading = done
+		s.rootMu.Unlock()
+		nodes, err := s.fetchArtists(ctx)
+		s.rootMu.Lock()
+		s.rootLoading = nil
+		if err == nil {
+			s.root, s.rootAt = nodes, s.now()
+		}
+		s.rootMu.Unlock()
+		close(done)
+		return nodes, err
 	}
+}
+
+func (s *Source) fetchArtists(ctx context.Context) ([]source.Node, error) {
 	resp, err := s.call(ctx, "getArtists", nil)
 	if err != nil {
 		return nil, err
@@ -351,7 +380,6 @@ func (s *Source) artists(ctx context.Context) ([]source.Node, error) {
 			}
 		}
 	}
-	s.root, s.rootAt = nodes, s.now()
 	return nodes, nil
 }
 
@@ -379,12 +407,31 @@ func (s *Source) Art(ctx context.Context, ref source.ArtRef) (io.ReadCloser, str
 	if err != nil {
 		return nil, "", s.guard(ctx, err)
 	}
-	return limitedBody{Reader: io.LimitReader(body, maxArt+1), Closer: body}, typ, nil
+	guarded := &guardedReader{r: body, fail: func(err error) error { return s.bodyFailed(ctx, err) }}
+	return limitedBody{Reader: io.LimitReader(guarded, maxArt+1), Closer: body}, typ, nil
 }
 
 type limitedBody struct {
 	io.Reader
 	io.Closer
+}
+
+// bodyFailed treats a response body that breaks off as the server going down.
+func (s *Source) bodyFailed(ctx context.Context, err error) error {
+	return s.guard(ctx, fmt.Errorf("%w: %w", source.ErrUnavailable, err))
+}
+
+type guardedReader struct {
+	r    io.Reader
+	fail func(error) error
+}
+
+func (g *guardedReader) Read(p []byte) (int, error) {
+	n, err := g.r.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) {
+		err = g.fail(err)
+	}
+	return n, err
 }
 
 // Open streams the song from the server and decodes it to source.PCM, starting offset into it.
@@ -411,24 +458,28 @@ func (s *Source) Open(ctx context.Context, ref source.TrackRef, offset time.Dura
 		cancel(nil)
 		return nil, s.guard(ctx, err)
 	}
-	idle := &idleReader{body: stream, idle: s.idle, cancel: cancel, ctx: reqCtx, redact: s.c.redact}
+	idle := &idleReader{body: stream, idle: s.idle, cancel: cancel, ctx: reqCtx, redact: s.c.redact,
+		fail: func(err error) error { return s.bodyFailed(ctx, err) }}
 	buf := bufio.NewReader(idle)
 	head, _ := buf.Peek(12)
 	body := bufferedBody{Reader: buf, Closer: idle}
 	if !needsSeek(typ, head) {
-		return decode.Start(ctx, s.cfg.FFmpeg, decode.Input{Stream: body}, offset)
+		return decode.Start(ctx, s.cfg.FFmpeg, decode.Input{Stream: body, Formats: audioFormats}, offset)
 	}
 	path, err := spool(body)
 	if err != nil {
 		return nil, err
 	}
-	d, err := decode.Start(ctx, s.cfg.FFmpeg, decode.Input{Path: path}, offset)
+	d, err := decode.Start(ctx, s.cfg.FFmpeg, decode.Input{Path: path, Formats: audioFormats}, offset)
 	if err != nil {
 		_ = os.Remove(path)
 		return nil, err
 	}
 	return &spooled{Decoder: d, path: path}, nil
 }
+
+// audioFormats keeps a server's bytes away from demuxers that open further inputs, such as playlists.
+const audioFormats = "mp3,flac,ogg,mov,wav,aiff,aac,matroska,asf,wv,ape"
 
 type bufferedBody struct {
 	*bufio.Reader
@@ -488,19 +539,23 @@ type idleReader struct {
 	ctx    context.Context
 	cancel context.CancelCauseFunc
 	redact func(error) error
+	fail   func(error) error
 }
 
 func (r *idleReader) Read(p []byte) (int, error) {
 	t := time.AfterFunc(r.idle, func() { r.cancel(errStalled) })
 	n, err := r.body.Read(p)
 	t.Stop()
-	if err != nil && !errors.Is(err, io.EOF) {
-		if cause := context.Cause(r.ctx); errors.Is(cause, errStalled) {
-			return n, errStalled
-		}
+	if err == nil || errors.Is(err, io.EOF) {
+		return n, err
+	}
+	switch cause := context.Cause(r.ctx); {
+	case errors.Is(cause, errStalled):
+		return n, r.fail(errStalled)
+	case cause != nil:
 		return n, r.redact(err)
 	}
-	return n, err
+	return n, r.fail(r.redact(err))
 }
 
 func (r *idleReader) Close() error {

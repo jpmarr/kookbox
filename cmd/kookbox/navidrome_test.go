@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"net/url"
 	"os"
 	"os/exec"
@@ -26,7 +27,7 @@ func TestNavidromeThroughTheMixer(t *testing.T) {
 		}
 		t.Skip("no Navidrome; run scripts/navidrome-it.sh")
 	}
-	ffmpeg, err := exec.LookPath("ffmpeg")
+	ffmpeg, err := exec.LookPath(cmp.Or(os.Getenv("KOOKBOX_FFMPEG"), "ffmpeg"))
 	if err != nil {
 		t.Fatal("ffmpeg is required")
 	}

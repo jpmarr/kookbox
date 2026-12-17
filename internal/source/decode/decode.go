@@ -17,9 +17,11 @@ import (
 )
 
 // Input is what ffmpeg reads: a file path, or a stream piped to its stdin.
+// Formats, when set, restricts ffmpeg to those demuxers and to the input's own protocol.
 type Input struct {
-	Path   string
-	Stream io.ReadCloser
+	Path    string
+	Stream  io.ReadCloser
+	Formats string
 }
 
 // Decoder is a running ffmpeg producing PCM on Read. Close kills and reaps it.
@@ -84,6 +86,13 @@ func args(in Input, offset time.Duration) []string {
 	var seek []string
 	if offset > 0 {
 		seek = []string{"-ss", strconv.FormatFloat(offset.Seconds(), 'f', 3, 64)}
+	}
+	if in.Formats != "" {
+		proto := "file"
+		if in.Stream != nil {
+			proto = "pipe"
+		}
+		a = append(a, "-protocol_whitelist", proto, "-format_whitelist", in.Formats)
 	}
 	if in.Stream != nil {
 		// Input-side seeking on a pipe lands short; seeking on the output decodes and discards exactly.

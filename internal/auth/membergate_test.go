@@ -56,3 +56,30 @@ func TestMemberGateHonoursJoinDenial(t *testing.T) {
 		t.Fatalf("member denied Join: %d", rec.Code)
 	}
 }
+
+func TestMemberGateDefaultsToNoStore(t *testing.T) {
+	f := newFixture(t)
+	_, ownerTok := f.owner()
+	gate := f.svc.MemberGate(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/art/local/cached" {
+			w.Header().Set("Cache-Control", "private, max-age=60")
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	for path, want := range map[string]string{"/art/local/1": "no-store", "/art/local/cached": "private, max-age=60"} {
+		for _, tok := range []string{"", ownerTok} {
+			if tok == "" && path != "/art/local/1" {
+				continue
+			}
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			if tok != "" {
+				req.AddCookie(&http.Cookie{Name: insecureCookie, Value: tok})
+			}
+			rec := httptest.NewRecorder()
+			gate.ServeHTTP(rec, req)
+			if got := rec.Header().Get("Cache-Control"); got != want {
+				t.Errorf("%s (signed in %v): Cache-Control %q, want %q", path, tok != "", got, want)
+			}
+		}
+	}
+}

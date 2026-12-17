@@ -216,3 +216,44 @@ func TestStreamClosedOnce(t *testing.T) {
 		t.Fatalf("input closed %d times", in.closes)
 	}
 }
+
+func TestFormatsRefusePlaylists(t *testing.T) {
+	ffmpeg := ffmpegOrSkip(t)
+	dir := t.TempDir()
+	target := filepath.Join(dir, "secret.flac")
+	if err := os.WriteFile(target, encode(t, ffmpeg, "flac", 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	playlist := filepath.Join(dir, "remote")
+	m3u := "#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,\nfile:" + target + "\n#EXT-X-ENDLIST\n"
+	if err := os.WriteFile(playlist, []byte(m3u), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, in := range map[string]Input{
+		"file":   {Path: playlist, Formats: "flac,mp3"},
+		"stream": {Stream: io.NopCloser(strings.NewReader(m3u)), Formats: "flac,mp3"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d, err := Start(t.Context(), ffmpeg, in, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer d.Close()
+			n, err := io.Copy(io.Discard, d)
+			if err == nil || n > 0 {
+				t.Fatalf("playlist decoded %d bytes, err %v", n, err)
+			}
+		})
+	}
+}
+
+func TestFormatsArgs(t *testing.T) {
+	got := strings.Join(args(Input{Path: "/a", Formats: "mp3"}, 0), " ")
+	if !strings.Contains(got, "-protocol_whitelist file -format_whitelist mp3 -i file:/a") {
+		t.Errorf("file args: %s", got)
+	}
+	got = strings.Join(args(Input{Stream: io.NopCloser(nil), Formats: "mp3"}, 0), " ")
+	if !strings.Contains(got, "-protocol_whitelist pipe -format_whitelist mp3 -i pipe:0") {
+		t.Errorf("stream args: %s", got)
+	}
+}
