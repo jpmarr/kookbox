@@ -339,6 +339,69 @@ func TestSpotifyLinkFlow(t *testing.T) {
 	}
 }
 
+func TestSpotifyLinksFromLocalhostThroughTheLoopbackCallback(t *testing.T) {
+	f := newSpotifyFixture(t)
+	f.svc.env.public, _ = url.Parse("http://localhost:8080")
+	f.h = f.svc.handler()
+	f.call("owner", "POST", "/api/spotify/terms", map[string]any{})
+	at := func(host, user, method, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, "http://"+host+path, strings.NewReader(body))
+		if body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		if user != "" {
+			req.Header.Set("X-User", user)
+		}
+		w := httptest.NewRecorder()
+		f.h.ServeHTTP(w, req)
+		return w
+	}
+	if w := at("192.168.1.5:8080", "owner", "POST", "/api/spotify/link", "{}"); w.Code != http.StatusConflict ||
+		!strings.Contains(w.Body.String(), "http://localhost:8080") {
+		t.Fatalf("link from a LAN address: %d %s", w.Code, w.Body)
+	}
+	w := at("localhost:8080", "owner", "POST", "/api/spotify/link", "{}")
+	if w.Code != http.StatusOK {
+		t.Fatalf("link from localhost: %d %s", w.Code, w.Body)
+	}
+	var out map[string]string
+	_ = json.Unmarshal(w.Body.Bytes(), &out)
+	u, _ := url.Parse(out["url"])
+	query := "code=good&state=" + url.QueryEscape(u.Query().Get("state"))
+
+	w = at("127.0.0.1:8080", "", "GET", "/api/spotify/callback?"+query, "")
+	if want := "http://localhost:8080/api/spotify/callback?" + query; w.Code != http.StatusSeeOther || w.Header().Get("Location") != want {
+		t.Fatalf("loopback callback: %d %q, want %q", w.Code, w.Header().Get("Location"), want)
+	}
+	if w := at("localhost:8080", "", "GET", "/api/spotify/callback?"+query, ""); w.Header().Get("Location") != "/?spotify=failed" {
+		t.Fatalf("signed-out callback on localhost must not hop again: %s", w.Header().Get("Location"))
+	}
+	if w := at("localhost:8080", "owner", "GET", "/api/spotify/callback?"+query, ""); w.Header().Get("Location") != "/?spotify=linked" {
+		t.Fatalf("callback on localhost: %s", w.Header().Get("Location"))
+	}
+}
+
+func TestLoopbackPagesGoToLocalhost(t *testing.T) {
+	pages := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	for _, tc := range []struct {
+		public, method, url, want string
+	}{
+		{"http://localhost:8080", "GET", "http://127.0.0.1:8080/room/main?x=1", "http://localhost:8080/room/main?x=1"},
+		{"http://localhost:8080", "GET", "http://[::1]:8080/", "http://localhost:8080/"},
+		{"http://localhost:8080", "GET", "http://localhost:8080/", ""},
+		{"http://localhost:8080", "GET", "http://192.168.1.5:8080/", ""},
+		{"http://localhost:8080", "GET", "http://127.0.0.1:9090/", ""},
+		{"http://localhost:8080", "POST", "http://127.0.0.1:8080/", ""},
+		{"https://kookbox.example", "GET", "http://127.0.0.1:8080/", ""},
+	} {
+		w := httptest.NewRecorder()
+		toLocalhost(tc.public, pages).ServeHTTP(w, httptest.NewRequest(tc.method, tc.url, nil))
+		if got := w.Header().Get("Location"); got != tc.want {
+			t.Errorf("%s %s (public %s): redirect %q, want %q", tc.method, tc.url, tc.public, got, tc.want)
+		}
+	}
+}
+
 func TestSpotifyRoomSettings(t *testing.T) {
 	f := newSpotifyFixture(t)
 	if code, _, _ := f.call("owner", "PUT", "/api/rooms/main/spotify", map[string]any{"deviceId": "dev-1", "enabled": true}); code != http.StatusConflict {

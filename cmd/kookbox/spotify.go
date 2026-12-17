@@ -342,6 +342,12 @@ func sameHost(host string, u *url.URL) bool {
 	return strings.EqualFold(r.Hostname(), u.Hostname()) && cmp.Or(r.Port(), def) == cmp.Or(u.Port(), def)
 }
 
+// linkHere reports whether a link started from this host can finish: on the callback's host, or on the public URL's
+// host, which the callback hands the browser back to.
+func (s *spotifyService) linkHere(host string) bool {
+	return sameHost(host, s.env.redirect) || s.env.public != nil && sameHost(host, s.env.public)
+}
+
 func isJSONRequest(r *http.Request) bool {
 	mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	return mt == "application/json"
@@ -435,14 +441,17 @@ func (s *spotifyService) serveStatus(w http.ResponseWriter, r *http.Request, _ a
 		Linked: st.Linked, RelinkNeeded: st.RelinkNeeded, ExtraScopes: append([]string{}, st.ExtraScopes...),
 		ConsentedAt: millis(st.ConsentedAt), ExpiresAt: millis(st.ExpiresAt), QuotaUntil: millis(st.QuotaUntil),
 		TermsAcked: st.TermsAcked, TermsVersion: st.TermsVersion, PolicyURL: spotify.PolicyURL,
-		RedirectURI: s.env.redirect.String(), LinkHere: sameHost(r.Host, s.env.redirect),
+		RedirectURI: s.env.redirect.String(), LinkHere: s.linkHere(r.Host),
 	})
 }
 
 func (s *spotifyService) serveLink(w http.ResponseWriter, r *http.Request, p auth.Principal) {
-	if !sameHost(r.Host, s.env.redirect) {
-		writeAPIError(w, http.StatusConflict, fmt.Sprintf("Spotify sends you back to %s, so open Kookbox there to link it",
-			s.env.redirect.Scheme+"://"+s.env.redirect.Host))
+	if !s.linkHere(r.Host) {
+		home := s.env.redirect
+		if s.env.public != nil {
+			home = s.env.public
+		}
+		writeAPIError(w, http.StatusConflict, fmt.Sprintf("open Kookbox at %s to link Spotify", home.Scheme+"://"+home.Host))
 		return
 	}
 	st, err := s.acct.Status(r.Context())
@@ -463,11 +472,17 @@ func (s *spotifyService) serveLink(w http.ResponseWriter, r *http.Request, p aut
 }
 
 func (s *spotifyService) serveCallback(w http.ResponseWriter, r *http.Request) {
+	p, err := s.auth.Authenticate(w, r)
+	if errors.Is(err, auth.ErrUnauthenticated) && s.env.public != nil && !sameHost(r.Host, s.env.public) {
+		// Spotify only returns to a loopback IP over http, but the session cookie lives on the public host.
+		http.Redirect(w, r, s.env.public.Scheme+"://"+s.env.public.Host+spotifyCallbackPath+"?"+r.URL.RawQuery, http.StatusSeeOther)
+		return
+	}
 	q := r.URL.Query()
 	r.URL.RawQuery = ""
 	state, code := q.Get("state"), q.Get("code")
 	result := "failed"
-	if p, err := s.auth.Authenticate(w, r); err == nil && p.ServerOwner && p.Display == 0 && state != "" && code != "" && q.Get("error") == "" {
+	if err == nil && p.ServerOwner && p.Display == 0 && state != "" && code != "" && q.Get("error") == "" {
 		err := s.acct.CompleteLink(r.Context(), state, code, p.UserID, p.DeviceID)
 		switch {
 		case err == nil:

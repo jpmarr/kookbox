@@ -59,7 +59,7 @@ Spotify plays on the host's own Spotify Connect device (the desktop app, a speak
 
 1. Register a new app at developer.spotify.com (Personal tier) just for Kookbox. Reusing an app carries over every scope it was ever granted. Add the redirect URI `http://127.0.0.1:8080/api/spotify/callback`, plus `https://<host>/api/spotify/callback` if you serve Kookbox over HTTPS. No client secret is needed (PKCE).
 2. Set `KOOKBOX_SPOTIFY_CLIENT_ID` and `KOOKBOX_SECRET_KEY` (from `kookbox admin genkey`), and restart.
-3. Open Kookbox at the redirect URI's origin (for example `http://127.0.0.1:8080` on the host), open the room menu → **Spotify**, acknowledge the terms and tap **Connect Spotify**.
+3. Sign in at `KOOKBOX_PUBLIC_URL` (by default `http://localhost:8080`, where passkeys work), open the room menu → **Spotify**, acknowledge the terms and tap **Connect Spotify**. Spotify returns to `127.0.0.1`, and Kookbox hands you straight back to `localhost` to finish linking.
 4. Choose the Connect device and turn on **Use Spotify in this room** (one room at a time). Guests then get a Library | Spotify switch in search.
 
 A link lasts 180 days, and the sheet reminds you to link again before it expires. Spotify tracks always start after a hard cut, never crossfaded. Rooms marked **Venue or commercial use** cannot use Spotify. Requested Spotify tracks join the library but never play in the background shuffle.

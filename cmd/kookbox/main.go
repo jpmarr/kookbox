@@ -131,6 +131,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	}
 	var spot *spotifyService
 	if spotifyCfg != nil {
+		spotifyCfg.public, _ = url.Parse(opts.publicURL)
 		spot = newSpotifyService(spotifyCfg, st, authn, authn.Access().ForRoom, logger.With("source", "spotify"))
 		remoteSources = append(remoteSources, spot.Source)
 		opts.spotify = spot.handler()
@@ -274,12 +275,30 @@ func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway
 		w.Header().Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok", "version": version})
 	})
+	pages := web.NewHandler(files)
 	if opts.devProxy != nil {
-		mux.Handle("/", web.NewDevProxy(opts.devProxy))
-	} else {
-		mux.Handle("/", web.NewHandler(files))
+		pages = web.NewDevProxy(opts.devProxy)
 	}
+	mux.Handle("/", toLocalhost(opts.publicURL, pages))
 	return mux, gw
+}
+
+// toLocalhost sends pages opened on a loopback IP to the public URL when that is http://localhost, the only local
+// origin where passkeys work and so where the session cookie lives.
+func toLocalhost(publicURL string, h http.Handler) http.Handler {
+	pub, err := url.Parse(publicURL)
+	if err != nil || pub.Scheme != "http" || !strings.EqualFold(pub.Hostname(), "localhost") {
+		return h
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := url.URL{Host: r.Host}
+		if (r.Method == http.MethodGet || r.Method == http.MethodHead) && isLoopbackIP(host.Hostname()) &&
+			cmp.Or(host.Port(), "80") == cmp.Or(pub.Port(), "80") {
+			http.Redirect(w, r, "http://"+pub.Host+r.URL.RequestURI(), http.StatusTemporaryRedirect)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
 }
 
 func isLocalhost(raw string) bool {

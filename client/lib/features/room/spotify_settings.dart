@@ -279,8 +279,8 @@ class _SpotifySettingsSheetState extends ConsumerState<SpotifySettingsSheet> {
         ),
       if (!s.linkHere)
         Text(
-          'Spotify sends you back to ${Uri.parse(s.redirectUri).origin}, so '
-          'open Kookbox there to link it.',
+          'Open Kookbox at the address in your owner link to connect '
+          'Spotify.',
           key: const Key('spotify-link-elsewhere'),
           style: text.bodySmall,
         ),

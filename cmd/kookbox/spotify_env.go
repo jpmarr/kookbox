@@ -20,6 +20,7 @@ const (
 type spotifyEnv struct {
 	clientID string
 	redirect *url.URL
+	public   *url.URL
 	key      seal.Key
 	handover time.Duration
 	// Tests point these at a fake Spotify.
