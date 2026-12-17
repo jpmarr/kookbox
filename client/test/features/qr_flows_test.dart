@@ -98,7 +98,8 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.byType(DisplayRoomView), findsOneWidget);
-      expect(find.text('Speaker off'), findsOneWidget);
+      expect(find.text('Connecting to the stream…'), findsOneWidget);
+      expect(browser.audio.played, hasLength(1));
       expect(find.byKey(const Key('join-qr')), findsOneWidget);
       expect(find.text('Scan to join'), findsOneWidget);
       expect(find.text('New code in 2:00'), findsOneWidget);
@@ -435,18 +436,20 @@ void main() {
           name: 'Display · main',
           displayRoom: 'main',
           at: '/display',
-          setUp: (b) => b.on(
-            'POST /api/rooms/main/join-code',
-            (_) => ApiResponse(200, {
-              'mode': 'frozen',
-              'approval': false,
-              'url': 'https://kookbox.test/join#t=abc',
-              'expiresAt': clock
-                  .now()
-                  .add(const Duration(minutes: 10))
-                  .toIso8601String(),
-            }),
-          ),
+          setUp: (b) => b
+            ..settings['kookbox.speaker'] = 'off'
+            ..on(
+              'POST /api/rooms/main/join-code',
+              (_) => ApiResponse(200, {
+                'mode': 'frozen',
+                'approval': false,
+                'url': 'https://kookbox.test/join#t=abc',
+                'expiresAt': clock
+                    .now()
+                    .add(const Duration(minutes: 10))
+                    .toIso8601String(),
+              }),
+            ),
         );
         await tester.pump();
         await tester.pump();

@@ -115,18 +115,23 @@ type Room struct {
 
 	playing    string
 	playingPos *uint64
-	unsaved    int64
-	lastHead   *Entry
-	lastPos    *uint64
-	cued       string
-	graceGen   int
-	failures   int
-	backoff    bool
-	skipping   bool
-	skipBy     string
-	skipEntry  string
-	skipReason kookboxv1.QueueChangeReason
-	panics     []time.Time
+	progress   *kookboxv1.Progress
+	progressOf string
+	endedPos   *uint64
+	// streamPaused is the player's confirmed transport; paused is the requested one.
+	streamPaused bool
+	unsaved      int64
+	lastHead     *Entry
+	lastPos      *uint64
+	cued         string
+	graceGen     int
+	failures     int
+	backoff      bool
+	skipping     bool
+	skipBy       string
+	skipEntry    string
+	skipReason   kookboxv1.QueueChangeReason
+	panics       []time.Time
 
 	polls   map[string]*poll
 	pollSeq uint64
@@ -569,7 +574,12 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 		case Failed:
 			return r.failed(ctx, m.ev)
 		case Stalled, Unstalled:
-			r.stall(m.ev)
+			if r.stall(m.ev) {
+				r.progressed(m.ev)
+			}
+		case Paused, Resumed:
+			r.streamPaused = m.ev.Kind == Paused
+			r.progressed(m.ev)
 		}
 	case msgLibrary:
 		return r.libraryChanged(ctx)
@@ -823,6 +833,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 	}
 	r.playing, r.playingPos = ev.EntryID, position(ev)
 	if r.head != nil && r.head.key() == ev.EntryID {
+		r.beginProgress(ev.EntryID)
 		if r.headStarted {
 			return nil
 		}
@@ -833,6 +844,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 		r.unsaved = 0
 		r.headStarted, r.headPos = true, r.playingPos
 		r.publishTrack()
+		r.broadcastProgress()
 		r.recue()
 		return nil
 	}
@@ -842,6 +854,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 		r.player.Skip(ev.EntryID)
 		return nil
 	}
+	r.beginProgress(ev.EntryID)
 	e := r.upcoming[idx]
 	up := without(r.upcoming, e)
 	var removed []*Entry
@@ -861,6 +874,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 	}
 	r.sweepPolls()
 	r.publishTrack()
+	r.broadcastProgress()
 	r.publishQueue(reason, by, []*kookboxv1.QueueOp{removeOp(e)})
 	if err := r.refill(ctx); err != nil {
 		return err
@@ -871,6 +885,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 
 func (r *Room) ended(ctx context.Context, ev PlayerEvent) error {
 	if r.playing == ev.EntryID {
+		r.progressed(ev)
 		r.clearStall(r.playing)
 		r.playing, r.playingPos = "", nil
 	}
@@ -886,7 +901,7 @@ func (r *Room) ended(ctx context.Context, ev PlayerEvent) error {
 	if err := r.commit(ctx, Change{Removed: []*Entry{r.head}, Order: r.upcoming}); err != nil {
 		return err
 	}
-	r.lastHead, r.lastPos = r.head, r.headPos
+	r.lastHead, r.lastPos, r.endedPos = r.head, r.headPos, position(ev)
 	r.head, r.headStarted, r.headPos = nil, false, nil
 	r.graceGen++
 	gen := r.graceGen

@@ -98,8 +98,12 @@ The 2008 feel in a 2026 form:
 
 - This is the same Flutter app, on route `/display`. It runs full-screen on the box next to the speakers (a TV, a Pi touchscreen, an old tablet), signed in with a **display device** session.
 - It shows now-playing at large scale, the upcoming queue, poll pies, toasts, event FX and the **rotating join QR** ([ADR-0006](adr/0006-auth-device-links-and-qr.md)).
-- It doubles as the **browser speaker**: it plays `/rooms/{id}/stream.mp3`. Chrome's autoplay policy needs one tap ("Start speaker") unless the kiosk runs with an autoplay policy flag. On a Pi kiosk we document `--autoplay-policy=no-user-gesture-required`.
-- It reports its audio playback offset, so the UI aligns with what people hear.
+- It doubles as the **browser speaker**: it plays `/rooms/{id}/stream.mp3`, and starts by itself unless someone pressed "Stop speaker" on that device.
+  - Chrome's autoplay policy usually refuses that start. The display then asks for a tap, and any click, touch or key press on the page starts it. Safari always needs the tap.
+  - A kiosk avoids the tap with Chrome's autoplay flag. On macOS: `open -na "Google Chrome" --args --kiosk --autoplay-policy=no-user-gesture-required http://localhost:8080/display`. On a Pi: `chromium --kiosk --autoplay-policy=no-user-gesture-required http://localhost:8080/display`.
+  - Chrome's media engagement index can also allow autoplay on a profile that has played media on the site before, so test the kiosk setup with a clean profile.
+  - It recovers on its own from stalls, dropped connections, drift of more than 4 s behind live and encoder restarts.
+- It works out which position of the room stream it is playing out (see the stream anchor in [architecture.md](architecture.md)). Now playing and the progress bar follow what people hear, not what the server has just started. Add `?syncdebug=1` to log `display-now-playing <entryId> <performance.now()>` to the console on each change.
 
 ## 8. How the web build is served
 

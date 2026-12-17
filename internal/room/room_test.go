@@ -3,6 +3,7 @@ package room
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -752,6 +753,189 @@ func TestRecoveryClearsSkipAttribution(t *testing.T) {
 			if q := ev.GetQueueChanged(); q.GetReason() == kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_SKIPPED {
 				t.Fatalf("natural advance reported as skipped by %q", q.GetByUserId())
 			}
+		}
+	})
+}
+
+func progressEvents(sub *subscriber) []string {
+	sub.mu.Lock()
+	defer sub.mu.Unlock()
+	var out []string
+	for _, ev := range sub.events {
+		if p := ev.GetProgressChanged(); p != nil {
+			g := p.GetProgress()
+			out = append(out, fmt.Sprintf("%s@%d:%d:%v", p.GetEntryId(), g.GetAtStreamPosMs(), g.GetElapsedMs(), g.GetRunning()))
+		}
+	}
+	return out
+}
+
+func TestProgressFollowsTheStream(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, _, sub := scripted(t, 5, 2)
+		sub.progress = true
+		id := startCued(t, r, p)
+		ev := func(k PlayerEventKind, entry string, pos, elapsed time.Duration) {
+			p.send(PlayerEvent{Kind: k, EntryID: entry, Pos: pos, Elapsed: elapsed, OnStream: true})
+		}
+		ev(Paused, id, 11500*time.Millisecond, 10*time.Second)
+		ev(Stalled, "other", 12*time.Second, 0)
+		ev(Resumed, id, 41500*time.Millisecond, 10*time.Second)
+		ev(Stalled, id, 50*time.Second, 18500*time.Millisecond)
+		ev(Unstalled, id, 52*time.Second, 18500*time.Millisecond)
+		ev(Paused, "", 60*time.Second, 0)
+		stateOf(t, r)
+
+		want := []string{
+			id + "@1500:0:true",
+			id + "@11500:10000:false",
+			id + "@41500:10000:true",
+			id + "@50000:18500:false",
+			id + "@52000:18500:true",
+		}
+		if got := progressEvents(sub); !slices.Equal(got, want) {
+			t.Fatalf("progress events %v, want %v", got, want)
+		}
+
+		late := &subscriber{}
+		join(t, r, late, "", 0)
+		snap := late.events[0].GetSnapshot()
+		if g := snap.GetNowPlayingProgress(); g.GetAtStreamPosMs() != 52000 || g.GetElapsedMs() != 18500 || !g.GetRunning() {
+			t.Fatalf("snapshot progress %v", g)
+		}
+		checkModel(t, r, sub)
+	})
+}
+
+func TestProgressAfterPausedStart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, _, sub := scripted(t, 5, 2)
+		sub.progress = true
+		p.send(PlayerEvent{Kind: Paused, Pos: time.Second, OnStream: true})
+		id := startCued(t, r, p)
+		late := &subscriber{}
+		join(t, r, late, "", 0)
+		if g := late.events[0].GetSnapshot().GetNowPlayingProgress(); g.GetAtStreamPosMs() != 1500 || g.GetRunning() {
+			t.Fatalf("snapshot progress %v", g)
+		}
+		p.send(PlayerEvent{Kind: Ended, EntryID: id, Pos: 9 * time.Second, Elapsed: 0, OnStream: true})
+		stateOf(t, r)
+		if got := progressEvents(sub); !slices.Equal(got, []string{id + "@1500:0:false", id + "@9000:0:false"}) {
+			t.Fatalf("progress events %v", got)
+		}
+	})
+}
+
+func TestTimerPlayerHasNoProgress(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, _, sub := scripted(t, 5, 2)
+		sub.progress = true
+		stateOf(t, r)
+		id := p.lastCue()
+		p.send(PlayerEvent{Kind: Started, EntryID: id})
+		p.send(PlayerEvent{Kind: Paused, EntryID: id})
+		stateOf(t, r)
+		late := &subscriber{}
+		join(t, r, late, "", 0)
+		if late.events[0].GetSnapshot().NowPlayingProgress != nil || progressEvents(sub) != nil {
+			t.Fatal("progress without a stream")
+		}
+	})
+}
+
+func TestIdleTrackChangedCarriesTheEndPosition(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, _, sub := scripted(t, 1, 0)
+		id := startCued(t, r, p)
+		p.send(PlayerEvent{Kind: Ended, EntryID: id, Pos: 70 * time.Second, OnStream: true})
+		time.Sleep(2 * DefaultEndGrace)
+		synctest.Wait()
+		tcs := sub.trackChanges()
+		last := tcs[len(tcs)-1].GetTrackChanged()
+		if last.Entry != nil || last.GetStartsAtStreamPosMs() != 70000 {
+			t.Fatalf("idle TrackChanged %v", last)
+		}
+	})
+}
+
+func TestProgressIsOptInAndResentOnResume(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, _, old := scripted(t, 5, 2)
+		id := startCued(t, r, p)
+		p.send(PlayerEvent{Kind: Paused, EntryID: id, Pos: 5 * time.Second, Elapsed: 3500 * time.Millisecond, OnStream: true})
+		stateOf(t, r)
+		if progressEvents(old) != nil {
+			t.Fatal("progress sent to a client that did not ask for it")
+		}
+		checkModel(t, r, old)
+
+		st := stateOf(t, r)
+		back := &subscriber{progress: true}
+		join(t, r, back, st.epoch, st.seq)
+		if got := progressEvents(back); !slices.Equal(got, []string{id + "@5000:3500:false"}) {
+			t.Fatalf("progress on resume %v", got)
+		}
+	})
+}
+
+func TestFinalProgressSurvivesTheHandoffGrace(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, _, sub := scripted(t, 1, 0)
+		sub.progress = true
+		id := startCued(t, r, p)
+		p.send(PlayerEvent{Kind: Paused, EntryID: id, Pos: 5 * time.Second, Elapsed: 3500 * time.Millisecond, OnStream: true})
+		p.send(PlayerEvent{Kind: Ended, EntryID: id, Pos: 6 * time.Second, Elapsed: 3500 * time.Millisecond, OnStream: true})
+		st := stateOf(t, r)
+
+		late := &subscriber{}
+		join(t, r, late, "", 0)
+		g := late.events[0].GetSnapshot().GetNowPlayingProgress()
+		if late.events[0].GetSnapshot().GetNowPlaying().GetId() != id || g.GetAtStreamPosMs() != 6000 || g.GetElapsedMs() != 3500 || g.GetRunning() {
+			t.Fatalf("snapshot during the grace: %v", late.events[0].GetSnapshot())
+		}
+		back := &subscriber{progress: true}
+		join(t, r, back, st.epoch, st.seq)
+		if got := progressEvents(back); !slices.Equal(got, []string{id + "@6000:3500:false"}) {
+			t.Fatalf("resumed join during the grace %v", got)
+		}
+
+		time.Sleep(2 * DefaultEndGrace)
+		synctest.Wait()
+		again := &subscriber{progress: true}
+		st = stateOf(t, r)
+		join(t, r, again, st.epoch, st.seq)
+		if got := progressEvents(again); got != nil {
+			t.Fatalf("progress after going idle %v", got)
+		}
+	})
+}
+
+func TestGraceKeepsTheEndedTrackState(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, _, sub := scripted(t, 1, 0)
+		sub.progress = true
+		id := startCued(t, r, p)
+		p.send(PlayerEvent{Kind: Paused, EntryID: id, Pos: 5 * time.Second, Elapsed: 3500 * time.Millisecond, OnStream: true})
+		p.send(PlayerEvent{Kind: Ended, EntryID: id, Pos: 6 * time.Second, Elapsed: 3500 * time.Millisecond, OnStream: true})
+		p.send(PlayerEvent{Kind: Resumed, Pos: 7 * time.Second, OnStream: true})
+		p.send(PlayerEvent{Kind: Started, EntryID: "ghost", Pos: 7 * time.Second, OnStream: true})
+		stateOf(t, r)
+
+		late := &subscriber{}
+		join(t, r, late, "", 0)
+		if g := late.events[0].GetSnapshot().GetNowPlayingProgress(); g.GetAtStreamPosMs() != 6000 || g.GetRunning() {
+			t.Fatalf("snapshot progress %v", g)
+		}
+		want := []string{id + "@1500:0:true", id + "@5000:3500:false", id + "@6000:3500:false"}
+		if got := progressEvents(sub); !slices.Equal(got, want) {
+			t.Fatalf("progress events %v, want %v", got, want)
+		}
+		p.send(PlayerEvent{Kind: Ended, EntryID: "ghost", Pos: 7 * time.Second, OnStream: true})
+		time.Sleep(2 * DefaultEndGrace)
+		synctest.Wait()
+		tcs := sub.trackChanges()
+		if last := tcs[len(tcs)-1].GetTrackChanged(); last.Entry != nil || last.GetStartsAtStreamPosMs() != 6000 {
+			t.Fatalf("idle TrackChanged %v", last)
 		}
 	})
 }

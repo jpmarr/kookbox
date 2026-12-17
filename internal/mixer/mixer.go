@@ -54,10 +54,12 @@ const (
 )
 
 // Event reports a change on the room stream. Failed means the item never started.
+// Elapsed is how much of the item had been played at StreamPos.
 type Event struct {
 	Kind      EventKind
 	ItemID    string
 	StreamPos StreamPos
+	Elapsed   StreamPos
 	Reason    EndReason
 	Err       error
 }
@@ -298,15 +300,23 @@ func (m *Mixer) applyCommands() {
 		case cmdPause:
 			if !m.paused {
 				m.paused = true
-				m.emit(Event{Kind: Paused, StreamPos: m.framePos})
+				m.emit(m.currentEvent(Paused))
 			}
 		case cmdResume:
 			if m.paused {
 				m.paused = false
-				m.emit(Event{Kind: Resumed, StreamPos: m.framePos})
+				m.emit(m.currentEvent(Resumed))
 			}
 		}
 	}
+}
+
+func (m *Mixer) currentEvent(k EventKind) Event {
+	e := Event{Kind: k, StreamPos: m.framePos}
+	if m.current != nil {
+		e.ItemID, e.Elapsed = m.current.item.ID, m.current.played
+	}
+	return e
 }
 
 func (m *Mixer) skip() {
@@ -389,7 +399,7 @@ func (m *Mixer) mixFrame() (l, r float32) {
 		if ok {
 			if d.stalled {
 				d.stalled = false
-				m.emit(Event{Kind: Unstalled, ItemID: d.item.ID, StreamPos: m.framePos})
+				m.emit(Event{Kind: Unstalled, ItemID: d.item.ID, StreamPos: m.framePos, Elapsed: d.played - 1})
 			}
 			return l + fl, r + fr
 		}
@@ -397,7 +407,7 @@ func (m *Mixer) mixFrame() (l, r float32) {
 			if !d.stalled {
 				d.stalled = true
 				m.stats.underruns.Add(1)
-				m.emit(Event{Kind: Stalled, ItemID: d.item.ID, StreamPos: m.framePos})
+				m.emit(Event{Kind: Stalled, ItemID: d.item.ID, StreamPos: m.framePos, Elapsed: d.played})
 			}
 			return l, r
 		}
@@ -450,7 +460,7 @@ func (m *Mixer) promote(kind fadeKind, frames int) {
 func (m *Mixer) endCurrent(reason EndReason, err error, kind fadeKind, frames int) {
 	d := m.current
 	m.current = nil
-	m.emit(Event{Kind: Ended, ItemID: d.item.ID, StreamPos: m.framePos, Reason: reason, Err: err})
+	m.emit(Event{Kind: Ended, ItemID: d.item.ID, StreamPos: m.framePos, Elapsed: d.played, Reason: reason, Err: err})
 	if kind == fadeNone || d.ring.len() == 0 {
 		d.retire()
 		return

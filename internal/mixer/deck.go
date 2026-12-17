@@ -40,6 +40,7 @@ type deck struct {
 	fadeLen   int
 	fadeStart float32
 	stalled   bool
+	played    StreamPos
 }
 
 func startDeck(parent context.Context, it *Item, frames int, slots chan struct{}, wg *sync.WaitGroup) *deck {
@@ -144,6 +145,7 @@ func (d *deck) next() (l, r float32, ok, done bool) {
 	if !ok {
 		return 0, 0, false, false
 	}
+	d.played++
 	g := d.gain()
 	if d.fade != fadeNone {
 		d.fadePos++

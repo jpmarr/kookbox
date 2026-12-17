@@ -6,8 +6,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../net/backoff.dart';
 import '../../net/room_connection.dart';
+import '../../platform/browser.dart';
 import '../../state/providers.dart';
 import '../room/queue_view.dart';
+import 'heard_now_playing.dart';
 import 'join_qr_panel.dart';
 import 'pairing_screen.dart';
 import 'speaker.dart';
@@ -92,20 +94,76 @@ class DisplayRoomView extends ConsumerStatefulWidget {
   ConsumerState<DisplayRoomView> createState() => _DisplayRoomViewState();
 }
 
+const speakerSetting = 'kookbox.speaker';
+
 class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
   late final Speaker _speaker;
+  late final StreamSubscription<void> _wakeups;
+  void Function()? _cancelGesture;
+  late final bool _syncDebug;
 
   @override
   void initState() {
     super.initState();
+    final browser = ref.read(browserProvider);
+    _syncDebug = browser.base.queryParameters['syncdebug'] == '1';
     _speaker = Speaker(
       roomId: widget.roomId,
-      audio: ref.read(browserProvider).createAudio(),
+      audio: browser.createAudio(),
+      fetch: (path) => browser.api('GET', path),
+    )..addListener(_speakerChanged);
+    _wakeups = browser.wakeups.listen((_) => _speaker.wake());
+    if (_readSetting(browser) != 'off') unawaited(_speaker.start());
+  }
+
+  void _speakerChanged() {
+    final blocked = _speaker.value == SpeakerStatus.blocked;
+    if (blocked && _cancelGesture == null) {
+      _cancelGesture = ref
+          .read(browserProvider)
+          .onActivation(_speaker.startFromGesture);
+    } else if (!blocked) {
+      _cancelGesture?.call();
+      _cancelGesture = null;
+    }
+  }
+
+  String? _readSetting(Browser browser) {
+    try {
+      return browser.readSetting(speakerSetting);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _saveSetting(String? value) {
+    try {
+      ref.read(browserProvider).writeSetting(speakerSetting, value);
+    } catch (_) {}
+  }
+
+  void _startSpeaker() {
+    _speaker.startFromGesture();
+    _saveSetting(null);
+  }
+
+  void _stopSpeaker() {
+    _speaker.stop();
+    _saveSetting('off');
+  }
+
+  void _logShown(String? entryId) {
+    // ignore: avoid_print
+    print(
+      'display-now-playing ${entryId ?? '-'} '
+      '${ref.read(browserProvider).monotonicMs.toStringAsFixed(1)}',
     );
   }
 
   @override
   void dispose() {
+    _cancelGesture?.call();
+    unawaited(_wakeups.cancel());
     _speaker.dispose();
     super.dispose();
   }
@@ -132,11 +190,15 @@ class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
           valueListenable: _speaker,
           builder: (context, status, _) => SpeakerControl(
             status: status,
-            onStart: _speaker.start,
-            onStop: _speaker.stop,
+            onStart: _startSpeaker,
+            onStop: _stopSpeaker,
           ),
         ),
-      NowPlaying(entry: view.room.nowPlaying, large: true),
+      HeardNowPlaying(
+        room: view.room,
+        speaker: _speaker,
+        onShown: _syncDebug ? _logShown : null,
+      ),
       const Divider(),
       QueueList(queue: view.room.queue, large: true),
     ];
@@ -193,7 +255,7 @@ class SpeakerControl extends StatelessWidget {
   Widget build(BuildContext context) {
     final (label, running) = switch (status) {
       SpeakerStatus.off => ('Speaker off', false),
-      SpeakerStatus.blocked => ('The browser blocked playback', false),
+      SpeakerStatus.blocked => ('Tap anywhere to start the speaker', false),
       SpeakerStatus.connecting => ('Connecting to the stream…', true),
       SpeakerStatus.playing => ('Speaker on', true),
       SpeakerStatus.retrying => ('Stream lost, reconnecting…', true),

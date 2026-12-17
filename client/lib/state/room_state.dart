@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:fixnum/fixnum.dart';
 
 import '../protocol/protocol.dart';
@@ -10,6 +12,23 @@ class ResyncRequired implements Exception {
   @override
   String toString() => 'ResyncRequired: $reason';
 }
+
+/// Where the stream was in [entry] at [atStreamPosMs]; null [entry] means idle.
+class ProgressPoint {
+  const ProgressPoint({
+    required this.entry,
+    required this.atStreamPosMs,
+    this.elapsedMs = 0,
+    this.running = true,
+  });
+
+  final QueueEntry? entry;
+  final int atStreamPosMs;
+  final int elapsedMs;
+  final bool running;
+}
+
+const timelineHistoryMs = 60000;
 
 class RoomState {
   RoomState({
@@ -24,8 +43,10 @@ class RoomState {
     this.stalled = false,
     List<BanInfo> bans = const [],
     Map<String, PermissionWindow> policy = const {},
+    List<ProgressPoint> timeline = const [],
   }) : seq = seq ?? Int64.ZERO,
        queue = List.unmodifiable(queue),
+       timeline = List.unmodifiable(timeline),
        bans = List.unmodifiable(bans),
        policy = Map.unmodifiable(policy);
 
@@ -43,6 +64,9 @@ class RoomState {
   /// The user's quota windows by permission name; empty until the server sends them.
   final Map<String, PermissionWindow> policy;
 
+  /// What the room stream carried, by stream position, for listeners who hear it late.
+  final List<ProgressPoint> timeline;
+
   bool get hasSnapshot => epoch.isNotEmpty;
 
   RoomState _with({
@@ -55,6 +79,7 @@ class RoomState {
     bool? stalled,
     List<BanInfo>? bans,
     Map<String, PermissionWindow>? policy,
+    List<ProgressPoint>? timeline,
   }) => RoomState(
     roomId: roomId,
     epoch: epoch,
@@ -69,7 +94,56 @@ class RoomState {
     stalled: stalled ?? this.stalled,
     bans: bans ?? this.bans,
     policy: policy ?? this.policy,
+    timeline: timeline ?? this.timeline,
   );
+}
+
+List<ProgressPoint> _appendPoint(
+  List<ProgressPoint> timeline,
+  ProgressPoint p,
+) {
+  final kept = [
+    for (final q in timeline)
+      if (q.atStreamPosMs < p.atStreamPosMs ||
+          q.atStreamPosMs == p.atStreamPosMs && q.entry?.id != p.entry?.id)
+        q,
+  ];
+  final cutoff = p.atStreamPosMs - timelineHistoryMs;
+  final first = kept.lastIndexWhere((q) => q.atStreamPosMs <= cutoff);
+  return [...kept.skip(max(first, 0)), p];
+}
+
+List<ProgressPoint> _seedTimeline(RoomState old, Snapshot s) {
+  if (!s.hasNowPlaying()) {
+    final known =
+        old.epoch == s.epoch && old.timeline.lastOrNull?.entry == null;
+    return known && old.timeline.isNotEmpty
+        ? old.timeline
+        : const [ProgressPoint(entry: null, atStreamPosMs: 0)];
+  }
+  if (!s.hasNowPlayingStartsAtStreamPosMs()) return const [];
+  final start = s.nowPlayingStartsAtStreamPosMs.toInt();
+  var timeline = old.epoch == s.epoch ? old.timeline : const <ProgressPoint>[];
+  final known = timeline.any((p) => p.entry?.id == s.nowPlaying.id);
+  if (!known) {
+    timeline = _appendPoint(
+      timeline,
+      ProgressPoint(entry: s.nowPlaying, atStreamPosMs: start),
+    );
+  }
+  if (s.hasNowPlayingProgress()) {
+    final g = s.nowPlayingProgress;
+    timeline = _appendPoint(
+      timeline,
+      ProgressPoint(
+        entry: s.nowPlaying,
+        atStreamPosMs: g.atStreamPosMs.toInt(),
+        elapsedMs: g.elapsedMs,
+        running: g.running,
+      ),
+    );
+  }
+  return timeline;
 }
 
 /// Events at or below the current seq are ignored.
@@ -84,6 +158,25 @@ RoomState applyEvent(RoomState state, Event event) {
     if (!state.hasSnapshot) return state;
     return state._with(
       policy: {for (final w in event.policyWindow.windows) w.permission: w},
+    );
+  }
+
+  if (event.whichBody() == Event_Body.progressChanged) {
+    if (!state.hasSnapshot) return state;
+    final c = event.progressChanged;
+    final at = c.progress.atStreamPosMs.toInt();
+    final i = state.timeline.lastIndexWhere((p) => p.entry?.id == c.entryId);
+    if (i < 0 || at < state.timeline.last.atStreamPosMs) return state;
+    return state._with(
+      timeline: _appendPoint(
+        state.timeline,
+        ProgressPoint(
+          entry: state.timeline[i].entry,
+          atStreamPosMs: at,
+          elapsedMs: c.progress.elapsedMs,
+          running: c.progress.running,
+        ),
+      ),
     );
   }
 
@@ -104,6 +197,7 @@ RoomState applyEvent(RoomState state, Event event) {
       stalled: s.stalled,
       bans: s.bans,
       policy: state.policy,
+      timeline: _seedTimeline(state, s),
     );
   }
 
@@ -117,12 +211,17 @@ RoomState applyEvent(RoomState state, Event event) {
     case Event_Body.trackChanged:
       final t = event.trackChanged;
       final entry = t.hasEntry() ? t.entry : null;
+      final at = t.hasStartsAtStreamPosMs() ? t.startsAtStreamPosMs : null;
       return state._with(
         seq: event.seq,
         nowPlaying: () => entry,
-        startsAt: () => entry != null && t.hasStartsAtStreamPosMs()
-            ? t.startsAtStreamPosMs
-            : null,
+        startsAt: () => entry != null ? at : null,
+        timeline: at == null
+            ? const []
+            : _appendPoint(
+                state.timeline,
+                ProgressPoint(entry: entry, atStreamPosMs: at.toInt()),
+              ),
       );
     case Event_Body.queueChanged:
       return state._with(

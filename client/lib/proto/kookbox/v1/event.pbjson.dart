@@ -178,6 +178,15 @@ const Event$json = {
       '9': 0,
       '10': 'policyWindow'
     },
+    {
+      '1': 'progress_changed',
+      '3': 24,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.ProgressChanged',
+      '9': 0,
+      '10': 'progressChanged'
+    },
   ],
   '8': [
     {'1': 'body'},
@@ -202,7 +211,9 @@ final $typed_data.Uint8List eventDescriptor = $convert.base64Decode(
     'tib3gudjEuU3RhbGxDaGFuZ2VkSABSDHN0YWxsQ2hhbmdlZBIsCgZiYW5uZWQYFSABKAsyEi5r'
     'b29rYm94LnYxLkJhbm5lZEgAUgZiYW5uZWQSMgoIdW5iYW5uZWQYFiABKAsyFC5rb29rYm94Ln'
     'YxLlVuYmFubmVkSABSCHVuYmFubmVkEj8KDXBvbGljeV93aW5kb3cYFyABKAsyGC5rb29rYm94'
-    'LnYxLlBvbGljeVdpbmRvd0gAUgxwb2xpY3lXaW5kb3dCBgoEYm9keQ==');
+    'LnYxLlBvbGljeVdpbmRvd0gAUgxwb2xpY3lXaW5kb3cSSAoQcHJvZ3Jlc3NfY2hhbmdlZBgYIA'
+    'EoCzIbLmtvb2tib3gudjEuUHJvZ3Jlc3NDaGFuZ2VkSABSD3Byb2dyZXNzQ2hhbmdlZEIGCgRi'
+    'b2R5');
 
 @$core.Deprecated('Use snapshotDescriptor instead')
 const Snapshot$json = {
@@ -262,11 +273,22 @@ const Snapshot$json = {
       '6': '.kookbox.v1.BanInfo',
       '10': 'bans'
     },
+    {
+      '1': 'now_playing_progress',
+      '3': 10,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.Progress',
+      '9': 3,
+      '10': 'nowPlayingProgress',
+      '17': true
+    },
   ],
   '8': [
     {'1': '_now_playing_starts_at_stream_pos_ms'},
     {'1': '_now_playing_my_rating'},
     {'1': '_volume'},
+    {'1': '_now_playing_progress'},
   ],
 };
 
@@ -279,8 +301,10 @@ final $typed_data.Uint8List snapshotDescriptor = $convert.base64Decode(
     'Z4gBARIsCgVxdWV1ZRgFIAMoCzIWLmtvb2tib3gudjEuUXVldWVFbnRyeVIFcXVldWUSFgoGcG'
     'F1c2VkGAYgASgIUgZwYXVzZWQSGwoGdm9sdW1lGAcgASgNSAJSBnZvbHVtZYgBARIYCgdzdGFs'
     'bGVkGAggASgIUgdzdGFsbGVkEicKBGJhbnMYCSADKAsyEy5rb29rYm94LnYxLkJhbkluZm9SBG'
-    'JhbnNCJgokX25vd19wbGF5aW5nX3N0YXJ0c19hdF9zdHJlYW1fcG9zX21zQhgKFl9ub3dfcGxh'
-    'eWluZ19teV9yYXRpbmdCCQoHX3ZvbHVtZQ==');
+    'JhbnMSSwoUbm93X3BsYXlpbmdfcHJvZ3Jlc3MYCiABKAsyFC5rb29rYm94LnYxLlByb2dyZXNz'
+    'SANSEm5vd1BsYXlpbmdQcm9ncmVzc4gBAUImCiRfbm93X3BsYXlpbmdfc3RhcnRzX2F0X3N0cm'
+    'VhbV9wb3NfbXNCGAoWX25vd19wbGF5aW5nX215X3JhdGluZ0IJCgdfdm9sdW1lQhcKFV9ub3df'
+    'cGxheWluZ19wcm9ncmVzcw==');
 
 @$core.Deprecated('Use trackChangedDescriptor instead')
 const TrackChanged$json = {
@@ -618,6 +642,42 @@ final $typed_data.Uint8List stallChangedDescriptor = $convert.base64Decode(
     'CgxTdGFsbENoYW5nZWQSGQoIZW50cnlfaWQYASABKAlSB2VudHJ5SWQSGAoHc3RhbGxlZBgCIA'
     'EoCFIHc3RhbGxlZBIsChBhdF9zdHJlYW1fcG9zX21zGAMgASgESABSDWF0U3RyZWFtUG9zTXOI'
     'AQFCEwoRX2F0X3N0cmVhbV9wb3NfbXM=');
+
+@$core.Deprecated('Use progressDescriptor instead')
+const Progress$json = {
+  '1': 'Progress',
+  '2': [
+    {'1': 'at_stream_pos_ms', '3': 1, '4': 1, '5': 4, '10': 'atStreamPosMs'},
+    {'1': 'elapsed_ms', '3': 2, '4': 1, '5': 13, '10': 'elapsedMs'},
+    {'1': 'running', '3': 3, '4': 1, '5': 8, '10': 'running'},
+  ],
+};
+
+/// Descriptor for `Progress`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List progressDescriptor = $convert.base64Decode(
+    'CghQcm9ncmVzcxInChBhdF9zdHJlYW1fcG9zX21zGAEgASgEUg1hdFN0cmVhbVBvc01zEh0KCm'
+    'VsYXBzZWRfbXMYAiABKA1SCWVsYXBzZWRNcxIYCgdydW5uaW5nGAMgASgIUgdydW5uaW5n');
+
+@$core.Deprecated('Use progressChangedDescriptor instead')
+const ProgressChanged$json = {
+  '1': 'ProgressChanged',
+  '2': [
+    {'1': 'entry_id', '3': 1, '4': 1, '5': 9, '10': 'entryId'},
+    {
+      '1': 'progress',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.Progress',
+      '10': 'progress'
+    },
+  ],
+};
+
+/// Descriptor for `ProgressChanged`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List progressChangedDescriptor = $convert.base64Decode(
+    'Cg9Qcm9ncmVzc0NoYW5nZWQSGQoIZW50cnlfaWQYASABKAlSB2VudHJ5SWQSMAoIcHJvZ3Jlc3'
+    'MYAiABKAsyFC5rb29rYm94LnYxLlByb2dyZXNzUghwcm9ncmVzcw==');
 
 @$core.Deprecated('Use bannedDescriptor instead')
 const Banned$json = {

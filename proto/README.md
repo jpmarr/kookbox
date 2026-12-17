@@ -12,7 +12,7 @@ The protobuf schema is the source of truth for the server and the client ([ADR-0
 
 - `kookbox/v1/envelope.proto`: `Envelope` and the `ProtocolVersion` enum.
 - `kookbox/v1/command.proto`: client commands and their `Result` (an `Error` or a typed ok payload).
-- `kookbox/v1/event.proto`: room events (`seq`-numbered), the connection-scoped `Reload`, and `PolicyWindow` (per connection, zero `seq`, sent only to clients that set `JoinRoom.policy_windows`).
+- `kookbox/v1/event.proto`: room events (`seq`-numbered), the connection-scoped `Reload`, `PolicyWindow` (per connection, zero `seq`, sent only to clients that set `JoinRoom.policy_windows`) and `ProgressChanged` (likewise, for `JoinRoom.progress`).
 - `kookbox/v1/model.proto`: shared value types.
 
 ## Schema rules

@@ -41,6 +41,9 @@ func (r *Room) publishTrack() {
 		r.announced = r.head.key()
 		tc.Entry = r.render(r.head)
 		tc.StartsAtStreamPosMs = r.headPos
+	} else {
+		tc.StartsAtStreamPosMs, r.endedPos = r.endedPos, nil
+		r.progress, r.progressOf = nil, ""
 	}
 	r.publish(func(ev *kookboxv1.Event) { ev.Body = &kookboxv1.Event_TrackChanged{TrackChanged: tc} })
 }
@@ -55,6 +58,9 @@ func (r *Room) snapshot() *kookboxv1.Event {
 		Paused: r.paused, Volume: &vol, Stalled: r.stalled, Bans: r.activeBans()}
 	if now != nil {
 		s.NowPlayingStartsAtStreamPosMs = pos
+		if r.progress != nil && now.key() == r.progressOf {
+			s.NowPlayingProgress = r.progress
+		}
 	}
 	for _, e := range r.upcoming {
 		s.Queue = append(s.Queue, r.render(e))
@@ -96,6 +102,9 @@ func (r *Room) join(sub gateway.Subscription, epoch string, lastSeq uint64) {
 		}
 	}
 	r.subs[sub] = struct{}{}
+	if resumed {
+		r.sendProgress(sub, r.progressEvent())
+	}
 	r.sendWindow(sub, true, time.Now())
 	r.armPolicyTimer()
 }
@@ -110,4 +119,25 @@ func (r *Room) resync() {
 		}
 	}
 	r.refreshWindows()
+}
+
+func (r *Room) progressEvent() *kookboxv1.Event {
+	if r.progress == nil {
+		return nil
+	}
+	return &kookboxv1.Event{RoomId: r.cfg.Slug, AtUnixMs: time.Now().UnixMilli(), Body: &kookboxv1.Event_ProgressChanged{
+		ProgressChanged: &kookboxv1.ProgressChanged{EntryId: r.progressOf, Progress: r.progress}}}
+}
+
+func (r *Room) broadcastProgress() {
+	pe := r.progressEvent()
+	for sub := range r.subs {
+		r.sendProgress(sub, pe)
+	}
+}
+
+func (r *Room) sendProgress(sub gateway.Subscription, ev *kookboxv1.Event) {
+	if ev != nil && sub.Progress() && !sub.Deliver(ev) {
+		r.dropSub(sub)
+	}
 }
