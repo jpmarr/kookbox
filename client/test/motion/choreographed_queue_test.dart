@@ -217,10 +217,15 @@ void main() {
       trackChanged: TrackChanged(entry: entry(id)),
     );
 
-    Widget queue({double queuedExtent = 64, bool reduced = false}) => app(
+    Widget queue({
+      double queuedExtent = 64,
+      int historyLimit = 3,
+      bool reduced = false,
+    }) => app(
       ChoreographedQueue(
         choreographer: c,
         queuedExtent: queuedExtent,
+        historyLimit: historyLimit,
         builder: (_, e, role, flash) =>
             DemoTile(entry: e, role: role, flash: flash),
       ),
@@ -304,6 +309,42 @@ void main() {
         await tester.pump(frame);
       }
       expect(tileTops(tester).containsKey('b'), isFalse);
+    });
+
+    testWidgets('an evicted history tile keeps its animated content size', (
+      tester,
+    ) async {
+      await tester.pumpWidget(queue(historyLimit: 1));
+      push(track('a'));
+      for (var i = 0; i < 2; i++) {
+        await tester.pump(frame);
+      }
+      push(track('b'));
+      await tester.pump(frame);
+      final h = tileHeight(tester, 'np');
+      expect(h, greaterThan(60));
+      expect(contentHeight(tester, 'np'), closeTo(h, .01));
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(frame);
+      }
+      expect(tileTops(tester).containsKey('np'), isFalse);
+    });
+
+    testWidgets('a revived tile lays out at full size', (tester) async {
+      await tester.pumpWidget(queue());
+      push(queueEvent('main', ++seq, [removeOp('c')]));
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(frame);
+      }
+      expect(tileHeight(tester, 'c'), lessThan(30));
+      push(queueEvent('main', ++seq, [insertOp(0, entry('c'))]));
+      await tester.pump(frame);
+      expect(contentHeight(tester, 'c'), closeTo(64, .01));
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(frame);
+      }
+      expect(tester.takeException(), isNull);
+      expect(tileHeight(tester, 'c'), closeTo(64, .01));
     });
 
     testWidgets('a bulk tail removal shrinks the extent smoothly', (

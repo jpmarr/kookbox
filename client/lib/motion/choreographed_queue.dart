@@ -49,6 +49,7 @@ class _Tile {
   QueueEntry entry;
   TileRole role;
   bool exiting = false;
+  late double floor = height.value;
   int exitToken = 0;
   final Retarget<double> y, height, opacity, scale, flash;
 
@@ -148,8 +149,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     TileRole.queued => widget.queuedExtent,
   };
 
-  double _contentExtent(_Tile t) =>
-      t.exiting ? _extent(t.role) : math.max(24, t.height.value);
+  double _contentExtent(_Tile t) => math.max(t.floor, t.height.value);
 
   double _opacityOf(TileRole role) => role == TileRole.history ? .5 : 1;
 
@@ -234,6 +234,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
       if (t.exiting) {
         t.exiting = false;
         t.exitToken++;
+        t.floor = _extent(role);
         t.scale.animateTo(1, duration: _p.standard, curve: _p.move);
       }
       if (entry != null) t.entry = entry;
@@ -287,6 +288,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
   }) {
     final p = _p;
     final h = _extent(t.role), o = _opacityOf(t.role);
+    t.floor = math.min(t.floor, h);
     if (p.reduced) {
       t.y.jumpTo(ty);
       t.height.jumpTo(h);

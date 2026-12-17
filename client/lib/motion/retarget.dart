@@ -168,6 +168,7 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
   int _generation = 0;
   bool _listening = false;
   bool _disposed = false;
+  bool _unannounced = false;
 
   @override
   T get value => codec.read(_pos);
@@ -285,11 +286,20 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
     final segment = _segment;
     if (segment == null || clock.now == _start) return;
     segment.sample((clock.now - _start).inMicroseconds / 1e6, _pos, _vel);
+    _unannounced = true;
   }
 
   void _onFrame(Duration now) {
     final segment = _segment;
-    if (segment == null || now == _start) return;
+    if (segment == null) return;
+    if (now == _start) {
+      if (_unannounced) {
+        _unannounced = false;
+        notifyListeners();
+      }
+      return;
+    }
+    _unannounced = false;
     final t = (now - _start).inMicroseconds / 1e6;
     segment.sample(t, _pos, _vel);
     final finished = segment is _SpringSegment

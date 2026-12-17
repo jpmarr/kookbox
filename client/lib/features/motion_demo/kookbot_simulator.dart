@@ -56,7 +56,7 @@ class KookbotSimulator {
   final String room;
   final Random _rng;
   RoomState state;
-  int _seq = 0, _next = 0, _epoch = 1;
+  int _seq = 0, _next = 0, _epoch = 1, _voter = 0;
   final List<Event Function()> _followUps = [];
 
   bool lastWasLive = true;
@@ -133,7 +133,7 @@ class KookbotSimulator {
       return _event(
         (ev) => ev.pollVote = PollVote(
           entryId: e.id,
-          userId: 'bot:${_rng.nextInt(99)}',
+          userId: 'bot:v${_voter++}',
           choice: _rng.nextBool()
               ? VoteChoice.VOTE_CHOICE_KEEP
               : VoteChoice.VOTE_CHOICE_SKIP,

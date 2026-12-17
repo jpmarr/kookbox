@@ -242,10 +242,13 @@ void main() {
     leader.addListener(
       () => follower.animateTo(leader.value + 1000, duration: half),
     );
+    var heard = 0.0;
+    follower.addListener(() => heard = follower.value);
     clock.addListener((_) {});
     leader.animateTo(100, duration: half);
     clock.frames(10);
     expect(follower.value, greaterThan(50));
+    expect(heard, greaterThan(40));
   });
 
   test('a throwing listener does not stop the clock for others', () {
