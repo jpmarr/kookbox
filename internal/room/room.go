@@ -56,9 +56,11 @@ type Config struct {
 	// Remote, if set, admits tracks from live-searched sources and says whether their sources can play.
 	Remote RemoteTracks
 
-	Upcoming       int
-	ReplayRing     int
-	EndGrace       time.Duration
+	Upcoming   int
+	ReplayRing int
+	EndGrace   time.Duration
+	// CueGrace extends EndGrace while the next item is cued but has not started yet.
+	CueGrace       time.Duration
 	FailureBackoff time.Duration
 	MaxFailures    int
 	PollDuration   time.Duration
@@ -128,6 +130,7 @@ type Room struct {
 	lastPos      *uint64
 	cued         string
 	graceGen     int
+	graceUntil   time.Time
 	failures     int
 	backoff      bool
 	skipping     bool
@@ -630,6 +633,10 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 		return r.libraryChanged(ctx)
 	case msgGrace:
 		if m.gen == r.graceGen && r.head == nil {
+			if r.cued != "" && r.cued != staleCue && time.Now().Before(r.graceUntil) {
+				r.armGrace(m.gen, min(r.cfg.EndGrace, time.Until(r.graceUntil)))
+				break
+			}
 			r.clearSkip()
 			if r.announced != "" {
 				r.publishTrack()
@@ -970,8 +977,8 @@ func (r *Room) ended(ctx context.Context, ev PlayerEvent) error {
 	r.lastHead, r.lastPos, r.endedPos = r.head, r.headPos, position(ev)
 	r.head, r.headStarted, r.headPos = nil, false, nil
 	r.graceGen++
-	gen := r.graceGen
-	time.AfterFunc(r.cfg.EndGrace, func() { r.mb.post(msgGrace{gen}) })
+	r.graceUntil = time.Now().Add(r.cfg.EndGrace + r.cfg.CueGrace)
+	r.armGrace(r.graceGen, r.cfg.EndGrace)
 	r.checkFailures()
 	if err := r.refill(ctx); err != nil {
 		return err
@@ -1082,6 +1089,10 @@ func (r *Room) refreshTracks(ctx context.Context) []*kookboxv1.QueueOp {
 		}
 	}
 	return ops
+}
+
+func (r *Room) armGrace(gen int, d time.Duration) {
+	time.AfterFunc(d, func() { r.mb.post(msgGrace{gen}) })
 }
 
 func (r *Room) clearSkip() {

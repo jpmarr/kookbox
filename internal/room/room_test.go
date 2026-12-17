@@ -939,3 +939,69 @@ func TestGraceKeepsTheEndedTrackState(t *testing.T) {
 		}
 	})
 }
+
+func scriptedCueGrace(t *testing.T, grace time.Duration) (*Room, *scriptedPlayer, *subscriber) {
+	t.Helper()
+	p := &scriptedPlayer{}
+	r, _ := startRoom(t, Config{Store: newMemStore(6, song), Players: p.factory(), Upcoming: 2, CueGrace: grace})
+	sub := &subscriber{}
+	join(t, r, sub, "", 0)
+	return r, p, sub
+}
+
+func emptyTrackChanges(sub *subscriber) int {
+	n := 0
+	for _, title := range titles(sub.trackChanges()) {
+		if title == "" {
+			n++
+		}
+	}
+	return n
+}
+
+func TestCueGraceKeepsASlowStartsSkipAttribution(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, sub := scriptedCueGrace(t, 10*time.Second)
+		head := startCued(t, r, p)
+		next := p.lastCue()
+		if err := r.Next(context.Background(), "dev:amy"); err != nil {
+			t.Fatal(err)
+		}
+		p.send(PlayerEvent{Kind: Ended, EntryID: head})
+		time.Sleep(3 * DefaultEndGrace)
+		synctest.Wait()
+		if n := emptyTrackChanges(sub); n != 0 {
+			t.Fatalf("%d empty TrackChanged while the next item was still starting", n)
+		}
+		p.send(PlayerEvent{Kind: Started, EntryID: next})
+		stateOf(t, r)
+		skipped := false
+		for _, ev := range sub.events {
+			if q := ev.GetQueueChanged(); q.GetReason() == kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_SKIPPED && q.GetByUserId() == "dev:amy" {
+				skipped = true
+			}
+		}
+		if !skipped {
+			t.Fatal("the slow start lost the skip attribution")
+		}
+		checkModel(t, r, sub)
+	})
+}
+
+func TestCueGraceRunsOut(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, sub := scriptedCueGrace(t, 5*time.Second)
+		head := startCued(t, r, p)
+		p.send(PlayerEvent{Kind: Ended, EntryID: head})
+		time.Sleep(DefaultEndGrace + 4*time.Second)
+		synctest.Wait()
+		if n := emptyTrackChanges(sub); n != 0 {
+			t.Fatalf("%d empty TrackChanged inside the cue grace", n)
+		}
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		if n := emptyTrackChanges(sub); n != 1 {
+			t.Fatalf("%d empty TrackChanged after the cue grace, want 1", n)
+		}
+	})
+}

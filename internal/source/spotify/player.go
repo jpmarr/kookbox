@@ -28,6 +28,9 @@ type Remote interface {
 	SetVolume(ctx context.Context, deviceID string, volume int) error
 }
 
+// DefaultStartTimeout is how long a device gets to start a track.
+const DefaultStartTimeout = 10 * time.Second
+
 // Timings controls polling. The zero value uses the spike's figures.
 type Timings struct {
 	StartPoll    time.Duration
@@ -50,7 +53,7 @@ func (t Timings) withDefaults() Timings {
 		}
 	}
 	def(&t.StartPoll, 150*time.Millisecond)
-	def(&t.StartTimeout, 10*time.Second)
+	def(&t.StartTimeout, DefaultStartTimeout)
 	def(&t.MidPoll, 10*time.Second)
 	def(&t.NearPoll, 2*time.Second)
 	def(&t.NearWindow, 20*time.Second)

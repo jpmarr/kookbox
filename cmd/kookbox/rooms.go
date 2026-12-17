@@ -13,6 +13,7 @@ import (
 	"github.com/jpmarr/kookbox/internal/rules"
 	"github.com/jpmarr/kookbox/internal/source"
 	"github.com/jpmarr/kookbox/internal/source/local"
+	"github.com/jpmarr/kookbox/internal/source/spotify"
 	"github.com/jpmarr/kookbox/internal/store"
 )
 
@@ -49,6 +50,7 @@ func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, strea
 		PermissionsFor: access.ForRoom, Names: access.Name, UserBanned: onBan, Remote: cat}
 	if spot != nil {
 		cfg.Players = segmentPlayers(players, spot, spot.env.handover)
+		cfg.CueGrace = spot.env.handover + spotify.DefaultStartTimeout
 	}
 	reg = room.NewRegistry(cfg)
 	stop = func() {
