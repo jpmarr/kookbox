@@ -29,7 +29,6 @@ type audible struct {
 	from, to  time.Time
 }
 
-// audibleLog records when each side was actually making sound.
 type audibleLog struct {
 	mu     sync.Mutex
 	done   []audible
@@ -428,6 +427,22 @@ type timelineOpts struct {
 	local, spot       int
 	localDur, spotDur time.Duration
 	handover          time.Duration
+	// order draws L (local) and S (Spotify) tracks in this repeating pattern.
+	order string
+}
+
+func patternDraws(order string, local, spot []int64) func() int64 {
+	var i, li, si int
+	return func() int64 {
+		c := order[i%len(order)]
+		i++
+		if c == 'S' {
+			si++
+			return spot[si%len(spot)]
+		}
+		li++
+		return local[li%len(local)]
+	}
 }
 
 func fastConnectTimings() spotify.Timings {
@@ -456,11 +471,13 @@ func newTimeline(t *testing.T, o timelineOpts) *timeline {
 		}
 		return id
 	}
+	var localIDs, spotIDs []int64
 	for i := range o.local {
-		add("local", fmt.Sprintf("/m/%d.mp3", i), o.localDur)
+		localIDs = append(localIDs, add("local", fmt.Sprintf("/m/%d.mp3", i), o.localDur))
 	}
 	for i := range o.spot {
 		id := add(spotify.ID, fmt.Sprintf("sp%d", i), o.spotDur)
+		spotIDs = append(spotIDs, id)
 		dev.durs[spotify.URI(spotifySimID(id))] = o.spotDur
 	}
 	tl := &timeline{t: t, dev: dev, log: log, handover: o.handover, sides: map[string]string{}}
@@ -485,7 +502,7 @@ func newTimeline(t *testing.T, o timelineOpts) *timeline {
 		tl.seg = p
 		return cueTap{Player: p, tl: tl}, stop, nil
 	}
-	tl.room = room.New(room.Config{ID: rm.ID, Slug: "main", Store: room.NewSQLStore(st), Players: players,
+	tl.room = room.New(room.Config{ID: rm.ID, Slug: "main", Store: &soakStore{SQLStore: room.NewSQLStore(st), next: patternDraws(o.order, localIDs, spotIDs)}, Players: players,
 		Permissions: simRouterPerms{}, Logger: discard(), Upcoming: 3, PollDuration: 150 * time.Millisecond,
 		CueGrace: o.handover + time.Second})
 	ctx, cancel := context.WithCancel(context.Background())
@@ -559,7 +576,6 @@ func (tl *timeline) waitFor(within time.Duration, what string, cond func() bool)
 	}
 }
 
-// waitStartedAfter waits for a start on side beyond the first n and returns its entry.
 func (tl *timeline) waitStartedAfter(side string, n int) string {
 	tl.t.Helper()
 	var id string
@@ -576,6 +592,10 @@ func (tl *timeline) skip() {
 	if err := tl.room.Next(tl.ctx(), "host"); err != nil {
 		tl.t.Fatal(err)
 	}
+}
+
+func (tl *timeline) skipEntry(entry string) {
+	_, _ = tl.room.Skip(tl.ctx(), tl.principal(), &kookboxv1.Skip{EntryId: entry})
 }
 
 func (tl *timeline) voteOff(entry string) {
@@ -598,7 +618,6 @@ func (tl *timeline) pauseWindow(from, to time.Time) {
 	tl.log.mu.Unlock()
 }
 
-// checkAudible fails on any overlap and on crossings slower than the bounds. It returns the crossing counts.
 func (tl *timeline) checkAudible(toDevice, toStream time.Duration) (int, int) {
 	tl.t.Helper()
 	ivs := tl.log.snapshot()
@@ -668,7 +687,7 @@ func (tl *timeline) checkOrder() {
 
 func TestTimelineAlternatesWithoutOverlap(t *testing.T) {
 	tl := newTimeline(t, timelineOpts{local: 10, spot: 10, localDur: 250 * time.Millisecond, spotDur: 400 * time.Millisecond,
-		handover: 80 * time.Millisecond})
+		handover: 80 * time.Millisecond, order: "LSLSSLLS"})
 	tl.waitFor(30*time.Second, "20 tracks", func() bool { return len(tl.ends()) >= 20 })
 	if f := tl.failures(); len(f) > 0 {
 		t.Fatalf("failures: %+v", f)
@@ -687,7 +706,7 @@ func TestTimelineAlternatesWithoutOverlap(t *testing.T) {
 
 func TestTimelineSkipPaths(t *testing.T) {
 	tl := newTimeline(t, timelineOpts{local: 6, spot: 6, localDur: 20 * time.Second, spotDur: 20 * time.Second,
-		handover: 80 * time.Millisecond})
+		handover: 80 * time.Millisecond, order: "LLS"})
 	covered := map[[2]string]bool{}
 	actions := []string{"skip", "vote", "stalled", "paused"}
 	for i := 0; len(covered) < 2*len(actions); i++ {
@@ -761,8 +780,8 @@ func (tl *timeline) lastCue() *room.Item {
 }
 
 func TestTimelineRemovesADeviceCueDuringTheDrain(t *testing.T) {
-	tl := newTimeline(t, timelineOpts{local: 1, spot: 4, localDur: 200 * time.Millisecond, spotDur: 20 * time.Second,
-		handover: 400 * time.Millisecond})
+	tl := newTimeline(t, timelineOpts{local: 2, spot: 4, localDur: 200 * time.Millisecond, spotDur: 20 * time.Second,
+		handover: 400 * time.Millisecond, order: "LSS"})
 	var cue *room.Item
 	tl.waitFor(30*time.Second, "a device cue after the stream", func() bool {
 		_, n := tl.lastOf(streamSideName, room.Ended)
@@ -788,7 +807,7 @@ func TestTimelineRemovesADeviceCueDuringTheDrain(t *testing.T) {
 
 func TestTimelineIgnoresDuplicateAndStaleSkips(t *testing.T) {
 	tl := newTimeline(t, timelineOpts{local: 3, spot: 3, localDur: 20 * time.Second, spotDur: 20 * time.Second,
-		handover: 80 * time.Millisecond})
+		handover: 80 * time.Millisecond, order: "SLSL"})
 	for _, side := range []string{deviceSideName, streamSideName} {
 		var cur string
 		tl.waitFor(20*time.Second, side+" playing", func() bool {
@@ -806,8 +825,8 @@ func TestTimelineIgnoresDuplicateAndStaleSkips(t *testing.T) {
 			}
 			return true
 		})
-		tl.skip()
-		tl.skip()
+		tl.skipEntry(cur)
+		tl.skipEntry(cur)
 		tl.seg.Skip(cur)
 		tl.waitFor(2*time.Second, "end of "+cur, func() bool { return tl.seen(cur, room.Ended) })
 		var next string
@@ -851,7 +870,7 @@ func TestTimelineStartFailuresHandBackCleanly(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tl := newTimeline(t, timelineOpts{local: 8, spot: 1, localDur: 300 * time.Millisecond, spotDur: 600 * time.Millisecond,
-				handover: 80 * time.Millisecond})
+				handover: 80 * time.Millisecond, order: "LLSLLLLLLLLL"})
 			for uri := range tl.dev.durs {
 				tl.dev.set(func(d *simConnect) { tc.setup(d, uri) })
 			}
@@ -879,7 +898,7 @@ func TestTimelineStartFailuresHandBackCleanly(t *testing.T) {
 
 func TestTimelineRevokedDeviceFallsBackToTheStream(t *testing.T) {
 	tl := newTimeline(t, timelineOpts{local: 6, spot: 1, localDur: 300 * time.Millisecond, spotDur: 20 * time.Second,
-		handover: 80 * time.Millisecond})
+		handover: 80 * time.Millisecond, order: "SLLL"})
 	cur := tl.waitStarted(deviceSideName)
 	time.Sleep(100 * time.Millisecond)
 	revoked := &room.UnavailableError{Reason: "Spotify was turned off"}
@@ -908,7 +927,7 @@ func TestTimelineRevokedDeviceFallsBackToTheStream(t *testing.T) {
 
 func TestTimelineSpotifyOutageHoldsTheStreamBack(t *testing.T) {
 	tl := newTimeline(t, timelineOpts{local: 5, spot: 1, localDur: 300 * time.Millisecond, spotDur: 20 * time.Second,
-		handover: 80 * time.Millisecond})
+		handover: 80 * time.Millisecond, order: "SLLL"})
 	cur := tl.waitStarted(deviceSideName)
 	time.Sleep(100 * time.Millisecond)
 	tl.dev.set(func(d *simConnect) { d.failState = 6 })

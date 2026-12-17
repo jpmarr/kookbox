@@ -6,8 +6,10 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"math/rand/v2"
 	"net/http"
 	"os"
@@ -27,8 +29,6 @@ import (
 	"github.com/jpmarr/kookbox/internal/store"
 	"github.com/jpmarr/kookbox/internal/store/db"
 )
-
-const soakSlug = "spotify-soak"
 
 type apiCall struct {
 	At     time.Time     `json:"at"`
@@ -62,19 +62,20 @@ type soakAsk struct {
 }
 
 type soakRecorder struct {
-	mu      sync.Mutex
-	calls   []apiCall
-	states  []stateSample
-	evs     []soakEvent
-	asks    []soakAsk
-	loud    []audible
-	since   time.Time
-	quiet   time.Time
-	sides   map[string]string
-	durs    map[string]time.Duration
-	pauses  [][2]time.Time
-	stuck   []time.Time
-	playing string
+	mu            sync.Mutex
+	calls         []apiCall
+	states        []stateSample
+	evs           []soakEvent
+	asks          []soakAsk
+	loud          []audible
+	since         time.Time
+	quiet         time.Time
+	sides         map[string]string
+	durs          map[string]time.Duration
+	pauses        [][2]time.Time
+	stuck         []time.Time
+	playing       string
+	streamSamples int
 }
 
 func (r *soakRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -86,8 +87,15 @@ func (r *soakRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
 	} else {
 		call.Status = res.StatusCode
 		if req.Method == http.MethodGet && req.URL.Path == "/v1/me/player" {
-			body, _ := io.ReadAll(res.Body)
+			body, rerr := io.ReadAll(res.Body)
 			_ = res.Body.Close()
+			if rerr != nil {
+				call.Err = rerr.Error()
+				r.mu.Lock()
+				r.calls = append(r.calls, call)
+				r.mu.Unlock()
+				return nil, rerr
+			}
 			res.Body = io.NopCloser(bytes.NewReader(body))
 			s := stateSample{At: time.Now()}
 			var st spotify.PlayerState
@@ -159,7 +167,7 @@ func (r *soakRecorder) cued(it *room.Item) {
 	r.sides[it.EntryID], r.durs[it.EntryID] = side, it.Track.Duration
 }
 
-// pcm tracks when the room stream carries sound. Dips shorter than 100 ms count as sound.
+// Dips shorter than 100 ms count as sound.
 func (r *soakRecorder) pcm(loud bool, at time.Time) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -228,7 +236,7 @@ func (r *soakRecorder) ask(what, entry, side string) {
 	r.mu.Unlock()
 }
 
-// soakStore draws filler from a fixed schedule, so Spotify tracks requested earlier (never autoplay) get played.
+// Requested Spotify tracks are never autoplay filler, so draws follow a schedule.
 type soakStore struct {
 	*room.SQLStore
 	mu   sync.Mutex
@@ -247,7 +255,7 @@ func soakSchedule(rng *rand.Rand, localIDs, spotIDs []int64) func() int64 {
 	var li, si int
 	spot := false
 	return func() int64 {
-		if rng.IntN(6) != 0 {
+		if rng.IntN(10) != 0 {
 			spot = !spot
 		}
 		if spot {
@@ -278,13 +286,55 @@ func trackIDs(t *testing.T, st *store.Store, src string, limit int) []int64 {
 	return ids
 }
 
-// soakRoom gives the Connect device to a throwaway room and puts every room's Spotify setting back afterwards.
-func soakRoom(t *testing.T, st *store.Store) (int64, string) {
-	t.Helper()
-	ctx := t.Context()
+type soakRecovery struct {
+	RoomID int64            `json:"room_id"`
+	Slug   string           `json:"slug"`
+	Saved  []db.RoomSpotify `json:"saved"`
+}
+
+func recoverSoak(st *store.Store, path string) error {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var r soakRecovery
+	if err := json.Unmarshal(b, &r); err != nil {
+		return err
+	}
+	if err := restoreSoak(st, r); err != nil {
+		return err
+	}
+	return os.Remove(path)
+}
+
+func restoreSoak(st *store.Store, r soakRecovery) error {
+	ctx := context.Background()
+	if _, err := st.DB.ExecContext(ctx, `DELETE FROM play_events WHERE room_id = (SELECT id FROM rooms WHERE id = ? AND slug = ?)`,
+		r.RoomID, r.Slug); err != nil {
+		return err
+	}
+	if _, err := st.DB.ExecContext(ctx, `DELETE FROM rooms WHERE id = ? AND slug = ?`, r.RoomID, r.Slug); err != nil {
+		return err
+	}
+	for _, rs := range r.Saved {
+		if err := st.UpsertRoomSpotify(ctx, db.UpsertRoomSpotifyParams(rs)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// An interrupted run leaves its recovery file behind; the next run restores from it first.
+func claimSoakRoom(ctx context.Context, st *store.Store, recovery string) (soakRecovery, error) {
+	if err := recoverSoak(st, recovery); err != nil {
+		return soakRecovery{}, fmt.Errorf("undo an interrupted soak from %s: %w", recovery, err)
+	}
 	saved, err := st.ListRoomSpotify(ctx)
 	if err != nil {
-		t.Fatal(err)
+		return soakRecovery{}, err
 	}
 	device, name := os.Getenv("KOOKBOX_SPOTIFY_SOAK_DEVICE"), ""
 	for _, rs := range saved {
@@ -293,44 +343,40 @@ func soakRoom(t *testing.T, st *store.Store) (int64, string) {
 		}
 	}
 	if device == "" {
-		t.Fatal("no room has a Spotify device; choose one in a room's Spotify settings or set KOOKBOX_SPOTIFY_SOAK_DEVICE")
+		return soakRecovery{}, errors.New("no room has a Spotify device; choose one in a room's Spotify settings or set KOOKBOX_SPOTIFY_SOAK_DEVICE")
 	}
-	var stale int64
-	if err := st.DB.QueryRowContext(ctx, `SELECT id FROM rooms WHERE slug = ?`, soakSlug).Scan(&stale); err == nil {
-		dropSoakRoom(t, st, stale)
+	slug := fmt.Sprintf("spotify-soak-%d", time.Now().UnixNano())
+	rm, err := st.CreateRoom(ctx, db.CreateRoomParams{Slug: slug, Name: "Spotify soak", CreatedAt: time.Now().UnixMilli()})
+	if err != nil {
+		return soakRecovery{}, err
 	}
-	rm, err := st.CreateRoom(ctx, db.CreateRoomParams{Slug: soakSlug, Name: "Spotify soak", CreatedAt: time.Now().UnixMilli()})
+	rcv := soakRecovery{RoomID: rm.ID, Slug: slug, Saved: saved}
+	b, _ := json.Marshal(rcv)
+	if err := os.WriteFile(recovery, b, 0o600); err != nil {
+		return soakRecovery{}, errors.Join(err, restoreSoak(st, rcv))
+	}
+	if err := st.DisableOtherRoomSpotify(ctx, rm.ID); err != nil {
+		return rcv, err
+	}
+	return rcv, st.UpsertRoomSpotify(ctx, db.UpsertRoomSpotifyParams{RoomID: rm.ID, DeviceID: device, DeviceName: name, Enabled: 1})
+}
+
+func soakRoom(t *testing.T, st *store.Store, recovery string) (int64, string) {
+	t.Helper()
+	rcv, err := claimSoakRoom(t.Context(), st, recovery)
+	if rcv.RoomID != 0 {
+		t.Cleanup(func() {
+			if err := restoreSoak(st, rcv); err != nil {
+				t.Errorf("restore Spotify settings (recovery kept at %s): %v", recovery, err)
+				return
+			}
+			_ = os.Remove(recovery)
+		})
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		ctx := context.Background()
-		if _, err := st.DB.ExecContext(ctx, `UPDATE room_spotify SET enabled = 0 WHERE room_id = ?`, rm.ID); err != nil {
-			t.Errorf("restore: %v", err)
-		}
-		for _, rs := range saved {
-			if err := st.UpsertRoomSpotify(ctx, db.UpsertRoomSpotifyParams(rs)); err != nil {
-				t.Errorf("restore room %d Spotify: %v", rs.RoomID, err)
-			}
-		}
-		dropSoakRoom(t, st, rm.ID)
-	})
-	if err := st.DisableOtherRoomSpotify(ctx, rm.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.UpsertRoomSpotify(ctx, db.UpsertRoomSpotifyParams{RoomID: rm.ID, DeviceID: device, DeviceName: name, Enabled: 1}); err != nil {
-		t.Fatal(err)
-	}
-	return rm.ID, device
-}
-
-func dropSoakRoom(t *testing.T, st *store.Store, id int64) {
-	ctx := context.Background()
-	for _, q := range []string{`DELETE FROM play_events WHERE room_id = ?`, `DELETE FROM rooms WHERE id = ? AND slug = '` + soakSlug + `'`} {
-		if _, err := st.DB.ExecContext(ctx, q, id); err != nil {
-			t.Errorf("drop soak room: %v", err)
-		}
-	}
+	return rcv.RoomID, rcv.Slug
 }
 
 func soakStreams(ctx context.Context, ffmpeg string, open openFunc, crossfade time.Duration, rec *soakRecorder) room.PlayerFactory {
@@ -394,14 +440,15 @@ func TestSpotifySoak(t *testing.T) {
 	}
 	rec := &soakRecorder{sides: map[string]string{}, durs: map[string]time.Duration{}}
 	cfg.transport = rec
-	st, err := store.Open(t.Context(), filepath.Join(cmp.Or(os.Getenv("KOOKBOX_DATA"), "data"), "kookbox.db"))
+	dataDir := cmp.Or(os.Getenv("KOOKBOX_DATA"), "data")
+	st, err := store.Open(t.Context(), filepath.Join(dataDir, "kookbox.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
-	roomID, _ := soakRoom(t, st)
-	svc := newSpotifyService(cfg, st, headerAuth{rooms: map[string]int64{soakSlug: roomID}}, nil, discard())
-	if _, err := svc.Device(t.Context(), soakSlug); err != nil {
+	t.Cleanup(func() { _ = st.Close() })
+	roomID, slug := soakRoom(t, st, filepath.Join(dataDir, "spotify-soak-recovery.json"))
+	svc := newSpotifyService(cfg, st, headerAuth{rooms: map[string]int64{slug: roomID}}, nil, discard())
+	if _, err := svc.Device(t.Context(), slug); err != nil {
 		t.Fatalf("the Spotify device isn't usable: %v", err)
 	}
 	localIDs, spotIDs := trackIDs(t, st, "local", 200), trackIDs(t, st, spotify.ID, 200)
@@ -409,7 +456,6 @@ func TestSpotifySoak(t *testing.T) {
 		t.Fatalf("need at least 4 local and 4 admitted Spotify tracks between 30 s and 10 min, have %d and %d", len(localIDs), len(spotIDs))
 	}
 	seed := uint64(time.Now().UnixNano())
-	rng := rand.New(rand.NewPCG(seed, seed))
 	t.Logf("seed %d, %d local and %d Spotify tracks, handover %v, crossfade %v", seed, len(localIDs), len(spotIDs), cfg.handover, crossfade)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -425,100 +471,161 @@ func TestSpotifySoak(t *testing.T) {
 		}
 		return soakCueTap{Player: p, rec: rec}, stop, nil
 	}
-	sched := &soakStore{SQLStore: room.NewSQLStore(st), next: soakSchedule(rng, localIDs, spotIDs)}
-	rm := room.New(room.Config{ID: roomID, Slug: soakSlug, Store: sched, Players: players, Permissions: simRouterPerms{},
+	sched := &soakStore{SQLStore: room.NewSQLStore(st), next: soakSchedule(rand.New(rand.NewPCG(seed, 1)), localIDs, spotIDs)}
+	rm := room.New(room.Config{ID: roomID, Slug: slug, Store: sched, Players: players, Permissions: simRouterPerms{},
 		Logger: discard(), Upcoming: 2, PollDuration: 5 * time.Second, CueGrace: cfg.handover + spotify.DefaultStartTimeout})
 	go func() { _ = rm.Run(ctx) }()
+	go sampleDuringStream(ctx, svc.acct, rec)
 
-	start := time.Now()
-	baseG := -1
-	var baseHeap uint64
-	who := auth.Principal{UserID: "soak"}
-	nextPause, skips := start.Add(15*time.Minute), 0
-	for time.Since(start) < total {
-		if baseG < 0 && time.Since(start) > min(2*time.Minute, total/4) {
-			baseG, baseHeap = goroutinesAndHeap()
-		}
-		cur, side, began := rec.current()
-		if cur == "" {
-			if last := rec.lastTerminal(); !last.IsZero() && time.Since(last) > 15*time.Second {
-				rec.mu.Lock()
-				if len(rec.stuck) == 0 || rec.stuck[len(rec.stuck)-1].Before(last) {
-					rec.stuck = append(rec.stuck, time.Now())
-					t.Errorf("nothing started within 15 s of %v", last.Format(time.TimeOnly))
-				}
-				rec.mu.Unlock()
-			}
-			time.Sleep(200 * time.Millisecond)
-			continue
-		}
-		rec.mu.Lock()
-		dur := rec.durs[cur]
-		rec.mu.Unlock()
-		natural := dur <= 4*time.Minute && rng.IntN(4) == 0
-		at := began.Add(15*time.Second + rand.N(25*time.Second))
-		if natural {
-			at = began.Add(dur + 30*time.Second)
-		}
-		for !rec.ended(cur) && time.Now().Before(at) && time.Since(start) < total {
-			time.Sleep(100 * time.Millisecond)
-		}
-		if rec.ended(cur) || time.Since(start) >= total {
-			continue
-		}
-		if natural {
-			t.Errorf("%s %s (%v) did not end on its own", side, cur, dur)
-		}
-		if time.Now().After(nextPause) {
-			rec.ask("pause", cur, side)
-			from := time.Now()
-			if _, e := rm.SetTransport(ctx, who, &kookboxv1.SetTransport{Paused: true}); e != nil {
-				t.Errorf("pause: %v", e)
-			}
-			time.Sleep(5 * time.Second)
-			if _, e := rm.SetTransport(ctx, who, &kookboxv1.SetTransport{Paused: false}); e != nil {
-				t.Errorf("resume: %v", e)
-			}
-			rec.mu.Lock()
-			rec.pauses = append(rec.pauses, [2]time.Time{from, time.Now().Add(3 * time.Second)})
-			rec.mu.Unlock()
-			nextPause = time.Now().Add(15 * time.Minute)
-			time.Sleep(3 * time.Second)
-		}
-		skips++
-		if skips%5 == 0 {
-			rec.ask("vote", cur, side)
-			if _, e := rm.Vote(ctx, who, &kookboxv1.Vote{EntryId: cur, Choice: kookboxv1.VoteChoice_VOTE_CHOICE_SKIP}); e != nil {
-				t.Errorf("vote: %v", e)
-			}
-		} else {
-			rec.ask("skip", cur, side)
-			if err := rm.Next(ctx, "soak"); err != nil {
-				t.Errorf("skip: %v", err)
-			}
-		}
-		deadline := time.Now().Add(15 * time.Second)
-		for !rec.ended(cur) && time.Now().Before(deadline) {
-			time.Sleep(50 * time.Millisecond)
-		}
-		if !rec.ended(cur) {
-			t.Errorf("%s %s did not end within 15 s of being skipped", side, cur)
-		}
-	}
-	elapsed := time.Since(start)
+	d := &soakDriver{t: t, rm: rm, rec: rec, rng: rand.New(rand.NewPCG(seed, 2)), total: total, start: time.Now()}
+	d.nextPause = d.start.Add(15 * time.Minute)
+	d.run(ctx)
+	elapsed := time.Since(d.start)
 	cancel()
 	<-rm.Done()
 	time.Sleep(time.Second)
 	endG, endHeap := goroutinesAndHeap()
 	sum := analyseSoak(rec, cfg.handover)
 	sum.Elapsed, sum.Seed = elapsed, seed
-	sum.Goroutines, sum.HeapMiB = [2]int{baseG, endG}, [2]float64{mib(baseHeap), mib(endHeap)}
-	out := cmp.Or(os.Getenv("KOOKBOX_SPOTIFY_SOAK_OUT"), filepath.Join(os.TempDir(), "kookbox-spotify-soak-"+start.Format("20060102-150405")+".jsonl"))
+	sum.Goroutines, sum.HeapMiB = [2]int{d.baseG, endG}, [2]float64{mib(d.baseHeap), mib(endHeap)}
+	out := cmp.Or(os.Getenv("KOOKBOX_SPOTIFY_SOAK_OUT"), filepath.Join(os.TempDir(), "kookbox-spotify-soak-"+d.start.Format("20060102-150405")+".jsonl"))
 	if err := writeSoak(out, rec, sum); err != nil {
 		t.Error(err)
 	}
 	t.Logf("results: %s", out)
 	sum.report(t, total)
+}
+
+// The Connect player is idle while streamed audio plays, so nothing else would notice Spotify playing then.
+func sampleDuringStream(ctx context.Context, acct spotify.Remote, rec *soakRecorder) {
+	tick := time.NewTicker(3 * time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		rec.mu.Lock()
+		streaming := !rec.since.IsZero() && rec.playing != "" && rec.sides[rec.playing] == streamSideName
+		rec.mu.Unlock()
+		if !streaming {
+			continue
+		}
+		if _, err := acct.State(ctx); err == nil {
+			rec.mu.Lock()
+			rec.streamSamples++
+			rec.mu.Unlock()
+		}
+	}
+}
+
+type soakDriver struct {
+	t         *testing.T
+	rm        *room.Room
+	rec       *soakRecorder
+	rng       *rand.Rand
+	total     time.Duration
+	start     time.Time
+	nextPause time.Time
+	skips     int
+	baseG     int
+	baseHeap  uint64
+}
+
+func (d *soakDriver) over() bool { return time.Since(d.start) >= d.total }
+
+func (d *soakDriver) run(ctx context.Context) {
+	d.baseG = -1
+	for !d.over() {
+		if d.baseG < 0 && time.Since(d.start) > min(2*time.Minute, d.total/4) {
+			d.baseG, d.baseHeap = goroutinesAndHeap()
+		}
+		cur, side, began := d.rec.current()
+		if cur == "" {
+			d.watchStuck()
+			time.Sleep(200 * time.Millisecond)
+			continue
+		}
+		d.track(ctx, cur, side, began)
+	}
+}
+
+func (d *soakDriver) watchStuck() {
+	last := d.rec.lastTerminal()
+	if last.IsZero() || time.Since(last) <= 15*time.Second {
+		return
+	}
+	d.rec.mu.Lock()
+	defer d.rec.mu.Unlock()
+	if len(d.rec.stuck) == 0 || d.rec.stuck[len(d.rec.stuck)-1].Before(last) {
+		d.rec.stuck = append(d.rec.stuck, time.Now())
+		d.t.Errorf("nothing started within 15 s of %v", last.Format(time.TimeOnly))
+	}
+}
+
+func (d *soakDriver) track(ctx context.Context, cur, side string, began time.Time) {
+	d.rec.mu.Lock()
+	dur := d.rec.durs[cur]
+	d.rec.mu.Unlock()
+	natural := dur <= min(4*time.Minute, d.total/10) && d.rng.IntN(8) == 0
+	at := began.Add(10*time.Second + time.Duration(d.rng.Int64N(int64(20*time.Second))))
+	if natural {
+		at = began.Add(dur + 30*time.Second)
+	}
+	for !d.rec.ended(cur) && time.Now().Before(at) && !d.over() {
+		time.Sleep(100 * time.Millisecond)
+	}
+	if d.rec.ended(cur) || d.over() {
+		return
+	}
+	if natural {
+		d.t.Errorf("%s %s (%v) did not end on its own", side, cur, dur)
+	}
+	if time.Now().After(d.nextPause) {
+		d.pause(ctx, cur, side)
+	}
+	d.skip(ctx, cur, side)
+}
+
+func (d *soakDriver) pause(ctx context.Context, cur, side string) {
+	who := auth.Principal{UserID: "soak"}
+	d.rec.ask("pause", cur, side)
+	from := time.Now()
+	if _, e := d.rm.SetTransport(ctx, who, &kookboxv1.SetTransport{Paused: true}); e != nil {
+		d.t.Errorf("pause: %v", e)
+	}
+	time.Sleep(5 * time.Second)
+	if _, e := d.rm.SetTransport(ctx, who, &kookboxv1.SetTransport{Paused: false}); e != nil {
+		d.t.Errorf("resume: %v", e)
+	}
+	d.rec.mu.Lock()
+	d.rec.pauses = append(d.rec.pauses, [2]time.Time{from, time.Now().Add(3 * time.Second)})
+	d.rec.mu.Unlock()
+	d.nextPause = time.Now().Add(15 * time.Minute)
+	time.Sleep(3 * time.Second)
+}
+
+func (d *soakDriver) skip(ctx context.Context, cur, side string) {
+	d.skips++
+	if d.skips%5 == 0 {
+		d.rec.ask("vote", cur, side)
+		if _, e := d.rm.Vote(ctx, auth.Principal{UserID: "soak"}, &kookboxv1.Vote{EntryId: cur, Choice: kookboxv1.VoteChoice_VOTE_CHOICE_SKIP}); e != nil {
+			d.t.Errorf("vote: %v", e)
+		}
+	} else {
+		d.rec.ask("skip", cur, side)
+		if err := d.rm.Next(ctx, "soak"); err != nil {
+			d.t.Errorf("skip: %v", err)
+		}
+	}
+	deadline := time.Now().Add(15 * time.Second)
+	for !d.rec.ended(cur) && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !d.rec.ended(cur) {
+		d.t.Errorf("%s %s did not end within 15 s of being skipped", side, cur)
+	}
 }
 
 func goroutinesAndHeap() (int, uint64) {
@@ -548,21 +655,22 @@ func statsOf(ds []time.Duration) durStats {
 }
 
 type soakSummary struct {
-	Elapsed    time.Duration       `json:"elapsed"`
-	Seed       uint64              `json:"seed"`
-	Handover   time.Duration       `json:"handover"`
-	Tracks     int                 `json:"tracks"`
-	Boundaries map[string]int      `json:"boundaries"`
-	A          map[string]durStats `json:"a_skip_to_stop"`
-	B          map[string]durStats `json:"b_end_to_start"`
-	C          map[string]durStats `json:"c_sound_to_sound"`
-	Overlaps   int                 `json:"overlaps"`
-	Stuck      int                 `json:"stuck"`
-	Failed     []soakEvent         `json:"failed,omitempty"`
-	ErrEnds    []soakEvent         `json:"errored_ends,omitempty"`
-	Status     map[int]int         `json:"api_status"`
-	Goroutines [2]int              `json:"goroutines"`
-	HeapMiB    [2]float64          `json:"heap_mib"`
+	Elapsed       time.Duration       `json:"elapsed"`
+	Seed          uint64              `json:"seed"`
+	Handover      time.Duration       `json:"handover"`
+	Tracks        int                 `json:"tracks"`
+	Boundaries    map[string]int      `json:"boundaries"`
+	A             map[string]durStats `json:"a_skip_to_stop"`
+	B             map[string]durStats `json:"b_end_to_start"`
+	C             map[string]durStats `json:"c_sound_to_sound"`
+	Overlaps      int                 `json:"overlaps"`
+	StreamSamples int                 `json:"stream_samples"`
+	Stuck         int                 `json:"stuck"`
+	Failed        []soakEvent         `json:"failed,omitempty"`
+	ErrEnds       []soakEvent         `json:"errored_ends,omitempty"`
+	Status        map[int]int         `json:"api_status"`
+	Goroutines    [2]int              `json:"goroutines"`
+	HeapMiB       [2]float64          `json:"heap_mib"`
 }
 
 func analyseSoak(rec *soakRecorder, handover time.Duration) *soakSummary {
@@ -572,7 +680,7 @@ func analyseSoak(rec *soakRecorder, handover time.Duration) *soakSummary {
 		rec.loud = append(rec.loud, audible{side: streamSideName, from: rec.since, to: time.Now()})
 	}
 	s := &soakSummary{Handover: handover, Boundaries: map[string]int{}, A: map[string]durStats{}, B: map[string]durStats{},
-		C: map[string]durStats{}, Status: map[int]int{}, Stuck: len(rec.stuck)}
+		C: map[string]durStats{}, Status: map[int]int{}, Stuck: len(rec.stuck), StreamSamples: rec.streamSamples}
 	for _, c := range rec.calls {
 		s.Status[c.Status]++
 	}
@@ -744,6 +852,9 @@ func (s *soakSummary) report(t *testing.T, total time.Duration) {
 	if s.Elapsed < total {
 		t.Errorf("ran %v, want ≥ %v", s.Elapsed, total)
 	}
+	if s.StreamSamples == 0 && s.Boundaries[deviceSideName+"→"+streamSideName] > 0 {
+		t.Error("Spotify was never sampled while streamed audio played, so overlap went unobserved")
+	}
 	if s.Overlaps > 0 {
 		t.Errorf("%d Spotify playing samples inside streamed sound", s.Overlaps)
 	}
@@ -823,4 +934,56 @@ func TestSoakPCMEdges(t *testing.T) {
 	if loudBlock(make([]byte, 64)) || !loudBlock([]byte{0, 0, 0x00, 0x10}) {
 		t.Fatal("loudBlock")
 	}
+}
+
+func TestSoakRoomRestoresSpotifySettings(t *testing.T) {
+	st, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "k.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	mainRoom, err := st.EnsureRoom(t.Context(), "main", "Main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	clash, err := st.CreateRoom(t.Context(), db.CreateRoomParams{Slug: "spotify-soak", Name: "Someone's room", CreatedAt: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := db.UpsertRoomSpotifyParams{RoomID: mainRoom.ID, DeviceID: "dev-1", DeviceName: "Speaker", Enabled: 1}
+	if err := st.UpsertRoomSpotify(t.Context(), want); err != nil {
+		t.Fatal(err)
+	}
+	recovery := filepath.Join(t.TempDir(), "recovery.json")
+	check := func() {
+		t.Helper()
+		got, err := st.ListRoomSpotify(t.Context())
+		if err != nil || len(got) != 1 || db.UpsertRoomSpotifyParams(got[0]) != want {
+			t.Fatalf("room Spotify %+v, %v", got, err)
+		}
+		var rooms int
+		_ = st.DB.QueryRow(`SELECT count(*) FROM rooms`).Scan(&rooms)
+		if rooms != 2 {
+			t.Fatalf("%d rooms, want main and the existing %s", rooms, clash.Slug)
+		}
+		if _, err := os.Stat(recovery); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("recovery file left behind: %v", err)
+		}
+	}
+
+	t.Run("cleanup", func(t *testing.T) {
+		id, _ := soakRoom(t, st, recovery)
+		if dev, _ := st.GetRoomSpotify(t.Context(), id); dev.Enabled != 1 || dev.DeviceID != "dev-1" {
+			t.Fatalf("soak room Spotify %+v", dev)
+		}
+	})
+	check()
+
+	if _, err := claimSoakRoom(t.Context(), st, recovery); err != nil {
+		t.Fatal(err)
+	}
+	if err := recoverSoak(st, recovery); err != nil {
+		t.Fatal(err)
+	}
+	check()
 }

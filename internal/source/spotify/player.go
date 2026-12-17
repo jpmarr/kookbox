@@ -127,10 +127,28 @@ type ConnectPlayer struct {
 	pend       *room.PlayerEvent
 	stopTries  int
 	waiters    []func()
-	// lateURI is a track whose start we gave up on; a Play that lands late is paused until lateUntil.
-	lateURI   string
-	lateUntil time.Time
-	abandoned bool
+	late       *abandonedStart
+	abandoned  bool
+}
+
+// abandonedStart is a start we gave up on. Spotify may still act on its Play, possibly with a relinked URI.
+type abandonedStart struct {
+	uri, before string
+	dur         time.Duration
+	kicked      time.Time
+	until       time.Time
+}
+
+func (a *abandonedStart) matches(st *PlayerState, device string) bool {
+	if st == nil || !st.IsPlaying || st.Item == nil || st.Device.ID != device {
+		return false
+	}
+	if st.Item.URI == a.uri {
+		return true
+	}
+	d := time.Duration(st.Item.DurationMS)*time.Millisecond - a.dur
+	return st.Item.URI != a.before && a.dur > 0 && d.Abs() <= 2*time.Second &&
+		time.Duration(st.ProgressMS)*time.Millisecond <= time.Since(a.kicked)
 }
 
 var _ room.Player = (*ConnectPlayer)(nil)
@@ -183,6 +201,7 @@ func (p *ConnectPlayer) Recheck() <-chan struct{} {
 			close(done)
 			return
 		}
+		p.late = nil
 		if p.cue != nil {
 			p.cfg.Emit(room.PlayerEvent{Kind: room.Failed, EntryID: p.cue.EntryID, Err: err})
 			p.cue = nil
@@ -354,7 +373,7 @@ func (p *ConnectPlayer) nextPoll() (time.Duration, bool) {
 	switch {
 	case p.ph == starting:
 		return p.t.StartPoll, true
-	case p.ph == idle && !p.lateUntil.IsZero():
+	case p.ph == idle && p.late != nil:
 		return p.t.StartPoll, true
 	case p.ph == stopping:
 		return min(p.t.NearPoll, p.t.StartPoll<<min(p.stopTries, 8)), true
@@ -380,7 +399,6 @@ func (p *ConnectPlayer) start(ctx context.Context) {
 	p.cue = nil
 	p.cur, p.stalled, p.frozen, p.failures, p.resumeBy = it, false, 0, 0, time.Time{}
 	p.ph, p.endAt, p.kickedAt, p.mutePaused, p.pauseSure = starting, time.Time{}, time.Time{}, false, false
-	p.lateURI, p.lateUntil = "", time.Time{}
 	id, err := p.cfg.TrackID(ctx, it.Track)
 	if err == nil && !ValidTrackID(id) {
 		err = errors.New("spotify: library row has no Spotify track id")
@@ -573,12 +591,12 @@ func (p *ConnectPlayer) pollStop(ctx context.Context, st *PlayerState, err error
 }
 
 func (p *ConnectPlayer) guardLate(st *PlayerState, err error) {
-	if !time.Now().Before(p.lateUntil) {
-		p.lateURI, p.lateUntil = "", time.Time{}
+	if !time.Now().Before(p.late.until) {
+		p.late = nil
 		return
 	}
-	if err == nil && st != nil && st.IsPlaying && st.Device.ID == p.cfg.DeviceID && st.Item != nil && st.Item.URI == p.lateURI {
-		p.log.Warn("spotify started a track after it was abandoned; pausing it", "uri", p.lateURI)
+	if err == nil && p.late.matches(st, p.cfg.DeviceID) {
+		p.log.Warn("spotify started a track after it was abandoned; pausing it", "uri", st.Item.URI)
 		p.pause(context.Background())
 	}
 }
@@ -587,6 +605,9 @@ func (p *ConnectPlayer) guardLate(st *PlayerState, err error) {
 // relinked one, so it is not compared with what we asked for.
 func (p *ConnectPlayer) fresh(st *PlayerState) bool {
 	if st == nil || !st.IsPlaying || st.Item == nil || st.Device.ID != p.cfg.DeviceID {
+		return false
+	}
+	if p.late != nil && p.late.uri != p.uri && st.Item.URI == p.late.uri && time.Now().Before(p.late.until) {
 		return false
 	}
 	if !p.baseline {
@@ -626,7 +647,10 @@ func (p *ConnectPlayer) finish(ev *room.PlayerEvent) {
 		p.cfg.Emit(*ev)
 	}
 	if p.abandoned {
-		p.lateURI, p.lateUntil = p.uri, time.Now().Add(p.t.StartTimeout)
+		p.late = &abandonedStart{uri: p.uri, dur: p.cur.Track.Duration, kicked: p.kickedAt, until: time.Now().Add(p.t.StartTimeout)}
+		if p.before != nil && p.before.Item != nil {
+			p.late.before = p.before.Item.URI
+		}
 	}
 	p.cur, p.ph, p.uri, p.before, p.stalled, p.pend, p.resumeBy, p.abandoned = nil, idle, "", nil, false, nil, time.Time{}, false
 	p.settled()
