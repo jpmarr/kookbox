@@ -37,6 +37,9 @@ for n in 1 2; do
 		-metadata album="Hiss" -metadata tracknumber="$n" -metadata date=2025 \
 		"$music/Kookbox Noise/Hiss/0$n Hiss $n.flac"
 done
+ff -f lavfi -i "sine=frequency=660:sample_rate=44100:duration=4" -c:a aac -ac 2 \
+	-metadata title="Hiss M4A" -metadata artist="Kookbox Noise" -metadata album_artist="Kookbox Noise" \
+	-metadata album="Hiss" -metadata track=3 -metadata date=2025 "$music/Kookbox Noise/Hiss/03 Hiss M4A.m4a"
 chmod -R a+rX "$music"
 
 docker run -d --name "$name" -p 127.0.0.1::4533 -v "$music:/music:ro" \
@@ -67,10 +70,10 @@ status() { curl -fsS "$base/rest/getScanStatus.view?apiKey=$key&v=1.16.1&c=kookb
 [ "$(status | jq -r '."subsonic-response".status')" = ok ] || { echo "navidrome-it: API key rejected" >&2; exit 1; }
 for _ in $(seq 120); do
 	s="$(status | jq -r '."subsonic-response".scanStatus | "\(.scanning) \(.count)"')"
-	[ "$s" = "false 5" ] && break
+	[ "$s" = "false 6" ] && break
 	sleep 0.5
 done
-[ "$s" = "false 5" ] || { echo "navidrome-it: scan did not finish (scanning count: $s)" >&2; exit 1; }
+[ "$s" = "false 6" ] || { echo "navidrome-it: scan did not finish (scanning count: $s)" >&2; exit 1; }
 
 export KOOKBOX_NAVIDROME_URL="$base" KOOKBOX_NAVIDROME_API_KEY="$key" KOOKBOX_REQUIRE_NAVIDROME=1
 go test -race -count=1 -v -run Navidrome ./internal/source/subsonic/ ./cmd/kookbox/

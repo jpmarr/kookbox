@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -75,7 +76,7 @@ func subsonicFromEnv(e env, ffmpeg string, logger *slog.Logger) ([]*subsonic.Sou
 
 func subsonicConfig(e env, name, rawURL string) (subsonic.Config, error) {
 	prefix := subsonicEnv + "_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_")) + "_"
-	cfg := subsonic.Config{Name: name, Format: e.get(prefix + "FORMAT")}
+	cfg := subsonic.Config{Name: name, Format: cmp.Or(e.get(prefix+"FORMAT"), "raw")}
 	u, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" {
 		return cfg, fmt.Errorf("%s: server %q: want an http(s) base URL without credentials or query", subsonicEnv, name)

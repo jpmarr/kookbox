@@ -30,11 +30,12 @@ type Decoder struct {
 	cancel context.CancelFunc
 	stream io.ReadCloser
 
-	once    sync.Once
-	waitErr error
-	copied  chan struct{}
-	copyErr error
-	closed  bool
+	once      sync.Once
+	closeOnce sync.Once
+	waitErr   error
+	copied    chan struct{}
+	copyErr   error
+	closed    bool
 }
 
 // Start runs ffmpeg on in, beginning offset into the audio. It takes ownership of in.Stream.
@@ -112,12 +113,14 @@ func (d *Decoder) wait() error {
 		d.waitErr = d.cmd.Wait()
 		d.cancel()
 		if d.stream != nil {
-			_ = d.stream.Close()
+			d.closeStream()
 			<-d.copied
 		}
 	})
 	return d.waitErr
 }
+
+func (d *Decoder) closeStream() { d.closeOnce.Do(func() { _ = d.stream.Close() }) }
 
 // Read returns io.EOF only when the input was read in full and ffmpeg exited cleanly.
 func (d *Decoder) Read(p []byte) (int, error) {
@@ -141,7 +144,7 @@ func (d *Decoder) Close() error {
 	}
 	d.closed = true
 	if d.stream != nil {
-		_ = d.stream.Close()
+		d.closeStream()
 	}
 	d.cancel()
 	_ = d.wait()

@@ -2,6 +2,7 @@ package subsonic
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -270,7 +271,7 @@ func TestErrorsNeverContainKey(t *testing.T) {
 	if strings.Contains(err.Error(), testKey) {
 		t.Fatalf("error leaks the key: %v", err)
 	}
-	for _, v := range []any{src.c, *src.c, src.cfg, src} {
+	for _, v := range []any{src.c, src.cfg, src} {
 		for _, verb := range []string{"%v", "%+v", "%#v"} {
 			if strings.Contains(fmt.Sprintf(verb, v), testKey) {
 				t.Fatalf("%s of %T shows the key", verb, v)
@@ -513,4 +514,176 @@ func mustURL(s string) *url.URL {
 		panic(err)
 	}
 	return u
+}
+
+func TestEnvelopeMessagesAreRedacted(t *testing.T) {
+	f, srv := newFake(t, extAPIKey, extFormPost)
+	f.handlers["getSong"] = func(w http.ResponseWriter, _ url.Values) { fail(w, 0, "bad request apiKey="+testKey) }
+	src, _ := newSource(t, srv)
+	_, err := src.Resolve(t.Context(), source.TrackRef{Source: src.ID(), ID: "s1"})
+	if err == nil || strings.Contains(err.Error(), testKey) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestXMLErrorEnvelope(t *testing.T) {
+	f, srv := newFake(t, extAPIKey, extFormPost)
+	f.handlers["getCoverArt"] = func(w http.ResponseWriter, _ url.Values) {
+		w.Header().Set("Content-Type", "text/xml; charset=utf-8")
+		_, _ = io.WriteString(w, `<subsonic-response status="failed" version="1.16.1"><error code="70" message="art not found"/></subsonic-response>`)
+	}
+	f.handlers["stream"] = func(w http.ResponseWriter, _ url.Values) {
+		w.Header().Set("Content-Type", "application/xml")
+		_, _ = io.WriteString(w, `<subsonic-response status="failed"><error code="44" message="key revoked"/></subsonic-response>`)
+	}
+	bin, _ := fakeFFmpeg(t)
+	src, _ := newSource(t, srv, func(c *Config) { c.FFmpeg = bin })
+	if _, _, err := src.Art(t.Context(), source.ArtRef{Source: src.ID(), ID: "a"}); !errors.Is(err, source.ErrNotFound) {
+		t.Fatalf("xml 70: %v", err)
+	}
+	if _, err := src.Open(t.Context(), source.TrackRef{Source: src.ID(), ID: "s"}, 0); !errors.Is(err, ErrAuth) {
+		t.Fatalf("xml 44: %v", err)
+	}
+}
+
+func TestStalledErrorEnvelopeIsBounded(t *testing.T) {
+	f, srv := newFake(t, extAPIKey, extFormPost)
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	f.handlers["stream"] = func(w http.ResponseWriter, _ url.Values) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"subsonic-response":`)
+		w.(http.Flusher).Flush()
+		<-release
+	}
+	bin, _ := fakeFFmpeg(t)
+	src, _ := newSource(t, srv, func(c *Config) { c.FFmpeg, c.IdleTimeout = bin, 200*time.Millisecond })
+	done := make(chan error, 1)
+	go func() {
+		_, err := src.Open(t.Context(), source.TrackRef{Source: src.ID(), ID: "s"}, 0)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("stalled envelope: want error")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Open hung on a stalled error document")
+	}
+}
+
+func TestOutageAfterReadyBacksOff(t *testing.T) {
+	f, _ := newFake(t, extAPIKey, extFormPost)
+	var mu sync.Mutex
+	down := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		d := down
+		mu.Unlock()
+		if d {
+			http.Error(w, "down", http.StatusBadGateway)
+			return
+		}
+		f.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	src, _ := newSource(t, srv)
+	now := time.Unix(1000, 0)
+	src.now = func() time.Time { return now }
+	if err := src.Probe(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	down = true
+	mu.Unlock()
+	if _, err := src.Resolve(t.Context(), source.TrackRef{Source: src.ID(), ID: "s"}); !errors.Is(err, source.ErrUnavailable) {
+		t.Fatalf("outage: %v", err)
+	}
+	before := len(f.requests("getSong")) + len(f.requests("ping"))
+	if _, err := src.Resolve(t.Context(), source.TrackRef{Source: src.ID(), ID: "s"}); !errors.Is(err, source.ErrUnavailable) {
+		t.Fatalf("during backoff: %v", err)
+	}
+	if err := src.Probe(t.Context()); err == nil {
+		t.Fatal("Probe reported ready during an outage")
+	}
+	if after := len(f.requests("getSong")) + len(f.requests("ping")); after != before {
+		t.Fatal("contacted the server during backoff")
+	}
+	mu.Lock()
+	down = false
+	mu.Unlock()
+	now = now.Add(maxBackoff)
+	if err := src.Probe(t.Context()); err != nil {
+		t.Fatalf("recovered: %v", err)
+	}
+}
+
+func TestCancelledCallerDoesNotBackOff(t *testing.T) {
+	_, srv := newFake(t, extAPIKey, extFormPost)
+	src, _ := newSource(t, srv)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := src.Probe(ctx); err == nil {
+		t.Fatal("cancelled probe: want error")
+	}
+	if err := src.Probe(t.Context()); err != nil {
+		t.Fatalf("a cancelled caller put the source into backoff: %v", err)
+	}
+}
+
+func TestArtExposesOversize(t *testing.T) {
+	f, srv := newFake(t, extAPIKey, extFormPost)
+	f.handlers["getCoverArt"] = func(w http.ResponseWriter, _ url.Values) {
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(make([]byte, maxArt+100))
+	}
+	src, _ := newSource(t, srv)
+	rc, _, err := src.Art(t.Context(), source.ArtRef{Source: src.ID(), ID: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rc.Close()
+	if n, _ := io.Copy(io.Discard, rc); n <= maxArt {
+		t.Fatalf("read %d bytes; the proxy cannot tell the image was too big", n)
+	}
+}
+
+func TestOpenSpoolsMP4(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	m4a := filepath.Join(t.TempDir(), "tail-moov.m4a")
+	if out, err := exec.Command(ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
+		"sine=frequency=440:sample_rate=44100:duration=3", "-c:a", "aac", "-ac", "2", m4a).CombinedOutput(); err != nil {
+		t.Fatalf("encode: %v: %s", err, out)
+	}
+	audio, err := os.ReadFile(m4a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, srv := newFake(t, extAPIKey, extFormPost)
+	f.handlers["stream"] = func(w http.ResponseWriter, _ url.Values) {
+		w.Header().Set("Content-Type", "audio/mp4")
+		_, _ = w.Write(audio)
+	}
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	src, _ := newSource(t, srv, func(c *Config) { c.FFmpeg = ffmpeg })
+	r, err := src.Open(t.Context(), source.TrackRef{Source: src.ID(), ID: "s"}, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := io.Copy(io.Discard, r)
+	_ = r.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := float64(n) / pcmPerSecond; got < 1.9 || got > 2.1 {
+		t.Fatalf("decoded %.2f s of a 3 s m4a from 1 s", got)
+	}
+	if left, _ := os.ReadDir(tmp); len(left) != 0 {
+		t.Fatalf("spool files left behind: %v", left)
+	}
 }

@@ -56,7 +56,7 @@ func TestNavidromeCatalogue(t *testing.T) {
 	if err := src.Probe(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if !src.c.form {
+	if !src.c.form.Load() {
 		t.Error("Navidrome 0.65 offers formPost; the key should travel in POST bodies")
 	}
 
@@ -135,6 +135,7 @@ func decodedSeconds(t *testing.T, src *Source, ref source.TrackRef, offset time.
 }
 
 func TestNavidromeOpenDecodes(t *testing.T) {
+	navidrome(t)
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		t.Fatal("ffmpeg is required")
 	}
@@ -151,6 +152,10 @@ func TestNavidromeOpenDecodes(t *testing.T) {
 			hiss := findTrack(t, src, "Hiss 2")
 			if got := decodedSeconds(t, src, hiss.Ref, 0); got < 4.9 || got > 5.2 {
 				t.Errorf("flac: %.2f s", got)
+			}
+			m4a := findTrack(t, src, "Hiss M4A")
+			if got := decodedSeconds(t, src, m4a.Ref, time.Second); got < 2.9 || got > 3.2 {
+				t.Errorf("m4a with a trailing index, from 1 s: %.2f s", got)
 			}
 		})
 	}

@@ -4,6 +4,7 @@ package subsonic
 import (
 	"context"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/jpmarr/kookbox/internal/source"
@@ -34,8 +36,8 @@ var ErrAuth = fmt.Errorf("%w: subsonic authentication failed", source.ErrUnavail
 
 // APIError is an error envelope returned by the server.
 type APIError struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
+	Code    int    `json:"code" xml:"code,attr"`
+	Message string `json:"message" xml:"message,attr"`
 }
 
 func (e *APIError) Error() string { return fmt.Sprintf("subsonic error %d: %s", e.Code, e.Message) }
@@ -64,7 +66,7 @@ func (Secret) LogValue() slog.Value { return slog.StringValue("REDACTED") }
 type client struct {
 	base   *url.URL
 	key    Secret
-	form   bool
+	form   atomic.Bool
 	api    *http.Client
 	stream *http.Client
 }
@@ -85,13 +87,13 @@ func newClient(base *url.URL, key Secret, transport http.RoundTripper) *client {
 }
 
 // LogValue keeps the key out of structured logs.
-func (c client) LogValue() slog.Value { return slog.StringValue(c.String()) }
+func (c *client) LogValue() slog.Value { return slog.StringValue(c.String()) }
 
 // String keeps the key out of formatted output; fmt cannot reach Secret's methods through an unexported field.
-func (c client) String() string { return c.base.Redacted() }
+func (c *client) String() string { return c.base.Redacted() }
 
 // GoString keeps the key out of %#v.
-func (c client) GoString() string { return c.String() }
+func (c *client) GoString() string { return c.String() }
 
 func (c *client) endpoint(name string) string {
 	return c.base.JoinPath("rest", name).String()
@@ -110,7 +112,7 @@ func (c *client) params(p url.Values, auth bool) url.Values {
 
 func (c *client) newRequest(ctx context.Context, name string, p url.Values, auth bool) (*http.Request, error) {
 	q := c.params(p, auth)
-	if c.form && auth {
+	if auth && c.form.Load() {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint(name), strings.NewReader(q.Encode()))
 		if err != nil {
 			return nil, c.redact(err)
@@ -125,7 +127,7 @@ func (c *client) newRequest(ctx context.Context, name string, p url.Values, auth
 func (c *client) do(hc *http.Client, req *http.Request, name string) (*http.Response, error) {
 	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("subsonic %s: %w", name, c.redact(err))
+		return nil, fmt.Errorf("%w: subsonic %s: %w", source.ErrUnavailable, name, c.redact(err))
 	}
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
@@ -222,7 +224,7 @@ type song struct {
 	ISRC       []string `json:"isrc"`
 }
 
-func decodeEnvelope(r io.Reader) (*response, error) {
+func (c *client) decodeEnvelope(r io.Reader) (*response, error) {
 	var env struct {
 		Resp *response `json:"subsonic-response"`
 	}
@@ -233,12 +235,30 @@ func decodeEnvelope(r io.Reader) (*response, error) {
 		return nil, errors.New("subsonic: response has no subsonic-response")
 	}
 	if env.Resp.Status != "ok" {
-		if env.Resp.Error == nil {
-			return nil, fmt.Errorf("subsonic: status %q", env.Resp.Status)
-		}
-		return nil, env.Resp.Error.mapped()
+		return nil, c.statusError(env.Resp.Status, env.Resp.Error)
 	}
 	return env.Resp, nil
+}
+
+func (c *client) decodeXMLError(r io.Reader) error {
+	var env struct {
+		Status string    `xml:"status,attr"`
+		Error  *APIError `xml:"error"`
+	}
+	if err := xml.NewDecoder(io.LimitReader(r, maxJSON)).Decode(&env); err != nil {
+		return fmt.Errorf("subsonic: bad response: %w", err)
+	}
+	return c.statusError(env.Status, env.Error)
+}
+
+func (c *client) statusError(status string, e *APIError) error {
+	if e == nil {
+		return fmt.Errorf("subsonic: status %q", status)
+	}
+	if k := string(c.key); k != "" {
+		e.Message = strings.ReplaceAll(e.Message, k, "REDACTED")
+	}
+	return e.mapped()
 }
 
 func (c *client) call(ctx context.Context, name string, p url.Values, auth bool) (*response, error) {
@@ -251,12 +271,12 @@ func (c *client) call(ctx context.Context, name string, p url.Values, auth bool)
 		return nil, err
 	}
 	defer resp.Body.Close()
-	return decodeEnvelope(resp.Body)
+	return c.decodeEnvelope(resp.Body)
 }
 
 // binary fetches a non-JSON endpoint, returning its body and content type.
 // An error envelope in place of the payload is mapped like any other call.
-func (c *client) binary(ctx context.Context, hc *http.Client, name string, p url.Values) (io.ReadCloser, string, error) {
+func (c *client) binary(ctx context.Context, hc *http.Client, name string, p url.Values, wait time.Duration) (io.ReadCloser, string, error) {
 	req, err := c.newRequest(ctx, name, p, true)
 	if err != nil {
 		return nil, "", err
@@ -266,19 +286,29 @@ func (c *client) binary(ctx context.Context, hc *http.Client, name string, p url
 		return nil, "", err
 	}
 	typ := resp.Header.Get("Content-Type")
-	if isEnvelope(typ) {
-		defer resp.Body.Close()
-		if _, err := decodeEnvelope(resp.Body); err != nil {
-			return nil, "", err
-		}
-		return nil, "", fmt.Errorf("subsonic %s: got a response document instead of media", name)
+	kind := envelopeKind(typ)
+	if kind == "" {
+		return resp.Body, typ, nil
 	}
-	return resp.Body, typ, nil
+	defer resp.Body.Close()
+	stop := time.AfterFunc(wait, func() { _ = resp.Body.Close() })
+	defer stop.Stop()
+	if kind == "xml" {
+		err = c.decodeXMLError(resp.Body)
+	} else if _, err = c.decodeEnvelope(resp.Body); err == nil {
+		err = errors.New("got a response document instead of media")
+	}
+	return nil, "", fmt.Errorf("subsonic %s: %w", name, c.redact(err))
 }
 
-func isEnvelope(contentType string) bool {
-	t, _, _ := mime.ParseMediaType(contentType)
-	return t == "application/json" || t == "text/xml" || t == "application/xml"
+func envelopeKind(contentType string) string {
+	switch t, _, _ := mime.ParseMediaType(contentType); t {
+	case "application/json":
+		return "json"
+	case "text/xml", "application/xml":
+		return "xml"
+	}
+	return ""
 }
 
 func isPrivateHost(host string) bool {

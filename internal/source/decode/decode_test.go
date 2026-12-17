@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -183,5 +184,35 @@ func TestArgs(t *testing.T) {
 	}
 	if want := "-ar " + "48000"; !strings.Contains(got, want) || source.PCM.SampleRate != 48000 {
 		t.Errorf("stream args missing %q: %s", want, got)
+	}
+}
+
+type countingCloser struct {
+	io.Reader
+	mu     sync.Mutex
+	closes int
+}
+
+func (c *countingCloser) Close() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.closes++
+	return nil
+}
+
+func TestStreamClosedOnce(t *testing.T) {
+	ffmpeg := ffmpegOrSkip(t)
+	in := &countingCloser{Reader: bytes.NewReader(encode(t, ffmpeg, "flac", 1))}
+	d, err := Start(t.Context(), ffmpeg, Input{Stream: in}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.Copy(io.Discard, d); err != nil {
+		t.Fatal(err)
+	}
+	_ = d.Close()
+	_ = d.Close()
+	if in.closes != 1 {
+		t.Fatalf("input closed %d times", in.closes)
 	}
 }

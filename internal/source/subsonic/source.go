@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"mime"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"sync"
 	"time"
@@ -24,6 +26,7 @@ const (
 	maxPage     = 500
 	artSize     = 600
 	maxArt      = 10 << 20
+	maxSpool    = 1 << 30
 	rootTTL     = time.Minute
 	minBackoff  = time.Second
 	maxBackoff  = 5 * time.Minute
@@ -123,26 +126,39 @@ func (s *Source) ensure(ctx context.Context) error {
 		return fmt.Errorf("%w: %s is unreachable; retrying later", source.ErrUnavailable, s.id)
 	}
 	err := s.probe(ctx)
-	switch {
-	case err == nil:
+	if err == nil {
 		s.ready, s.backoff, s.lastErr = true, 0, ""
+		return nil
+	}
+	s.noteFailureLocked(ctx, err)
+	if errors.Is(err, source.ErrUnavailable) || ctx.Err() != nil {
+		return err
+	}
+	return fmt.Errorf("%w: %w", source.ErrUnavailable, err)
+}
+
+// noteFailureLocked records why a call failed: a bad key stops the source, an outage starts backoff.
+// A caller's own cancellation says nothing about the server.
+func (s *Source) noteFailureLocked(ctx context.Context, err error) {
+	switch {
+	case ctx.Err() != nil:
 	case errors.Is(err, ErrAuth):
-		s.authErr = err
-		s.log.Error("subsonic server rejected the API key or does not support API-key auth; fix the key and restart", "err", err)
-	default:
+		if s.authErr == nil {
+			s.authErr = err
+			s.log.Error("subsonic server rejected the API key or does not support API-key auth; fix the key and restart", "err", err)
+		}
+	case !s.ready || errors.Is(err, source.ErrUnavailable):
+		s.ready = false
 		s.backoff = min(max(s.backoff*2, minBackoff), maxBackoff)
 		s.nextProbe = s.now().Add(s.backoff)
 		if msg := err.Error(); msg != s.lastErr {
 			s.lastErr = msg
 			s.log.Warn("subsonic server unreachable", "err", err, "retry_in", s.backoff)
 		}
-		err = fmt.Errorf("%w: %w", source.ErrUnavailable, err)
 	}
-	return err
 }
 
 func (s *Source) probe(ctx context.Context) error {
-	s.c.form = false
 	resp, err := s.c.call(ctx, "getOpenSubsonicExtensions", nil, false)
 	if err != nil {
 		return err
@@ -154,22 +170,18 @@ func (s *Source) probe(ctx context.Context) error {
 	if !ext[extAPIKey] {
 		return fmt.Errorf("%w: server does not offer the %s extension", ErrAuth, extAPIKey)
 	}
-	s.c.form = ext[extFormPost]
-	if !s.c.form {
+	s.c.form.Store(ext[extFormPost])
+	if !ext[extFormPost] {
 		s.log.Warn("server lacks formPost; the API key will travel in request URLs")
 	}
 	_, err = s.c.call(ctx, "ping", nil, true)
 	return err
 }
 
-// guard remembers an auth failure so later calls fail without contacting the server.
-func (s *Source) guard(err error) error {
-	if errors.Is(err, ErrAuth) {
+func (s *Source) guard(ctx context.Context, err error) error {
+	if err != nil {
 		s.mu.Lock()
-		if s.authErr == nil {
-			s.authErr = err
-			s.log.Error("subsonic server rejected the API key; fix the key and restart", "err", err)
-		}
+		s.noteFailureLocked(ctx, err)
 		s.mu.Unlock()
 	}
 	return err
@@ -180,7 +192,7 @@ func (s *Source) call(ctx context.Context, name string, p url.Values) (*response
 		return nil, err
 	}
 	resp, err := s.c.call(ctx, name, p, true)
-	return resp, s.guard(err)
+	return resp, s.guard(ctx, err)
 }
 
 func clampPage(p source.Page) source.Page {
@@ -329,11 +341,11 @@ func (s *Source) Art(ctx context.Context, ref source.ArtRef) (io.ReadCloser, str
 	if err := s.ensure(ctx); err != nil {
 		return nil, "", err
 	}
-	body, typ, err := s.c.binary(ctx, s.c.api, "getCoverArt", url.Values{"id": {ref.ID}, "size": {strconv.Itoa(artSize)}})
+	body, typ, err := s.c.binary(ctx, s.c.api, "getCoverArt", url.Values{"id": {ref.ID}, "size": {strconv.Itoa(artSize)}}, callTimeout)
 	if err != nil {
-		return nil, "", s.guard(err)
+		return nil, "", s.guard(ctx, err)
 	}
-	return limitedBody{Reader: io.LimitReader(body, maxArt), Closer: body}, typ, nil
+	return limitedBody{Reader: io.LimitReader(body, maxArt+1), Closer: body}, typ, nil
 }
 
 type limitedBody struct {
@@ -360,13 +372,66 @@ func (s *Source) Open(ctx context.Context, ref source.TrackRef, offset time.Dura
 		p.Set("maxBitRate", strconv.Itoa(s.cfg.MaxBitRate))
 	}
 	reqCtx, cancel := context.WithCancelCause(ctx)
-	stream, _, err := s.c.binary(reqCtx, s.c.stream, "stream", p)
+	stream, typ, err := s.c.binary(reqCtx, s.c.stream, "stream", p, s.idle)
 	if err != nil {
 		cancel(nil)
-		return nil, s.guard(err)
+		return nil, s.guard(ctx, err)
 	}
 	body := &idleReader{body: stream, idle: s.idle, cancel: cancel, ctx: reqCtx, redact: s.c.redact}
-	return decode.Start(ctx, s.cfg.FFmpeg, decode.Input{Stream: body}, offset)
+	if !needsSeek(typ) {
+		return decode.Start(ctx, s.cfg.FFmpeg, decode.Input{Stream: body}, offset)
+	}
+	path, err := spool(body)
+	if err != nil {
+		return nil, err
+	}
+	d, err := decode.Start(ctx, s.cfg.FFmpeg, decode.Input{Path: path}, offset)
+	if err != nil {
+		_ = os.Remove(path)
+		return nil, err
+	}
+	return &spooled{Decoder: d, path: path}, nil
+}
+
+// needsSeek reports MP4-family containers, whose index may follow the audio and so can't be decoded from a pipe.
+func needsSeek(contentType string) bool {
+	t, _, _ := mime.ParseMediaType(contentType)
+	switch t {
+	case "audio/mp4", "audio/x-m4a", "audio/m4a", "audio/x-m4b", "video/mp4", "video/quicktime":
+		return true
+	}
+	return false
+}
+
+func spool(body io.ReadCloser) (string, error) {
+	defer body.Close()
+	f, err := os.CreateTemp("", "kookbox-subsonic-*")
+	if err != nil {
+		return "", err
+	}
+	n, err := io.Copy(f, io.LimitReader(body, maxSpool+1))
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil && n > maxSpool {
+		err = fmt.Errorf("subsonic stream over %d bytes", int64(maxSpool))
+	}
+	if err != nil {
+		_ = os.Remove(f.Name())
+		return "", err
+	}
+	return f.Name(), nil
+}
+
+type spooled struct {
+	*decode.Decoder
+	path string
+}
+
+func (s *spooled) Close() error {
+	err := s.Decoder.Close()
+	_ = os.Remove(s.path)
+	return err
 }
 
 var errStalled = errors.New("subsonic stream stalled")
