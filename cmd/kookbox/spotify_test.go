@@ -411,14 +411,14 @@ func TestLoopbackPagesGoToLocalhost(t *testing.T) {
 		return r
 	}
 	w := httptest.NewRecorder()
-	toLocalhost("http://localhost:8080", signedIn, pages).ServeHTTP(w, page("http://127.0.0.1:8080/display", "navigate"))
+	toLocalhost("http://localhost:8080", signedIn, pages).ServeHTTP(w, page("http://127.0.0.1:8080/room/main", "navigate"))
 	if w.Code != http.StatusOK {
 		t.Fatalf("signed-in loopback session was moved: %d %s", w.Code, w.Header().Get("Location"))
 	}
 	w = httptest.NewRecorder()
-	toLocalhost("http://localhost:8080", signedOut, pages).ServeHTTP(w, page("http://127.0.0.1:8080/manifest.json", "cors"))
+	toLocalhost("http://localhost:8080", signedOut, pages).ServeHTTP(w, page("http://127.0.0.1:8080/room/main", "cors"))
 	if w.Code != http.StatusOK {
-		t.Fatalf("asset fetch was moved: %d %s", w.Code, w.Header().Get("Location"))
+		t.Fatalf("a non-navigation fetch was moved: %d %s", w.Code, w.Header().Get("Location"))
 	}
 	for _, tc := range []struct {
 		public, method, url, want string
