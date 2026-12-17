@@ -22,6 +22,7 @@ import (
 	"github.com/jpmarr/kookbox/internal/room"
 	"github.com/jpmarr/kookbox/internal/rules"
 	"github.com/jpmarr/kookbox/internal/seal"
+	"github.com/jpmarr/kookbox/internal/source/local"
 	"github.com/jpmarr/kookbox/internal/source/spotify"
 	"github.com/jpmarr/kookbox/internal/store"
 )
@@ -410,7 +411,7 @@ func TestSpotifyAdmitAddsToLibraryOutOfBackgroundPlay(t *testing.T) {
 
 func TestSpotifySearchNeedsAPlayableRoom(t *testing.T) {
 	f := newSpotifyFixture(t)
-	s := sourceSearcher{src: &fakeSource{}, remote: f.svc}
+	s := &sourceSearcher{lib: &fakeLibrary{}, cat: newCatalog(f.st, discard(), local.New(f.st, ""), nil, f.svc), roomID: f.svc.roomID}
 	q := &kookboxv1.Search{Query: "never", Source: "spotify"}
 	if _, e := s.Search(t.Context(), auth.Principal{UserID: "guest"}, "", q); e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_DENIED {
 		t.Fatalf("no room: %v", e)

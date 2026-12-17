@@ -521,12 +521,16 @@ class Search extends $pb.GeneratedMessage {
     $core.int? page,
     $core.int? pageSize,
     $core.String? source,
+    $core.bool? merged,
+    SearchFilter? filter,
   }) {
     final result = Search._();
     if (query != null) result.query = query;
     if (page != null) result.page = page;
     if (pageSize != null) result.pageSize = pageSize;
     if (source != null) result.source = source;
+    if (merged != null) result.merged = merged;
+    if (filter != null) result.filter = filter;
     return result;
   }
 
@@ -547,6 +551,9 @@ class Search extends $pb.GeneratedMessage {
     ..aI(2, _omitFieldNames ? '' : 'page', fieldType: $pb.PbFieldType.OU3)
     ..aI(3, _omitFieldNames ? '' : 'pageSize', fieldType: $pb.PbFieldType.OU3)
     ..aOS(4, _omitFieldNames ? '' : 'source')
+    ..aOB(5, _omitFieldNames ? '' : 'merged')
+    ..aE<SearchFilter>(6, _omitFieldNames ? '' : 'filter',
+        enumValues: SearchFilter.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -596,7 +603,8 @@ class Search extends $pb.GeneratedMessage {
   @$pb.TagNumber(3)
   void clearPageSize() => $_clearField(3);
 
-  /// Empty searches the library; "spotify" searches Spotify for the joined room.
+  /// Pages one group: "library", or a source id ("spotify", "subsonic:home") usable in the joined room.
+  /// Empty without merged searches the library.
   @$pb.TagNumber(4)
   $core.String get source => $_getSZ(3);
   @$pb.TagNumber(4)
@@ -605,6 +613,26 @@ class Search extends $pb.GeneratedMessage {
   $core.bool hasSource() => $_has(3);
   @$pb.TagNumber(4)
   void clearSource() => $_clearField(4);
+
+  /// Answer with one group per usable source, library first, within the server's time budget.
+  @$pb.TagNumber(5)
+  $core.bool get merged => $_getBF(4);
+  @$pb.TagNumber(5)
+  set merged($core.bool value) => $_setBool(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasMerged() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearMerged() => $_clearField(5);
+
+  /// A filter applies to the library only; the query may then be empty.
+  @$pb.TagNumber(6)
+  SearchFilter get filter => $_getN(5);
+  @$pb.TagNumber(6)
+  set filter(SearchFilter value) => $_setField(6, value);
+  @$pb.TagNumber(6)
+  $core.bool hasFilter() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearFilter() => $_clearField(6);
 }
 
 class Skip extends $pb.GeneratedMessage {
@@ -1967,16 +1995,19 @@ class SetRoomTimeZoneResult extends $pb.GeneratedMessage {
   static SetRoomTimeZoneResult? _defaultInstance;
 }
 
+/// Non-merged searches also fill tracks, total and page from their single group.
 class SearchResult extends $pb.GeneratedMessage {
   factory SearchResult({
     $core.Iterable<$0.Track>? tracks,
     $core.int? total,
     $core.int? page,
+    $core.Iterable<SearchGroup>? groups,
   }) {
     final result = SearchResult._();
     if (tracks != null) result.tracks.addAll(tracks);
     if (total != null) result.total = total;
     if (page != null) result.page = page;
+    if (groups != null) result.groups.addAll(groups);
     return result;
   }
 
@@ -1997,6 +2028,8 @@ class SearchResult extends $pb.GeneratedMessage {
         subBuilder: $0.Track.$_createMessage)
     ..aI(2, _omitFieldNames ? '' : 'total', fieldType: $pb.PbFieldType.OU3)
     ..aI(3, _omitFieldNames ? '' : 'page', fieldType: $pb.PbFieldType.OU3)
+    ..pPM<SearchGroup>(4, _omitFieldNames ? '' : 'groups',
+        subBuilder: SearchGroup.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2041,6 +2074,124 @@ class SearchResult extends $pb.GeneratedMessage {
   $core.bool hasPage() => $_has(2);
   @$pb.TagNumber(3)
   void clearPage() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $pb.PbList<SearchGroup> get groups => $_getList(3);
+}
+
+class SearchGroup extends $pb.GeneratedMessage {
+  factory SearchGroup({
+    $core.String? source,
+    $core.String? label,
+    $core.Iterable<$0.Track>? tracks,
+    $core.bool? more,
+    SearchGroupStatus? status,
+    $core.String? detail,
+  }) {
+    final result = SearchGroup._();
+    if (source != null) result.source = source;
+    if (label != null) result.label = label;
+    if (tracks != null) result.tracks.addAll(tracks);
+    if (more != null) result.more = more;
+    if (status != null) result.status = status;
+    if (detail != null) result.detail = detail;
+    return result;
+  }
+
+  SearchGroup._();
+
+  factory SearchGroup.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SearchGroup()..mergeFromBuffer(data, registry);
+  factory SearchGroup.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SearchGroup()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SearchGroup',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: SearchGroup.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'source')
+    ..aOS(2, _omitFieldNames ? '' : 'label')
+    ..pPM<$0.Track>(3, _omitFieldNames ? '' : 'tracks',
+        subBuilder: $0.Track.$_createMessage)
+    ..aOB(4, _omitFieldNames ? '' : 'more')
+    ..aE<SearchGroupStatus>(5, _omitFieldNames ? '' : 'status',
+        enumValues: SearchGroupStatus.values)
+    ..aOS(6, _omitFieldNames ? '' : 'detail')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SearchGroup clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SearchGroup copyWith(void Function(SearchGroup) updates) =>
+      super.copyWith((message) => updates(message as SearchGroup))
+          as SearchGroup;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SearchGroup() / SearchGroup.new instead')
+  static SearchGroup create() => SearchGroup._();
+  static $pb.GeneratedMessage $_createMessage() => SearchGroup._();
+  @$core.override
+  SearchGroup createEmptyInstance() => SearchGroup._();
+  @$core.pragma('dart2js:noInline')
+  static SearchGroup getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SearchGroup>(
+          SearchGroup.$_createMessage);
+  static SearchGroup? _defaultInstance;
+
+  /// "library" or a source id; page it with Search.source.
+  @$pb.TagNumber(1)
+  $core.String get source => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set source($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSource() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSource() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get label => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set label($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasLabel() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearLabel() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $pb.PbList<$0.Track> get tracks => $_getList(2);
+
+  @$pb.TagNumber(4)
+  $core.bool get more => $_getBF(3);
+  @$pb.TagNumber(4)
+  set more($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasMore() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearMore() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  SearchGroupStatus get status => $_getN(4);
+  @$pb.TagNumber(5)
+  set status(SearchGroupStatus value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasStatus() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearStatus() => $_clearField(5);
+
+  /// Why the source can't answer, for UNAVAILABLE.
+  @$pb.TagNumber(6)
+  $core.String get detail => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set detail($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasDetail() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearDetail() => $_clearField(6);
 }
 
 class Error extends $pb.GeneratedMessage {

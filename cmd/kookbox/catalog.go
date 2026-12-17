@@ -28,6 +28,7 @@ type catalog struct {
 	sources []source.MusicSource
 	byID    map[string]source.MusicSource
 	spotify spotifyRemote
+	spot    *spotifyService
 	log     *slog.Logger
 }
 
@@ -44,7 +45,7 @@ func newCatalog(st *store.Store, logger *slog.Logger, local source.MusicSource, 
 		c.byID[src.ID()] = src
 	}
 	if spot != nil {
-		c.spotify = spot
+		c.spotify, c.spot = spot, spot
 		c.sources = append(c.sources, spot.Source)
 		c.byID[spotify.ID] = spot.Source
 	}
@@ -109,6 +110,37 @@ func (c *catalog) Admit(ctx context.Context, roomID int64, src, id string) (int6
 		return 0, &room.UnavailableError{Reason: sourceLabel(src) + " isn't answering right now"}
 	}
 	return admitPending(ctx, c.st, t)
+}
+
+// searchReason is "" when src can be searched for the room, or why it can't.
+func (c *catalog) searchReason(ctx context.Context, roomID int64, src string) string {
+	err := c.Playable(ctx, roomID, src)
+	var ue *room.UnavailableError
+	switch {
+	case err == nil:
+		return ""
+	case errors.As(err, &ue):
+		return ue.Reason
+	}
+	c.log.Warn("source availability", "source", src, "err", err)
+	return sourceLabel(src) + " can't be searched right now"
+}
+
+// searchError explains why src couldn't answer a search: a reason for the listener, or "" for an unexpected failure.
+func (c *catalog) searchError(src string, err error) string {
+	var ue *room.UnavailableError
+	switch {
+	case src == spotify.ID && c.spot != nil:
+		if errors.As(c.spot.unavailable(err), &ue) {
+			return ue.Reason
+		}
+	case errors.As(err, &ue):
+		return ue.Reason
+	case errors.Is(err, source.ErrUnavailable):
+		return sourceLabel(src) + " isn't answering right now"
+	}
+	c.log.Warn("search failed", "source", src, "err", err)
+	return ""
 }
 
 // admitPending stores a source's track as pending; an existing row keeps its admission and autoplay.

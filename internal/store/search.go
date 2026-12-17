@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"strings"
 	"unicode"
 )
@@ -19,34 +20,59 @@ type SearchHit struct {
 	AlbumTitle sql.NullString
 	DurationMs int64
 	HasArt     bool
+	ISRC       string
 }
 
-// SearchOpts selects a page of search results, optionally from a single source.
+// SearchOpts selects a page of library tracks. Source or Sources narrow it to some sources.
+// With AddedSince set the query may be empty, and hits come newest first.
 type SearchOpts struct {
-	Query  string
-	Source string
-	Limit  int
-	Offset int
+	Query      string
+	Source     string
+	Sources    []string
+	AddedSince int64
+	Limit      int
+	Offset     int
 }
 
-const searchTracks = `
-SELECT t.id, t.source, t.source_ref, t.title, t.artist_id, t.album_id, ar.name, al.title, t.duration_ms,
-    al.art_path IS NOT NULL
-FROM tracks_fts
-JOIN tracks t ON t.id = tracks_fts.rowid
-LEFT JOIN artists ar ON ar.id = t.artist_id
-LEFT JOIN albums al ON al.id = t.album_id
-WHERE tracks_fts MATCH ?1 AND t.removed_at IS NULL AND (?2 = '' OR t.source = ?2)
-ORDER BY bm25(tracks_fts), t.id
-LIMIT ?3 OFFSET ?4`
+const searchColumns = `SELECT t.id, t.source, t.source_ref, t.title, t.artist_id, t.album_id, ar.name, al.title, t.duration_ms,
+    al.art_path IS NOT NULL, ifnull(t.isrc, '')`
 
 // SearchTracks finds tracks whose title, artist or album contain every word of the query as a prefix.
 func (s *Store) SearchTracks(ctx context.Context, opts SearchOpts) ([]SearchHit, error) {
 	match := ftsQuery(opts.Query)
-	if match == "" {
+	if match == "" && opts.AddedSince == 0 {
 		return []SearchHit{}, nil
 	}
-	rows, err := s.DB.QueryContext(ctx, searchTracks, match, opts.Source, opts.Limit, opts.Offset)
+	sources := opts.Sources
+	if opts.Source != "" {
+		sources = []string{opts.Source}
+	}
+	srcJSON, err := json.Marshal(append([]string{}, sources...))
+	if err != nil {
+		return nil, err
+	}
+	var q strings.Builder
+	q.WriteString(searchColumns)
+	if match != "" {
+		q.WriteString(" FROM tracks_fts JOIN tracks t ON t.id = tracks_fts.rowid")
+	} else {
+		q.WriteString(" FROM tracks t")
+	}
+	q.WriteString(` LEFT JOIN artists ar ON ar.id = t.artist_id
+LEFT JOIN albums al ON al.id = t.album_id
+WHERE t.removed_at IS NULL AND t.admitted = 1
+    AND (?2 = '[]' OR t.source IN (SELECT value FROM json_each(?2)))
+    AND (?3 = 0 OR t.added_at >= ?3)`)
+	if match != "" {
+		q.WriteString(" AND tracks_fts MATCH ?1")
+	}
+	if opts.AddedSince != 0 {
+		q.WriteString(" ORDER BY t.added_at DESC, t.id DESC")
+	} else {
+		q.WriteString(" ORDER BY bm25(tracks_fts), t.id")
+	}
+	q.WriteString(" LIMIT ?4 OFFSET ?5")
+	rows, err := s.DB.QueryContext(ctx, q.String(), match, string(srcJSON), opts.AddedSince, opts.Limit, opts.Offset)
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +80,8 @@ func (s *Store) SearchTracks(ctx context.Context, opts SearchOpts) ([]SearchHit,
 	hits := []SearchHit{}
 	for rows.Next() {
 		var h SearchHit
-		if err := rows.Scan(&h.ID, &h.Source, &h.SourceRef, &h.Title, &h.ArtistID, &h.AlbumID, &h.ArtistName, &h.AlbumTitle, &h.DurationMs, &h.HasArt); err != nil {
+		if err := rows.Scan(&h.ID, &h.Source, &h.SourceRef, &h.Title, &h.ArtistID, &h.AlbumID, &h.ArtistName, &h.AlbumTitle,
+			&h.DurationMs, &h.HasArt, &h.ISRC); err != nil {
 			return nil, err
 		}
 		hits = append(hits, h)

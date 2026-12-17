@@ -1,70 +1,284 @@
 package main
 
 import (
+	"cmp"
 	"context"
-	"errors"
+	"slices"
 	"strings"
+	"time"
 
 	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
 	"github.com/jpmarr/kookbox/internal/auth"
 	"github.com/jpmarr/kookbox/internal/gateway"
-	"github.com/jpmarr/kookbox/internal/room"
+	"github.com/jpmarr/kookbox/internal/library"
 	"github.com/jpmarr/kookbox/internal/source"
+	"github.com/jpmarr/kookbox/internal/source/local"
 	"github.com/jpmarr/kookbox/internal/source/spotify"
 )
 
 const (
+	libraryGroup      = "library"
 	defaultSearchPage = 20
 	maxSearchPage     = 50
+	remoteSearchPage  = 10
 	maxRemotePage     = 20
+	searchBudget      = 1500 * time.Millisecond
+	recentlyAdded     = 7 * 24 * time.Hour
 )
 
-type remoteSearch interface {
-	source.MusicSource
-	roomID(ctx context.Context, slug string) (int64, error)
-	Playable(ctx context.Context, roomID int64, source string) error
+type librarySearch interface {
+	SearchLibrary(ctx context.Context, q local.LibraryQuery, page source.Page) (source.Results, error)
 }
 
 type sourceSearcher struct {
-	src    source.MusicSource
+	lib    librarySearch
+	cat    *catalog
 	access *auth.Access
-	remote remoteSearch
+	roomID func(ctx context.Context, slug string) (int64, error)
+	cache  *searchCache
+	budget time.Duration
+	now    func() time.Time
 }
 
-var _ gateway.Searcher = sourceSearcher{}
+var _ gateway.Searcher = (*sourceSearcher)(nil)
 
-// Total is a lower bound: sources only report whether more results exist.
-func (s sourceSearcher) Search(ctx context.Context, p auth.Principal, roomSlug string, q *kookboxv1.Search) (*kookboxv1.SearchResult, *kookboxv1.Error) {
+// group is one source's answer before it is rendered.
+type group struct {
+	source string
+	tracks []source.Track
+	more   bool
+	status kookboxv1.SearchGroupStatus
+	detail string
+	offset int
+}
+
+func searchErr(code kookboxv1.ErrorCode, detail string) *kookboxv1.Error {
+	return &kookboxv1.Error{Code: code, Detail: detail}
+}
+
+// Search answers one group, or with Merged one group per source usable in the room, library first.
+// A non-merged Total is a lower bound: sources only report whether more results exist.
+func (s *sourceSearcher) Search(ctx context.Context, p auth.Principal, roomSlug string, q *kookboxv1.Search) (*kookboxv1.SearchResult, *kookboxv1.Error) {
 	if s.access != nil && !s.access.CanSearch(p.UserID) {
-		return nil, &kookboxv1.Error{Code: kookboxv1.ErrorCode_ERROR_CODE_DENIED, Detail: "join a room to search"}
+		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "join a room to search")
 	}
 	text := strings.TrimSpace(q.GetQuery())
-	if text == "" {
-		return nil, &kookboxv1.Error{Code: kookboxv1.ErrorCode_ERROR_CODE_INVALID, Detail: "empty query"}
+	filter := q.GetFilter()
+	if text == "" && filter == kookboxv1.SearchFilter_SEARCH_FILTER_UNSPECIFIED {
+		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "empty query")
 	}
-	size := int(q.GetPageSize())
-	if size <= 0 {
-		size = defaultSearchPage
+	ctx, cancel := context.WithTimeout(ctx, cmp.Or(s.budget, searchBudget))
+	defer cancel()
+	if q.GetMerged() && q.GetSource() == "" {
+		return s.merged(ctx, roomSlug, text, filter), nil
 	}
-	size = min(size, maxSearchPage)
-	src := s.src
-	if q.GetSource() != "" {
-		var e *kookboxv1.Error
-		if src, e = s.remoteFor(ctx, roomSlug, q.GetSource()); e != nil {
-			return nil, e
+	return s.single(ctx, roomSlug, text, filter, q)
+}
+
+func (s *sourceSearcher) single(ctx context.Context, roomSlug, text string, filter kookboxv1.SearchFilter, q *kookboxv1.Search) (*kookboxv1.SearchResult, *kookboxv1.Error) {
+	src := cmp.Or(q.GetSource(), libraryGroup)
+	if src == library.Source {
+		src = libraryGroup
+	}
+	switch {
+	case src != libraryGroup && filter != kookboxv1.SearchFilter_SEARCH_FILTER_UNSPECIFIED:
+		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "filters apply to the library only")
+	case src != libraryGroup && s.cat.byID[src] == nil:
+		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown source")
+	}
+	roomID, e := s.room(ctx, roomSlug, src)
+	if e != nil {
+		return nil, e
+	}
+	playable := s.playable(ctx, roomID)
+	if reason := playable[src]; src != libraryGroup && reason != "" {
+		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, reason)
+	}
+	g := s.search(ctx, src, text, filter, playable, int(q.GetPage()), int(q.GetPageSize()))
+	switch {
+	case g.status == kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_OK:
+	case src == libraryGroup:
+		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "search failed")
+	default:
+		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, cmp.Or(g.detail, sourceLabel(src)+" search failed"))
+	}
+	rendered := render(&g, alsoOnIndex([]*group{&g}))
+	out := &kookboxv1.SearchResult{Page: q.GetPage(), Tracks: rendered.Tracks, Groups: []*kookboxv1.SearchGroup{rendered}}
+	if n := len(out.Tracks); n > 0 {
+		out.Total = uint32(g.offset + n)
+		if g.more {
+			out.Total++
 		}
-		size = min(size, maxRemotePage)
 	}
-	offset := int(q.GetPage()) * size
-	res, err := src.Search(ctx, source.Query{Text: text}, source.Page{Offset: offset, Limit: size})
+	return out, nil
+}
+
+// room resolves the joined room. Only remote sources need one.
+func (s *sourceSearcher) room(ctx context.Context, slug, src string) (int64, *kookboxv1.Error) {
+	var id int64
+	err := context.Canceled
+	if slug != "" && s.roomID != nil {
+		id, err = s.roomID(ctx, slug)
+	}
+	if err != nil && src != libraryGroup {
+		return 0, searchErr(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "join a room to search "+sourceLabel(src))
+	}
 	if err != nil {
-		if q.GetSource() != "" {
-			return nil, &kookboxv1.Error{Code: kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, Detail: q.GetSource() + " search failed"}
-		}
-		return nil, &kookboxv1.Error{Code: kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, Detail: "search failed"}
+		return 0, nil
 	}
-	out := &kookboxv1.SearchResult{Page: q.GetPage()}
-	for _, t := range res.Tracks {
+	return id, nil
+}
+
+// playable maps each configured source to "" when it can play in the room, or the reason it can't.
+func (s *sourceSearcher) playable(ctx context.Context, roomID int64) map[string]string {
+	out := map[string]string{}
+	for _, src := range s.cat.sources {
+		id := src.ID()
+		if id == spotify.ID && roomID == 0 {
+			out[id] = "join a room to search Spotify"
+			continue
+		}
+		out[id] = s.cat.searchReason(ctx, roomID, id)
+	}
+	return out
+}
+
+func (s *sourceSearcher) merged(ctx context.Context, roomSlug, text string, filter kookboxv1.SearchFilter) *kookboxv1.SearchResult {
+	roomID, _ := s.room(ctx, roomSlug, libraryGroup)
+	playable := s.playable(ctx, roomID)
+	order := []string{libraryGroup}
+	if filter == kookboxv1.SearchFilter_SEARCH_FILTER_UNSPECIFIED {
+		for _, src := range s.cat.Remote() {
+			if playable[src.ID()] == "" {
+				order = append(order, src.ID())
+			}
+		}
+	}
+	results := make([]chan group, len(order))
+	for i, src := range order {
+		results[i] = make(chan group, 1)
+		go func() { results[i] <- s.search(ctx, src, text, filter, playable, 0, 0) }()
+	}
+	groups := make([]*group, len(order))
+	for i, src := range order {
+		select {
+		case g := <-results[i]:
+			groups[i] = &g
+		case <-ctx.Done():
+			groups[i] = &group{source: src, status: kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_TIMED_OUT}
+		}
+	}
+	dropShown(groups)
+	idx := alsoOnIndex(groups)
+	out := &kookboxv1.SearchResult{}
+	for _, g := range groups {
+		out.Groups = append(out.Groups, render(g, idx))
+	}
+	return out
+}
+
+func (s *sourceSearcher) search(ctx context.Context, src, text string, filter kookboxv1.SearchFilter, playable map[string]string, page, size int) group {
+	g := group{source: src}
+	var (
+		res source.Results
+		err error
+	)
+	if src == libraryGroup {
+		size = clampSize(size, defaultSearchPage, maxSearchPage)
+		g.offset = page * size
+		q := local.LibraryQuery{Text: text, Sources: playableSources(playable)}
+		if filter == kookboxv1.SearchFilter_SEARCH_FILTER_RECENTLY_ADDED {
+			q.AddedSince = s.clock().Add(-recentlyAdded)
+		}
+		res, err = s.lib.SearchLibrary(ctx, q, source.Page{Offset: g.offset, Limit: size})
+	} else {
+		size = clampSize(size, remoteSearchPage, maxRemotePage)
+		g.offset = page * size
+		res, err = s.cache.search(ctx, s.cat.byID[src], text, source.Page{Offset: g.offset, Limit: size})
+	}
+	switch {
+	case err == nil:
+		g.tracks, g.more, g.status = slices.Clone(res.Tracks), res.More, kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_OK
+	case ctx.Err() != nil:
+		g.status = kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_TIMED_OUT
+	case src == libraryGroup:
+		s.cat.log.Error("library search failed", "err", err)
+		g.status = kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_FAILED
+	default:
+		g.status = kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_FAILED
+		if g.detail = s.cat.searchError(src, err); g.detail != "" {
+			g.status = kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_UNAVAILABLE
+		}
+	}
+	return g
+}
+
+func (s *sourceSearcher) clock() time.Time {
+	if s.now != nil {
+		return s.now()
+	}
+	return time.Now()
+}
+
+func playableSources(playable map[string]string) []string {
+	var out []string
+	for id, reason := range playable {
+		if reason == "" {
+			out = append(out, id)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func clampSize(size, def, most int) int {
+	if size <= 0 {
+		return def
+	}
+	return min(size, most)
+}
+
+// dropShown removes remote hits that the library group already shows.
+func dropShown(groups []*group) {
+	shown := map[source.TrackRef]bool{}
+	for _, t := range groups[0].tracks {
+		shown[t.Ref] = true
+	}
+	for _, g := range groups[1:] {
+		g.tracks = slices.DeleteFunc(g.tracks, func(t source.Track) bool { return shown[t.Ref] })
+	}
+}
+
+// alsoOnIndex lists, per ISRC, the sources in the response holding that recording.
+func alsoOnIndex(groups []*group) map[string][]string {
+	idx := map[string][]string{}
+	for _, g := range groups {
+		for _, t := range g.tracks {
+			if isrc := library.NormaliseISRC(t.ISRC); isrc != "" && !slices.Contains(idx[isrc], t.Ref.Source) {
+				idx[isrc] = append(idx[isrc], t.Ref.Source)
+			}
+		}
+	}
+	return idx
+}
+
+func alsoOn(idx map[string][]string, t source.Track) []string {
+	var out []string
+	for _, src := range idx[library.NormaliseISRC(t.ISRC)] {
+		if src != t.Ref.Source {
+			out = append(out, sourceLabel(src))
+		}
+	}
+	return out
+}
+
+func render(g *group, idx map[string][]string) *kookboxv1.SearchGroup {
+	label := "Library"
+	if g.source != libraryGroup {
+		label = sourceLabel(g.source)
+	}
+	out := &kookboxv1.SearchGroup{Source: g.source, Label: label, More: g.more, Status: g.status, Detail: g.detail}
+	for _, t := range g.tracks {
 		out.Tracks = append(out.Tracks, &kookboxv1.Track{
 			Ref:        &kookboxv1.TrackRef{Source: t.Ref.Source, Id: t.Ref.ID},
 			Title:      validUTF8(t.Title),
@@ -73,36 +287,10 @@ func (s sourceSearcher) Search(ctx context.Context, p auth.Principal, roomSlug s
 			DurationMs: uint32(t.Duration.Milliseconds()),
 			ArtUrl:     artPath(t.Art),
 			Link:       remoteLink(t.Ref),
+			AlsoOn:     alsoOn(idx, t),
 		})
 	}
-	if n := len(out.Tracks); n > 0 {
-		out.Total = uint32(offset + n)
-		if res.More {
-			out.Total++
-		}
-	}
-	return out, nil
-}
-
-func (s sourceSearcher) remoteFor(ctx context.Context, roomSlug, name string) (source.MusicSource, *kookboxv1.Error) {
-	if s.remote == nil || s.remote.ID() != name {
-		return nil, &kookboxv1.Error{Code: kookboxv1.ErrorCode_ERROR_CODE_INVALID, Detail: "unknown source"}
-	}
-	if roomSlug == "" {
-		return nil, &kookboxv1.Error{Code: kookboxv1.ErrorCode_ERROR_CODE_DENIED, Detail: "join a room to search " + name}
-	}
-	id, err := s.remote.roomID(ctx, roomSlug)
-	if err == nil {
-		err = s.remote.Playable(ctx, id, name)
-	}
-	var ue *room.UnavailableError
-	switch {
-	case errors.As(err, &ue):
-		return nil, &kookboxv1.Error{Code: kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, Detail: ue.Reason}
-	case err != nil:
-		return nil, &kookboxv1.Error{Code: kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, Detail: "search failed"}
-	}
-	return s.remote, nil
+	return out
 }
 
 func remoteLink(ref source.TrackRef) string {
@@ -112,4 +300,4 @@ func remoteLink(ref source.TrackRef) string {
 	return ""
 }
 
-func validUTF8(s string) string { return strings.ToValidUTF8(s, "\uFFFD") }
+func validUTF8(s string) string { return strings.ToValidUTF8(s, "�") }

@@ -78,7 +78,7 @@ func startIdentityServer(t *testing.T) *identityServer {
 	}
 	t.Cleanup(stop)
 	t.Cleanup(svc.OnMemberChange(rooms.MemberChanged))
-	mux, gw := newMux(fstest.MapFS{}, "dev", options{auth: svc, hub: rooms, searcher: sourceSearcher{src: local.New(st, ""), access: svc.Access()}})
+	mux, gw := newMux(fstest.MapFS{}, "dev", options{auth: svc, hub: rooms, searcher: &sourceSearcher{lib: local.New(st, ""), cat: newCatalog(st, discard(), local.New(st, ""), nil, nil), access: svc.Access()}})
 	streams.Register(mux, svc.StreamGate(svc.RoomID))
 	s := &identityServer{t: t, srv: httptest.NewServer(mux), st: st, svc: svc}
 	t.Cleanup(s.srv.Close)

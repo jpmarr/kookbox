@@ -119,7 +119,7 @@ func TestRoomOverWebSocket(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer stop()
-	mux, gw := newMux(fstest.MapFS{}, "dev", options{devAuth: true, auth: svc, hub: rooms, searcher: sourceSearcher{src: local.New(st, "")}})
+	mux, gw := newMux(fstest.MapFS{}, "dev", options{devAuth: true, auth: svc, hub: rooms, searcher: &sourceSearcher{lib: local.New(st, ""), cat: newCatalog(st, discard(), local.New(st, ""), nil, nil)}})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	defer func() { _ = gw.Shutdown(t.Context()) }()

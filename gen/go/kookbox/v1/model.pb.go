@@ -299,7 +299,9 @@ type Track struct {
 	DurationMs uint32                 `protobuf:"varint,5,opt,name=duration_ms,json=durationMs,proto3" json:"duration_ms,omitempty"`
 	ArtUrl     string                 `protobuf:"bytes,6,opt,name=art_url,json=artUrl,proto3" json:"art_url,omitempty"`
 	// The track's page on its source, for sources whose terms require attribution.
-	Link          string `protobuf:"bytes,7,opt,name=link,proto3" json:"link,omitempty"`
+	Link string `protobuf:"bytes,7,opt,name=link,proto3" json:"link,omitempty"`
+	// Other sources in the same search with this recording (same ISRC).
+	AlsoOn        []string `protobuf:"bytes,8,rep,name=also_on,json=alsoOn,proto3" json:"also_on,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -381,6 +383,13 @@ func (x *Track) GetLink() string {
 		return x.Link
 	}
 	return ""
+}
+
+func (x *Track) GetAlsoOn() []string {
+	if x != nil {
+		return x.AlsoOn
+	}
+	return nil
 }
 
 type QueueEntry struct {
@@ -854,7 +863,7 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"\x02id\x18\x02 \x01(\tR\x02id\"2\n" +
 	"\bAlbumRef\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\"\xc1\x01\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"\xda\x01\n" +
 	"\x05Track\x12&\n" +
 	"\x03ref\x18\x01 \x01(\v2\x14.kookbox.v1.TrackRefR\x03ref\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x16\n" +
@@ -863,7 +872,8 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"\vduration_ms\x18\x05 \x01(\rR\n" +
 	"durationMs\x12\x17\n" +
 	"\aart_url\x18\x06 \x01(\tR\x06artUrl\x12\x12\n" +
-	"\x04link\x18\a \x01(\tR\x04link\"\xbe\x02\n" +
+	"\x04link\x18\a \x01(\tR\x04link\x12\x17\n" +
+	"\aalso_on\x18\b \x03(\tR\x06alsoOn\"\xbe\x02\n" +
 	"\n" +
 	"QueueEntry\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12'\n" +

@@ -113,6 +113,7 @@ const Track$json = {
     {'1': 'duration_ms', '3': 5, '4': 1, '5': 13, '10': 'durationMs'},
     {'1': 'art_url', '3': 6, '4': 1, '5': 9, '10': 'artUrl'},
     {'1': 'link', '3': 7, '4': 1, '5': 9, '10': 'link'},
+    {'1': 'also_on', '3': 8, '4': 3, '5': 9, '10': 'alsoOn'},
   ],
 };
 
@@ -121,7 +122,7 @@ final $typed_data.Uint8List trackDescriptor = $convert.base64Decode(
     'CgVUcmFjaxImCgNyZWYYASABKAsyFC5rb29rYm94LnYxLlRyYWNrUmVmUgNyZWYSFAoFdGl0bG'
     'UYAiABKAlSBXRpdGxlEhYKBmFydGlzdBgDIAEoCVIGYXJ0aXN0EhQKBWFsYnVtGAQgASgJUgVh'
     'bGJ1bRIfCgtkdXJhdGlvbl9tcxgFIAEoDVIKZHVyYXRpb25NcxIXCgdhcnRfdXJsGAYgASgJUg'
-    'ZhcnRVcmwSEgoEbGluaxgHIAEoCVIEbGluaw==');
+    'ZhcnRVcmwSEgoEbGluaxgHIAEoCVIEbGluaxIXCgdhbHNvX29uGAggAygJUgZhbHNvT24=');
 
 @$core.Deprecated('Use queueEntryDescriptor instead')
 const QueueEntry$json = {

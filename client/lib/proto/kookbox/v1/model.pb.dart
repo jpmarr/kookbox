@@ -164,6 +164,7 @@ class Track extends $pb.GeneratedMessage {
     $core.int? durationMs,
     $core.String? artUrl,
     $core.String? link,
+    $core.Iterable<$core.String>? alsoOn,
   }) {
     final result = Track._();
     if (ref != null) result.ref = ref;
@@ -173,6 +174,7 @@ class Track extends $pb.GeneratedMessage {
     if (durationMs != null) result.durationMs = durationMs;
     if (artUrl != null) result.artUrl = artUrl;
     if (link != null) result.link = link;
+    if (alsoOn != null) result.alsoOn.addAll(alsoOn);
     return result;
   }
 
@@ -197,6 +199,7 @@ class Track extends $pb.GeneratedMessage {
     ..aI(5, _omitFieldNames ? '' : 'durationMs', fieldType: $pb.PbFieldType.OU3)
     ..aOS(6, _omitFieldNames ? '' : 'artUrl')
     ..aOS(7, _omitFieldNames ? '' : 'link')
+    ..pPS(8, _omitFieldNames ? '' : 'alsoOn')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -284,6 +287,10 @@ class Track extends $pb.GeneratedMessage {
   $core.bool hasLink() => $_has(6);
   @$pb.TagNumber(7)
   void clearLink() => $_clearField(7);
+
+  /// Other sources in the same search with this recording (same ISRC).
+  @$pb.TagNumber(8)
+  $pb.PbList<$core.String> get alsoOn => $_getList(7);
 }
 
 class QueueEntry extends $pb.GeneratedMessage {

@@ -148,6 +148,9 @@ func leadingInt(s string) int {
 	return n
 }
 
+// NormaliseISRC returns s as a bare 12-character ISRC, or "" if it isn't one.
+func NormaliseISRC(s string) string { return normaliseISRC(s) }
+
 func normaliseISRC(s string) string {
 	s = strings.ToUpper(strings.Map(func(r rune) rune {
 		if r == '-' || r == ' ' || r < 0x20 {

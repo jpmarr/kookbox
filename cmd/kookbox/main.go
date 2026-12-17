@@ -145,11 +145,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	rooms.Store(reg)
 	reg.LibraryChanged()
 	opts.hub = reg
-	searcher := sourceSearcher{src: local.New(st, ""), access: authn.Access()}
-	if spot != nil {
-		searcher.remote = spot
-	}
-	opts.searcher = searcher
+	opts.searcher = &sourceSearcher{lib: local.New(st, ""), cat: cat, access: authn.Access(), roomID: authn.RoomID, cache: newSearchCache()}
 	opts.art = authn.MemberGate(newSourceSet(st, cat.sources...).serveArt(logger))
 
 	ln, err := net.Listen("tcp", addr)

@@ -15,6 +15,39 @@ import 'dart:convert' as $convert;
 import 'dart:core' as $core;
 import 'dart:typed_data' as $typed_data;
 
+@$core.Deprecated('Use searchFilterDescriptor instead')
+const SearchFilter$json = {
+  '1': 'SearchFilter',
+  '2': [
+    {'1': 'SEARCH_FILTER_UNSPECIFIED', '2': 0},
+    {'1': 'SEARCH_FILTER_RECENTLY_ADDED', '2': 1},
+  ],
+};
+
+/// Descriptor for `SearchFilter`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List searchFilterDescriptor = $convert.base64Decode(
+    'CgxTZWFyY2hGaWx0ZXISHQoZU0VBUkNIX0ZJTFRFUl9VTlNQRUNJRklFRBAAEiAKHFNFQVJDSF'
+    '9GSUxURVJfUkVDRU5UTFlfQURERUQQAQ==');
+
+@$core.Deprecated('Use searchGroupStatusDescriptor instead')
+const SearchGroupStatus$json = {
+  '1': 'SearchGroupStatus',
+  '2': [
+    {'1': 'SEARCH_GROUP_STATUS_UNSPECIFIED', '2': 0},
+    {'1': 'SEARCH_GROUP_STATUS_OK', '2': 1},
+    {'1': 'SEARCH_GROUP_STATUS_TIMED_OUT', '2': 2},
+    {'1': 'SEARCH_GROUP_STATUS_UNAVAILABLE', '2': 3},
+    {'1': 'SEARCH_GROUP_STATUS_FAILED', '2': 4},
+  ],
+};
+
+/// Descriptor for `SearchGroupStatus`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List searchGroupStatusDescriptor = $convert.base64Decode(
+    'ChFTZWFyY2hHcm91cFN0YXR1cxIjCh9TRUFSQ0hfR1JPVVBfU1RBVFVTX1VOU1BFQ0lGSUVEEA'
+    'ASGgoWU0VBUkNIX0dST1VQX1NUQVRVU19PSxABEiEKHVNFQVJDSF9HUk9VUF9TVEFUVVNfVElN'
+    'RURfT1VUEAISIwofU0VBUkNIX0dST1VQX1NUQVRVU19VTkFWQUlMQUJMRRADEh4KGlNFQVJDSF'
+    '9HUk9VUF9TVEFUVVNfRkFJTEVEEAQ=');
+
 @$core.Deprecated('Use errorCodeDescriptor instead')
 const ErrorCode$json = {
   '1': 'ErrorCode',
@@ -224,13 +257,24 @@ const Search$json = {
     {'1': 'page', '3': 2, '4': 1, '5': 13, '10': 'page'},
     {'1': 'page_size', '3': 3, '4': 1, '5': 13, '10': 'pageSize'},
     {'1': 'source', '3': 4, '4': 1, '5': 9, '10': 'source'},
+    {'1': 'merged', '3': 5, '4': 1, '5': 8, '10': 'merged'},
+    {
+      '1': 'filter',
+      '3': 6,
+      '4': 1,
+      '5': 14,
+      '6': '.kookbox.v1.SearchFilter',
+      '10': 'filter'
+    },
   ],
 };
 
 /// Descriptor for `Search`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List searchDescriptor = $convert.base64Decode(
     'CgZTZWFyY2gSFAoFcXVlcnkYASABKAlSBXF1ZXJ5EhIKBHBhZ2UYAiABKA1SBHBhZ2USGwoJcG'
-    'FnZV9zaXplGAMgASgNUghwYWdlU2l6ZRIWCgZzb3VyY2UYBCABKAlSBnNvdXJjZQ==');
+    'FnZV9zaXplGAMgASgNUghwYWdlU2l6ZRIWCgZzb3VyY2UYBCABKAlSBnNvdXJjZRIWCgZtZXJn'
+    'ZWQYBSABKAhSBm1lcmdlZBIwCgZmaWx0ZXIYBiABKA4yGC5rb29rYm94LnYxLlNlYXJjaEZpbH'
+    'RlclIGZmlsdGVy');
 
 @$core.Deprecated('Use skipDescriptor instead')
 const Skip$json = {
@@ -637,13 +681,56 @@ const SearchResult$json = {
     },
     {'1': 'total', '3': 2, '4': 1, '5': 13, '10': 'total'},
     {'1': 'page', '3': 3, '4': 1, '5': 13, '10': 'page'},
+    {
+      '1': 'groups',
+      '3': 4,
+      '4': 3,
+      '5': 11,
+      '6': '.kookbox.v1.SearchGroup',
+      '10': 'groups'
+    },
   ],
 };
 
 /// Descriptor for `SearchResult`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List searchResultDescriptor = $convert.base64Decode(
     'CgxTZWFyY2hSZXN1bHQSKQoGdHJhY2tzGAEgAygLMhEua29va2JveC52MS5UcmFja1IGdHJhY2'
-    'tzEhQKBXRvdGFsGAIgASgNUgV0b3RhbBISCgRwYWdlGAMgASgNUgRwYWdl');
+    'tzEhQKBXRvdGFsGAIgASgNUgV0b3RhbBISCgRwYWdlGAMgASgNUgRwYWdlEi8KBmdyb3VwcxgE'
+    'IAMoCzIXLmtvb2tib3gudjEuU2VhcmNoR3JvdXBSBmdyb3Vwcw==');
+
+@$core.Deprecated('Use searchGroupDescriptor instead')
+const SearchGroup$json = {
+  '1': 'SearchGroup',
+  '2': [
+    {'1': 'source', '3': 1, '4': 1, '5': 9, '10': 'source'},
+    {'1': 'label', '3': 2, '4': 1, '5': 9, '10': 'label'},
+    {
+      '1': 'tracks',
+      '3': 3,
+      '4': 3,
+      '5': 11,
+      '6': '.kookbox.v1.Track',
+      '10': 'tracks'
+    },
+    {'1': 'more', '3': 4, '4': 1, '5': 8, '10': 'more'},
+    {
+      '1': 'status',
+      '3': 5,
+      '4': 1,
+      '5': 14,
+      '6': '.kookbox.v1.SearchGroupStatus',
+      '10': 'status'
+    },
+    {'1': 'detail', '3': 6, '4': 1, '5': 9, '10': 'detail'},
+  ],
+};
+
+/// Descriptor for `SearchGroup`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List searchGroupDescriptor = $convert.base64Decode(
+    'CgtTZWFyY2hHcm91cBIWCgZzb3VyY2UYASABKAlSBnNvdXJjZRIUCgVsYWJlbBgCIAEoCVIFbG'
+    'FiZWwSKQoGdHJhY2tzGAMgAygLMhEua29va2JveC52MS5UcmFja1IGdHJhY2tzEhIKBG1vcmUY'
+    'BCABKAhSBG1vcmUSNQoGc3RhdHVzGAUgASgOMh0ua29va2JveC52MS5TZWFyY2hHcm91cFN0YX'
+    'R1c1IGc3RhdHVzEhYKBmRldGFpbBgGIAEoCVIGZGV0YWls');
 
 @$core.Deprecated('Use errorDescriptor instead')
 const Error$json = {
