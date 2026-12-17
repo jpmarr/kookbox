@@ -1,0 +1,51 @@
+{"at":"2026-12-17T08:12:24.525246Z","kind":"call","latency_ms":320,"method":"GET","path":"/search?offset=0\u0026q=daft+punk\u0026type=track","status":200,"t_ms":321}
+{"at":"2026-12-17T08:12:24.869192Z","kind":"call","latency_ms":342,"method":"GET","path":"/search?limit=10\u0026offset=0\u0026q=daft+punk\u0026type=track","status":200,"t_ms":665}
+{"at":"2026-12-17T08:12:25.20153Z","kind":"call","latency_ms":331,"method":"GET","path":"/search?limit=11\u0026offset=0\u0026q=daft+punk\u0026type=track","status":200,"t_ms":997}
+{"at":"2026-12-17T08:12:25.461685Z","kind":"call","latency_ms":259,"method":"GET","path":"/search?limit=20\u0026offset=0\u0026q=daft+punk\u0026type=track","status":200,"t_ms":1257}
+{"at":"2026-12-17T08:12:25.87899Z","kind":"call","latency_ms":416,"method":"GET","path":"/search?limit=50\u0026offset=0\u0026q=daft+punk\u0026type=track","status":200,"t_ms":1675}
+{"at":"2026-12-17T08:12:26.151276Z","kind":"call","latency_ms":270,"method":"GET","path":"/search?limit=10\u0026offset=0\u0026q=daft+punk\u0026type=track","status":200,"t_ms":1947}
+{"at":"2026-12-17T08:12:26.408493Z","kind":"call","latency_ms":256,"method":"GET","path":"/search?limit=10\u0026offset=10\u0026q=daft+punk\u0026type=track","status":200,"t_ms":2204}
+{"at":"2026-12-17T08:12:26.688628Z","kind":"call","latency_ms":279,"method":"GET","path":"/search?limit=10\u0026offset=20\u0026q=daft+punk\u0026type=track","status":200,"t_ms":2484}
+{"at":"2026-12-17T08:12:26.955985Z","kind":"call","latency_ms":266,"method":"GET","path":"/search?limit=10\u0026offset=30\u0026q=daft+punk\u0026type=track","status":200,"t_ms":2752}
+{"at":"2026-12-17T08:12:27.209318Z","kind":"call","latency_ms":252,"method":"GET","path":"/search?limit=10\u0026offset=0\u0026q=mr+brightside\u0026type=track","status":200,"t_ms":3005}
+{"at":"2026-12-17T08:12:27.441991Z","kind":"call","latency_ms":232,"method":"GET","path":"/search?limit=10\u0026offset=10\u0026q=mr+brightside\u0026type=track","status":200,"t_ms":3238}
+{"at":"2026-12-17T08:12:27.678933Z","kind":"call","latency_ms":236,"method":"GET","path":"/search?limit=10\u0026offset=20\u0026q=mr+brightside\u0026type=track","status":200,"t_ms":3474}
+{"at":"2026-12-17T08:12:27.913735Z","kind":"call","latency_ms":233,"method":"GET","path":"/search?limit=10\u0026offset=30\u0026q=mr+brightside\u0026type=track","status":200,"t_ms":3709}
+{"at":"2026-12-17T08:12:28.391163Z","kind":"call","latency_ms":476,"method":"GET","path":"/search?limit=10\u0026offset=0\u0026q=dancing+queen+abba\u0026type=track","status":200,"t_ms":4187}
+{"at":"2026-12-17T08:12:28.59653Z","kind":"call","latency_ms":204,"method":"GET","path":"/search?limit=10\u0026offset=10\u0026q=dancing+queen+abba\u0026type=track","status":200,"t_ms":4392}
+{"at":"2026-12-17T08:12:28.86439Z","kind":"call","latency_ms":267,"method":"GET","path":"/search?limit=10\u0026offset=20\u0026q=dancing+queen+abba\u0026type=track","status":200,"t_ms":4660}
+{"at":"2026-12-17T08:12:29.175898Z","kind":"call","latency_ms":310,"method":"GET","path":"/search?limit=10\u0026offset=30\u0026q=dancing+queen+abba\u0026type=track","status":200,"t_ms":4971}
+{"at":"2026-12-17T08:12:29.502529Z","kind":"call","latency_ms":326,"method":"GET","path":"/search?limit=10\u0026offset=0\u0026q=beyonce\u0026type=track","status":200,"t_ms":5298}
+{"at":"2026-12-17T08:12:29.754706Z","kind":"call","latency_ms":251,"method":"GET","path":"/search?limit=10\u0026offset=10\u0026q=beyonce\u0026type=track","status":200,"t_ms":5550}
+{"at":"2026-12-17T08:12:30.067922Z","kind":"call","latency_ms":312,"method":"GET","path":"/search?limit=10\u0026offset=20\u0026q=beyonce\u0026type=track","status":200,"t_ms":5863}
+{"at":"2026-12-17T08:12:30.501606Z","kind":"call","latency_ms":432,"method":"GET","path":"/search?limit=10\u0026offset=30\u0026q=beyonce\u0026type=track","status":200,"t_ms":6297}
+{"at":"2026-12-17T08:12:30.929156Z","kind":"call","latency_ms":426,"method":"GET","path":"/search?limit=10\u0026offset=0\u0026q=the\u0026type=track","status":200,"t_ms":6725}
+{"at":"2026-12-17T08:12:31.163186Z","kind":"call","latency_ms":233,"method":"GET","path":"/search?limit=10\u0026offset=10\u0026q=the\u0026type=track","status":200,"t_ms":6959}
+{"at":"2026-12-17T08:12:31.572907Z","kind":"call","latency_ms":409,"method":"GET","path":"/search?limit=10\u0026offset=20\u0026q=the\u0026type=track","status":200,"t_ms":7368}
+{"at":"2026-12-17T08:12:31.891621Z","kind":"call","latency_ms":318,"method":"GET","path":"/search?limit=10\u0026offset=30\u0026q=the\u0026type=track","status":200,"t_ms":7687}
+{"at":"2026-12-17T08:12:31.891953Z","error":"","items":20,"kind":"search","limit":0,"offset":0,"query":"daft punk","status":200,"t_ms":7688,"total":28}
+{"at":"2026-12-17T08:12:31.892012Z","error":"","items":10,"kind":"search","limit":10,"offset":0,"query":"daft punk","status":200,"t_ms":7688,"total":16}
+{"at":"2026-12-17T08:12:31.892045Z","error":"","items":11,"kind":"search","limit":11,"offset":0,"query":"daft punk","status":200,"t_ms":7688,"total":17}
+{"at":"2026-12-17T08:12:31.892073Z","error":"","items":20,"kind":"search","limit":20,"offset":0,"query":"daft punk","status":200,"t_ms":7688,"total":28}
+{"at":"2026-12-17T08:12:31.892097Z","error":"","items":50,"kind":"search","limit":50,"offset":0,"query":"daft punk","status":200,"t_ms":7688,"total":66}
+{"at":"2026-12-17T08:12:31.89212Z","error":"","items":10,"kind":"search","limit":10,"offset":0,"query":"daft punk","status":200,"t_ms":7688,"total":16}
+{"at":"2026-12-17T08:12:31.892142Z","error":"","items":10,"kind":"search","limit":10,"offset":10,"query":"daft punk","status":200,"t_ms":7688,"total":20}
+{"at":"2026-12-17T08:12:31.892165Z","error":"","items":10,"kind":"search","limit":10,"offset":20,"query":"daft punk","status":200,"t_ms":7688,"total":25}
+{"at":"2026-12-17T08:12:31.892186Z","error":"","items":10,"kind":"search","limit":10,"offset":30,"query":"daft punk","status":200,"t_ms":7688,"total":31}
+{"at":"2026-12-17T08:12:31.892207Z","error":"","items":10,"kind":"search","limit":10,"offset":0,"query":"mr brightside","status":200,"t_ms":7688,"total":15}
+{"at":"2026-12-17T08:12:31.892231Z","error":"","items":10,"kind":"search","limit":10,"offset":10,"query":"mr brightside","status":200,"t_ms":7688,"total":24}
+{"at":"2026-12-17T08:12:31.892255Z","error":"","items":10,"kind":"search","limit":10,"offset":20,"query":"mr brightside","status":200,"t_ms":7688,"total":31}
+{"at":"2026-12-17T08:12:31.892278Z","error":"","items":10,"kind":"search","limit":10,"offset":30,"query":"mr brightside","status":200,"t_ms":7688,"total":42}
+{"at":"2026-12-17T08:12:31.892321Z","error":"","items":10,"kind":"search","limit":10,"offset":0,"query":"dancing queen abba","status":200,"t_ms":7688,"total":23}
+{"at":"2026-12-17T08:12:31.892351Z","error":"","items":10,"kind":"search","limit":10,"offset":10,"query":"dancing queen abba","status":200,"t_ms":7688,"total":49}
+{"at":"2026-12-17T08:12:31.892375Z","error":"","items":10,"kind":"search","limit":10,"offset":20,"query":"dancing queen abba","status":200,"t_ms":7688,"total":72}
+{"at":"2026-12-17T08:12:31.892396Z","error":"","items":10,"kind":"search","limit":10,"offset":30,"query":"dancing queen abba","status":200,"t_ms":7688,"total":95}
+{"at":"2026-12-17T08:12:31.892417Z","error":"","items":10,"kind":"search","limit":10,"offset":0,"query":"beyonce","status":200,"t_ms":7688,"total":16}
+{"at":"2026-12-17T08:12:31.892438Z","error":"","items":10,"kind":"search","limit":10,"offset":10,"query":"beyonce","status":200,"t_ms":7688,"total":18}
+{"at":"2026-12-17T08:12:31.892461Z","error":"","items":10,"kind":"search","limit":10,"offset":20,"query":"beyonce","status":200,"t_ms":7688,"total":26}
+{"at":"2026-12-17T08:12:31.892484Z","error":"","items":10,"kind":"search","limit":10,"offset":30,"query":"beyonce","status":200,"t_ms":7688,"total":35}
+{"at":"2026-12-17T08:12:31.892509Z","error":"","items":10,"kind":"search","limit":10,"offset":0,"query":"the","status":200,"t_ms":7688,"total":21}
+{"at":"2026-12-17T08:12:31.892532Z","error":"","items":10,"kind":"search","limit":10,"offset":10,"query":"the","status":200,"t_ms":7688,"total":36}
+{"at":"2026-12-17T08:12:31.892553Z","error":"","items":10,"kind":"search","limit":10,"offset":20,"query":"the","status":200,"t_ms":7688,"total":49}
+{"at":"2026-12-17T08:12:31.892594Z","error":"","items":10,"kind":"search","limit":10,"offset":30,"query":"the","status":200,"t_ms":7688,"total":63}
+{"api_calls":25,"at":"2026-12-17T08:12:31.892727Z","kind":"summary","rate_limited":0,"t_ms":7688}

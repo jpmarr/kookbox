@@ -21,7 +21,7 @@ commands:
   auth                         one-time host consent (opens a browser)
   devices                      list Connect devices
   play   -device D -uri U      play one track on a device
-  watch  -device D -uri U -strategy timer|poll -after 20s
+  watch  -device D -uri U -strategy timer|poll -from-end 30s -after 20s
   handback -device D -uri U -rounds 3 -segment 8s
   search [query ...]           probe the result cap and pagination
 `
@@ -95,6 +95,7 @@ func run(ctx context.Context, cmd string, args []string) error {
 	uri := fs.String("uri", "spotify:track:4cOdK2wGLETKBW3PvgPWqT", "track URI")
 	strategy := fs.String("strategy", "timer", "timer or poll")
 	after := fs.Duration("after", 20*time.Second, "how long to observe after the track ends")
+	fromEnd := fs.Duration("from-end", 30*time.Second, "seek to this long before the end (0 = play whole track)")
 	rounds := fs.Int("rounds", 3, "handback rounds")
 	segment := fs.Duration("segment", 8*time.Second, "length of each handback segment")
 	ffmpeg := fs.String("ffmpeg", "ffmpeg", "ffmpeg binary")
@@ -103,6 +104,13 @@ func run(ctx context.Context, cmd string, args []string) error {
 	}
 
 	switch cmd {
+	case "refresh":
+		c.tok.Expiry = time.Time{}
+		if _, err := c.accessToken(ctx); err != nil {
+			return err
+		}
+		fmt.Println("refreshed; see results for rotation")
+		return nil
 	case "devices":
 		ds, err := c.devices(ctx)
 		if err != nil {
@@ -130,7 +138,7 @@ func run(ctx context.Context, cmd string, args []string) error {
 		if err != nil {
 			return err
 		}
-		res, err := watchTrack(ctx, c, rec, dev, *uri, *strategy, *after)
+		res, err := watchTrack(ctx, c, rec, dev, *uri, *strategy, *fromEnd, *after)
 		if err != nil {
 			return err
 		}

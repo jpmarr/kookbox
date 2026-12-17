@@ -1,0 +1,85 @@
+{"at":"2026-12-17T08:13:08.294343Z","kind":"call","latency_ms":74,"method":"GET","path":"/me/player/devices","status":200,"t_ms":74}
+{"at":"2026-12-17T08:13:08.349974Z","kind":"call","latency_ms":55,"method":"PUT","path":"/me/player/play?device_id=REDACTED","status":204,"t_ms":130}
+{"at":"2026-12-17T08:13:08.577898Z","kind":"call","latency_ms":227,"method":"GET","path":"/me/player","status":200,"t_ms":358}
+{"at":"2026-12-17T08:13:08.578284Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":18470,"t_ms":358,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:08.792842Z","kind":"call","latency_ms":63,"method":"GET","path":"/me/player","status":200,"t_ms":573}
+{"at":"2026-12-17T08:13:08.793139Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":306,"t_ms":573,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:09.067161Z","kind":"call","latency_ms":122,"method":"GET","path":"/me/player","status":200,"t_ms":847}
+{"at":"2026-12-17T08:13:09.067358Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":524,"t_ms":847,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:09.289349Z","kind":"call","latency_ms":71,"method":"GET","path":"/me/player","status":200,"t_ms":1069}
+{"at":"2026-12-17T08:13:09.289538Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":794,"t_ms":1069,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:09.539396Z","kind":"call","latency_ms":98,"method":"GET","path":"/me/player","status":200,"t_ms":1319}
+{"at":"2026-12-17T08:13:09.53956Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":1018,"t_ms":1319,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:09.771994Z","kind":"call","latency_ms":81,"method":"GET","path":"/me/player","status":200,"t_ms":1552}
+{"at":"2026-12-17T08:13:09.772197Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":1268,"t_ms":1552,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:10.001995Z","kind":"call","latency_ms":78,"method":"GET","path":"/me/player","status":200,"t_ms":1782}
+{"at":"2026-12-17T08:13:10.002205Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":1500,"t_ms":1782,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:10.282358Z","kind":"call","latency_ms":129,"method":"GET","path":"/me/player","status":200,"t_ms":2062}
+{"at":"2026-12-17T08:13:10.282446Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":1732,"t_ms":2062,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:10.517577Z","kind":"call","latency_ms":84,"method":"GET","path":"/me/player","status":200,"t_ms":2297}
+{"at":"2026-12-17T08:13:10.517797Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":2010,"t_ms":2298,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:10.756621Z","kind":"call","latency_ms":87,"method":"GET","path":"/me/player","status":200,"t_ms":2536}
+{"at":"2026-12-17T08:13:10.756761Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":2245,"t_ms":2537,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:10.973603Z","kind":"call","latency_ms":65,"method":"GET","path":"/me/player","status":200,"t_ms":2753}
+{"at":"2026-12-17T08:13:10.973786Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":2487,"t_ms":2754,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:11.196388Z","kind":"call","latency_ms":71,"method":"GET","path":"/me/player","status":200,"t_ms":2976}
+{"at":"2026-12-17T08:13:11.196623Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":2706,"t_ms":2976,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:11.410401Z","kind":"call","latency_ms":62,"method":"GET","path":"/me/player","status":200,"t_ms":3190}
+{"at":"2026-12-17T08:13:11.410603Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":2926,"t_ms":3190,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:11.671446Z","kind":"call","latency_ms":110,"method":"GET","path":"/me/player","status":200,"t_ms":3451}
+{"at":"2026-12-17T08:13:11.671525Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":3140,"t_ms":3451,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:11.917909Z","kind":"call","latency_ms":95,"method":"GET","path":"/me/player","status":200,"t_ms":3698}
+{"at":"2026-12-17T08:13:11.918089Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":3400,"t_ms":3698,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:12.12809Z","kind":"call","latency_ms":58,"method":"GET","path":"/me/player","status":200,"t_ms":3908}
+{"at":"2026-12-17T08:13:12.128239Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":3645,"t_ms":3908,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:12.379109Z","kind":"call","latency_ms":100,"method":"GET","path":"/me/player","status":200,"t_ms":4159}
+{"at":"2026-12-17T08:13:12.379176Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":3877,"t_ms":4159,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:12.607782Z","kind":"call","latency_ms":77,"method":"GET","path":"/me/player","status":200,"t_ms":4388}
+{"at":"2026-12-17T08:13:12.607845Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":4120,"t_ms":4388,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:12.858616Z","kind":"call","latency_ms":100,"method":"GET","path":"/me/player","status":200,"t_ms":4638}
+{"at":"2026-12-17T08:13:12.858675Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":4365,"t_ms":4639,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:13.126358Z","kind":"call","latency_ms":116,"method":"GET","path":"/me/player","status":200,"t_ms":4906}
+{"at":"2026-12-17T08:13:13.126556Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":4625,"t_ms":4906,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:13.41218Z","kind":"call","latency_ms":134,"method":"GET","path":"/me/player","status":200,"t_ms":5192}
+{"at":"2026-12-17T08:13:13.412235Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":4921,"t_ms":5192,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:13.713734Z","kind":"call","latency_ms":150,"method":"GET","path":"/me/player","status":200,"t_ms":5494}
+{"at":"2026-12-17T08:13:13.71404Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":5213,"t_ms":5494,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:13.983965Z","kind":"call","latency_ms":118,"method":"GET","path":"/me/player","status":200,"t_ms":5764}
+{"at":"2026-12-17T08:13:13.984088Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":5496,"t_ms":5764,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:14.272241Z","kind":"call","latency_ms":137,"method":"GET","path":"/me/player","status":200,"t_ms":6052}
+{"at":"2026-12-17T08:13:14.272442Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":5776,"t_ms":6052,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:14.553958Z","kind":"call","latency_ms":130,"method":"GET","path":"/me/player","status":200,"t_ms":6334}
+{"at":"2026-12-17T08:13:14.554111Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":6060,"t_ms":6334,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:14.799107Z","kind":"call","latency_ms":94,"method":"GET","path":"/me/player","status":200,"t_ms":6579}
+{"at":"2026-12-17T08:13:14.799314Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":6296,"t_ms":6579,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:15.011333Z","kind":"call","latency_ms":60,"method":"GET","path":"/me/player","status":200,"t_ms":6791}
+{"at":"2026-12-17T08:13:15.011437Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":6526,"t_ms":6791,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:15.262596Z","kind":"call","latency_ms":100,"method":"GET","path":"/me/player","status":200,"t_ms":7042}
+{"at":"2026-12-17T08:13:15.262761Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":6744,"t_ms":7043,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:15.50516Z","kind":"call","latency_ms":91,"method":"GET","path":"/me/player","status":200,"t_ms":7285}
+{"at":"2026-12-17T08:13:15.505353Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":6993,"t_ms":7285,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:15.731807Z","kind":"call","latency_ms":75,"method":"GET","path":"/me/player","status":200,"t_ms":7512}
+{"at":"2026-12-17T08:13:15.731962Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":7236,"t_ms":7512,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:15.95863Z","kind":"call","latency_ms":75,"method":"GET","path":"/me/player","status":200,"t_ms":7738}
+{"at":"2026-12-17T08:13:15.958834Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":7467,"t_ms":7739,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:16.184684Z","kind":"call","latency_ms":74,"method":"GET","path":"/me/player","status":200,"t_ms":7965}
+{"at":"2026-12-17T08:13:16.184743Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":7693,"t_ms":7965,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:16.405369Z","kind":"call","latency_ms":69,"method":"GET","path":"/me/player","status":200,"t_ms":8185}
+{"at":"2026-12-17T08:13:16.405429Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":7912,"t_ms":8185,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:16.651624Z","kind":"call","latency_ms":95,"method":"GET","path":"/me/player","status":200,"t_ms":8431}
+{"at":"2026-12-17T08:13:16.651689Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":8132,"t_ms":8432,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:16.900237Z","kind":"call","latency_ms":98,"method":"GET","path":"/me/player","status":200,"t_ms":8680}
+{"at":"2026-12-17T08:13:16.900307Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":8380,"t_ms":8680,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:17.114689Z","kind":"call","latency_ms":63,"method":"GET","path":"/me/player","status":200,"t_ms":8895}
+{"at":"2026-12-17T08:13:17.114759Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":8629,"t_ms":8895,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:17.359591Z","kind":"call","latency_ms":93,"method":"GET","path":"/me/player","status":200,"t_ms":9139}
+{"at":"2026-12-17T08:13:17.359669Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":8843,"t_ms":9140,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:17.582Z","kind":"call","latency_ms":71,"method":"GET","path":"/me/player","status":200,"t_ms":9362}
+{"at":"2026-12-17T08:13:17.582084Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":9090,"t_ms":9362,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:17.836175Z","kind":"call","latency_ms":103,"method":"GET","path":"/me/player","status":200,"t_ms":9616}
+{"at":"2026-12-17T08:13:17.836326Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":9315,"t_ms":9616,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:18.079415Z","kind":"call","latency_ms":91,"method":"GET","path":"/me/player","status":200,"t_ms":9859}
+{"at":"2026-12-17T08:13:18.079572Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":9569,"t_ms":9859,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"at":"2026-12-17T08:13:18.297326Z","kind":"call","latency_ms":67,"method":"GET","path":"/me/player","status":200,"t_ms":10077}
+{"at":"2026-12-17T08:13:18.297384Z","device":"Host Mac","is_playing":true,"kind":"waiting_start","progress_ms":9812,"t_ms":10077,"uri":"spotify:track:0yNttAVwMr39qyODHNIkrY"}
+{"api_calls":43,"at":"2026-12-17T08:13:18.448467Z","kind":"summary","rate_limited":0,"t_ms":10228}

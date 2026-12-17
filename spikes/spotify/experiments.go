@@ -39,7 +39,8 @@ func findDevice(ctx context.Context, c *client, want string) (device, error) {
 	return device{}, fmt.Errorf("device %q not found; available: %s", want, strings.Join(names, ", "))
 }
 
-// startPlayback plays uri and returns how long until /me/player shows it progressing.
+// startPlayback plays uri and returns how long until /me/player shows a fresh track progressing.
+// The reported URI may differ from uri because Spotify relinks tracks per market.
 func startPlayback(ctx context.Context, c *client, dev device, uri string) (*playerState, time.Duration, error) {
 	t0 := time.Now()
 	if err := c.play(ctx, dev.ID, uri); err != nil {
@@ -50,8 +51,19 @@ func startPlayback(ctx context.Context, c *client, dev device, uri string) (*pla
 		if err != nil {
 			return nil, 0, err
 		}
-		if st != nil && st.IsPlaying && st.Item != nil && st.Item.URI == uri && st.ProgressMS > 0 {
+		fresh := st != nil && st.ProgressMS > 0 && time.Duration(st.ProgressMS)*time.Millisecond <= time.Since(t0)+time.Second
+		if fresh && st.IsPlaying && st.Item != nil {
+			if st.Item.URI != uri {
+				c.rec.event("relinked", map[string]any{"requested": uri, "playing": st.Item.URI})
+			}
 			return st, time.Since(t0), nil
+		}
+		if st != nil {
+			seen := map[string]any{"is_playing": st.IsPlaying, "progress_ms": st.ProgressMS, "device": st.Device.Name}
+			if st.Item != nil {
+				seen["uri"] = st.Item.URI
+			}
+			c.rec.event("waiting_start", seen)
 		}
 		time.Sleep(150 * time.Millisecond)
 	}
@@ -68,7 +80,7 @@ type watchResult struct {
 
 // watchTrack plays uri to its end and measures how accurately the end is detected.
 // strategy "timer" pauses at the predicted end; "poll" waits until polling sees the track change or stop.
-func watchTrack(ctx context.Context, c *client, rec *recorder, dev device, uri, strategy string, observeAfter time.Duration) (watchResult, error) {
+func watchTrack(ctx context.Context, c *client, rec *recorder, dev device, uri, strategy string, fromEnd, observeAfter time.Duration) (watchResult, error) {
 	res := watchResult{Strategy: strategy}
 	if err := c.repeatOff(ctx, dev.ID); err != nil {
 		return res, err
@@ -77,6 +89,17 @@ func watchTrack(ctx context.Context, c *client, rec *recorder, dev device, uri, 
 	if err != nil {
 		return res, err
 	}
+	if pos := st.Item.DurationMS - int(fromEnd.Milliseconds()); fromEnd > 0 && pos > st.ProgressMS {
+		if err := c.seek(ctx, dev.ID, pos); err != nil {
+			return res, err
+		}
+		time.Sleep(time.Second)
+		if st, err = c.state(ctx); err != nil || st == nil || st.Item == nil {
+			return res, fmt.Errorf("state after seek: %w", err)
+		}
+		rec.event("seeked", map[string]any{"target_ms": pos, "progress_ms": st.ProgressMS})
+	}
+	uri = st.Item.URI
 	res.DurationMS = st.Item.DurationMS
 	end := time.Now().Add(time.Duration(st.Item.DurationMS-st.ProgressMS) * time.Millisecond)
 	rec.event("started", map[string]any{"uri": uri, "start_lag_ms": startLag.Milliseconds(), "duration_ms": res.DurationMS, "progress_ms": st.ProgressMS})

@@ -1,0 +1,3 @@
+{"at":"2026-12-17T08:12:19.628515Z","kind":"call","latency_ms":106,"method":"GET","path":"/me/player/devices","status":200,"t_ms":106}
+{"active":false,"at":"2026-12-17T08:12:19.628774Z","has_volume":true,"kind":"device","name":"Host Mac","t_ms":106,"type":"Computer"}
+{"api_calls":1,"at":"2026-12-17T08:12:19.628808Z","kind":"summary","rate_limited":0,"t_ms":106}

@@ -197,6 +197,11 @@ func (c *client) pause(ctx context.Context, deviceID string) error {
 	return err
 }
 
+func (c *client) seek(ctx context.Context, deviceID string, positionMS int) error {
+	_, err := c.do(ctx, http.MethodPut, fmt.Sprintf("/me/player/seek?position_ms=%d&device_id=%s", positionMS, deviceID), nil, nil)
+	return err
+}
+
 func (c *client) repeatOff(ctx context.Context, deviceID string) error {
 	_, err := c.do(ctx, http.MethodPut, "/me/player/repeat?state=off&device_id="+deviceID, nil, nil)
 	return err
