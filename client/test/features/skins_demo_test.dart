@@ -104,7 +104,7 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Room: Invalid').last);
     await settle(tester);
-    expect(find.textContaining('Room theme rejected'), findsOneWidget);
+    expect(find.textContaining('Theme rejected'), findsOneWidget);
     final skin = container.read(activeSkinProvider);
     expect(container.read(resolvedThemeProvider).tokens, skin.schema.defaults);
   });

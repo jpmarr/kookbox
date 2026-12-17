@@ -18,7 +18,7 @@ class TokenTween extends ChangeNotifier
 
   final Retarget<double> _progress;
   ThemeTokens _from, _to, _value;
-  bool _snapColors = false;
+  bool _snapPalette = false;
 
   @override
   ThemeTokens get value => _value;
@@ -28,10 +28,15 @@ class TokenTween extends ChangeNotifier
   bool get isAnimating => _progress.isAnimating;
 
   void retarget(ThemeTokens to, MotionProfile profile) {
-    if (to == _to) return;
+    if (to == _to) {
+      if (profile.reduced && _progress.isAnimating) {
+        _progress.jumpTo(1, completed: true);
+      }
+      return;
+    }
     _from = _value;
     _to = to;
-    _snapColors = _brightness(_from) != _brightness(to);
+    _snapPalette = _brightness(_from) != _brightness(to);
     _progress.jumpTo(0);
     if (profile.reduced) {
       _progress.jumpTo(1, completed: true);
@@ -51,7 +56,7 @@ class TokenTween extends ChangeNotifier
     final p = _progress.value;
     final next = p >= 1
         ? _to
-        : ThemeTokens.lerp(_from, _to, p, snapColors: _snapColors);
+        : ThemeTokens.lerp(_from, _to, p, snapPalette: _snapPalette);
     if (next == _value) return;
     _value = next;
     notifyListeners();

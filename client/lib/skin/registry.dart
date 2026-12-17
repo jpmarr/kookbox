@@ -113,30 +113,35 @@ final resolvedThemeProvider = Provider<ResolvedTheme>((ref) {
 });
 
 class LocalTheme {
-  const LocalTheme(this.room, this.events);
+  const LocalTheme(this.room, this.events, this.eventErrors);
 
   final TokenValidation room;
   final List<EventOverlay> events;
+  final List<TokenError> eventErrors;
 
-  List<TokenError> get errors => room.errors;
+  List<TokenError> get errors => [...room.errors, ...eventErrors];
 }
 
 final localThemeProvider = Provider<LocalTheme>((ref) {
   final schema = ref.watch(activeSkinProvider).schema;
   final input = ref.watch(localThemeInputProvider);
   final json = input.roomJson;
+  final events = <EventOverlay>[];
+  final eventErrors = <TokenError>[];
+  for (final e in input.events) {
+    final v = schema.validate(e.patch);
+    events.add(
+      EventOverlay(id: e.id, priority: e.priority, patch: v.patch, fx: e.fx),
+    );
+    eventErrors.addAll([
+      for (final err in v.errors) TokenError('${e.id}/${err.key}', err.message),
+    ]);
+  }
   return LocalTheme(
     json == null
         ? const TokenValidation(TokenPatch(), [])
         : schema.decode(json),
-    [
-      for (final e in input.events)
-        EventOverlay(
-          id: e.id,
-          priority: e.priority,
-          patch: schema.validate(e.patch).patch,
-          fx: e.fx,
-        ),
-    ],
+    events,
+    eventErrors,
   );
 });

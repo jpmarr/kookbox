@@ -163,6 +163,11 @@ abstract class Skin {
 
   void verify() {
     schema.requireAll(coreTokenSpecs);
+    for (final key in paletteKeys) {
+      if (!highContrast.values.containsKey(key)) {
+        throw ArgumentError('$id high contrast must set $key');
+      }
+    }
     for (final key in highContrast.values.keys) {
       final error = schema.specs[key]?.check(highContrast.values[key]);
       if (schema.specs[key] == null || error != null) {

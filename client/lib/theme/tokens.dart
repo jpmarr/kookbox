@@ -40,7 +40,7 @@ class TokenSpec {
   String? check(Object? value) => switch (type) {
     TokenType.color => value is Color ? null : 'expected a colour',
     TokenType.number =>
-      value is! double
+      value is! double || !value.isFinite
           ? 'expected a number'
           : value < min! || value > max!
           ? 'must be between $min and $max'
@@ -218,22 +218,22 @@ class ThemeTokens {
     return ThemeTokens._(Map.unmodifiable(out));
   }
 
-  /// Keys only in [b] snap to [b]; with [snapColors], colours snap as well.
+  /// Keys only in [b] snap to [b]; with [snapPalette], colours and choices do too.
   static ThemeTokens lerp(
     ThemeTokens a,
     ThemeTokens b,
     double t, {
-    bool snapColors = false,
+    bool snapPalette = false,
   }) {
     if (t <= 0 && identical(a, b)) return a;
     final out = <String, Object>{};
     for (final MapEntry(:key, :value) in b._values.entries) {
       final from = a._values[key];
       out[key] = switch ((from, value)) {
-        (Color f, Color v) => snapColors ? v : Color.lerp(f, v, t)!,
+        (Color f, Color v) => snapPalette ? v : Color.lerp(f, v, t)!,
         (double f, double v) => lerpDouble(f, v, t)!,
         (null, _) => value,
-        _ => t < .5 ? from ?? value : value,
+        _ => snapPalette || t >= .5 ? value : from ?? value,
       };
     }
     return ThemeTokens._(Map.unmodifiable(out));

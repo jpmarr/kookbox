@@ -52,6 +52,7 @@ class NeoGelSkin extends Skin {
   );
 
   static final _highContrast = TokenPatch({
+    Tk.brightness: 'dark',
     Tk.background: const Color(0xFF000000),
     Tk.backgroundAlt: const Color(0xFF000000),
     Tk.surface: const Color(0xFF000000),
@@ -60,6 +61,10 @@ class NeoGelSkin extends Skin {
     Tk.muted: const Color(0xFFE0E0E0),
     Tk.outline: const Color(0xFFFFFFFF),
     Tk.accent: const Color(0xFF8CC4FF),
+    Tk.onAccent: const Color(0xFF000000),
+    Tk.danger: const Color(0xFFFF8A95),
+    Tk.balloon: const Color(0xFFFFE066),
+    Tk.onBalloon: const Color(0xFF000000),
     _gloss: 0.0,
   });
 

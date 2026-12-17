@@ -104,37 +104,9 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
         ),
       );
 
-  @override
-  Widget build(BuildContext context) {
-    final skins = ref.watch(skinRegistryProvider);
-    final skin = ref.watch(activeSkinProvider);
-    final a11y = ref.watch(a11yPrefsProvider);
-    final local = ref.watch(localThemeProvider);
-    final resolved = ref.watch(resolvedThemeProvider);
-    final s = context.skin;
+  Widget _controls(Map<String, Skin> skins, Skin skin, A11yPrefs a11y) {
     final u = context.tokens.number(Tk.spaceUnit);
-    final text = Theme.of(context).textTheme;
-
-    Widget section(String title, Widget child) => Padding(
-      padding: EdgeInsets.symmetric(vertical: u),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: u * 2, vertical: u),
-            child: Text(title, style: text.labelLarge),
-          ),
-          child,
-        ],
-      ),
-    );
-
-    Widget padded(Widget child) => Padding(
-      padding: EdgeInsets.symmetric(horizontal: u * 2),
-      child: Align(alignment: Alignment.centerLeft, child: child),
-    );
-
-    final controls = Wrap(
+    return Wrap(
       spacing: u * 2,
       runSpacing: u,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -186,6 +158,19 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
         ),
       ],
     );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final skins = ref.watch(skinRegistryProvider);
+    final skin = ref.watch(activeSkinProvider);
+    final a11y = ref.watch(a11yPrefsProvider);
+    final local = ref.watch(localThemeProvider);
+    final resolved = ref.watch(resolvedThemeProvider);
+    final s = context.skin;
+    final u = context.tokens.number(Tk.spaceUnit);
+
+    final controls = _controls(skins, skin, a11y);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Skins')),
@@ -196,25 +181,25 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
           if (local.errors.isNotEmpty)
             s.statusOverlay(
               context,
-              StatusData('Room theme rejected: ${local.errors.join('; ')}'),
+              StatusData('Theme rejected: ${local.errors.join('; ')}'),
             ),
-          section(
+          _Section(
             'Status overlay',
             s.statusOverlay(
               context,
               const StatusData('Reconnecting…', actionLabel: 'Retry'),
             ),
           ),
-          section('Playing tile', NowPlaying(entry: _playing)),
-          section('Queue tiles', QueueList(queue: _queue)),
-          section(
+          _Section('Playing tile', NowPlaying(entry: _playing)),
+          _Section('Queue tiles', QueueList(queue: _queue)),
+          _Section(
             'History tile',
             s.queueTile(
               context,
               QueueTileData(entry: _queue.last, role: TileRole.history),
             ),
           ),
-          section(
+          _Section(
             'Display hero',
             s.displayHero(
               context,
@@ -226,9 +211,9 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
               ),
             ),
           ),
-          section(
+          _Section(
             'Poll',
-            padded(
+            _Padded(
               s.pollPie(
                 context,
                 const PollData(
@@ -242,9 +227,9 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
               ),
             ),
           ),
-          section(
+          _Section(
             'Tab bar',
-            padded(
+            _Padded(
               s.tabBar(
                 context,
                 TabBarData(
@@ -259,9 +244,9 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
               ),
             ),
           ),
-          section(
+          _Section(
             'Balloon',
-            padded(
+            _Padded(
               s.balloon(
                 context,
                 const BalloonData(
@@ -271,9 +256,9 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
               ),
             ),
           ),
-          section(
+          _Section(
             'Avatars',
-            padded(
+            _Padded(
               Wrap(
                 spacing: u * 2,
                 children: const [
@@ -284,7 +269,7 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
               ),
             ),
           ),
-          section(
+          _Section(
             'Chart rows',
             Column(
               children: [
@@ -309,13 +294,13 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
               ],
             ),
           ),
-          section(
+          _Section(
             'Quota strip',
-            padded(s.quotaStrip(context, const QuotaData(used: 2, limit: 5))),
+            _Padded(s.quotaStrip(context, const QuotaData(used: 2, limit: 5))),
           ),
-          section(
+          _Section(
             'Toast',
-            padded(
+            _Padded(
               Wrap(
                 spacing: u * 2,
                 runSpacing: u,
@@ -333,11 +318,50 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
               ),
             ),
           ),
-          section('Resolved tokens', _TokenList(resolved)),
+          _Section('Resolved tokens', _TokenList(resolved)),
         ],
       ),
     );
   }
+}
+
+class _Section extends StatelessWidget {
+  const _Section(this.title, this.child);
+
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final u = context.tokens.number(Tk.spaceUnit);
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: u),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: u * 2, vertical: u),
+            child: Text(title, style: Theme.of(context).textTheme.labelLarge),
+          ),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+class _Padded extends StatelessWidget {
+  const _Padded(this.child);
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.symmetric(
+      horizontal: context.tokens.number(Tk.spaceUnit) * 2,
+    ),
+    child: Align(alignment: Alignment.centerLeft, child: child),
+  );
 }
 
 class _Toggle extends StatelessWidget {

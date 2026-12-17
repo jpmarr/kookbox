@@ -77,4 +77,29 @@ void main() {
     }
     expect(tween.value, light);
   });
+
+  test('an interrupted brightness flip still keeps contrast', () {
+    final light = const MinimalSkin().schema.defaults;
+    tween.retarget(light, profile);
+    clock.advance(profile.themeTween ~/ 4);
+    tween.retarget(base, profile);
+    for (var i = 0; i < 60; i++) {
+      final t = tween.value;
+      expect(
+        contrast(t.color(Tk.onSurface), t.color(Tk.surface)),
+        greaterThan(4.5),
+        reason: 'frame $i',
+      );
+      clock.advance(const Duration(milliseconds: 16));
+    }
+    expect(tween.value, base);
+  });
+
+  test('turning on reduced motion settles a tween to the same target', () {
+    tween.retarget(withRadius(40), profile);
+    clock.advance(profile.themeTween ~/ 4);
+    tween.retarget(withRadius(40), profile.asReduced());
+    expect(tween.value, withRadius(40));
+    expect(tween.isAnimating, isFalse);
+  });
 }

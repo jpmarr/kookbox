@@ -156,4 +156,73 @@ void main() {
       skin.highContrast.values[Tk.surface],
     );
   });
+
+  for (final id in skinIds) {
+    testWidgets('$id paints its background across the whole viewport', (
+      tester,
+    ) async {
+      await pumpSkinned(tester, const SizedBox(), skin: id);
+      await tester.pump(const Duration(seconds: 1));
+      expect(
+        tester.getSize(find.byKey(ValueKey('background-$id'))),
+        tester.view.physicalSize / tester.view.devicePixelRatio,
+      );
+    });
+  }
+
+  for (final reduced in [false, true]) {
+    testWidgets('snow ${reduced ? 'is static' : 'runs on the motion clock'}'
+        '${reduced ? ' under reduced motion' : ''}', (tester) async {
+      final clock = ManualFrameClock();
+      final container = await pumpSkinned(
+        tester,
+        const SizedBox(),
+        clock: clock,
+        reduced: reduced,
+      );
+      container
+          .read(localThemeInputProvider.notifier)
+          .set(
+            const ThemeInput(
+              events: [
+                EventInput(id: 'x', priority: 1, fx: {FxSlot.snow}),
+              ],
+            ),
+          );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(const Key('fx-snow')), findsOneWidget);
+      expect(clock.hasListeners, !reduced);
+    });
+  }
+
+  test('invalid event values are reported with the event id', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    container
+        .read(localThemeInputProvider.notifier)
+        .set(
+          const ThemeInput(
+            events: [
+              EventInput(id: 'xmas', priority: 1, patch: {'radius.tile': 99}),
+            ],
+          ),
+        );
+    expect(
+      container.read(localThemeProvider).errors.single.key,
+      'xmas/radius.tile',
+    );
+  });
+
+  testWidgets('text fields take their cursor colour from the skin', (
+    tester,
+  ) async {
+    final container = await pumpSkinned(tester, const TextField());
+    final accent = container
+        .read(resolvedThemeProvider)
+        .tokens
+        .color(Tk.accent);
+    final ctx = tester.element(find.byType(TextField));
+    expect(DefaultSelectionStyle.of(ctx).cursorColor, accent);
+  });
 }

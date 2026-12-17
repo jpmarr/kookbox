@@ -103,7 +103,7 @@ void main() {
     expect(mid.choice('k'), 'a');
     expect(mid.flag('f'), isFalse);
     expect(ThemeTokens.lerp(a, b, .5).choice('k'), 'b');
-    final snapped = ThemeTokens.lerp(a, b, .25, snapColors: true);
+    final snapped = ThemeTokens.lerp(a, b, .25, snapPalette: true);
     expect(snapped.color('c'), b.color('c'));
     expect(snapped.number('n'), 2.5);
   });
@@ -111,5 +111,27 @@ void main() {
   test('a patch cannot add keys the schema lacks', () {
     final t = _schema.defaults.apply(const TokenPatch({'zz': true}));
     expect(t.keys, isNot(contains('zz')));
+  });
+
+  test('NaN and infinity are not numbers', () {
+    expect(_schema.validate({'n': double.nan}).errors, hasLength(1));
+    expect(_schema.validate({'n': double.infinity}).errors, hasLength(1));
+  });
+
+  test('high contrast holds against any room palette', () {
+    for (final skin in const [NeoGelSkin(), MinimalSkin()]) {
+      for (final (surface, ink) in const [
+        (Color(0xFF000000), Color(0xFFFFFFFF)),
+        (Color(0xFFFFFFFF), Color(0xFF000000)),
+      ]) {
+        final t = skin.schema.defaults
+            .apply(TokenPatch({Tk.surface: surface, Tk.onSurface: ink}))
+            .apply(skin.highContrast);
+        final a = t.color(Tk.surface).computeLuminance();
+        final b = t.color(Tk.onSurface).computeLuminance();
+        final ratio = (a > b ? a + .05 : b + .05) / (a > b ? b + .05 : a + .05);
+        expect(ratio, greaterThan(7), reason: skin.id);
+      }
+    }
   });
 }

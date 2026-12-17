@@ -115,6 +115,7 @@ class _Layers extends StatelessWidget {
           duration: motion.fade,
           switchInCurve: motion.fadeCurve,
           switchOutCurve: motion.fadeCurve,
+          layoutBuilder: _fill,
           child: KeyedSubtree(
             key: ValueKey('background-${skin.id}'),
             child: skin.background(context, tokens),
@@ -124,6 +125,7 @@ class _Layers extends StatelessWidget {
         IgnorePointer(
           child: AnimatedSwitcher(
             duration: motion.fade,
+            layoutBuilder: _fill,
             child: Stack(
               key: ValueKey('fx-${skin.id}-${fx.map((f) => f.name).join(',')}'),
               fit: StackFit.expand,
@@ -138,6 +140,9 @@ class _Layers extends StatelessWidget {
     );
   }
 }
+
+Widget _fill(Widget? current, List<Widget> previous) =>
+    Stack(fit: StackFit.expand, children: [...previous, ?current]);
 
 class _SkinInherited extends InheritedWidget {
   const _SkinInherited({required this.data, required super.child});

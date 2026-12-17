@@ -33,6 +33,22 @@ const avatarColourNames = [
   'pink',
 ];
 
+const paletteKeys = [
+  Tk.brightness,
+  Tk.background,
+  Tk.backgroundAlt,
+  Tk.surface,
+  Tk.surfaceAlt,
+  Tk.onSurface,
+  Tk.muted,
+  Tk.outline,
+  Tk.accent,
+  Tk.onAccent,
+  Tk.danger,
+  Tk.balloon,
+  Tk.onBalloon,
+];
+
 final coreTokenSpecs = <TokenSpec>[
   const TokenSpec.choice(Tk.brightness, ['light', 'dark']),
   for (final key in const [

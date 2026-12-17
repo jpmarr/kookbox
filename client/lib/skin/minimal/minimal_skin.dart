@@ -50,12 +50,19 @@ class MinimalSkin extends Skin {
   );
 
   static final _highContrast = TokenPatch({
+    Tk.brightness: 'light',
     Tk.background: const Color(0xFFFFFFFF),
     Tk.backgroundAlt: const Color(0xFFFFFFFF),
+    Tk.surface: const Color(0xFFFFFFFF),
+    Tk.surfaceAlt: const Color(0xFFEEEEEE),
     Tk.onSurface: const Color(0xFF000000),
     Tk.muted: const Color(0xFF000000),
     Tk.outline: const Color(0xFF000000),
     Tk.accent: const Color(0xFFA00000),
+    Tk.onAccent: const Color(0xFFFFFFFF),
+    Tk.danger: const Color(0xFFA00000),
+    Tk.balloon: const Color(0xFF000000),
+    Tk.onBalloon: const Color(0xFF000000),
     _rule: 2.0,
   });
 

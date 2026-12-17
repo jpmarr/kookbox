@@ -1,9 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../motion/frame_clock.dart';
+import '../motion/motion_scope.dart';
 import '../theme/core_tokens.dart';
 import '../theme/tokens.dart';
 import '../ui/track_info.dart';
@@ -66,6 +67,11 @@ ThemeData materialFromTokens(
       shape: panel,
     ),
     popupMenuTheme: PopupMenuThemeData(color: scheme.surface),
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: scheme.primary,
+      selectionColor: scheme.primary.withValues(alpha: .35),
+      selectionHandleColor: scheme.primary,
+    ),
     dividerTheme: DividerThemeData(color: scheme.outline),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(shape: button),
@@ -96,29 +102,35 @@ class SnowLayer extends StatefulWidget {
   State<SnowLayer> createState() => _SnowLayerState();
 }
 
-class _SnowLayerState extends State<SnowLayer>
-    with SingleTickerProviderStateMixin {
-  late final Ticker _ticker = createTicker(
-    (elapsed) => _time.value = elapsed.inMicroseconds / 1e6,
-  );
+class _SnowLayerState extends State<SnowLayer> {
   final _time = ValueNotifier<double>(0);
+  FrameClock? _clock;
+
+  void _tick(Duration now) => _time.value = now.inMicroseconds / 1e6;
+
+  void _listen() {
+    final clock = MotionScope.of(context).clock;
+    final want = widget.animate ? clock : null;
+    if (identical(want, _clock)) return;
+    _clock?.removeListener(_tick);
+    _clock = want?..addListener(_tick);
+  }
 
   @override
-  void initState() {
-    super.initState();
-    if (widget.animate) _ticker.start();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _listen();
   }
 
   @override
   void didUpdateWidget(SnowLayer old) {
     super.didUpdateWidget(old);
-    if (widget.animate && !_ticker.isActive) _ticker.start();
-    if (!widget.animate && _ticker.isActive) _ticker.stop();
+    _listen();
   }
 
   @override
   void dispose() {
-    _ticker.dispose();
+    _clock?.removeListener(_tick);
     _time.dispose();
     super.dispose();
   }
