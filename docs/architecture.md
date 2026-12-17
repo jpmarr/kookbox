@@ -63,7 +63,8 @@ internal/
   library/            track index, search (SQLite FTS5), scanner + debounced watcher
   source/             MusicSource implementations: local, subsonic, spotify (+ later)
   player/             Player implementations: stream (mixer), snapcast, spotifyconnect
-  mixer/              ffmpeg decode, PCM ring buffer, crossfade, encoders, HTTP fan-out
+  mixer/              ffmpeg decode, PCM ring buffer, crossfade, encoders, HTTP fan-out, PCM tap
+  sink/               PCM sinks driven by the server: Snapcast, local sound card
   gateway/            WebSocket sessions, auth, per-connection projections, backpressure
   auth/               invites, device sessions, QR tokens, passkeys (go-webauthn)
   store/              SQLite, migrations, sqlc queries, event log, charts
@@ -123,6 +124,14 @@ The mixer never calls back into the room for work. The room cues the next item a
 - A listener whose 5 s buffer fills, or whose write blocks for 5 s, is dropped. There are at most 32 listeners per room.
 - Response headers: `X-Kookbox-Stream-Pos` (ms) is the stream position of the first byte, and `X-Kookbox-Stream-Epoch` is the stream epoch.
 - An `<audio>` element can't read headers, so `/display` passes a random `sid` and reads `GET /rooms/{id}/stream/anchor?sid=…` → `{firstFrameStreamPosMs, epoch}`. Then the heard position = `audio.currentTime` + `firstFrameStreamPosMs`, and track progress = heard − `startsAtStreamPos` − paused/stalled spans.
+
+**PCM sinks (`internal/sink`)**
+- `Mixer.SubscribePCM` hands out the paced 20 ms blocks (after volume and pause) with their `StreamPos`. Up to 8 subscribers per room are allowed. A subscriber that falls 1 s behind is dropped, so it can't slow the mixer.
+- `sink.Supervise` runs each sink, restarting it with backoff (250 ms doubling to 5 s). Each attempt opens the output first, then subscribes fresh, so a sink never replays a stale backlog. A `StreamPos` gap counts as a failure.
+- **Snapcast** writes PCM to a snapserver `tcp://…?mode=server&sampleformat=48000:16:2` source. A write that blocks for 2 s fails. It polls `Server.GetStatus` on the control port every 10 s (and on notifications, coalesced to 1 s) and logs the stream's status and connected clients when they change.
+- **Sound card** pipes PCM into `ffmpeg -f audiotoolbox` (macOS) or `-f alsa` (Linux). This keeps the binary CGO-free. A write that blocks for 2 s kills ffmpeg.
+- Both outputs lag the stream clock: Snapcast by its buffer (1 s by default), and ffmpeg by about 85 ms plus the device buffer. Aligning now-playing for them is a follow-up; `/display` reports its own offset.
+- Config: `KOOKBOX_SINKS` (see the README). Two rooms may not share one output.
 
 **Auth:** the stream is **not authenticated yet**. Device sessions will gate it.
 

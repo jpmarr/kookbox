@@ -1,7 +1,6 @@
 package mixer
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -11,12 +10,13 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/jpmarr/kookbox/internal/procio"
 )
 
 const (
 	mp3FrameBytes   = 960
 	mp3FrameSamples = 1152
-	stderrLimit     = 4 << 10
 	encoderStartup  = 5 * time.Second
 	outputTimeout   = 3 * time.Second
 	healthyRun      = time.Minute
@@ -60,7 +60,7 @@ func FFmpegEncoder(path string) EncoderFactory {
 			"-f", "mp3", "-id3v2_version", "0", "-write_xing", "0", "-flush_packets", "1",
 			"pipe:1")
 		cmd.WaitDelay = 2 * time.Second
-		stderr := &cappedBuffer{limit: stderrLimit}
+		stderr := procio.NewStderr()
 		cmd.Stderr = stderr
 		stdin, err := cmd.StdinPipe()
 		if err != nil {
@@ -84,7 +84,7 @@ type ffmpegEncoder struct {
 	cmd    *exec.Cmd
 	stdin  io.WriteCloser
 	stdout io.ReadCloser
-	stderr *cappedBuffer
+	stderr *procio.CappedBuffer
 	cancel context.CancelFunc
 	once   sync.Once
 	err    error
@@ -96,7 +96,7 @@ func (e *ffmpegEncoder) Read(p []byte) (int, error) {
 	n, err := e.stdout.Read(p)
 	if errors.Is(err, io.EOF) {
 		if werr := e.wait(); werr != nil {
-			return n, fmt.Errorf("ffmpeg: %w: %s", werr, bytes.TrimSpace(e.stderr.Bytes()))
+			return n, fmt.Errorf("ffmpeg: %w: %s", werr, e.stderr.Text())
 		}
 	}
 	return n, err
@@ -118,27 +118,6 @@ func (e *ffmpegEncoder) Close() error {
 
 // Delay is libmp3lame's priming at 48 kHz, measured by TestFFmpegEncoderDelay.
 func (e *ffmpegEncoder) Delay() int { return 1105 }
-
-type cappedBuffer struct {
-	mu    sync.Mutex
-	buf   bytes.Buffer
-	limit int
-}
-
-func (c *cappedBuffer) Write(p []byte) (int, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if room := c.limit - c.buf.Len(); room > 0 {
-		c.buf.Write(p[:min(len(p), room)])
-	}
-	return len(p), nil
-}
-
-func (c *cappedBuffer) Bytes() []byte {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return bytes.Clone(c.buf.Bytes())
-}
 
 func validFrame(b []byte) bool {
 	return len(b) >= 4 && b[0] == 0xFF && b[1]&0xFE == 0xFA &&
@@ -264,24 +243,24 @@ func (r *encoderRun) silentFor() time.Duration {
 	return time.Since(r.origin) - time.Duration(r.lastOutput.Load())
 }
 
-func (r *encoderRun) write(ctx context.Context, pcm <-chan pcmBlock) {
+func (r *encoderRun) write(ctx context.Context, pcm <-chan PCMBlock) {
 	var want StreamPos
 	for first := true; ; first = false {
-		var b pcmBlock
+		var b PCMBlock
 		select {
 		case <-ctx.Done():
 			return
 		case b = <-pcm:
 		}
 		if first {
-			r.base.Store(int64(b.pos))
+			r.base.Store(int64(b.Pos))
 			close(r.started)
-		} else if b.pos != want {
+		} else if b.Pos != want {
 			r.errc <- errPCMGap
 			return
 		}
-		want = b.pos + blockFrames
-		if _, err := r.enc.Write(b.data); err != nil {
+		want = b.Pos + blockFrames
+		if _, err := r.enc.Write(b.Data); err != nil {
 			r.errc <- err
 			return
 		}

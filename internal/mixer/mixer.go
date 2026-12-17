@@ -85,11 +85,6 @@ type command struct {
 	item string
 }
 
-type pcmBlock struct {
-	pos  StreamPos
-	data []byte
-}
-
 // Mixer plays a room's items as one paced stream: Cue the next item, Skip, Pause and Resume, and serve listeners over HTTP.
 type Mixer struct {
 	cfg    Config
@@ -115,9 +110,10 @@ type Mixer struct {
 	paused   bool
 
 	events  *eventQueue
-	pcm     chan pcmBlock
+	pcm     chan PCMBlock
 	stall   chan struct{}
 	fan     *fanout
+	tap     pcmTap
 	anchors anchors
 	stats   stats
 }
@@ -126,6 +122,7 @@ type stats struct {
 	underruns atomic.Int64
 	restarts  atomic.Int64
 	overflows atomic.Int64
+	lagged    atomic.Int64
 	lateMax   atomic.Int64
 	encErr    atomic.Pointer[error]
 }
@@ -147,7 +144,7 @@ func New(cfg Config) *Mixer {
 		xf:     framesFor(min(max(cfg.Crossfade, 0), MaxCrossfade)),
 		slots:  make(chan struct{}, maxDecoders),
 		events: newEventQueue(),
-		pcm:    make(chan pcmBlock, 50),
+		pcm:    make(chan PCMBlock, 50),
 		stall:  make(chan struct{}, 1),
 		fan:    newFanout(),
 		gain:   1,
@@ -224,6 +221,7 @@ func (m *Mixer) Run(ctx context.Context) error {
 	m.mu.Unlock()
 	m.cancel()
 	m.decks.Wait()
+	m.tap.close()
 	m.fan.close()
 	wg.Wait()
 	return nil
@@ -250,7 +248,11 @@ func (m *Mixer) loop(ctx context.Context) {
 			block := make([]byte, blockFrames*frameBytes)
 			pos := m.framePos
 			m.mixBlock(block)
-			m.sendPCM(pcmBlock{pos: pos, data: block})
+			b := PCMBlock{Pos: pos, Data: block}
+			if n := m.tap.publish(b); n > 0 {
+				m.stats.lagged.Add(int64(n))
+			}
+			m.sendPCM(b)
 			produced += blockFrames
 		}
 		timer.Reset(time.Until(start.Add(framesDuration(produced + blockFrames))))
@@ -265,7 +267,7 @@ func framesDuration(frames int64) time.Duration {
 	return time.Duration(frames/SampleRate)*time.Second + time.Duration(frames%SampleRate)*time.Second/SampleRate
 }
 
-func (m *Mixer) sendPCM(b pcmBlock) {
+func (m *Mixer) sendPCM(b PCMBlock) {
 	select {
 	case m.pcm <- b:
 	default:

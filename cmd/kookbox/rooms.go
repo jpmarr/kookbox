@@ -27,12 +27,19 @@ func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, strea
 	if err != nil {
 		return nil, nil, err
 	}
+	sinks, err := sinksFromEnv()
+	if err != nil {
+		return nil, nil, err
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	players := room.TimerPlayers
 	if ffmpeg := lookBinary(logger, "KOOKBOX_FFMPEG", "ffmpeg"); ffmpeg != "" {
-		players = mixerPlayers(ctx, logger, streams, local.New(st, ffmpeg), ffmpeg, crossfade)
+		players = mixerPlayers(ctx, logger, streams, local.New(st, ffmpeg), ffmpeg, crossfade, sinks)
 	} else {
 		logger.Warn("ffmpeg not found; rooms advance on a timer without a stream")
+		if len(sinks) > 0 {
+			logger.Warn("KOOKBOX_SINKS ignored: sinks need ffmpeg")
+		}
 	}
 	reg = room.NewRegistry(room.RegistryConfig{Rooms: st, Store: room.NewSQLStore(st), Players: players, Logger: logger,
 		PermissionsFor: access.ForRoom, Names: access.Name})
@@ -44,6 +51,7 @@ func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, strea
 		stop()
 		return nil, nil, err
 	}
+	warnUnknownSinkRooms(ctx, logger, st, sinks)
 	return reg, stop, nil
 }
 
@@ -59,7 +67,7 @@ func crossfadeFromEnv() (time.Duration, error) {
 	return d, nil
 }
 
-func mixerPlayers(ctx context.Context, logger *slog.Logger, streams *mixer.Streams, src source.AudioStreamSource, ffmpeg string, crossfade time.Duration) room.PlayerFactory {
+func mixerPlayers(ctx context.Context, logger *slog.Logger, streams *mixer.Streams, src source.AudioStreamSource, ffmpeg string, crossfade time.Duration, sinks roomSinks) room.PlayerFactory {
 	return func(slug string, emit func(room.PlayerEvent)) (room.Player, func(), error) {
 		m := mixer.New(mixer.Config{
 			Crossfade: crossfade,
@@ -74,7 +82,9 @@ func mixerPlayers(ctx context.Context, logger *slog.Logger, streams *mixer.Strea
 			defer close(done)
 			_ = m.Run(ctx)
 		}()
+		stopSinks := startSinks(ctx, sinks[slug], ffmpeg, m.SubscribePCM, logger.With("room", slug))
 		return &mixerPlayer{m: m, src: src}, func() {
+			stopSinks()
 			streams.Remove(slug)
 			cancel()
 			<-done
