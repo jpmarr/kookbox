@@ -54,7 +54,7 @@ const (
 )
 
 // Event reports a change on the room stream. Failed means the item never started.
-// Elapsed is how much of the item had been played at StreamPos.
+// Elapsed is how much of the item had been played at StreamPos; At is when the mixer emitted it.
 type Event struct {
 	Kind      EventKind
 	ItemID    string
@@ -62,6 +62,7 @@ type Event struct {
 	Elapsed   StreamPos
 	Reason    EndReason
 	Err       error
+	At        time.Time
 }
 
 // Config configures a Mixer.
@@ -472,7 +473,10 @@ func (m *Mixer) endCurrent(reason EndReason, err error, kind fadeKind, frames in
 	m.fading = append(m.fading, d)
 }
 
-func (m *Mixer) emit(e Event) { m.events.push(e) }
+func (m *Mixer) emit(e Event) {
+	e.At = time.Now()
+	m.events.push(e)
+}
 
 type eventQueue struct {
 	mu   sync.Mutex

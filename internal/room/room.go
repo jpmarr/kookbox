@@ -127,6 +127,7 @@ type Room struct {
 	lastHead     *Entry
 	endedEntry   string
 	endedElapsed *uint32
+	endedErr     bool
 	lastPos      *uint64
 	cued         string
 	graceGen     int
@@ -962,7 +963,9 @@ func (r *Room) ended(ctx context.Context, ev PlayerEvent) error {
 		r.progressed(ev)
 		r.clearStall(r.playing)
 		r.playing, r.playingPos = "", nil
-		r.endedEntry, r.endedElapsed = ev.EntryID, nil
+	}
+	if ev.EntryID == r.announced {
+		r.endedEntry, r.endedElapsed, r.endedErr = ev.EntryID, nil, ev.Err != nil
 		if ev.OnStream {
 			ms := uint32(max(ev.Elapsed.Milliseconds(), 0))
 			r.endedElapsed = &ms

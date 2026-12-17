@@ -2,6 +2,7 @@ package room
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -710,4 +711,29 @@ func TestTrackEndingSurvivesGoingIdle(t *testing.T) {
 			t.Fatalf("idle after a skip: %v", end)
 		}
 	})
+}
+
+func TestTrackEndingReportsAFailedTrack(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := pollRoom(t, Config{})
+		first := f.head
+		f.p.send(PlayerEvent{Kind: Ended, EntryID: first, Elapsed: 10 * time.Second, OnStream: true, Pos: time.Minute, Err: errors.New("decode")})
+		f.startCue(t)
+		end := lastEnding(t, f.sub)
+		if end.GetEntryId() != first || end.GetReason() != kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_ERRORED || end.GetElapsedMs() != 10000 {
+			t.Fatalf("failed: %v", end)
+		}
+	})
+}
+
+func TestHeadReasonNamesThePlayingSlot(t *testing.T) {
+	for in, want := range map[kookboxv1.QueueChangeReason]kookboxv1.QueueChangeReason{
+		kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_TRACK_SKIPPED: kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_SKIPPED,
+		kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_TRACK_VOTED:   kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_VOTED,
+		kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_BANNED:           kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_BANNED,
+	} {
+		if got := headReason(in); got != want {
+			t.Errorf("headReason(%v) = %v, want %v", in, got, want)
+		}
+	}
 }

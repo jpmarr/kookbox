@@ -24,6 +24,7 @@ typedef LocalClock = int Function();
 bool liveStep(RoomView prev, RoomView next) =>
     prev.status == LinkStatus.live &&
     next.status == LinkStatus.live &&
+    !next.replayed &&
     (next.room.seq - prev.room.seq).toInt() <= 1;
 
 int _wallClock() => DateTime.now().millisecondsSinceEpoch;
@@ -114,10 +115,14 @@ class _PlayQueueState extends State<PlayQueue>
       _second = second;
       if (rebuild && mounted) setState(() {});
     }
-    final polling = [?_room.nowPlaying, ..._room.queue].any(pollRunning);
+    final now = _serverNow;
+    final polling =
+        now != null &&
+        [?_room.nowPlaying, ..._room.queue].any(
+          (e) => pollRunning(e) && e.poll.endsAtUnixMs.toInt() + 1000 > now,
+        );
     if (polling) {
-      final now = _serverNow;
-      final tick = now == null ? null : now ~/ 250;
+      final tick = now ~/ 250;
       if (tick != _pollTick) {
         _pollTick = tick;
         if (rebuild && mounted) setState(() {});

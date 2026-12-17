@@ -940,5 +940,8 @@ func TestGraceKeepsTheEndedTrackState(t *testing.T) {
 		if last := tcs[len(tcs)-1].GetTrackChanged(); last.Entry != nil || last.GetStartsAtStreamPosMs() != 6000 {
 			t.Fatalf("idle TrackChanged %v", last)
 		}
+		if end := lastEnding(t, sub); end.GetEntryId() != id || end.GetElapsedMs() != 3500 {
+			t.Fatalf("ending %v, want %s after 3500 ms", end, id)
+		}
 	})
 }

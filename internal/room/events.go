@@ -42,19 +42,33 @@ func (r *Room) ending() *kookboxv1.TrackEnding {
 		return nil
 	}
 	end := &kookboxv1.TrackEnding{EntryId: prev, Reason: kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_PLAYING_CHANGED}
-	if r.skipping && r.skipEntry == prev {
-		end.Reason, end.ByUserId, end.ByName = r.skipReason, r.skipBy, r.cfg.Names(r.skipBy)
-	}
 	if r.endedEntry == prev {
 		end.ElapsedMs = r.endedElapsed
+		if r.endedErr {
+			end.Reason = kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_ERRORED
+		}
+	}
+	if r.skipping && r.skipEntry == prev {
+		end.Reason, end.ByUserId, end.ByName = headReason(r.skipReason), r.skipBy, r.cfg.Names(r.skipBy)
 	}
 	return end
+}
+
+// A restored head is removed with UPCOMING_* reasons until the player starts it.
+func headReason(reason kookboxv1.QueueChangeReason) kookboxv1.QueueChangeReason {
+	switch reason {
+	case kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_TRACK_SKIPPED:
+		return kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_SKIPPED
+	case kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_TRACK_VOTED:
+		return kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_VOTED
+	}
+	return reason
 }
 
 func (r *Room) publishTrackRemoved(reason kookboxv1.QueueChangeReason, by string) {
 	end := r.ending()
 	if end != nil {
-		end.Reason, end.ByUserId, end.ByName = reason, by, r.cfg.Names(by)
+		end.Reason, end.ByUserId, end.ByName = headReason(reason), by, r.cfg.Names(by)
 	}
 	r.publishTrackEnding(end)
 }

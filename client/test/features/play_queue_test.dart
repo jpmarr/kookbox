@@ -368,6 +368,24 @@ void main() {
     h.now += 6000;
     await settle(tester);
     expect(remaining(), lessThan(before - .15));
+
+    h.now = 130000;
+    await settle(tester);
+    expect(
+      tester.binding.hasScheduledFrame,
+      isFalse,
+      reason: 'a lapsed poll stops the ticker',
+    );
+  });
+
+  test('replayed and batched steps are not live', () {
+    final a = seeded([song('a')]);
+    final b = applyEvent(a, queueEvent(room, 2, [removeOp('a')]));
+    RoomView v(RoomState s, {bool replayed = false}) =>
+        RoomView(LinkStatus.live, s, replayed: replayed);
+    expect(liveStep(v(a), v(b)), isTrue);
+    expect(liveStep(v(a), v(b, replayed: true)), isFalse);
+    expect(liveStep(RoomView(LinkStatus.reconnecting, a), v(b)), isFalse);
   });
 
   testWidgets('live permission windows decide skip and vote', (tester) async {

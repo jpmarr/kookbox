@@ -20,10 +20,18 @@ enum LinkStatus {
 }
 
 class RoomView {
-  const RoomView(this.status, this.room, {this.serverOffsetMs});
+  const RoomView(
+    this.status,
+    this.room, {
+    this.serverOffsetMs,
+    this.replayed = false,
+  });
 
   final LinkStatus status;
   final RoomState room;
+
+  /// Whether [room] came from an event the server replayed on a join.
+  final bool replayed;
 
   /// Server clock minus local clock, from fresh events; null until one arrives.
   final int? serverOffsetMs;
@@ -112,12 +120,13 @@ class RoomConnection {
     _ => false,
   };
 
-  void _set(LinkStatus status, [RoomState? room]) {
+  void _set(LinkStatus status, [RoomState? room, bool replayed = false]) {
     if (_disposed) return;
     _view = RoomView(
       status,
       room ?? _view.room,
       serverOffsetMs: _freshOffset ?? _view.serverOffsetMs,
+      replayed: replayed,
     );
     onChange(_view);
   }
@@ -249,9 +258,9 @@ class RoomConnection {
     _awaitingSnapshot = false;
     if (isSnapshot) _resync = false;
     if (isSnapshot || next.seq >= _joinTarget!) {
-      _goLive(next);
+      _goLive(next, !fresh);
     } else if (_view.status == LinkStatus.live) {
-      _set(LinkStatus.live, next);
+      _set(LinkStatus.live, next, true);
     } else {
       _view = RoomView(
         _view.status,
@@ -261,10 +270,10 @@ class RoomConnection {
     }
   }
 
-  void _goLive([RoomState? room]) {
+  void _goLive([RoomState? room, bool replayed = false]) {
     _joinTimer?.cancel();
     _backoff.reset();
-    _set(LinkStatus.live, room);
+    _set(LinkStatus.live, room, replayed);
   }
 
   void _drop(Transport t, {bool retryNow = false}) {
