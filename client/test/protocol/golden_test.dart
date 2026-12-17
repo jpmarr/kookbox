@@ -154,6 +154,43 @@ Map<String, Envelope> goldens() => {
       search: Search(query: 'Björk', page: 2, pageSize: 50),
     ),
   ),
+  'command_search_merged': command(
+    Command(
+      id: 'c5',
+      search: Search(
+        merged: true,
+        filter: SearchFilter.SEARCH_FILTER_RECENTLY_ADDED,
+      ),
+    ),
+  ),
+  'result_ok_search_merged': result(
+    Result(
+      commandId: 'c5',
+      search: SearchResult(
+        groups: [
+          SearchGroup(
+            source: 'library',
+            label: 'Library',
+            status: SearchGroupStatus.SEARCH_GROUP_STATUS_OK,
+            tracks: [
+              Track(
+                ref: TrackRef(source: 'local', id: '1'),
+                title: 'Jóga',
+                alsoOn: ['Spotify'],
+              ),
+            ],
+          ),
+          SearchGroup(
+            source: 'spotify',
+            label: 'Spotify',
+            more: true,
+            status: SearchGroupStatus.SEARCH_GROUP_STATUS_UNAVAILABLE,
+            detail: 'resting',
+          ),
+        ],
+      ),
+    ),
+  ),
   'result_ok_join_room': result(
     Result(
       commandId: 'c1',
