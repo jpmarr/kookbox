@@ -38,7 +38,6 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
   final _announced = <String, DateTime>{};
   final _expiry = <String, Timer>{};
   final _offers = <String, QueueEntry>{};
-  // Names seen on requests and endings; covers actors the members list lacks.
   final _heard = <String, String>{};
   DateTime? _membersAt;
   late final ToastQueue _toasts;
