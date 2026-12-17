@@ -258,6 +258,34 @@ void main() {
     }
   });
 
+  testWidgets('a swipe off the puck scrolls the narrow page', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(home: MotionScope(child: MotionDemoPage())),
+      ),
+    );
+    final canvas = tester.getTopLeft(find.byKey(const Key('playground')));
+    final scroll = tester.state<ScrollableState>(find.byType(Scrollable).first);
+    // One large first movement passes the pan and the scroll thresholds
+    // together, so only an off-puck pan never entering the arena lets the
+    // scroll view win.
+    final gesture = await tester.startGesture(canvas + const Offset(20, 200));
+    await tester.pump(frame);
+    await gesture.moveBy(const Offset(0, -60));
+    await tester.pump(frame);
+    await gesture.moveBy(const Offset(0, -60));
+    await tester.pump(frame);
+    await gesture.up();
+    await tester.pump(frame);
+    expect(scroll.position.pixels, greaterThan(0));
+    for (var i = 0; i < 90; i++) {
+      await tester.pump(frame);
+    }
+  });
+
   testWidgets('demo keeps its state across the layout breakpoint', (
     tester,
   ) async {
@@ -461,11 +489,17 @@ void main() {
       tester,
     ) async {
       await tester.pumpWidget(queue());
-      push(queueEvent('main', ++seq, [insertOp(0, entry('x'))]));
+      push(
+        queueEvent('main', ++seq, [
+          insertOp(0, entry('x')),
+          insertOp(1, entry('y')),
+        ]),
+      );
       for (var i = 0; i < 40; i++) {
         await tester.pump(frame);
+        expect(contentHeight(tester, 'x'), closeTo(64, .01));
         final tops = tileTops(tester);
-        final order = ['np', 'x', 'a', 'b', 'c'];
+        final order = ['np', 'x', 'y', 'a', 'b', 'c'];
         for (var k = 0; k + 1 < order.length; k++) {
           expect(
             tops[order[k]]! + tileHeight(tester, order[k]),
@@ -636,6 +670,28 @@ void main() {
         await tester.pump(frame);
       }
       expect(tileTops(tester).containsKey('b'), isFalse);
+    });
+
+    testWidgets('a historical removal stops an insertion in flight', (
+      tester,
+    ) async {
+      await tester.pumpWidget(queue());
+      push(queueEvent('main', ++seq, [insertOp(0, entry('x'))]));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(frame);
+      }
+      final h = tileHeight(tester, 'x');
+      expect(h, inExclusiveRange(0, 64));
+      c.push(
+        QueueView(s.epoch, s.nowPlaying, [
+          ...s.queue.where((e) => e.id != 'x'),
+        ]),
+        live: false,
+      );
+      for (var i = 0; i < 10 && tileTops(tester).containsKey('x'); i++) {
+        await tester.pump(frame);
+        expect(tileHeight(tester, 'x'), closeTo(h, 2));
+      }
     });
 
     testWidgets('layout changes reconcile without a room event', (

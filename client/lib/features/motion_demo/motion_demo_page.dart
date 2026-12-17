@@ -332,10 +332,16 @@ class _PuckPan extends PanGestureRecognizer {
 
   final bool Function(Offset at) onPuck;
 
+  // Only a press on the puck drags it; anything else is left to the tap
+  // recognizer and, on the compact page, the enclosing scroll view.
+  @override
+  bool isPointerAllowed(PointerEvent event) =>
+      onPuck(event.localPosition) && super.isPointerAllowed(event);
+
   @override
   void addAllowedPointer(PointerDownEvent event) {
     super.addAllowedPointer(event);
-    if (onPuck(event.localPosition)) resolve(GestureDisposition.accepted);
+    resolve(GestureDisposition.accepted);
   }
 }
 

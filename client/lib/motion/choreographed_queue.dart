@@ -44,13 +44,14 @@ class _Tile {
       height = Retarget(height, clock: m.clock, codec: const DoubleVector()),
       opacity = Retarget(0.0, clock: m.clock, codec: const DoubleVector()),
       scale = Retarget(1.0, clock: m.clock, codec: const DoubleVector()),
-      flash = Retarget(0.0, clock: m.clock, codec: const DoubleVector());
+      flash = Retarget(0.0, clock: m.clock, codec: const DoubleVector()),
+      floor = height;
 
   QueueEntry entry;
   TileRole role;
   bool exiting = false;
   Poll? flashPoll;
-  late double floor = height.value;
+  double floor;
   int exitToken = 0;
   final Retarget<double> y, height, opacity, scale, flash;
 
@@ -247,21 +248,30 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     // it opens its own gap, growing in step with their move down.
     final order = targets.keys.toList();
     final lastExisting = order.lastIndexWhere(_tiles.containsKey);
-    _Tile? above;
+    _Tile? above, opening;
     var index = -1;
     for (final MapEntry(key: id, value: (ty, role, entry)) in targets.entries) {
       index++;
       var t = _tiles[id];
       if (t == null) {
         final animated = !initial && !_p.reduced;
-        final clear = above == null || !animated
+        final displacing = animated && index < lastExisting;
+        // A run of insertions ahead of existing tiles opens as one group
+        // from where the run starts, so none sits in the path of the tiles
+        // it displaces.
+        final clear = !animated
+            ? ty
+            : displacing && opening != null
+            ? opening.y.value
+            : above == null
             ? ty
             : math.max(ty, above.y.value + above.height.value + widget.gap);
         t = above = _create(entry!, role, clear);
+        opening = displacing ? (opening ?? t) : null;
         if (clear != ty) {
           t.y.animateTo(ty, duration: _p.standard, curve: _p.move);
         }
-        if (animated && index < lastExisting) {
+        if (displacing) {
           t.height.jumpTo(0);
           t.height.animateTo(
             _extent(role),
@@ -277,6 +287,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
         continue;
       }
       above = t;
+      opening = null;
       if (t.exiting) {
         t.exiting = false;
         t.exitToken++;
@@ -414,6 +425,8 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     );
     final Future<bool> gone;
     if (fadeOnly) {
+      t.height.stop();
+      t.scale.stop();
       gone = faded;
     } else {
       t.scale.animateTo(.9, duration: duration, curve: p.move);
