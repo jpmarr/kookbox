@@ -114,6 +114,7 @@ type Room struct {
 	playing    string
 	playingPos *uint64
 	progress   *kookboxv1.Progress
+	progressOf string
 	endedPos   *uint64
 	// streamPaused is the player's confirmed transport; paused is the requested one.
 	streamPaused bool
@@ -796,9 +797,9 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 		r.clearStall(r.playing)
 	}
 	r.playing, r.playingPos, r.endedPos = ev.EntryID, position(ev), nil
-	r.progress = nil
+	r.progress, r.progressOf = nil, ""
 	if r.playingPos != nil {
-		r.progress = &kookboxv1.Progress{AtStreamPosMs: *r.playingPos, Running: !r.streamPaused}
+		r.progress, r.progressOf = &kookboxv1.Progress{AtStreamPosMs: *r.playingPos, Running: !r.streamPaused}, ev.EntryID
 	}
 	if r.head != nil && r.head.key() == ev.EntryID {
 		if r.headStarted {
@@ -811,6 +812,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 		r.unsaved = 0
 		r.headStarted, r.headPos = true, r.playingPos
 		r.publishTrack()
+		r.broadcastProgress()
 		r.recue()
 		return nil
 	}
@@ -839,6 +841,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 	}
 	r.sweepPolls()
 	r.publishTrack()
+	r.broadcastProgress()
 	r.publishQueue(reason, by, []*kookboxv1.QueueOp{removeOp(e)})
 	if err := r.refill(ctx); err != nil {
 		return err
@@ -851,7 +854,7 @@ func (r *Room) ended(ctx context.Context, ev PlayerEvent) error {
 	if r.playing == ev.EntryID {
 		r.progressed(ev)
 		r.clearStall(r.playing)
-		r.playing, r.playingPos, r.progress = "", nil, nil
+		r.playing, r.playingPos = "", nil
 	}
 	if ev.Err != nil {
 		r.failures++

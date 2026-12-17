@@ -289,4 +289,44 @@ void main() {
     s.track(song('b'), 9000);
     expect(heardAt(s.state, 3000).moving, isTrue);
   });
+
+  test('re-sent progress neither piles up nor rewinds', () {
+    final s = Script(snap(now: song('a'), startsAt: 0));
+    s.progress('a', 10000, 10000, running: false);
+    for (var i = 0; i < 5; i++) {
+      s.progress('a', 10000, 10000, running: false);
+    }
+    expect(s.state.timeline, hasLength(2));
+    s
+      ..track(song('b'), 20000)
+      ..progress('a', 10000, 10000, running: false);
+    expect(s.state.timeline.last.entry!.id, 'b');
+  });
+
+  test('a resync keeps history whose track start was pruned', () {
+    final s = Script(snap(now: song('a', durationMs: 600000), startsAt: 0));
+    s
+      ..progress('a', 10000, 10000, running: false)
+      ..progress('a', 20000, 10000)
+      ..progress('a', 90000, 80000, running: false);
+    expect(s.state.timeline.first.atStreamPosMs, 20000);
+    expect(s.at(89000), ('a', 79000));
+    s.state = applyEvent(
+      s.state,
+      Event(
+        roomId: room,
+        seq: Int64(70),
+        snapshot: Snapshot(
+          epoch: 'e1',
+          nowPlaying: song('a', durationMs: 600000),
+          nowPlayingStartsAtStreamPosMs: Int64(0),
+          nowPlayingProgress: Progress(
+            atStreamPosMs: Int64(90000),
+            elapsedMs: 80000,
+          ),
+        ),
+      ),
+    );
+    expect(s.at(89000), ('a', 79000));
+  });
 }

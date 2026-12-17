@@ -104,7 +104,9 @@ List<ProgressPoint> _appendPoint(
 ) {
   final kept = [
     for (final q in timeline)
-      if (q.atStreamPosMs <= p.atStreamPosMs) q,
+      if (q.atStreamPosMs < p.atStreamPosMs ||
+          q.atStreamPosMs == p.atStreamPosMs && q.entry?.id != p.entry?.id)
+        q,
   ];
   final cutoff = p.atStreamPosMs - timelineHistoryMs;
   final first = kept.lastIndexWhere((q) => q.atStreamPosMs <= cutoff);
@@ -118,9 +120,7 @@ List<ProgressPoint> _seedTimeline(RoomState old, Snapshot s) {
   if (!s.hasNowPlayingStartsAtStreamPosMs()) return const [];
   final start = s.nowPlayingStartsAtStreamPosMs.toInt();
   var timeline = old.epoch == s.epoch ? old.timeline : const <ProgressPoint>[];
-  final known = timeline.any(
-    (p) => p.entry?.id == s.nowPlaying.id && p.atStreamPosMs == start,
-  );
+  final known = timeline.any((p) => p.entry?.id == s.nowPlaying.id);
   if (!known) {
     timeline = _appendPoint(
       timeline,
@@ -160,14 +160,15 @@ RoomState applyEvent(RoomState state, Event event) {
   if (event.whichBody() == Event_Body.progressChanged) {
     if (!state.hasSnapshot) return state;
     final c = event.progressChanged;
+    final at = c.progress.atStreamPosMs.toInt();
     final i = state.timeline.lastIndexWhere((p) => p.entry?.id == c.entryId);
-    if (i < 0) return state;
+    if (i < 0 || at < state.timeline.last.atStreamPosMs) return state;
     return state._with(
       timeline: _appendPoint(
         state.timeline,
         ProgressPoint(
           entry: state.timeline[i].entry,
-          atStreamPosMs: c.progress.atStreamPosMs.toInt(),
+          atStreamPosMs: at,
           elapsedMs: c.progress.elapsedMs,
           running: c.progress.running,
         ),

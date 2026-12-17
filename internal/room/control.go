@@ -512,10 +512,7 @@ func (r *Room) progressed(ev PlayerEvent) {
 		ElapsedMs:     uint32(max(ev.Elapsed.Milliseconds(), 0)),
 		Running:       ev.Kind != Ended && !r.streamPaused && !r.stalled,
 	}
-	pe := r.progressEvent()
-	for sub := range r.subs {
-		r.sendProgress(sub, pe)
-	}
+	r.broadcastProgress()
 }
 
 func (r *Room) clearStall(entryID string) {

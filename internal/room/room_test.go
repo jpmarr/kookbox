@@ -787,6 +787,7 @@ func TestProgressFollowsTheStream(t *testing.T) {
 		stateOf(t, r)
 
 		want := []string{
+			id + "@1500:0:true",
 			id + "@11500:10000:false",
 			id + "@41500:10000:true",
 			id + "@50000:18500:false",
@@ -819,7 +820,7 @@ func TestProgressAfterPausedStart(t *testing.T) {
 		}
 		p.send(PlayerEvent{Kind: Ended, EntryID: id, Pos: 9 * time.Second, Elapsed: 0, OnStream: true})
 		stateOf(t, r)
-		if got := progressEvents(sub); !slices.Equal(got, []string{id + "@9000:0:false"}) {
+		if got := progressEvents(sub); !slices.Equal(got, []string{id + "@1500:0:false", id + "@9000:0:false"}) {
 			t.Fatalf("progress events %v", got)
 		}
 	})
@@ -873,6 +874,38 @@ func TestProgressIsOptInAndResentOnResume(t *testing.T) {
 		join(t, r, back, st.epoch, st.seq)
 		if got := progressEvents(back); !slices.Equal(got, []string{id + "@5000:3500:false"}) {
 			t.Fatalf("progress on resume %v", got)
+		}
+	})
+}
+
+func TestFinalProgressSurvivesTheHandoffGrace(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, _, sub := scripted(t, 1, 0)
+		sub.progress = true
+		id := startCued(t, r, p)
+		p.send(PlayerEvent{Kind: Paused, EntryID: id, Pos: 5 * time.Second, Elapsed: 3500 * time.Millisecond, OnStream: true})
+		p.send(PlayerEvent{Kind: Ended, EntryID: id, Pos: 6 * time.Second, Elapsed: 3500 * time.Millisecond, OnStream: true})
+		st := stateOf(t, r)
+
+		late := &subscriber{}
+		join(t, r, late, "", 0)
+		g := late.events[0].GetSnapshot().GetNowPlayingProgress()
+		if late.events[0].GetSnapshot().GetNowPlaying().GetId() != id || g.GetAtStreamPosMs() != 6000 || g.GetElapsedMs() != 3500 || g.GetRunning() {
+			t.Fatalf("snapshot during the grace: %v", late.events[0].GetSnapshot())
+		}
+		back := &subscriber{progress: true}
+		join(t, r, back, st.epoch, st.seq)
+		if got := progressEvents(back); !slices.Equal(got, []string{id + "@6000:3500:false"}) {
+			t.Fatalf("resumed join during the grace %v", got)
+		}
+
+		time.Sleep(2 * DefaultEndGrace)
+		synctest.Wait()
+		again := &subscriber{progress: true}
+		st = stateOf(t, r)
+		join(t, r, again, st.epoch, st.seq)
+		if got := progressEvents(again); got != nil {
+			t.Fatalf("progress after going idle %v", got)
 		}
 	})
 }
