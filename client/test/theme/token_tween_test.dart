@@ -32,10 +32,10 @@ void main() {
 
   test('eases to the target over the profile theme tween', () {
     tween.retarget(withRadius(40), profile);
-    expect(tween.value.number(Tk.radiusTile), 16);
+    expect(tween.value.number(Tk.radiusTile), base.number(Tk.radiusTile));
     clock.advance(profile.themeTween ~/ 2);
     final mid = tween.value.number(Tk.radiusTile);
-    expect(mid, greaterThan(16));
+    expect(mid, greaterThan(base.number(Tk.radiusTile)));
     expect(mid, lessThan(40));
     clock.advance(profile.themeTween);
     expect(tween.value, withRadius(40));

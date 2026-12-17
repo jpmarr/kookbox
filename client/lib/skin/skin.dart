@@ -133,6 +133,20 @@ class HeroData {
   final ValueListenable<double>? progress;
 }
 
+class ActionData {
+  const ActionData({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.key,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+  final Key? key;
+}
+
 abstract class Skin {
   const Skin();
 
@@ -159,6 +173,7 @@ abstract class Skin {
   Widget statusOverlay(BuildContext context, StatusData d);
   Widget quotaStrip(BuildContext context, QuotaData d);
   Widget displayHero(BuildContext context, HeroData d);
+  Widget primaryAction(BuildContext context, ActionData d);
   Widget fx(BuildContext context, FxSlot slot, {required bool animate});
 
   void verify() {

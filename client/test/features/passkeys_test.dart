@@ -45,7 +45,7 @@ void main() {
       expect(sent['credential'], {'id': 'cred', 'used': true});
       expect(sent['label'], 'Test');
       expect(sent['replace'], false);
-      expect(find.text('kookbox · main'), findsOneWidget);
+      expect(roomTitle('main'), findsOneWidget);
       expect(browser.count('POST /api/passkey/begin'), 1);
       await goLive(tester, browser.transports.single);
     });

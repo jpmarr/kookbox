@@ -19,6 +19,7 @@ void main() {
     await tester.pumpAndSettle();
     final t = browser.transports.single;
     await goLive(tester, t);
+    await openMusic(tester);
 
     await tester.enterText(find.byKey(const Key('search')), 'blue');
     await tester.pump(const Duration(milliseconds: 300));
@@ -117,6 +118,7 @@ void main() {
     await tester.pumpAndSettle();
     final t = browser.transports.single;
     await goLive(tester, t);
+    await openMusic(tester);
     await tester.tap(find.byKey(const Key('filter-recent')));
     await tester.pump();
     final search = t.sent.last;

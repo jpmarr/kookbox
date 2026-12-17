@@ -6,6 +6,7 @@ import '../../skin/skin.dart';
 import '../../skin/skin_scope.dart';
 import 'heard.dart';
 import 'speaker.dart';
+import '../../ui/ambient_art.dart';
 
 class HeardNowPlaying extends StatefulWidget {
   const HeardNowPlaying({
@@ -105,13 +106,16 @@ class _HeardNowPlayingState extends State<HeardNowPlaying>
   @override
   Widget build(BuildContext context) {
     final h = _heard;
-    return context.skin.displayHero(
-      context,
-      HeroData(
-        entry: h.entry,
-        elapsedMs: h.elapsedMs,
-        durationMs: h.durationMs,
-        progress: _progress,
+    return AmbientArtSync(
+      url: h.entry?.track.artUrl,
+      child: context.skin.displayHero(
+        context,
+        HeroData(
+          entry: h.entry,
+          elapsedMs: h.elapsedMs,
+          durationMs: h.durationMs,
+          progress: _progress,
+        ),
       ),
     );
   }

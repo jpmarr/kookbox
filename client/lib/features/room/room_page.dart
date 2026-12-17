@@ -13,6 +13,7 @@ import 'join_requests.dart';
 import 'join_settings.dart';
 import 'queue_view.dart';
 import 'search_panel.dart';
+import 'room_shell.dart';
 import 'spotify_settings.dart';
 import '../../skin/skin.dart';
 import '../../skin/skin_scope.dart';
@@ -43,13 +44,26 @@ class RoomPage extends ConsumerWidget {
 
 enum _MenuItem { handoff, devices, joinSettings, spotify }
 
-class _RoomView extends ConsumerWidget {
+class _RoomView extends ConsumerStatefulWidget {
   const _RoomView({required this.roomId});
 
   final String roomId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_RoomView> createState() => _RoomViewState();
+}
+
+class _RoomViewState extends ConsumerState<_RoomView> {
+  var _tab = 0;
+
+  static const _tabs = [
+    (Icons.queue_music, 'Playlist'),
+    (Icons.library_music, 'Music'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final roomId = widget.roomId;
     final view = ref.watch(roomProvider(roomId));
     final room = ref.read(roomProvider(roomId).notifier);
     final session = ref.watch(sessionProvider);
@@ -62,100 +76,136 @@ class _RoomView extends ConsumerWidget {
       }
     });
     final manage = session.may(roomId, 'manage_room') || session.serverOwner;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('kookbox · $roomId'),
-        actions: [
-          if (session.may(roomId, 'invite')) JoinRequestsButton(roomId: roomId),
-          TextButton(
-            onPressed: () => context.go('/display'),
-            child: const Text('Display'),
-          ),
-          if (session.canHandoff || manage)
-            PopupMenuButton<_MenuItem>(
-              key: const Key('room-menu'),
-              onSelected: (item) => switch (item) {
-                _MenuItem.handoff => showHandoff(context),
-                _MenuItem.devices => showDevices(context),
-                _MenuItem.joinSettings => showJoinSettings(context, roomId),
-                _MenuItem.spotify => showSpotifySettings(
-                  context,
-                  roomId,
-                ).then((_) => ref.invalidate(roomSpotifyProvider(roomId))),
-              },
-              itemBuilder: (_) => [
-                if (session.canHandoff)
-                  const PopupMenuItem(
-                    value: _MenuItem.handoff,
-                    child: ListTile(
-                      leading: Icon(Icons.devices),
-                      title: Text('Add another device'),
+    final nowPlaying = view.room.nowPlaying;
+    return AmbientArtSync(
+      url: nowPlaying?.track.artUrl,
+      child: Scaffold(
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              RoomHeader(
+                roomId: roomId,
+                name: name,
+                avatar: session.avatar,
+                actions: [
+                  if (session.may(roomId, 'invite'))
+                    JoinRequestsButton(roomId: roomId),
+                  IconButton(
+                    tooltip: 'Display',
+                    icon: const Icon(Icons.tv),
+                    onPressed: () => context.go('/display'),
+                  ),
+                  if (session.canHandoff || manage)
+                    PopupMenuButton<_MenuItem>(
+                      key: const Key('room-menu'),
+                      onSelected: (item) => switch (item) {
+                        _MenuItem.handoff => showHandoff(context),
+                        _MenuItem.devices => showDevices(context),
+                        _MenuItem.joinSettings => showJoinSettings(
+                          context,
+                          roomId,
+                        ),
+                        _MenuItem.spotify =>
+                          showSpotifySettings(context, roomId).then(
+                            (_) => ref.invalidate(roomSpotifyProvider(roomId)),
+                          ),
+                      },
+                      itemBuilder: (_) => [
+                        if (session.canHandoff)
+                          const PopupMenuItem(
+                            value: _MenuItem.handoff,
+                            child: ListTile(
+                              leading: Icon(Icons.devices),
+                              title: Text('Add another device'),
+                            ),
+                          ),
+                        if (session.canHandoff)
+                          const PopupMenuItem(
+                            value: _MenuItem.devices,
+                            child: ListTile(
+                              leading: Icon(Icons.key),
+                              title: Text('My devices & passkeys'),
+                            ),
+                          ),
+                        if (session.may(roomId, 'manage_room'))
+                          const PopupMenuItem(
+                            value: _MenuItem.joinSettings,
+                            child: ListTile(
+                              leading: Icon(Icons.qr_code),
+                              title: Text('Join QR settings'),
+                            ),
+                          ),
+                        if (spotify != null && (manage || spotify.canManage))
+                          const PopupMenuItem(
+                            value: _MenuItem.spotify,
+                            child: ListTile(
+                              leading: Icon(Icons.music_note),
+                              title: Text('Spotify'),
+                            ),
+                          ),
+                      ],
                     ),
+                  IconButton(
+                    tooltip: 'Sign out ${name ?? ''}',
+                    icon: const Icon(Icons.logout),
+                    onPressed: () async {
+                      try {
+                        await ref.read(sessionProvider.notifier).signOut();
+                        if (context.mounted) context.go('/signin');
+                      } catch (e) {
+                        if (!context.mounted) return;
+                        showToast(
+                          context,
+                          ToastData(
+                            'Sign-out failed: $e. Try again.',
+                            kind: ToastKind.error,
+                          ),
+                        );
+                      }
+                    },
                   ),
-                if (session.canHandoff)
-                  const PopupMenuItem(
-                    value: _MenuItem.devices,
-                    child: ListTile(
-                      leading: Icon(Icons.key),
-                      title: Text('My devices & passkeys'),
+                ],
+              ),
+              LinkBanner(
+                status: view.status,
+                onReload: () => ref.read(browserProvider).reload(),
+              ),
+              Expanded(
+                child: IndexedStack(
+                  index: _tab,
+                  children: [
+                    ListView(
+                      padding: const EdgeInsets.only(bottom: 110),
+                      children: [
+                        NowPlaying(entry: nowPlaying),
+                        const SectionLabel('Up next'),
+                        QueueList(queue: view.room.queue),
+                      ],
                     ),
-                  ),
-                if (session.may(roomId, 'manage_room'))
-                  const PopupMenuItem(
-                    value: _MenuItem.joinSettings,
-                    child: ListTile(
-                      leading: Icon(Icons.qr_code),
-                      title: Text('Join QR settings'),
+                    ListView(
+                      padding: const EdgeInsets.only(bottom: 110),
+                      children: [
+                        SearchPanel(
+                          send: room.send,
+                          enabled: view.status == LinkStatus.live,
+                          sources: (view.room.epoch, spotify?.available),
+                        ),
+                      ],
                     ),
-                  ),
-                if (spotify != null && (manage || spotify.canManage))
-                  const PopupMenuItem(
-                    value: _MenuItem.spotify,
-                    child: ListTile(
-                      leading: Icon(Icons.music_note),
-                      title: Text('Spotify'),
-                    ),
-                  ),
-              ],
-            ),
-          IconButton(
-            tooltip: 'Sign out ${name ?? ''}',
-            icon: const Icon(Icons.logout),
-            onPressed: () async {
-              try {
-                await ref.read(sessionProvider.notifier).signOut();
-                if (context.mounted) context.go('/signin');
-              } catch (e) {
-                if (!context.mounted) return;
-                showToast(
-                  context,
-                  ToastData(
-                    'Sign-out failed: $e. Try again.',
-                    kind: ToastKind.error,
-                  ),
-                );
-              }
-            },
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
-      body: ListView(
-        children: [
-          LinkBanner(
-            status: view.status,
-            onReload: () => ref.read(browserProvider).reload(),
-          ),
-          NowPlaying(entry: view.room.nowPlaying),
-          const Divider(),
-          SearchPanel(
-            send: room.send,
-            enabled: view.status == LinkStatus.live,
-            sources: (view.room.epoch, spotify?.available),
-          ),
-          const Divider(),
-          const ListTile(title: Text('Up next')),
-          QueueList(queue: view.room.queue),
-        ],
+        ),
+        bottomNavigationBar: RoomNavBar(
+          tabs: _tabs,
+          selected: _tab,
+          onSelect: (i) => setState(() => _tab = i),
+          onRequest: () => setState(() => _tab = 1),
+        ),
+        extendBody: true,
       ),
     );
   }

@@ -466,6 +466,16 @@ class MinimalSkin extends Skin {
   }
 
   @override
+  Widget primaryAction(BuildContext context, ActionData d) =>
+      FloatingActionButton(
+        key: d.key,
+        tooltip: d.label,
+        onPressed: d.onPressed,
+        elevation: 0,
+        child: Icon(d.icon),
+      );
+
+  @override
   Widget fx(BuildContext context, FxSlot slot, {required bool animate}) =>
       const SizedBox.shrink();
 }

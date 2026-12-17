@@ -803,7 +803,7 @@ void main() {
       expect(find.byKey(const Key('pair-done')), findsOneWidget);
       await tester.tap(find.text('Back to the room'));
       await tester.pumpAndSettle();
-      expect(find.text('kookbox · party'), findsOneWidget);
+      expect(roomTitle('party'), findsOneWidget);
       await goLive(tester, browser.transports.single, room: 'party');
     });
 
@@ -891,7 +891,7 @@ void main() {
         ..member('main', ['join']);
       await tester.pump(const Duration(seconds: 3));
       await tester.pump();
-      expect(find.text('kookbox · main'), findsOneWidget);
+      expect(roomTitle('main'), findsOneWidget);
       await goLive(tester, browser.transports.single);
     });
 
@@ -916,7 +916,7 @@ void main() {
       expect(find.byKey(const Key('join-denied')), findsOneWidget);
       await tester.tap(find.byKey(const Key('join-denied-ok')));
       await tester.pumpAndSettle();
-      expect(find.text('kookbox · main'), findsOneWidget);
+      expect(roomTitle('main'), findsOneWidget);
       await goLive(tester, browser.transports.single);
     });
 
@@ -1080,7 +1080,7 @@ void main() {
         'as': '',
         'replace': false,
       });
-      expect(find.text('kookbox · main'), findsOneWidget);
+      expect(roomTitle('main'), findsOneWidget);
       await goLive(tester, browser.transports.single);
     });
 
@@ -1177,7 +1177,7 @@ void main() {
         'as': 'u_kim',
         'replace': true,
       });
-      expect(find.text('kookbox · main'), findsOneWidget);
+      expect(roomTitle('main'), findsOneWidget);
       await goLive(tester, browser.transports.single);
     });
 
@@ -1210,7 +1210,7 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
       }
       await tester.pumpAndSettle();
-      expect(find.text('kookbox · main'), findsOneWidget);
+      expect(roomTitle('main'), findsOneWidget);
       expect(browser.count('POST /api/handoff'), 1);
       await goLive(tester, browser.transports.single);
     });

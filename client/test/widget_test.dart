@@ -19,7 +19,7 @@ void main() {
     await tester.tap(find.text('Join'));
     await tester.pumpAndSettle();
     expect(browser.posted, contains('jo'));
-    expect(find.text('kookbox · main'), findsOneWidget);
+    expect(roomTitle('main'), findsOneWidget);
     await goLive(tester, browser.transports.single);
   });
 
@@ -33,6 +33,7 @@ void main() {
     expect(find.text('Now Song'), findsOneWidget);
     expect(find.text('Filler One'), findsOneWidget);
 
+    await openMusic(tester);
     await tester.enterText(find.byKey(const Key('search')), 'hello');
     await tester.pump(const Duration(milliseconds: 300));
     final search = t.sent.last;
@@ -73,7 +74,9 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.text('Requested Hello Song'), findsOneWidget);
-    expect(find.text('Artist — requested by jo'), findsOneWidget);
+    await tester.tap(find.byTooltip('Playlist'));
+    await tester.pump();
+    expect(find.byTooltip('requested by jo'), findsOneWidget);
   });
 
   testWidgets('a device whose session ended is sent to sign in', (
@@ -121,7 +124,7 @@ void main() {
     await tester.tap(find.byKey(const Key('join-submit')));
     await tester.pumpAndSettle();
     expect(browser.posted, ['join:tok:Gus']);
-    expect(find.text('kookbox · main'), findsOneWidget);
+    expect(roomTitle('main'), findsOneWidget);
     await goLive(tester, browser.transports.single);
   });
 
@@ -142,7 +145,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(browser.lastJoin?['as'], '');
     expect(browser.posted, ['join:tok:Gus']);
-    expect(find.text('kookbox · main'), findsOneWidget);
+    expect(roomTitle('main'), findsOneWidget);
     browser.meFailure = null;
     for (var i = 0; i < 120 && browser.transports.isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 250));
@@ -172,7 +175,7 @@ void main() {
     browser.meFailure = null;
     await tester.tap(find.byKey(const Key('retry')));
     await tester.pumpAndSettle();
-    expect(find.text('kookbox · main'), findsOneWidget);
+    expect(roomTitle('main'), findsOneWidget);
     await goLive(tester, browser.transports.single);
   });
 
@@ -185,7 +188,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.textContaining('Sign-out failed'), findsOneWidget);
-    expect(find.text('kookbox · main'), findsOneWidget);
+    expect(roomTitle('main'), findsOneWidget);
     expect(browser.name, 'jo');
   });
 
@@ -224,7 +227,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
-    expect(find.text('Artist — requested by Gus'), findsOneWidget);
+    expect(find.byTooltip('requested by Gus'), findsOneWidget);
   });
 
   testWidgets('display offers no speaker for an unknown room', (tester) async {

@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/app/router.dart';
 import 'package:kookbox_client/main.dart';
+import 'package:kookbox_client/motion/fx_level.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
 import 'package:kookbox_client/skin/registry.dart';
 import 'package:kookbox_client/state/providers.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'fakes.dart';
 
@@ -29,6 +31,7 @@ Future<FakeBrowser> pumpApp(
     overrides: [browserProvider.overrideWithValue(browser)],
   );
   addTearDown(container.dispose);
+  container.read(fxOverrideProvider.notifier).set(FxLevel.off);
   if (skin != null) container.read(skinOverrideProvider.notifier).set(skin);
   await tester.runAsync(() => startSession(container));
   if (at != null) container.read(routerProvider).go(at);
@@ -63,3 +66,12 @@ Future<void> goLive(
   await tester.pump();
   await tester.pump();
 }
+
+Future<void> openMusic(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Music'));
+  await tester.pump();
+}
+
+Finder roomTitle(String room) => find.byWidgetPredicate(
+  (w) => w is Text && w.key == const Key('room-name') && w.data == room,
+);
