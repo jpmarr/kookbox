@@ -136,12 +136,12 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
       if (id.isNotEmpty && name.trim().isNotEmpty) _heard[id] = name.trim();
     }
 
-    for (final e in [?room.nowPlaying, ...room.queue]) {
-      heard(e.requestedByUserId, e.requestedByName);
-    }
     for (final p in room.played) {
       heard(p.entry.requestedByUserId, p.entry.requestedByName);
       heard(p.byUserId, p.byName);
+    }
+    for (final e in [?room.nowPlaying, ...room.queue]) {
+      heard(e.requestedByUserId, e.requestedByName);
     }
   }
 
