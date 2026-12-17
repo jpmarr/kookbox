@@ -96,15 +96,41 @@ func TestNumericRemoteIDIsNotALibraryID(t *testing.T) {
 func TestRejectedRequestLeavesTrackPending(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		remote := &fakeRemote{}
-		r, store, sub := artistRoom(t, "ABCD", 2, Config{Remote: remote})
+		store := newMemStore(4, song)
+		store.bans[BanTarget{UserID: "dev:amy"}] = Ban{Target: BanTarget{UserID: "dev:amy"}, By: "owner"}
 		remote.store = store
-		mustAsk(t, r, remoteReq("remote", "abc"))
-		wantQueue(t, r, sub, "r@100 fB2")
-		if _, e := ask(r, remoteReq("remote", "abc")); e == nil {
-			t.Fatal("duplicate request accepted")
+		p := &scriptedPlayer{}
+		r, _ := startRoom(t, Config{Store: store, Players: p.factory(), Upcoming: 2, Remote: remote})
+		join(t, r, &subscriber{}, "", 0)
+		startCued(t, r, p)
+		if _, e := ask(r, remoteReq("remote", "abc")); e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_BANNED {
+			t.Fatalf("banned requester: %v", e)
 		}
-		if len(store.admitted) != 1 {
-			t.Fatalf("admitted %+v", store.admitted)
+		store.mu.Lock()
+		defer store.mu.Unlock()
+		if len(store.admitted) != 0 || !store.tracks[100].Pending {
+			t.Fatalf("admitted %+v, track %+v", store.admitted, store.tracks[100])
+		}
+	})
+}
+
+func TestAdmissionTellsOtherRooms(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		remote := &fakeRemote{}
+		changed := make(chan struct{}, 4)
+		r, store, _ := artistRoom(t, "ABCD", 2, Config{Remote: remote, LibraryChanged: func() { changed <- struct{}{} }})
+		remote.store = store
+		req := remoteReq("remote", "7")
+		req.NonAutoplay = true
+		mustAsk(t, r, req)
+		synctest.Wait()
+		if len(changed) != 0 {
+			t.Fatal("a non-autoplay admission changed background play")
+		}
+		mustAsk(t, r, remoteReq("remote", "abc"))
+		synctest.Wait()
+		if len(changed) != 1 {
+			t.Fatalf("%d library notifications", len(changed))
 		}
 	})
 }

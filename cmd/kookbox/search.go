@@ -145,24 +145,42 @@ func (s *sourceSearcher) merged(ctx context.Context, roomSlug, text string, filt
 	roomID, _ := s.room(ctx, roomSlug, libraryGroup)
 	playable := s.playable(ctx, roomID)
 	order := []string{libraryGroup}
-	if filter == kookboxv1.SearchFilter_SEARCH_FILTER_UNSPECIFIED {
+	if filter == kookboxv1.SearchFilter_SEARCH_FILTER_UNSPECIFIED && roomID != 0 {
 		for _, src := range s.cat.Remote() {
 			if playable[src.ID()] == "" {
 				order = append(order, src.ID())
 			}
 		}
 	}
-	results := make([]chan group, len(order))
+	type answer struct {
+		i int
+		g group
+	}
+	answers := make(chan answer, len(order))
 	for i, src := range order {
-		results[i] = make(chan group, 1)
-		go func() { results[i] <- s.search(ctx, src, text, filter, playable, 0, 0) }()
+		go func() { answers <- answer{i, s.search(ctx, src, text, filter, playable, 0, 0)} }()
 	}
 	groups := make([]*group, len(order))
-	for i, src := range order {
+	collect := func(a answer) { groups[a.i] = &a.g }
+	for pending := len(order); pending > 0; pending-- {
 		select {
-		case g := <-results[i]:
-			groups[i] = &g
+		case a := <-answers:
+			collect(a)
+			continue
 		case <-ctx.Done():
+		}
+		for drained := false; !drained; {
+			select {
+			case a := <-answers:
+				collect(a)
+			default:
+				drained = true
+			}
+		}
+		break
+	}
+	for i, src := range order {
+		if groups[i] == nil {
 			groups[i] = &group{source: src, status: kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_TIMED_OUT}
 		}
 	}
@@ -237,12 +255,18 @@ func clampSize(size, def, most int) int {
 }
 
 func dropShown(groups []*group) {
-	shown := map[source.TrackRef]bool{}
-	for _, t := range groups[0].tracks {
-		shown[t.Ref] = true
+	shown := map[source.TrackRef]*source.Track{}
+	for i := range groups[0].tracks {
+		shown[groups[0].tracks[i].Ref] = &groups[0].tracks[i]
 	}
 	for _, g := range groups[1:] {
-		g.tracks = slices.DeleteFunc(g.tracks, func(t source.Track) bool { return shown[t.Ref] })
+		g.tracks = slices.DeleteFunc(g.tracks, func(t source.Track) bool {
+			lib := shown[t.Ref]
+			if lib != nil && lib.Art == nil {
+				lib.Art = t.Art
+			}
+			return lib != nil
+		})
 	}
 }
 

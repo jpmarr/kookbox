@@ -10,10 +10,18 @@ const _libraryPage = 20;
 const _remotePage = 10;
 
 class SearchPanel extends StatefulWidget {
-  const SearchPanel({super.key, required this.send, this.enabled = true});
+  const SearchPanel({
+    super.key,
+    required this.send,
+    this.enabled = true,
+    this.sources,
+  });
 
   final Future<Result> Function(Command) send;
   final bool enabled;
+
+  /// Changes when the room's searchable sources may have changed, which reruns the search.
+  final Object? sources;
 
   @override
   State<SearchPanel> createState() => _SearchPanelState();
@@ -37,7 +45,9 @@ class _Group {
   int page = 0;
   bool loading = false;
 
-  int get pageSize => source == 'library' ? _libraryPage : _remotePage;
+  bool get flat => source.isEmpty;
+
+  int get pageSize => source == 'library' || flat ? _libraryPage : _remotePage;
 
   String? get note => switch (status) {
     SearchGroupStatus.SEARCH_GROUP_STATUS_TIMED_OUT => "didn't answer in time",
@@ -47,12 +57,11 @@ class _Group {
   };
 }
 
-/// Groups a result, treating a server without merged search as one library group.
+/// Groups a result. A server without merged search answers with one flat library page.
 List<SearchGroup> groupsOf(SearchResult r) => r.groups.isNotEmpty
     ? r.groups
     : [
         SearchGroup(
-          source: 'library',
           label: 'Library',
           tracks: r.tracks,
           more: r.total > r.tracks.length,
@@ -72,10 +81,20 @@ class _SearchPanelState extends State<SearchPanel>
   final _requesting = <String>{};
   bool _recent = false;
   bool _nonAutoplay = false;
+  bool _searching = false;
+  String? _queued;
 
   SearchFilter get _filter => _recent
       ? SearchFilter.SEARCH_FILTER_RECENTLY_ADDED
       : SearchFilter.SEARCH_FILTER_UNSPECIFIED;
+
+  @override
+  void didUpdateWidget(SearchPanel old) {
+    super.didUpdateWidget(old);
+    if (old.sources != widget.sources && _groups.isNotEmpty) {
+      _search(_controller.text);
+    }
+  }
 
   @override
   void dispose() {
@@ -93,12 +112,18 @@ class _SearchPanelState extends State<SearchPanel>
   Future<void> _search(String text) async {
     final generation = ++_generation;
     if (text.trim().isEmpty && !_recent) {
+      _queued = null;
       setState(() {
         _groups = const [];
         _error = null;
       });
       return;
     }
+    if (_searching) {
+      _queued = text;
+      return;
+    }
+    _searching = true;
     try {
       final res = await widget.send(
         Command(
@@ -120,8 +145,18 @@ class _SearchPanelState extends State<SearchPanel>
         _groups = const [];
         _error = '$e';
       });
+    } finally {
+      _searching = false;
+      final next = _queued;
+      _queued = null;
+      if (next != null && mounted) unawaited(_search(next));
     }
   }
+
+  Set<String> get _shown => {
+    for (final g in _groups)
+      for (final t in g.tracks) _key(t),
+  };
 
   Future<void> _more(_Group g) async {
     final generation = _generation;
@@ -131,19 +166,33 @@ class _SearchPanelState extends State<SearchPanel>
         Command(
           search: Search(
             query: _controller.text,
-            source: g.source,
+            source: g.flat ? null : g.source,
             page: g.page + 1,
             pageSize: g.pageSize,
-            filter: g.source == 'library' && _recent ? _filter : null,
+            filter: (g.source == 'library' || g.flat) && _recent
+                ? _filter
+                : null,
           ),
         ),
       );
       if (!mounted || generation != _generation) return;
       final next = groupsOf(res.search).first;
+      final offset = (g.page + 1) * g.pageSize;
       setState(() {
         g.page++;
-        g.tracks.addAll(next.tracks);
-        g.more = next.more;
+        if (g.source == 'library') {
+          final keys = {for (final t in next.tracks) _key(t)};
+          for (final other in _groups) {
+            if (other != g) {
+              other.tracks.removeWhere((t) => keys.contains(_key(t)));
+            }
+          }
+        }
+        final shown = _shown;
+        g.tracks.addAll(next.tracks.where((t) => !shown.contains(_key(t))));
+        g.more = g.flat
+            ? res.search.total > offset + res.search.tracks.length
+            : next.more;
         g.loading = false;
       });
     } catch (e) {
@@ -154,8 +203,10 @@ class _SearchPanelState extends State<SearchPanel>
     }
   }
 
+  static String _key(Track t) => '${t.ref.source}/${t.ref.id}';
+
   Future<void> _request(Track t) async {
-    final key = '${t.ref.source}/${t.ref.id}';
+    final key = _key(t);
     setState(() => _requesting.add(key));
     final messenger = ScaffoldMessenger.of(context);
     String message;
@@ -246,7 +297,7 @@ class _SearchPanelState extends State<SearchPanel>
   Iterable<Widget> _group(_Group g) sync* {
     if (_groups.length > 1 || g.note != null) {
       yield ListTile(
-        key: ValueKey('group-${g.source}'),
+        key: ValueKey('group-${g.flat ? 'library' : g.source}'),
         dense: true,
         title: Text(g.label, style: Theme.of(context).textTheme.titleSmall),
         subtitle: g.note == null ? null : Text(g.note!),
@@ -259,7 +310,7 @@ class _SearchPanelState extends State<SearchPanel>
       yield Align(
         alignment: Alignment.centerLeft,
         child: TextButton(
-          key: ValueKey('more-${g.source}'),
+          key: ValueKey('more-${g.flat ? 'library' : g.source}'),
           onPressed: widget.enabled && !g.loading ? () => _more(g) : null,
           child: Text('More from ${g.label}'),
         ),
@@ -268,7 +319,7 @@ class _SearchPanelState extends State<SearchPanel>
   }
 
   Widget _result(Track t) {
-    final key = '${t.ref.source}/${t.ref.id}';
+    final key = _key(t);
     final also = t.alsoOn.isEmpty ? '' : ' · also on ${t.alsoOn.join(', ')}';
     return ListTile(
       key: ValueKey('result-$key'),

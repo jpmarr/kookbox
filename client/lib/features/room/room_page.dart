@@ -141,7 +141,11 @@ class _RoomView extends ConsumerWidget {
           ),
           NowPlaying(entry: view.room.nowPlaying),
           const Divider(),
-          SearchPanel(send: room.send, enabled: view.status == LinkStatus.live),
+          SearchPanel(
+            send: room.send,
+            enabled: view.status == LinkStatus.live,
+            sources: spotify?.available,
+          ),
           const Divider(),
           const ListTile(title: Text('Up next')),
           QueueList(queue: view.room.queue),

@@ -152,7 +152,7 @@ func TestMergedSearchGroupsLibraryFirst(t *testing.T) {
 		{Ref: source.TrackRef{Source: "subsonic:home", ID: "n1"}, Title: "Admitted"},
 	}}}
 	nav := &fakeSource{id: "subsonic:home", res: source.Results{More: true, Tracks: []source.Track{
-		{Ref: source.TrackRef{Source: "subsonic:home", ID: "n1"}, Title: "Admitted"},
+		{Ref: source.TrackRef{Source: "subsonic:home", ID: "n1"}, Title: "Admitted", Art: &source.ArtRef{Source: "subsonic:home", ID: "a1"}},
 		{Ref: source.TrackRef{Source: "subsonic:home", ID: "n2"}, Title: "Same recording", ISRC: "GBABC1200001"},
 	}}}
 	down := &fakeSource{id: "subsonic:down", err: source.ErrUnavailable}
@@ -188,6 +188,18 @@ func TestMergedSearchGroupsLibraryFirst(t *testing.T) {
 	}
 	if len(nav.res.Tracks) != 2 {
 		t.Errorf("dedupe changed the source's own results")
+	}
+	if got := out.Groups[0].Tracks[1].GetArtUrl(); got != "/art/subsonic:home/a1" {
+		t.Errorf("library copy art %q", got)
+	}
+}
+
+func TestMergedSearchOutsideARoomIsLibraryOnly(t *testing.T) {
+	nav := &fakeSource{id: "subsonic:home"}
+	s := testSearcher(&fakeLibrary{}, nav)
+	out, e := s.Search(t.Context(), auth.Principal{}, "", &kookboxv1.Search{Query: "x", Merged: true})
+	if got := groupSummary(out); e != nil || !slices.Equal(got, []string{"library:OK"}) || nav.calls != 0 {
+		t.Fatalf("groups %v %v, navidrome called %d times", got, e, nav.calls)
 	}
 }
 

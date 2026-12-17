@@ -107,6 +107,11 @@ func TestPendingTrackIsAdmittedOnCommit(t *testing.T) {
 	if admitted != 1 || autoplay != 1 || by.String != "u1" || addedAt != 5 {
 		t.Fatalf("admitted %d autoplay %d by %v at %d", admitted, autoplay, by, addedAt)
 	}
+	var inBag int
+	if err := st.DB.QueryRowContext(ctx, `SELECT count(*) FROM shuffle_bag WHERE room_id = ? AND track_id = ? AND cycle = ?`,
+		room, id, cycleOf(t, st, room)).Scan(&inBag); err != nil || inBag != 1 {
+		t.Fatalf("admitted track in the current cycle: %d %v", inBag, err)
+	}
 	again, err := st.UpsertPendingTrack(ctx, db.UpsertPendingTrackParams{Source: "subsonic:home", SourceRef: "s1", Title: "Song 2", DurationMs: 1000, Now: 9})
 	if err != nil || again != id {
 		t.Fatal(err)

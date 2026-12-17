@@ -278,12 +278,8 @@ func markPlayed(ctx context.Context, q *db.Queries, roomID, trackID int64, now t
 func (s *SQLStore) Commit(ctx context.Context, roomID int64, c Change, now time.Time) error {
 	ids := make([]int64, len(c.Order))
 	err := s.tx(ctx, func(q *db.Queries) error {
-		for _, a := range c.Admitted {
-			if err := q.AdmitTrack(ctx, db.AdmitTrackParams{
-				AddedBy: sql.NullString{String: a.By, Valid: a.By != ""}, Autoplay: boolInt(a.Autoplay), Now: now.UnixMilli(), ID: a.TrackID,
-			}); err != nil {
-				return err
-			}
+		if err := s.admit(ctx, q, roomID, c.Admitted, now); err != nil {
+			return err
 		}
 		for _, e := range c.Removed {
 			if e.ID == 0 {
@@ -351,6 +347,27 @@ func (s *SQLStore) Commit(ctx context.Context, roomID int64, c Change, now time.
 		e.ID = ids[i]
 	}
 	return nil
+}
+
+// admit makes pending tracks visible, adding autoplay ones to the room's current cycle so their playback counts.
+func (s *SQLStore) admit(ctx context.Context, q *db.Queries, roomID int64, admitted []Admission, now time.Time) error {
+	fill := false
+	for _, a := range admitted {
+		if err := q.AdmitTrack(ctx, db.AdmitTrackParams{
+			AddedBy: sql.NullString{String: a.By, Valid: a.By != ""}, Autoplay: boolInt(a.Autoplay), Now: now.UnixMilli(), ID: a.TrackID,
+		}); err != nil {
+			return err
+		}
+		fill = fill || a.Autoplay
+	}
+	if !fill {
+		return nil
+	}
+	cycle, err := q.GetRoomCycle(ctx, roomID)
+	if err != nil {
+		return err
+	}
+	return q.FillBag(ctx, db.FillBagParams{RoomID: roomID, Cycle: cycle, Sources: s.sources})
 }
 
 func insert(ctx context.Context, q *db.Queries, roomID int64, e *Entry, pos int64) (int64, error) {

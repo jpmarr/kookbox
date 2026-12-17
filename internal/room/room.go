@@ -51,6 +51,8 @@ type Config struct {
 	AllowConsecutiveArtists bool
 	// UserBanned, if set, runs on its own goroutine after a user ban is committed.
 	UserBanned func(roomID int64, userID string)
+	// LibraryChanged, if set, runs on its own goroutine after a request adds autoplay tracks to the library.
+	LibraryChanged func()
 	// Remote, if set, admits tracks from live-searched sources and says whether their sources can play.
 	Remote RemoteTracks
 
@@ -685,6 +687,7 @@ func (r *Room) request(ctx context.Context, m msgRequest) error {
 		m.reply <- requestReply{err: e}
 		return nil
 	}
+	var admitted []Admission
 	for retried := false; ; retried = true {
 		if m.ctx.Err() != nil {
 			m.reply <- requestReply{err: unavailable}
@@ -696,8 +699,9 @@ func (r *Room) request(ctx context.Context, m msgRequest) error {
 			return nil
 		}
 		if err == nil {
+			admitted = r.admissions(p.added)
 			err = r.commit(m.ctx, Change{
-				Removed: p.trimmed, Requested: p.requested, Order: withHead(r.head, p.up), Charges: charged, Admitted: r.admissions(p.added),
+				Removed: p.trimmed, Requested: p.requested, Order: withHead(r.head, p.up), Charges: charged, Admitted: admitted,
 			})
 		}
 		switch {
@@ -715,7 +719,7 @@ func (r *Room) request(ctx context.Context, m msgRequest) error {
 		case err != nil:
 			return err
 		}
-		return r.requestCommitted(ctx, m, p, charged)
+		return r.requestCommitted(ctx, m, p, charged, admitted)
 	}
 }
 
@@ -751,9 +755,12 @@ func (r *Room) admissions(added []*Entry) []Admission {
 	return out
 }
 
-func (r *Room) requestCommitted(ctx context.Context, m msgRequest, p *requestPlan, charged []Charge) error {
+func (r *Room) requestCommitted(ctx context.Context, m msgRequest, p *requestPlan, charged []Charge, admitted []Admission) error {
 	for _, e := range p.added {
 		e.Track.Pending = false
+	}
+	if r.cfg.LibraryChanged != nil && slices.ContainsFunc(admitted, func(a Admission) bool { return a.Autoplay }) {
+		go r.cfg.LibraryChanged()
 	}
 	r.upcoming = p.up
 	for _, e := range p.requested {
