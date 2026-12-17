@@ -148,7 +148,8 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     TileRole.queued => widget.queuedExtent,
   };
 
-  double _contentExtent(_Tile t) => math.max(_extent(t.role), t.height.value);
+  double _contentExtent(_Tile t) =>
+      t.exiting ? _extent(t.role) : math.max(24, t.height.value);
 
   double _opacityOf(TileRole role) => role == TileRole.history ? .5 : 1;
 

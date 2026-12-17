@@ -187,6 +187,7 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
     Curve curve = Curves.linear,
     bool keepVelocity = true,
   }) {
+    if (_disposed) return Future.value(false);
     if (duration <= Duration.zero) return jumpTo(target, completed: true);
     if (_segment is _CurveSegment && target == _target) return _chain!.future;
     _sync();
@@ -214,6 +215,7 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
     required SpringDescription spring,
     T? velocity,
   }) {
+    if (_disposed) return Future.value(false);
     _sync();
     final v0 = velocity == null ? List.of(_vel) : _encode(velocity);
     final to = _encode(target);
@@ -287,7 +289,7 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
 
   void _onFrame(Duration now) {
     final segment = _segment;
-    if (segment == null) return;
+    if (segment == null || now == _start) return;
     final t = (now - _start).inMicroseconds / 1e6;
     segment.sample(t, _pos, _vel);
     final finished = segment is _SpringSegment

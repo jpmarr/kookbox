@@ -150,13 +150,18 @@ class KookbotSimulator {
 
   Event _startPoll(List<QueueEntry> q) {
     final e = q[_rng.nextInt(q.length)];
+    const starter = 'bot:narky';
+    final requester = e.requestedByUserId;
     return _event(
       (ev) => ev.pollStarted = PollStarted(
         entryId: e.id,
         poll: Poll(
-          startedByUserId: 'bot:narky',
+          startedByUserId: starter,
           durationMs: 20000,
-          skipUserIds: ['bot:narky'],
+          skipUserIds: [starter],
+          keepUserIds: [
+            if (requester.isNotEmpty && requester != starter) requester,
+          ],
         ),
       ),
     );

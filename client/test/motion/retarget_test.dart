@@ -279,6 +279,7 @@ void main() {
   test('retargets before the clock moves inherit no phantom velocity', () {
     final r = scalar(clock);
     r.animateTo(1000, duration: half, curve: KookCurves.outBack);
+    clock.advance(Duration.zero);
     r.animateTo(0, duration: half, curve: KookCurves.outBack);
     var peak = 0.0;
     for (var i = 0; i < 40; i++) {

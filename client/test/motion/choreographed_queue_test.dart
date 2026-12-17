@@ -141,7 +141,8 @@ void main() {
           matching: find.byType(Transform),
         ),
       )) {
-        expect(t.transform.getMaxScaleOnAxis(), closeTo(1, 1e-9));
+        expect(t.transform.entry(0, 0), closeTo(1, 1e-9));
+        expect(t.transform.entry(1, 1), closeTo(1, 1e-9));
       }
       final tops = tileTops(tester);
       final live = expectedOrder(key.currentState!);
@@ -278,6 +279,9 @@ void main() {
       final h = tileHeight(tester, 'np');
       expect(h, greaterThan(40));
       expect(contentHeight(tester, 'np'), closeTo(h, .01));
+      final grown = tileHeight(tester, 'a');
+      expect(grown, inExclusiveRange(64, 96));
+      expect(contentHeight(tester, 'a'), closeTo(grown, .01));
     });
 
     testWidgets('switching to reduced motion settles motion in flight', (
