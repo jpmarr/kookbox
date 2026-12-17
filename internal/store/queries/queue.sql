@@ -44,7 +44,8 @@ UPDATE queue_entries SET position = @position WHERE id = @id;
 -- name: ListGoneQueueEntries :many
 SELECT q.id FROM queue_entries q
 JOIN tracks t ON t.id = q.track_id
-WHERE q.room_id = ? AND t.removed_at IS NOT NULL;
+WHERE q.room_id = @room_id AND (t.removed_at IS NOT NULL
+    OR (CAST(@sources AS TEXT) <> '[]' AND t.source NOT IN (SELECT value FROM json_each(CAST(@sources AS TEXT)))));
 
 -- name: MakeRequest :execrows
 UPDATE queue_entries

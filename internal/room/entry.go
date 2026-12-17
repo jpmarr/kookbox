@@ -11,18 +11,26 @@ import (
 
 // Track is a library track as the room sees it.
 type Track struct {
-	ID       int64
-	Source   string
-	Title    string
-	ArtistID int64
-	Artist   string
-	Album    string
-	Duration time.Duration
-	Link     string
+	ID        int64
+	Source    string
+	SourceRef string
+	Title     string
+	ArtistID  int64
+	Artist    string
+	Album     string
+	Duration  time.Duration
+	Link      string
+	// Pending tracks were fetched for a request but join the library only when one is accepted.
+	Pending bool
 }
 
-// Ref is the track's public id within its source.
-func (t Track) Ref() string { return strconv.FormatInt(t.ID, 10) }
+// Ref is the track's public id: the source's own id, or the library id for local files.
+func (t Track) Ref() string {
+	if t.SourceRef != "" {
+		return t.SourceRef
+	}
+	return strconv.FormatInt(t.ID, 10)
+}
 
 // Kind says how an entry got into the queue.
 type Kind string

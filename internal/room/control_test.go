@@ -531,7 +531,7 @@ func TestUnbanMatchesTheTrackSource(t *testing.T) {
 			}})
 			return e
 		}
-		if e := unban("spotify"); code(e) != conflict {
+		if e := unban("spotify"); code(e) != kookboxv1.ErrorCode_ERROR_CODE_INVALID {
 			t.Fatalf("unban from another source: %v", e)
 		}
 		if e := unban("local"); e != nil {

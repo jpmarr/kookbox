@@ -59,9 +59,9 @@ func (p *spotifyPlayer) Stop() {
 }
 
 var (
-	_ room.RemoteTracks = spotifyOff{}
-	_ room.RemoteTracks = (*spotifyService)(nil)
-	_ deviceRouter      = (*spotifyService)(nil)
+	_ spotifyRemote = spotifyOff{}
+	_ spotifyRemote = (*spotifyService)(nil)
+	_ deviceRouter  = (*spotifyService)(nil)
 )
 
 func newSpotifyService(cfg *spotifyEnv, st *store.Store, authn spotifyAuth, perms func(int64) rules.Permissions, logger *slog.Logger) *spotifyService {
@@ -87,36 +87,7 @@ func (s *spotifyService) Admit(ctx context.Context, roomID int64, src, id string
 	if err != nil {
 		return 0, s.unavailable(err)
 	}
-	var trackID int64
-	err = s.st.InTx(ctx, func(q *db.Queries) error {
-		artist := sql.NullInt64{}
-		if t.Artist != "" {
-			id, err := store.PutArtist(ctx, q, t.Artist)
-			if err != nil {
-				return err
-			}
-			artist = sql.NullInt64{Int64: id, Valid: true}
-		}
-		album := sql.NullInt64{}
-		if t.Album != "" {
-			id, err := store.PutAlbum(ctx, q, artist, t.Album, sql.NullInt64{})
-			if err != nil {
-				return err
-			}
-			album = sql.NullInt64{Int64: id, Valid: true}
-		}
-		var err error
-		trackID, err = q.UpsertTrack(ctx, db.UpsertTrackParams{
-			Source: spotify.ID, SourceRef: t.Ref.ID, Title: t.Title, ArtistID: artist, AlbumID: album,
-			DiscNo: nullInt(t.DiscNo), TrackNo: nullInt(t.TrackNo), DurationMs: t.Duration.Milliseconds(),
-			Isrc: sql.NullString{String: t.ISRC, Valid: t.ISRC != ""}, Now: time.Now().UnixMilli(),
-		})
-		if err != nil {
-			return err
-		}
-		return q.DisableTrackAutoplay(ctx, trackID)
-	})
-	return trackID, err
+	return admitPending(ctx, s.st, t)
 }
 
 func (s *spotifyService) Playable(ctx context.Context, roomID int64, src string) error {

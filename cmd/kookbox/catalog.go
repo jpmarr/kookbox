@@ -1,0 +1,155 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/jpmarr/kookbox/internal/library"
+	"github.com/jpmarr/kookbox/internal/room"
+	"github.com/jpmarr/kookbox/internal/source"
+	"github.com/jpmarr/kookbox/internal/source/spotify"
+	"github.com/jpmarr/kookbox/internal/source/subsonic"
+	"github.com/jpmarr/kookbox/internal/store"
+	"github.com/jpmarr/kookbox/internal/store/db"
+)
+
+type spotifyRemote interface {
+	Admit(ctx context.Context, roomID int64, source, id string) (int64, error)
+	Playable(ctx context.Context, roomID int64, source string) error
+}
+
+// catalog is every configured source, in the order search shows them.
+type catalog struct {
+	st      *store.Store
+	sources []source.MusicSource
+	byID    map[string]source.MusicSource
+	spotify spotifyRemote
+	log     *slog.Logger
+}
+
+var _ room.RemoteTracks = (*catalog)(nil)
+
+// newCatalog takes the local source first; spot may be nil when Spotify isn't configured.
+func newCatalog(st *store.Store, logger *slog.Logger, local source.MusicSource, remote []source.MusicSource, spot *spotifyService) *catalog {
+	c := &catalog{st: st, byID: map[string]source.MusicSource{}, spotify: spotifyOff{}, log: logger}
+	for _, src := range append([]source.MusicSource{local}, remote...) {
+		if src == nil {
+			continue
+		}
+		c.sources = append(c.sources, src)
+		c.byID[src.ID()] = src
+	}
+	if spot != nil {
+		c.spotify = spot
+		c.sources = append(c.sources, spot.Source)
+		c.byID[spotify.ID] = spot.Source
+	}
+	return c
+}
+
+// Configured lists the configured source ids.
+func (c *catalog) Configured() []string {
+	out := make([]string, len(c.sources))
+	for i, s := range c.sources {
+		out[i] = s.ID()
+	}
+	return out
+}
+
+// Remote lists the configured sources other than local files.
+func (c *catalog) Remote() []source.MusicSource {
+	var out []source.MusicSource
+	for _, s := range c.sources {
+		if s.ID() != library.Source {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// Playable implements room.RemoteTracks.
+func (c *catalog) Playable(ctx context.Context, roomID int64, src string) error {
+	switch {
+	case src == spotify.ID:
+		return c.spotify.Playable(ctx, roomID, src)
+	case c.byID[src] != nil:
+		return nil
+	}
+	return &room.UnavailableError{Reason: sourceLabel(src) + " isn't set up on this server"}
+}
+
+// Autoplay implements room.RemoteTracks: Spotify tracks never fill background play (ADR-0009).
+func (c *catalog) Autoplay(src string) bool { return src != spotify.ID }
+
+// Admit implements room.RemoteTracks.
+func (c *catalog) Admit(ctx context.Context, roomID int64, src, id string) (int64, error) {
+	if src == spotify.ID {
+		return c.spotify.Admit(ctx, roomID, src, id)
+	}
+	s := c.byID[src]
+	switch {
+	case src == library.Source:
+		return 0, room.ErrGone
+	case s == nil:
+		return 0, c.Playable(ctx, roomID, src)
+	}
+	if err := c.Playable(ctx, roomID, src); err != nil {
+		return 0, err
+	}
+	t, err := s.Resolve(ctx, source.TrackRef{Source: src, ID: id})
+	switch {
+	case errors.Is(err, source.ErrNotFound):
+		return 0, room.ErrGone
+	case err != nil:
+		c.log.Warn("resolve remote track", "source", src, "err", err)
+		return 0, &room.UnavailableError{Reason: sourceLabel(src) + " isn't answering right now"}
+	}
+	return admitPending(ctx, c.st, t)
+}
+
+// admitPending stores a source's track as pending; an existing row keeps its admission and autoplay.
+func admitPending(ctx context.Context, st *store.Store, t source.Track) (int64, error) {
+	var trackID int64
+	err := st.InTx(ctx, func(q *db.Queries) error {
+		artist := sql.NullInt64{}
+		if t.Artist != "" {
+			id, err := store.PutArtist(ctx, q, t.Artist)
+			if err != nil {
+				return err
+			}
+			artist = sql.NullInt64{Int64: id, Valid: true}
+		}
+		album := sql.NullInt64{}
+		if t.Album != "" {
+			id, err := store.PutAlbum(ctx, q, artist, t.Album, sql.NullInt64{})
+			if err != nil {
+				return err
+			}
+			album = sql.NullInt64{Int64: id, Valid: true}
+		}
+		var err error
+		trackID, err = q.UpsertPendingTrack(ctx, db.UpsertPendingTrackParams{
+			Source: t.Ref.Source, SourceRef: t.Ref.ID, Title: t.Title, ArtistID: artist, AlbumID: album,
+			DiscNo: nullInt(t.DiscNo), TrackNo: nullInt(t.TrackNo), DurationMs: t.Duration.Milliseconds(),
+			Isrc: sql.NullString{String: t.ISRC, Valid: t.ISRC != ""}, Now: time.Now().UnixMilli(),
+		})
+		return err
+	})
+	return trackID, err
+}
+
+func sourceLabel(id string) string {
+	switch {
+	case id == library.Source:
+		return "Local files"
+	case id == spotify.ID:
+		return "Spotify"
+	case strings.HasPrefix(id, subsonic.Prefix):
+		return strings.TrimPrefix(id, subsonic.Prefix)
+	}
+	return id
+}

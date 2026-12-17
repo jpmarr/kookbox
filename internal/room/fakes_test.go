@@ -28,8 +28,9 @@ type memStore struct {
 	onAlbum func()
 	nextID  int64
 	panicOn string
-	bans    map[BanTarget]Ban
-	volume  int
+	bans     map[BanTarget]Ban
+	volume   int
+	admitted []Admission
 
 	policies  PolicySet
 	members   map[string]bool
@@ -100,6 +101,17 @@ func (m *memStore) Track(_ context.Context, id int64) (Track, error) {
 		return Track{}, ErrGone
 	}
 	return m.tracks[id], nil
+}
+
+func (m *memStore) TrackID(_ context.Context, source, ref string) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id, t := range m.tracks {
+		if t.Source == source && t.Ref() == ref {
+			return id, nil
+		}
+	}
+	return 0, ErrGone
 }
 
 func (m *memStore) queued(id int64) bool {
@@ -235,6 +247,14 @@ func (m *memStore) Commit(_ context.Context, _ int64, c Change, _ time.Time) err
 		m.bans[b.Target] = b
 	}
 	m.charges = append(m.charges, c.Charges...)
+	for _, a := range c.Admitted {
+		t := m.tracks[a.TrackID]
+		if t.Pending {
+			t.Pending = false
+			m.tracks[a.TrackID] = t
+			m.admitted = append(m.admitted, a)
+		}
+	}
 	return nil
 }
 

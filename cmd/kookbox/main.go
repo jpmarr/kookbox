@@ -132,11 +132,11 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	var spot *spotifyService
 	if spotifyCfg != nil {
 		spot = newSpotifyService(spotifyCfg, st, authn, authn.Access().ForRoom, logger.With("source", "spotify"))
-		remoteSources = append(remoteSources, spot.Source)
 		opts.spotify = spot.handler()
 		logger.Info("spotify enabled; link it from the room's Spotify settings", "redirect_uri", spotifyCfg.redirect.String())
 	}
-	reg, stopRooms, err := startRooms(ctx, logger, st, streams, authn.Access(), authn.UserBanned, remoteSources, spot)
+	cat := newCatalog(st, logger, local.New(st, ""), remoteSources, spot)
+	reg, stopRooms, err := startRooms(ctx, logger, st, streams, authn.Access(), authn.UserBanned, cat, spot)
 	if err != nil {
 		return err
 	}
@@ -150,7 +150,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 		searcher.remote = spot
 	}
 	opts.searcher = searcher
-	opts.art = authn.MemberGate(newSourceSet(st, append([]source.MusicSource{local.New(st, "")}, remoteSources...)...).serveArt(logger))
+	opts.art = authn.MemberGate(newSourceSet(st, cat.sources...).serveArt(logger))
 
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {

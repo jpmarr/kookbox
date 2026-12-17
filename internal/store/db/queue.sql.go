@@ -106,11 +106,17 @@ func (q *Queries) InsertQueueEntry(ctx context.Context, arg InsertQueueEntryPara
 const listGoneQueueEntries = `-- name: ListGoneQueueEntries :many
 SELECT q.id FROM queue_entries q
 JOIN tracks t ON t.id = q.track_id
-WHERE q.room_id = ? AND t.removed_at IS NOT NULL
+WHERE q.room_id = ?1 AND (t.removed_at IS NOT NULL
+    OR (CAST(?2 AS TEXT) <> '[]' AND t.source NOT IN (SELECT value FROM json_each(CAST(?2 AS TEXT)))))
 `
 
-func (q *Queries) ListGoneQueueEntries(ctx context.Context, roomID int64) ([]int64, error) {
-	rows, err := q.db.QueryContext(ctx, listGoneQueueEntries, roomID)
+type ListGoneQueueEntriesParams struct {
+	RoomID  int64
+	Sources string
+}
+
+func (q *Queries) ListGoneQueueEntries(ctx context.Context, arg ListGoneQueueEntriesParams) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listGoneQueueEntries, arg.RoomID, arg.Sources)
 	if err != nil {
 		return nil, err
 	}

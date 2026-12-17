@@ -1,5 +1,5 @@
 -- name: ListBans :many
-SELECT b.user_id, b.track_id, t.source AS track_source, b.until, b.by_user_id
+SELECT b.user_id, b.track_id, t.source AS track_source, t.source_ref AS track_source_ref, b.until, b.by_user_id
 FROM bans b
 LEFT JOIN tracks t ON t.id = b.track_id
 WHERE b.room_id = @room_id

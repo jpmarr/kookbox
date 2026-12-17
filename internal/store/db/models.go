@@ -272,6 +272,8 @@ type Track struct {
 	AddedAt    int64
 	UpdatedAt  int64
 	RemovedAt  sql.NullInt64
+	AddedBy    sql.NullString
+	Admitted   int64
 }
 
 type TracksFt struct {

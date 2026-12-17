@@ -3,8 +3,8 @@ package room
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
-	"strconv"
 	"time"
 
 	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
@@ -152,15 +152,19 @@ func (r *Room) banTarget(ctx context.Context, p auth.Principal, t *kookboxv1.Ban
 			return Ban{}, e
 		}
 		if resolve {
-			tr, e := r.resolve(ctx, t.GetTrack())
+			tr, e := r.resolve(ctx, t.GetTrack(), false)
 			if e != nil {
 				return Ban{}, e
 			}
-			return Ban{Target: BanTarget{TrackID: tr.ID}, TrackSource: tr.Source}, nil
+			return Ban{Target: BanTarget{TrackID: tr.ID}, TrackSource: tr.Source, TrackRef: tr.SourceRef}, nil
 		}
-		id, err := strconv.ParseInt(t.GetTrack().GetId(), 10, 64)
-		if err != nil || id <= 0 {
+		id, err := r.trackID(ctx, t.GetTrack())
+		switch {
+		case errors.Is(err, ErrGone):
 			return Ban{}, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown track")
+		case err != nil:
+			r.log.Error("unban track", "ref", t.GetTrack().GetId(), "err", err)
+			return Ban{}, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")
 		}
 		return Ban{Target: BanTarget{TrackID: id}, TrackSource: t.GetTrack().GetSource()}, nil
 	}
@@ -521,7 +525,7 @@ func banInfo(b Ban) *kookboxv1.BanInfo {
 		info.Target = &kookboxv1.BanTarget{Target: &kookboxv1.BanTarget_UserId{UserId: b.Target.UserID}}
 	} else {
 		info.Target = &kookboxv1.BanTarget{Target: &kookboxv1.BanTarget_Track{Track: &kookboxv1.TrackRef{
-			Source: b.TrackSource, Id: strconv.FormatInt(b.Target.TrackID, 10),
+			Source: b.TrackSource, Id: Track{ID: b.Target.TrackID, SourceRef: b.TrackRef}.Ref(),
 		}}}
 	}
 	if !b.Until.IsZero() {
