@@ -42,7 +42,6 @@ type sourceSearcher struct {
 
 var _ gateway.Searcher = (*sourceSearcher)(nil)
 
-// group is one source's answer before it is rendered.
 type group struct {
 	source string
 	tracks []source.Track
@@ -113,7 +112,6 @@ func (s *sourceSearcher) single(ctx context.Context, roomSlug, text string, filt
 	return out, nil
 }
 
-// room resolves the joined room. Only remote sources need one.
 func (s *sourceSearcher) room(ctx context.Context, slug, src string) (int64, *kookboxv1.Error) {
 	var id int64
 	err := context.Canceled
@@ -238,7 +236,6 @@ func clampSize(size, def, most int) int {
 	return min(size, most)
 }
 
-// dropShown removes remote hits that the library group already shows.
 func dropShown(groups []*group) {
 	shown := map[source.TrackRef]bool{}
 	for _, t := range groups[0].tracks {
@@ -249,7 +246,6 @@ func dropShown(groups []*group) {
 	}
 }
 
-// alsoOnIndex lists, per ISRC, the sources in the response holding that recording.
 func alsoOnIndex(groups []*group) map[string][]string {
 	idx := map[string][]string{}
 	for _, g := range groups {

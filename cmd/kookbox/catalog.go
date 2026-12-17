@@ -34,7 +34,6 @@ type catalog struct {
 
 var _ room.RemoteTracks = (*catalog)(nil)
 
-// newCatalog takes the local source first; spot may be nil when Spotify isn't configured.
 func newCatalog(st *store.Store, logger *slog.Logger, local source.MusicSource, remote []source.MusicSource, spot *spotifyService) *catalog {
 	c := &catalog{st: st, byID: map[string]source.MusicSource{}, spotify: spotifyOff{}, log: logger}
 	for _, src := range append([]source.MusicSource{local}, remote...) {
@@ -52,7 +51,6 @@ func newCatalog(st *store.Store, logger *slog.Logger, local source.MusicSource, 
 	return c
 }
 
-// Configured lists the configured source ids.
 func (c *catalog) Configured() []string {
 	out := make([]string, len(c.sources))
 	for i, s := range c.sources {
@@ -61,7 +59,6 @@ func (c *catalog) Configured() []string {
 	return out
 }
 
-// Remote lists the configured sources other than local files.
 func (c *catalog) Remote() []source.MusicSource {
 	var out []source.MusicSource
 	for _, s := range c.sources {
@@ -72,7 +69,6 @@ func (c *catalog) Remote() []source.MusicSource {
 	return out
 }
 
-// Playable implements room.RemoteTracks.
 func (c *catalog) Playable(ctx context.Context, roomID int64, src string) error {
 	switch {
 	case src == spotify.ID:
@@ -83,10 +79,8 @@ func (c *catalog) Playable(ctx context.Context, roomID int64, src string) error 
 	return &room.UnavailableError{Reason: sourceLabel(src) + " isn't set up on this server"}
 }
 
-// Autoplay implements room.RemoteTracks: Spotify tracks never fill background play (ADR-0009).
 func (c *catalog) Autoplay(src string) bool { return src != spotify.ID }
 
-// Admit implements room.RemoteTracks.
 func (c *catalog) Admit(ctx context.Context, roomID int64, src, id string) (int64, error) {
 	if src == spotify.ID {
 		return c.spotify.Admit(ctx, roomID, src, id)

@@ -24,7 +24,6 @@ type cachedPage struct {
 	at  time.Time
 }
 
-// searchCache keeps remote search pages briefly, so typing and paging spare the sources' rate limits.
 type searchCache struct {
 	mu      sync.Mutex
 	entries map[cacheKey]cachedPage
