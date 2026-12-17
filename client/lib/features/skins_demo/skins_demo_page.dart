@@ -13,6 +13,8 @@ import '../../theme/resolver.dart';
 import '../../theme/tokens.dart';
 import '../../ui/avatar.dart';
 import '../room/queue_view.dart';
+import '../../motion/fx_level.dart';
+import '../../ui/ambient_art.dart';
 
 const roomPresets = <String, String?>{
   'Default': null,
@@ -41,6 +43,7 @@ QueueEntry _sample(
   String artist, {
   String? by,
   String dedication = '',
+  String art = '',
 }) => QueueEntry(
   id: id,
   track: Track(
@@ -49,23 +52,45 @@ QueueEntry _sample(
     artist: artist,
     album: 'Demo',
     durationMs: 214000,
+    artUrl: art,
   ),
   requestedByUserId: by == null ? null : 'demo:$by',
   requestedByName: by,
   dedication: dedication,
 );
 
-final _playing = _sample(
+const _covers = {
+  'Sunset': 'assets/assets/demo/cover-sunset.png',
+  'Ocean': 'assets/assets/demo/cover-ocean.png',
+  'Citrus': 'assets/assets/demo/cover-citrus.png',
+  'No art': '',
+};
+
+QueueEntry _playingWith(String art) => _sample(
   'np',
   'Gel Highlights',
   'The Specular Band',
   by: 'Ana',
   dedication: 'for the night shift',
+  art: art,
 );
+
 final _queue = [
-  _sample('q1', 'Soft Gradient', 'Noise Floor', by: 'Ben'),
+  _sample(
+    'q1',
+    'Soft Gradient',
+    'Noise Floor',
+    by: 'Ben',
+    art: _covers['Ocean']!,
+  ),
   _sample('q2', 'Scanline Lullaby', 'CRT Dreams'),
-  _sample('q3', 'Album Art Accent', 'Dominant Colour', by: 'Cat'),
+  _sample(
+    'q3',
+    'Album Art Accent',
+    'Dominant Colour',
+    by: 'Cat',
+    art: _covers['Citrus']!,
+  ),
 ];
 
 class SkinsDemoPage extends ConsumerStatefulWidget {
@@ -77,6 +102,7 @@ class SkinsDemoPage extends ConsumerStatefulWidget {
 
 class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
   String _preset = 'Default';
+  String _cover = 'Sunset';
   bool _christmas = false, _slow = false;
   int _tab = 0;
   FrameClock? _clock;
@@ -148,6 +174,26 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
               .read(a11yPrefsProvider.notifier)
               .set(A11yPrefs(highContrast: v)),
         ),
+        DropdownButton<String>(
+          key: const Key('album'),
+          value: _cover,
+          items: [
+            for (final c in _covers.keys)
+              DropdownMenuItem(value: c, child: Text('Album: $c')),
+          ],
+          onChanged: (v) => setState(() => _cover = v!),
+        ),
+        SegmentedButton<FxLevel?>(
+          key: const Key('fx-level'),
+          segments: [
+            const ButtonSegment(value: null, label: Text('fx auto')),
+            for (final l in FxLevel.values)
+              ButtonSegment(value: l, label: Text(l.name)),
+          ],
+          selected: {ref.watch(fxOverrideProvider)},
+          onSelectionChanged: (v) =>
+              ref.read(fxOverrideProvider.notifier).set(v.single),
+        ),
         _Toggle(
           label: 'Slow-mo',
           value: _slow,
@@ -171,155 +217,180 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
     final u = context.tokens.number(Tk.spaceUnit);
 
     final controls = _controls(skins, skin, a11y);
+    final playing = _playingWith(_covers[_cover]!);
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Skins')),
-      body: ListView(
-        padding: EdgeInsets.only(bottom: u * 4),
-        children: [
-          Padding(padding: EdgeInsets.all(u * 2), child: controls),
-          if (local.errors.isNotEmpty)
-            s.statusOverlay(
-              context,
-              StatusData('Theme rejected: ${local.errors.join('; ')}'),
-            ),
-          _Section(
-            'Status overlay',
-            s.statusOverlay(
-              context,
-              const StatusData('Reconnecting…', actionLabel: 'Retry'),
-            ),
-          ),
-          _Section('Playing tile', NowPlaying(entry: _playing)),
-          _Section('Queue tiles', QueueList(queue: _queue)),
-          _Section(
-            'History tile',
-            s.queueTile(
-              context,
-              QueueTileData(entry: _queue.last, role: TileRole.history),
-            ),
-          ),
-          _Section(
-            'Display hero',
-            s.displayHero(
-              context,
-              HeroData(
-                entry: _playing,
-                elapsedMs: 90000,
-                durationMs: 214000,
-                progress: _progress,
+    return AmbientArtSync(
+      url: playing.track.artUrl,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Skins')),
+        body: ListView(
+          padding: EdgeInsets.only(bottom: u * 4),
+          children: [
+            Padding(padding: EdgeInsets.all(u * 2), child: controls),
+            if (local.errors.isNotEmpty)
+              s.statusOverlay(
+                context,
+                StatusData('Theme rejected: ${local.errors.join('; ')}'),
+              ),
+            _Section(
+              'Status overlay',
+              s.statusOverlay(
+                context,
+                const StatusData('Reconnecting…', actionLabel: 'Retry'),
               ),
             ),
-          ),
-          _Section(
-            'Poll',
-            _Padded(
-              s.pollPie(
+            _Section('Playing tile', NowPlaying(entry: playing)),
+            _Section('Queue tiles', QueueList(queue: _queue)),
+            _Section(
+              'History tile',
+              s.queueTile(
                 context,
-                const PollData(
-                  options: [
-                    PollOption('Keep', 7),
-                    PollOption('Skip', 3),
-                    PollOption('Meh', 2),
+                QueueTileData(entry: _queue.last, role: TileRole.history),
+              ),
+            ),
+            _Section(
+              'Display hero',
+              s.displayHero(
+                context,
+                HeroData(
+                  entry: playing,
+                  elapsedMs: 90000,
+                  durationMs: 214000,
+                  progress: _progress,
+                ),
+              ),
+            ),
+            _Section(
+              'Poll',
+              _Padded(
+                s.pollPie(
+                  context,
+                  const PollData(
+                    options: [
+                      PollOption('Keep', 7),
+                      PollOption('Skip', 3),
+                      PollOption('Meh', 2),
+                    ],
+                    remaining: .65,
+                  ),
+                ),
+              ),
+            ),
+            _Section(
+              'Tab bar',
+              _Padded(
+                s.tabBar(
+                  context,
+                  TabBarData(
+                    tabs: const [
+                      (Icons.queue_music, 'Queue'),
+                      (Icons.search, 'Search'),
+                      (Icons.bar_chart, 'Charts'),
+                    ],
+                    selected: _tab,
+                    onSelect: (i) => setState(() => _tab = i),
+                  ),
+                ),
+              ),
+            ),
+            _Section(
+              'Request button',
+              _Padded(
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: s.primaryAction(
+                    context,
+                    ActionData(
+                      icon: Icons.add,
+                      label: 'Request a track',
+                      onPressed: () {},
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            _Section(
+              'Balloon',
+              _Padded(
+                s.balloon(
+                  context,
+                  const BalloonData(
+                    text: 'This one is for everyone still dancing',
+                    author: 'Ana',
+                  ),
+                ),
+              ),
+            ),
+            _Section(
+              'Avatars',
+              _Padded(
+                Wrap(
+                  spacing: u * 2,
+                  children: const [
+                    AvatarBadge(avatar: 'headphones:teal', name: 'Ana'),
+                    AvatarBadge(avatar: 'bolt:amber', name: 'Ben', size: 56),
+                    AvatarBadge(avatar: null, name: 'cat'),
                   ],
-                  remaining: .65,
                 ),
               ),
             ),
-          ),
-          _Section(
-            'Tab bar',
-            _Padded(
-              s.tabBar(
-                context,
-                TabBarData(
-                  tabs: const [
-                    (Icons.queue_music, 'Queue'),
-                    (Icons.search, 'Search'),
-                    (Icons.bar_chart, 'Charts'),
-                  ],
-                  selected: _tab,
-                  onSelect: (i) => setState(() => _tab = i),
-                ),
-              ),
-            ),
-          ),
-          _Section(
-            'Balloon',
-            _Padded(
-              s.balloon(
-                context,
-                const BalloonData(
-                  text: 'This one is for everyone still dancing',
-                  author: 'Ana',
-                ),
-              ),
-            ),
-          ),
-          _Section(
-            'Avatars',
-            _Padded(
-              Wrap(
-                spacing: u * 2,
-                children: const [
-                  AvatarBadge(avatar: 'headphones:teal', name: 'Ana'),
-                  AvatarBadge(avatar: 'bolt:amber', name: 'Ben', size: 56),
-                  AvatarBadge(avatar: null, name: 'cat'),
+            _Section(
+              'Chart rows',
+              Column(
+                children: [
+                  s.chartRow(
+                    context,
+                    const ChartRowData(
+                      rank: 1,
+                      title: 'Gel Highlights',
+                      subtitle: 'The Specular Band',
+                      delta: 2,
+                    ),
+                  ),
+                  s.chartRow(
+                    context,
+                    const ChartRowData(
+                      rank: 2,
+                      title: 'Soft Gradient',
+                      subtitle: 'Noise Floor',
+                      delta: -1,
+                    ),
+                  ),
                 ],
               ),
             ),
-          ),
-          _Section(
-            'Chart rows',
-            Column(
-              children: [
-                s.chartRow(
-                  context,
-                  const ChartRowData(
-                    rank: 1,
-                    title: 'Gel Highlights',
-                    subtitle: 'The Specular Band',
-                    delta: 2,
-                  ),
-                ),
-                s.chartRow(
-                  context,
-                  const ChartRowData(
-                    rank: 2,
-                    title: 'Soft Gradient',
-                    subtitle: 'Noise Floor',
-                    delta: -1,
-                  ),
-                ),
-              ],
+            _Section(
+              'Quota strip',
+              _Padded(
+                s.quotaStrip(context, const QuotaData(used: 2, limit: 5)),
+              ),
             ),
-          ),
-          _Section(
-            'Quota strip',
-            _Padded(s.quotaStrip(context, const QuotaData(used: 2, limit: 5))),
-          ),
-          _Section(
-            'Toast',
-            _Padded(
-              Wrap(
-                spacing: u * 2,
-                runSpacing: u,
-                children: [
-                  s.toast(context, const ToastData('Requested Soft Gradient')),
-                  TextButton(
-                    key: const Key('show-toast'),
-                    onPressed: () => showToast(
+            _Section(
+              'Toast',
+              _Padded(
+                Wrap(
+                  spacing: u * 2,
+                  runSpacing: u,
+                  children: [
+                    s.toast(
                       context,
                       const ToastData('Requested Soft Gradient'),
                     ),
-                    child: const Text('Show toast'),
-                  ),
-                ],
+                    TextButton(
+                      key: const Key('show-toast'),
+                      onPressed: () => showToast(
+                        context,
+                        const ToastData('Requested Soft Gradient'),
+                      ),
+                      child: const Text('Show toast'),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-          _Section('Resolved tokens', _TokenList(resolved)),
-        ],
+            _Section('Resolved tokens', _TokenList(resolved)),
+          ],
+        ),
       ),
     );
   }

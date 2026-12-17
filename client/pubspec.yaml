@@ -29,6 +29,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/demo/
   shaders:
     - shaders/neo_gel_bg.frag
     - shaders/gel.frag

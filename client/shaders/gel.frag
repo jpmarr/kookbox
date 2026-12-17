@@ -19,13 +19,14 @@ float sdRoundRect(vec2 p, vec2 b, float r) {
 
 void main() {
   vec2 p = FlutterFragCoord().xy;
-  float d = sdRoundRect(p - uSize * 0.5, uSize * 0.5, uRadius);
+  float radius = min(uRadius, min(uSize.x, uSize.y) * 0.5);
+  float d = sdRoundRect(p - uSize * 0.5, uSize * 0.5, radius);
   float inside = 1.0 - smoothstep(-0.75, 0.75, d);
   float y = p.y / uSize.y;
   float rim = 1.0 - smoothstep(0.0, 1.5, abs(d + 0.75));
 
-  float glossTop = uRadius * 0.15 / uSize.y;
-  float band = smoothstep(glossTop, glossTop + 0.06, y) * (1.0 - smoothstep(0.38, 0.5, y));
+  float glossTop = radius * 0.15 / uSize.y;
+  float band = smoothstep(glossTop, glossTop + 0.08, y) * (1.0 - smoothstep(0.2, 0.55, y));
   float sx = p.x / uSize.x - (fract(uTime * 0.12) * 2.0 - 0.5);
   float sweep = exp(-sx * sx * 30.0) * band * 0.3 * uSweep;
 
@@ -40,8 +41,8 @@ void main() {
     alpha = uTint.a;
   } else {
     float body = mix(0.14, 0.05, y);
-    float gloss = band * 0.22 * uGloss;
-    float glow = smoothstep(-uSize.y * 0.35, 0.0, d) * 0.18;
+    float gloss = band * 0.16 * uGloss;
+    float glow = smoothstep(-min(uSize.y, uSize.x) * 0.18, 0.0, d) * 0.16;
     col = mix(vec3(1.0), uTint.rgb, glow / max(body + glow, 0.001));
     alpha = body + gloss + glow * uTint.a + rim * 0.22 + sweep;
     col = mix(col, vec3(1.0), (gloss + rim * 0.22 + sweep) / max(alpha, 0.001));

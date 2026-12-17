@@ -154,7 +154,7 @@ class _StaticBackground extends CustomPainter {
     Alignment(1.05, -.2),
     Alignment(-.3, 1.1),
   ];
-  static const _radii = [.95, .8, 1.0];
+  static const _radii = [.6, .5, .65];
 
   @override
   void paint(Canvas canvas, Size size) {

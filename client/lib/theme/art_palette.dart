@@ -7,14 +7,15 @@ import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Up to [count] vivid, mutually distinct colours from RGBA pixels, most
-/// prominent first. Greys, near-black and near-white pixels are ignored.
+/// prominent first, weighted towards bright, saturated colours. Greys and
+/// dark pixels are ignored.
 List<Color> dominantColours(Uint8List rgba, {int count = 3}) {
   final buckets = <int, ({int n, double r, double g, double b})>{};
   for (var i = 0; i + 3 < rgba.length; i += 4) {
     if (rgba[i + 3] < 128) continue;
     final r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
     final hsv = HSVColor.fromColor(Color.fromARGB(255, r, g, b));
-    if (hsv.saturation < .25 || hsv.value < .2) continue;
+    if (hsv.saturation < .25 || hsv.value < .35) continue;
     final key = (r >> 5) << 6 | (g >> 5) << 3 | b >> 5;
     final o = buckets[key];
     buckets[key] = (
@@ -33,8 +34,8 @@ List<Color> dominantColours(Uint8List rgba, {int count = 3}) {
           (v.g / v.n).round(),
           (v.b / v.n).round(),
         );
-        final s = HSVColor.fromColor(c).saturation;
-        return (c, v.n * (.4 + s));
+        final hsv = HSVColor.fromColor(c);
+        return (c, v.n * (.2 + hsv.saturation) * (.2 + hsv.value));
       }(),
   ]..sort((a, b) => b.$2.compareTo(a.$2));
   final picked = <Color>[];
