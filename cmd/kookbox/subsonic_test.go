@@ -57,17 +57,19 @@ func TestSubsonicFromEnv(t *testing.T) {
 
 func TestSubsonicFromEnvErrors(t *testing.T) {
 	for name, e := range map[string]fakeEnv{
-		"bad name":       {"KOOKBOX_SUBSONIC": "Home=http://x", "KOOKBOX_SUBSONIC_HOME_API_KEY": "k"},
-		"no url":         {"KOOKBOX_SUBSONIC": "home", "KOOKBOX_SUBSONIC_HOME_API_KEY": "k"},
-		"bad scheme":     {"KOOKBOX_SUBSONIC": "home=ftp://x", "KOOKBOX_SUBSONIC_HOME_API_KEY": "k"},
-		"credentials":    {"KOOKBOX_SUBSONIC": "home=http://u:p@x", "KOOKBOX_SUBSONIC_HOME_API_KEY": "k"},
-		"query":          {"KOOKBOX_SUBSONIC": "home=http://x/?apiKey=k", "KOOKBOX_SUBSONIC_HOME_API_KEY": "k"},
-		"duplicate":      {"KOOKBOX_SUBSONIC": "home=http://x,home=http://y", "KOOKBOX_SUBSONIC_HOME_API_KEY": "k"},
-		"missing key":    {"KOOKBOX_SUBSONIC": "home=http://x"},
-		"both keys":      {"KOOKBOX_SUBSONIC": "home=http://x", "KOOKBOX_SUBSONIC_HOME_API_KEY": "k", "KOOKBOX_SUBSONIC_HOME_API_KEY_FILE": "/run/secrets/nd"},
-		"bad key file":   {"KOOKBOX_SUBSONIC": "home=http://x", "KOOKBOX_SUBSONIC_HOME_API_KEY_FILE": "/nope"},
-		"bad bitrate":    {"KOOKBOX_SUBSONIC": "home=http://x", "KOOKBOX_SUBSONIC_HOME_API_KEY": "k", "KOOKBOX_SUBSONIC_HOME_MAX_BITRATE": "-1"},
-		"nonnum bitrate": {"KOOKBOX_SUBSONIC": "home=http://x", "KOOKBOX_SUBSONIC_HOME_API_KEY": "k", "KOOKBOX_SUBSONIC_HOME_MAX_BITRATE": "fast"},
+		"bad name":            {"KOOKBOX_SUBSONIC": "Home=http://x", "KOOKBOX_SUBSONIC_HOME_API_KEY": "k"},
+		"no url":              {"KOOKBOX_SUBSONIC": "home", "KOOKBOX_SUBSONIC_HOME_API_KEY": "k"},
+		"bad scheme":          {"KOOKBOX_SUBSONIC": "home=ftp://x", "KOOKBOX_SUBSONIC_HOME_API_KEY": "k"},
+		"credentials":         {"KOOKBOX_SUBSONIC": "home=http://u:p@x", "KOOKBOX_SUBSONIC_HOME_API_KEY": "k"},
+		"query":               {"KOOKBOX_SUBSONIC": "home=http://x/?apiKey=k", "KOOKBOX_SUBSONIC_HOME_API_KEY": "k"},
+		"duplicate":           {"KOOKBOX_SUBSONIC": "home=http://x,home=http://y", "KOOKBOX_SUBSONIC_HOME_API_KEY": "k"},
+		"missing key":         {"KOOKBOX_SUBSONIC": "home=http://x"},
+		"both keys":           {"KOOKBOX_SUBSONIC": "home=http://x", "KOOKBOX_SUBSONIC_HOME_API_KEY": "k", "KOOKBOX_SUBSONIC_HOME_API_KEY_FILE": "/run/secrets/nd"},
+		"bad key file":        {"KOOKBOX_SUBSONIC": "home=http://x", "KOOKBOX_SUBSONIC_HOME_API_KEY_FILE": "/nope"},
+		"bad bitrate":         {"KOOKBOX_SUBSONIC": "home=http://x", "KOOKBOX_SUBSONIC_HOME_API_KEY": "k", "KOOKBOX_SUBSONIC_HOME_MAX_BITRATE": "-1"},
+		"nonnum bitrate":      {"KOOKBOX_SUBSONIC": "home=http://x", "KOOKBOX_SUBSONIC_HOME_API_KEY": "k", "KOOKBOX_SUBSONIC_HOME_MAX_BITRATE": "fast"},
+		"raw and cap":         {"KOOKBOX_SUBSONIC": "home=http://x", "KOOKBOX_SUBSONIC_HOME_API_KEY": "k", "KOOKBOX_SUBSONIC_HOME_FORMAT": "raw", "KOOKBOX_SUBSONIC_HOME_MAX_BITRATE": "128"},
+		"bad name with creds": {"KOOKBOX_SUBSONIC": "Home=https://user:nds_fromfile@nas/", "KOOKBOX_SUBSONIC_HOME_API_KEY": "k"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := subsonicFromEnv(e.env(), "", discard()); err == nil {
@@ -83,5 +85,23 @@ func TestSubsonicFromEnvErrors(t *testing.T) {
 	srcs, err := subsonicFromEnv(fakeEnv{}.env(), "", discard())
 	if err != nil || srcs != nil {
 		t.Fatalf("unset: %v %v", srcs, err)
+	}
+}
+
+func TestSubsonicFormatDefaults(t *testing.T) {
+	for _, tc := range []struct {
+		format, bitrate, want string
+	}{{"", "", "raw"}, {"", "128", ""}, {"mp3", "128", "mp3"}, {"opus", "", "opus"}} {
+		e := fakeEnv{"KOOKBOX_SUBSONIC_HOME_API_KEY": "k"}
+		if tc.format != "" {
+			e["KOOKBOX_SUBSONIC_HOME_FORMAT"] = tc.format
+		}
+		if tc.bitrate != "" {
+			e["KOOKBOX_SUBSONIC_HOME_MAX_BITRATE"] = tc.bitrate
+		}
+		cfg, err := subsonicConfig(e.env(), "home", "http://nas.lan")
+		if err != nil || cfg.Format != tc.want {
+			t.Errorf("format %q bitrate %q: got %q, %v; want %q", tc.format, tc.bitrate, cfg.Format, err, tc.want)
+		}
 	}
 }

@@ -663,27 +663,134 @@ func TestOpenSpoolsMP4(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, typ := range []string{"audio/mp4", "application/octet-stream", ""} {
+		t.Run("type="+typ, func(t *testing.T) {
+			f, srv := newFake(t, extAPIKey, extFormPost)
+			f.handlers["stream"] = func(w http.ResponseWriter, _ url.Values) {
+				w.Header()["Content-Type"] = []string{typ}
+				_, _ = w.Write(audio)
+			}
+			tmp := t.TempDir()
+			t.Setenv("TMPDIR", tmp)
+			src, _ := newSource(t, srv, func(c *Config) { c.FFmpeg = ffmpeg })
+			r, err := src.Open(t.Context(), source.TrackRef{Source: src.ID(), ID: "s"}, time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			n, err := io.Copy(io.Discard, r)
+			_ = r.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := float64(n) / pcmPerSecond; got < 1.9 || got > 2.1 {
+				t.Fatalf("decoded %.2f s of a 3 s m4a from 1 s", got)
+			}
+			if left, _ := os.ReadDir(tmp); len(left) != 0 {
+				t.Fatalf("spool files left behind: %v", left)
+			}
+		})
+	}
+}
+
+func TestMissingItemsDoNotDisableTheSource(t *testing.T) {
 	f, srv := newFake(t, extAPIKey, extFormPost)
-	f.handlers["stream"] = func(w http.ResponseWriter, _ url.Values) {
-		w.Header().Set("Content-Type", "audio/mp4")
-		_, _ = w.Write(audio)
+	f.handlers["getCoverArt"] = func(w http.ResponseWriter, _ url.Values) { http.NotFound(w, nil) }
+	src, _ := newSource(t, srv)
+	for range 3 {
+		if _, _, err := src.Art(t.Context(), source.ArtRef{Source: src.ID(), ID: "nope"}); !errors.Is(err, source.ErrNotFound) || errors.Is(err, source.ErrUnavailable) {
+			t.Fatalf("HTTP 404 art: %v", err)
+		}
 	}
-	tmp := t.TempDir()
-	t.Setenv("TMPDIR", tmp)
-	src, _ := newSource(t, srv, func(c *Config) { c.FFmpeg = ffmpeg })
-	r, err := src.Open(t.Context(), source.TrackRef{Source: src.ID(), ID: "s"}, time.Second)
-	if err != nil {
+	if err := src.ensure(t.Context()); err != nil {
+		t.Fatalf("missing art took the source down: %v", err)
+	}
+}
+
+func TestConcurrentFailuresBackOffOnce(t *testing.T) {
+	f, _ := newFake(t, extAPIKey, extFormPost)
+	var mu sync.Mutex
+	down := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		d := down
+		mu.Unlock()
+		if d {
+			http.Error(w, "down", http.StatusBadGateway)
+			return
+		}
+		f.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	src, _ := newSource(t, srv)
+	if err := src.Probe(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	n, err := io.Copy(io.Discard, r)
-	_ = r.Close()
-	if err != nil {
+	mu.Lock()
+	down = true
+	mu.Unlock()
+	var wg sync.WaitGroup
+	for range 10 {
+		wg.Go(func() {
+			_, err := src.Resolve(t.Context(), source.TrackRef{Source: src.ID(), ID: "s"})
+			_ = src.guard(t.Context(), source.ErrNotFound)
+			if !errors.Is(err, source.ErrUnavailable) {
+				t.Errorf("outage: %v", err)
+			}
+		})
+	}
+	wg.Wait()
+	src.mu.Lock()
+	defer src.mu.Unlock()
+	if src.ready || src.backoff != minBackoff {
+		t.Fatalf("ready=%v backoff=%v after one outage, want down with %v", src.ready, src.backoff, minBackoff)
+	}
+}
+
+func TestCancelledWaiterLeavesASlowProbe(t *testing.T) {
+	release := make(chan struct{})
+	f, _ := newFake(t, extAPIKey, extFormPost)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-release
+		f.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	defer close(release)
+	src, _ := newSource(t, srv)
+	go func() { _ = src.Probe(context.Background()) }()
+	for {
+		src.mu.Lock()
+		p := src.probing
+		src.mu.Unlock()
+		if p != nil {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if err := src.ensure(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("got %v", err)
+	}
+	if waited := time.Since(start); waited > 2*time.Second {
+		t.Fatalf("cancelled caller waited %v for another caller's probe", waited)
+	}
+}
+
+func TestCachedArtistsRefusedAfterAuthFailure(t *testing.T) {
+	f, srv := newFake(t, extAPIKey, extFormPost)
+	f.handlers["getArtists"] = func(w http.ResponseWriter, _ url.Values) {
+		ok(w, map[string]any{"artists": map[string]any{"index": []any{}}})
+	}
+	f.handlers["getSong"] = func(w http.ResponseWriter, _ url.Values) { fail(w, 44, "revoked") }
+	src, _ := newSource(t, srv)
+	if _, err := src.Browse(t.Context(), source.NodeRef{Source: src.ID()}, source.Page{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := float64(n) / pcmPerSecond; got < 1.9 || got > 2.1 {
-		t.Fatalf("decoded %.2f s of a 3 s m4a from 1 s", got)
+	if _, err := src.Resolve(t.Context(), source.TrackRef{Source: src.ID(), ID: "s"}); !errors.Is(err, ErrAuth) {
+		t.Fatalf("revoked: %v", err)
 	}
-	if left, _ := os.ReadDir(tmp); len(left) != 0 {
-		t.Fatalf("spool files left behind: %v", left)
+	if _, err := src.Browse(t.Context(), source.NodeRef{Source: src.ID()}, source.Page{}); !errors.Is(err, ErrAuth) {
+		t.Fatalf("cached browse after a revoked key: %v", err)
 	}
 }

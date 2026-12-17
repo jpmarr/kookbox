@@ -1,6 +1,7 @@
 package subsonic
 
 import (
+	"bufio"
 	"cmp"
 	"context"
 	"errors"
@@ -62,6 +63,7 @@ type Source struct {
 	nextProbe time.Time
 	backoff   time.Duration
 	lastErr   string
+	probing   chan struct{}
 
 	rootMu sync.Mutex
 	root   []source.Node
@@ -113,48 +115,69 @@ func (s *Source) Probe(ctx context.Context) error {
 	return err
 }
 
-// ensure probes the server when needed. After an auth failure it refuses everything without contacting the server.
+// ensure probes the server when needed, one probe at a time. After an auth failure it refuses everything.
 func (s *Source) ensure(ctx context.Context) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	switch {
-	case s.authErr != nil:
-		return s.authErr
-	case s.ready:
-		return nil
-	case s.now().Before(s.nextProbe):
-		return fmt.Errorf("%w: %s is unreachable; retrying later", source.ErrUnavailable, s.id)
-	}
-	err := s.probe(ctx)
-	if err == nil {
-		s.ready, s.backoff, s.lastErr = true, 0, ""
-		return nil
-	}
-	s.noteFailureLocked(ctx, err)
-	if errors.Is(err, source.ErrUnavailable) || ctx.Err() != nil {
+	for {
+		s.mu.Lock()
+		switch {
+		case s.authErr != nil:
+			err := s.authErr
+			s.mu.Unlock()
+			return err
+		case s.ready:
+			s.mu.Unlock()
+			return nil
+		case s.probing != nil:
+			wait := s.probing
+			s.mu.Unlock()
+			select {
+			case <-wait:
+				continue
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		case s.now().Before(s.nextProbe):
+			s.mu.Unlock()
+			return fmt.Errorf("%w: %s is unreachable; retrying later", source.ErrUnavailable, s.id)
+		}
+		done := make(chan struct{})
+		s.probing = done
+		s.mu.Unlock()
+
+		err := s.probe(ctx)
+
+		s.mu.Lock()
+		s.probing = nil
+		close(done)
+		switch {
+		case err == nil:
+			s.ready, s.backoff, s.lastErr = true, 0, ""
+		case ctx.Err() != nil:
+		case errors.Is(err, ErrAuth):
+			s.authFailedLocked(err)
+		default:
+			s.backoff = min(max(s.backoff*2, minBackoff), maxBackoff)
+			s.downLocked(err)
+			err = fmt.Errorf("%w: %s", source.ErrUnavailable, err.Error())
+		}
+		s.mu.Unlock()
 		return err
 	}
-	return fmt.Errorf("%w: %w", source.ErrUnavailable, err)
 }
 
-// noteFailureLocked records why a call failed: a bad key stops the source, an outage starts backoff.
-// A caller's own cancellation says nothing about the server.
-func (s *Source) noteFailureLocked(ctx context.Context, err error) {
-	switch {
-	case ctx.Err() != nil:
-	case errors.Is(err, ErrAuth):
-		if s.authErr == nil {
-			s.authErr = err
-			s.log.Error("subsonic server rejected the API key or does not support API-key auth; fix the key and restart", "err", err)
-		}
-	case !s.ready || errors.Is(err, source.ErrUnavailable):
-		s.ready = false
-		s.backoff = min(max(s.backoff*2, minBackoff), maxBackoff)
-		s.nextProbe = s.now().Add(s.backoff)
-		if msg := err.Error(); msg != s.lastErr {
-			s.lastErr = msg
-			s.log.Warn("subsonic server unreachable", "err", err, "retry_in", s.backoff)
-		}
+func (s *Source) authFailedLocked(err error) {
+	if s.authErr == nil {
+		s.authErr = err
+		s.log.Error("subsonic server rejected the API key or does not support API-key auth; fix the key and restart", "err", err)
+	}
+}
+
+func (s *Source) downLocked(err error) {
+	s.ready = false
+	s.nextProbe = s.now().Add(s.backoff)
+	if msg := err.Error(); msg != s.lastErr {
+		s.lastErr = msg
+		s.log.Warn("subsonic server unreachable", "err", err, "retry_in", s.backoff)
 	}
 }
 
@@ -178,11 +201,19 @@ func (s *Source) probe(ctx context.Context) error {
 	return err
 }
 
+// guard records what a failed call says about the server. Missing items and the caller's own cancellation say nothing.
 func (s *Source) guard(ctx context.Context, err error) error {
-	if err != nil {
-		s.mu.Lock()
-		s.noteFailureLocked(ctx, err)
-		s.mu.Unlock()
+	if err == nil || ctx.Err() != nil || errors.Is(err, source.ErrNotFound) {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case errors.Is(err, ErrAuth):
+		s.authFailedLocked(err)
+	case errors.Is(err, source.ErrUnavailable) && s.ready:
+		s.backoff = minBackoff
+		s.downLocked(err)
 	}
 	return err
 }
@@ -300,6 +331,9 @@ func orNotFound(err error) error {
 }
 
 func (s *Source) artists(ctx context.Context) ([]source.Node, error) {
+	if err := s.ensure(ctx); err != nil {
+		return nil, err
+	}
 	s.rootMu.Lock()
 	defer s.rootMu.Unlock()
 	if s.root != nil && s.now().Sub(s.rootAt) < rootTTL {
@@ -377,8 +411,11 @@ func (s *Source) Open(ctx context.Context, ref source.TrackRef, offset time.Dura
 		cancel(nil)
 		return nil, s.guard(ctx, err)
 	}
-	body := &idleReader{body: stream, idle: s.idle, cancel: cancel, ctx: reqCtx, redact: s.c.redact}
-	if !needsSeek(typ) {
+	idle := &idleReader{body: stream, idle: s.idle, cancel: cancel, ctx: reqCtx, redact: s.c.redact}
+	buf := bufio.NewReader(idle)
+	head, _ := buf.Peek(12)
+	body := bufferedBody{Reader: buf, Closer: idle}
+	if !needsSeek(typ, head) {
 		return decode.Start(ctx, s.cfg.FFmpeg, decode.Input{Stream: body}, offset)
 	}
 	path, err := spool(body)
@@ -393,8 +430,16 @@ func (s *Source) Open(ctx context.Context, ref source.TrackRef, offset time.Dura
 	return &spooled{Decoder: d, path: path}, nil
 }
 
+type bufferedBody struct {
+	*bufio.Reader
+	io.Closer
+}
+
 // needsSeek reports MP4-family containers, whose index may follow the audio and so can't be decoded from a pipe.
-func needsSeek(contentType string) bool {
+func needsSeek(contentType string, head []byte) bool {
+	if len(head) >= 8 && string(head[4:8]) == "ftyp" {
+		return true
+	}
 	t, _, _ := mime.ParseMediaType(contentType)
 	switch t {
 	case "audio/mp4", "audio/x-m4a", "audio/m4a", "audio/x-m4b", "video/mp4", "video/quicktime":

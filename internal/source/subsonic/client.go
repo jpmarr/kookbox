@@ -131,7 +131,11 @@ func (c *client) do(hc *http.Client, req *http.Request, name string) (*http.Resp
 	}
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
-		return nil, fmt.Errorf("%w: subsonic %s: HTTP %d", source.ErrUnavailable, name, resp.StatusCode)
+		kind := source.ErrUnavailable
+		if resp.StatusCode == http.StatusNotFound {
+			kind = source.ErrNotFound
+		}
+		return nil, fmt.Errorf("%w: subsonic %s: HTTP %d", kind, name, resp.StatusCode)
 	}
 	return resp, nil
 }

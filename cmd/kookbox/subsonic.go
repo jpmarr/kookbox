@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -51,14 +50,16 @@ func subsonicFromEnv(e env, ffmpeg string, logger *slog.Logger) ([]*subsonic.Sou
 	}
 	var out []*subsonic.Source
 	seen := map[string]bool{}
+	n := 0
 	for entry := range strings.SplitSeq(raw, ",") {
 		entry = strings.TrimSpace(entry)
 		if entry == "" {
 			continue
 		}
+		n++
 		name, rawURL, ok := strings.Cut(entry, "=")
 		if !ok || !subsonicName.MatchString(name) {
-			return nil, fmt.Errorf("%s: want name=url with a lowercase name, got %q", subsonicEnv, entry)
+			return nil, fmt.Errorf("%s: entry %d: want name=url with a lowercase name", subsonicEnv, n)
 		}
 		if seen[name] {
 			return nil, fmt.Errorf("%s: server %q listed twice", subsonicEnv, name)
@@ -76,7 +77,7 @@ func subsonicFromEnv(e env, ffmpeg string, logger *slog.Logger) ([]*subsonic.Sou
 
 func subsonicConfig(e env, name, rawURL string) (subsonic.Config, error) {
 	prefix := subsonicEnv + "_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_")) + "_"
-	cfg := subsonic.Config{Name: name, Format: cmp.Or(e.get(prefix+"FORMAT"), "raw")}
+	cfg := subsonic.Config{Name: name, Format: e.get(prefix + "FORMAT")}
 	u, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" {
 		return cfg, fmt.Errorf("%s: server %q: want an http(s) base URL without credentials or query", subsonicEnv, name)
@@ -93,6 +94,12 @@ func subsonicConfig(e env, name, rawURL string) (subsonic.Config, error) {
 			return cfg, fmt.Errorf("%sMAX_BITRATE: want kbps ≥ 0, got %q", prefix, v)
 		}
 		cfg.MaxBitRate = n
+	}
+	switch {
+	case cfg.MaxBitRate > 0 && cfg.Format == "raw":
+		return cfg, fmt.Errorf("%sFORMAT=raw disables transcoding, so %sMAX_BITRATE cannot apply", prefix, prefix)
+	case cfg.MaxBitRate == 0 && cfg.Format == "":
+		cfg.Format = "raw"
 	}
 	return cfg, nil
 }
