@@ -394,4 +394,30 @@ void main() {
       expect(after.policy['request_track']!.remaining, 1);
     });
   });
+
+  test('the theme comes with the snapshot and follows ThemeChanged', () {
+    final theme = ResolvedTheme(skinId: 'minimal');
+    var s = applyEvent(
+      RoomState(roomId: room),
+      Event(
+        roomId: room,
+        seq: Int64(5),
+        snapshot: Snapshot(epoch: 'e1', theme: theme),
+      ),
+    );
+    expect(s.theme, theme);
+    final next = ResolvedTheme(skinId: 'neo-gel', fx: ['snow']);
+    s = applyEvent(
+      s,
+      Event(
+        roomId: room,
+        seq: Int64(6),
+        themeChanged: ThemeChanged(theme: next),
+      ),
+    );
+    expect(s.theme, next);
+    expect(s.seq, Int64(6));
+    s = applyEvent(s, queueEvent(room, 7, []));
+    expect(s.theme, next);
+  });
 }

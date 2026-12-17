@@ -449,6 +449,9 @@ func (r *Room) loadControls(ctx context.Context) error {
 	if r.volume, err = r.cfg.Store.Volume(ctx, r.cfg.ID); err != nil {
 		return err
 	}
+	if err := r.loadTheme(ctx); err != nil {
+		return err
+	}
 	r.player.SetVolume(r.volume)
 	if r.paused {
 		r.player.Pause()

@@ -307,6 +307,10 @@ func (s *session) handle(cmd *kookboxv1.Command) {
 		roomCommand(s, id, kind.SetRoomTimeZone, Room.SetRoomTimeZone, func(ok *kookboxv1.SetRoomTimeZoneResult) *kookboxv1.Result {
 			return &kookboxv1.Result{Outcome: &kookboxv1.Result_SetRoomTimeZone{SetRoomTimeZone: ok}}
 		})
+	case *kookboxv1.Command_UpdateRoomTheme:
+		roomCommand(s, id, kind.UpdateRoomTheme, Room.UpdateRoomTheme, func(ok *kookboxv1.UpdateRoomThemeResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_UpdateRoomTheme{UpdateRoomTheme: ok}}
+		})
 	case *kookboxv1.Command_Search:
 		if s.g.cfg.Searcher == nil {
 			s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "search is not available"))

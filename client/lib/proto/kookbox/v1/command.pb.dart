@@ -34,6 +34,7 @@ enum Command_Kind {
   unban,
   setPolicy,
   setRoomTimeZone,
+  updateRoomTheme,
   notSet
 }
 
@@ -51,6 +52,7 @@ class Command extends $pb.GeneratedMessage {
     Unban? unban,
     SetPolicy? setPolicy,
     SetRoomTimeZone? setRoomTimeZone,
+    UpdateRoomTheme? updateRoomTheme,
   }) {
     final result = Command._();
     if (id != null) result.id = id;
@@ -65,6 +67,7 @@ class Command extends $pb.GeneratedMessage {
     if (unban != null) result.unban = unban;
     if (setPolicy != null) result.setPolicy = setPolicy;
     if (setRoomTimeZone != null) result.setRoomTimeZone = setRoomTimeZone;
+    if (updateRoomTheme != null) result.updateRoomTheme = updateRoomTheme;
     return result;
   }
 
@@ -89,13 +92,14 @@ class Command extends $pb.GeneratedMessage {
     18: Command_Kind.unban,
     19: Command_Kind.setPolicy,
     20: Command_Kind.setRoomTimeZone,
+    21: Command_Kind.updateRoomTheme,
     0: Command_Kind.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Command',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
       createEmptyInstance: Command.$_createMessage)
-    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20])
+    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21])
     ..aOS(1, _omitFieldNames ? '' : 'id')
     ..aOM<JoinRoom>(10, _omitFieldNames ? '' : 'joinRoom',
         subBuilder: JoinRoom.$_createMessage)
@@ -119,6 +123,8 @@ class Command extends $pb.GeneratedMessage {
         subBuilder: SetPolicy.$_createMessage)
     ..aOM<SetRoomTimeZone>(20, _omitFieldNames ? '' : 'setRoomTimeZone',
         subBuilder: SetRoomTimeZone.$_createMessage)
+    ..aOM<UpdateRoomTheme>(21, _omitFieldNames ? '' : 'updateRoomTheme',
+        subBuilder: UpdateRoomTheme.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -152,6 +158,7 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(18)
   @$pb.TagNumber(19)
   @$pb.TagNumber(20)
+  @$pb.TagNumber(21)
   Command_Kind whichKind() => _Command_KindByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -164,6 +171,7 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(18)
   @$pb.TagNumber(19)
   @$pb.TagNumber(20)
+  @$pb.TagNumber(21)
   void clearKind() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -295,6 +303,17 @@ class Command extends $pb.GeneratedMessage {
   void clearSetRoomTimeZone() => $_clearField(20);
   @$pb.TagNumber(20)
   SetRoomTimeZone ensureSetRoomTimeZone() => $_ensure(11);
+
+  @$pb.TagNumber(21)
+  UpdateRoomTheme get updateRoomTheme => $_getN(12);
+  @$pb.TagNumber(21)
+  set updateRoomTheme(UpdateRoomTheme value) => $_setField(21, value);
+  @$pb.TagNumber(21)
+  $core.bool hasUpdateRoomTheme() => $_has(12);
+  @$pb.TagNumber(21)
+  void clearUpdateRoomTheme() => $_clearField(21);
+  @$pb.TagNumber(21)
+  UpdateRoomTheme ensureUpdateRoomTheme() => $_ensure(12);
 }
 
 /// An empty epoch or a zero last_seq asks for a Snapshot.
@@ -1253,6 +1272,7 @@ enum Result_Outcome {
   unban,
   setPolicy,
   setRoomTimeZone,
+  updateRoomTheme,
   notSet
 }
 
@@ -1271,6 +1291,7 @@ class Result extends $pb.GeneratedMessage {
     UnbanResult? unban,
     SetPolicyResult? setPolicy,
     SetRoomTimeZoneResult? setRoomTimeZone,
+    UpdateRoomThemeResult? updateRoomTheme,
   }) {
     final result = Result._();
     if (commandId != null) result.commandId = commandId;
@@ -1286,6 +1307,7 @@ class Result extends $pb.GeneratedMessage {
     if (unban != null) result.unban = unban;
     if (setPolicy != null) result.setPolicy = setPolicy;
     if (setRoomTimeZone != null) result.setRoomTimeZone = setRoomTimeZone;
+    if (updateRoomTheme != null) result.updateRoomTheme = updateRoomTheme;
     return result;
   }
 
@@ -1311,13 +1333,14 @@ class Result extends $pb.GeneratedMessage {
     19: Result_Outcome.unban,
     20: Result_Outcome.setPolicy,
     21: Result_Outcome.setRoomTimeZone,
+    22: Result_Outcome.updateRoomTheme,
     0: Result_Outcome.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Result',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
       createEmptyInstance: Result.$_createMessage)
-    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21])
+    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22])
     ..aOS(1, _omitFieldNames ? '' : 'commandId')
     ..aOM<Error>(10, _omitFieldNames ? '' : 'error',
         subBuilder: Error.$_createMessage)
@@ -1343,6 +1366,8 @@ class Result extends $pb.GeneratedMessage {
         subBuilder: SetPolicyResult.$_createMessage)
     ..aOM<SetRoomTimeZoneResult>(21, _omitFieldNames ? '' : 'setRoomTimeZone',
         subBuilder: SetRoomTimeZoneResult.$_createMessage)
+    ..aOM<UpdateRoomThemeResult>(22, _omitFieldNames ? '' : 'updateRoomTheme',
+        subBuilder: UpdateRoomThemeResult.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1377,6 +1402,7 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(19)
   @$pb.TagNumber(20)
   @$pb.TagNumber(21)
+  @$pb.TagNumber(22)
   Result_Outcome whichOutcome() => _Result_OutcomeByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -1390,6 +1416,7 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(19)
   @$pb.TagNumber(20)
   @$pb.TagNumber(21)
+  @$pb.TagNumber(22)
   void clearOutcome() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -1532,6 +1559,17 @@ class Result extends $pb.GeneratedMessage {
   void clearSetRoomTimeZone() => $_clearField(21);
   @$pb.TagNumber(21)
   SetRoomTimeZoneResult ensureSetRoomTimeZone() => $_ensure(12);
+
+  @$pb.TagNumber(22)
+  UpdateRoomThemeResult get updateRoomTheme => $_getN(13);
+  @$pb.TagNumber(22)
+  set updateRoomTheme(UpdateRoomThemeResult value) => $_setField(22, value);
+  @$pb.TagNumber(22)
+  $core.bool hasUpdateRoomTheme() => $_has(13);
+  @$pb.TagNumber(22)
+  void clearUpdateRoomTheme() => $_clearField(22);
+  @$pb.TagNumber(22)
+  UpdateRoomThemeResult ensureUpdateRoomTheme() => $_ensure(13);
 }
 
 /// resumed: missed events follow; otherwise a Snapshot follows.
@@ -2006,6 +2044,119 @@ class SetRoomTimeZoneResult extends $pb.GeneratedMessage {
       $pb.GeneratedMessage.$_defaultFor<SetRoomTimeZoneResult>(
           SetRoomTimeZoneResult.$_createMessage);
   static SetRoomTimeZoneResult? _defaultInstance;
+}
+
+/// Empty skin_id: the default skin. tokens_json: a JSON object of token overrides, validated strictly.
+class UpdateRoomTheme extends $pb.GeneratedMessage {
+  factory UpdateRoomTheme({
+    $core.String? skinId,
+    $core.String? tokensJson,
+  }) {
+    final result = UpdateRoomTheme._();
+    if (skinId != null) result.skinId = skinId;
+    if (tokensJson != null) result.tokensJson = tokensJson;
+    return result;
+  }
+
+  UpdateRoomTheme._();
+
+  factory UpdateRoomTheme.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      UpdateRoomTheme()..mergeFromBuffer(data, registry);
+  factory UpdateRoomTheme.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      UpdateRoomTheme()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'UpdateRoomTheme',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: UpdateRoomTheme.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'skinId')
+    ..aOS(2, _omitFieldNames ? '' : 'tokensJson')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  UpdateRoomTheme clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  UpdateRoomTheme copyWith(void Function(UpdateRoomTheme) updates) =>
+      super.copyWith((message) => updates(message as UpdateRoomTheme))
+          as UpdateRoomTheme;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use UpdateRoomTheme() / UpdateRoomTheme.new instead')
+  static UpdateRoomTheme create() => UpdateRoomTheme._();
+  static $pb.GeneratedMessage $_createMessage() => UpdateRoomTheme._();
+  @$core.override
+  UpdateRoomTheme createEmptyInstance() => UpdateRoomTheme._();
+  @$core.pragma('dart2js:noInline')
+  static UpdateRoomTheme getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<UpdateRoomTheme>(
+          UpdateRoomTheme.$_createMessage);
+  static UpdateRoomTheme? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get skinId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set skinId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSkinId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSkinId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get tokensJson => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set tokensJson($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasTokensJson() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearTokensJson() => $_clearField(2);
+}
+
+class UpdateRoomThemeResult extends $pb.GeneratedMessage {
+  factory UpdateRoomThemeResult() => UpdateRoomThemeResult._();
+
+  UpdateRoomThemeResult._();
+
+  factory UpdateRoomThemeResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      UpdateRoomThemeResult()..mergeFromBuffer(data, registry);
+  factory UpdateRoomThemeResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      UpdateRoomThemeResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'UpdateRoomThemeResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: UpdateRoomThemeResult.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  UpdateRoomThemeResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  UpdateRoomThemeResult copyWith(
+          void Function(UpdateRoomThemeResult) updates) =>
+      super.copyWith((message) => updates(message as UpdateRoomThemeResult))
+          as UpdateRoomThemeResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use UpdateRoomThemeResult() / UpdateRoomThemeResult.new instead')
+  static UpdateRoomThemeResult create() => UpdateRoomThemeResult._();
+  static $pb.GeneratedMessage $_createMessage() => UpdateRoomThemeResult._();
+  @$core.override
+  UpdateRoomThemeResult createEmptyInstance() => UpdateRoomThemeResult._();
+  @$core.pragma('dart2js:noInline')
+  static UpdateRoomThemeResult getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<UpdateRoomThemeResult>(
+          UpdateRoomThemeResult.$_createMessage);
+  static UpdateRoomThemeResult? _defaultInstance;
 }
 
 /// Non-merged searches also fill tracks, total and page from their single group.

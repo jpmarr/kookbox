@@ -38,6 +38,7 @@ enum Event_Body {
   unbanned,
   policyWindow,
   progressChanged,
+  themeChanged,
   notSet
 }
 
@@ -61,6 +62,7 @@ class Event extends $pb.GeneratedMessage {
     Unbanned? unbanned,
     PolicyWindow? policyWindow,
     ProgressChanged? progressChanged,
+    ThemeChanged? themeChanged,
   }) {
     final result = Event._();
     if (roomId != null) result.roomId = roomId;
@@ -81,6 +83,7 @@ class Event extends $pb.GeneratedMessage {
     if (unbanned != null) result.unbanned = unbanned;
     if (policyWindow != null) result.policyWindow = policyWindow;
     if (progressChanged != null) result.progressChanged = progressChanged;
+    if (themeChanged != null) result.themeChanged = themeChanged;
     return result;
   }
 
@@ -109,13 +112,14 @@ class Event extends $pb.GeneratedMessage {
     22: Event_Body.unbanned,
     23: Event_Body.policyWindow,
     24: Event_Body.progressChanged,
+    25: Event_Body.themeChanged,
     0: Event_Body.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Event',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
       createEmptyInstance: Event.$_createMessage)
-    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24])
+    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25])
     ..aOS(1, _omitFieldNames ? '' : 'roomId')
     ..a<$fixnum.Int64>(2, _omitFieldNames ? '' : 'seq', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
@@ -150,6 +154,8 @@ class Event extends $pb.GeneratedMessage {
         subBuilder: PolicyWindow.$_createMessage)
     ..aOM<ProgressChanged>(24, _omitFieldNames ? '' : 'progressChanged',
         subBuilder: ProgressChanged.$_createMessage)
+    ..aOM<ThemeChanged>(25, _omitFieldNames ? '' : 'themeChanged',
+        subBuilder: ThemeChanged.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -187,6 +193,7 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(22)
   @$pb.TagNumber(23)
   @$pb.TagNumber(24)
+  @$pb.TagNumber(25)
   Event_Body whichBody() => _Event_BodyByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -203,6 +210,7 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(22)
   @$pb.TagNumber(23)
   @$pb.TagNumber(24)
+  @$pb.TagNumber(25)
   void clearBody() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -399,6 +407,17 @@ class Event extends $pb.GeneratedMessage {
   void clearProgressChanged() => $_clearField(24);
   @$pb.TagNumber(24)
   ProgressChanged ensureProgressChanged() => $_ensure(17);
+
+  @$pb.TagNumber(25)
+  ThemeChanged get themeChanged => $_getN(18);
+  @$pb.TagNumber(25)
+  set themeChanged(ThemeChanged value) => $_setField(25, value);
+  @$pb.TagNumber(25)
+  $core.bool hasThemeChanged() => $_has(18);
+  @$pb.TagNumber(25)
+  void clearThemeChanged() => $_clearField(25);
+  @$pb.TagNumber(25)
+  ThemeChanged ensureThemeChanged() => $_ensure(18);
 }
 
 /// The enclosing Event's seq is the boundary: the next event is seq + 1.
@@ -414,6 +433,7 @@ class Snapshot extends $pb.GeneratedMessage {
     $core.bool? stalled,
     $core.Iterable<$0.BanInfo>? bans,
     Progress? nowPlayingProgress,
+    $0.ResolvedTheme? theme,
   }) {
     final result = Snapshot._();
     if (epoch != null) result.epoch = epoch;
@@ -429,6 +449,7 @@ class Snapshot extends $pb.GeneratedMessage {
     if (bans != null) result.bans.addAll(bans);
     if (nowPlayingProgress != null)
       result.nowPlayingProgress = nowPlayingProgress;
+    if (theme != null) result.theme = theme;
     return result;
   }
 
@@ -464,6 +485,8 @@ class Snapshot extends $pb.GeneratedMessage {
         subBuilder: $0.BanInfo.$_createMessage)
     ..aOM<Progress>(10, _omitFieldNames ? '' : 'nowPlayingProgress',
         subBuilder: Progress.$_createMessage)
+    ..aOM<$0.ResolvedTheme>(11, _omitFieldNames ? '' : 'theme',
+        subBuilder: $0.ResolvedTheme.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -569,6 +592,77 @@ class Snapshot extends $pb.GeneratedMessage {
   void clearNowPlayingProgress() => $_clearField(10);
   @$pb.TagNumber(10)
   Progress ensureNowPlayingProgress() => $_ensure(9);
+
+  @$pb.TagNumber(11)
+  $0.ResolvedTheme get theme => $_getN(10);
+  @$pb.TagNumber(11)
+  set theme($0.ResolvedTheme value) => $_setField(11, value);
+  @$pb.TagNumber(11)
+  $core.bool hasTheme() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearTheme() => $_clearField(11);
+  @$pb.TagNumber(11)
+  $0.ResolvedTheme ensureTheme() => $_ensure(10);
+}
+
+class ThemeChanged extends $pb.GeneratedMessage {
+  factory ThemeChanged({
+    $0.ResolvedTheme? theme,
+  }) {
+    final result = ThemeChanged._();
+    if (theme != null) result.theme = theme;
+    return result;
+  }
+
+  ThemeChanged._();
+
+  factory ThemeChanged.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ThemeChanged()..mergeFromBuffer(data, registry);
+  factory ThemeChanged.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ThemeChanged()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ThemeChanged',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: ThemeChanged.$_createMessage)
+    ..aOM<$0.ResolvedTheme>(1, _omitFieldNames ? '' : 'theme',
+        subBuilder: $0.ResolvedTheme.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ThemeChanged clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ThemeChanged copyWith(void Function(ThemeChanged) updates) =>
+      super.copyWith((message) => updates(message as ThemeChanged))
+          as ThemeChanged;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ThemeChanged() / ThemeChanged.new instead')
+  static ThemeChanged create() => ThemeChanged._();
+  static $pb.GeneratedMessage $_createMessage() => ThemeChanged._();
+  @$core.override
+  ThemeChanged createEmptyInstance() => ThemeChanged._();
+  @$core.pragma('dart2js:noInline')
+  static ThemeChanged getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ThemeChanged>(
+          ThemeChanged.$_createMessage);
+  static ThemeChanged? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $0.ResolvedTheme get theme => $_getN(0);
+  @$pb.TagNumber(1)
+  set theme($0.ResolvedTheme value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasTheme() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearTheme() => $_clearField(1);
+  @$pb.TagNumber(1)
+  $0.ResolvedTheme ensureTheme() => $_ensure(0);
 }
 
 /// Unset starts_at_stream_pos_ms: the track is not on the room stream. Without an entry it is where the stream went idle.

@@ -33,6 +33,7 @@ type Room interface {
 	Unban(ctx context.Context, p auth.Principal, req *kookboxv1.Unban) (*kookboxv1.UnbanResult, *kookboxv1.Error)
 	SetPolicy(ctx context.Context, p auth.Principal, req *kookboxv1.SetPolicy) (*kookboxv1.SetPolicyResult, *kookboxv1.Error)
 	SetRoomTimeZone(ctx context.Context, p auth.Principal, req *kookboxv1.SetRoomTimeZone) (*kookboxv1.SetRoomTimeZoneResult, *kookboxv1.Error)
+	UpdateRoomTheme(ctx context.Context, p auth.Principal, req *kookboxv1.UpdateRoomTheme) (*kookboxv1.UpdateRoomThemeResult, *kookboxv1.Error)
 }
 
 // Subscription is one connection's membership of one room.

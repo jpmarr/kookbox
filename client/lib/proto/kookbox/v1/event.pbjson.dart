@@ -187,6 +187,15 @@ const Event$json = {
       '9': 0,
       '10': 'progressChanged'
     },
+    {
+      '1': 'theme_changed',
+      '3': 25,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.ThemeChanged',
+      '9': 0,
+      '10': 'themeChanged'
+    },
   ],
   '8': [
     {'1': 'body'},
@@ -212,8 +221,9 @@ final $typed_data.Uint8List eventDescriptor = $convert.base64Decode(
     'b29rYm94LnYxLkJhbm5lZEgAUgZiYW5uZWQSMgoIdW5iYW5uZWQYFiABKAsyFC5rb29rYm94Ln'
     'YxLlVuYmFubmVkSABSCHVuYmFubmVkEj8KDXBvbGljeV93aW5kb3cYFyABKAsyGC5rb29rYm94'
     'LnYxLlBvbGljeVdpbmRvd0gAUgxwb2xpY3lXaW5kb3cSSAoQcHJvZ3Jlc3NfY2hhbmdlZBgYIA'
-    'EoCzIbLmtvb2tib3gudjEuUHJvZ3Jlc3NDaGFuZ2VkSABSD3Byb2dyZXNzQ2hhbmdlZEIGCgRi'
-    'b2R5');
+    'EoCzIbLmtvb2tib3gudjEuUHJvZ3Jlc3NDaGFuZ2VkSABSD3Byb2dyZXNzQ2hhbmdlZBI/Cg10'
+    'aGVtZV9jaGFuZ2VkGBkgASgLMhgua29va2JveC52MS5UaGVtZUNoYW5nZWRIAFIMdGhlbWVDaG'
+    'FuZ2VkQgYKBGJvZHk=');
 
 @$core.Deprecated('Use snapshotDescriptor instead')
 const Snapshot$json = {
@@ -283,6 +293,14 @@ const Snapshot$json = {
       '10': 'nowPlayingProgress',
       '17': true
     },
+    {
+      '1': 'theme',
+      '3': 11,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.ResolvedTheme',
+      '10': 'theme'
+    },
   ],
   '8': [
     {'1': '_now_playing_starts_at_stream_pos_ms'},
@@ -302,9 +320,30 @@ final $typed_data.Uint8List snapshotDescriptor = $convert.base64Decode(
     'F1c2VkGAYgASgIUgZwYXVzZWQSGwoGdm9sdW1lGAcgASgNSAJSBnZvbHVtZYgBARIYCgdzdGFs'
     'bGVkGAggASgIUgdzdGFsbGVkEicKBGJhbnMYCSADKAsyEy5rb29rYm94LnYxLkJhbkluZm9SBG'
     'JhbnMSSwoUbm93X3BsYXlpbmdfcHJvZ3Jlc3MYCiABKAsyFC5rb29rYm94LnYxLlByb2dyZXNz'
-    'SANSEm5vd1BsYXlpbmdQcm9ncmVzc4gBAUImCiRfbm93X3BsYXlpbmdfc3RhcnRzX2F0X3N0cm'
-    'VhbV9wb3NfbXNCGAoWX25vd19wbGF5aW5nX215X3JhdGluZ0IJCgdfdm9sdW1lQhcKFV9ub3df'
-    'cGxheWluZ19wcm9ncmVzcw==');
+    'SANSEm5vd1BsYXlpbmdQcm9ncmVzc4gBARIvCgV0aGVtZRgLIAEoCzIZLmtvb2tib3gudjEuUm'
+    'Vzb2x2ZWRUaGVtZVIFdGhlbWVCJgokX25vd19wbGF5aW5nX3N0YXJ0c19hdF9zdHJlYW1fcG9z'
+    'X21zQhgKFl9ub3dfcGxheWluZ19teV9yYXRpbmdCCQoHX3ZvbHVtZUIXChVfbm93X3BsYXlpbm'
+    'dfcHJvZ3Jlc3M=');
+
+@$core.Deprecated('Use themeChangedDescriptor instead')
+const ThemeChanged$json = {
+  '1': 'ThemeChanged',
+  '2': [
+    {
+      '1': 'theme',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.ResolvedTheme',
+      '10': 'theme'
+    },
+  ],
+};
+
+/// Descriptor for `ThemeChanged`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List themeChangedDescriptor = $convert.base64Decode(
+    'CgxUaGVtZUNoYW5nZWQSLwoFdGhlbWUYASABKAsyGS5rb29rYm94LnYxLlJlc29sdmVkVGhlbW'
+    'VSBXRoZW1l');
 
 @$core.Deprecated('Use trackChangedDescriptor instead')
 const TrackChanged$json = {

@@ -1,7 +1,36 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:qr/qr.dart';
 
 const qrQuietZone = 4;
+const qrMinContrast = 7.0;
+const _qrWhite = Color(0xFFFFFFFF); // style-guard: QR scannability fallback
+const _qrBlack = Color(0xFF000000); // style-guard: QR scannability fallback
+
+double contrastRatio(Color a, Color b) {
+  final la = a.computeLuminance(), lb = b.computeLuminance();
+  return (max(la, lb) + .05) / (min(la, lb) + .05);
+}
+
+/// Opaque background, module and finder colours that a phone can scan, whatever the theme.
+(Color, Color, Color) qrColours(ColorScheme colors) {
+  final a = colors.surface.withValues(alpha: 1);
+  final b = colors.onSurface.withValues(alpha: 1);
+  var (light, dark) = a.computeLuminance() >= b.computeLuminance()
+      ? (a, b)
+      : (b, a);
+  if (contrastRatio(light, dark) < qrMinContrast) {
+    (light, dark) = (_qrWhite, _qrBlack);
+  }
+  final primary = colors.primary.withValues(alpha: 1);
+  final finder =
+      contrastRatio(primary, light) >= qrMinContrast &&
+          primary.computeLuminance() < light.computeLuminance()
+      ? primary
+      : dark;
+  return (light, dark, finder);
+}
 
 class QrView extends StatefulWidget {
   const QrView(this.data, {super.key, this.size, this.semanticLabel});
@@ -38,18 +67,8 @@ class _QrViewState extends State<QrView> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     // Many phone scanners cannot read inverted codes, so modules are always the darker colour.
-    final (
-      light,
-      dark,
-    ) = colors.surface.computeLuminance() >= colors.onSurface.computeLuminance()
-        ? (colors.surface, colors.onSurface)
-        : (colors.onSurface, colors.surface);
-    final finder =
-        colors.primary.computeLuminance() < light.computeLuminance() / 2
-        ? colors.primary
-        : dark;
+    final (light, dark, finder) = qrColours(Theme.of(context).colorScheme);
     final paint = CustomPaint(
       painter: QrPainter(
         image: _image,

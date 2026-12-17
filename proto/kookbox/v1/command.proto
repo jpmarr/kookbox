@@ -20,6 +20,7 @@ message Command {
     Unban unban = 18;
     SetPolicy set_policy = 19;
     SetRoomTimeZone set_room_time_zone = 20;
+    UpdateRoomTheme update_room_theme = 21;
   }
 }
 
@@ -128,6 +129,7 @@ message Result {
     UnbanResult unban = 19;
     SetPolicyResult set_policy = 20;
     SetRoomTimeZoneResult set_room_time_zone = 21;
+    UpdateRoomThemeResult update_room_theme = 22;
   }
 }
 
@@ -159,6 +161,14 @@ message UnbanResult {}
 message SetPolicyResult {}
 
 message SetRoomTimeZoneResult {}
+
+// Empty skin_id: the default skin. tokens_json: a JSON object of token overrides, validated strictly.
+message UpdateRoomTheme {
+  string skin_id = 1;
+  string tokens_json = 2;
+}
+
+message UpdateRoomThemeResult {}
 
 // Non-merged searches also fill tracks, total and page from their single group.
 message SearchResult {

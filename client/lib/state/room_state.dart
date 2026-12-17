@@ -69,6 +69,7 @@ class RoomState {
     List<ProgressPoint> timeline = const [],
     List<PlayedEntry> played = const [],
     this.myRating,
+    this.theme,
   }) : seq = seq ?? Int64.ZERO,
        queue = List.unmodifiable(queue),
        timeline = List.unmodifiable(timeline),
@@ -97,6 +98,7 @@ class RoomState {
   final List<PlayedEntry> played;
 
   final int? myRating;
+  final ResolvedTheme? theme;
 
   bool get hasSnapshot => epoch.isNotEmpty;
 
@@ -113,6 +115,7 @@ class RoomState {
     List<ProgressPoint>? timeline,
     List<PlayedEntry>? played,
     int? Function()? myRating,
+    ResolvedTheme? theme,
   }) => RoomState(
     roomId: roomId,
     epoch: epoch,
@@ -130,6 +133,7 @@ class RoomState {
     timeline: timeline ?? this.timeline,
     played: played ?? this.played,
     myRating: myRating != null ? myRating() : this.myRating,
+    theme: theme ?? this.theme,
   );
 }
 
@@ -301,6 +305,7 @@ RoomState applyEvent(RoomState state, Event event) {
       myRating: np != null && s.hasNowPlayingMyRating()
           ? s.nowPlayingMyRating
           : null,
+      theme: s.hasTheme() ? s.theme : null,
     );
   }
 
@@ -362,6 +367,8 @@ RoomState applyEvent(RoomState state, Event event) {
       return state._with(seq: event.seq, paused: event.transportChanged.paused);
     case Event_Body.volumeChanged:
       return state._with(seq: event.seq, volume: event.volumeChanged.volume);
+    case Event_Body.themeChanged:
+      return state._with(seq: event.seq, theme: event.themeChanged.theme);
     case Event_Body.stallChanged:
       return state._with(seq: event.seq, stalled: event.stallChanged.stalled);
     case Event_Body.banned:

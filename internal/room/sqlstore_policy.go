@@ -148,6 +148,26 @@ func (s *SQLStore) SetTimeZone(ctx context.Context, roomID int64, zone string) e
 	return s.st.SetRoomTimeZone(ctx, db.SetRoomTimeZoneParams{TimeZone: zone, ID: roomID})
 }
 
+// Theme implements Store.
+func (s *SQLStore) Theme(ctx context.Context, roomID int64) (string, []byte, bool, error) {
+	row, err := s.st.GetRoomTheme(ctx, roomID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil, false, nil
+	}
+	if err != nil {
+		return "", nil, false, err
+	}
+	return row.Skin, []byte(row.Tokens), true, nil
+}
+
+// SetTheme implements Store.
+func (s *SQLStore) SetTheme(ctx context.Context, roomID int64, skin string, tokens []byte, by string, now time.Time) error {
+	return s.st.UpsertRoomTheme(ctx, db.UpsertRoomThemeParams{
+		RoomID: roomID, Skin: skin, Tokens: string(tokens), UpdatedAt: now.UnixMilli(),
+		UpdatedBy: sql.NullString{String: by, Valid: by != ""},
+	})
+}
+
 // QuotaUses implements Store.
 func (s *SQLStore) QuotaUses(ctx context.Context, roomID int64, since time.Time) ([]Charge, error) {
 	rows, err := s.st.ListQuotaUses(ctx, db.ListQuotaUsesParams{RoomID: roomID, Since: since.UnixMilli()})

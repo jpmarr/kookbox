@@ -852,6 +852,190 @@ func (x *PolicyRule) GetQuotaWindowMinutes() uint32 {
 	return 0
 }
 
+// color: #AARRGGBB.
+type TokenValue struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Value:
+	//
+	//	*TokenValue_Color
+	//	*TokenValue_Number
+	//	*TokenValue_Choice
+	//	*TokenValue_Flag
+	Value         isTokenValue_Value `protobuf_oneof:"value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TokenValue) Reset() {
+	*x = TokenValue{}
+	mi := &file_kookbox_v1_model_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TokenValue) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TokenValue) ProtoMessage() {}
+
+func (x *TokenValue) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_model_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TokenValue.ProtoReflect.Descriptor instead.
+func (*TokenValue) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *TokenValue) GetValue() isTokenValue_Value {
+	if x != nil {
+		return x.Value
+	}
+	return nil
+}
+
+func (x *TokenValue) GetColor() string {
+	if x != nil {
+		if x, ok := x.Value.(*TokenValue_Color); ok {
+			return x.Color
+		}
+	}
+	return ""
+}
+
+func (x *TokenValue) GetNumber() float64 {
+	if x != nil {
+		if x, ok := x.Value.(*TokenValue_Number); ok {
+			return x.Number
+		}
+	}
+	return 0
+}
+
+func (x *TokenValue) GetChoice() string {
+	if x != nil {
+		if x, ok := x.Value.(*TokenValue_Choice); ok {
+			return x.Choice
+		}
+	}
+	return ""
+}
+
+func (x *TokenValue) GetFlag() bool {
+	if x != nil {
+		if x, ok := x.Value.(*TokenValue_Flag); ok {
+			return x.Flag
+		}
+	}
+	return false
+}
+
+type isTokenValue_Value interface {
+	isTokenValue_Value()
+}
+
+type TokenValue_Color struct {
+	Color string `protobuf:"bytes,1,opt,name=color,proto3,oneof"`
+}
+
+type TokenValue_Number struct {
+	Number float64 `protobuf:"fixed64,2,opt,name=number,proto3,oneof"`
+}
+
+type TokenValue_Choice struct {
+	Choice string `protobuf:"bytes,3,opt,name=choice,proto3,oneof"`
+}
+
+type TokenValue_Flag struct {
+	Flag bool `protobuf:"varint,4,opt,name=flag,proto3,oneof"`
+}
+
+func (*TokenValue_Color) isTokenValue_Value() {}
+
+func (*TokenValue_Number) isTokenValue_Value() {}
+
+func (*TokenValue_Choice) isTokenValue_Value() {}
+
+func (*TokenValue_Flag) isTokenValue_Value() {}
+
+// Skin defaults, then the room theme, then active events by priority. fx is sorted; empty active_event_id: none.
+type ResolvedTheme struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SkinId        string                 `protobuf:"bytes,1,opt,name=skin_id,json=skinId,proto3" json:"skin_id,omitempty"`
+	Tokens        map[string]*TokenValue `protobuf:"bytes,2,rep,name=tokens,proto3" json:"tokens,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Fx            []string               `protobuf:"bytes,3,rep,name=fx,proto3" json:"fx,omitempty"`
+	ActiveEventId string                 `protobuf:"bytes,4,opt,name=active_event_id,json=activeEventId,proto3" json:"active_event_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResolvedTheme) Reset() {
+	*x = ResolvedTheme{}
+	mi := &file_kookbox_v1_model_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolvedTheme) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolvedTheme) ProtoMessage() {}
+
+func (x *ResolvedTheme) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_model_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolvedTheme.ProtoReflect.Descriptor instead.
+func (*ResolvedTheme) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ResolvedTheme) GetSkinId() string {
+	if x != nil {
+		return x.SkinId
+	}
+	return ""
+}
+
+func (x *ResolvedTheme) GetTokens() map[string]*TokenValue {
+	if x != nil {
+		return x.Tokens
+	}
+	return nil
+}
+
+func (x *ResolvedTheme) GetFx() []string {
+	if x != nil {
+		return x.Fx
+	}
+	return nil
+}
+
+func (x *ResolvedTheme) GetActiveEventId() string {
+	if x != nil {
+		return x.ActiveEventId
+	}
+	return ""
+}
+
 var File_kookbox_v1_model_proto protoreflect.FileDescriptor
 
 const file_kookbox_v1_model_proto_rawDesc = "" +
@@ -922,7 +1106,22 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"\n" +
 	"_to_minuteB\x0e\n" +
 	"\f_quota_countB\x17\n" +
-	"\x15_quota_window_minutes*U\n" +
+	"\x15_quota_window_minutes\"w\n" +
+	"\n" +
+	"TokenValue\x12\x16\n" +
+	"\x05color\x18\x01 \x01(\tH\x00R\x05color\x12\x18\n" +
+	"\x06number\x18\x02 \x01(\x01H\x00R\x06number\x12\x18\n" +
+	"\x06choice\x18\x03 \x01(\tH\x00R\x06choice\x12\x14\n" +
+	"\x04flag\x18\x04 \x01(\bH\x00R\x04flagB\a\n" +
+	"\x05value\"\xf2\x01\n" +
+	"\rResolvedTheme\x12\x17\n" +
+	"\askin_id\x18\x01 \x01(\tR\x06skinId\x12=\n" +
+	"\x06tokens\x18\x02 \x03(\v2%.kookbox.v1.ResolvedTheme.TokensEntryR\x06tokens\x12\x0e\n" +
+	"\x02fx\x18\x03 \x03(\tR\x02fx\x12&\n" +
+	"\x0factive_event_id\x18\x04 \x01(\tR\ractiveEventId\x1aQ\n" +
+	"\vTokensEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
+	"\x05value\x18\x02 \x01(\v2\x16.kookbox.v1.TokenValueR\x05value:\x028\x01*U\n" +
 	"\n" +
 	"VoteChoice\x12\x1b\n" +
 	"\x17VOTE_CHOICE_UNSPECIFIED\x10\x00\x12\x14\n" +
@@ -956,20 +1155,23 @@ func file_kookbox_v1_model_proto_rawDescGZIP() []byte {
 }
 
 var file_kookbox_v1_model_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_kookbox_v1_model_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_kookbox_v1_model_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_kookbox_v1_model_proto_goTypes = []any{
-	(VoteChoice)(0),    // 0: kookbox.v1.VoteChoice
-	(PollOutcome)(0),   // 1: kookbox.v1.PollOutcome
-	(Weekday)(0),       // 2: kookbox.v1.Weekday
-	(*TrackRef)(nil),   // 3: kookbox.v1.TrackRef
-	(*AlbumRef)(nil),   // 4: kookbox.v1.AlbumRef
-	(*Track)(nil),      // 5: kookbox.v1.Track
-	(*QueueEntry)(nil), // 6: kookbox.v1.QueueEntry
-	(*Poll)(nil),       // 7: kookbox.v1.Poll
-	(*BanTarget)(nil),  // 8: kookbox.v1.BanTarget
-	(*BanInfo)(nil),    // 9: kookbox.v1.BanInfo
-	(*PolicySpec)(nil), // 10: kookbox.v1.PolicySpec
-	(*PolicyRule)(nil), // 11: kookbox.v1.PolicyRule
+	(VoteChoice)(0),       // 0: kookbox.v1.VoteChoice
+	(PollOutcome)(0),      // 1: kookbox.v1.PollOutcome
+	(Weekday)(0),          // 2: kookbox.v1.Weekday
+	(*TrackRef)(nil),      // 3: kookbox.v1.TrackRef
+	(*AlbumRef)(nil),      // 4: kookbox.v1.AlbumRef
+	(*Track)(nil),         // 5: kookbox.v1.Track
+	(*QueueEntry)(nil),    // 6: kookbox.v1.QueueEntry
+	(*Poll)(nil),          // 7: kookbox.v1.Poll
+	(*BanTarget)(nil),     // 8: kookbox.v1.BanTarget
+	(*BanInfo)(nil),       // 9: kookbox.v1.BanInfo
+	(*PolicySpec)(nil),    // 10: kookbox.v1.PolicySpec
+	(*PolicyRule)(nil),    // 11: kookbox.v1.PolicyRule
+	(*TokenValue)(nil),    // 12: kookbox.v1.TokenValue
+	(*ResolvedTheme)(nil), // 13: kookbox.v1.ResolvedTheme
+	nil,                   // 14: kookbox.v1.ResolvedTheme.TokensEntry
 }
 var file_kookbox_v1_model_proto_depIdxs = []int32{
 	3,  // 0: kookbox.v1.Track.ref:type_name -> kookbox.v1.TrackRef
@@ -980,11 +1182,13 @@ var file_kookbox_v1_model_proto_depIdxs = []int32{
 	8,  // 5: kookbox.v1.BanInfo.target:type_name -> kookbox.v1.BanTarget
 	11, // 6: kookbox.v1.PolicySpec.rules:type_name -> kookbox.v1.PolicyRule
 	2,  // 7: kookbox.v1.PolicyRule.days:type_name -> kookbox.v1.Weekday
-	8,  // [8:8] is the sub-list for method output_type
-	8,  // [8:8] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	14, // 8: kookbox.v1.ResolvedTheme.tokens:type_name -> kookbox.v1.ResolvedTheme.TokensEntry
+	12, // 9: kookbox.v1.ResolvedTheme.TokensEntry.value:type_name -> kookbox.v1.TokenValue
+	10, // [10:10] is the sub-list for method output_type
+	10, // [10:10] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_kookbox_v1_model_proto_init() }
@@ -999,13 +1203,19 @@ func file_kookbox_v1_model_proto_init() {
 	}
 	file_kookbox_v1_model_proto_msgTypes[6].OneofWrappers = []any{}
 	file_kookbox_v1_model_proto_msgTypes[8].OneofWrappers = []any{}
+	file_kookbox_v1_model_proto_msgTypes[9].OneofWrappers = []any{
+		(*TokenValue_Color)(nil),
+		(*TokenValue_Number)(nil),
+		(*TokenValue_Choice)(nil),
+		(*TokenValue_Flag)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kookbox_v1_model_proto_rawDesc), len(file_kookbox_v1_model_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   9,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

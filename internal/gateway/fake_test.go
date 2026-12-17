@@ -152,6 +152,10 @@ func (f *fakeRoom) SetRoomTimeZone(_ context.Context, _ auth.Principal, req *koo
 	return control(f, req, &kookboxv1.SetRoomTimeZoneResult{})
 }
 
+func (f *fakeRoom) UpdateRoomTheme(_ context.Context, _ auth.Principal, req *kookboxv1.UpdateRoomTheme) (*kookboxv1.UpdateRoomThemeResult, *kookboxv1.Error) {
+	return control(f, req, &kookboxv1.UpdateRoomThemeResult{})
+}
+
 func (f *fakeRoom) publish(body func(*kookboxv1.Event)) *kookboxv1.Event {
 	f.mu.Lock()
 	defer f.mu.Unlock()
