@@ -39,7 +39,7 @@ type Config struct {
 	MaxBitRate int
 	FFmpeg     string
 	Logger     *slog.Logger
-	// Transport and IdleTimeout are for tests; zero values use the defaults.
+	// Zero Transport and IdleTimeout use the defaults.
 	Transport   http.RoundTripper
 	IdleTimeout time.Duration
 }
@@ -101,7 +101,7 @@ func (s *Source) Capabilities() source.Caps {
 // Delivery reports that tracks are decoded into the room stream.
 func (s *Source) Delivery() source.DeliveryKind { return source.AudioStream }
 
-// Probe checks the server now and logs the outcome. Calls probe on demand anyway; this just surfaces problems at startup.
+// Probe checks the server now and logs whether it is ready.
 func (s *Source) Probe(ctx context.Context) error {
 	err := s.ensure(ctx)
 	if err == nil {
@@ -162,7 +162,7 @@ func (s *Source) probe(ctx context.Context) error {
 	return err
 }
 
-// guard runs an authenticated call and remembers an auth failure.
+// guard remembers an auth failure so later calls fail without contacting the server.
 func (s *Source) guard(err error) error {
 	if errors.Is(err, ErrAuth) {
 		s.mu.Lock()
