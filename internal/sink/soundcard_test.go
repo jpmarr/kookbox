@@ -50,21 +50,40 @@ func ffmpegPath(t *testing.T) string {
 func TestSoundCardPlaysPCM(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "out.pcm")
 	s := &SoundCard{FFmpeg: ffmpegPath(t), Log: quiet, output: []string{"-f", "s16le", "-y", out}}
-	ch := make(chan mixer.PCMBlock, 20)
 	var want []byte
-	for i := range 20 {
-		b := block(mixer.StreamPos(i * mixer.BlockFrames))
-		want = append(want, b.Data...)
-		ch <- b
+	for i := range 40 {
+		want = append(want, block(mixer.StreamPos(i*mixer.BlockFrames)).Data...)
 	}
+	ctx, cancel := context.WithCancel(t.Context())
+	f := &feed{}
+	done := make(chan error, 1)
+	go func() { done <- s.Run(ctx, f.subscribe(ctx, -1)) }()
+	var got []byte
+	for deadline := time.Now().Add(5 * time.Second); len(got) < len(want) && time.Now().Before(deadline); {
+		time.Sleep(20 * time.Millisecond)
+		got, _ = os.ReadFile(out)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("Run = %v after cancel", err)
+	}
+	if len(got) < len(want) || !bytes.Equal(got[:len(want)], want) {
+		t.Fatalf("ffmpeg wrote %d bytes that are not the PCM sent", len(got))
+	}
+}
+
+func TestSoundCardStopsAtOnceWhenDropped(t *testing.T) {
+	s := &SoundCard{FFmpeg: ffmpegPath(t), Log: quiet, output: []string{"-f", "null", "-"}}
+	ch := make(chan mixer.PCMBlock, 1)
+	ch <- block(0)
 	close(ch)
+	start := time.Now()
 	err := s.Run(t.Context(), func() (<-chan mixer.PCMBlock, func()) { return ch, func() {} })
 	if !errors.Is(err, errUnsubscribed) {
 		t.Fatalf("Run = %v, want the end of the subscription", err)
 	}
-	got, rerr := os.ReadFile(out)
-	if rerr != nil || !bytes.Equal(got, want) {
-		t.Fatalf("ffmpeg wrote %d bytes (%v), want the %d sent", len(got), rerr, len(want))
+	if d := time.Since(start); d > time.Second {
+		t.Fatalf("Run took %v to give up", d)
 	}
 }
 

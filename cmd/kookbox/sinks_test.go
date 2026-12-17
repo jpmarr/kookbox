@@ -55,8 +55,9 @@ func TestParseSinksErrors(t *testing.T) {
 		"main=snapcast://h?control=h:x":          "bad address",
 		"main=snapcast://h?stream=100%Hits":      "invalid URL escape",
 		"main=snapcast://H a=snapcast://h:04953": "rooms main and a both use",
-		"main=snapcast://h a=snapcast://h:4953":  "rooms main and a both use",
-		"main=soundcard: b=soundcard:":           "both use soundcard",
+		"main=snapcast://127.0.0.1 a=snapcast://[::ffff:127.0.0.1]": "rooms main and a both use",
+		"main=snapcast://h a=snapcast://h:4953":                     "rooms main and a both use",
+		"main=soundcard: b=soundcard:":                              "both use soundcard",
 	} {
 		_, err := parseSinks(in)
 		if err == nil || !strings.Contains(err.Error(), wantErr) {

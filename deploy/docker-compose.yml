@@ -1,6 +1,6 @@
 # Example home-server deployment: kookbox plus snapserver for synced multi-room playback.
 #   docker compose -f deploy/docker-compose.yml up -d
-# Then point a snapclient on each speaker at this host: `snapclient tcp://<host>:1704`, or Snapdroid on Android.
+# Then point a snapclient on each speaker at this host: `snapclient --host <host>`, or Snapdroid on Android.
 # The image has no Avahi, so clients won't discover it by mDNS. Host networking lets kookbox reach snapserver on 127.0.0.1.
 
 services:

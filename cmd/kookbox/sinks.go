@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"runtime"
@@ -123,6 +124,9 @@ func hostPort(hp, defaultPort string) (string, error) {
 	n, perr := strconv.Atoi(port)
 	if host == "" || perr != nil || n < 1 || n > 65535 {
 		return "", fmt.Errorf("bad address %q", hp)
+	}
+	if ip, err := netip.ParseAddr(host); err == nil {
+		host = ip.Unmap().String()
 	}
 	return net.JoinHostPort(strings.ToLower(host), strconv.Itoa(n)), nil
 }

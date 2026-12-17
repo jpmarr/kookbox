@@ -95,21 +95,13 @@ func (s *SoundCard) Run(ctx context.Context, subscribe Subscribe) error {
 		return err
 	})
 	unsubscribe()
-	_ = stdin.Close()
+	cancel()
+	werr := cmd.Wait()
 	if parent.Err() != nil {
-		cancel()
-		_ = cmd.Wait()
 		return nil
 	}
-	werr := waitWithin(cmd, writeTimeout, cancel)
 	if stalled.Load() {
 		err = errOutputStalled
 	}
 	return fmt.Errorf("ffmpeg: %w: %s", errors.Join(err, werr), stderr.Text())
-}
-
-func waitWithin(cmd *exec.Cmd, d time.Duration, kill func()) error {
-	t := time.AfterFunc(d, kill)
-	defer t.Stop()
-	return cmd.Wait()
 }
