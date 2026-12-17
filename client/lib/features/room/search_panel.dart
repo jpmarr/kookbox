@@ -41,9 +41,18 @@ class _SearchPanelState extends State<SearchPanel>
   void didUpdateWidget(SearchPanel old) {
     super.didUpdateWidget(old);
     if (old.spotify && !widget.spotify && _source.isNotEmpty) {
-      _source = '';
-      _search(_controller.text);
+      _switchSource('');
     }
+  }
+
+  void _switchSource(String source) {
+    _debounce?.cancel();
+    setState(() {
+      _source = source;
+      _results = const [];
+      _error = null;
+    });
+    _search(_controller.text);
   }
 
   @override
@@ -138,10 +147,7 @@ class _SearchPanelState extends State<SearchPanel>
                 ),
               ],
               selected: {_activeSource},
-              onSelectionChanged: (s) {
-                setState(() => _source = s.single);
-                _search(_controller.text);
-              },
+              onSelectionChanged: (s) => _switchSource(s.single),
             ),
           ),
         Padding(

@@ -30,17 +30,19 @@ type spotifyAuth interface {
 type spotifyService struct {
 	env *spotifyEnv
 	*spotify.Source
-	acct    *spotify.Account
-	st      *store.Store
-	auth    spotifyAuth
-	perms   func(roomID int64) rules.Permissions
-	log     *slog.Logger
-	timings spotify.Timings
+	acct       *spotify.Account
+	st         *store.Store
+	auth       spotifyAuth
+	perms      func(roomID int64) rules.Permissions
+	log        *slog.Logger
+	timings    spotify.Timings
+	stopWithin time.Duration
 
-	// unlinking refuses every start while the account is being torn down.
-	unlinking atomic.Bool
-	mu        sync.Mutex
-	players   map[*spotifyPlayer]struct{}
+	// held refuses every start while the account's credentials change.
+	held    atomic.Bool
+	holding sync.Mutex
+	mu      sync.Mutex
+	players map[*spotifyPlayer]struct{}
 	// faults holds playback failures by device id until the host chooses the device again or it plays.
 	faults map[string]string
 }
@@ -70,7 +72,7 @@ func newSpotifyService(cfg *spotifyEnv, st *store.Store, authn spotifyAuth, perm
 		AccountsURL: cfg.accountsURL, APIURL: cfg.apiURL, ImageURL: cfg.imageURL,
 	})
 	return &spotifyService{env: cfg, acct: acct, Source: spotify.NewSource(acct), st: st, auth: authn, perms: perms, log: logger,
-		players: map[*spotifyPlayer]struct{}{}, faults: map[string]string{}}
+		players: map[*spotifyPlayer]struct{}{}, faults: map[string]string{}, stopWithin: 15 * time.Second}
 }
 
 func (s *spotifyService) Admit(ctx context.Context, roomID int64, src, id string) (int64, error) {
@@ -128,8 +130,8 @@ func (s *spotifyService) Playable(ctx context.Context, roomID int64, src string)
 }
 
 func (s *spotifyService) roomDevice(ctx context.Context, roomID int64) (string, error) {
-	if s.unlinking.Load() {
-		return "", &room.UnavailableError{Reason: "the host is unlinking Spotify"}
+	if s.held.Load() {
+		return "", &room.UnavailableError{Reason: "the host is changing the Spotify link"}
 	}
 	rs, err := s.st.GetRoomSpotify(ctx, roomID)
 	switch {
@@ -251,8 +253,12 @@ func (s *spotifyService) notePlayback(deviceID string, ev room.PlayerEvent) {
 	}
 }
 
-// recheck makes every Connect player stop what its room may no longer play, and waits until they have or ctx ends.
-func (s *spotifyService) recheck(ctx context.Context) {
+var errStillPlaying = errors.New("spotify playback did not stop")
+
+// recheck makes every Connect player stop what its room may no longer play, and waits until they have.
+func (s *spotifyService) recheck(ctx context.Context, within time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, within)
+	defer cancel()
 	s.mu.Lock()
 	var done []<-chan struct{}
 	for p := range s.players {
@@ -263,9 +269,22 @@ func (s *spotifyService) recheck(ctx context.Context) {
 		select {
 		case <-d:
 		case <-ctx.Done():
-			return
+			return errStillPlaying
 		}
 	}
+	return nil
+}
+
+// withPlaybackStopped stops all Spotify playback and refuses new starts while f changes the credentials.
+func (s *spotifyService) withPlaybackStopped(ctx context.Context, f func() error) error {
+	s.holding.Lock()
+	defer s.holding.Unlock()
+	s.held.Store(true)
+	defer s.held.Store(false)
+	if err := s.recheck(ctx, s.stopWithin); err != nil {
+		return err
+	}
+	return f()
 }
 
 func (s *spotifyService) trackID(ctx context.Context, t room.Track) (string, error) {
@@ -427,7 +446,10 @@ func (s *spotifyService) serveCallback(w http.ResponseWriter, r *http.Request) {
 	state, code := q.Get("state"), q.Get("code")
 	result := "failed"
 	if p, err := s.auth.Authenticate(w, r); err == nil && p.ServerOwner && p.Display == 0 && state != "" && code != "" && q.Get("error") == "" {
-		switch err := s.acct.CompleteLink(r.Context(), state, code, p.UserID, p.DeviceID); {
+		err := s.withPlaybackStopped(r.Context(), func() error {
+			return s.acct.CompleteLink(r.Context(), state, code, p.UserID, p.DeviceID)
+		})
+		switch {
 		case err == nil:
 			result = "linked"
 			s.log.Info("spotify linked", "user", p.UserID)
@@ -453,14 +475,11 @@ func (s *spotifyService) serveTerms(w http.ResponseWriter, r *http.Request, _ au
 }
 
 func (s *spotifyService) serveUnlink(w http.ResponseWriter, r *http.Request, p auth.Principal) {
-	s.unlinking.Store(true)
-	defer s.unlinking.Store(false)
-	stopCtx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
-	s.recheck(stopCtx)
-	cancel()
-	err := s.acct.Unlink(r.Context())
-	if err == nil {
-		err = s.st.InTx(r.Context(), func(q *db.Queries) error {
+	err := s.withPlaybackStopped(r.Context(), func() error {
+		if err := s.acct.Unlink(r.Context()); err != nil {
+			return err
+		}
+		return s.st.InTx(r.Context(), func(q *db.Queries) error {
 			rows, err := q.ListRoomSpotify(r.Context())
 			if err != nil {
 				return err
@@ -473,8 +492,12 @@ func (s *spotifyService) serveUnlink(w http.ResponseWriter, r *http.Request, p a
 			}
 			return nil
 		})
-	}
-	if err != nil {
+	})
+	switch {
+	case errors.Is(err, errStillPlaying):
+		writeAPIError(w, http.StatusServiceUnavailable, "Spotify playback couldn't be stopped, so it is still linked; try again")
+		return
+	case err != nil:
 		s.log.Error("spotify unlink", "err", err)
 		writeAPIError(w, http.StatusInternalServerError, "something went wrong")
 		return
@@ -579,6 +602,18 @@ func (s *spotifyService) serveSetRoom(w http.ResponseWriter, r *http.Request, p 
 			return
 		}
 	}
+	if in.Enabled != nil && *in.Enabled {
+		// The room losing Spotify must stop before this one may start.
+		if err := s.st.DisableOtherRoomSpotify(r.Context(), roomID); err != nil {
+			s.log.Error("spotify room settings", "err", err)
+			writeAPIError(w, http.StatusInternalServerError, "something went wrong")
+			return
+		}
+		if err := s.recheck(r.Context(), s.stopWithin); err != nil {
+			writeAPIError(w, http.StatusServiceUnavailable, "Spotify is still playing in another room; try again")
+			return
+		}
+	}
 	err := s.st.InTx(r.Context(), func(q *db.Queries) error {
 		rs, err := q.GetRoomSpotify(r.Context(), roomID)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -623,9 +658,9 @@ func (s *spotifyService) serveSetRoom(w http.ResponseWriter, r *http.Request, p 
 		delete(s.faults, *in.DeviceID)
 		s.mu.Unlock()
 	}
-	stopCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-	s.recheck(stopCtx)
-	cancel()
+	if err := s.recheck(r.Context(), 5*time.Second); err != nil {
+		s.log.Warn("spotify playback still stopping after a settings change")
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

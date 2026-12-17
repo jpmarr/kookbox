@@ -102,8 +102,7 @@ func (s *Source) Resolve(ctx context.Context, ref source.TrackRef) (source.Track
 		return source.Track{}, err
 	}
 	tr, ok := t.track()
-	relinked := t.LinkedFrom != nil && t.LinkedFrom.ID == ref.ID
-	if !ok || tr.Ref.ID != ref.ID && !relinked {
+	if !ok {
 		return source.Track{}, source.ErrNotFound
 	}
 	return tr, nil
@@ -144,10 +143,7 @@ type apiTrack struct {
 	DiscNumber  int    `json:"disc_number"`
 	TrackNumber int    `json:"track_number"`
 	IsPlayable  *bool  `json:"is_playable"`
-	LinkedFrom  *struct {
-		ID string `json:"id"`
-	} `json:"linked_from"`
-	Artists []struct {
+	Artists     []struct {
 		Name string `json:"name"`
 	} `json:"artists"`
 	Album struct {

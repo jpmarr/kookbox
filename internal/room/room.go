@@ -312,6 +312,9 @@ func (r *Room) requested(ctx context.Context, userID string, req *kookboxv1.Requ
 			return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "you can't request tracks")
 		}
 		t, e := r.resolve(ctx, req.GetTrack())
+		if e == nil {
+			e = r.playable(ctx, t.Source)
+		}
 		if e != nil {
 			return nil, e
 		}
@@ -339,10 +342,8 @@ func (r *Room) resolveAlbum(ctx context.Context, ref *kookboxv1.AlbumRef) ([]Tra
 	case len(tracks) == 0:
 		return nil, unknown
 	}
-	if r.cfg.Remote != nil {
-		if e := r.remoteError(r.cfg.Remote.Playable(ctx, r.cfg.ID, tracks[0].Source)); e != nil {
-			return nil, e
-		}
+	if e := r.playable(ctx, tracks[0].Source); e != nil {
+		return nil, e
 	}
 	return tracks, nil
 }
@@ -367,12 +368,14 @@ func (r *Room) resolve(ctx context.Context, ref *kookboxv1.TrackRef) (Track, *ko
 		r.log.Error("resolve track", "id", id, "err", err)
 		return Track{}, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")
 	}
-	if r.cfg.Remote != nil {
-		if e := r.remoteError(r.cfg.Remote.Playable(ctx, r.cfg.ID, t.Source)); e != nil {
-			return Track{}, e
-		}
-	}
 	return t, nil
+}
+
+func (r *Room) playable(ctx context.Context, source string) *kookboxv1.Error {
+	if r.cfg.Remote == nil {
+		return nil
+	}
+	return r.remoteError(r.cfg.Remote.Playable(ctx, r.cfg.ID, source))
 }
 
 func (r *Room) remoteError(err error) *kookboxv1.Error {

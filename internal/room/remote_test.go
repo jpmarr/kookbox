@@ -62,3 +62,23 @@ func TestRemoteTracksAreAdmitted(t *testing.T) {
 		}
 	})
 }
+
+type closedRemote struct{}
+
+func (closedRemote) Admit(context.Context, int64, string, string) (int64, error) { return 0, ErrGone }
+
+func (closedRemote) Playable(context.Context, int64, string) error {
+	return &UnavailableError{Reason: "off"}
+}
+
+func TestUnplayableTracksCanStillBeBanned(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &pollFixture{store: newMemStore(8, song), p: &scriptedPlayer{}, sub: &subscriber{}}
+		f.r, f.cancel = startRoom(t, Config{Store: f.store, Players: f.p.factory(), Upcoming: 3, Permissions: ctrlPerms, Remote: closedRemote{}})
+		join(t, f.r, f.sub, "", 0)
+		f.head = startCued(t, f.r, f.p)
+		if e := f.ban("amy", trackTarget(f.trackOf(t, f.upcoming(t, 1))), 0); e != nil {
+			t.Fatalf("ban: %v", e)
+		}
+	})
+}

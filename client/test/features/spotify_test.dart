@@ -48,6 +48,12 @@ void main() {
       await tester.pump();
       await tester.tap(find.byKey(const Key('source-link')));
       expect(browser.opened, [_link]);
+      await tester.tap(find.text('Library'));
+      await tester.pump();
+      expect(find.text('Never'), findsNothing);
+      expect(t.sent.last.search.source, '');
+      t.pushResult(Result(commandId: t.sent.last.id, search: SearchResult()));
+      await tester.pump();
     });
 
     testWidgets('hides the Spotify search where it cannot play', (

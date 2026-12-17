@@ -37,6 +37,7 @@ const (
 	refreshLifetime = 180 * 24 * time.Hour
 	pendingTTL      = 10 * time.Minute
 	tokenSlack      = time.Minute
+	refreshTimeout  = 15 * time.Second
 	refreshAD       = "spotify:refresh:v1"
 	pkceAD          = "spotify:pkce:v1:"
 )
@@ -280,8 +281,15 @@ func (a *Account) token(ctx context.Context) (string, error) {
 	}
 	refresh, err := a.cfg.Key.Open(row.RefreshToken, refreshAD)
 	if err != nil {
-		return "", fmt.Errorf("spotify: stored token unreadable (was KOOKBOX_SECRET_KEY changed?): %w", err)
+		a.log.Error("spotify: stored token unreadable (was KOOKBOX_SECRET_KEY changed?); link Spotify again", "err", err)
+		if err := a.cfg.Queries.MarkSpotifyRelink(ctx, row.Generation); err != nil {
+			return "", err
+		}
+		return "", ErrRelink
 	}
+	// Spotify may rotate the refresh token, so a caller giving up must not stop the new one being stored.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), refreshTimeout)
+	defer cancel()
 	tok, err := a.exchange(ctx, url.Values{
 		"grant_type":    {"refresh_token"},
 		"refresh_token": {string(refresh)},

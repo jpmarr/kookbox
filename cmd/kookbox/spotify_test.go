@@ -78,6 +78,7 @@ type fakeConnect struct {
 	uri     string
 	playing bool
 	playErr string
+	stuck   bool
 	log     []string
 	onPause func()
 }
@@ -129,7 +130,7 @@ func (d *fakeConnect) routes(mux *http.ServeMux) {
 			d.onPause()
 		}
 		d.mu.Lock()
-		d.playing = false
+		d.playing = d.playing && d.stuck
 		d.mu.Unlock()
 		w.WriteHeader(http.StatusNoContent)
 	})
@@ -239,7 +240,9 @@ func newSpotifyFixture(t *testing.T) *spotifyFixture {
 	cfg := &spotifyEnv{clientID: "client", redirect: redirect, key: key,
 		accountsURL: api.URL + "/accounts", apiURL: api.URL + "/v1", imageURL: api.URL + "/image"}
 	svc := newSpotifyService(cfg, st, headerAuth{roomID: r.ID}, func(int64) rules.Permissions { return testPerms{} }, discard())
-	svc.timings = spotify.Timings{StartPoll: 5 * time.Millisecond, StartTimeout: time.Second, MidPoll: 50 * time.Millisecond}
+	svc.timings = spotify.Timings{StartPoll: 5 * time.Millisecond, StartTimeout: time.Second, MidPoll: 50 * time.Millisecond,
+		StopSettle: 10 * time.Millisecond}
+	svc.stopWithin = 500 * time.Millisecond
 	return &spotifyFixture{t: t, st: st, svc: svc, h: svc.handler(), room: r.ID, dev: dev}
 }
 
@@ -564,5 +567,32 @@ func TestSpotifyOffRejectsAdmittedTracks(t *testing.T) {
 	}
 	if _, err := (spotifyOff{}).Admit(t.Context(), 1, "spotify", testTrackID); !errors.Is(err, room.ErrGone) {
 		t.Fatalf("Admit = %v", err)
+	}
+}
+
+func TestSpotifyUnlinkKeepsCredentialsWhilePlaybackWontStop(t *testing.T) {
+	f := newSpotifyFixture(t)
+	f.link()
+	f.enable()
+	f.playOn()
+	f.dev.mu.Lock()
+	f.dev.stuck = true
+	f.dev.mu.Unlock()
+	if code, _, _ := f.call("owner", "DELETE", "/api/spotify", nil); code != http.StatusServiceUnavailable {
+		t.Fatalf("unlink: %d", code)
+	}
+	if acct, _ := f.st.GetSpotifyAccount(t.Context()); acct.RefreshToken == nil {
+		t.Fatal("credentials deleted while Spotify still played")
+	}
+}
+
+func TestSpotifyRelinkStopsPlaybackFirst(t *testing.T) {
+	f := newSpotifyFixture(t)
+	f.link()
+	f.enable()
+	_, evs := f.playOn()
+	f.link()
+	if ev := waitEvent(t, evs); ev.Kind != room.Ended || ev.Err == nil {
+		t.Fatalf("event %+v", ev)
 	}
 }

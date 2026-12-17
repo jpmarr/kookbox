@@ -270,3 +270,19 @@ func TestSegmentsWaitForAWithdrawnStart(t *testing.T) {
 	close(hold)
 	rec.want(t, room.Started, "a")
 }
+
+func TestSegmentsFirstDeviceClearsTheStreamCue(t *testing.T) {
+	r := &fakeRouter{device: "dev"}
+	p, rec := newTestSegments(t, r, 0)
+	p.Pause()
+	p.Cue(localItem("a", time.Second))
+	time.Sleep(20 * time.Millisecond)
+	p.Cue(spotifyItem("s"))
+	time.Sleep(20 * time.Millisecond)
+	p.Resume()
+	select {
+	case ev := <-rec.ch:
+		t.Fatalf("replaced stream cue still played: %+v", ev)
+	case <-time.After(100 * time.Millisecond):
+	}
+}

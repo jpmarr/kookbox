@@ -250,7 +250,6 @@ func (p *segmentPlayer) giveDevice() {
 		if p.volume >= 0 {
 			p.device.SetVolume(p.volume)
 		}
-		p.given, p.givenID = noSide, ""
 	}
 	p.give(deviceSide, it)
 }

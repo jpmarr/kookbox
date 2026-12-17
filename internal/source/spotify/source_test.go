@@ -79,9 +79,7 @@ func TestResolve(t *testing.T) {
 	})
 	old := fmt.Sprintf("%022d", 70)
 	fx.f.handle("GET /tracks/"+old, func(w http.ResponseWriter, _ *http.Request) {
-		tr := fakeTrack(71)
-		tr["linked_from"] = map[string]any{"id": old}
-		writeJSON(w, http.StatusOK, tr)
+		writeJSON(w, http.StatusOK, fakeTrack(71))
 	})
 	src := NewSource(fx.a)
 	tr, err := src.Resolve(context.Background(), source.TrackRef{Source: ID, ID: id})

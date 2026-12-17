@@ -33,6 +33,8 @@ type fakeDevice struct {
 	deafTo    int
 	repeat    bool
 	slowStart bool
+	playDelay time.Duration
+	stateErr  error
 	plays     int
 }
 
@@ -50,6 +52,9 @@ func (d *fakeDevice) progress() time.Duration {
 func (d *fakeDevice) State(context.Context) (*PlayerState, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.stateErr != nil {
+		return nil, d.stateErr
+	}
 	if d.uri == "" {
 		return nil, nil
 	}
@@ -85,6 +90,14 @@ func (d *fakeDevice) Play(_ context.Context, device, uri string) error {
 		uri = r
 	}
 	d.plays++
+	if d.playDelay > 0 {
+		time.AfterFunc(d.playDelay, func() {
+			d.mu.Lock()
+			defer d.mu.Unlock()
+			d.device, d.uri, d.playing, d.base, d.since = device, uri, true, 0, time.Now()
+		})
+		return nil
+	}
 	d.device, d.uri, d.playing, d.base, d.since = device, uri, true, 0, time.Now()
 	return nil
 }
@@ -184,7 +197,7 @@ func newAllowedPlayer(t *testing.T, dev *fakeDevice, allowed func(context.Contex
 		Timings: Timings{
 			StartPoll: 5 * time.Millisecond, StartTimeout: 300 * time.Millisecond,
 			MidPoll: 200 * time.Millisecond, NearPoll: 50 * time.Millisecond, NearWindow: 600 * time.Millisecond,
-			FinalPoll: 20 * time.Millisecond, FinalWindow: 300 * time.Millisecond,
+			FinalPoll: 20 * time.Millisecond, FinalWindow: 300 * time.Millisecond, StopSettle: 30 * time.Millisecond,
 		},
 	})
 	t.Cleanup(p.Stop)
@@ -397,6 +410,7 @@ func TestRecheckRevokesPlayback(t *testing.T) {
 	mu.Unlock()
 	p.Cue(item(2))
 	done := p.Recheck()
+	expect(t, ev.next(t, time.Second), room.Failed, "e2", revoked)
 	expect(t, ev.next(t, time.Second), room.Ended, "e1", revoked)
 	<-done
 	ev.none(t, 200*time.Millisecond)
@@ -441,4 +455,52 @@ func TestRepeatRolloverEnds(t *testing.T) {
 	p.Cue(item(1))
 	expect(t, ev.next(t, time.Second), room.Started, "e1", nil)
 	expect(t, ev.next(t, 2*time.Second), room.Ended, "e1", nil)
+}
+
+func TestWithdrawCatchesAPlayThatLandsLate(t *testing.T) {
+	dev := newFakeDevice()
+	dev.dur = 3 * time.Second
+	dev.playDelay = 20 * time.Millisecond
+	p, ev := newTestPlayer(t, dev)
+	p.Cue(item(1))
+	time.Sleep(5 * time.Millisecond)
+	done := make(chan struct{})
+	p.Withdraw(func() { close(done) })
+	<-done
+	if _, _, playing := dev.stats(); playing {
+		t.Fatal("device still playing after the withdraw settled")
+	}
+	ev.none(t, 100*time.Millisecond)
+}
+
+func TestRoomPauseIsConfirmed(t *testing.T) {
+	dev := newFakeDevice()
+	dev.dur = 3 * time.Second
+	p, ev := newTestPlayer(t, dev)
+	p.Cue(item(1))
+	expect(t, ev.next(t, time.Second), room.Started, "e1", nil)
+	dev.mu.Lock()
+	dev.deafTo = dev.pauses + 1
+	dev.mu.Unlock()
+	p.Pause()
+	time.Sleep(200 * time.Millisecond)
+	if _, _, playing := dev.stats(); playing {
+		t.Fatal("device kept playing through a room pause")
+	}
+}
+
+func TestQuotaHoldsTheHandoverUntilTheTrackEnds(t *testing.T) {
+	dev := newFakeDevice()
+	dev.dur = 600 * time.Millisecond
+	p, ev := newTestPlayer(t, dev)
+	p.Cue(item(1))
+	start := time.Now()
+	expect(t, ev.next(t, time.Second), room.Started, "e1", nil)
+	dev.mu.Lock()
+	dev.stateErr = ErrQuota
+	dev.mu.Unlock()
+	expect(t, ev.next(t, 3*time.Second), room.Ended, "e1", ErrLost)
+	if took := time.Since(start); took < 600*time.Millisecond {
+		t.Fatalf("handover released after %v of a 600ms track", took)
+	}
 }
