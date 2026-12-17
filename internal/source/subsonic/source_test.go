@@ -1049,3 +1049,36 @@ func TestStatusTextIsRedacted(t *testing.T) {
 		t.Fatalf("key leaked: %v", err)
 	}
 }
+
+func TestPartialOutageBacksOffExponentially(t *testing.T) {
+	f, srv := newFake(t, extAPIKey, extFormPost)
+	f.handlers["getSong"] = func(w http.ResponseWriter, _ url.Values) {
+		http.Error(w, "busy", http.StatusServiceUnavailable)
+	}
+	f.handlers["getArtists"] = func(w http.ResponseWriter, _ url.Values) {
+		ok(w, map[string]any{"artists": map[string]any{"index": []any{}}})
+	}
+	src, _ := newSource(t, srv)
+	now := time.Unix(1000, 0)
+	src.now = func() time.Time { return now }
+	backoff := func() time.Duration {
+		src.mu.Lock()
+		defer src.mu.Unlock()
+		return src.backoff
+	}
+	for _, want := range []time.Duration{minBackoff, 2 * minBackoff, 4 * minBackoff} {
+		if _, err := src.Resolve(t.Context(), source.TrackRef{Source: src.ID(), ID: "s"}); !errors.Is(err, source.ErrUnavailable) {
+			t.Fatalf("503: %v", err)
+		}
+		if got := backoff(); got != want {
+			t.Fatalf("backoff %v, want %v", got, want)
+		}
+		now = now.Add(want)
+	}
+	if _, err := src.Browse(t.Context(), source.NodeRef{Source: src.ID()}, source.Page{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := backoff(); got != 0 {
+		t.Fatalf("backoff %v after a success, want 0", got)
+	}
+}

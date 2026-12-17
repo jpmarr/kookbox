@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"fmt"
 	"net/url"
 	"os"
 	"os/exec"
@@ -100,7 +101,10 @@ func TestNavidromeThroughTheMixer(t *testing.T) {
 		select {
 		case <-got:
 		case <-deadline:
-			t.Fatalf("no Started/Ended within 30 s: %v", events)
+			mu.Lock()
+			snapshot := fmt.Sprint(events)
+			mu.Unlock()
+			t.Fatalf("no Started/Ended within 30 s: %s", snapshot)
 		}
 	}
 }

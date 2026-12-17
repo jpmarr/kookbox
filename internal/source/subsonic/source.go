@@ -153,7 +153,7 @@ func (s *Source) ensure(ctx context.Context) error {
 		close(done)
 		switch {
 		case err == nil:
-			s.ready, s.backoff, s.lastErr = true, 0, ""
+			s.ready, s.lastErr = true, ""
 		case ctx.Err() != nil:
 		case errors.Is(err, ErrAuth):
 			s.authFailedLocked(err)
@@ -205,16 +205,18 @@ func (s *Source) probe(ctx context.Context) error {
 
 // guard records what a failed call says about the server. Missing items and the caller's own cancellation say nothing.
 func (s *Source) guard(ctx context.Context, err error) error {
-	if err == nil || ctx.Err() != nil || errors.Is(err, source.ErrNotFound) {
+	if ctx.Err() != nil || errors.Is(err, source.ErrNotFound) {
 		return err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch {
+	case err == nil:
+		s.backoff = 0
 	case errors.Is(err, ErrAuth):
 		s.authFailedLocked(err)
 	case errors.Is(err, source.ErrUnavailable) && s.ready:
-		s.backoff = minBackoff
+		s.backoff = min(max(s.backoff*2, minBackoff), maxBackoff)
 		s.downLocked(err)
 	}
 	return err
