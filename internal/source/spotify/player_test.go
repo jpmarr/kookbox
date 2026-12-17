@@ -35,6 +35,8 @@ type fakeDevice struct {
 	slowStart bool
 	playDelay time.Duration
 	stateErr  error
+	volumeErr error
+	resumes   int
 	plays     int
 }
 
@@ -105,6 +107,7 @@ func (d *fakeDevice) Play(_ context.Context, device, uri string) error {
 func (d *fakeDevice) Resume(context.Context, string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	d.resumes++
 	if d.slowStart {
 		time.AfterFunc(150*time.Millisecond, func() {
 			d.mu.Lock()
@@ -138,6 +141,9 @@ func (d *fakeDevice) RepeatOff(context.Context, string) error { return nil }
 func (d *fakeDevice) SetVolume(_ context.Context, _ string, v int) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.volumeErr != nil {
+		return d.volumeErr
+	}
 	d.volumes = append(d.volumes, v)
 	return nil
 }
@@ -502,5 +508,47 @@ func TestQuotaHoldsTheHandoverUntilTheTrackEnds(t *testing.T) {
 	expect(t, ev.next(t, 3*time.Second), room.Ended, "e1", ErrLost)
 	if took := time.Since(start); took < 600*time.Millisecond {
 		t.Fatalf("handover released after %v of a 600ms track", took)
+	}
+}
+
+func TestResumeLeavesTheHostsOwnTrack(t *testing.T) {
+	dev := newFakeDevice()
+	dev.dur = 3 * time.Second
+	p, ev := newTestPlayer(t, dev)
+	p.Cue(item(1))
+	expect(t, ev.next(t, time.Second), room.Started, "e1", nil)
+	p.Pause()
+	time.Sleep(100 * time.Millisecond)
+	dev.mu.Lock()
+	dev.uri, dev.resumes = URI(spotifyID(50)), 0
+	dev.mu.Unlock()
+	p.Resume()
+	expect(t, ev.next(t, time.Second), room.Ended, "e1", ErrInterrupted)
+	dev.mu.Lock()
+	defer dev.mu.Unlock()
+	if dev.resumes != 0 {
+		t.Fatal("resumed the host's track")
+	}
+}
+
+func TestRefusedMuteHoldsPlaybackUntilUnmuted(t *testing.T) {
+	dev := newFakeDevice()
+	dev.dur = 3 * time.Second
+	p, ev := newTestPlayer(t, dev)
+	p.Cue(item(1))
+	expect(t, ev.next(t, time.Second), room.Started, "e1", nil)
+	dev.mu.Lock()
+	dev.volumeErr = &APIError{Status: 403, Reason: "VOLUME_CONTROL_DISALLOW"}
+	dev.mu.Unlock()
+	p.SetVolume(0)
+	time.Sleep(100 * time.Millisecond)
+	if _, _, playing := dev.stats(); playing {
+		t.Fatal("still audible after a refused mute")
+	}
+	ev.none(t, 200*time.Millisecond)
+	p.SetVolume(50)
+	time.Sleep(100 * time.Millisecond)
+	if _, _, playing := dev.stats(); !playing {
+		t.Fatal("not resumed after unmuting")
 	}
 }

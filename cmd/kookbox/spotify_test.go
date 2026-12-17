@@ -24,6 +24,7 @@ import (
 	"github.com/jpmarr/kookbox/internal/seal"
 	"github.com/jpmarr/kookbox/internal/source/spotify"
 	"github.com/jpmarr/kookbox/internal/store"
+	"github.com/jpmarr/kookbox/internal/store/db"
 )
 
 func TestSpotifyFromEnv(t *testing.T) {
@@ -171,7 +172,7 @@ func fakeSpotifyAPI(t *testing.T, dev *fakeConnect) *httptest.Server {
 }
 
 // headerAuth authenticates by the X-User header: "owner" is the server owner; others are members.
-type headerAuth struct{ roomID int64 }
+type headerAuth struct{ rooms map[string]int64 }
 
 func (headerAuth) Authenticate(_ http.ResponseWriter, r *http.Request) (auth.Principal, error) {
 	switch u := r.Header.Get("X-User"); u {
@@ -185,10 +186,11 @@ func (headerAuth) Authenticate(_ http.ResponseWriter, r *http.Request) (auth.Pri
 }
 
 func (a headerAuth) RoomID(_ context.Context, slug string) (int64, error) {
-	if slug != "main" {
+	id, ok := a.rooms[slug]
+	if !ok {
 		return 0, auth.ErrNotFound
 	}
-	return a.roomID, nil
+	return id, nil
 }
 
 // testPerms: "host" manages the room, "guest" is a listener, anyone else is a stranger.
@@ -239,7 +241,11 @@ func newSpotifyFixture(t *testing.T) *spotifyFixture {
 	redirect, _ := url.Parse("http://127.0.0.1:8080/api/spotify/callback")
 	cfg := &spotifyEnv{clientID: "client", redirect: redirect, key: key,
 		accountsURL: api.URL + "/accounts", apiURL: api.URL + "/v1", imageURL: api.URL + "/image"}
-	svc := newSpotifyService(cfg, st, headerAuth{roomID: r.ID}, func(int64) rules.Permissions { return testPerms{} }, discard())
+	other, err := st.CreateRoom(t.Context(), db.CreateRoomParams{Slug: "other", Name: "Other", CreatedAt: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := newSpotifyService(cfg, st, headerAuth{rooms: map[string]int64{"main": r.ID, "other": other.ID}}, func(int64) rules.Permissions { return testPerms{} }, discard())
 	svc.timings = spotify.Timings{StartPoll: 5 * time.Millisecond, StartTimeout: time.Second, MidPoll: 50 * time.Millisecond,
 		StopSettle: 10 * time.Millisecond}
 	svc.stopWithin = 500 * time.Millisecond
@@ -594,5 +600,57 @@ func TestSpotifyRelinkStopsPlaybackFirst(t *testing.T) {
 	f.link()
 	if ev := waitEvent(t, evs); ev.Kind != room.Ended || ev.Err == nil {
 		t.Fatalf("event %+v", ev)
+	}
+}
+
+func TestSpotifyStaleCallbackLeavesPlaybackAlone(t *testing.T) {
+	f := newSpotifyFixture(t)
+	f.link()
+	f.enable()
+	_, evs := f.playOn()
+	_, _, resp := f.call("owner", "GET", "/api/spotify/callback?code=good&state=stale", nil)
+	if resp.Get("Location") != "/?spotify=expired" {
+		t.Fatalf("callback: %s", resp.Get("Location"))
+	}
+	select {
+	case ev := <-evs:
+		t.Fatalf("stale callback stopped playback: %+v", ev)
+	case <-time.After(200 * time.Millisecond):
+	}
+}
+
+func TestSpotifyRejectedEnableKeepsTheActiveRoom(t *testing.T) {
+	f := newSpotifyFixture(t)
+	f.link()
+	f.enable()
+	if code, _, _ := f.call("owner", "PUT", "/api/rooms/other/spotify", map[string]any{"enabled": true}); code != http.StatusConflict {
+		t.Fatalf("enable without a device: %d", code)
+	}
+	if _, err := f.svc.Device(t.Context(), "main"); err != nil {
+		t.Fatalf("main lost Spotify: %v", err)
+	}
+	if code, _, _ := f.call("owner", "PUT", "/api/rooms/other/spotify", map[string]any{"deviceId": "dev-1", "enabled": true}); code != http.StatusNoContent {
+		t.Fatalf("move to other: %d", code)
+	}
+	if _, err := f.svc.Device(t.Context(), "main"); err == nil {
+		t.Fatal("main kept Spotify after another room took it")
+	}
+}
+
+func TestSameHostUsesEffectivePorts(t *testing.T) {
+	for _, c := range []struct {
+		host, redirect string
+		want           bool
+	}{
+		{"kookbox.example", "https://kookbox.example:443/api/spotify/callback", true},
+		{"kookbox.example:443", "https://kookbox.example/api/spotify/callback", true},
+		{"127.0.0.1:8080", "http://127.0.0.1:8080/api/spotify/callback", true},
+		{"127.0.0.1", "http://127.0.0.1:8080/api/spotify/callback", false},
+		{"localhost:8080", "http://127.0.0.1:8080/api/spotify/callback", false},
+	} {
+		u, _ := url.Parse(c.redirect)
+		if got := sameHost(c.host, u); got != c.want {
+			t.Errorf("sameHost(%q, %q) = %v", c.host, c.redirect, got)
+		}
 	}
 }

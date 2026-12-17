@@ -259,3 +259,16 @@ func TestRotatedTokenIsStoredWhenTheCallerGivesUp(t *testing.T) {
 		t.Fatal("rotated refresh token not stored")
 	}
 }
+
+func TestLostScopesNeedRelink(t *testing.T) {
+	fx := newFixture(t)
+	fx.link(t)
+	*fx.now = fx.now.Add(time.Hour)
+	fx.f.scope = "user-read-playback-state"
+	if _, err := fx.a.token(context.Background()); !errors.Is(err, ErrScope) {
+		t.Fatalf("token err = %v", err)
+	}
+	if st, _ := fx.a.Status(context.Background()); !st.RelinkNeeded {
+		t.Fatal("not marked for re-link")
+	}
+}

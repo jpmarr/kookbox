@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -9,6 +10,8 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -67,12 +70,14 @@ var (
 )
 
 func newSpotifyService(cfg *spotifyEnv, st *store.Store, authn spotifyAuth, perms func(int64) rules.Permissions, logger *slog.Logger) *spotifyService {
-	acct := spotify.NewAccount(spotify.Config{
-		ClientID: cfg.clientID, RedirectURI: cfg.redirect.String(), Key: cfg.key, Queries: st.Queries, Logger: logger,
-		AccountsURL: cfg.accountsURL, APIURL: cfg.apiURL, ImageURL: cfg.imageURL,
-	})
-	return &spotifyService{env: cfg, acct: acct, Source: spotify.NewSource(acct), st: st, auth: authn, perms: perms, log: logger,
+	s := &spotifyService{env: cfg, st: st, auth: authn, perms: perms, log: logger,
 		players: map[*spotifyPlayer]struct{}{}, faults: map[string]string{}, stopWithin: 15 * time.Second}
+	s.acct = spotify.NewAccount(spotify.Config{
+		ClientID: cfg.clientID, RedirectURI: cfg.redirect.String(), Key: cfg.key, Queries: st.Queries, Logger: logger,
+		AccountsURL: cfg.accountsURL, APIURL: cfg.apiURL, ImageURL: cfg.imageURL, LinkGuard: s.withPlaybackStopped,
+	})
+	s.Source = spotify.NewSource(s.acct)
+	return s
 }
 
 func (s *spotifyService) Admit(ctx context.Context, roomID int64, src, id string) (int64, error) {
@@ -320,6 +325,16 @@ func (s *spotifyService) handler() http.Handler {
 	}))
 }
 
+// sameHost reports whether a request's Host names the redirect URI's host, default ports included.
+func sameHost(host string, u *url.URL) bool {
+	def := "80"
+	if u.Scheme == "https" {
+		def = "443"
+	}
+	r := url.URL{Host: host}
+	return strings.EqualFold(r.Hostname(), u.Hostname()) && cmp.Or(r.Port(), def) == cmp.Or(u.Port(), def)
+}
+
 func isJSONRequest(r *http.Request) bool {
 	mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	return mt == "application/json"
@@ -413,12 +428,12 @@ func (s *spotifyService) serveStatus(w http.ResponseWriter, r *http.Request, _ a
 		Linked: st.Linked, RelinkNeeded: st.RelinkNeeded, ExtraScopes: append([]string{}, st.ExtraScopes...),
 		ConsentedAt: millis(st.ConsentedAt), ExpiresAt: millis(st.ExpiresAt), QuotaUntil: millis(st.QuotaUntil),
 		TermsAcked: st.TermsAcked, TermsVersion: st.TermsVersion, PolicyURL: spotify.PolicyURL,
-		RedirectURI: s.env.redirect.String(), LinkHere: r.Host == s.env.redirect.Host,
+		RedirectURI: s.env.redirect.String(), LinkHere: sameHost(r.Host, s.env.redirect),
 	})
 }
 
 func (s *spotifyService) serveLink(w http.ResponseWriter, r *http.Request, p auth.Principal) {
-	if r.Host != s.env.redirect.Host {
+	if !sameHost(r.Host, s.env.redirect) {
 		writeAPIError(w, http.StatusConflict, fmt.Sprintf("Spotify sends you back to %s, so open Kookbox there to link it",
 			s.env.redirect.Scheme+"://"+s.env.redirect.Host))
 		return
@@ -446,9 +461,7 @@ func (s *spotifyService) serveCallback(w http.ResponseWriter, r *http.Request) {
 	state, code := q.Get("state"), q.Get("code")
 	result := "failed"
 	if p, err := s.auth.Authenticate(w, r); err == nil && p.ServerOwner && p.Display == 0 && state != "" && code != "" && q.Get("error") == "" {
-		err := s.withPlaybackStopped(r.Context(), func() error {
-			return s.acct.CompleteLink(r.Context(), state, code, p.UserID, p.DeviceID)
-		})
+		err := s.acct.CompleteLink(r.Context(), state, code, p.UserID, p.DeviceID)
 		switch {
 		case err == nil:
 			result = "linked"
@@ -602,51 +615,44 @@ func (s *spotifyService) serveSetRoom(w http.ResponseWriter, r *http.Request, p 
 			return
 		}
 	}
-	if in.Enabled != nil && *in.Enabled {
-		// The room losing Spotify must stop before this one may start.
-		if err := s.st.DisableOtherRoomSpotify(r.Context(), roomID); err != nil {
-			s.log.Error("spotify room settings", "err", err)
-			writeAPIError(w, http.StatusInternalServerError, "something went wrong")
-			return
-		}
-		if err := s.recheck(r.Context(), s.stopWithin); err != nil {
-			writeAPIError(w, http.StatusServiceUnavailable, "Spotify is still playing in another room; try again")
-			return
-		}
-	}
-	err := s.st.InTx(r.Context(), func(q *db.Queries) error {
+	s.holding.Lock()
+	defer s.holding.Unlock()
+	update := func(q *db.Queries) (db.RoomSpotify, error) {
 		rs, err := q.GetRoomSpotify(r.Context(), roomID)
 		if errors.Is(err, sql.ErrNoRows) {
 			rs, err = db.RoomSpotify{RoomID: roomID}, nil
 		}
 		if err != nil {
-			return err
+			return rs, err
 		}
-		if in.DeviceID != nil {
-			rs.DeviceID = *in.DeviceID
-		}
-		if in.DeviceName != nil {
-			rs.DeviceName = *in.DeviceName
-		}
-		if in.Enabled != nil {
-			rs.Enabled = boolInt(*in.Enabled)
-		}
-		if in.VenueUse != nil {
-			rs.VenueUse = boolInt(*in.VenueUse)
-		}
+		in.apply(&rs)
 		if rs.Enabled != 0 && rs.DeviceID == "" {
-			return errNoDevice
+			return rs, errNoDevice
 		}
-		if rs.Enabled != 0 {
-			if err := q.DisableOtherRoomSpotify(r.Context(), roomID); err != nil {
+		return rs, nil
+	}
+	_, err := update(s.st.Queries)
+	if err == nil && in.Enabled != nil && *in.Enabled {
+		// The room losing Spotify must stop before this one may start.
+		if err = s.st.DisableOtherRoomSpotify(r.Context(), roomID); err == nil {
+			err = s.recheck(r.Context(), s.stopWithin)
+		}
+	}
+	if err == nil {
+		err = s.st.InTx(r.Context(), func(q *db.Queries) error {
+			rs, err := update(q)
+			if err != nil {
 				return err
 			}
-		}
-		return q.UpsertRoomSpotify(r.Context(), db.UpsertRoomSpotifyParams(rs))
-	})
+			return q.UpsertRoomSpotify(r.Context(), db.UpsertRoomSpotifyParams(rs))
+		})
+	}
 	switch {
 	case errors.Is(err, errNoDevice):
 		writeAPIError(w, http.StatusConflict, "choose a Spotify device first")
+		return
+	case errors.Is(err, errStillPlaying):
+		writeAPIError(w, http.StatusServiceUnavailable, "Spotify is still playing in another room; try again")
 		return
 	case err != nil:
 		s.log.Error("spotify room settings", "err", err)
@@ -665,6 +671,21 @@ func (s *spotifyService) serveSetRoom(w http.ResponseWriter, r *http.Request, p 
 }
 
 var errNoDevice = errors.New("no device")
+
+func (in setRoomSpotifyJSON) apply(rs *db.RoomSpotify) {
+	if in.DeviceID != nil {
+		rs.DeviceID = *in.DeviceID
+	}
+	if in.DeviceName != nil {
+		rs.DeviceName = *in.DeviceName
+	}
+	if in.Enabled != nil {
+		rs.Enabled = boolInt(*in.Enabled)
+	}
+	if in.VenueUse != nil {
+		rs.VenueUse = boolInt(*in.VenueUse)
+	}
+}
 
 func boolInt(b bool) int64 {
 	if b {

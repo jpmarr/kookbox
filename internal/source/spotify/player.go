@@ -117,10 +117,13 @@ type ConnectPlayer struct {
 	endAt     time.Time
 	resumeBy  time.Time
 	pauseSure bool
-	playedAt  time.Time
-	pend      *room.PlayerEvent
-	stopTries int
-	waiters   []func()
+	// mutePaused marks a pause standing in for a mute the device refused.
+	mutePaused bool
+	baseline   bool
+	kickedAt   time.Time
+	pend       *room.PlayerEvent
+	stopTries  int
+	waiters    []func()
 }
 
 var _ room.Player = (*ConnectPlayer)(nil)
@@ -215,32 +218,58 @@ func (p *ConnectPlayer) Resume() {
 			return
 		}
 		p.paused = false
-		if p.ph != playing {
+		if p.ph != playing || p.mutePaused {
 			return
 		}
 		if err := p.allowed(); err != nil {
 			p.halt(p.event(err))
 			return
 		}
-		p.frozen = 0
-		p.endAt = time.Now().Add(p.duration - p.progress)
-		p.resumeBy = time.Now().Add(p.t.StartTimeout)
-		err := p.callErr(func(ctx context.Context) error { return p.cfg.Remote.Resume(ctx, p.cfg.DeviceID) })
-		switch {
-		case err != nil && !isTransient(err):
-			p.halt(p.event(err))
-		case err != nil:
-			p.log.Warn("spotify resume failed", "err", err)
-		}
+		p.resume()
 	})
+}
+
+// resume restarts our paused track, unless the host has put something else on the device meanwhile.
+func (p *ConnectPlayer) resume() {
+	var st *PlayerState
+	err := p.callErr(func(ctx context.Context) (err error) {
+		st, err = p.cfg.Remote.State(ctx)
+		return err
+	})
+	if err == nil && (st == nil || st.Item == nil || st.Item.URI != p.uri || st.Device.ID != p.cfg.DeviceID) {
+		p.finish(p.event(ErrInterrupted))
+		return
+	}
+	p.frozen = 0
+	p.endAt = time.Now().Add(p.duration - p.progress)
+	p.resumeBy = time.Now().Add(p.t.StartTimeout)
+	p.kickedAt = time.Now()
+	err = p.callErr(func(ctx context.Context) error { return p.cfg.Remote.Resume(ctx, p.cfg.DeviceID) })
+	switch {
+	case err != nil && !isTransient(err):
+		p.halt(p.event(err))
+	case err != nil:
+		p.log.Warn("spotify resume failed", "err", err)
+	}
 }
 
 // SetVolume implements room.Player.
 func (p *ConnectPlayer) SetVolume(v int) {
 	p.post(func() {
 		p.volume = v
-		if (p.ph == starting || p.ph == playing) && p.applyVolume() != nil && v == 0 {
+		if p.ph != starting && p.ph != playing {
+			return
+		}
+		err := p.applyVolume()
+		switch {
+		case err != nil && v == 0 && !p.mutePaused:
+			p.mutePaused, p.pauseSure = true, false
 			p.pause(context.Background())
+		case v > 0 && p.mutePaused:
+			p.mutePaused = false
+			if p.ph == playing && !p.paused {
+				p.resume()
+			}
 		}
 	})
 }
@@ -317,9 +346,9 @@ func (p *ConnectPlayer) nextPoll() (time.Duration, bool) {
 		return p.t.StartPoll, true
 	case p.ph == stopping:
 		return min(p.t.NearPoll, p.t.StartPoll<<min(p.stopTries, 8)), true
-	case p.ph == playing && p.paused && !p.pauseSure:
+	case p.ph == playing && (p.paused || p.mutePaused) && !p.pauseSure:
 		return p.t.NearPoll, true
-	case p.ph != playing || p.paused:
+	case p.ph != playing || p.paused || p.mutePaused:
 		return 0, false
 	case !p.resumeBy.IsZero():
 		return p.t.FinalPoll, true
@@ -338,7 +367,7 @@ func (p *ConnectPlayer) start(ctx context.Context) {
 	it := p.cue
 	p.cue = nil
 	p.cur, p.stalled, p.frozen, p.failures, p.resumeBy = it, false, 0, 0, time.Time{}
-	p.ph, p.endAt, p.playedAt = starting, time.Time{}, time.Time{}
+	p.ph, p.endAt, p.kickedAt, p.mutePaused = starting, time.Time{}, time.Time{}, false
 	id, err := p.cfg.TrackID(ctx, it.Track)
 	if err == nil && !ValidTrackID(id) {
 		err = errors.New("spotify: library row has no Spotify track id")
@@ -348,13 +377,15 @@ func (p *ConnectPlayer) start(ctx context.Context) {
 		return
 	}
 	p.before = nil
-	if err := p.callErr(func(ctx context.Context) (err error) {
+	err = p.callErr(func(ctx context.Context) (err error) {
 		p.before, err = p.cfg.Remote.State(ctx)
 		return err
-	}); err != nil && !isTransient(err) {
+	})
+	if err != nil && !isTransient(err) {
 		p.finish(p.event(err))
 		return
 	}
+	p.baseline = err == nil
 	if err := p.callErr(func(ctx context.Context) error { return p.cfg.Remote.RepeatOff(ctx, p.cfg.DeviceID) }); err != nil {
 		p.log.Debug("spotify repeat off failed", "err", err)
 	}
@@ -368,7 +399,7 @@ func (p *ConnectPlayer) start(ctx context.Context) {
 	p.uri = URI(id)
 	p.deadline = time.Now().Add(p.t.StartTimeout)
 	// Until Spotify reports otherwise, assume the track may play out in full.
-	p.playedAt, p.endAt = time.Now(), time.Now().Add(it.Track.Duration)
+	p.kickedAt, p.endAt = time.Now(), time.Now().Add(it.Track.Duration)
 	if err := p.callErr(func(ctx context.Context) error { return p.cfg.Remote.Play(ctx, p.cfg.DeviceID, p.uri) }); err != nil {
 		if isTransient(err) {
 			p.halt(p.event(err))
@@ -392,7 +423,7 @@ func (p *ConnectPlayer) poll(ctx context.Context) {
 		p.pollStop(ctx, st, err)
 		return
 	}
-	if p.paused {
+	if p.paused || p.mutePaused {
 		p.confirmPause(ctx, st, err)
 		return
 	}
@@ -470,8 +501,11 @@ func (p *ConnectPlayer) pollStart(ctx context.Context, st *PlayerState, err erro
 		p.progress = time.Duration(st.ProgressMS) * time.Millisecond
 		p.endAt = time.Now().Add(p.duration - p.progress)
 		p.emit(room.Started, nil)
-		muteFailed := p.volume >= 0 && p.applyVolume() != nil && p.volume == 0
-		if p.paused || muteFailed {
+		p.mutePaused = p.volume == 0 && p.applyVolume() != nil
+		if p.volume > 0 {
+			_ = p.applyVolume()
+		}
+		if p.paused || p.mutePaused {
 			p.pause(ctx)
 		}
 		p.settled()
@@ -497,7 +531,7 @@ func (p *ConnectPlayer) confirmPause(ctx context.Context, st *PlayerState, err e
 func (p *ConnectPlayer) pollStop(ctx context.Context, st *PlayerState, err error) {
 	stopped := err == nil && (st == nil || !st.IsPlaying || st.Device.ID != p.cfg.DeviceID)
 	switch {
-	case stopped && time.Since(p.playedAt) >= p.t.StopSettle:
+	case stopped && time.Since(p.kickedAt) >= p.t.StopSettle:
 		p.finish(p.pend)
 	case stopped:
 	case err != nil && !isTransient(err) && !time.Now().Before(p.endAt.Add(p.t.FinalWindow)):
@@ -506,6 +540,7 @@ func (p *ConnectPlayer) pollStop(ctx context.Context, st *PlayerState, err error
 		}
 		p.finish(p.pend)
 	case err != nil && !isTransient(err):
+		p.stopTries++
 	default:
 		p.stopTries++
 		if p.stopTries == p.t.MaxFailures && p.pend != nil && p.pend.Kind == room.Ended && !p.stalled {
@@ -521,6 +556,9 @@ func (p *ConnectPlayer) pollStop(ctx context.Context, st *PlayerState, err error
 func (p *ConnectPlayer) fresh(st *PlayerState) bool {
 	if st == nil || !st.IsPlaying || st.Item == nil || st.Device.ID != p.cfg.DeviceID {
 		return false
+	}
+	if !p.baseline {
+		return st.Item.URI == p.uri || st.ProgressMS < 3000
 	}
 	b := p.before
 	if b == nil || b.Item == nil || !b.IsPlaying {

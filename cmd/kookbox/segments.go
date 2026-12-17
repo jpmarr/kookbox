@@ -10,6 +10,8 @@ import (
 
 type side int
 
+const streamSettle = 500 * time.Millisecond
+
 const (
 	noSide side = iota
 	streamSide
@@ -187,6 +189,10 @@ func (p *segmentPlayer) dispatch() {
 		p.give(noSide, nil)
 	case want == deviceSide && p.draining:
 		p.give(noSide, nil)
+	case want == deviceSide && p.given == streamSide:
+		// The stream may already have started the withdrawn cue; give its Started time to arrive.
+		p.give(noSide, nil)
+		p.drain(max(p.handover, streamSettle))
 	case want == deviceSide:
 		p.giveDevice()
 	default:
@@ -272,7 +278,7 @@ func (p *segmentPlayer) event(from side, ev room.PlayerEvent) {
 		if p.active == from && p.playing == ev.EntryID {
 			p.active, p.playing = noSide, ""
 			if from == streamSide && p.handover > 0 {
-				p.drain()
+				p.drain(p.handover)
 			}
 		}
 	case room.Failed:
@@ -290,11 +296,11 @@ func (p *segmentPlayer) event(from side, ev room.PlayerEvent) {
 }
 
 // drain holds device items back while the stream's last audio leaves sink and browser buffers.
-func (p *segmentPlayer) drain() {
+func (p *segmentPlayer) drain(d time.Duration) {
 	p.draining = true
 	p.drainGen++
 	gen := p.drainGen
-	time.AfterFunc(p.handover, func() {
+	time.AfterFunc(d, func() {
 		p.post(func() {
 			if p.drainGen == gen {
 				p.draining = false

@@ -279,10 +279,20 @@ func TestSegmentsFirstDeviceClearsTheStreamCue(t *testing.T) {
 	time.Sleep(20 * time.Millisecond)
 	p.Cue(spotifyItem("s"))
 	time.Sleep(20 * time.Millisecond)
+	r.mu.Lock()
+	early := len(r.players)
+	r.mu.Unlock()
+	if early != 0 {
+		t.Fatal("device cued before a withdrawn stream cue could report starting")
+	}
 	p.Resume()
 	select {
 	case ev := <-rec.ch:
 		t.Fatalf("replaced stream cue still played: %+v", ev)
 	case <-time.After(100 * time.Millisecond):
+	}
+	time.Sleep(streamSettle)
+	if cue, _ := r.player(t).lastCue(); cue != "s" {
+		t.Fatalf("device cue %q", cue)
 	}
 }

@@ -81,6 +81,8 @@ type Config struct {
 	ImageURL    string
 	Transport   http.RoundTripper
 	Now         func() time.Time
+	// LinkGuard, if set, runs install once a consent attempt has been verified, e.g. after stopping playback.
+	LinkGuard func(ctx context.Context, install func() error) error
 }
 
 // Account holds the host's link and hands out access tokens.
@@ -228,21 +230,32 @@ func (a *Account) CompleteLink(ctx context.Context, state, code, userID, deviceI
 	if err != nil {
 		return err
 	}
-	// Holding mu waits out any refresh of the old link; the new generation then shuts out its stale writes.
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	n, err := a.cfg.Queries.LinkSpotifyAccount(ctx, db.LinkSpotifyAccountParams{
-		RefreshToken: sealed, Scope: tok.scope, Generation: p.Generation,
-		LinkedBy:    sql.NullString{String: userID, Valid: true},
-		ConsentedAt: sql.NullInt64{Int64: a.now().UnixMilli(), Valid: true},
-	})
+	install := func() error {
+		// Holding mu waits out any refresh of the old link; the new generation then shuts out its stale writes.
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		n, err := a.cfg.Queries.LinkSpotifyAccount(ctx, db.LinkSpotifyAccountParams{
+			RefreshToken: sealed, Scope: tok.scope, Generation: p.Generation,
+			LinkedBy:    sql.NullString{String: userID, Valid: true},
+			ConsentedAt: sql.NullInt64{Int64: a.now().UnixMilli(), Valid: true},
+		})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return ErrLinkExpired
+		}
+		a.access, a.expiry, a.generation = tok.access, tok.expiry, p.Generation+1
+		return nil
+	}
+	if a.cfg.LinkGuard != nil {
+		err = a.cfg.LinkGuard(ctx, install)
+	} else {
+		err = install()
+	}
 	if err != nil {
 		return err
 	}
-	if n == 0 {
-		return ErrLinkExpired
-	}
-	a.access, a.expiry, a.generation = tok.access, tok.expiry, p.Generation+1
 	if extra := extraScopes(tok.scope); len(extra) > 0 {
 		a.log.Warn("spotify granted more scopes than requested; remove access at spotify.com/account/apps or use a dedicated app", "extra", extra)
 	}
@@ -306,6 +319,9 @@ func (a *Account) token(ctx context.Context) (string, error) {
 		return "", err
 	}
 	if missingScopes(tok.scope) {
+		if err := a.cfg.Queries.MarkSpotifyRelink(ctx, row.Generation); err != nil {
+			return "", err
+		}
 		return "", ErrScope
 	}
 	stored := row.RefreshToken
