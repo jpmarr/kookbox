@@ -43,3 +43,21 @@ func TestOpenRegular(t *testing.T) {
 		t.Fatalf("directory: %v", err)
 	}
 }
+
+func TestOpenRegularRefusesSymlinks(t *testing.T) {
+	dir := t.TempDir()
+	private := filepath.Join(t.TempDir(), "private.jpg")
+	if err := os.WriteFile(private, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "cover.jpg")
+	if err := os.Symlink(private, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := OpenRegular(link); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("symlink: %v", err)
+	}
+	if got, err := findSidecar(dir); err != nil || got != "" {
+		t.Fatalf("sidecar via symlink: %q, %v", got, err)
+	}
+}
