@@ -9,6 +9,7 @@ import '../../ui/track_info.dart';
 import '../common.dart';
 import '../skin.dart';
 import '../skin_scope.dart';
+import 'controls.dart';
 import 'materials.dart';
 
 class NeoGelAvatar extends StatelessWidget {
@@ -175,11 +176,6 @@ class NeoGelBalloon extends StatelessWidget {
   }
 }
 
-String _subLine(QueueEntry e) => [
-  if (e.track.artist.isNotEmpty) e.track.artist,
-  if (e.locked) 'locked',
-].join(' · ');
-
 class NeoGelPlayingTile extends StatelessWidget {
   const NeoGelPlayingTile(this.d, {super.key});
 
@@ -212,6 +208,7 @@ class NeoGelPlayingTile extends StatelessWidget {
         ),
       );
     }
+    if (d.compact) return _compact(context, e);
     return LayoutBuilder(
       builder: (context, box) => _playing(
         context,
@@ -223,6 +220,68 @@ class NeoGelPlayingTile extends StatelessWidget {
     );
   }
 
+  Widget _compact(BuildContext context, QueueEntry e) {
+    final t = context.tokens;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+      child: GelSurface(
+        key: const Key('now-playing-pinned'),
+        kind: GelKind.glass,
+        radius: t.number(Tk.radiusTile) + 4,
+        glow: .6,
+        blur: true,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 12, 6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  ArtThumb(track: e.track, size: 40, radius: 9),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          e.track.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: figtree(14, 750, t.color(Tk.onSurface)),
+                        ),
+                        Text(
+                          e.track.artist,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: figtree(11.5, 500, glassWhite(t, .62)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  requesterAvatar(context, e, 26),
+                ],
+              ),
+              if (_progress(e) case final bar?)
+                Padding(padding: const EdgeInsets.only(top: 4), child: bar(3)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget Function(double height)? _progress(QueueEntry e) {
+    final listenable = d.progress;
+    if (d.elapsedMs == null || e.track.durationMs <= 0 || listenable == null) {
+      return null;
+    }
+    return (height) => ValueListenableBuilder<double>(
+      valueListenable: listenable,
+      builder: (context, v, _) => NeoGelProgress(value: v, height: height),
+    );
+  }
+
   Widget _playing(
     BuildContext context,
     QueueEntry e,
@@ -231,6 +290,9 @@ class NeoGelPlayingTile extends StatelessWidget {
     double art,
   ) {
     final t = context.tokens;
+    final bar = _progress(e);
+    final elapsed = d.elapsedMs ?? 0, duration = e.track.durationMs;
+    final times = figtree(12 * scale, 600, glassWhite(t, .6));
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       child: GelSurface(
@@ -241,59 +303,81 @@ class NeoGelPlayingTile extends StatelessWidget {
         blur: true,
         child: Padding(
           padding: EdgeInsets.all(14 * scale),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ArtThumb(track: e.track, size: art, radius: 14 * scale),
-              SizedBox(width: 14 * scale),
-              Expanded(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: art),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'NOW PLAYING',
-                        style: figtree(
-                          10.5 * scale,
-                          700,
-                          Color.lerp(
-                            t.color(Tk.accent),
-                            t.color(Tk.onSurface),
-                            .45,
-                          )!,
-                        ).copyWith(letterSpacing: 1.5 * scale),
-                      ),
-                      SizedBox(height: 3 * scale),
-                      Text(
-                        e.track.title,
-                        maxLines: d.large ? 2 : 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: figtree(
-                          19 * scale,
-                          750,
-                          t.color(Tk.onSurface),
-                          height: 1.15,
-                        ),
-                      ),
-                      SizedBox(height: 2 * scale),
-                      Text(
-                        describeTrack(e.track),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: figtree(13 * scale, 500, glassWhite(t, .66)),
-                      ),
-                      SizedBox(height: 10 * scale),
-                      _requesterRow(context, e, scale),
-                      ?SourceLink.of(e.track),
-                    ],
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ArtThumb(track: e.track, size: art, radius: 14 * scale),
+                  SizedBox(width: 14 * scale),
+                  Expanded(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: art),
+                      child: _details(context, e, scale),
+                    ),
                   ),
-                ),
+                ],
               ),
+              if (bar != null) ...[
+                SizedBox(height: 12 * scale),
+                bar(5 * scale),
+                SizedBox(height: 4 * scale),
+                Row(
+                  children: [
+                    Text(
+                      formatClock(elapsed),
+                      key: const Key('elapsed'),
+                      style: times,
+                    ),
+                    const Spacer(),
+                    Text(
+                      '−${formatClock(math.max(duration - elapsed, 0))}',
+                      key: const Key('remaining'),
+                      style: times,
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _details(BuildContext context, QueueEntry e, double scale) {
+    final t = context.tokens;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'NOW PLAYING',
+          style: figtree(
+            10.5 * scale,
+            700,
+            Color.lerp(t.color(Tk.accent), t.color(Tk.onSurface), .45)!,
+          ).copyWith(letterSpacing: 1.5 * scale),
+        ),
+        SizedBox(height: 3 * scale),
+        Text(
+          e.track.title,
+          maxLines: d.large ? 2 : 1,
+          overflow: TextOverflow.ellipsis,
+          style: figtree(19 * scale, 750, t.color(Tk.onSurface), height: 1.15),
+        ),
+        SizedBox(height: 2 * scale),
+        Text(
+          describeTrack(e.track),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: figtree(13 * scale, 500, glassWhite(t, .66)),
+        ),
+        SizedBox(height: 10 * scale),
+        _requesterRow(context, e, scale),
+        ?SourceLink.of(e.track),
+      ],
     );
   }
 }
@@ -333,88 +417,123 @@ class NeoGelQueueTile extends StatelessWidget {
     final scale = d.large ? 1.4 : 1.0;
     final art = (played ? 26.0 : 38.0) * scale;
     final glow = d.flash.clamp(0.0, 1.0);
+    final muted = glassWhite(t, .55);
+    final sub = [
+      if (e.track.artist.isNotEmpty) e.track.artist,
+      if (d.detail case final detail?)
+        detail
+      else if (played)
+        'played'
+      else if (d.position != null)
+        '#${d.position}',
+    ].join(' · ');
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 3, 14, 3),
-      child: Opacity(
-        opacity: played ? .5 : 1,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(t.number(Tk.radiusTile)),
-            boxShadow: glow > 0
-                ? [
-                    BoxShadow(
-                      color: t.color(Tk.accent).withValues(alpha: .5 * glow),
-                      blurRadius: 18 * glow,
-                    ),
-                  ]
-                : null,
-          ),
-          child: GlassPanel(
-            radius: t.number(Tk.radiusTile),
-            fill: .06 + .06 * glow,
-            rim: .08 + .3 * glow,
-            padding: EdgeInsets.fromLTRB(6, played ? 4 : 6, 10, played ? 4 : 6),
-            child: Row(
-              children: [
-                ArtThumb(track: e.track, size: art, radius: 8 * scale),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(t.number(Tk.radiusTile)),
+          boxShadow: glow > 0
+              ? [
+                  BoxShadow(
+                    color: t.color(Tk.accent).withValues(alpha: .5 * glow),
+                    blurRadius: 18 * glow,
+                  ),
+                ]
+              : null,
+        ),
+        child: GlassPanel(
+          radius: t.number(Tk.radiusTile),
+          fill: .06 + .06 * glow,
+          rim: .08 + .3 * glow,
+          padding: EdgeInsets.fromLTRB(6, played ? 4 : 6, 10, played ? 4 : 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: Opacity(
+                  opacity: d.skipping ? .4 : 1,
+                  child: Row(
                     children: [
-                      Text(
-                        e.track.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: figtree(
-                          (played ? 12 : 14) * scale,
-                          650,
-                          t.color(Tk.onSurface),
-                        ),
-                      ),
-                      Row(
-                        children: [
-                          if (e.locked)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 3),
-                              child: Icon(
-                                Icons.lock,
-                                size: 11 * scale,
-                                color: t.color(Tk.balloon),
-                              ),
-                            ),
-                          Flexible(
-                            child: Text(
-                              [
-                                if (played)
-                                  'played'
-                                else if (d.position != null)
-                                  '#${d.position}',
-                                _subLine(e),
-                              ].where((s) => s.isNotEmpty).join(' · '),
+                      ArtThumb(track: e.track, size: art, radius: 8 * scale),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              e.track.title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: figtree(
-                                (played ? 10 : 11.5) * scale,
-                                500,
-                                glassWhite(t, .55),
-                              ),
+                              style:
+                                  figtree(
+                                    (played ? 12 : 14) * scale,
+                                    650,
+                                    t.color(Tk.onSurface),
+                                  ).copyWith(
+                                    decoration: d.skipping
+                                        ? TextDecoration.lineThrough
+                                        : null,
+                                  ),
                             ),
-                          ),
-                        ],
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    sub,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: figtree(
+                                      (played ? 10 : 11.5) * scale,
+                                      500,
+                                      muted,
+                                    ),
+                                  ),
+                                ),
+                                if (e.locked) ...[
+                                  Text(
+                                    ' · ',
+                                    style: figtree(11.5 * scale, 500, muted),
+                                  ),
+                                  Icon(
+                                    Icons.lock,
+                                    key: const Key('tile-locked'),
+                                    size: 11 * scale,
+                                    color: t.color(Tk.balloon),
+                                  ),
+                                  Text(
+                                    ' locked',
+                                    style: figtree(11.5 * scale, 500, muted),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
                 ),
-                ?SourceLink.of(e.track),
-                const SizedBox(width: 6),
+              ),
+              ?SourceLink.of(e.track),
+              if (d.poll case final poll? when !played)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: NeoGelPollPie(poll, size: 24 * scale),
+                ),
+              const SizedBox(width: 6),
+              if (d.skipping)
+                Icon(
+                  Icons.skip_next,
+                  key: const Key('tile-skipping'),
+                  size: 22 * scale,
+                  color: t.color(Tk.danger),
+                )
+              else
                 requesterAvatar(
                   context,
                   e,
                   math.max(22, 26 * scale) * (played ? .85 : 1),
                 ),
-              ],
-            ),
+            ],
           ),
         ),
       ),

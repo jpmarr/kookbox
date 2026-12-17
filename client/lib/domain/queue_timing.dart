@@ -44,13 +44,5 @@ String pollForecast(Poll poll) {
 
 String formatMinutes(int ms) {
   final s = (ms / 1000).round();
-  if (s < 60) return '${s}s';
-  final m = s ~/ 60;
-  return '${m}m';
-}
-
-String formatClock(int ms) {
-  final s = (ms ~/ 1000).clamp(0, 359999);
-  final m = s ~/ 60, r = s % 60;
-  return '$m:${r.toString().padLeft(2, '0')}';
+  return s < 60 ? '${s}s' : '${s ~/ 60}m';
 }

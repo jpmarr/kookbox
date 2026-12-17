@@ -30,12 +30,22 @@ class ChoreographedQueue extends StatefulWidget {
     this.historyExtent = 35,
     this.historyLimit = 3,
     this.gap = 6,
+    this.queueHeader,
+    this.queueHeaderExtent = 0,
+    this.playingSlot,
   });
 
   final QueueChoreographer choreographer;
   final QueueTileBuilder builder;
   final double queuedExtent, playingExtent, historyExtent, gap;
   final int historyLimit;
+
+  /// Sits in the flow above the first queued tile, or at the end without one.
+  final Widget? queueHeader;
+  final double queueHeaderExtent;
+
+  /// Receives the playing tile's top and height in the flow after each frame.
+  final ValueNotifier<(double, double)?>? playingSlot;
 
   @override
   State<ChoreographedQueue> createState() => _ChoreographedQueueState();
@@ -115,7 +125,8 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
         old.playingExtent != widget.playingExtent ||
         old.historyExtent != widget.historyExtent ||
         old.historyLimit != widget.historyLimit ||
-        old.gap != widget.gap) {
+        old.gap != widget.gap ||
+        old.queueHeaderExtent != widget.queueHeaderExtent) {
       // The new extents already apply; start from what was drawn.
       _reconcile(from: _drawn);
     }
@@ -186,32 +197,63 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     return h + widget.gap * (h / _extent(t.role)).clamp(0.0, 1.0);
   }
 
+  double get _headerExtent =>
+      widget.queueHeader == null ? 0 : widget.queueHeaderExtent;
+
   /// Ignores offsets and fading tiles, so reorders keep the scroll extent.
   double _flowExtent() {
     var y = 0.0, trailing = 0.0;
+    var header = false;
     for (final id in _flow) {
       final t = _tiles[id];
       if (t == null || t.fixedTop != null) continue;
+      if (!header && t.role == TileRole.queued) {
+        header = true;
+        y += _headerExtent;
+      }
       final h = math.max(0.0, t.height.value);
       y += _span(t);
       trailing = _span(t) - h;
     }
-    return y - trailing;
+    return header ? y - trailing : y - trailing + _headerExtent;
   }
+
+  double _headerTop = 0;
 
   Map<String, double> _tops() {
     final tops = <String, double>{};
     var y = 0.0;
+    double? header;
     for (final id in _flow) {
       final t = _tiles[id];
       if (t == null || t.fixedTop != null) continue;
+      if (header == null && t.role == TileRole.queued) {
+        header = y;
+        y += _headerExtent;
+      }
       tops[id] = y + t.offset.value;
       y += _span(t);
     }
+    _headerTop = header ?? y;
     for (final MapEntry(key: id, value: t) in _tiles.entries) {
       if (t.fixedTop case final top?) tops[id] = top;
     }
     return tops;
+  }
+
+  void _publishSlot(Map<String, double> tops) {
+    final slot = widget.playingSlot;
+    if (slot == null) return;
+    (double, double)? next;
+    for (final MapEntry(key: id, value: t) in _tiles.entries) {
+      if (t.role == TileRole.playing && !t.exiting && tops[id] != null) {
+        next = (tops[id]!, math.max(0, t.height.value));
+      }
+    }
+    if (slot.value == next) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) slot.value = next;
+    });
   }
 
   _Tile _create(QueueEntry e, TileRole role, double height) {
@@ -496,6 +538,8 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
   Widget build(BuildContext context) {
     final tops = _drawn = _tops();
     final extent = _flowExtent();
+    _publishSlot(tops);
+    final header = widget.queueHeader;
     final tiles = [
       ..._tiles.entries.where((e) => e.value.exiting),
       ..._tiles.entries.where((e) => !e.value.exiting),
@@ -505,6 +549,22 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
+          if (header != null)
+            Positioned(
+              key: const ValueKey('queue-header'),
+              top: _headerTop,
+              left: 0,
+              right: 0,
+              height: _headerExtent,
+              child: ClipRect(
+                child: OverflowBox(
+                  alignment: Alignment.topCenter,
+                  minHeight: 0,
+                  maxHeight: double.infinity,
+                  child: header,
+                ),
+              ),
+            ),
           for (final MapEntry(key: id, value: t) in tiles)
             Positioned(
               key: ValueKey('tile-$id'),

@@ -243,9 +243,12 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
             _Section('Queue tiles', QueueList(queue: _queue)),
             _Section(
               'History tile',
-              s.queueTile(
-                context,
-                QueueTileData(entry: _queue.last, role: TileRole.history),
+              Opacity(
+                opacity: .5,
+                child: s.queueTile(
+                  context,
+                  QueueTileData(entry: _queue.last, role: TileRole.history),
+                ),
               ),
             ),
             _Section(

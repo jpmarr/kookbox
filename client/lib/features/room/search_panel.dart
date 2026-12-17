@@ -17,16 +17,30 @@ class SearchPanel extends StatefulWidget {
     required this.send,
     this.enabled = true,
     this.sources,
+    this.finder,
   });
 
   final Future<Result> Function(Command) send;
   final bool enabled;
+  final LibraryFinder? finder;
 
   /// Changes when the room's searchable sources may have changed, which reruns the search.
   final Object? sources;
 
   @override
   State<SearchPanel> createState() => _SearchPanelState();
+}
+
+/// Asks a [SearchPanel] to search for something from elsewhere in the room.
+class LibraryFinder extends ChangeNotifier {
+  String _query = '';
+
+  String get query => _query;
+
+  void find(String query) {
+    _query = query;
+    notifyListeners();
+  }
 }
 
 class _Group {
@@ -94,6 +108,10 @@ class _SearchPanelState extends State<SearchPanel>
   @override
   void didUpdateWidget(SearchPanel old) {
     super.didUpdateWidget(old);
+    if (old.finder != widget.finder) {
+      old.finder?.removeListener(_find);
+      widget.finder?.addListener(_find);
+    }
     final active = _groups.isNotEmpty || _searching;
     if (old.sources != widget.sources && active) _refreshWhenLive = true;
     if (_refreshWhenLive && widget.enabled) {
@@ -104,10 +122,25 @@ class _SearchPanelState extends State<SearchPanel>
   }
 
   @override
+  void initState() {
+    super.initState();
+    widget.finder?.addListener(_find);
+  }
+
+  @override
   void dispose() {
+    widget.finder?.removeListener(_find);
     _debounce?.cancel();
     _controller.dispose();
     super.dispose();
+  }
+
+  void _find() {
+    final query = widget.finder!.query;
+    _controller.text = query;
+    _debounce?.cancel();
+    if (_recent) setState(() => _recent = false);
+    _search(query);
   }
 
   void _onChanged(String text) {

@@ -9,9 +9,7 @@ class QueueView {
     List<QueueEntry> queue, {
     List<QueueEntry> history = const [],
   }) : queue = List.unmodifiable(
-         nowPlaying == null
-             ? queue
-             : queue.where((e) => e.id != nowPlaying.id),
+         nowPlaying == null ? queue : queue.where((e) => e.id != nowPlaying.id),
        ),
        history = List.unmodifiable(
          history.where(

@@ -151,12 +151,17 @@ class MinimalSkin extends Skin {
                         color: d.role == TileRole.history
                             ? t.color(Tk.muted)
                             : t.color(Tk.onSurface),
+                        decoration: d.skipping
+                            ? TextDecoration.lineThrough
+                            : null,
                       ),
                 ),
                 Text(
                   [
                     describeTrack(e.track),
                     requester(e),
+                    ?d.detail,
+                    if (e.locked) 'locked',
                   ].where((s) => s.isNotEmpty).join(' / ').toUpperCase(),
                   style: _label(t),
                 ),
@@ -206,6 +211,20 @@ class MinimalSkin extends Skin {
                 style: const TextStyle(fontStyle: FontStyle.italic),
               ),
             ?SourceLink.of(e.track),
+            if (d.progress case final progress? when d.elapsedMs != null)
+              Padding(
+                padding: EdgeInsets.only(top: u, right: u * 2),
+                child: ValueListenableBuilder<double>(
+                  valueListenable: progress,
+                  builder: (context, v, _) => LinearProgressIndicator(
+                    key: const Key('track-progress'),
+                    value: v.clamp(0.0, 1.0),
+                    minHeight: u / 2,
+                    color: t.color(Tk.accent),
+                    backgroundColor: t.color(Tk.surfaceAlt),
+                  ),
+                ),
+              ),
           ],
         ],
       ),

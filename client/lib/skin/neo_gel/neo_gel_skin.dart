@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../motion/choreographed_queue.dart';
 import '../../motion/motion_profile.dart';
 import '../../theme/core_tokens.dart';
 import '../../theme/tokens.dart';
@@ -132,6 +133,13 @@ class NeoGelSkin extends Skin {
   @override
   Widget background(BuildContext context, ThemeTokens t) =>
       NeoGelBackground(tokens: t);
+
+  @override
+  double tileExtent(TileRole role) => switch (role) {
+    TileRole.history => 40,
+    TileRole.playing => 190,
+    TileRole.queued => 56,
+  };
 
   @override
   Widget queueTile(BuildContext context, QueueTileData d) => NeoGelQueueTile(d);

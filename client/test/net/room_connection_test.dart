@@ -28,8 +28,11 @@ class Harness {
       onChange: views.add,
       wakeups: wakeups.stream,
       backoff: Backoff(random: Random(0)),
+      localNow: () => localNow,
     );
   }
+
+  int localNow = 0;
 
   final FakeAsync async;
   AuthCheck auth;
@@ -538,6 +541,34 @@ void main() {
       expect(t.closed, isTrue);
       async.elapse(const Duration(minutes: 1));
       expect(h.transports, hasLength(1));
+    });
+  });
+
+  test('the server clock offset comes from fresh events only', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.live(seq: 5);
+      expect(h.conn.view.serverOffsetMs, isNull);
+      h.localNow = 1000;
+      h.event(queueEvent(room, 6, [])..atUnixMs = Int64(5000));
+      expect(h.conn.view.serverOffsetMs, 4000);
+      expect(h.conn.view.serverNow(2000), 6000);
+      h.localNow = 2000;
+      h.event(queueEvent(room, 7, [])..atUnixMs = Int64(5500));
+      expect(h.conn.view.serverOffsetMs, 4000, reason: 'a delayed sample');
+
+      h.t.serverClose(1006);
+      h.flush();
+      async.elapse(const Duration(seconds: 1));
+      h.localNow = 10000;
+      h.openAndJoin();
+      h.joined(epoch: 'e1', seq: 9, resumed: true);
+      h.event(queueEvent(room, 8, [])..atUnixMs = Int64(6000));
+      h.event(queueEvent(room, 9, [])..atUnixMs = Int64(7000));
+      expect(h.conn.view.serverOffsetMs, 4000, reason: 'replays are stale');
+      h.localNow = 11000;
+      h.event(queueEvent(room, 10, [])..atUnixMs = Int64(13000));
+      expect(h.conn.view.serverOffsetMs, 2000);
     });
   });
 }

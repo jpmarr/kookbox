@@ -131,6 +131,7 @@ Map<String, Envelope> goldens() => {
           atStreamPosMs: bigInt,
           elapsedMs: 4294967295,
           running: true,
+          atUnixMs: Int64(1797000000000),
         ),
       ),
   ),

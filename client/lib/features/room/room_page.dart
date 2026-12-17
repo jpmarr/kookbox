@@ -11,6 +11,7 @@ import 'devices_sheet.dart';
 import 'handoff_sheet.dart';
 import 'join_requests.dart';
 import 'join_settings.dart';
+import 'play_queue.dart';
 import 'queue_view.dart';
 import 'search_panel.dart';
 import 'room_shell.dart';
@@ -55,6 +56,18 @@ class _RoomView extends ConsumerStatefulWidget {
 
 class _RoomViewState extends ConsumerState<_RoomView> {
   var _tab = 0;
+  final _finder = LibraryFinder();
+
+  @override
+  void dispose() {
+    _finder.dispose();
+    super.dispose();
+  }
+
+  void _find(String query) {
+    setState(() => _tab = 1);
+    _finder.find(query);
+  }
 
   static const _tabs = [
     (Icons.queue_music, 'Playlist'),
@@ -175,13 +188,14 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                 child: IndexedStack(
                   index: _tab,
                   children: [
-                    ListView(
+                    PlayQueue(
+                      view: view,
+                      send: room.send,
+                      onFind: _find,
+                      self: session.userId,
+                      canSkip: session.may(roomId, 'skip'),
+                      canVote: session.may(roomId, 'vote'),
                       padding: const EdgeInsets.only(bottom: 110),
-                      children: [
-                        NowPlaying(entry: nowPlaying),
-                        const SectionLabel('Up next'),
-                        QueueList(queue: view.room.queue),
-                      ],
                     ),
                     ListView(
                       padding: const EdgeInsets.only(bottom: 110),
@@ -190,6 +204,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                           send: room.send,
                           enabled: view.status == LinkStatus.live,
                           sources: (view.room.epoch, spotify?.available),
+                          finder: _finder,
                         ),
                       ],
                     ),

@@ -18,6 +18,9 @@ class QueueTileData {
     this.flash = 0,
     this.position,
     this.large = false,
+    this.detail,
+    this.skipping = false,
+    this.poll,
   });
 
   final QueueEntry entry;
@@ -25,13 +28,29 @@ class QueueTileData {
   final double flash;
   final int? position;
   final bool large;
+
+  /// When it is due, or how it ended.
+  final String? detail;
+  final bool skipping;
+  final PollData? poll;
 }
 
 class PlayingData {
-  const PlayingData({required this.entry, this.large = false});
+  const PlayingData({
+    required this.entry,
+    this.large = false,
+    this.compact = false,
+    this.elapsedMs,
+    this.progress,
+  });
 
   final QueueEntry? entry;
   final bool large;
+
+  /// The pinned header form.
+  final bool compact;
+  final int? elapsedMs;
+  final ValueListenable<double>? progress;
 }
 
 class PollOption {
@@ -160,6 +179,13 @@ abstract class Skin {
   Set<String> get assets => const {};
 
   ThemeData material(ThemeTokens t);
+
+  /// Flow height of a queue tile, before text scaling.
+  double tileExtent(TileRole role) => switch (role) {
+    TileRole.history => 40,
+    TileRole.playing => 120,
+    TileRole.queued => 58,
+  };
 
   Widget background(BuildContext context, ThemeTokens t);
   Widget queueTile(BuildContext context, QueueTileData d);

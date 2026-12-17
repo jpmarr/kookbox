@@ -1,0 +1,412 @@
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../domain/choreography.dart';
+import '../../domain/queue_timing.dart';
+import '../../motion/choreographed_queue.dart';
+import '../../motion/motion_scope.dart';
+import '../../motion/queue_choreographer.dart';
+import '../../net/room_connection.dart';
+import '../../protocol/protocol.dart';
+import '../../skin/skin.dart';
+import '../../skin/skin_scope.dart';
+import '../../state/room_state.dart';
+import 'queue_menu.dart';
+import 'queue_text.dart';
+import 'queue_view.dart';
+import 'room_shell.dart';
+
+typedef LocalClock = int Function();
+
+int _wallClock() => DateTime.now().millisecondsSinceEpoch;
+
+/// The room's queue: played history, the playing tile (pinned while scrolled
+/// past) and what's up next, with tooltips and per-entry menus.
+class PlayQueue extends StatefulWidget {
+  const PlayQueue({
+    super.key,
+    required this.view,
+    required this.send,
+    required this.onFind,
+    this.self,
+    this.canSkip = false,
+    this.canVote = false,
+    this.padding = EdgeInsets.zero,
+    this.clock = _wallClock,
+  });
+
+  final RoomView view;
+  final Future<Result> Function(Command) send;
+  final ValueChanged<String> onFind;
+  final String? self;
+  final bool canSkip, canVote;
+  final EdgeInsets padding;
+  final LocalClock clock;
+
+  @override
+  State<PlayQueue> createState() => _PlayQueueState();
+}
+
+class _PlayQueueState extends State<PlayQueue>
+    with SingleTickerProviderStateMixin {
+  late final QueueChoreographer _choreographer;
+  late final Ticker _ticker;
+  final _scroll = ScrollController();
+  final _slot = ValueNotifier<(double, double)?>(null);
+  final _progress = ValueNotifier<double>(0);
+  final _skipping = <String>{};
+  double? _playingExtent;
+  int? _second;
+
+  RoomState get _room => widget.view.room;
+
+  int? get _serverNow => widget.view.serverNow(widget.clock());
+
+  @override
+  void initState() {
+    super.initState();
+    _choreographer = QueueChoreographer(QueueView.of(_room));
+    _ticker = createTicker((_) => _tick())..start();
+  }
+
+  @override
+  void didUpdateWidget(PlayQueue old) {
+    super.didUpdateWidget(old);
+    final prev = old.view, next = widget.view;
+    if (!identical(prev.room, next.room)) {
+      final step = next.room.seq - prev.room.seq;
+      final live =
+          prev.status == LinkStatus.live &&
+          next.status == LinkStatus.live &&
+          step.toInt() <= 1;
+      _choreographer.push(QueueView.of(next.room), live: live);
+      final ids = {
+        ?next.room.nowPlaying?.id,
+        for (final e in next.room.queue) e.id,
+      };
+      _skipping.retainAll(ids);
+    }
+    _tick(rebuild: false);
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _choreographer.dispose();
+    _scroll.dispose();
+    _slot.dispose();
+    _progress.dispose();
+    super.dispose();
+  }
+
+  int? get _elapsed {
+    final now = _serverNow;
+    return now == null ? null : elapsedAt(_room, now);
+  }
+
+  void _tick({bool rebuild = true}) {
+    final duration = _room.nowPlaying?.track.durationMs ?? 0;
+    final elapsed = _elapsed;
+    _progress.value = elapsed == null || duration <= 0 ? 0 : elapsed / duration;
+    final second = elapsed == null ? null : elapsed ~/ 1000;
+    if (second != _second) {
+      _second = second;
+      if (rebuild && mounted) setState(() {});
+    }
+    final run = progressRunning(_room) && elapsed != null;
+    if (run && !_ticker.isActive) _ticker.start();
+    if (!run && _ticker.isActive) _ticker.stop();
+  }
+
+  String _clockText(int serverMs) {
+    final local = serverMs - (widget.view.serverOffsetMs ?? 0);
+    final time = TimeOfDay.fromDateTime(
+      DateTime.fromMillisecondsSinceEpoch(local),
+    );
+    return MaterialLocalizations.of(context).formatTimeOfDay(
+      time,
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+  }
+
+  PollData? _pollData(QueueEntry e) {
+    final now = _serverNow;
+    if (!pollRunning(e) || now == null) return null;
+    final p = e.poll;
+    final total = math.max(p.durationMs, 1);
+    return PollData(
+      options: [
+        PollOption('Keep', p.keepUserIds.length),
+        PollOption('Skip', p.skipUserIds.length),
+      ],
+      remaining: ((p.endsAtUnixMs.toInt() - now) / total).clamp(0.0, 1.0),
+    );
+  }
+
+  Future<void> _run(QueueAction action, QueueEntry e) async {
+    switch (action) {
+      case QueueAction.info:
+        return showTrackInfo(context, e, self: widget.self);
+      case QueueAction.find:
+        widget.onFind(
+          [e.track.artist, e.track.title].where((s) => s.isNotEmpty).join(' '),
+        );
+        return;
+      case QueueAction.skip:
+        setState(() => _skipping.add(e.id));
+        final ok = await _command(
+          Command(skip: Skip(entryId: e.id)),
+          'Could not skip ${e.track.title}',
+        );
+        if (!ok && mounted) setState(() => _skipping.remove(e.id));
+      case QueueAction.voteKeep || QueueAction.voteSkip:
+        final choice = action == QueueAction.voteKeep
+            ? VoteChoice.VOTE_CHOICE_KEEP
+            : VoteChoice.VOTE_CHOICE_SKIP;
+        await _command(
+          Command(
+            vote: Vote(entryId: e.id, choice: choice),
+          ),
+          'Could not vote on ${e.track.title}',
+        );
+    }
+  }
+
+  Future<bool> _command(Command cmd, String failure) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    String? error;
+    try {
+      await widget.send(cmd);
+    } on CommandError catch (e) {
+      error = e.error.detail.isEmpty ? e.toString() : e.error.detail;
+    } catch (e) {
+      error = '$e';
+    }
+    if (error != null && messenger != null && mounted) {
+      toastVia(messenger, ToastData('$failure: $error', kind: ToastKind.error));
+    }
+    return error == null;
+  }
+
+  void _menu(Offset at, QueueEntry e, TileRole role, List<String> notes) async {
+    final actions = queueActions(
+      e,
+      played: role == TileRole.history,
+      canSkip: widget.canSkip,
+      canVote: widget.canVote,
+      self: widget.self,
+    );
+    final picked = await showQueueMenu(
+      context,
+      at,
+      e,
+      actions: actions,
+      notes: notes,
+    );
+    if (picked != null && mounted) await _run(picked, e);
+  }
+
+  PlayingData _playingData(QueueEntry e, {bool compact = false}) => PlayingData(
+    entry: e,
+    compact: compact,
+    elapsedMs: _elapsed,
+    progress: _progress,
+  );
+
+  Widget _tile(
+    BuildContext context,
+    QueueEntry e,
+    TileRole role,
+    double flash, {
+    required Map<String, int> due,
+  }) {
+    final skin = context.skin;
+    final List<String> notes;
+    final Widget child;
+    switch (role) {
+      case TileRole.history:
+        final played = _room.played
+            .where((p) => p.entry.id == e.id)
+            .firstOrNull;
+        final (detail, note) = played == null
+            ? ('played', 'Played')
+            : playedText(played, self: widget.self);
+        notes = [note];
+        child = skin.queueTile(
+          context,
+          QueueTileData(entry: e, role: role, flash: flash, detail: detail),
+        );
+      case TileRole.playing:
+        notes = entryNotes(e);
+        child = skin.playingTile(context, _playingData(e));
+      case TileRole.queued:
+        final at = due[e.id];
+        final clock = at == null ? null : _clockText(at);
+        notes = entryNotes(e, dueAt: clock);
+        final i = _choreographer.view.queue.indexWhere((q) => q.id == e.id);
+        child = skin.queueTile(
+          context,
+          QueueTileData(
+            entry: e,
+            role: role,
+            flash: flash,
+            position: i < 0 ? null : i + 1,
+            detail: clock == null ? null : '~$clock',
+            skipping: _skipping.contains(e.id),
+            poll: _pollData(e),
+          ),
+        );
+    }
+    return QueueTileChrome(
+      key: ValueKey('chrome-${e.id}'),
+      notes: notes,
+      moreAlignment: role == TileRole.playing
+          ? Alignment.topRight
+          : Alignment.centerRight,
+      onMenu: (at) => _menu(at, e, role, notes),
+      child: child,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = context.skin;
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final now = _serverNow;
+    final due = now == null ? const <String, int>{} : dueTimes(_room, now);
+    final nowPlaying = _room.nowPlaying;
+    final empty = _room.queue.where((e) => e.id != nowPlaying?.id).isEmpty;
+    return Stack(
+      children: [
+        ListView(
+          controller: _scroll,
+          padding: widget.padding,
+          children: [
+            if (nowPlaying == null) const NowPlaying(entry: null),
+            ChoreographedQueue(
+              choreographer: _choreographer,
+              historyLimit: playedLimit,
+              gap: 0,
+              historyExtent: skin.tileExtent(TileRole.history) * scale,
+              queuedExtent: skin.tileExtent(TileRole.queued) * scale,
+              playingExtent:
+                  _playingExtent ?? skin.tileExtent(TileRole.playing) * scale,
+              queueHeader: _UpNext(empty: empty),
+              queueHeaderExtent: (empty ? 88 : 40) * scale,
+              playingSlot: _slot,
+              builder: (context, e, role, flash) =>
+                  _tile(context, e, role, flash, due: due),
+            ),
+          ],
+        ),
+        if (nowPlaying != null) _measure(nowPlaying),
+        if (nowPlaying != null) _pinned(nowPlaying),
+      ],
+    );
+  }
+
+  Widget _measure(QueueEntry e) => Positioned(
+    top: 0,
+    left: 0,
+    right: 0,
+    child: Offstage(
+      child: TickerMode(
+        enabled: false,
+        child: _SizeReporter(
+          onHeight: (h) {
+            if (_playingExtent == null || (h - _playingExtent!).abs() > .5) {
+              setState(() => _playingExtent = h);
+            }
+          },
+          child: context.skin.playingTile(context, _playingData(e)),
+        ),
+      ),
+    ),
+  );
+
+  Widget _pinned(QueueEntry e) {
+    final motion = MotionScope.of(context).profile;
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      child: ListenableBuilder(
+        listenable: Listenable.merge([_scroll, _slot]),
+        builder: (context, _) {
+          final slot = _slot.value;
+          final offset = _scroll.hasClients ? _scroll.offset : 0.0;
+          final top = widget.padding.top;
+          final show = slot != null && offset > top + slot.$1 + slot.$2 * .6;
+          return AnimatedSwitcher(
+            duration: motion.fade,
+            switchInCurve: motion.fadeCurve,
+            switchOutCurve: motion.fadeCurve,
+            child: !show
+                ? const SizedBox.shrink()
+                : KeyedSubtree(
+                    key: ValueKey('pinned-${e.id}'),
+                    child: QueueTileChrome(
+                      notes: entryNotes(e),
+                      onMenu: (at) =>
+                          _menu(at, e, TileRole.playing, entryNotes(e)),
+                      child: context.skin.playingTile(
+                        context,
+                        _playingData(e, compact: true),
+                      ),
+                    ),
+                  ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _UpNext extends StatelessWidget {
+  const _UpNext({required this.empty});
+
+  final bool empty;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      const SectionLabel('Up next'),
+      if (empty) const ListTile(dense: true, title: Text('The queue is empty')),
+    ],
+  );
+}
+
+class _SizeReporter extends SingleChildRenderObjectWidget {
+  const _SizeReporter({required this.onHeight, super.child});
+
+  final ValueChanged<double> onHeight;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderSizeReporter(onHeight);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderSizeReporter r) =>
+      r.onHeight = onHeight;
+}
+
+class _RenderSizeReporter extends RenderProxyBox {
+  _RenderSizeReporter(this.onHeight);
+
+  ValueChanged<double> onHeight;
+  double? _reported;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final h = size.height;
+    if (h == _reported) return;
+    _reported = h;
+    SchedulerBinding.instance.addPostFrameCallback((_) => onHeight(h));
+  }
+}
