@@ -22,7 +22,7 @@ type roomAccess interface {
 	Name(userID string) string
 }
 
-func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, streams *mixer.Streams, access roomAccess, onBan func(roomID int64, userID string)) (reg *room.Registry, stop func(), err error) {
+func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, streams *mixer.Streams, access roomAccess, onBan func(roomID int64, userID string), remote []source.MusicSource) (reg *room.Registry, stop func(), err error) {
 	crossfade, err := crossfadeFromEnv()
 	if err != nil {
 		return nil, nil, err
@@ -34,7 +34,8 @@ func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, strea
 	ctx, cancel := context.WithCancel(ctx)
 	players := room.TimerPlayers
 	if ffmpeg := lookBinary(logger, "KOOKBOX_FFMPEG", "ffmpeg"); ffmpeg != "" {
-		players = mixerPlayers(ctx, logger, streams, local.New(st, ffmpeg), ffmpeg, crossfade, sinks)
+		set := newSourceSet(st, append([]source.MusicSource{local.New(st, ffmpeg)}, remote...)...)
+		players = mixerPlayers(ctx, logger, streams, set.open, ffmpeg, crossfade, sinks)
 	} else {
 		logger.Warn("ffmpeg not found; rooms advance on a timer without a stream")
 		if len(sinks) > 0 {
@@ -67,7 +68,9 @@ func crossfadeFromEnv() (time.Duration, error) {
 	return d, nil
 }
 
-func mixerPlayers(ctx context.Context, logger *slog.Logger, streams *mixer.Streams, src source.AudioStreamSource, ffmpeg string, crossfade time.Duration, sinks roomSinks) room.PlayerFactory {
+type openFunc func(ctx context.Context, t room.Track, offset time.Duration) (io.ReadCloser, error)
+
+func mixerPlayers(ctx context.Context, logger *slog.Logger, streams *mixer.Streams, open openFunc, ffmpeg string, crossfade time.Duration, sinks roomSinks) room.PlayerFactory {
 	return func(slug string, emit func(room.PlayerEvent)) (room.Player, func(), error) {
 		m := mixer.New(mixer.Config{
 			Crossfade: crossfade,
@@ -83,7 +86,7 @@ func mixerPlayers(ctx context.Context, logger *slog.Logger, streams *mixer.Strea
 			_ = m.Run(ctx)
 		}()
 		stopSinks := startSinks(ctx, sinks[slug], ffmpeg, m.SubscribePCM, logger.With("room", slug))
-		return &mixerPlayer{m: m, src: src}, func() {
+		return &mixerPlayer{m: m, open: open}, func() {
 			stopSinks()
 			streams.Remove(slug)
 			cancel()
@@ -112,8 +115,8 @@ func forwardMixerEvent(e mixer.Event, emit func(room.PlayerEvent)) {
 }
 
 type mixerPlayer struct {
-	m   *mixer.Mixer
-	src source.AudioStreamSource
+	m    *mixer.Mixer
+	open openFunc
 }
 
 func (p *mixerPlayer) Cue(it *room.Item) {
@@ -121,9 +124,9 @@ func (p *mixerPlayer) Cue(it *room.Item) {
 		p.m.Cue(nil)
 		return
 	}
-	ref := source.TrackRef{Source: it.Track.Source, ID: it.Track.Ref()}
+	track := it.Track
 	p.m.Cue(&mixer.Item{ID: it.EntryID, Open: func(ctx context.Context, offset time.Duration) (io.ReadCloser, error) {
-		return p.src.Open(ctx, ref, offset)
+		return p.open(ctx, track, offset)
 	}})
 }
 
