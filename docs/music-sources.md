@@ -72,7 +72,7 @@ type Sink interface { Name() string; Run(ctx, subscribe Subscribe) error }
 ## 3. MVP set (accepted)
 
 1. **Local files**: scan with `dhowden/tag` (MP3, MP4/M4A/ALAC, OGG, FLAC), folder names as a fallback, debounced watcher. Decode with **ffmpeg** (a subprocess, shipped in the Docker image and required on bare installs). It covers every format and resampling, which keeps the Go code small.
-2. **Navidrome / OpenSubsonic**: OpenSubsonic **API-key auth** (don't also send `u`), `search3`, browse, `getCoverArt`, and server-side `stream.view` (format, maxBitRate, timeOffset). Keys stay on the server. Use an existing Go client (`supersonic-app/go-subsonic`, GPL-3) only if licence-compatible; otherwise write a thin client (it's small).
+2. **Navidrome / OpenSubsonic**: OpenSubsonic **API-key auth** (don't also send `u`), `search3`, browse, `getCoverArt`, and server-side `stream.view` (format, maxBitRate). Keys stay on the server. Implemented with a thin client; see [Navidrome / OpenSubsonic](#navidrome--opensubsonic).
 3. **Spotify Connect**: a Personal-tier app registered by the host. The host authorises once (OAuth PKCE, scopes `user-read-playback-state user-modify-playback-state`), and the server keeps the refresh token encrypted. The server searches (10 results per page; paginate), and plays on a **chosen Connect device** in the room (the Spotify desktop app on the `/display` box, a Spotify Connect speaker, a Sonos with Connect…). Track end is detected by duration timers plus `GET /me/player` polling, backing off within rate limits. Boundaries are hard cuts. Requested Spotify tracks are added to the room library like the legacy Spotify behaviour.
 4. **Outputs**: the `/display` browser speaker tab (plays `stream.mp3`), **Snapcast** (the mixer writes PCM to snapserver over TCP for synced multi-room) and, cheaply, the server sound card. The sound card goes through an ffmpeg output device (AudioToolbox on macOS, ALSA on Linux) rather than oto: ffmpeg is already required, and oto needs cgo for ALSA. Both are configured per room with `KOOKBOX_SINKS`.
 
@@ -83,6 +83,19 @@ type Sink interface { Name() string; Run(ctx, subscribe Subscribe) error }
 - **Why Connect and not the Web Playback SDK?** The SDK's `connect()` is reported to hang for dev/Personal apps, and it would put Spotify audio in our browser tab, inviting a III.7 mixing violation. Connect keeps Spotify playback inside Spotify's own app.
 - **Policy guard rails built into the product:** (a) no crossfading or ducking across Spotify boundaries; (b) the room setting "venue / commercial use" disables the Spotify source; (c) only the host authorises, so the five-user cap is never hit; (d) a terms-version check in the admin UI linking to the policy, re-reviewed after 7 Jan 2027.
 - **Spike first** ([roadmap](roadmap.md)): register a Personal-tier app; prove device listing, play-on-device, end-of-track detection, and resume after our stream segment; measure the gap between segments. Confirm the 10-result search limit and how pagination behaves.
+
+### Navidrome / OpenSubsonic
+
+Implemented in `internal/source/subsonic`, with a small stdlib client. `supersonic-app/go-subsonic` is GPL-3 and kookbox has no licence yet, so it isn't used.
+
+- **Config:** `KOOKBOX_SUBSONIC=home=http://nas.lan:4533,…`, plus `KOOKBOX_SUBSONIC_<NAME>_API_KEY` (or `_API_KEY_FILE`), `_FORMAT` and `_MAX_BITRATE`. Each server is the source `subsonic:<name>`.
+- **Auth:** API key only. `getOpenSubsonicExtensions` is called without the key first. The server must offer `apiKeyAuthentication`. With `formPost` (Navidrome has it) every call is a POST, so the key stays out of URLs and access logs. Errors 40–44 stop the source until restart: Navidrome rate-limits failed keys, so it doesn't retry. An unreachable server is retried with backoff (1 s up to 5 min).
+- **Keeping the key private:** errors are redacted, redirects are refused, the key formats as `REDACTED`, and `KOOKBOX_SUBSONIC_*_API_KEY` variables are removed from the environment at startup, so ffmpeg and ffprobe never inherit them.
+- **Catalogue:** `search3` (songs), `getArtists` → `getArtist` → `getAlbum` for browsing (the artist list is cached for a minute), `getSong`, and `getCoverArt` (600 px).
+- **Playback:** `stream` with the configured `format`/`maxBitRate`. The body is piped into ffmpeg's stdin (`internal/source/decode`), and a read that waits 30 s fails the track. Offsets are applied by ffmpeg with output-side `-ss`: Navidrome 0.65 ignores `timeOffset` whenever it serves the file raw, which it may do even when a format is requested, and input-side `-ss` on a pipe lands short.
+- **Rooms:** a Navidrome track plays once it is in the library (`tracks.source = 'subsonic:<name>'`, `source_ref` = the song id). Adding requested tracks to the library belongs to merged search.
+- **Artwork:** `GET /art/{source}/{id}` proxies art for every source. It is for signed-in members of some room, displays included. Only JPEG, PNG, GIF and WebP up to 10 MiB are served, sniffed from the bytes. Search results carry the path in `art_url`.
+- **Integration test:** `make test-navidrome` (also a CI job) generates five tagged tracks with ffmpeg and starts `navidrome/navidrome:0.65.0` (pinned by digest). It creates an admin, then a player (a ping with the password), then sets the player's API key with `PUT /api/player/{id}`. It waits for the scan and runs the `Navidrome` tests: catalogue, ISRC, art, bad key, decoding with offsets for raw/default/mp3, and a track played through the mixer.
 
 ### Local files
 
