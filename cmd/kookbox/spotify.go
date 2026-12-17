@@ -53,7 +53,8 @@ type spotifyService struct {
 // spotifyPlayer is a Connect player the service can recheck when room settings change.
 type spotifyPlayer struct {
 	*spotify.ConnectPlayer
-	s *spotifyService
+	s       *spotifyService
+	allowed func(ctx context.Context) error
 }
 
 func (p *spotifyPlayer) Stop() {
@@ -215,16 +216,15 @@ func (s *spotifyService) Device(ctx context.Context, slug string) (string, error
 }
 
 func (s *spotifyService) NewPlayer(slug, deviceID string, emit func(room.PlayerEvent)) devicePlayer {
-	p := &spotifyPlayer{s: s}
+	p := &spotifyPlayer{s: s, allowed: func(ctx context.Context) error {
+		id, err := s.Device(ctx, slug)
+		if err == nil && id != deviceID {
+			err = &room.UnavailableError{Reason: "the room's Spotify device changed"}
+		}
+		return err
+	}}
 	p.ConnectPlayer = spotify.NewConnectPlayer(spotify.PlayerConfig{
-		Remote: s.acct, DeviceID: deviceID, TrackID: s.trackID,
-		Allowed: func(ctx context.Context) error {
-			id, err := s.Device(ctx, slug)
-			if err == nil && id != deviceID {
-				err = &room.UnavailableError{Reason: "the room's Spotify device changed"}
-			}
-			return err
-		},
+		Remote: s.acct, DeviceID: deviceID, TrackID: s.trackID, Allowed: p.allowed,
 		Emit: func(ev room.PlayerEvent) {
 			s.notePlayback(deviceID, ev)
 			emit(ev)
@@ -265,11 +265,18 @@ func (s *spotifyService) recheck(ctx context.Context, within time.Duration) erro
 	ctx, cancel := context.WithTimeout(ctx, within)
 	defer cancel()
 	s.mu.Lock()
-	var done []<-chan struct{}
+	players := make([]*spotifyPlayer, 0, len(s.players))
 	for p := range s.players {
-		done = append(done, p.Recheck())
+		players = append(players, p)
 	}
 	s.mu.Unlock()
+	var done []<-chan struct{}
+	for _, p := range players {
+		// Players still allowed are left alone, so a busy one can't hold up an unrelated change.
+		if p.allowed(ctx) != nil {
+			done = append(done, p.Recheck())
+		}
+	}
 	for _, d := range done {
 		select {
 		case <-d:
