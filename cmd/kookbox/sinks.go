@@ -8,9 +8,11 @@ import (
 	"net/url"
 	"os"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 
+	"github.com/jpmarr/kookbox/internal/mixer"
 	"github.com/jpmarr/kookbox/internal/sink"
 	"github.com/jpmarr/kookbox/internal/store"
 )
@@ -50,14 +52,25 @@ func parseSinks(v string) (roomSinks, error) {
 		if err != nil {
 			return nil, fmt.Errorf("room %s: %w", slug, err)
 		}
-		key := spec.kind + " " + spec.addr + spec.device
+		key := spec.output()
 		if prev, dup := seen[key]; dup {
-			return nil, fmt.Errorf("rooms %s and %s both use %s; each needs its own output", prev, slug, strings.TrimSpace(key))
+			return nil, fmt.Errorf("rooms %s and %s both use %s; each needs its own output", prev, slug, key)
 		}
 		seen[key] = slug
 		out[slug] = append(out[slug], spec)
+		if len(out[slug]) > mixer.MaxPCMSubscribers {
+			return nil, fmt.Errorf("room %s: at most %d sinks", slug, mixer.MaxPCMSubscribers)
+		}
 	}
 	return out, nil
+}
+
+func (s sinkSpec) output() string {
+	if s.kind == "snapcast" {
+		return "snapcast " + s.addr
+	}
+	args, _ := sink.OutputArgs(runtime.GOOS, s.device)
+	return "soundcard " + strings.Join(args, " ")
 }
 
 func parseSink(raw string) (sinkSpec, error) {
@@ -94,7 +107,8 @@ func parseSink(raw string) (sinkSpec, error) {
 		if hp == "" {
 			continue
 		}
-		if h, p, err := net.SplitHostPort(hp); err != nil || h == "" || p == "" {
+		h, p, err := net.SplitHostPort(hp)
+		if n, perr := strconv.Atoi(p); err != nil || h == "" || perr != nil || n < 1 || n > 65535 {
 			return sinkSpec{}, fmt.Errorf("%q: bad address %q", raw, hp)
 		}
 	}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"net"
 	"path/filepath"
@@ -49,12 +50,27 @@ func TestParseSinksErrors(t *testing.T) {
 		"main=snapcast://h?volume=3":            "unknown option",
 		"main=snapcast://h?stream=":             "empty stream name",
 		"main=snapcast://h:":                    "bad address",
+		"main=snapcast://h:65536":               "bad address",
+		"main=snapcast://h:0":                   "bad address",
+		"main=snapcast://h?control=h:x":         "bad address",
 		"main=snapcast://h a=snapcast://h:4953": "rooms main and a both use",
 		"main=soundcard: b=soundcard:":          "both use soundcard",
 	} {
 		_, err := parseSinks(in)
 		if err == nil || !strings.Contains(err.Error(), wantErr) {
 			t.Errorf("parseSinks(%q) = %v, want %q", in, err, wantErr)
+		}
+	}
+	var many []string
+	for i := range mixer.MaxPCMSubscribers + 1 {
+		many = append(many, fmt.Sprintf("main=snapcast://h:%d", 5000+i))
+	}
+	if _, err := parseSinks(strings.Join(many, ";")); err == nil || !strings.Contains(err.Error(), "at most") {
+		t.Errorf("too many sinks: %v", err)
+	}
+	if runtime.GOOS == "linux" {
+		if _, err := parseSinks("main=soundcard: b=soundcard:default"); err == nil {
+			t.Error("default and empty ALSA devices treated as different outputs")
 		}
 	}
 	if runtime.GOOS == "darwin" {

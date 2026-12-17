@@ -52,7 +52,7 @@ Signing in: on first boot the server logs a single-use link (valid 30 minutes) t
 brew install snapcast                                   # or: apt install snapserver snapclient
 snapserver -c deploy/snapserver.conf                    # a "kookbox" source on 127.0.0.1:4953
 KOOKBOX_SINKS="main=snapcast://127.0.0.1:4953" bin/kookbox
-snapclient --host <server>                              # on each speaker; Snapdroid on Android
+snapclient tcp://<server>:1704                          # on each speaker; Snapdroid on Android
 ```
 
 - Each room needs its own `source` line (its own port and `name`) in `snapserver.conf`.

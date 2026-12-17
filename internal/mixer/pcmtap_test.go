@@ -31,6 +31,7 @@ func TestSubscribePCMMatchesEncoderInput(t *testing.T) {
 		var got []PCMBlock
 		for range 10 {
 			time.Sleep(100 * time.Millisecond)
+			synctest.Wait()
 			got = append(got, drain(blocks)...)
 		}
 		cancel()
@@ -70,11 +71,8 @@ func TestSubscribePCMDropsLaggingSubscriber(t *testing.T) {
 			time.Sleep(100 * time.Millisecond)
 			got = append(got, drain(live)...)
 		}
-		if n := len(drain(stuck)); n != tapBuffer {
-			t.Fatalf("stuck subscriber kept %d blocks, want %d", n, tapBuffer)
-		}
 		if _, ok := <-stuck; ok {
-			t.Fatal("lagging subscriber not dropped")
+			t.Fatal("lagging subscriber was not dropped, or kept its backlog")
 		}
 		if len(got) < 95 || h.m.stats.lagged.Load() != 1 {
 			t.Fatalf("live got %d blocks, lagged=%d", len(got), h.m.stats.lagged.Load())
@@ -94,7 +92,7 @@ func TestSubscribePCMDropsLaggingSubscriber(t *testing.T) {
 
 func TestSubscribePCMLimit(t *testing.T) {
 	var tap pcmTap
-	for range maxSubscribers {
+	for range MaxPCMSubscribers {
 		ch, _ := tap.subscribe()
 		select {
 		case <-ch:
@@ -102,14 +100,10 @@ func TestSubscribePCMLimit(t *testing.T) {
 		default:
 		}
 	}
-	if _, ok := <-mustSubscribe(&tap); ok {
+	over, _ := tap.subscribe()
+	if _, ok := <-over; ok {
 		t.Fatal("subscription over the limit is open")
 	}
-}
-
-func mustSubscribe(t *pcmTap) <-chan PCMBlock {
-	ch, _ := t.subscribe()
-	return ch
 }
 
 func TestSubscribePCMConcurrent(t *testing.T) {

@@ -6,8 +6,10 @@ const (
 	// BlockFrames is the number of frames in each PCMBlock.
 	BlockFrames = blockFrames
 
-	tapBuffer      = 50
-	maxSubscribers = 8
+	// MaxPCMSubscribers bounds SubscribePCM per mixer.
+	MaxPCMSubscribers = 8
+
+	tapBuffer = 50
 )
 
 // PCMBlock is one paced block of the room stream: BlockFrames frames of s16le stereo at SampleRate, starting at Pos.
@@ -24,7 +26,8 @@ type pcmTap struct {
 }
 
 // SubscribePCM returns the room stream's PCM from the next block on. The channel is closed when cancel is called,
-// when the mixer stops, or when the subscriber falls a second behind; it is returned closed if the subscriber limit is reached.
+// when the mixer stops, or when the subscriber falls a second behind (its backlog is discarded); it is returned closed
+// if the subscriber limit is reached.
 func (m *Mixer) SubscribePCM() (blocks <-chan PCMBlock, cancel func()) {
 	return m.tap.subscribe()
 }
@@ -33,7 +36,7 @@ func (t *pcmTap) subscribe() (<-chan PCMBlock, func()) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	ch := make(chan PCMBlock, tapBuffer)
-	if t.closed || len(t.subs) >= maxSubscribers {
+	if t.closed || len(t.subs) >= MaxPCMSubscribers {
 		close(ch)
 		return ch, func() {}
 	}
@@ -61,11 +64,22 @@ func (t *pcmTap) publish(b PCMBlock) (dropped int) {
 		case ch <- b:
 		default:
 			delete(t.subs, ch)
+			discard(ch)
 			close(ch)
 			dropped++
 		}
 	}
 	return dropped
+}
+
+func discard(ch chan PCMBlock) {
+	for {
+		select {
+		case <-ch:
+		default:
+			return
+		}
+	}
 }
 
 func (t *pcmTap) close() {

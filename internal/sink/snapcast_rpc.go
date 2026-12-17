@@ -15,6 +15,7 @@ const (
 	notifyCoalesce = time.Second
 	controlRetry   = 5 * time.Second
 	maxRPCMessage  = 4 << 20
+	rpcTimeout     = 5 * time.Second
 )
 
 type rpcMessage struct {
@@ -124,39 +125,45 @@ func (s *Snapcast) watchControl(ctx context.Context, report func(streamState)) e
 	}()
 
 	var nextID, pending int64
-	request := func() error {
+	want := true
+	reply := time.NewTimer(rpcTimeout)
+	reply.Stop()
+	send := func() error {
+		if !want || pending != 0 {
+			return nil
+		}
+		want = false
 		nextID++
 		pending = nextID
 		req, _ := json.Marshal(map[string]any{"id": nextID, "jsonrpc": "2.0", "method": "Server.GetStatus"})
 		if err := conn.SetWriteDeadline(time.Now().Add(writeTimeout)); err != nil {
 			return err
 		}
+		reply.Reset(rpcTimeout)
 		_, err := conn.Write(append(req, '\n'))
-		return err
-	}
-	if err := request(); err != nil {
 		return err
 	}
 	poll := time.NewTicker(statusPoll)
 	defer poll.Stop()
 	coalesce := time.NewTimer(notifyCoalesce)
 	coalesce.Stop()
-	dirty := false
+	coalescing := false
 	for {
+		if err := send(); err != nil {
+			return err
+		}
 		select {
 		case <-ctx.Done():
 			return nil
 		case err := <-readErr:
 			return err
+		case <-reply.C:
+			return errors.New("snapcast: Server.GetStatus timed out")
 		case <-poll.C:
-			if err := request(); err != nil {
-				return err
-			}
+			want = true
 		case <-coalesce.C:
-			dirty = false
-			if err := request(); err != nil {
-				return err
-			}
+			coalescing = false
+			want = true
 		case line := <-lines:
 			var msg rpcMessage
 			if err := json.Unmarshal(line, &msg); err != nil {
@@ -164,11 +171,13 @@ func (s *Snapcast) watchControl(ctx context.Context, report func(streamState)) e
 			}
 			switch {
 			case msg.ID == nil && msg.Method != "":
-				if !dirty {
-					dirty = true
+				if !coalescing {
+					coalescing = true
 					coalesce.Reset(notifyCoalesce)
 				}
 			case msg.ID != nil && *msg.ID == pending:
+				pending = 0
+				reply.Stop()
 				if msg.Error != nil {
 					return fmt.Errorf("snapcast: Server.GetStatus: %s", msg.Error.Message)
 				}

@@ -241,4 +241,24 @@ func TestSnapcastControlErrors(t *testing.T) {
 	if err := <-errc; err == nil {
 		t.Fatal("closed control connection: want error")
 	}
+
+	go func() { errc <- s.watchControl(t.Context(), func(streamState) {}) }()
+	fc = <-conns
+	fc.next(t)
+	for range 3 {
+		fc.send(t, `{"jsonrpc":"2.0","method":"Stream.OnUpdate","params":{}}`, false)
+	}
+	select {
+	case err := <-errc:
+		if err == nil || !strings.Contains(err.Error(), "timed out") {
+			t.Fatalf("silent snapserver: %v", err)
+		}
+	case <-time.After(rpcTimeout + 3*time.Second):
+		t.Fatal("silent snapserver not detected")
+	}
+	select {
+	case id := <-fc.requests:
+		t.Fatalf("request %d sent while one was outstanding", id)
+	default:
+	}
 }
