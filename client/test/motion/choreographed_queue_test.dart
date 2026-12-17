@@ -272,9 +272,7 @@ void main() {
     );
     final canvas = tester.getTopLeft(find.byKey(const Key('playground')));
     final scroll = tester.state<ScrollableState>(find.byType(Scrollable).first);
-    // One large first movement passes the pan and the scroll thresholds
-    // together, so only an off-puck pan never entering the arena lets the
-    // scroll view win.
+    // One large first move passes the pan and scroll thresholds together.
     final gesture = await tester.startGesture(canvas + const Offset(20, 200));
     await tester.pump(frame);
     await gesture.moveBy(const Offset(0, -60));
@@ -310,8 +308,7 @@ void main() {
     for (var i = 0; i < 60; i++) {
       await tester.pump(frame);
     }
-    // A new scope brings a new clock, which replaces the puck; send the
-    // new one elsewhere so the old one's spot is just canvas.
+    // A new clock replaces the puck; move the new one off the old spot.
     await tester.pumpWidget(host(const ValueKey(2)));
     await tester.tapAt(canvas + const Offset(280, 60));
     for (var i = 0; i < 60; i++) {
@@ -636,8 +633,7 @@ void main() {
 
     /// Fails if any two drawn tiles overlap, ordered by top.
     void expectNoOverlap(WidgetTester tester, String when) {
-      // A tile still opening from nothing shares its top with the tile it
-      // displaces, so ties go to the shorter tile first.
+      // An opening tile shares its top with the next; shorter first.
       final tops = tileTops(tester).entries.toList()
         ..sort(
           (a, b) => a.value != b.value

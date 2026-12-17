@@ -22,8 +22,7 @@ enum EasingType {
   };
 }
 
-/// A curve that knows its exact derivative, so retargets never estimate
-/// velocity across a discontinuity.
+/// A curve with an exact derivative, for velocity across discontinuities.
 abstract interface class SlopedCurve {
   double slope(double t);
 }

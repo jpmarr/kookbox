@@ -3,8 +3,7 @@ import 'package:flutter/scheduler.dart';
 
 typedef FrameListener = void Function(Duration now);
 
-/// Monotonic motion time shared by every animation; it only runs while
-/// something listens.
+/// Monotonic motion time; it only runs while something listens.
 abstract class FrameClock {
   Duration _now = Duration.zero;
   final _listeners = <FrameListener>{};

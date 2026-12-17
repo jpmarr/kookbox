@@ -3,8 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../domain/choreography.dart';
 import '../protocol/protocol.dart';
 
-/// Diffs every state as it arrives, so ops survive several events landing in
-/// one frame.
+/// Diffs each state as it arrives, so events batched into a frame keep ops.
 class QueueChoreographer extends ChangeNotifier {
   QueueChoreographer(QueueView initial)
     : _current = Choreography(initial, const []);

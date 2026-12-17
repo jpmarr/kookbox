@@ -58,8 +58,7 @@ abstract class _Segment {
 }
 
 class _CurveSegment implements _Segment {
-  /// With [inherit], the residual term swaps the curve's own start velocity
-  /// for [v0] so velocity is continuous across the retarget.
+  /// With [inherit], starts at velocity [v0] instead of the curve's own.
   _CurveSegment(
     this.from,
     this.to,
@@ -83,8 +82,7 @@ class _CurveSegment implements _Segment {
   final double duration;
   final Curve curve;
 
-  /// Wide enough for Cubic's solver tolerance, and never samples the clamped
-  /// endpoints, which some curves only approach.
+  /// Wider than Cubic's solver tolerance; avoids the clamped endpoints.
   double _slope(double u) {
     final c = curve;
     if (c is SlopedCurve) return (c as SlopedCurve).slope(u.clamp(0.0, 1.0));
@@ -158,8 +156,7 @@ class _SpringSegment implements _Segment {
   }
 }
 
-/// An animated value: a new target continues from the current value and
-/// velocity, and superseded completions chain to the final target.
+/// Retargets continue from the current value and velocity.
 class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
   Retarget(T initial, {required this.clock, required this.codec})
     : _pos = List.filled(codec.length, 0),
@@ -189,7 +186,7 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
 
   bool get isAnimating => _segment != null;
 
-  /// Bumps on every new instruction; recipes compare it before continuing.
+  /// Bumps on every instruction; continuations compare it.
   int get generation => _generation;
 
   Future<bool> animateTo(
@@ -307,8 +304,7 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
     _unannounced = true;
   }
 
-  /// Delivers a value [_sync] sampled after the segment it finished stopped
-  /// listening, so a no-op retarget still reports where it settled.
+  /// Notifies a value [_sync] sampled after its segment stopped listening.
   void _announce() {
     if (!_unannounced || _segment != null) return;
     _unannounced = false;

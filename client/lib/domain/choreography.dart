@@ -1,8 +1,7 @@
 import '../protocol/protocol.dart';
 import '../state/room_state.dart';
 
-/// What the queue looks like on screen: the playing entry is never also a
-/// queue tile, even while the server's remove is still in flight.
+/// The playing entry is never also a queue tile, even before its remove lands.
 class QueueView {
   QueueView(this.epoch, this.nowPlaying, List<QueueEntry> queue)
     : queue = List.unmodifiable(
@@ -22,8 +21,7 @@ sealed class MotionOp {
 
   final String id;
 
-  /// Reconciles a change the user did not watch happen (snapshot, replay, new
-  /// epoch): plain fades and moves, no celebratory effects.
+  /// A change the user didn't watch (snapshot, replay, new epoch): no effects.
   final bool historical;
 }
 
@@ -77,8 +75,7 @@ PollOutcome _outcome(QueueEntry? e) => e != null && e.hasPoll()
     ? e.poll.outcome
     : PollOutcome.POLL_OUTCOME_UNSPECIFIED;
 
-/// [witnessedWins]: entries whose voted-off result was seen live; only those
-/// leave with a win.
+/// Only [witnessedWins] (voted off while watched live) leave with a win.
 Choreography choreograph(
   QueueView prev,
   QueueView next, {

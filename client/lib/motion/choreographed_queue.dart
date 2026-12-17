@@ -18,14 +18,8 @@ typedef QueueTileBuilder = Widget Function(
   double flash,
 );
 
-/// The room queue as one animated column: history, now playing, queued.
-///
-/// Layout is a flow: each tile sits below the animated heights (and gaps)
-/// of the tiles above it, so insertions grow into place and removals
-/// collapse, pushing their neighbours along without ever overlapping them,
-/// however events are timed. Anything that would make a tile jump (a
-/// reorder, a tile leaving the flow) is absorbed into a per-tile offset that
-/// eases back to zero (FLIP); tiles that move together share that offset.
+/// Tiles flow below the animated heights above them; jumps (reorders, tiles
+/// leaving the flow) ease out through per-tile offsets (FLIP).
 class ChoreographedQueue extends StatefulWidget {
   const ChoreographedQueue({
     super.key,
@@ -59,13 +53,11 @@ class _Tile {
   TileRole role;
   bool exiting = false;
 
-  /// Set for a tile leaving out of the flow (a fade-only exit): it stays
-  /// here while it fades and the tiles below close over it.
+  /// Where a fade-only exit stays while the flow closes over it.
   double? fixedTop;
   Poll? flashPoll;
 
-  /// The height the content lays out at, so it never squashes while the
-  /// tile grows or collapses (it is clipped instead).
+  /// Content layout height: the tile clips rather than squashes.
   double floor;
   int exitToken = 0;
   final Retarget<double> offset, height, opacity, scale, flash;
@@ -83,14 +75,11 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
   final _tiles = <String, _Tile>{};
   final _history = <String>[];
 
-  /// Tile ids in flow order: live tiles in layout order, with tiles
-  /// collapsing in place kept after the tile they followed.
+  /// Collapsing tiles stay after the live tile they followed.
   var _flow = <String>[];
 
-  /// Tops as they were when the current [_apply] began.
   Map<String, double>? _before;
 
-  /// Tops as last built.
   Map<String, double> _drawn = const {};
   late MotionContext _motion;
   bool _started = false;
@@ -127,7 +116,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
         old.historyExtent != widget.historyExtent ||
         old.historyLimit != widget.historyLimit ||
         old.gap != widget.gap) {
-      // New extents and gap already apply, so start from what was drawn.
+      // The new extents already apply; start from what was drawn.
       _reconcile(from: _drawn);
     }
   }
@@ -191,16 +180,13 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
 
   double _opacityOf(TileRole role) => role == TileRole.history ? .5 : 1;
 
-  /// The room a tile takes in the flow. Its gap scales with its height, so
-  /// a tile growing from or collapsing to nothing opens or closes its gap
-  /// smoothly too.
+  /// The gap scales with height, so it opens and closes with the tile.
   double _span(_Tile t) {
     final h = math.max(0.0, t.height.value);
     return h + widget.gap * (h / _extent(t.role)).clamp(0.0, 1.0);
   }
 
-  /// The height of the flow itself, without movement offsets or tiles
-  /// fading out of it, so reorders never change the scroll extent.
+  /// Ignores offsets and fading tiles, so reorders keep the scroll extent.
   double _flowExtent() {
     var y = 0.0, trailing = 0.0;
     for (final id in _flow) {
@@ -213,7 +199,6 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     return y - trailing;
   }
 
-  /// Every tile's top as it is drawn now.
   Map<String, double> _tops() {
     final tops = <String, double>{};
     var y = 0.0;
@@ -248,8 +233,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     } finally {
       _before = null;
     }
-    // Keep every tile where it is drawn now, then ease away the difference
-    // its new place in the flow makes.
+    // FLIP: keep each tile where it is drawn, then ease out the difference.
     final after = _tops();
     final fresh = <_Tile>[];
     for (final id in _flow) {
@@ -270,8 +254,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
         t.offset.jumpTo(t.offset.value + d);
         t.offset.animateTo(0, duration: _p.standard, curve: _p.move);
       }
-      // New tiles just above move with the tile they precede, so a gap
-      // opening among tiles that shift together opens where they are.
+      // New tiles move with the tile they precede.
       for (final n in fresh) {
         n.offset.jumpTo(t.offset.value);
         n.offset.animateTo(0, duration: _p.standard, curve: _p.move);
@@ -381,8 +364,6 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     }
   }
 
-  /// The flow for live tiles in [order]: each tile collapsing in place
-  /// stays after the live tile it followed.
   List<String> _reflow(List<String> order) {
     final live = order.toSet();
     final trailing = <String?, List<String>>{};
@@ -469,9 +450,6 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     });
   }
 
-  /// Removes a tile: live removals collapse in the flow; fade-only ones
-  /// (reduced motion, reconciling a snapshot) leave the flow and fade where
-  /// they are drawn, at [top] or the top they had when the pass began.
   void _exit(
     _Tile t,
     String id, {

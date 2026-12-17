@@ -38,8 +38,6 @@ class _MotionDemoPageState extends State<MotionDemoPage> {
     super.didChangeDependencies();
     final clock = MotionScope.of(context).clock;
     if (identical(clock, _clock)) return;
-    // Slow motion belongs to this page: give the old clock back at normal
-    // speed and carry the toggle to the new one.
     _clock?.timeScale = 1;
     _clock = clock..timeScale = _slow ? .2 : 1;
   }
@@ -222,8 +220,7 @@ class _PlaygroundState extends State<_Playground> {
                             (r) => r.onTapUp = (d) => _tap(d.localPosition, p),
                           ),
                       _PuckPan: GestureRecognizerFactoryWithHandlers<_PuckPan>(
-                        // Recognizers outlive builds, so read the current puck
-                        // (a new clock replaces it) when the press lands.
+                        // Recognizers outlive builds; read the current puck.
                         () =>
                             _PuckPan((at) => (at - _puck!.value).distance < 40),
                         (r) {
@@ -334,15 +331,12 @@ class _PlaygroundState extends State<_Playground> {
   }
 }
 
-/// Claims the arena at once when the pointer lands on the puck, so page
-/// scrolling can't steal the drag.
+/// Only presses on the puck join the arena, and win it at once.
 class _PuckPan extends PanGestureRecognizer {
   _PuckPan(this.onPuck);
 
   final bool Function(Offset at) onPuck;
 
-  // Only a press on the puck drags it; anything else is left to the tap
-  // recognizer and, on the compact page, the enclosing scroll view.
   @override
   bool isPointerAllowed(PointerEvent event) =>
       onPuck(event.localPosition) && super.isPointerAllowed(event);
@@ -472,7 +466,6 @@ class _QueueDemoState extends State<_QueueDemo> {
 
   @override
   Widget build(BuildContext context) {
-    // Tile extents follow the text size so enlarged labels still fit.
     final grow = math.max(1.0, MediaQuery.textScalerOf(context).scale(16) / 16);
     final list = ChoreographedQueue(
       key: _listKey,
