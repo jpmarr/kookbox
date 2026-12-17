@@ -1,0 +1,83 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390">
+<title>kook|BOX direction mockup</title>
+<link rel="stylesheet" href="common.css">
+<link rel="stylesheet" id="dir">
+<script>
+  const d = new URLSearchParams(location.search).get('d') || 'aqua';
+  document.getElementById('dir').href = d + '.css';
+  document.documentElement.className = 'd-' + d;
+</script>
+</head>
+<body>
+<div class="app">
+  <div class="bg"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="grain"></div><div class="scan"></div></div>
+
+  <header class="top">
+    <div class="mark"><span class="k">kook</span><span class="bar">|</span><span class="b">BOX</span></div>
+    <div class="room"><span class="dot"></span>Floor 3 · 14 here</div>
+    <div class="av av-me"><span>JM</span></div>
+  </header>
+
+  <section class="hero">
+    <div class="gel-frame">
+      <div class="hero-row">
+        <div class="art art-hero"><i></i></div>
+        <div class="meta">
+          <div class="np">Now playing</div>
+          <div class="title">Running Up That Hill</div>
+          <div class="artist">Kate Bush · Hounds of Love</div>
+          <div class="req">
+            <div class="av av-sm c-orange"><span>DS</span></div>
+            <div class="balloon">This one's for the whole of accounts — Friday!</div>
+          </div>
+        </div>
+      </div>
+      <div class="progress"><div class="fill"></div><div class="knob"></div></div>
+      <div class="times"><span>2:41</span><span class="stars">★★☆</span><span>-2:18</span></div>
+      <div class="gloss"></div>
+    </div>
+  </section>
+
+  <section class="poll">
+    <div class="pie">
+      <div class="countdown"></div>
+      <div class="wedges"></div>
+      <div class="pie-gloss"></div>
+    </div>
+    <div class="poll-text">
+      <div class="poll-title">Skip vote · 3 keep, 2 skip</div>
+      <div class="poll-sub">Closes in 0:18 · it stays</div>
+    </div>
+    <div class="vote-btns"><button class="btn keep">Keep</button><button class="btn skip">Skip</button></div>
+  </section>
+
+  <div class="quota"><span class="q-ico"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg></span> You can request in <b>12:34</b> <span class="q-sep">·</span> 2 left today</div>
+
+  <section class="queue">
+    <div class="tile played"><div class="art a1"><i></i></div><div class="t-meta"><div class="t-title">Teardrop</div><div class="t-sub">Massive Attack · played</div></div><div class="av av-xs c-teal"><span>SK</span></div></div>
+    <div class="q-head">Up next</div>
+    <div class="tile"><div class="art a2"><i></i></div><div class="t-meta"><div class="t-title">Dreams</div><div class="t-sub">Fleetwood Mac · ~14:36</div></div><div class="av av-xs c-pink"><span>AL</span></div></div>
+    <div class="tile"><div class="art a3"><i></i></div><div class="t-meta"><div class="t-title">Everybody Wants to Rule…</div><div class="t-sub">Tears for Fears · ~14:40</div></div><div class="av av-xs c-green"><span>RB</span></div></div>
+    <div class="tile"><div class="art a4"><i></i></div><div class="t-meta"><div class="t-title">Midnight City</div><div class="t-sub">M83 · ~14:44 · 🔒 locked</div></div><div class="av av-xs auto"><span>♪</span></div></div>
+    <div class="tile"><div class="art a5"><i></i></div><div class="t-meta"><div class="t-title">Heart of Glass</div><div class="t-sub">Blondie · ~14:48</div></div><div class="av av-xs c-orange"><span>DS</span></div></div>
+  </section>
+
+  <div class="toast">
+    <div class="av av-sm c-pink"><span>AL</span></div>
+    <div class="toast-text"><b>Ali</b> requested <b>Dreams</b><div class="toast-sub">1 of 2</div></div>
+  </div>
+
+  <nav class="tabs">
+    <div class="tab active"><span class="ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span><span class="lbl">Playlist</span></div>
+    <div class="tab"><span class="ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></span></div>
+    <div class="tab"><span class="ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.6c1.9.7 3.1 2.6 3.5 5.4"/></svg></span></div>
+    <div class="tab"><span class="ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V11M12 20V4M19 20v-6"/></svg></span></div>
+    <div class="fab"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></div>
+  </nav>
+</div>
+</body>
+</html>

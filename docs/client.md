@@ -84,10 +84,14 @@ These are three layers. See [ADR-0012](adr/0012-skins-themes-and-events.md).
 
 ## 5. Neo-gel: design direction for the default skin
 
-The 2008 feel in a 2026 form:
+**Agreed direction: "Midnight Gel"** (user, 2026-12-17), chosen from three rendered directions. The reference still is [`design/neo-gel/midnight.png`](design/neo-gel/midnight.png), and [`compare.png`](design/neo-gel/compare.png) shows the rejected alternatives. The mockup source is in [`design/neo-gel/mockup/`](design/neo-gel/mockup/) (`mockup.html?d=midnight`); its CSS values are the starting token values.
 
-- **Surfaces:** a soft multi-stop gradient background, driven by a fragment shader (slow-moving noise plus a very subtle scanline/grain that nods to the original), tinted by the room theme and optionally by the current album art's dominant colours.
-- **Gel:** glossy highlight frames done as a shader (specular band + inner glow + soft refraction), rendered crisply at any DPI. They are used sparingly: the playing tile, the active tab and primary buttons.
+It is the 2008 feel in a 2026 form: dark, lit by the album, with gel kept for the moments that matter.
+
+- **Palette:** a near-black violet background (`#0D0A1A`). Surfaces are glass (white at 6–14 % with a 1 px light rim and backdrop blur). The accent runs pink → orange (`#FF4D7A` → `#FFB04A`), keep is `#3DDC84` and skip/danger is `#FF4D6A`. Balloons are warm yellow (`#FFE066`).
+- **Type:** Figtree (OFL, bundled). The wordmark is "kook" regular + a pink bar + "BOX" extra-bold. Titles are bold, sub-lines are at 55–65 % white, and section labels are spaced capitals.
+- **Surfaces:** the fragment-shader background has three large soft blobs on slow orbits over the base colour, plus grain and a dark scanline. The blobs take the **current album art's dominant colours** (falling back to the theme's `bg.blob*` tokens), so each track gives the room its own glow.
+- **Gel:** shader highlight frames (specular band, inner glow, rim), used only on the playing tile (glass gel with an accent glow), the primary/skip button and the request button (candy gel). The active tab is a glass pill with a highlight.
 - **Avatars:** rounded with a white frame and drop shadow. **Speech-balloon dedications** stay yellow by default and are theme-tintable.
 - **Poll pie:** the signature element. Each vote **wedge springs in**; a silver countdown sweeps; a win **bursts** (particle FX) and the tile collapses.
 - **Charts:** big outlined rank numerals with staggered OutBack entries; the Narky Chart gets its own tear-drop particle gag.
