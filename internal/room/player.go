@@ -35,13 +35,17 @@ const (
 	Failed
 	Stalled
 	Unstalled
+	// Paused and Resumed confirm the transport on the stream; EntryID is empty when nothing is playing.
+	Paused
+	Resumed
 )
 
-// PlayerEvent reports a change in what a player is playing. Pos is only meaningful when OnStream is set.
+// PlayerEvent reports a change in what a player is playing. Pos and Elapsed are only meaningful when OnStream is set.
 type PlayerEvent struct {
 	Kind     PlayerEventKind
 	EntryID  string
 	Pos      time.Duration
+	Elapsed  time.Duration
 	OnStream bool
 	Err      error
 }

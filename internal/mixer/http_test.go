@@ -145,9 +145,15 @@ func TestStreamHTTP(t *testing.T) {
 
 	ar := get(t, http.MethodGet, srv.URL+"/rooms/r1/stream/anchor?sid=abc")
 	defer func() { _ = ar.Body.Close() }()
-	var an Anchor
+	var an struct {
+		Anchor
+		LiveStreamPosMs int64
+	}
 	if err := json.NewDecoder(ar.Body).Decode(&an); err != nil {
 		t.Fatal(err)
+	}
+	if an.LiveStreamPosMs < an.FirstFrameStreamPosMs {
+		t.Fatalf("live position %d before the first frame %d", an.LiveStreamPosMs, an.FirstFrameStreamPosMs)
 	}
 	if strconv.FormatInt(an.FirstFrameStreamPosMs, 10) != resp.Header.Get("X-Kookbox-Stream-Pos") {
 		t.Fatalf("anchor %+v vs header %q", an, resp.Header.Get("X-Kookbox-Stream-Pos"))

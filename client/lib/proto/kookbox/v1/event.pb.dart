@@ -37,6 +37,7 @@ enum Event_Body {
   banned,
   unbanned,
   policyWindow,
+  progressChanged,
   notSet
 }
 
@@ -59,6 +60,7 @@ class Event extends $pb.GeneratedMessage {
     Banned? banned,
     Unbanned? unbanned,
     PolicyWindow? policyWindow,
+    ProgressChanged? progressChanged,
   }) {
     final result = Event._();
     if (roomId != null) result.roomId = roomId;
@@ -78,6 +80,7 @@ class Event extends $pb.GeneratedMessage {
     if (banned != null) result.banned = banned;
     if (unbanned != null) result.unbanned = unbanned;
     if (policyWindow != null) result.policyWindow = policyWindow;
+    if (progressChanged != null) result.progressChanged = progressChanged;
     return result;
   }
 
@@ -105,13 +108,14 @@ class Event extends $pb.GeneratedMessage {
     21: Event_Body.banned,
     22: Event_Body.unbanned,
     23: Event_Body.policyWindow,
+    24: Event_Body.progressChanged,
     0: Event_Body.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Event',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
       createEmptyInstance: Event.$_createMessage)
-    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23])
+    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24])
     ..aOS(1, _omitFieldNames ? '' : 'roomId')
     ..a<$fixnum.Int64>(2, _omitFieldNames ? '' : 'seq', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
@@ -144,6 +148,8 @@ class Event extends $pb.GeneratedMessage {
         subBuilder: Unbanned.$_createMessage)
     ..aOM<PolicyWindow>(23, _omitFieldNames ? '' : 'policyWindow',
         subBuilder: PolicyWindow.$_createMessage)
+    ..aOM<ProgressChanged>(24, _omitFieldNames ? '' : 'progressChanged',
+        subBuilder: ProgressChanged.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -180,6 +186,7 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(21)
   @$pb.TagNumber(22)
   @$pb.TagNumber(23)
+  @$pb.TagNumber(24)
   Event_Body whichBody() => _Event_BodyByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -195,6 +202,7 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(21)
   @$pb.TagNumber(22)
   @$pb.TagNumber(23)
+  @$pb.TagNumber(24)
   void clearBody() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -379,6 +387,17 @@ class Event extends $pb.GeneratedMessage {
   void clearPolicyWindow() => $_clearField(23);
   @$pb.TagNumber(23)
   PolicyWindow ensurePolicyWindow() => $_ensure(16);
+
+  @$pb.TagNumber(24)
+  ProgressChanged get progressChanged => $_getN(17);
+  @$pb.TagNumber(24)
+  set progressChanged(ProgressChanged value) => $_setField(24, value);
+  @$pb.TagNumber(24)
+  $core.bool hasProgressChanged() => $_has(17);
+  @$pb.TagNumber(24)
+  void clearProgressChanged() => $_clearField(24);
+  @$pb.TagNumber(24)
+  ProgressChanged ensureProgressChanged() => $_ensure(17);
 }
 
 /// The enclosing Event's seq is the boundary: the next event is seq + 1.
@@ -393,6 +412,7 @@ class Snapshot extends $pb.GeneratedMessage {
     $core.int? volume,
     $core.bool? stalled,
     $core.Iterable<$0.BanInfo>? bans,
+    Progress? nowPlayingProgress,
   }) {
     final result = Snapshot._();
     if (epoch != null) result.epoch = epoch;
@@ -406,6 +426,8 @@ class Snapshot extends $pb.GeneratedMessage {
     if (volume != null) result.volume = volume;
     if (stalled != null) result.stalled = stalled;
     if (bans != null) result.bans.addAll(bans);
+    if (nowPlayingProgress != null)
+      result.nowPlayingProgress = nowPlayingProgress;
     return result;
   }
 
@@ -439,6 +461,8 @@ class Snapshot extends $pb.GeneratedMessage {
     ..aOB(8, _omitFieldNames ? '' : 'stalled')
     ..pPM<$0.BanInfo>(9, _omitFieldNames ? '' : 'bans',
         subBuilder: $0.BanInfo.$_createMessage)
+    ..aOM<Progress>(10, _omitFieldNames ? '' : 'nowPlayingProgress',
+        subBuilder: Progress.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -533,6 +557,17 @@ class Snapshot extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(9)
   $pb.PbList<$0.BanInfo> get bans => $_getList(8);
+
+  @$pb.TagNumber(10)
+  Progress get nowPlayingProgress => $_getN(9);
+  @$pb.TagNumber(10)
+  set nowPlayingProgress(Progress value) => $_setField(10, value);
+  @$pb.TagNumber(10)
+  $core.bool hasNowPlayingProgress() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearNowPlayingProgress() => $_clearField(10);
+  @$pb.TagNumber(10)
+  Progress ensureNowPlayingProgress() => $_ensure(9);
 }
 
 /// Unset starts_at_stream_pos_ms: the track is not on the room stream.
@@ -1638,6 +1673,161 @@ class StallChanged extends $pb.GeneratedMessage {
   $core.bool hasAtStreamPosMs() => $_has(2);
   @$pb.TagNumber(3)
   void clearAtStreamPosMs() => $_clearField(3);
+}
+
+/// At stream position at_stream_pos_ms the item had played elapsed_ms, and advances with the stream while running.
+class Progress extends $pb.GeneratedMessage {
+  factory Progress({
+    $fixnum.Int64? atStreamPosMs,
+    $core.int? elapsedMs,
+    $core.bool? running,
+  }) {
+    final result = Progress._();
+    if (atStreamPosMs != null) result.atStreamPosMs = atStreamPosMs;
+    if (elapsedMs != null) result.elapsedMs = elapsedMs;
+    if (running != null) result.running = running;
+    return result;
+  }
+
+  Progress._();
+
+  factory Progress.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Progress()..mergeFromBuffer(data, registry);
+  factory Progress.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Progress()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Progress',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: Progress.$_createMessage)
+    ..a<$fixnum.Int64>(
+        1, _omitFieldNames ? '' : 'atStreamPosMs', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aI(2, _omitFieldNames ? '' : 'elapsedMs', fieldType: $pb.PbFieldType.OU3)
+    ..aOB(3, _omitFieldNames ? '' : 'running')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Progress clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Progress copyWith(void Function(Progress) updates) =>
+      super.copyWith((message) => updates(message as Progress)) as Progress;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use Progress() / Progress.new instead')
+  static Progress create() => Progress._();
+  static $pb.GeneratedMessage $_createMessage() => Progress._();
+  @$core.override
+  Progress createEmptyInstance() => Progress._();
+  @$core.pragma('dart2js:noInline')
+  static Progress getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<Progress>(Progress.$_createMessage);
+  static Progress? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $fixnum.Int64 get atStreamPosMs => $_getI64(0);
+  @$pb.TagNumber(1)
+  set atStreamPosMs($fixnum.Int64 value) => $_setInt64(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasAtStreamPosMs() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearAtStreamPosMs() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get elapsedMs => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set elapsedMs($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasElapsedMs() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearElapsedMs() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.bool get running => $_getBF(2);
+  @$pb.TagNumber(3)
+  set running($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasRunning() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearRunning() => $_clearField(3);
+}
+
+/// The playing entry paused, resumed, stalled or recovered on the room stream.
+class ProgressChanged extends $pb.GeneratedMessage {
+  factory ProgressChanged({
+    $core.String? entryId,
+    Progress? progress,
+  }) {
+    final result = ProgressChanged._();
+    if (entryId != null) result.entryId = entryId;
+    if (progress != null) result.progress = progress;
+    return result;
+  }
+
+  ProgressChanged._();
+
+  factory ProgressChanged.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ProgressChanged()..mergeFromBuffer(data, registry);
+  factory ProgressChanged.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ProgressChanged()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ProgressChanged',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: ProgressChanged.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'entryId')
+    ..aOM<Progress>(2, _omitFieldNames ? '' : 'progress',
+        subBuilder: Progress.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ProgressChanged clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ProgressChanged copyWith(void Function(ProgressChanged) updates) =>
+      super.copyWith((message) => updates(message as ProgressChanged))
+          as ProgressChanged;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ProgressChanged() / ProgressChanged.new instead')
+  static ProgressChanged create() => ProgressChanged._();
+  static $pb.GeneratedMessage $_createMessage() => ProgressChanged._();
+  @$core.override
+  ProgressChanged createEmptyInstance() => ProgressChanged._();
+  @$core.pragma('dart2js:noInline')
+  static ProgressChanged getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ProgressChanged>(
+          ProgressChanged.$_createMessage);
+  static ProgressChanged? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get entryId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set entryId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasEntryId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearEntryId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  Progress get progress => $_getN(1);
+  @$pb.TagNumber(2)
+  set progress(Progress value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasProgress() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearProgress() => $_clearField(2);
+  @$pb.TagNumber(2)
+  Progress ensureProgress() => $_ensure(1);
 }
 
 /// Sent before the QueueChanged that removes a banned track's entries.

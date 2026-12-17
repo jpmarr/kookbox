@@ -113,18 +113,21 @@ type Room struct {
 
 	playing    string
 	playingPos *uint64
-	unsaved    int64
-	lastHead   *Entry
-	lastPos    *uint64
-	cued       string
-	graceGen   int
-	failures   int
-	backoff    bool
-	skipping   bool
-	skipBy     string
-	skipEntry  string
-	skipReason kookboxv1.QueueChangeReason
-	panics     []time.Time
+	progress   *kookboxv1.Progress
+	// streamPaused is the player's confirmed transport; paused is the requested one.
+	streamPaused bool
+	unsaved      int64
+	lastHead     *Entry
+	lastPos      *uint64
+	cued         string
+	graceGen     int
+	failures     int
+	backoff      bool
+	skipping     bool
+	skipBy       string
+	skipEntry    string
+	skipReason   kookboxv1.QueueChangeReason
+	panics       []time.Time
 
 	polls   map[string]*poll
 	pollSeq uint64
@@ -534,7 +537,12 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 		case Failed:
 			return r.failed(ctx, m.ev)
 		case Stalled, Unstalled:
-			r.stall(m.ev)
+			if r.stall(m.ev) {
+				r.progressed(m.ev)
+			}
+		case Paused, Resumed:
+			r.streamPaused = m.ev.Kind == Paused
+			r.progressed(m.ev)
 		}
 	case msgLibrary:
 		return r.libraryChanged(ctx)
@@ -787,6 +795,10 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 		r.clearStall(r.playing)
 	}
 	r.playing, r.playingPos = ev.EntryID, position(ev)
+	r.progress = nil
+	if r.playingPos != nil {
+		r.progress = &kookboxv1.Progress{AtStreamPosMs: *r.playingPos, Running: !r.streamPaused}
+	}
 	if r.head != nil && r.head.key() == ev.EntryID {
 		if r.headStarted {
 			return nil
@@ -837,7 +849,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 func (r *Room) ended(ctx context.Context, ev PlayerEvent) error {
 	if r.playing == ev.EntryID {
 		r.clearStall(r.playing)
-		r.playing, r.playingPos = "", nil
+		r.playing, r.playingPos, r.progress = "", nil, nil
 	}
 	if ev.Err != nil {
 		r.failures++

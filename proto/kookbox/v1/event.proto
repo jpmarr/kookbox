@@ -27,6 +27,7 @@ message Event {
     Unbanned unbanned = 22;
     // Per-connection: zero seq, not replayed; always the complete map.
     PolicyWindow policy_window = 23;
+    ProgressChanged progress_changed = 24;
   }
 }
 
@@ -42,6 +43,7 @@ message Snapshot {
   // The now-playing entry is stalled.
   bool stalled = 8;
   repeated BanInfo bans = 9;
+  optional Progress now_playing_progress = 10;
 }
 
 // Unset starts_at_stream_pos_ms: the track is not on the room stream.
@@ -140,6 +142,19 @@ message StallChanged {
   string entry_id = 1;
   bool stalled = 2;
   optional uint64 at_stream_pos_ms = 3;
+}
+
+// At stream position at_stream_pos_ms the item had played elapsed_ms, and advances with the stream while running.
+message Progress {
+  uint64 at_stream_pos_ms = 1;
+  uint32 elapsed_ms = 2;
+  bool running = 3;
+}
+
+// The playing entry paused, resumed, stalled or recovered on the room stream.
+message ProgressChanged {
+  string entry_id = 1;
+  Progress progress = 2;
 }
 
 // Sent before the QueueChanged that removes a banned track's entries.

@@ -183,7 +183,10 @@ func (m *Mixer) serveAnchor(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(an)
+	_ = json.NewEncoder(w).Encode(struct {
+		Anchor
+		LiveStreamPosMs int64 `json:"liveStreamPosMs"`
+	}{an, m.Position().Millis()})
 }
 
 // Streams maps room ids to their mixers for HTTP.

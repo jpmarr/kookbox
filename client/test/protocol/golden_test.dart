@@ -123,6 +123,17 @@ Map<String, Envelope> goldens() => {
         ),
       ),
   ),
+  'event_progress_changed': event(
+    roomEvent(Int64(11))
+      ..progressChanged = ProgressChanged(
+        entryId: 'e2',
+        progress: Progress(
+          atStreamPosMs: bigInt,
+          elapsedMs: 4294967295,
+          running: true,
+        ),
+      ),
+  ),
   'command_join_room': command(
     Command(
       id: 'c1',

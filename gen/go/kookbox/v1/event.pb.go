@@ -115,6 +115,7 @@ type Event struct {
 	//	*Event_Banned
 	//	*Event_Unbanned
 	//	*Event_PolicyWindow
+	//	*Event_ProgressChanged
 	Body          isEvent_Body `protobuf_oneof:"body"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -304,6 +305,15 @@ func (x *Event) GetPolicyWindow() *PolicyWindow {
 	return nil
 }
 
+func (x *Event) GetProgressChanged() *ProgressChanged {
+	if x != nil {
+		if x, ok := x.Body.(*Event_ProgressChanged); ok {
+			return x.ProgressChanged
+		}
+	}
+	return nil
+}
+
 type isEvent_Body interface {
 	isEvent_Body()
 }
@@ -366,6 +376,10 @@ type Event_PolicyWindow struct {
 	PolicyWindow *PolicyWindow `protobuf:"bytes,23,opt,name=policy_window,json=policyWindow,proto3,oneof"`
 }
 
+type Event_ProgressChanged struct {
+	ProgressChanged *ProgressChanged `protobuf:"bytes,24,opt,name=progress_changed,json=progressChanged,proto3,oneof"`
+}
+
 func (*Event_Snapshot) isEvent_Body() {}
 
 func (*Event_TrackChanged) isEvent_Body() {}
@@ -394,6 +408,8 @@ func (*Event_Unbanned) isEvent_Body() {}
 
 func (*Event_PolicyWindow) isEvent_Body() {}
 
+func (*Event_ProgressChanged) isEvent_Body() {}
+
 // The enclosing Event's seq is the boundary: the next event is seq + 1.
 type Snapshot struct {
 	state                         protoimpl.MessageState `protogen:"open.v1"`
@@ -405,10 +421,11 @@ type Snapshot struct {
 	Paused                        bool                   `protobuf:"varint,6,opt,name=paused,proto3" json:"paused,omitempty"`
 	Volume                        *uint32                `protobuf:"varint,7,opt,name=volume,proto3,oneof" json:"volume,omitempty"`
 	// The now-playing entry is stalled.
-	Stalled       bool       `protobuf:"varint,8,opt,name=stalled,proto3" json:"stalled,omitempty"`
-	Bans          []*BanInfo `protobuf:"bytes,9,rep,name=bans,proto3" json:"bans,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Stalled            bool       `protobuf:"varint,8,opt,name=stalled,proto3" json:"stalled,omitempty"`
+	Bans               []*BanInfo `protobuf:"bytes,9,rep,name=bans,proto3" json:"bans,omitempty"`
+	NowPlayingProgress *Progress  `protobuf:"bytes,10,opt,name=now_playing_progress,json=nowPlayingProgress,proto3,oneof" json:"now_playing_progress,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *Snapshot) Reset() {
@@ -500,6 +517,13 @@ func (x *Snapshot) GetStalled() bool {
 func (x *Snapshot) GetBans() []*BanInfo {
 	if x != nil {
 		return x.Bans
+	}
+	return nil
+}
+
+func (x *Snapshot) GetNowPlayingProgress() *Progress {
+	if x != nil {
+		return x.NowPlayingProgress
 	}
 	return nil
 }
@@ -1351,6 +1375,120 @@ func (x *StallChanged) GetAtStreamPosMs() uint64 {
 	return 0
 }
 
+// At stream position at_stream_pos_ms the item had played elapsed_ms, and advances with the stream while running.
+type Progress struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AtStreamPosMs uint64                 `protobuf:"varint,1,opt,name=at_stream_pos_ms,json=atStreamPosMs,proto3" json:"at_stream_pos_ms,omitempty"`
+	ElapsedMs     uint32                 `protobuf:"varint,2,opt,name=elapsed_ms,json=elapsedMs,proto3" json:"elapsed_ms,omitempty"`
+	Running       bool                   `protobuf:"varint,3,opt,name=running,proto3" json:"running,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Progress) Reset() {
+	*x = Progress{}
+	mi := &file_kookbox_v1_event_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Progress) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Progress) ProtoMessage() {}
+
+func (x *Progress) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_event_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Progress.ProtoReflect.Descriptor instead.
+func (*Progress) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *Progress) GetAtStreamPosMs() uint64 {
+	if x != nil {
+		return x.AtStreamPosMs
+	}
+	return 0
+}
+
+func (x *Progress) GetElapsedMs() uint32 {
+	if x != nil {
+		return x.ElapsedMs
+	}
+	return 0
+}
+
+func (x *Progress) GetRunning() bool {
+	if x != nil {
+		return x.Running
+	}
+	return false
+}
+
+// The playing entry paused, resumed, stalled or recovered on the room stream.
+type ProgressChanged struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EntryId       string                 `protobuf:"bytes,1,opt,name=entry_id,json=entryId,proto3" json:"entry_id,omitempty"`
+	Progress      *Progress              `protobuf:"bytes,2,opt,name=progress,proto3" json:"progress,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProgressChanged) Reset() {
+	*x = ProgressChanged{}
+	mi := &file_kookbox_v1_event_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProgressChanged) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProgressChanged) ProtoMessage() {}
+
+func (x *ProgressChanged) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_event_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProgressChanged.ProtoReflect.Descriptor instead.
+func (*ProgressChanged) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *ProgressChanged) GetEntryId() string {
+	if x != nil {
+		return x.EntryId
+	}
+	return ""
+}
+
+func (x *ProgressChanged) GetProgress() *Progress {
+	if x != nil {
+		return x.Progress
+	}
+	return nil
+}
+
 // Sent before the QueueChanged that removes a banned track's entries.
 type Banned struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1361,7 +1499,7 @@ type Banned struct {
 
 func (x *Banned) Reset() {
 	*x = Banned{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[17]
+	mi := &file_kookbox_v1_event_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1373,7 +1511,7 @@ func (x *Banned) String() string {
 func (*Banned) ProtoMessage() {}
 
 func (x *Banned) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[17]
+	mi := &file_kookbox_v1_event_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1386,7 +1524,7 @@ func (x *Banned) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Banned.ProtoReflect.Descriptor instead.
 func (*Banned) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{17}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *Banned) GetBan() *BanInfo {
@@ -1407,7 +1545,7 @@ type Unbanned struct {
 
 func (x *Unbanned) Reset() {
 	*x = Unbanned{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[18]
+	mi := &file_kookbox_v1_event_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1419,7 +1557,7 @@ func (x *Unbanned) String() string {
 func (*Unbanned) ProtoMessage() {}
 
 func (x *Unbanned) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[18]
+	mi := &file_kookbox_v1_event_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1432,7 +1570,7 @@ func (x *Unbanned) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Unbanned.ProtoReflect.Descriptor instead.
 func (*Unbanned) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{18}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *Unbanned) GetTarget() *BanTarget {
@@ -1459,7 +1597,7 @@ type PolicyWindow struct {
 
 func (x *PolicyWindow) Reset() {
 	*x = PolicyWindow{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[19]
+	mi := &file_kookbox_v1_event_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1471,7 +1609,7 @@ func (x *PolicyWindow) String() string {
 func (*PolicyWindow) ProtoMessage() {}
 
 func (x *PolicyWindow) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[19]
+	mi := &file_kookbox_v1_event_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1484,7 +1622,7 @@ func (x *PolicyWindow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PolicyWindow.ProtoReflect.Descriptor instead.
 func (*PolicyWindow) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{19}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *PolicyWindow) GetWindows() []*PermissionWindow {
@@ -1512,7 +1650,7 @@ type PermissionWindow struct {
 
 func (x *PermissionWindow) Reset() {
 	*x = PermissionWindow{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[20]
+	mi := &file_kookbox_v1_event_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1524,7 +1662,7 @@ func (x *PermissionWindow) String() string {
 func (*PermissionWindow) ProtoMessage() {}
 
 func (x *PermissionWindow) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[20]
+	mi := &file_kookbox_v1_event_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1537,7 +1675,7 @@ func (x *PermissionWindow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PermissionWindow.ProtoReflect.Descriptor instead.
 func (*PermissionWindow) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{20}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *PermissionWindow) GetPermission() string {
@@ -1608,7 +1746,7 @@ var File_kookbox_v1_event_proto protoreflect.FileDescriptor
 const file_kookbox_v1_event_proto_rawDesc = "" +
 	"\n" +
 	"\x16kookbox/v1/event.proto\x12\n" +
-	"kookbox.v1\x1a\x16kookbox/v1/model.proto\"\xa0\a\n" +
+	"kookbox.v1\x1a\x16kookbox/v1/model.proto\"\xea\a\n" +
 	"\x05Event\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x10\n" +
 	"\x03seq\x18\x02 \x01(\x04R\x03seq\x12\x1c\n" +
@@ -1629,8 +1767,9 @@ const file_kookbox_v1_event_proto_rawDesc = "" +
 	"\rstall_changed\x18\x14 \x01(\v2\x18.kookbox.v1.StallChangedH\x00R\fstallChanged\x12,\n" +
 	"\x06banned\x18\x15 \x01(\v2\x12.kookbox.v1.BannedH\x00R\x06banned\x122\n" +
 	"\bunbanned\x18\x16 \x01(\v2\x14.kookbox.v1.UnbannedH\x00R\bunbanned\x12?\n" +
-	"\rpolicy_window\x18\x17 \x01(\v2\x18.kookbox.v1.PolicyWindowH\x00R\fpolicyWindowB\x06\n" +
-	"\x04body\"\xd5\x03\n" +
+	"\rpolicy_window\x18\x17 \x01(\v2\x18.kookbox.v1.PolicyWindowH\x00R\fpolicyWindow\x12H\n" +
+	"\x10progress_changed\x18\x18 \x01(\v2\x1b.kookbox.v1.ProgressChangedH\x00R\x0fprogressChangedB\x06\n" +
+	"\x04body\"\xbb\x04\n" +
 	"\bSnapshot\x12\x14\n" +
 	"\x05epoch\x18\x01 \x01(\tR\x05epoch\x127\n" +
 	"\vnow_playing\x18\x02 \x01(\v2\x16.kookbox.v1.QueueEntryR\n" +
@@ -1641,10 +1780,13 @@ const file_kookbox_v1_event_proto_rawDesc = "" +
 	"\x06paused\x18\x06 \x01(\bR\x06paused\x12\x1b\n" +
 	"\x06volume\x18\a \x01(\rH\x02R\x06volume\x88\x01\x01\x12\x18\n" +
 	"\astalled\x18\b \x01(\bR\astalled\x12'\n" +
-	"\x04bans\x18\t \x03(\v2\x13.kookbox.v1.BanInfoR\x04bansB&\n" +
+	"\x04bans\x18\t \x03(\v2\x13.kookbox.v1.BanInfoR\x04bans\x12K\n" +
+	"\x14now_playing_progress\x18\n" +
+	" \x01(\v2\x14.kookbox.v1.ProgressH\x03R\x12nowPlayingProgress\x88\x01\x01B&\n" +
 	"$_now_playing_starts_at_stream_pos_msB\x18\n" +
 	"\x16_now_playing_my_ratingB\t\n" +
-	"\a_volume\"\xc3\x01\n" +
+	"\a_volumeB\x17\n" +
+	"\x15_now_playing_progress\"\xc3\x01\n" +
 	"\fTrackChanged\x12,\n" +
 	"\x05entry\x18\x01 \x01(\v2\x16.kookbox.v1.QueueEntryR\x05entry\x129\n" +
 	"\x17starts_at_stream_pos_ms\x18\x02 \x01(\x04H\x00R\x13startsAtStreamPosMs\x88\x01\x01\x12 \n" +
@@ -1700,7 +1842,15 @@ const file_kookbox_v1_event_proto_rawDesc = "" +
 	"\bentry_id\x18\x01 \x01(\tR\aentryId\x12\x18\n" +
 	"\astalled\x18\x02 \x01(\bR\astalled\x12,\n" +
 	"\x10at_stream_pos_ms\x18\x03 \x01(\x04H\x00R\ratStreamPosMs\x88\x01\x01B\x13\n" +
-	"\x11_at_stream_pos_ms\"/\n" +
+	"\x11_at_stream_pos_ms\"l\n" +
+	"\bProgress\x12'\n" +
+	"\x10at_stream_pos_ms\x18\x01 \x01(\x04R\ratStreamPosMs\x12\x1d\n" +
+	"\n" +
+	"elapsed_ms\x18\x02 \x01(\rR\telapsedMs\x12\x18\n" +
+	"\arunning\x18\x03 \x01(\bR\arunning\"^\n" +
+	"\x0fProgressChanged\x12\x19\n" +
+	"\bentry_id\x18\x01 \x01(\tR\aentryId\x120\n" +
+	"\bprogress\x18\x02 \x01(\v2\x14.kookbox.v1.ProgressR\bprogress\"/\n" +
 	"\x06Banned\x12%\n" +
 	"\x03ban\x18\x01 \x01(\v2\x13.kookbox.v1.BanInfoR\x03ban\"W\n" +
 	"\bUnbanned\x12-\n" +
@@ -1751,7 +1901,7 @@ func file_kookbox_v1_event_proto_rawDescGZIP() []byte {
 }
 
 var file_kookbox_v1_event_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_kookbox_v1_event_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_kookbox_v1_event_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_kookbox_v1_event_proto_goTypes = []any{
 	(QueueChangeReason)(0),   // 0: kookbox.v1.QueueChangeReason
 	(*Event)(nil),            // 1: kookbox.v1.Event
@@ -1771,15 +1921,17 @@ var file_kookbox_v1_event_proto_goTypes = []any{
 	(*TransportChanged)(nil), // 15: kookbox.v1.TransportChanged
 	(*VolumeChanged)(nil),    // 16: kookbox.v1.VolumeChanged
 	(*StallChanged)(nil),     // 17: kookbox.v1.StallChanged
-	(*Banned)(nil),           // 18: kookbox.v1.Banned
-	(*Unbanned)(nil),         // 19: kookbox.v1.Unbanned
-	(*PolicyWindow)(nil),     // 20: kookbox.v1.PolicyWindow
-	(*PermissionWindow)(nil), // 21: kookbox.v1.PermissionWindow
-	(*QueueEntry)(nil),       // 22: kookbox.v1.QueueEntry
-	(*BanInfo)(nil),          // 23: kookbox.v1.BanInfo
-	(*Poll)(nil),             // 24: kookbox.v1.Poll
-	(VoteChoice)(0),          // 25: kookbox.v1.VoteChoice
-	(*BanTarget)(nil),        // 26: kookbox.v1.BanTarget
+	(*Progress)(nil),         // 18: kookbox.v1.Progress
+	(*ProgressChanged)(nil),  // 19: kookbox.v1.ProgressChanged
+	(*Banned)(nil),           // 20: kookbox.v1.Banned
+	(*Unbanned)(nil),         // 21: kookbox.v1.Unbanned
+	(*PolicyWindow)(nil),     // 22: kookbox.v1.PolicyWindow
+	(*PermissionWindow)(nil), // 23: kookbox.v1.PermissionWindow
+	(*QueueEntry)(nil),       // 24: kookbox.v1.QueueEntry
+	(*BanInfo)(nil),          // 25: kookbox.v1.BanInfo
+	(*Poll)(nil),             // 26: kookbox.v1.Poll
+	(VoteChoice)(0),          // 27: kookbox.v1.VoteChoice
+	(*BanTarget)(nil),        // 28: kookbox.v1.BanTarget
 }
 var file_kookbox_v1_event_proto_depIdxs = []int32{
 	2,  // 0: kookbox.v1.Event.snapshot:type_name -> kookbox.v1.Snapshot
@@ -1793,32 +1945,35 @@ var file_kookbox_v1_event_proto_depIdxs = []int32{
 	15, // 8: kookbox.v1.Event.transport_changed:type_name -> kookbox.v1.TransportChanged
 	16, // 9: kookbox.v1.Event.volume_changed:type_name -> kookbox.v1.VolumeChanged
 	17, // 10: kookbox.v1.Event.stall_changed:type_name -> kookbox.v1.StallChanged
-	18, // 11: kookbox.v1.Event.banned:type_name -> kookbox.v1.Banned
-	19, // 12: kookbox.v1.Event.unbanned:type_name -> kookbox.v1.Unbanned
-	20, // 13: kookbox.v1.Event.policy_window:type_name -> kookbox.v1.PolicyWindow
-	22, // 14: kookbox.v1.Snapshot.now_playing:type_name -> kookbox.v1.QueueEntry
-	22, // 15: kookbox.v1.Snapshot.queue:type_name -> kookbox.v1.QueueEntry
-	23, // 16: kookbox.v1.Snapshot.bans:type_name -> kookbox.v1.BanInfo
-	22, // 17: kookbox.v1.TrackChanged.entry:type_name -> kookbox.v1.QueueEntry
-	0,  // 18: kookbox.v1.QueueChanged.reason:type_name -> kookbox.v1.QueueChangeReason
-	5,  // 19: kookbox.v1.QueueChanged.ops:type_name -> kookbox.v1.QueueOp
-	6,  // 20: kookbox.v1.QueueOp.insert:type_name -> kookbox.v1.QueueInsert
-	7,  // 21: kookbox.v1.QueueOp.remove:type_name -> kookbox.v1.QueueRemove
-	8,  // 22: kookbox.v1.QueueOp.move:type_name -> kookbox.v1.QueueMove
-	9,  // 23: kookbox.v1.QueueOp.update:type_name -> kookbox.v1.QueueUpdate
-	22, // 24: kookbox.v1.QueueInsert.entry:type_name -> kookbox.v1.QueueEntry
-	22, // 25: kookbox.v1.QueueUpdate.entry:type_name -> kookbox.v1.QueueEntry
-	24, // 26: kookbox.v1.PollStarted.poll:type_name -> kookbox.v1.Poll
-	25, // 27: kookbox.v1.PollVote.choice:type_name -> kookbox.v1.VoteChoice
-	24, // 28: kookbox.v1.PollEnded.poll:type_name -> kookbox.v1.Poll
-	23, // 29: kookbox.v1.Banned.ban:type_name -> kookbox.v1.BanInfo
-	26, // 30: kookbox.v1.Unbanned.target:type_name -> kookbox.v1.BanTarget
-	21, // 31: kookbox.v1.PolicyWindow.windows:type_name -> kookbox.v1.PermissionWindow
-	32, // [32:32] is the sub-list for method output_type
-	32, // [32:32] is the sub-list for method input_type
-	32, // [32:32] is the sub-list for extension type_name
-	32, // [32:32] is the sub-list for extension extendee
-	0,  // [0:32] is the sub-list for field type_name
+	20, // 11: kookbox.v1.Event.banned:type_name -> kookbox.v1.Banned
+	21, // 12: kookbox.v1.Event.unbanned:type_name -> kookbox.v1.Unbanned
+	22, // 13: kookbox.v1.Event.policy_window:type_name -> kookbox.v1.PolicyWindow
+	19, // 14: kookbox.v1.Event.progress_changed:type_name -> kookbox.v1.ProgressChanged
+	24, // 15: kookbox.v1.Snapshot.now_playing:type_name -> kookbox.v1.QueueEntry
+	24, // 16: kookbox.v1.Snapshot.queue:type_name -> kookbox.v1.QueueEntry
+	25, // 17: kookbox.v1.Snapshot.bans:type_name -> kookbox.v1.BanInfo
+	18, // 18: kookbox.v1.Snapshot.now_playing_progress:type_name -> kookbox.v1.Progress
+	24, // 19: kookbox.v1.TrackChanged.entry:type_name -> kookbox.v1.QueueEntry
+	0,  // 20: kookbox.v1.QueueChanged.reason:type_name -> kookbox.v1.QueueChangeReason
+	5,  // 21: kookbox.v1.QueueChanged.ops:type_name -> kookbox.v1.QueueOp
+	6,  // 22: kookbox.v1.QueueOp.insert:type_name -> kookbox.v1.QueueInsert
+	7,  // 23: kookbox.v1.QueueOp.remove:type_name -> kookbox.v1.QueueRemove
+	8,  // 24: kookbox.v1.QueueOp.move:type_name -> kookbox.v1.QueueMove
+	9,  // 25: kookbox.v1.QueueOp.update:type_name -> kookbox.v1.QueueUpdate
+	24, // 26: kookbox.v1.QueueInsert.entry:type_name -> kookbox.v1.QueueEntry
+	24, // 27: kookbox.v1.QueueUpdate.entry:type_name -> kookbox.v1.QueueEntry
+	26, // 28: kookbox.v1.PollStarted.poll:type_name -> kookbox.v1.Poll
+	27, // 29: kookbox.v1.PollVote.choice:type_name -> kookbox.v1.VoteChoice
+	26, // 30: kookbox.v1.PollEnded.poll:type_name -> kookbox.v1.Poll
+	18, // 31: kookbox.v1.ProgressChanged.progress:type_name -> kookbox.v1.Progress
+	25, // 32: kookbox.v1.Banned.ban:type_name -> kookbox.v1.BanInfo
+	28, // 33: kookbox.v1.Unbanned.target:type_name -> kookbox.v1.BanTarget
+	23, // 34: kookbox.v1.PolicyWindow.windows:type_name -> kookbox.v1.PermissionWindow
+	35, // [35:35] is the sub-list for method output_type
+	35, // [35:35] is the sub-list for method input_type
+	35, // [35:35] is the sub-list for extension type_name
+	35, // [35:35] is the sub-list for extension extendee
+	0,  // [0:35] is the sub-list for field type_name
 }
 
 func init() { file_kookbox_v1_event_proto_init() }
@@ -1842,6 +1997,7 @@ func file_kookbox_v1_event_proto_init() {
 		(*Event_Banned)(nil),
 		(*Event_Unbanned)(nil),
 		(*Event_PolicyWindow)(nil),
+		(*Event_ProgressChanged)(nil),
 	}
 	file_kookbox_v1_event_proto_msgTypes[1].OneofWrappers = []any{}
 	file_kookbox_v1_event_proto_msgTypes[2].OneofWrappers = []any{}
@@ -1852,14 +2008,14 @@ func file_kookbox_v1_event_proto_init() {
 		(*QueueOp_Update)(nil),
 	}
 	file_kookbox_v1_event_proto_msgTypes[16].OneofWrappers = []any{}
-	file_kookbox_v1_event_proto_msgTypes[20].OneofWrappers = []any{}
+	file_kookbox_v1_event_proto_msgTypes[22].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kookbox_v1_event_proto_rawDesc), len(file_kookbox_v1_event_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   21,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

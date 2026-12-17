@@ -55,6 +55,9 @@ func (r *Room) snapshot() *kookboxv1.Event {
 		Paused: r.paused, Volume: &vol, Stalled: r.stalled, Bans: r.activeBans()}
 	if now != nil {
 		s.NowPlayingStartsAtStreamPosMs = pos
+		if r.progress != nil && now.key() == r.playing {
+			s.NowPlayingProgress = r.progress
+		}
 	}
 	for _, e := range r.upcoming {
 		s.Queue = append(s.Queue, r.render(e))

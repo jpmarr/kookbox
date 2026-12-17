@@ -492,13 +492,29 @@ func (r *Room) stopBanTimer() {
 	}
 }
 
-func (r *Room) stall(ev PlayerEvent) {
+func (r *Room) stall(ev PlayerEvent) bool {
 	stalled := ev.Kind == Stalled
 	if ev.EntryID != r.playing || stalled == r.stalled {
-		return
+		return false
 	}
 	r.stalled = stalled
 	r.publishStall(ev.EntryID, position(ev))
+	return true
+}
+
+func (r *Room) progressed(ev PlayerEvent) {
+	pos := position(ev)
+	if pos == nil || r.progress == nil || ev.EntryID != r.playing {
+		return
+	}
+	r.progress = &kookboxv1.Progress{
+		AtStreamPosMs: *pos,
+		ElapsedMs:     uint32(max(ev.Elapsed.Milliseconds(), 0)),
+		Running:       !r.streamPaused && !r.stalled,
+	}
+	r.publish(func(e *kookboxv1.Event) {
+		e.Body = &kookboxv1.Event_ProgressChanged{ProgressChanged: &kookboxv1.ProgressChanged{EntryId: ev.EntryID, Progress: r.progress}}
+	})
 }
 
 func (r *Room) clearStall(entryID string) {
