@@ -140,3 +140,28 @@ func TestSearchFillsArtURL(t *testing.T) {
 		t.Errorf("track without art got %q", out.Tracks[1].GetArtUrl())
 	}
 }
+
+func TestServeArtWaitsForASlot(t *testing.T) {
+	set := newSourceSet(stubViews{}, &stubSource{id: "subsonic:home", art: pngBytes})
+	for range maxArtInFlight {
+		set.artSlot <- struct{}{}
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/art/subsonic:home/x", nil)
+	req.SetPathValue("source", "subsonic:home")
+	req.SetPathValue("id", "x")
+	set.serveArt(discard()).ServeHTTP(rec, req)
+	if rec.Body.Len() != 0 {
+		t.Fatal("served artwork with every slot taken")
+	}
+	for range maxArtInFlight {
+		<-set.artSlot
+	}
+	rec = httptest.NewRecorder()
+	set.serveArt(discard()).ServeHTTP(rec, req.WithContext(t.Context()))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("with a free slot: %d", rec.Code)
+	}
+}

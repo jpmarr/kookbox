@@ -2,6 +2,8 @@
 package subsonic
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"encoding/xml"
@@ -25,6 +27,7 @@ const (
 	clientName   = "kookbox"
 	maxJSON      = 32 << 20
 	maxErrorBody = 64 << 10
+	sniffLen     = 512
 	callTimeout  = 10 * time.Second
 	headerWait   = 15 * time.Second
 	extAPIKey    = "apiKeyAuthentication"
@@ -136,6 +139,9 @@ func (c *client) do(hc *http.Client, req *http.Request, name string) (*http.Resp
 		if errors.Is(env, ErrAuth) || errors.Is(env, source.ErrNotFound) {
 			return nil, fmt.Errorf("subsonic %s: HTTP %d: %w", name, resp.StatusCode, env)
 		}
+		if badRequest(resp.StatusCode) {
+			return nil, fmt.Errorf("subsonic %s: request rejected with HTTP %d", name, resp.StatusCode)
+		}
 		kind := source.ErrUnavailable
 		if resp.StatusCode == http.StatusNotFound {
 			kind = source.ErrNotFound
@@ -148,17 +154,27 @@ func (c *client) do(hc *http.Client, req *http.Request, name string) (*http.Resp
 	return resp, nil
 }
 
+// badRequest reports statuses about this request alone, which say nothing about the server's health.
+func badRequest(code int) bool {
+	switch code {
+	case http.StatusBadRequest, http.StatusRequestEntityTooLarge, http.StatusRequestURITooLong,
+		http.StatusUnsupportedMediaType, http.StatusUnprocessableEntity, http.StatusRequestHeaderFieldsTooLarge:
+		return true
+	}
+	return false
+}
+
 // statusEnvelope returns the Subsonic error carried by a non-200 response, if any.
 func (c *client) statusEnvelope(resp *http.Response) error {
 	stop := time.AfterFunc(headerWait, func() { _ = resp.Body.Close() })
 	defer stop.Stop()
-	body := io.LimitReader(resp.Body, maxErrorBody)
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
 	var err error
-	switch envelopeKind(resp.Header.Get("Content-Type")) {
+	switch envelopeKind(resp.Header.Get("Content-Type"), body) {
 	case "json":
-		_, err = c.decodeEnvelope(body)
+		_, err = c.decodeEnvelope(bytes.NewReader(body))
 	case "xml":
-		err = c.decodeXMLError(body)
+		err = c.decodeXMLError(bytes.NewReader(body))
 	}
 	var ae *APIError
 	if errors.As(err, &ae) {
@@ -292,7 +308,7 @@ func (c *client) decodeXMLError(r io.Reader) error {
 
 func (c *client) statusError(status string, e *APIError) error {
 	if e == nil {
-		return fmt.Errorf("subsonic: status %q", status)
+		return fmt.Errorf("subsonic: status %q", c.scrub(status))
 	}
 	e.Message = c.scrub(e.Message)
 	return e.mapped()
@@ -308,10 +324,12 @@ func (c *client) call(ctx context.Context, name string, p url.Values, auth bool)
 		return nil, err
 	}
 	defer resp.Body.Close()
-	if envelopeKind(resp.Header.Get("Content-Type")) == "xml" {
-		return nil, c.decodeXMLError(resp.Body)
+	body := bufio.NewReader(resp.Body)
+	head, _ := body.Peek(sniffLen)
+	if envelopeKind(resp.Header.Get("Content-Type"), head) == "xml" {
+		return nil, c.decodeXMLError(body)
 	}
-	return c.decodeEnvelope(resp.Body)
+	return c.decodeEnvelope(body)
 }
 
 // binary fetches a non-JSON endpoint, returning its body and content type.
@@ -326,26 +344,58 @@ func (c *client) binary(ctx context.Context, hc *http.Client, name string, p url
 		return nil, "", err
 	}
 	typ := resp.Header.Get("Content-Type")
-	kind := envelopeKind(typ)
-	if kind == "" {
+	if media(typ) {
 		return resp.Body, typ, nil
 	}
-	defer resp.Body.Close()
 	stop := time.AfterFunc(wait, func() { _ = resp.Body.Close() })
+	body := bufio.NewReaderSize(resp.Body, sniffLen)
+	head, _ := body.Peek(sniffLen)
+	kind := envelopeKind(typ, head)
+	if kind == "" && stop.Stop() {
+		return readCloser{Reader: body, Closer: resp.Body}, typ, nil
+	}
+	defer resp.Body.Close()
 	defer stop.Stop()
+	if kind == "" {
+		return nil, "", fmt.Errorf("%w: subsonic %s: no data within %v", source.ErrUnavailable, name, wait)
+	}
 	if kind == "xml" {
-		err = c.decodeXMLError(resp.Body)
-	} else if _, err = c.decodeEnvelope(resp.Body); err == nil {
+		err = c.decodeXMLError(body)
+	} else if _, err = c.decodeEnvelope(body); err == nil {
 		err = errors.New("got a response document instead of media")
 	}
 	return nil, "", fmt.Errorf("subsonic %s: %w", name, c.redact(err))
 }
 
-func envelopeKind(contentType string) string {
+type readCloser struct {
+	io.Reader
+	io.Closer
+}
+
+func media(contentType string) bool {
+	t, _, _ := mime.ParseMediaType(contentType)
+	return strings.HasPrefix(t, "audio/") || strings.HasPrefix(t, "image/")
+}
+
+// envelopeKind reports a Subsonic document by media type or, when the type is missing or generic, by its opening bytes.
+func envelopeKind(contentType string, head []byte) string {
 	switch t, _, _ := mime.ParseMediaType(contentType); t {
 	case "application/json":
 		return "json"
 	case "text/xml", "application/xml":
+		return "xml"
+	}
+	if media(contentType) {
+		return ""
+	}
+	h := bytes.TrimSpace(head)
+	if !bytes.Contains(h, []byte("subsonic-response")) {
+		return ""
+	}
+	switch {
+	case bytes.HasPrefix(h, []byte("{")):
+		return "json"
+	case bytes.HasPrefix(h, []byte("<")):
 		return "xml"
 	}
 	return ""

@@ -977,3 +977,75 @@ func TestXMLAuthFailureOnCatalogueCall(t *testing.T) {
 		t.Fatalf("xml 44 on getSong: %v", err)
 	}
 }
+
+func TestBadRequestDoesNotDisableTheSource(t *testing.T) {
+	f, srv := newFake(t, extAPIKey, extFormPost)
+	f.handlers["getCoverArt"] = func(w http.ResponseWriter, _ url.Values) {
+		http.Error(w, "id too long", http.StatusRequestURITooLong)
+	}
+	src, _ := newSource(t, srv)
+	if err := src.Probe(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := src.Art(t.Context(), source.ArtRef{Source: src.ID(), ID: strings.Repeat("x", 100)})
+	if err == nil || errors.Is(err, source.ErrUnavailable) {
+		t.Fatalf("414: %v", err)
+	}
+	src.mu.Lock()
+	ready := src.ready
+	src.mu.Unlock()
+	if !ready {
+		t.Fatal("one bad request took the source down")
+	}
+}
+
+func TestEnvelopesWithoutAJSONType(t *testing.T) {
+	authFail := envelope(map[string]any{"status": "failed", "error": map[string]any{"code": 44, "message": "revoked"}})
+	for name, h := range map[string]func(w http.ResponseWriter, _ url.Values){
+		"art, no type": func(w http.ResponseWriter, _ url.Values) {
+			w.Header()["Content-Type"] = nil
+			_, _ = w.Write(authFail)
+		},
+		"art, octet-stream": func(w http.ResponseWriter, _ url.Values) {
+			w.Header().Set("Content-Type", "application/octet-stream")
+			_, _ = w.Write(authFail)
+		},
+		"art, 401 text/plain": func(w http.ResponseWriter, _ url.Values) {
+			w.Header().Set("Content-Type", "text/plain")
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write(authFail)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, srv := newFake(t, extAPIKey, extFormPost)
+			f.handlers["getCoverArt"] = h
+			src, _ := newSource(t, srv)
+			if _, _, err := src.Art(t.Context(), source.ArtRef{Source: src.ID(), ID: "a"}); !errors.Is(err, ErrAuth) {
+				t.Fatalf("got %v", err)
+			}
+		})
+	}
+	t.Run("catalogue, xml as text/plain", func(t *testing.T) {
+		f, srv := newFake(t, extAPIKey, extFormPost)
+		f.handlers["getSong"] = func(w http.ResponseWriter, _ url.Values) {
+			w.Header().Set("Content-Type", "text/plain")
+			_, _ = io.WriteString(w, `<?xml version="1.0"?><subsonic-response status="failed"><error code="44" message="revoked"/></subsonic-response>`)
+		}
+		src, _ := newSource(t, srv)
+		if _, err := src.Resolve(t.Context(), source.TrackRef{Source: src.ID(), ID: "s"}); !errors.Is(err, ErrAuth) {
+			t.Fatalf("got %v", err)
+		}
+	})
+}
+
+func TestStatusTextIsRedacted(t *testing.T) {
+	f, srv := newFake(t, extAPIKey, extFormPost)
+	f.handlers["getSong"] = func(w http.ResponseWriter, _ url.Values) {
+		ok(w, map[string]any{"status": "bad " + testKey})
+	}
+	src, logs := newSource(t, srv)
+	_, err := src.Resolve(t.Context(), source.TrackRef{Source: src.ID(), ID: "s"})
+	if err == nil || strings.Contains(err.Error(), testKey) || strings.Contains(logs.String(), testKey) {
+		t.Fatalf("key leaked: %v", err)
+	}
+}

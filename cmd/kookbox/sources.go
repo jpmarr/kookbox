@@ -26,12 +26,13 @@ type trackViews interface {
 
 // sourceSet routes library tracks and artwork to the source that owns them.
 type sourceSet struct {
-	byID   map[string]source.MusicSource
-	tracks trackViews
+	byID    map[string]source.MusicSource
+	tracks  trackViews
+	artSlot chan struct{}
 }
 
 func newSourceSet(tracks trackViews, srcs ...source.MusicSource) *sourceSet {
-	s := &sourceSet{byID: map[string]source.MusicSource{}, tracks: tracks}
+	s := &sourceSet{byID: map[string]source.MusicSource{}, tracks: tracks, artSlot: make(chan struct{}, maxArtInFlight)}
 	for _, src := range srcs {
 		if src != nil {
 			s.byID[src.ID()] = src
@@ -60,7 +61,11 @@ func (s *sourceSet) open(ctx context.Context, t room.Track, offset time.Duration
 	return src.Open(ctx, ref, offset)
 }
 
-const maxArtBytes = 10 << 20
+const (
+	maxArtBytes    = 10 << 20
+	maxArtInFlight = 8
+	artWriteWait   = 30 * time.Second
+)
 
 var artTypes = map[string]bool{"image/jpeg": true, "image/png": true, "image/gif": true, "image/webp": true}
 
@@ -81,6 +86,13 @@ func (s *sourceSet) serveArt(logger *slog.Logger) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
+		select {
+		case s.artSlot <- struct{}{}:
+			defer func() { <-s.artSlot }()
+		case <-r.Context().Done():
+			return
+		}
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(artWriteWait))
 		body, typ, err := s.readArt(r.Context(), src, ref)
 		switch {
 		case errors.Is(err, source.ErrNotFound):
