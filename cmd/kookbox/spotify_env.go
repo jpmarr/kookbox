@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -23,8 +24,9 @@ type spotifyEnv struct {
 	public   *url.URL
 	key      seal.Key
 	handover time.Duration
-	// Tests point these at a fake Spotify.
+	// Tests point these at a fake Spotify, or record the real one.
 	accountsURL, apiURL, imageURL string
+	transport                     http.RoundTripper
 }
 
 func spotifyFromEnv(e env, addr string) (*spotifyEnv, error) {

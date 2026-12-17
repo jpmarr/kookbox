@@ -20,7 +20,7 @@ PROTOS   := $(shell find proto -name '*.proto' 2>/dev/null)
 FLUTTER_BUILD_FLAGS := --wasm --web-content-hash --no-web-resources-cdn --release
 
 .PHONY: all doctor tools gen check-gen golden gen-sql check-sql client embed build build-go cross run smoke \
-	test test-go test-timing test-navidrome soak test-client lint lint-go lint-proto lint-client lint-ci secrets clean
+	test test-go test-timing test-navidrome soak soak-spotify soak-spotify-smoke test-client lint lint-go lint-proto lint-client lint-ci secrets clean
 
 .NOTPARALLEL:
 
@@ -107,6 +107,16 @@ test-navidrome:
 
 soak:
 	KOOKBOX_SOAK=2h go test -count=1 -timeout=2h15m -run '^TestSoak$$' -v ./internal/mixer
+
+# Needs the server stopped and the linked Spotify account and device to itself.
+SPOTIFY_SOAK ?= 1h
+soak-spotify:
+	set -a; [ ! -f .env.local ] || . ./.env.local; set +a; \
+	KOOKBOX_DATA="$${KOOKBOX_DATA:-$(CURDIR)/data}" KOOKBOX_SPOTIFY_SOAK=$(SPOTIFY_SOAK) \
+	go test -count=1 -timeout=3h -run '^TestSpotifySoak$$' -v ./cmd/kookbox
+
+soak-spotify-smoke:
+	$(MAKE) soak-spotify SPOTIFY_SOAK=3m
 
 test-client:
 	cd client && "$(FLUTTER)" test
