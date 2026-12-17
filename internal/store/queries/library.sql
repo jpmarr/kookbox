@@ -33,6 +33,31 @@ ON CONFLICT (source, source_ref) DO UPDATE SET
     removed_at = NULL
 RETURNING id;
 
+-- name: UpsertPendingTrack :one
+INSERT INTO tracks (
+    source, source_ref, title, artist_id, album_id, disc_no, track_no, duration_ms, isrc, autoplay, admitted, added_at, updated_at
+) VALUES (
+    @source, @source_ref, @title, @artist_id, @album_id, @disc_no, @track_no, @duration_ms, @isrc, 0, 0, @now, @now
+)
+ON CONFLICT (source, source_ref) DO UPDATE SET
+    title = excluded.title,
+    artist_id = excluded.artist_id,
+    album_id = excluded.album_id,
+    disc_no = excluded.disc_no,
+    track_no = excluded.track_no,
+    duration_ms = excluded.duration_ms,
+    isrc = excluded.isrc,
+    updated_at = excluded.updated_at,
+    removed_at = NULL
+RETURNING id;
+
+-- name: AdmitTrack :exec
+UPDATE tracks SET admitted = 1, added_by = @added_by, autoplay = @autoplay, added_at = @now
+WHERE id = @id AND admitted = 0;
+
+-- name: GetTrackIDBySourceRef :one
+SELECT id FROM tracks WHERE source = @source AND source_ref = @source_ref;
+
 -- name: GetTrack :one
 SELECT * FROM tracks WHERE id = ?;
 
@@ -42,7 +67,7 @@ UPDATE tracks SET updated_at = @now, removed_at = @now WHERE id = @id AND remove
 
 -- name: GetTrackView :one
 SELECT t.id, t.source, t.source_ref, t.title, t.artist_id, t.album_id, t.disc_no, t.track_no, t.duration_ms, t.year,
-    t.isrc, t.removed_at,
+    t.isrc, t.removed_at, t.admitted,
     ar.name AS artist_name, al.title AS album_title, al.art_path AS album_art_path
 FROM tracks t
 LEFT JOIN artists ar ON ar.id = t.artist_id
@@ -50,12 +75,12 @@ LEFT JOIN albums al ON al.id = t.album_id
 WHERE t.id = ?;
 
 -- name: ListAlbumTrackViews :many
-SELECT t.id, t.source, t.title, t.artist_id, t.duration_ms,
+SELECT t.id, t.source, t.source_ref, t.title, t.artist_id, t.duration_ms,
     ar.name AS artist_name, al.title AS album_title
 FROM tracks t
 LEFT JOIN artists ar ON ar.id = t.artist_id
 LEFT JOIN albums al ON al.id = t.album_id
-WHERE t.album_id = @album_id AND t.source = @source AND t.removed_at IS NULL
+WHERE t.album_id = @album_id AND t.source = @source AND t.removed_at IS NULL AND t.admitted = 1
 ORDER BY ifnull(t.disc_no, 0), ifnull(t.track_no, 0), t.title, t.id;
 
 -- name: SetAlbumArt :execrows

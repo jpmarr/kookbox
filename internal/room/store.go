@@ -31,6 +31,7 @@ type BanTarget struct {
 type Ban struct {
 	Target      BanTarget
 	TrackSource string
+	TrackRef    string
 	Until       time.Time
 	By          string
 }
@@ -48,6 +49,14 @@ type Change struct {
 	Bans      []Ban
 	Unbans    []BanTarget
 	Charges   []Charge
+	Admitted  []Admission
+}
+
+// Admission makes a pending track a visible library track, crediting the first requester whose request was accepted.
+type Admission struct {
+	TrackID  int64
+	By       string
+	Autoplay bool
 }
 
 // Charge is one use counted against a user's quota.
@@ -79,6 +88,8 @@ type Store interface {
 	// Load prunes entries whose tracks are gone and returns the queue, head first.
 	Load(ctx context.Context, roomID int64) ([]*Entry, error)
 	Track(ctx context.Context, trackID int64) (Track, error)
+	// TrackID finds a track, removed or not, by its source's own id, or returns ErrGone.
+	TrackID(ctx context.Context, source, ref string) (int64, error)
 	// Draw picks an unplayed, unqueued, unbanned filler, starting a new shuffle cycle when the current one is used up.
 	Draw(ctx context.Context, roomID int64, opts DrawOpts, now time.Time) (t Track, ok bool, err error)
 	// AlbumTracks returns an album's live tracks in disc and track order.

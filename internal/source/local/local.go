@@ -91,6 +91,42 @@ func (s *Source) Search(ctx context.Context, q source.Query, page source.Page) (
 	return res, nil
 }
 
+// LibraryQuery searches library tracks from any source. With AddedSince set, Text may be empty.
+type LibraryQuery struct {
+	Text       string
+	Sources    []string
+	AddedSince time.Time
+}
+
+// SearchLibrary searches every source's tracks in the library. Local tracks are addressed by library id,
+// others by their source's own id.
+func (s *Source) SearchLibrary(ctx context.Context, q LibraryQuery, page source.Page) (source.Results, error) {
+	page = clampPage(page)
+	opts := store.SearchOpts{Query: q.Text, Sources: q.Sources, Limit: page.Limit + 1, Offset: page.Offset}
+	if !q.AddedSince.IsZero() {
+		opts.AddedSince = q.AddedSince.UnixMilli()
+	}
+	hits, err := s.st.SearchTracks(ctx, opts)
+	if err != nil {
+		return source.Results{}, err
+	}
+	res := source.Results{More: len(hits) > page.Limit}
+	for _, h := range hits[:min(len(hits), page.Limit)] {
+		t := source.Track{
+			Ref: source.TrackRef{Source: h.Source, ID: h.SourceRef}, Title: h.Title, Artist: h.ArtistName.String,
+			Album: h.AlbumTitle.String, Duration: time.Duration(h.DurationMs) * time.Millisecond, ISRC: h.ISRC,
+		}
+		if h.Source == library.Source {
+			t.Ref = s.trackRef(h.ID)
+			if h.HasArt {
+				t.Art = s.artRef(h.AlbumID.Int64)
+			}
+		}
+		res.Tracks = append(res.Tracks, t)
+	}
+	return res, nil
+}
+
 // Browse lists artists (root), an artist's albums, or an album's tracks.
 func (s *Source) Browse(ctx context.Context, node source.NodeRef, page source.Page) (source.Results, error) {
 	if node.Source != library.Source {

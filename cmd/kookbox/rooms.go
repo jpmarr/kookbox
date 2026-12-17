@@ -22,7 +22,7 @@ type roomAccess interface {
 	Name(userID string) string
 }
 
-func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, streams *mixer.Streams, access roomAccess, onBan func(roomID int64, userID string), remote []source.MusicSource) (reg *room.Registry, stop func(), err error) {
+func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, streams *mixer.Streams, access roomAccess, onBan func(roomID int64, userID string), cat *catalog, spot *spotifyService) (reg *room.Registry, stop func(), err error) {
 	crossfade, err := crossfadeFromEnv()
 	if err != nil {
 		return nil, nil, err
@@ -31,10 +31,13 @@ func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, strea
 	if err != nil {
 		return nil, nil, err
 	}
+	if cat == nil {
+		cat = newCatalog(st, logger, local.New(st, ""), nil, spot)
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	players := room.TimerPlayers
 	if ffmpeg := lookBinary(logger, "KOOKBOX_FFMPEG", "ffmpeg"); ffmpeg != "" {
-		set := newSourceSet(st, append([]source.MusicSource{local.New(st, ffmpeg)}, remote...)...)
+		set := newSourceSet(st, append([]source.MusicSource{local.New(st, ffmpeg)}, cat.Remote()...)...)
 		players = mixerPlayers(ctx, logger, streams, set.open, ffmpeg, crossfade, sinks)
 	} else {
 		logger.Warn("ffmpeg not found; rooms advance on a timer without a stream")
@@ -42,8 +45,12 @@ func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, strea
 			logger.Warn("KOOKBOX_SINKS ignored: sinks need ffmpeg")
 		}
 	}
-	reg = room.NewRegistry(room.RegistryConfig{Rooms: st, Store: room.NewSQLStore(st), Players: players, Logger: logger,
-		PermissionsFor: access.ForRoom, Names: access.Name, UserBanned: onBan})
+	cfg := room.RegistryConfig{Rooms: st, Store: room.NewSQLStore(st).WithSources(cat.Configured()), Players: players, Logger: logger,
+		PermissionsFor: access.ForRoom, Names: access.Name, UserBanned: onBan, Remote: cat}
+	if spot != nil {
+		cfg.Players = segmentPlayers(players, spot, spot.env.handover)
+	}
+	reg = room.NewRegistry(cfg)
 	stop = func() {
 		cancel()
 		reg.Wait()

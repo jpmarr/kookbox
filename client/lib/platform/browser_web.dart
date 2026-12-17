@@ -149,6 +149,13 @@ class _WebBrowser implements Browser {
   void reload() => web.window.location.reload();
 
   @override
+  void navigate(String url) => web.window.location.assign(url);
+
+  @override
+  void openExternal(String url) =>
+      web.window.open(url, '_blank', 'noopener,noreferrer');
+
+  @override
   void Function() onActivation(void Function() onGesture) {
     final handler = ((web.Event _) => onGesture()).toJS;
     const types = ['click', 'touchend', 'keydown'];

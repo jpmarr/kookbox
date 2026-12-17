@@ -48,6 +48,19 @@ message Search {
   string query = 1;
   uint32 page = 2;
   uint32 page_size = 3;
+  // Pages one group: "library", or a source id ("spotify", "subsonic:home") usable in the joined room.
+  // Empty without merged searches the library.
+  string source = 4;
+  // Answer with one group per usable source, library first, within the server's time budget.
+  bool merged = 5;
+  // A filter applies to the library only; the query may then be empty.
+  SearchFilter filter = 6;
+}
+
+enum SearchFilter {
+  SEARCH_FILTER_UNSPECIFIED = 0;
+  // Added in the last seven days, newest first.
+  SEARCH_FILTER_RECENTLY_ADDED = 1;
 }
 
 message Skip {
@@ -147,10 +160,31 @@ message SetPolicyResult {}
 
 message SetRoomTimeZoneResult {}
 
+// Non-merged searches also fill tracks, total and page from their single group.
 message SearchResult {
   repeated Track tracks = 1;
   uint32 total = 2;
   uint32 page = 3;
+  repeated SearchGroup groups = 4;
+}
+
+message SearchGroup {
+  // "library" or a source id; page it with Search.source.
+  string source = 1;
+  string label = 2;
+  repeated Track tracks = 3;
+  bool more = 4;
+  SearchGroupStatus status = 5;
+  // Why the source can't answer, for UNAVAILABLE.
+  string detail = 6;
+}
+
+enum SearchGroupStatus {
+  SEARCH_GROUP_STATUS_UNSPECIFIED = 0;
+  SEARCH_GROUP_STATUS_OK = 1;
+  SEARCH_GROUP_STATUS_TIMED_OUT = 2;
+  SEARCH_GROUP_STATUS_UNAVAILABLE = 3;
+  SEARCH_GROUP_STATUS_FAILED = 4;
 }
 
 enum ErrorCode {

@@ -313,7 +313,7 @@ func (s *session) handle(cmd *kookboxv1.Command) {
 			return
 		}
 		ctx, cancel := context.WithTimeout(s.cmdCtx, commandTimeout)
-		ok, e := s.g.cfg.Searcher.Search(ctx, s.principal, kind.Search)
+		ok, e := s.g.cfg.Searcher.Search(ctx, s.principal, s.joinedRoom(), kind.Search)
 		cancel()
 		if res := failure(id, e, ok == nil); res != nil {
 			s.reply(res)

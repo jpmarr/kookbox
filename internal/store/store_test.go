@@ -463,7 +463,7 @@ func TestShuffleBagCycle(t *testing.T) {
 
 	draw := func(cycle int64) int64 {
 		t.Helper()
-		id, err := s.DrawRandomFromBag(ctx, db.DrawRandomFromBagParams{RoomID: room.ID, Cycle: cycle})
+		id, err := s.DrawRandomFromBag(ctx, db.DrawRandomFromBagParams{RoomID: room.ID, Cycle: cycle, Sources: "[]"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -474,7 +474,7 @@ func TestShuffleBagCycle(t *testing.T) {
 	}
 	fill := func(cycle int64) {
 		t.Helper()
-		if err := s.FillBag(ctx, db.FillBagParams{RoomID: room.ID, Cycle: cycle}); err != nil {
+		if err := s.FillBag(ctx, db.FillBagParams{RoomID: room.ID, Cycle: cycle, Sources: "[]"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -495,10 +495,10 @@ func TestShuffleBagCycle(t *testing.T) {
 			drawn[id] = true
 			fill(cycle)
 		}
-		if _, err := s.DrawRandomFromBag(ctx, db.DrawRandomFromBagParams{RoomID: room.ID, Cycle: cycle}); !errors.Is(err, sql.ErrNoRows) {
+		if _, err := s.DrawRandomFromBag(ctx, db.DrawRandomFromBagParams{RoomID: room.ID, Cycle: cycle, Sources: "[]"}); !errors.Is(err, sql.ErrNoRows) {
 			t.Fatalf("cycle %d: exhausted bag returned %v", cycle, err)
 		}
-		if n, err := s.CountUndrawn(ctx, db.CountUndrawnParams{RoomID: room.ID, Cycle: cycle}); err != nil || n != 0 {
+		if n, err := s.CountUndrawn(ctx, db.CountUndrawnParams{RoomID: room.ID, Cycle: cycle, Sources: "[]"}); err != nil || n != 0 {
 			t.Fatalf("undrawn = %d, %v", n, err)
 		}
 	}

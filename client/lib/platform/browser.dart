@@ -83,6 +83,12 @@ abstract interface class Browser {
   AudioOutput createAudio();
   void reload();
 
+  /// Leaves the app for [url] in this tab.
+  void navigate(String url);
+
+  /// Opens [url] in a new tab with no opener.
+  void openExternal(String url);
+
   /// Calls [onGesture] synchronously inside each click, touch or key press, so
   /// it may start media; returns a function that stops listening.
   void Function() onActivation(void Function() onGesture);

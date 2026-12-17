@@ -46,8 +46,23 @@ Configuration (environment):
 | `KOOKBOX_SUBSONIC_<NAME>_API_KEY` | – | Required per server: an API key from Navidrome's **Players & API keys** menu. Or `…_API_KEY_FILE` to read it from a file. It is removed from the environment at startup and never sent to browsers |
 | `KOOKBOX_SUBSONIC_<NAME>_FORMAT` | `raw` | Optional stream format to ask the server for (`raw` = original file, or e.g. `mp3`, `opus`). With a bitrate cap and no format, the server picks the format |
 | `KOOKBOX_SUBSONIC_<NAME>_MAX_BITRATE` | `0` | Optional cap in kbps; `0` means none |
+| `KOOKBOX_SPOTIFY_CLIENT_ID` | – | Turns on Spotify Connect: the Client ID of a **dedicated** Personal-tier app you register at developer.spotify.com. See [Spotify](#spotify) |
+| `KOOKBOX_SECRET_KEY` | – | Required with Spotify: 32 random bytes, base64 (`kookbox admin genkey`), that seal the Spotify token in the database. Or `KOOKBOX_SECRET_KEY_FILE`. Removed from the environment at startup. Changing it means linking Spotify again |
+| `KOOKBOX_SPOTIFY_REDIRECT_URI` | `http://127.0.0.1:<port>/api/spotify/callback` | Where Spotify sends the host back after consent. Spotify accepts only `https://…` or a loopback IP, so behind HTTPS use `https://<host>/api/spotify/callback` |
+| `KOOKBOX_SPOTIFY_HANDOVER` | `1.5s` | Silence held after a streamed track before Spotify starts, so buffered audio never overlaps Spotify (0s–10s) |
 
 Signing in: on first boot the server prints a single-use link and its QR code (valid 30 minutes) that makes you the owner. `kookbox admin link [--room main]` prints a fresh one against the existing database, even while the server runs (`docker exec <container> kookbox admin link`); it adds an owner without removing the others, so use it for recovery only. Owners and moderators create invite links with `POST /api/rooms/{room}/invites` `{"role":"listener|dj|moderator|owner","ttlSeconds":3600,"maxUses":10}`; the link is `<public URL>/join#t=<token>`. Each device gets a 180-day sliding session; `GET /api/me/devices` and `DELETE /api/me/devices/{id}` manage them, and a revoked device's sockets close with 4003. Room streams need a member's cookie or the room's stream key (`POST /api/rooms/{room}/stream-key`, then `/rooms/{room}/stream.mp3?k=<key>`).
+
+## Spotify
+
+Spotify plays on the host's own Spotify Connect device (the desktop app, a speaker…), never through Kookbox's stream. Only the server owner links an account, which needs Spotify Premium.
+
+1. Register a new app at developer.spotify.com (Personal tier) just for Kookbox. Reusing an app carries over every scope it was ever granted. Add the redirect URI `http://127.0.0.1:8080/api/spotify/callback`, plus `https://<host>/api/spotify/callback` if you serve Kookbox over HTTPS. No client secret is needed (PKCE).
+2. Set `KOOKBOX_SPOTIFY_CLIENT_ID` and `KOOKBOX_SECRET_KEY` (from `kookbox admin genkey`), and restart.
+3. Open the room menu → **Spotify**, acknowledge the terms and tap **Connect Spotify**. With the default `http://localhost:8080` public URL, do this on the server computer: Spotify returns to `127.0.0.1` and Kookbox hands you straight back to `localhost`, where your passkey session lives. Any other deployment links from the address the Spotify sheet shows: the redirect URI's origin, so use an `https://` redirect URI to link from another device.
+4. Choose the Connect device and turn on **Use Spotify in this room** (one room at a time). Guests then get a Library | Spotify switch in search.
+
+A link lasts 180 days, and the sheet reminds you to link again before it expires. Spotify tracks always start after a hard cut, never crossfaded. Rooms marked **Venue or commercial use** cannot use Spotify. Requested Spotify tracks join the library but never play in the background shuffle.
 
 ## Snapcast
 

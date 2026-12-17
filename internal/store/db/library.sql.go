@@ -10,6 +10,28 @@ import (
 	"database/sql"
 )
 
+const admitTrack = `-- name: AdmitTrack :exec
+UPDATE tracks SET admitted = 1, added_by = ?1, autoplay = ?2, added_at = ?3
+WHERE id = ?4 AND admitted = 0
+`
+
+type AdmitTrackParams struct {
+	AddedBy  sql.NullString
+	Autoplay int64
+	Now      int64
+	ID       int64
+}
+
+func (q *Queries) AdmitTrack(ctx context.Context, arg AdmitTrackParams) error {
+	_, err := q.db.ExecContext(ctx, admitTrack,
+		arg.AddedBy,
+		arg.Autoplay,
+		arg.Now,
+		arg.ID,
+	)
+	return err
+}
+
 const getAlbumArt = `-- name: GetAlbumArt :one
 SELECT art_path FROM albums WHERE id = ?
 `
@@ -22,7 +44,7 @@ func (q *Queries) GetAlbumArt(ctx context.Context, id int64) (sql.NullString, er
 }
 
 const getTrack = `-- name: GetTrack :one
-SELECT id, source, source_ref, title, artist_id, album_id, disc_no, track_no, duration_ms, year, isrc, autoplay, added_at, updated_at, removed_at FROM tracks WHERE id = ?
+SELECT id, source, source_ref, title, artist_id, album_id, disc_no, track_no, duration_ms, year, isrc, autoplay, added_at, updated_at, removed_at, added_by, admitted FROM tracks WHERE id = ?
 `
 
 func (q *Queries) GetTrack(ctx context.Context, id int64) (Track, error) {
@@ -44,13 +66,31 @@ func (q *Queries) GetTrack(ctx context.Context, id int64) (Track, error) {
 		&i.AddedAt,
 		&i.UpdatedAt,
 		&i.RemovedAt,
+		&i.AddedBy,
+		&i.Admitted,
 	)
 	return i, err
 }
 
+const getTrackIDBySourceRef = `-- name: GetTrackIDBySourceRef :one
+SELECT id FROM tracks WHERE source = ?1 AND source_ref = ?2
+`
+
+type GetTrackIDBySourceRefParams struct {
+	Source    string
+	SourceRef string
+}
+
+func (q *Queries) GetTrackIDBySourceRef(ctx context.Context, arg GetTrackIDBySourceRefParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getTrackIDBySourceRef, arg.Source, arg.SourceRef)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getTrackView = `-- name: GetTrackView :one
 SELECT t.id, t.source, t.source_ref, t.title, t.artist_id, t.album_id, t.disc_no, t.track_no, t.duration_ms, t.year,
-    t.isrc, t.removed_at,
+    t.isrc, t.removed_at, t.admitted,
     ar.name AS artist_name, al.title AS album_title, al.art_path AS album_art_path
 FROM tracks t
 LEFT JOIN artists ar ON ar.id = t.artist_id
@@ -71,6 +111,7 @@ type GetTrackViewRow struct {
 	Year         sql.NullInt64
 	Isrc         sql.NullString
 	RemovedAt    sql.NullInt64
+	Admitted     int64
 	ArtistName   sql.NullString
 	AlbumTitle   sql.NullString
 	AlbumArtPath sql.NullString
@@ -92,6 +133,7 @@ func (q *Queries) GetTrackView(ctx context.Context, id int64) (GetTrackViewRow, 
 		&i.Year,
 		&i.Isrc,
 		&i.RemovedAt,
+		&i.Admitted,
 		&i.ArtistName,
 		&i.AlbumTitle,
 		&i.AlbumArtPath,
@@ -100,12 +142,12 @@ func (q *Queries) GetTrackView(ctx context.Context, id int64) (GetTrackViewRow, 
 }
 
 const listAlbumTrackViews = `-- name: ListAlbumTrackViews :many
-SELECT t.id, t.source, t.title, t.artist_id, t.duration_ms,
+SELECT t.id, t.source, t.source_ref, t.title, t.artist_id, t.duration_ms,
     ar.name AS artist_name, al.title AS album_title
 FROM tracks t
 LEFT JOIN artists ar ON ar.id = t.artist_id
 LEFT JOIN albums al ON al.id = t.album_id
-WHERE t.album_id = ?1 AND t.source = ?2 AND t.removed_at IS NULL
+WHERE t.album_id = ?1 AND t.source = ?2 AND t.removed_at IS NULL AND t.admitted = 1
 ORDER BY ifnull(t.disc_no, 0), ifnull(t.track_no, 0), t.title, t.id
 `
 
@@ -117,6 +159,7 @@ type ListAlbumTrackViewsParams struct {
 type ListAlbumTrackViewsRow struct {
 	ID         int64
 	Source     string
+	SourceRef  string
 	Title      string
 	ArtistID   sql.NullInt64
 	DurationMs int64
@@ -136,6 +179,7 @@ func (q *Queries) ListAlbumTrackViews(ctx context.Context, arg ListAlbumTrackVie
 		if err := rows.Scan(
 			&i.ID,
 			&i.Source,
+			&i.SourceRef,
 			&i.Title,
 			&i.ArtistID,
 			&i.DurationMs,
@@ -255,6 +299,56 @@ type UpsertArtistParams struct {
 
 func (q *Queries) UpsertArtist(ctx context.Context, arg UpsertArtistParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, upsertArtist, arg.Name, arg.NameKey, arg.SortName)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const upsertPendingTrack = `-- name: UpsertPendingTrack :one
+INSERT INTO tracks (
+    source, source_ref, title, artist_id, album_id, disc_no, track_no, duration_ms, isrc, autoplay, admitted, added_at, updated_at
+) VALUES (
+    ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0, 0, ?10, ?10
+)
+ON CONFLICT (source, source_ref) DO UPDATE SET
+    title = excluded.title,
+    artist_id = excluded.artist_id,
+    album_id = excluded.album_id,
+    disc_no = excluded.disc_no,
+    track_no = excluded.track_no,
+    duration_ms = excluded.duration_ms,
+    isrc = excluded.isrc,
+    updated_at = excluded.updated_at,
+    removed_at = NULL
+RETURNING id
+`
+
+type UpsertPendingTrackParams struct {
+	Source     string
+	SourceRef  string
+	Title      string
+	ArtistID   sql.NullInt64
+	AlbumID    sql.NullInt64
+	DiscNo     sql.NullInt64
+	TrackNo    sql.NullInt64
+	DurationMs int64
+	Isrc       sql.NullString
+	Now        int64
+}
+
+func (q *Queries) UpsertPendingTrack(ctx context.Context, arg UpsertPendingTrackParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, upsertPendingTrack,
+		arg.Source,
+		arg.SourceRef,
+		arg.Title,
+		arg.ArtistID,
+		arg.AlbumID,
+		arg.DiscNo,
+		arg.TrackNo,
+		arg.DurationMs,
+		arg.Isrc,
+		arg.Now,
+	)
 	var id int64
 	err := row.Scan(&id)
 	return id, err

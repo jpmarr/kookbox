@@ -21,6 +21,10 @@ message Track {
   string album = 4;
   uint32 duration_ms = 5;
   string art_url = 6;
+  // The track's page on its source, for sources whose terms require attribution.
+  string link = 7;
+  // Other sources in the same search with this recording (same ISRC).
+  repeated string also_on = 8;
 }
 
 message QueueEntry {

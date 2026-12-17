@@ -14,6 +14,7 @@ import (
 	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
 	"github.com/jpmarr/kookbox/internal/auth"
 	"github.com/jpmarr/kookbox/internal/gateway"
+	"github.com/jpmarr/kookbox/internal/library"
 	"github.com/jpmarr/kookbox/internal/rules"
 )
 
@@ -50,6 +51,10 @@ type Config struct {
 	AllowConsecutiveArtists bool
 	// UserBanned, if set, runs on its own goroutine after a user ban is committed.
 	UserBanned func(roomID int64, userID string)
+	// LibraryChanged, if set, runs on its own goroutine after a request adds autoplay tracks to the library.
+	LibraryChanged func()
+	// Remote, if set, admits tracks from live-searched sources and says whether their sources can play.
+	Remote RemoteTracks
 
 	Upcoming       int
 	ReplayRing     int
@@ -314,7 +319,7 @@ func (r *Room) requested(ctx context.Context, userID string, req *kookboxv1.Requ
 		if !r.cfg.Permissions.Allows(userID, rules.RequestTrack) {
 			return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "you can't request tracks")
 		}
-		t, e := r.resolve(ctx, req.GetTrack())
+		t, e := r.resolve(ctx, req.GetTrack(), true)
 		if e != nil {
 			return nil, e
 		}
@@ -342,24 +347,99 @@ func (r *Room) resolveAlbum(ctx context.Context, ref *kookboxv1.AlbumRef) ([]Tra
 	case len(tracks) == 0:
 		return nil, unknown
 	}
+	if r.cfg.Remote != nil {
+		checked := map[string]bool{}
+		for _, t := range tracks {
+			if checked[t.Source] {
+				continue
+			}
+			checked[t.Source] = true
+			if e := r.remoteError(r.cfg.Remote.Playable(ctx, r.cfg.ID, t.Source)); e != nil {
+				return nil, e
+			}
+		}
+	}
 	return tracks, nil
 }
 
-func (r *Room) resolve(ctx context.Context, ref *kookboxv1.TrackRef) (Track, *kookboxv1.Error) {
+// resolve finds a requested track by its public ref. With request set, a track not yet in the library is fetched
+// from its source as pending, and the track's source must be playable in the room.
+func (r *Room) resolve(ctx context.Context, ref *kookboxv1.TrackRef, request bool) (Track, *kookboxv1.Error) {
 	unknown := rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown track")
-	id, err := strconv.ParseInt(ref.GetId(), 10, 64)
-	if err != nil || id <= 0 {
-		return Track{}, unknown
+	id, err := r.trackID(ctx, ref)
+	fetch := errors.Is(err, ErrGone) && request && ref.GetSource() != library.Source && r.cfg.Remote != nil
+	if fetch {
+		id, err = r.cfg.Remote.Admit(ctx, r.cfg.ID, ref.GetSource(), ref.GetId())
+		if e := r.remoteError(err); e != nil {
+			return Track{}, e
+		}
 	}
+	if err != nil {
+		if errors.Is(err, ErrGone) {
+			return Track{}, unknown
+		}
+		r.log.Error("resolve track", "ref", ref.GetId(), "err", err)
+		return Track{}, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")
+	}
+	t, e := r.storedTrack(ctx, id, ref)
+	if e == nil && !fetch && request && t.Pending && r.cfg.Remote != nil {
+		if e = r.remoteError(r.cfg.Remote.Playable(ctx, r.cfg.ID, t.Source)); e == nil {
+			id, err = r.cfg.Remote.Admit(ctx, r.cfg.ID, ref.GetSource(), ref.GetId())
+			if e = r.remoteError(err); e == nil {
+				t, e = r.storedTrack(ctx, id, ref)
+			}
+		}
+	}
+	if e != nil {
+		return Track{}, e
+	}
+	if request && r.cfg.Remote != nil {
+		if e := r.remoteError(r.cfg.Remote.Playable(ctx, r.cfg.ID, t.Source)); e != nil {
+			return Track{}, e
+		}
+	}
+	return t, nil
+}
+
+func (r *Room) storedTrack(ctx context.Context, id int64, ref *kookboxv1.TrackRef) (Track, *kookboxv1.Error) {
 	t, err := r.cfg.Store.Track(ctx, id)
 	switch {
 	case errors.Is(err, ErrGone), err == nil && t.Source != ref.GetSource():
-		return Track{}, unknown
+		return Track{}, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown track")
 	case err != nil:
 		r.log.Error("resolve track", "id", id, "err", err)
 		return Track{}, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")
 	}
 	return t, nil
+}
+
+// trackID maps a public ref to a library id, including removed tracks.
+func (r *Room) trackID(ctx context.Context, ref *kookboxv1.TrackRef) (int64, error) {
+	if ref.GetSource() == library.Source {
+		id, err := strconv.ParseInt(ref.GetId(), 10, 64)
+		if err != nil || id <= 0 {
+			return 0, ErrGone
+		}
+		return id, nil
+	}
+	if ref.GetSource() == "" || ref.GetId() == "" {
+		return 0, ErrGone
+	}
+	return r.cfg.Store.TrackID(ctx, ref.GetSource(), ref.GetId())
+}
+
+func (r *Room) remoteError(err error) *kookboxv1.Error {
+	var ue *UnavailableError
+	switch {
+	case err == nil:
+		return nil
+	case errors.As(err, &ue):
+		return rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, ue.Reason)
+	case errors.Is(err, ErrGone):
+		return rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown track")
+	}
+	r.log.Error("remote track", "err", err)
+	return rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")
 }
 
 // Next skips the current track. It returns once the player has been told.
@@ -634,6 +714,7 @@ func (r *Room) request(ctx context.Context, m msgRequest) error {
 		m.reply <- requestReply{err: e}
 		return nil
 	}
+	var admitted []Admission
 	for retried := false; ; retried = true {
 		if m.ctx.Err() != nil {
 			m.reply <- requestReply{err: unavailable}
@@ -645,7 +726,10 @@ func (r *Room) request(ctx context.Context, m msgRequest) error {
 			return nil
 		}
 		if err == nil {
-			err = r.commit(m.ctx, Change{Removed: p.trimmed, Requested: p.requested, Order: withHead(r.head, p.up), Charges: charged})
+			admitted = r.admissions(p.added)
+			err = r.commit(m.ctx, Change{
+				Removed: p.trimmed, Requested: p.requested, Order: withHead(r.head, p.up), Charges: charged, Admitted: admitted,
+			})
 		}
 		switch {
 		case err != nil && m.ctx.Err() != nil:
@@ -662,7 +746,7 @@ func (r *Room) request(ctx context.Context, m msgRequest) error {
 		case err != nil:
 			return err
 		}
-		return r.requestCommitted(ctx, m, p, charged)
+		return r.requestCommitted(ctx, m, p, charged, admitted)
 	}
 }
 
@@ -687,7 +771,24 @@ func (r *Room) requestAllowed(by string, m msgRequest) *kookboxv1.Error {
 	return nil
 }
 
-func (r *Room) requestCommitted(ctx context.Context, m msgRequest, p *requestPlan, charged []Charge) error {
+func (r *Room) admissions(added []*Entry) []Admission {
+	var out []Admission
+	for _, e := range added {
+		if e.Track.Pending {
+			autoplay := !e.NonAutoplay && (r.cfg.Remote == nil || r.cfg.Remote.Autoplay(e.Track.Source))
+			out = append(out, Admission{TrackID: e.Track.ID, By: e.RequestedBy, Autoplay: autoplay})
+		}
+	}
+	return out
+}
+
+func (r *Room) requestCommitted(ctx context.Context, m msgRequest, p *requestPlan, charged []Charge, admitted []Admission) error {
+	for _, e := range p.added {
+		e.Track.Pending = false
+	}
+	if r.cfg.LibraryChanged != nil && slices.ContainsFunc(admitted, func(a Admission) bool { return a.Autoplay }) {
+		go r.cfg.LibraryChanged()
+	}
 	r.upcoming = p.up
 	for _, e := range p.requested {
 		r.cancelPoll(e.key())

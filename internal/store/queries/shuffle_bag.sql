@@ -2,6 +2,7 @@
 INSERT INTO shuffle_bag (room_id, track_id, cycle)
 SELECT @room_id, t.id, @cycle FROM tracks t
 WHERE t.autoplay = 1 AND t.removed_at IS NULL
+    AND (CAST(@sources AS TEXT) = '[]' OR t.source IN (SELECT value FROM json_each(CAST(@sources AS TEXT))))
 ON CONFLICT (room_id, track_id) DO UPDATE SET cycle = excluded.cycle, drawn_at = NULL
 WHERE shuffle_bag.cycle <> excluded.cycle;
 
@@ -10,6 +11,7 @@ SELECT b.track_id FROM shuffle_bag b
 JOIN tracks t ON t.id = b.track_id
 WHERE b.room_id = @room_id AND b.drawn_at IS NULL AND b.cycle = @cycle
     AND t.autoplay = 1 AND t.removed_at IS NULL
+    AND (CAST(@sources AS TEXT) = '[]' OR t.source IN (SELECT value FROM json_each(CAST(@sources AS TEXT))))
 ORDER BY random()
 LIMIT 1;
 
@@ -21,6 +23,7 @@ SELECT count(*) FROM shuffle_bag b
 JOIN tracks t ON t.id = b.track_id
 WHERE b.room_id = @room_id AND b.drawn_at IS NULL AND b.cycle = @cycle
     AND t.autoplay = 1 AND t.removed_at IS NULL
+    AND (CAST(@sources AS TEXT) = '[]' OR t.source IN (SELECT value FROM json_each(CAST(@sources AS TEXT))))
     AND NOT EXISTS (SELECT 1 FROM bans x WHERE x.room_id = b.room_id AND x.track_id = b.track_id
         AND (x.until IS NULL OR x.until > CAST(@now AS INTEGER)));
 
@@ -29,6 +32,7 @@ SELECT b.track_id FROM shuffle_bag b
 JOIN tracks t ON t.id = b.track_id
 WHERE b.room_id = @room_id AND b.cycle = @cycle AND b.drawn_at IS NULL AND b.reserved_entry_id IS NULL
     AND t.autoplay = 1 AND t.removed_at IS NULL
+    AND (CAST(@sources AS TEXT) = '[]' OR t.source IN (SELECT value FROM json_each(CAST(@sources AS TEXT))))
     AND NOT EXISTS (SELECT 1 FROM queue_entries q WHERE q.room_id = b.room_id AND q.track_id = b.track_id)
     AND (CAST(@exclude_artist AS INTEGER) = 0 OR t.artist_id IS NOT @exclude_artist)
     AND b.track_id NOT IN (SELECT value FROM json_each(CAST(@exclude_tracks AS TEXT)))
@@ -56,5 +60,13 @@ SELECT count(*) FROM shuffle_bag b
 JOIN tracks t ON t.id = b.track_id
 WHERE b.room_id = @room_id AND b.cycle = @cycle
     AND t.autoplay = 1 AND t.removed_at IS NULL
+    AND (CAST(@sources AS TEXT) = '[]' OR t.source IN (SELECT value FROM json_each(CAST(@sources AS TEXT))))
     AND NOT EXISTS (SELECT 1 FROM bans x WHERE x.room_id = b.room_id AND x.track_id = b.track_id
         AND (x.until IS NULL OR x.until > CAST(@now AS INTEGER)));
+
+-- name: AddToBag :exec
+INSERT INTO shuffle_bag (room_id, track_id, cycle)
+SELECT @room_id, t.id, @cycle FROM tracks t
+WHERE t.id = @track_id AND t.autoplay = 1 AND t.admitted = 1 AND t.removed_at IS NULL
+ON CONFLICT (room_id, track_id) DO UPDATE SET cycle = excluded.cycle, drawn_at = NULL
+WHERE shuffle_bag.cycle <> excluded.cycle;

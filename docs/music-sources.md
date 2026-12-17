@@ -42,7 +42,7 @@ type Sink interface { Name() string; Run(ctx, subscribe Subscribe) error }
   2. **External device:** `ExternalDevice` sources (Spotify) are played by a device player that remote-controls hardware we don't own the audio for.
 - The room's **timeline** switches between models per track, with hard cuts at model boundaries.
 - A source can be used for requests in a room only if that room has a player that accepts its delivery kind. For example, a room with no Spotify Connect device simply hides Spotify results.
-- **Track identity:** `TrackRef` is source-qualified. ISRC is captured when available, so the same recording from different sources can be shown together in search (dedupe display only; post-MVP).
+- **Track identity:** `TrackRef` is source-qualified. A local track's id is its library id; every other source's id is the source's own id, including tracks already in the library. ISRC is captured when available and drives the "also on" note in search. It is display only, and each copy plays from its own source.
 
 ## 2. Candidate matrix
 
@@ -90,6 +90,24 @@ type Sink interface { Name() string; Run(ctx, subscribe Subscribe) error }
   - stop on `QUOTA_EXCEEDED`.
 
   The 10-result search cap is documented but not yet enforced.
+- **Implementation (2026-12-17):**
+  - The server owner links through the web, with a callback at `/api/spotify/callback` (`KOOKBOX_SPOTIFY_REDIRECT_URI`; Spotify accepts only HTTPS or a loopback IP).
+  - The refresh token is sealed with AES-256-GCM using `KOOKBOX_SECRET_KEY`.
+  - One room at a time drives the account's Connect device.
+  - Search fetches limit=10 pages.
+  - Search and track lookups send no `market`: `market=from_token` needs the `user-read-private` scope, which Kookbox does not request. Spotify still applies the account's country. A track unavailable there can appear in search and then fail at play, and the room skips it.
+  - Requested tracks are added to the library with `autoplay = 0`, so they never fill background play.
+  - Each track carries a link to open.spotify.com for attribution (Policy II.4).
+  - The router holds Spotify back for `KOOKBOX_SPOTIFY_HANDOVER` after streamed audio ends. It starts streamed audio only after Spotify confirms the device has stopped, including when a Spotify start is withdrawn. While Spotify can't be reached the handover stays blocked. If Spotify refuses to answer (quota, lost link), it stays blocked until the track would have ended.
+  - Every Spotify start and resume re-checks the room's settings. Changing them (venue use, disabling, enabling another room) stops Spotify playback. Linking again and unlinking stop it first and change the token only once it has stopped; otherwise they fail and the token is kept.
+  - If the host plays something else on the device, the room carries on without pausing them, so their song can overlap the room's next streamed track.
+  - A device that refuses volume changes is paused while the room is muted. Its first moments can still be heard if a track starts while muted.
+  - `NO_ACTIVE_DEVICE` and `PREMIUM_REQUIRED` during playback make Spotify unavailable in the room until the host chooses the device again.
+  - Requested Spotify tracks are fetched as pending rows. They join the library only when the request is accepted (see [Merged search](#merged-search-and-adding-to-the-library)).
+  - Without `KOOKBOX_SPOTIFY_CLIENT_ID`, Spotify tracks already in the library can't be requested.
+- **Risks the user accepted (2026-12-17); re-check after 7 Jan 2027:**
+  - **Policy III.5** ("Do not create any product or service which is integrated with streams or any other content from another service"): rooms still mix Spotify with local and Navidrome tracks, using hard cuts.
+  - **Terms IV.3.1.1** (no persistent databases of Spotify Content): requested Spotify tracks stay in the library permanently.
 
 ### Navidrome / OpenSubsonic
 
@@ -128,6 +146,30 @@ Implemented in `internal/library` (the scanner, watcher and probe queue) and `in
 | Search, broad one- to five-character prefixes (reported only) | — | 10–14 ms |
 
 Real libraries add disk reads that the freshly written fixture doesn't have (it is in the page cache), plus ffprobe time for m4a/ogg/opus. Re-measure on the Pi when it arrives.
+
+### Merged search and adding to the library
+
+- `Search{merged}` searches, in parallel and within **1.5 s**:
+  - the library (every source's admitted tracks);
+  - each remote source that can play in the joined room: Subsonic servers in `KOOKBOX_SUBSONIC` order, then Spotify.
+- Sources that can't play in the room are left out, not shown as errors.
+- The answer has one `SearchGroup` per source, library first. A group still running at the deadline comes back `TIMED_OUT`; one whose source is down comes back `UNAVAILABLE` with a reason.
+- A remote hit already shown in the library group is dropped from its source's group.
+- Groups page separately with `Search{source, page}`: 20 per page for the library, 10 for remote sources.
+- Remote pages are cached for 30 s, which spares Spotify's rate limit while someone is typing.
+- **Recently added** (the last 7 days) filters the library only, and works with an empty query.
+- **Requesting a track that isn't in the library** fetches it from its source as a *pending* row (`tracks.admitted = 0`). A pending row is not visible in search or background play.
+- When the request is accepted, the same transaction:
+  - admits the row;
+  - records `added_by`;
+  - sets autoplay. Autoplay is off when the request asked for `non_autoplay`, and is always off for Spotify.
+- A request rejected by a ban, quota or rule leaves only an invisible pending row.
+- Bans address tracks by the same refs, and never fetch a track.
+- **Sources no longer configured** (a server removed or renamed in `KOOKBOX_SUBSONIC`, or Spotify without a client id) are left out of:
+  - queue restoration, where their queue entries are dropped;
+  - every shuffle-bag query;
+  - library search;
+  - requests, which answer "isn't set up on this server".
 
 ## 4. Later
 

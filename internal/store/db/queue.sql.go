@@ -106,11 +106,17 @@ func (q *Queries) InsertQueueEntry(ctx context.Context, arg InsertQueueEntryPara
 const listGoneQueueEntries = `-- name: ListGoneQueueEntries :many
 SELECT q.id FROM queue_entries q
 JOIN tracks t ON t.id = q.track_id
-WHERE q.room_id = ? AND t.removed_at IS NOT NULL
+WHERE q.room_id = ?1 AND (t.removed_at IS NOT NULL
+    OR (CAST(?2 AS TEXT) <> '[]' AND t.source NOT IN (SELECT value FROM json_each(CAST(?2 AS TEXT)))))
 `
 
-func (q *Queries) ListGoneQueueEntries(ctx context.Context, roomID int64) ([]int64, error) {
-	rows, err := q.db.QueryContext(ctx, listGoneQueueEntries, roomID)
+type ListGoneQueueEntriesParams struct {
+	RoomID  int64
+	Sources string
+}
+
+func (q *Queries) ListGoneQueueEntries(ctx context.Context, arg ListGoneQueueEntriesParams) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listGoneQueueEntries, arg.RoomID, arg.Sources)
 	if err != nil {
 		return nil, err
 	}
@@ -175,7 +181,7 @@ func (q *Queries) ListQueue(ctx context.Context, roomID int64) ([]QueueEntry, er
 
 const listQueueView = `-- name: ListQueueView :many
 SELECT q.id, q.track_id, q.kind, q.requested_by, q.dedication, q.locked, q.non_autoplay, q.created_at,
-    t.source, t.title, t.artist_id, t.duration_ms, t.removed_at,
+    t.source, t.source_ref, t.title, t.artist_id, t.duration_ms, t.removed_at,
     ar.name AS artist_name, al.title AS album_title
 FROM queue_entries q
 JOIN tracks t ON t.id = q.track_id
@@ -195,6 +201,7 @@ type ListQueueViewRow struct {
 	NonAutoplay int64
 	CreatedAt   int64
 	Source      string
+	SourceRef   string
 	Title       string
 	ArtistID    sql.NullInt64
 	DurationMs  int64
@@ -222,6 +229,7 @@ func (q *Queries) ListQueueView(ctx context.Context, roomID int64) ([]ListQueueV
 			&i.NonAutoplay,
 			&i.CreatedAt,
 			&i.Source,
+			&i.SourceRef,
 			&i.Title,
 			&i.ArtistID,
 			&i.DurationMs,

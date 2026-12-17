@@ -14,6 +14,59 @@ import 'dart:core' as $core;
 
 import 'package:protobuf/protobuf.dart' as $pb;
 
+class SearchFilter extends $pb.ProtobufEnum {
+  static const SearchFilter SEARCH_FILTER_UNSPECIFIED =
+      SearchFilter._(0, _omitEnumNames ? '' : 'SEARCH_FILTER_UNSPECIFIED');
+
+  /// Added in the last seven days, newest first.
+  static const SearchFilter SEARCH_FILTER_RECENTLY_ADDED =
+      SearchFilter._(1, _omitEnumNames ? '' : 'SEARCH_FILTER_RECENTLY_ADDED');
+
+  static const $core.List<SearchFilter> values = <SearchFilter>[
+    SEARCH_FILTER_UNSPECIFIED,
+    SEARCH_FILTER_RECENTLY_ADDED,
+  ];
+
+  static final $core.List<SearchFilter?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 1);
+  static SearchFilter? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const SearchFilter._(super.value, super.name);
+}
+
+class SearchGroupStatus extends $pb.ProtobufEnum {
+  static const SearchGroupStatus SEARCH_GROUP_STATUS_UNSPECIFIED =
+      SearchGroupStatus._(
+          0, _omitEnumNames ? '' : 'SEARCH_GROUP_STATUS_UNSPECIFIED');
+  static const SearchGroupStatus SEARCH_GROUP_STATUS_OK =
+      SearchGroupStatus._(1, _omitEnumNames ? '' : 'SEARCH_GROUP_STATUS_OK');
+  static const SearchGroupStatus SEARCH_GROUP_STATUS_TIMED_OUT =
+      SearchGroupStatus._(
+          2, _omitEnumNames ? '' : 'SEARCH_GROUP_STATUS_TIMED_OUT');
+  static const SearchGroupStatus SEARCH_GROUP_STATUS_UNAVAILABLE =
+      SearchGroupStatus._(
+          3, _omitEnumNames ? '' : 'SEARCH_GROUP_STATUS_UNAVAILABLE');
+  static const SearchGroupStatus SEARCH_GROUP_STATUS_FAILED =
+      SearchGroupStatus._(
+          4, _omitEnumNames ? '' : 'SEARCH_GROUP_STATUS_FAILED');
+
+  static const $core.List<SearchGroupStatus> values = <SearchGroupStatus>[
+    SEARCH_GROUP_STATUS_UNSPECIFIED,
+    SEARCH_GROUP_STATUS_OK,
+    SEARCH_GROUP_STATUS_TIMED_OUT,
+    SEARCH_GROUP_STATUS_UNAVAILABLE,
+    SEARCH_GROUP_STATUS_FAILED,
+  ];
+
+  static final $core.List<SearchGroupStatus?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 4);
+  static SearchGroupStatus? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const SearchGroupStatus._(super.value, super.name);
+}
+
 class ErrorCode extends $pb.ProtobufEnum {
   static const ErrorCode ERROR_CODE_UNSPECIFIED =
       ErrorCode._(0, _omitEnumNames ? '' : 'ERROR_CODE_UNSPECIFIED');

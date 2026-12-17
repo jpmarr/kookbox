@@ -46,7 +46,7 @@ func TestCrossfadeFromEnv(t *testing.T) {
 		}
 	}
 	t.Setenv("KOOKBOX_CROSSFADE", "soon")
-	if _, _, err := startRooms(t.Context(), discard(), nil, mixer.NewStreams(), listenerAccess{}, nil, nil); err == nil {
+	if _, _, err := startRooms(t.Context(), discard(), nil, mixer.NewStreams(), listenerAccess{}, nil, nil, nil); err == nil {
 		t.Fatal("bad crossfade: want error")
 	}
 }
@@ -114,12 +114,12 @@ func TestRoomOverWebSocket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rooms, stop, err := startRooms(t.Context(), discard(), st, mixer.NewStreams(), svc.Access(), nil, nil)
+	rooms, stop, err := startRooms(t.Context(), discard(), st, mixer.NewStreams(), svc.Access(), nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer stop()
-	mux, gw := newMux(fstest.MapFS{}, "dev", options{devAuth: true, auth: svc, hub: rooms, searcher: sourceSearcher{src: local.New(st, "")}})
+	mux, gw := newMux(fstest.MapFS{}, "dev", options{devAuth: true, auth: svc, hub: rooms, searcher: &sourceSearcher{lib: local.New(st, ""), cat: newCatalog(st, discard(), local.New(st, ""), nil, nil)}})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	defer func() { _ = gw.Shutdown(t.Context()) }()

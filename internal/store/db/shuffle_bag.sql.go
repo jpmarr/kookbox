@@ -10,23 +10,49 @@ import (
 	"database/sql"
 )
 
+const addToBag = `-- name: AddToBag :exec
+INSERT INTO shuffle_bag (room_id, track_id, cycle)
+SELECT ?1, t.id, ?2 FROM tracks t
+WHERE t.id = ?3 AND t.autoplay = 1 AND t.admitted = 1 AND t.removed_at IS NULL
+ON CONFLICT (room_id, track_id) DO UPDATE SET cycle = excluded.cycle, drawn_at = NULL
+WHERE shuffle_bag.cycle <> excluded.cycle
+`
+
+type AddToBagParams struct {
+	RoomID  int64
+	Cycle   int64
+	TrackID int64
+}
+
+func (q *Queries) AddToBag(ctx context.Context, arg AddToBagParams) error {
+	_, err := q.db.ExecContext(ctx, addToBag, arg.RoomID, arg.Cycle, arg.TrackID)
+	return err
+}
+
 const countBag = `-- name: CountBag :one
 SELECT count(*) FROM shuffle_bag b
 JOIN tracks t ON t.id = b.track_id
 WHERE b.room_id = ?1 AND b.cycle = ?2
     AND t.autoplay = 1 AND t.removed_at IS NULL
+    AND (CAST(?3 AS TEXT) = '[]' OR t.source IN (SELECT value FROM json_each(CAST(?3 AS TEXT))))
     AND NOT EXISTS (SELECT 1 FROM bans x WHERE x.room_id = b.room_id AND x.track_id = b.track_id
-        AND (x.until IS NULL OR x.until > CAST(?3 AS INTEGER)))
+        AND (x.until IS NULL OR x.until > CAST(?4 AS INTEGER)))
 `
 
 type CountBagParams struct {
-	RoomID int64
-	Cycle  int64
-	Now    int64
+	RoomID  int64
+	Cycle   int64
+	Sources string
+	Now     int64
 }
 
 func (q *Queries) CountBag(ctx context.Context, arg CountBagParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countBag, arg.RoomID, arg.Cycle, arg.Now)
+	row := q.db.QueryRowContext(ctx, countBag,
+		arg.RoomID,
+		arg.Cycle,
+		arg.Sources,
+		arg.Now,
+	)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -37,18 +63,25 @@ SELECT count(*) FROM shuffle_bag b
 JOIN tracks t ON t.id = b.track_id
 WHERE b.room_id = ?1 AND b.drawn_at IS NULL AND b.cycle = ?2
     AND t.autoplay = 1 AND t.removed_at IS NULL
+    AND (CAST(?3 AS TEXT) = '[]' OR t.source IN (SELECT value FROM json_each(CAST(?3 AS TEXT))))
     AND NOT EXISTS (SELECT 1 FROM bans x WHERE x.room_id = b.room_id AND x.track_id = b.track_id
-        AND (x.until IS NULL OR x.until > CAST(?3 AS INTEGER)))
+        AND (x.until IS NULL OR x.until > CAST(?4 AS INTEGER)))
 `
 
 type CountUndrawnParams struct {
-	RoomID int64
-	Cycle  int64
-	Now    int64
+	RoomID  int64
+	Cycle   int64
+	Sources string
+	Now     int64
 }
 
 func (q *Queries) CountUndrawn(ctx context.Context, arg CountUndrawnParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countUndrawn, arg.RoomID, arg.Cycle, arg.Now)
+	row := q.db.QueryRowContext(ctx, countUndrawn,
+		arg.RoomID,
+		arg.Cycle,
+		arg.Sources,
+		arg.Now,
+	)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -59,11 +92,12 @@ SELECT b.track_id FROM shuffle_bag b
 JOIN tracks t ON t.id = b.track_id
 WHERE b.room_id = ?1 AND b.cycle = ?2 AND b.drawn_at IS NULL AND b.reserved_entry_id IS NULL
     AND t.autoplay = 1 AND t.removed_at IS NULL
+    AND (CAST(?3 AS TEXT) = '[]' OR t.source IN (SELECT value FROM json_each(CAST(?3 AS TEXT))))
     AND NOT EXISTS (SELECT 1 FROM queue_entries q WHERE q.room_id = b.room_id AND q.track_id = b.track_id)
-    AND (CAST(?3 AS INTEGER) = 0 OR t.artist_id IS NOT ?3)
-    AND b.track_id NOT IN (SELECT value FROM json_each(CAST(?4 AS TEXT)))
+    AND (CAST(?4 AS INTEGER) = 0 OR t.artist_id IS NOT ?4)
+    AND b.track_id NOT IN (SELECT value FROM json_each(CAST(?5 AS TEXT)))
     AND NOT EXISTS (SELECT 1 FROM bans x WHERE x.room_id = b.room_id AND x.track_id = b.track_id
-        AND (x.until IS NULL OR x.until > CAST(?5 AS INTEGER)))
+        AND (x.until IS NULL OR x.until > CAST(?6 AS INTEGER)))
 ORDER BY random()
 LIMIT 1
 `
@@ -71,6 +105,7 @@ LIMIT 1
 type DrawFillerParams struct {
 	RoomID        int64
 	Cycle         int64
+	Sources       string
 	ExcludeArtist int64
 	ExcludeTracks string
 	Now           int64
@@ -80,6 +115,7 @@ func (q *Queries) DrawFiller(ctx context.Context, arg DrawFillerParams) (int64, 
 	row := q.db.QueryRowContext(ctx, drawFiller,
 		arg.RoomID,
 		arg.Cycle,
+		arg.Sources,
 		arg.ExcludeArtist,
 		arg.ExcludeTracks,
 		arg.Now,
@@ -94,17 +130,19 @@ SELECT b.track_id FROM shuffle_bag b
 JOIN tracks t ON t.id = b.track_id
 WHERE b.room_id = ?1 AND b.drawn_at IS NULL AND b.cycle = ?2
     AND t.autoplay = 1 AND t.removed_at IS NULL
+    AND (CAST(?3 AS TEXT) = '[]' OR t.source IN (SELECT value FROM json_each(CAST(?3 AS TEXT))))
 ORDER BY random()
 LIMIT 1
 `
 
 type DrawRandomFromBagParams struct {
-	RoomID int64
-	Cycle  int64
+	RoomID  int64
+	Cycle   int64
+	Sources string
 }
 
 func (q *Queries) DrawRandomFromBag(ctx context.Context, arg DrawRandomFromBagParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, drawRandomFromBag, arg.RoomID, arg.Cycle)
+	row := q.db.QueryRowContext(ctx, drawRandomFromBag, arg.RoomID, arg.Cycle, arg.Sources)
 	var track_id int64
 	err := row.Scan(&track_id)
 	return track_id, err
@@ -114,17 +152,19 @@ const fillBag = `-- name: FillBag :exec
 INSERT INTO shuffle_bag (room_id, track_id, cycle)
 SELECT ?1, t.id, ?2 FROM tracks t
 WHERE t.autoplay = 1 AND t.removed_at IS NULL
+    AND (CAST(?3 AS TEXT) = '[]' OR t.source IN (SELECT value FROM json_each(CAST(?3 AS TEXT))))
 ON CONFLICT (room_id, track_id) DO UPDATE SET cycle = excluded.cycle, drawn_at = NULL
 WHERE shuffle_bag.cycle <> excluded.cycle
 `
 
 type FillBagParams struct {
-	RoomID int64
-	Cycle  int64
+	RoomID  int64
+	Cycle   int64
+	Sources string
 }
 
 func (q *Queries) FillBag(ctx context.Context, arg FillBagParams) error {
-	_, err := q.db.ExecContext(ctx, fillBag, arg.RoomID, arg.Cycle)
+	_, err := q.db.ExecContext(ctx, fillBag, arg.RoomID, arg.Cycle, arg.Sources)
 	return err
 }
 

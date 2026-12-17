@@ -32,17 +32,25 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: '/',
-        redirect: (_, _) {
+        redirect: (_, state) {
           final session = ref.read(sessionProvider);
           final room = session.rooms.isEmpty
               ? (session.pending.firstOrNull ?? defaultRoom)
               : session.homeRoom(defaultRoom)!;
-          return '/room/${Uri.encodeComponent(room)}';
+          // Spotify's link callback lands on / with its result; keep it for the room page to show.
+          final spotify = state.uri.queryParameters['spotify'];
+          return Uri(
+            path: '/room/${Uri.encodeComponent(room)}',
+            queryParameters: spotify == null ? null : {'spotify': spotify},
+          ).toString();
         },
       ),
       GoRoute(
         path: '/room/:id',
-        builder: (_, state) => RoomPage(roomId: state.pathParameters['id']!),
+        builder: (_, state) => RoomPage(
+          roomId: state.pathParameters['id']!,
+          spotifyResult: state.uri.queryParameters['spotify'],
+        ),
       ),
       GoRoute(path: '/display', builder: (_, _) => const DisplayPage()),
       if (motionDemoEnabled)

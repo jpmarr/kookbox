@@ -14,12 +14,17 @@ import (
 	"github.com/jpmarr/kookbox/internal/auth"
 	"github.com/jpmarr/kookbox/internal/qrterm"
 	"github.com/jpmarr/kookbox/internal/room"
+	"github.com/jpmarr/kookbox/internal/seal"
 	"github.com/jpmarr/kookbox/internal/store"
 )
 
-const adminUsage = "usage: kookbox admin link [--room slug]"
+const adminUsage = "usage: kookbox admin link [--room slug] | kookbox admin genkey"
 
 func admin(ctx context.Context, args []string, out io.Writer, addr, dataDir string) error {
+	if len(args) == 1 && args[0] == "genkey" {
+		_, err := fmt.Fprintf(out, "KOOKBOX_SECRET_KEY=%s\n", seal.GenerateKey())
+		return err
+	}
 	if len(args) == 0 || args[0] != "link" {
 		return errors.New(adminUsage)
 	}

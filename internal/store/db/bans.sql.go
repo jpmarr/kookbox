@@ -45,7 +45,7 @@ func (q *Queries) DeleteUserBan(ctx context.Context, arg DeleteUserBanParams) (i
 }
 
 const listBans = `-- name: ListBans :many
-SELECT b.user_id, b.track_id, t.source AS track_source, b.until, b.by_user_id
+SELECT b.user_id, b.track_id, t.source AS track_source, t.source_ref AS track_source_ref, b.until, b.by_user_id
 FROM bans b
 LEFT JOIN tracks t ON t.id = b.track_id
 WHERE b.room_id = ?1
@@ -53,11 +53,12 @@ ORDER BY b.id
 `
 
 type ListBansRow struct {
-	UserID      sql.NullString
-	TrackID     sql.NullInt64
-	TrackSource sql.NullString
-	Until       sql.NullInt64
-	ByUserID    string
+	UserID         sql.NullString
+	TrackID        sql.NullInt64
+	TrackSource    sql.NullString
+	TrackSourceRef sql.NullString
+	Until          sql.NullInt64
+	ByUserID       string
 }
 
 func (q *Queries) ListBans(ctx context.Context, roomID int64) ([]ListBansRow, error) {
@@ -73,6 +74,7 @@ func (q *Queries) ListBans(ctx context.Context, roomID int64) ([]ListBansRow, er
 			&i.UserID,
 			&i.TrackID,
 			&i.TrackSource,
+			&i.TrackSourceRef,
 			&i.Until,
 			&i.ByUserID,
 		); err != nil {

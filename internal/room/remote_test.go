@@ -1,0 +1,208 @@
+package room
+
+import (
+	"context"
+	"testing"
+	"testing/synctest"
+
+	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
+	"github.com/jpmarr/kookbox/internal/auth"
+)
+
+type fakeRemote struct {
+	store    *memStore
+	blocked  string
+	gone     bool
+	relinked bool
+	admits   int
+}
+
+func (f *fakeRemote) Admit(_ context.Context, _ int64, source, id string) (int64, error) {
+	if f.gone || source != "remote" || (id != "abc" && id != "7") {
+		return 0, ErrGone
+	}
+	if f.blocked != "" {
+		return 0, &UnavailableError{Reason: f.blocked}
+	}
+	f.admits++
+	tid := int64(100)
+	switch {
+	case id == "7":
+		tid = 107
+	case f.relinked:
+		tid = 101
+	}
+	f.store.add(Track{ID: tid, Source: "remote", SourceRef: id, Title: "Remote", Pending: true})
+	return tid, nil
+}
+
+func (f *fakeRemote) Playable(_ context.Context, _ int64, source string) error {
+	if source == "remote" && f.blocked != "" {
+		return &UnavailableError{Reason: f.blocked}
+	}
+	return nil
+}
+
+func (f *fakeRemote) Autoplay(source string) bool { return source != "noauto" }
+
+func remoteReq(source, id string) *kookboxv1.Request {
+	return &kookboxv1.Request{Target: &kookboxv1.Request_Track{Track: &kookboxv1.TrackRef{Source: source, Id: id}}}
+}
+
+func TestRemoteTracksAreAdmitted(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		remote := &fakeRemote{}
+		r, store, sub := artistRoom(t, "ABCD", 2, Config{Remote: remote})
+		remote.store = store
+		mustAsk(t, r, remoteReq("remote", "abc"))
+		wantQueue(t, r, sub, "r@100 fB2")
+		if len(store.admitted) != 1 || store.admitted[0] != (Admission{TrackID: 100, By: "dev:amy", Autoplay: true}) {
+			t.Fatalf("admitted %+v", store.admitted)
+		}
+		var ref *kookboxv1.TrackRef
+		r.do(func() { ref = r.upcoming[0].proto().GetTrack().GetRef() })
+		if ref.GetSource() != "remote" || ref.GetId() != "abc" {
+			t.Fatalf("queue ref %v, want the source's own id", ref)
+		}
+
+		if _, e := ask(r, remoteReq("remote", "nope")); e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_INVALID {
+			t.Fatalf("unknown remote track: %v", e)
+		}
+		if _, e := ask(r, remoteReq("remote", "100")); e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_INVALID {
+			t.Fatalf("a library id is not a remote ref: %v", e)
+		}
+		remote.blocked = "Spotify isn't set up in this room"
+		if _, e := ask(r, remoteReq("remote", "abc")); e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE || e.GetDetail() != remote.blocked {
+			t.Fatalf("blocked remote: %v", e)
+		}
+		if remote.admits != 1 {
+			t.Fatalf("a library track was fetched again: %d admits", remote.admits)
+		}
+		store.mu.Lock()
+		store.albums[100] = 9
+		store.mu.Unlock()
+		album := &kookboxv1.Request{Target: &kookboxv1.Request_Album{Album: &kookboxv1.AlbumRef{Source: "remote", Id: "9"}}}
+		if _, e := ask(r, album); e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE {
+			t.Fatalf("album of a blocked source: %v", e)
+		}
+	})
+}
+
+func TestNumericRemoteIDIsNotALibraryID(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		remote := &fakeRemote{}
+		r, store, sub := artistRoom(t, "ABCDEFGH", 2, Config{Remote: remote})
+		remote.store = store
+		mustAsk(t, r, remoteReq("remote", "7"))
+		wantQueue(t, r, sub, "r@107 fB2")
+	})
+}
+
+func TestRejectedRequestLeavesTrackPending(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		remote := &fakeRemote{}
+		store := newMemStore(4, song)
+		store.bans[BanTarget{UserID: "dev:amy"}] = Ban{Target: BanTarget{UserID: "dev:amy"}, By: "owner"}
+		remote.store = store
+		p := &scriptedPlayer{}
+		r, _ := startRoom(t, Config{Store: store, Players: p.factory(), Upcoming: 2, Remote: remote})
+		join(t, r, &subscriber{}, "", 0)
+		startCued(t, r, p)
+		if _, e := ask(r, remoteReq("remote", "abc")); e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_BANNED {
+			t.Fatalf("banned requester: %v", e)
+		}
+		store.mu.Lock()
+		if len(store.admitted) != 0 || !store.tracks[100].Pending {
+			t.Fatalf("admitted %+v, track %+v", store.admitted, store.tracks[100])
+		}
+		store.mu.Unlock()
+		r.do(func() { delete(r.bans, BanTarget{UserID: "dev:amy"}) })
+
+		remote.blocked = "Remote isn't set up on this server"
+		if _, e := ask(r, remoteReq("remote", "abc")); e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE {
+			t.Fatalf("pending track of an unavailable source: %v", e)
+		}
+		remote.blocked = ""
+		remote.gone = true
+		if _, e := ask(r, remoteReq("remote", "abc")); e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_INVALID {
+			t.Fatalf("pending track the source no longer has: %v", e)
+		}
+		remote.gone = false
+		remote.relinked = true
+		mustAsk(t, r, remoteReq("remote", "abc"))
+		if remote.admits != 2 {
+			t.Fatalf("pending track fetched %d times, want it fetched again", remote.admits)
+		}
+		store.mu.Lock()
+		defer store.mu.Unlock()
+		if len(store.admitted) != 1 || store.admitted[0].TrackID != 101 {
+			t.Fatalf("admitted %+v, want the relinked track", store.admitted)
+		}
+	})
+}
+
+func TestAdmissionTellsOtherRooms(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		remote := &fakeRemote{}
+		changed := make(chan struct{}, 4)
+		r, store, _ := artistRoom(t, "ABCD", 2, Config{Remote: remote, LibraryChanged: func() { changed <- struct{}{} }})
+		remote.store = store
+		req := remoteReq("remote", "7")
+		req.NonAutoplay = true
+		mustAsk(t, r, req)
+		synctest.Wait()
+		if len(changed) != 0 {
+			t.Fatal("a non-autoplay admission changed background play")
+		}
+		mustAsk(t, r, remoteReq("remote", "abc"))
+		synctest.Wait()
+		if len(changed) != 1 {
+			t.Fatalf("%d library notifications", len(changed))
+		}
+	})
+}
+
+func TestNonAutoplayRequestAdmitsOutOfBackgroundPlay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		remote := &fakeRemote{}
+		r, store, _ := artistRoom(t, "ABCD", 2, Config{Remote: remote})
+		remote.store = store
+		req := remoteReq("remote", "abc")
+		req.NonAutoplay = true
+		mustAsk(t, r, req)
+		if len(store.admitted) != 1 || store.admitted[0].Autoplay {
+			t.Fatalf("admitted %+v", store.admitted)
+		}
+	})
+}
+
+func TestBanNeverFetchesARemoteTrack(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		remote := &fakeRemote{}
+		f := &pollFixture{store: newMemStore(8, song), p: &scriptedPlayer{}, sub: &subscriber{}}
+		remote.store = f.store
+		f.r, f.cancel = startRoom(t, Config{Store: f.store, Players: f.p.factory(), Upcoming: 3, Permissions: ctrlPerms, Remote: remote})
+		join(t, f.r, f.sub, "", 0)
+		startCued(t, f.r, f.p)
+		target := &kookboxv1.BanTarget{Target: &kookboxv1.BanTarget_Track{Track: &kookboxv1.TrackRef{Source: "remote", Id: "abc"}}}
+		if e := f.ban("amy", target, 0); e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_INVALID {
+			t.Fatalf("ban of an unknown remote track: %v", e)
+		}
+		if remote.admits != 0 {
+			t.Fatal("ban fetched the track")
+		}
+		f.store.add(Track{ID: 50, Source: "remote", SourceRef: "abc", Title: "Remote"})
+		remote.blocked = "Spotify isn't set up in this room"
+		if e := f.ban("amy", target, 0); e != nil {
+			t.Fatalf("ban of a library track from an unavailable source: %v", e)
+		}
+		var info *kookboxv1.BanInfo
+		f.r.do(func() { info = banInfo(f.r.bans[BanTarget{TrackID: 50}]) })
+		if got := info.GetTarget().GetTrack(); got.GetSource() != "remote" || got.GetId() != "abc" {
+			t.Fatalf("ban info ref %v", got)
+		}
+		if _, e := f.r.Unban(context.Background(), auth.Principal{UserID: "amy"}, &kookboxv1.Unban{Target: target}); e != nil {
+			t.Fatalf("unban by source ref: %v", e)
+		}
+	})
+}

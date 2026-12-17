@@ -9,7 +9,7 @@ log=$(mktemp)
 headers=$(mktemp)
 data=$(mktemp -d)
 
-KOOKBOX_ADDR="127.0.0.1:$port" KOOKBOX_DATA="$data" "$bin" >"$log" 2>&1 &
+KOOKBOX_ADDR="127.0.0.1:$port" KOOKBOX_PUBLIC_URL="$base" KOOKBOX_DATA="$data" "$bin" >"$log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; rm -rf "$log" "$headers" "$data"' EXIT
 

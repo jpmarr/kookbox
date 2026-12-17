@@ -21,6 +21,108 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type SearchFilter int32
+
+const (
+	SearchFilter_SEARCH_FILTER_UNSPECIFIED SearchFilter = 0
+	// Added in the last seven days, newest first.
+	SearchFilter_SEARCH_FILTER_RECENTLY_ADDED SearchFilter = 1
+)
+
+// Enum value maps for SearchFilter.
+var (
+	SearchFilter_name = map[int32]string{
+		0: "SEARCH_FILTER_UNSPECIFIED",
+		1: "SEARCH_FILTER_RECENTLY_ADDED",
+	}
+	SearchFilter_value = map[string]int32{
+		"SEARCH_FILTER_UNSPECIFIED":    0,
+		"SEARCH_FILTER_RECENTLY_ADDED": 1,
+	}
+)
+
+func (x SearchFilter) Enum() *SearchFilter {
+	p := new(SearchFilter)
+	*p = x
+	return p
+}
+
+func (x SearchFilter) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SearchFilter) Descriptor() protoreflect.EnumDescriptor {
+	return file_kookbox_v1_command_proto_enumTypes[0].Descriptor()
+}
+
+func (SearchFilter) Type() protoreflect.EnumType {
+	return &file_kookbox_v1_command_proto_enumTypes[0]
+}
+
+func (x SearchFilter) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SearchFilter.Descriptor instead.
+func (SearchFilter) EnumDescriptor() ([]byte, []int) {
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{0}
+}
+
+type SearchGroupStatus int32
+
+const (
+	SearchGroupStatus_SEARCH_GROUP_STATUS_UNSPECIFIED SearchGroupStatus = 0
+	SearchGroupStatus_SEARCH_GROUP_STATUS_OK          SearchGroupStatus = 1
+	SearchGroupStatus_SEARCH_GROUP_STATUS_TIMED_OUT   SearchGroupStatus = 2
+	SearchGroupStatus_SEARCH_GROUP_STATUS_UNAVAILABLE SearchGroupStatus = 3
+	SearchGroupStatus_SEARCH_GROUP_STATUS_FAILED      SearchGroupStatus = 4
+)
+
+// Enum value maps for SearchGroupStatus.
+var (
+	SearchGroupStatus_name = map[int32]string{
+		0: "SEARCH_GROUP_STATUS_UNSPECIFIED",
+		1: "SEARCH_GROUP_STATUS_OK",
+		2: "SEARCH_GROUP_STATUS_TIMED_OUT",
+		3: "SEARCH_GROUP_STATUS_UNAVAILABLE",
+		4: "SEARCH_GROUP_STATUS_FAILED",
+	}
+	SearchGroupStatus_value = map[string]int32{
+		"SEARCH_GROUP_STATUS_UNSPECIFIED": 0,
+		"SEARCH_GROUP_STATUS_OK":          1,
+		"SEARCH_GROUP_STATUS_TIMED_OUT":   2,
+		"SEARCH_GROUP_STATUS_UNAVAILABLE": 3,
+		"SEARCH_GROUP_STATUS_FAILED":      4,
+	}
+)
+
+func (x SearchGroupStatus) Enum() *SearchGroupStatus {
+	p := new(SearchGroupStatus)
+	*p = x
+	return p
+}
+
+func (x SearchGroupStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SearchGroupStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_kookbox_v1_command_proto_enumTypes[1].Descriptor()
+}
+
+func (SearchGroupStatus) Type() protoreflect.EnumType {
+	return &file_kookbox_v1_command_proto_enumTypes[1]
+}
+
+func (x SearchGroupStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SearchGroupStatus.Descriptor instead.
+func (SearchGroupStatus) EnumDescriptor() ([]byte, []int) {
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{1}
+}
+
 type ErrorCode int32
 
 const (
@@ -69,11 +171,11 @@ func (x ErrorCode) String() string {
 }
 
 func (ErrorCode) Descriptor() protoreflect.EnumDescriptor {
-	return file_kookbox_v1_command_proto_enumTypes[0].Descriptor()
+	return file_kookbox_v1_command_proto_enumTypes[2].Descriptor()
 }
 
 func (ErrorCode) Type() protoreflect.EnumType {
-	return &file_kookbox_v1_command_proto_enumTypes[0]
+	return &file_kookbox_v1_command_proto_enumTypes[2]
 }
 
 func (x ErrorCode) Number() protoreflect.EnumNumber {
@@ -82,7 +184,7 @@ func (x ErrorCode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ErrorCode.Descriptor instead.
 func (ErrorCode) EnumDescriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{0}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{2}
 }
 
 type Command struct {
@@ -505,10 +607,17 @@ func (*Request_Track) isRequest_Target() {}
 func (*Request_Album) isRequest_Target() {}
 
 type Search struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Query         string                 `protobuf:"bytes,1,opt,name=query,proto3" json:"query,omitempty"`
-	Page          uint32                 `protobuf:"varint,2,opt,name=page,proto3" json:"page,omitempty"`
-	PageSize      uint32                 `protobuf:"varint,3,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Query    string                 `protobuf:"bytes,1,opt,name=query,proto3" json:"query,omitempty"`
+	Page     uint32                 `protobuf:"varint,2,opt,name=page,proto3" json:"page,omitempty"`
+	PageSize uint32                 `protobuf:"varint,3,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// Pages one group: "library", or a source id ("spotify", "subsonic:home") usable in the joined room.
+	// Empty without merged searches the library.
+	Source string `protobuf:"bytes,4,opt,name=source,proto3" json:"source,omitempty"`
+	// Answer with one group per usable source, library first, within the server's time budget.
+	Merged bool `protobuf:"varint,5,opt,name=merged,proto3" json:"merged,omitempty"`
+	// A filter applies to the library only; the query may then be empty.
+	Filter        SearchFilter `protobuf:"varint,6,opt,name=filter,proto3,enum=kookbox.v1.SearchFilter" json:"filter,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -562,6 +671,27 @@ func (x *Search) GetPageSize() uint32 {
 		return x.PageSize
 	}
 	return 0
+}
+
+func (x *Search) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *Search) GetMerged() bool {
+	if x != nil {
+		return x.Merged
+	}
+	return false
+}
+
+func (x *Search) GetFilter() SearchFilter {
+	if x != nil {
+		return x.Filter
+	}
+	return SearchFilter_SEARCH_FILTER_UNSPECIFIED
 }
 
 type Skip struct {
@@ -1713,11 +1843,13 @@ func (*SetRoomTimeZoneResult) Descriptor() ([]byte, []int) {
 	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{22}
 }
 
+// Non-merged searches also fill tracks, total and page from their single group.
 type SearchResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Tracks        []*Track               `protobuf:"bytes,1,rep,name=tracks,proto3" json:"tracks,omitempty"`
 	Total         uint32                 `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
 	Page          uint32                 `protobuf:"varint,3,opt,name=page,proto3" json:"page,omitempty"`
+	Groups        []*SearchGroup         `protobuf:"bytes,4,rep,name=groups,proto3" json:"groups,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1773,6 +1905,99 @@ func (x *SearchResult) GetPage() uint32 {
 	return 0
 }
 
+func (x *SearchResult) GetGroups() []*SearchGroup {
+	if x != nil {
+		return x.Groups
+	}
+	return nil
+}
+
+type SearchGroup struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// "library" or a source id; page it with Search.source.
+	Source string            `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
+	Label  string            `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	Tracks []*Track          `protobuf:"bytes,3,rep,name=tracks,proto3" json:"tracks,omitempty"`
+	More   bool              `protobuf:"varint,4,opt,name=more,proto3" json:"more,omitempty"`
+	Status SearchGroupStatus `protobuf:"varint,5,opt,name=status,proto3,enum=kookbox.v1.SearchGroupStatus" json:"status,omitempty"`
+	// Why the source can't answer, for UNAVAILABLE.
+	Detail        string `protobuf:"bytes,6,opt,name=detail,proto3" json:"detail,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SearchGroup) Reset() {
+	*x = SearchGroup{}
+	mi := &file_kookbox_v1_command_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchGroup) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchGroup) ProtoMessage() {}
+
+func (x *SearchGroup) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_command_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SearchGroup.ProtoReflect.Descriptor instead.
+func (*SearchGroup) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *SearchGroup) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *SearchGroup) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *SearchGroup) GetTracks() []*Track {
+	if x != nil {
+		return x.Tracks
+	}
+	return nil
+}
+
+func (x *SearchGroup) GetMore() bool {
+	if x != nil {
+		return x.More
+	}
+	return false
+}
+
+func (x *SearchGroup) GetStatus() SearchGroupStatus {
+	if x != nil {
+		return x.Status
+	}
+	return SearchGroupStatus_SEARCH_GROUP_STATUS_UNSPECIFIED
+}
+
+func (x *SearchGroup) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
 type Error struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Code  ErrorCode              `protobuf:"varint,1,opt,name=code,proto3,enum=kookbox.v1.ErrorCode" json:"code,omitempty"`
@@ -1787,7 +2012,7 @@ type Error struct {
 
 func (x *Error) Reset() {
 	*x = Error{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[24]
+	mi := &file_kookbox_v1_command_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1799,7 +2024,7 @@ func (x *Error) String() string {
 func (*Error) ProtoMessage() {}
 
 func (x *Error) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[24]
+	mi := &file_kookbox_v1_command_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1812,7 +2037,7 @@ func (x *Error) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Error.ProtoReflect.Descriptor instead.
 func (*Error) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{24}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *Error) GetCode() ErrorCode {
@@ -1881,11 +2106,14 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\x05track\x18\n" +
 	" \x01(\v2\x14.kookbox.v1.TrackRefH\x00R\x05track\x12,\n" +
 	"\x05album\x18\v \x01(\v2\x14.kookbox.v1.AlbumRefH\x00R\x05albumB\b\n" +
-	"\x06target\"O\n" +
+	"\x06target\"\xb1\x01\n" +
 	"\x06Search\x12\x14\n" +
 	"\x05query\x18\x01 \x01(\tR\x05query\x12\x12\n" +
 	"\x04page\x18\x02 \x01(\rR\x04page\x12\x1b\n" +
-	"\tpage_size\x18\x03 \x01(\rR\bpageSize\"!\n" +
+	"\tpage_size\x18\x03 \x01(\rR\bpageSize\x12\x16\n" +
+	"\x06source\x18\x04 \x01(\tR\x06source\x12\x16\n" +
+	"\x06merged\x18\x05 \x01(\bR\x06merged\x120\n" +
+	"\x06filter\x18\x06 \x01(\x0e2\x18.kookbox.v1.SearchFilterR\x06filter\"!\n" +
 	"\x04Skip\x12\x19\n" +
 	"\bentry_id\x18\x01 \x01(\tR\aentryId\"Q\n" +
 	"\x04Vote\x12\x19\n" +
@@ -1951,17 +2179,34 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\tBanResult\"\r\n" +
 	"\vUnbanResult\"\x11\n" +
 	"\x0fSetPolicyResult\"\x17\n" +
-	"\x15SetRoomTimeZoneResult\"c\n" +
+	"\x15SetRoomTimeZoneResult\"\x94\x01\n" +
 	"\fSearchResult\x12)\n" +
 	"\x06tracks\x18\x01 \x03(\v2\x11.kookbox.v1.TrackR\x06tracks\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\rR\x05total\x12\x12\n" +
-	"\x04page\x18\x03 \x01(\rR\x04page\"\xa5\x01\n" +
+	"\x04page\x18\x03 \x01(\rR\x04page\x12/\n" +
+	"\x06groups\x18\x04 \x03(\v2\x17.kookbox.v1.SearchGroupR\x06groups\"\xc9\x01\n" +
+	"\vSearchGroup\x12\x16\n" +
+	"\x06source\x18\x01 \x01(\tR\x06source\x12\x14\n" +
+	"\x05label\x18\x02 \x01(\tR\x05label\x12)\n" +
+	"\x06tracks\x18\x03 \x03(\v2\x11.kookbox.v1.TrackR\x06tracks\x12\x12\n" +
+	"\x04more\x18\x04 \x01(\bR\x04more\x125\n" +
+	"\x06status\x18\x05 \x01(\x0e2\x1d.kookbox.v1.SearchGroupStatusR\x06status\x12\x16\n" +
+	"\x06detail\x18\x06 \x01(\tR\x06detail\"\xa5\x01\n" +
 	"\x05Error\x12)\n" +
 	"\x04code\x18\x01 \x01(\x0e2\x15.kookbox.v1.ErrorCodeR\x04code\x12,\n" +
 	"\x10retry_at_unix_ms\x18\x02 \x01(\x03H\x00R\rretryAtUnixMs\x88\x01\x01\x12\x16\n" +
 	"\x06detail\x18\x03 \x01(\tR\x06detail\x12\x16\n" +
 	"\x06source\x18\x04 \x01(\tR\x06sourceB\x13\n" +
-	"\x11_retry_at_unix_ms*\xd1\x01\n" +
+	"\x11_retry_at_unix_ms*O\n" +
+	"\fSearchFilter\x12\x1d\n" +
+	"\x19SEARCH_FILTER_UNSPECIFIED\x10\x00\x12 \n" +
+	"\x1cSEARCH_FILTER_RECENTLY_ADDED\x10\x01*\xbc\x01\n" +
+	"\x11SearchGroupStatus\x12#\n" +
+	"\x1fSEARCH_GROUP_STATUS_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16SEARCH_GROUP_STATUS_OK\x10\x01\x12!\n" +
+	"\x1dSEARCH_GROUP_STATUS_TIMED_OUT\x10\x02\x12#\n" +
+	"\x1fSEARCH_GROUP_STATUS_UNAVAILABLE\x10\x03\x12\x1e\n" +
+	"\x1aSEARCH_GROUP_STATUS_FAILED\x10\x04*\xd1\x01\n" +
 	"\tErrorCode\x12\x1a\n" +
 	"\x16ERROR_CODE_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11ERROR_CODE_DENIED\x10\x01\x12\x14\n" +
@@ -1984,79 +2229,86 @@ func file_kookbox_v1_command_proto_rawDescGZIP() []byte {
 	return file_kookbox_v1_command_proto_rawDescData
 }
 
-var file_kookbox_v1_command_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_kookbox_v1_command_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_kookbox_v1_command_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_kookbox_v1_command_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_kookbox_v1_command_proto_goTypes = []any{
-	(ErrorCode)(0),                // 0: kookbox.v1.ErrorCode
-	(*Command)(nil),               // 1: kookbox.v1.Command
-	(*JoinRoom)(nil),              // 2: kookbox.v1.JoinRoom
-	(*Request)(nil),               // 3: kookbox.v1.Request
-	(*Search)(nil),                // 4: kookbox.v1.Search
-	(*Skip)(nil),                  // 5: kookbox.v1.Skip
-	(*Vote)(nil),                  // 6: kookbox.v1.Vote
-	(*SetTransport)(nil),          // 7: kookbox.v1.SetTransport
-	(*SetVolume)(nil),             // 8: kookbox.v1.SetVolume
-	(*Ban)(nil),                   // 9: kookbox.v1.Ban
-	(*Unban)(nil),                 // 10: kookbox.v1.Unban
-	(*SetPolicy)(nil),             // 11: kookbox.v1.SetPolicy
-	(*SetRoomTimeZone)(nil),       // 12: kookbox.v1.SetRoomTimeZone
-	(*Result)(nil),                // 13: kookbox.v1.Result
-	(*JoinRoomResult)(nil),        // 14: kookbox.v1.JoinRoomResult
-	(*RequestResult)(nil),         // 15: kookbox.v1.RequestResult
-	(*SkipResult)(nil),            // 16: kookbox.v1.SkipResult
-	(*VoteResult)(nil),            // 17: kookbox.v1.VoteResult
-	(*SetTransportResult)(nil),    // 18: kookbox.v1.SetTransportResult
-	(*SetVolumeResult)(nil),       // 19: kookbox.v1.SetVolumeResult
-	(*BanResult)(nil),             // 20: kookbox.v1.BanResult
-	(*UnbanResult)(nil),           // 21: kookbox.v1.UnbanResult
-	(*SetPolicyResult)(nil),       // 22: kookbox.v1.SetPolicyResult
-	(*SetRoomTimeZoneResult)(nil), // 23: kookbox.v1.SetRoomTimeZoneResult
-	(*SearchResult)(nil),          // 24: kookbox.v1.SearchResult
-	(*Error)(nil),                 // 25: kookbox.v1.Error
-	(*TrackRef)(nil),              // 26: kookbox.v1.TrackRef
-	(*AlbumRef)(nil),              // 27: kookbox.v1.AlbumRef
-	(VoteChoice)(0),               // 28: kookbox.v1.VoteChoice
-	(*BanTarget)(nil),             // 29: kookbox.v1.BanTarget
-	(*PolicySpec)(nil),            // 30: kookbox.v1.PolicySpec
-	(*Track)(nil),                 // 31: kookbox.v1.Track
+	(SearchFilter)(0),             // 0: kookbox.v1.SearchFilter
+	(SearchGroupStatus)(0),        // 1: kookbox.v1.SearchGroupStatus
+	(ErrorCode)(0),                // 2: kookbox.v1.ErrorCode
+	(*Command)(nil),               // 3: kookbox.v1.Command
+	(*JoinRoom)(nil),              // 4: kookbox.v1.JoinRoom
+	(*Request)(nil),               // 5: kookbox.v1.Request
+	(*Search)(nil),                // 6: kookbox.v1.Search
+	(*Skip)(nil),                  // 7: kookbox.v1.Skip
+	(*Vote)(nil),                  // 8: kookbox.v1.Vote
+	(*SetTransport)(nil),          // 9: kookbox.v1.SetTransport
+	(*SetVolume)(nil),             // 10: kookbox.v1.SetVolume
+	(*Ban)(nil),                   // 11: kookbox.v1.Ban
+	(*Unban)(nil),                 // 12: kookbox.v1.Unban
+	(*SetPolicy)(nil),             // 13: kookbox.v1.SetPolicy
+	(*SetRoomTimeZone)(nil),       // 14: kookbox.v1.SetRoomTimeZone
+	(*Result)(nil),                // 15: kookbox.v1.Result
+	(*JoinRoomResult)(nil),        // 16: kookbox.v1.JoinRoomResult
+	(*RequestResult)(nil),         // 17: kookbox.v1.RequestResult
+	(*SkipResult)(nil),            // 18: kookbox.v1.SkipResult
+	(*VoteResult)(nil),            // 19: kookbox.v1.VoteResult
+	(*SetTransportResult)(nil),    // 20: kookbox.v1.SetTransportResult
+	(*SetVolumeResult)(nil),       // 21: kookbox.v1.SetVolumeResult
+	(*BanResult)(nil),             // 22: kookbox.v1.BanResult
+	(*UnbanResult)(nil),           // 23: kookbox.v1.UnbanResult
+	(*SetPolicyResult)(nil),       // 24: kookbox.v1.SetPolicyResult
+	(*SetRoomTimeZoneResult)(nil), // 25: kookbox.v1.SetRoomTimeZoneResult
+	(*SearchResult)(nil),          // 26: kookbox.v1.SearchResult
+	(*SearchGroup)(nil),           // 27: kookbox.v1.SearchGroup
+	(*Error)(nil),                 // 28: kookbox.v1.Error
+	(*TrackRef)(nil),              // 29: kookbox.v1.TrackRef
+	(*AlbumRef)(nil),              // 30: kookbox.v1.AlbumRef
+	(VoteChoice)(0),               // 31: kookbox.v1.VoteChoice
+	(*BanTarget)(nil),             // 32: kookbox.v1.BanTarget
+	(*PolicySpec)(nil),            // 33: kookbox.v1.PolicySpec
+	(*Track)(nil),                 // 34: kookbox.v1.Track
 }
 var file_kookbox_v1_command_proto_depIdxs = []int32{
-	2,  // 0: kookbox.v1.Command.join_room:type_name -> kookbox.v1.JoinRoom
-	3,  // 1: kookbox.v1.Command.request:type_name -> kookbox.v1.Request
-	4,  // 2: kookbox.v1.Command.search:type_name -> kookbox.v1.Search
-	5,  // 3: kookbox.v1.Command.skip:type_name -> kookbox.v1.Skip
-	6,  // 4: kookbox.v1.Command.vote:type_name -> kookbox.v1.Vote
-	7,  // 5: kookbox.v1.Command.set_transport:type_name -> kookbox.v1.SetTransport
-	8,  // 6: kookbox.v1.Command.set_volume:type_name -> kookbox.v1.SetVolume
-	9,  // 7: kookbox.v1.Command.ban:type_name -> kookbox.v1.Ban
-	10, // 8: kookbox.v1.Command.unban:type_name -> kookbox.v1.Unban
-	11, // 9: kookbox.v1.Command.set_policy:type_name -> kookbox.v1.SetPolicy
-	12, // 10: kookbox.v1.Command.set_room_time_zone:type_name -> kookbox.v1.SetRoomTimeZone
-	26, // 11: kookbox.v1.Request.track:type_name -> kookbox.v1.TrackRef
-	27, // 12: kookbox.v1.Request.album:type_name -> kookbox.v1.AlbumRef
-	28, // 13: kookbox.v1.Vote.choice:type_name -> kookbox.v1.VoteChoice
-	29, // 14: kookbox.v1.Ban.target:type_name -> kookbox.v1.BanTarget
-	29, // 15: kookbox.v1.Unban.target:type_name -> kookbox.v1.BanTarget
-	30, // 16: kookbox.v1.SetPolicy.spec:type_name -> kookbox.v1.PolicySpec
-	25, // 17: kookbox.v1.Result.error:type_name -> kookbox.v1.Error
-	14, // 18: kookbox.v1.Result.join_room:type_name -> kookbox.v1.JoinRoomResult
-	15, // 19: kookbox.v1.Result.request:type_name -> kookbox.v1.RequestResult
-	24, // 20: kookbox.v1.Result.search:type_name -> kookbox.v1.SearchResult
-	16, // 21: kookbox.v1.Result.skip:type_name -> kookbox.v1.SkipResult
-	17, // 22: kookbox.v1.Result.vote:type_name -> kookbox.v1.VoteResult
-	18, // 23: kookbox.v1.Result.set_transport:type_name -> kookbox.v1.SetTransportResult
-	19, // 24: kookbox.v1.Result.set_volume:type_name -> kookbox.v1.SetVolumeResult
-	20, // 25: kookbox.v1.Result.ban:type_name -> kookbox.v1.BanResult
-	21, // 26: kookbox.v1.Result.unban:type_name -> kookbox.v1.UnbanResult
-	22, // 27: kookbox.v1.Result.set_policy:type_name -> kookbox.v1.SetPolicyResult
-	23, // 28: kookbox.v1.Result.set_room_time_zone:type_name -> kookbox.v1.SetRoomTimeZoneResult
-	31, // 29: kookbox.v1.SearchResult.tracks:type_name -> kookbox.v1.Track
-	0,  // 30: kookbox.v1.Error.code:type_name -> kookbox.v1.ErrorCode
-	31, // [31:31] is the sub-list for method output_type
-	31, // [31:31] is the sub-list for method input_type
-	31, // [31:31] is the sub-list for extension type_name
-	31, // [31:31] is the sub-list for extension extendee
-	0,  // [0:31] is the sub-list for field type_name
+	4,  // 0: kookbox.v1.Command.join_room:type_name -> kookbox.v1.JoinRoom
+	5,  // 1: kookbox.v1.Command.request:type_name -> kookbox.v1.Request
+	6,  // 2: kookbox.v1.Command.search:type_name -> kookbox.v1.Search
+	7,  // 3: kookbox.v1.Command.skip:type_name -> kookbox.v1.Skip
+	8,  // 4: kookbox.v1.Command.vote:type_name -> kookbox.v1.Vote
+	9,  // 5: kookbox.v1.Command.set_transport:type_name -> kookbox.v1.SetTransport
+	10, // 6: kookbox.v1.Command.set_volume:type_name -> kookbox.v1.SetVolume
+	11, // 7: kookbox.v1.Command.ban:type_name -> kookbox.v1.Ban
+	12, // 8: kookbox.v1.Command.unban:type_name -> kookbox.v1.Unban
+	13, // 9: kookbox.v1.Command.set_policy:type_name -> kookbox.v1.SetPolicy
+	14, // 10: kookbox.v1.Command.set_room_time_zone:type_name -> kookbox.v1.SetRoomTimeZone
+	29, // 11: kookbox.v1.Request.track:type_name -> kookbox.v1.TrackRef
+	30, // 12: kookbox.v1.Request.album:type_name -> kookbox.v1.AlbumRef
+	0,  // 13: kookbox.v1.Search.filter:type_name -> kookbox.v1.SearchFilter
+	31, // 14: kookbox.v1.Vote.choice:type_name -> kookbox.v1.VoteChoice
+	32, // 15: kookbox.v1.Ban.target:type_name -> kookbox.v1.BanTarget
+	32, // 16: kookbox.v1.Unban.target:type_name -> kookbox.v1.BanTarget
+	33, // 17: kookbox.v1.SetPolicy.spec:type_name -> kookbox.v1.PolicySpec
+	28, // 18: kookbox.v1.Result.error:type_name -> kookbox.v1.Error
+	16, // 19: kookbox.v1.Result.join_room:type_name -> kookbox.v1.JoinRoomResult
+	17, // 20: kookbox.v1.Result.request:type_name -> kookbox.v1.RequestResult
+	26, // 21: kookbox.v1.Result.search:type_name -> kookbox.v1.SearchResult
+	18, // 22: kookbox.v1.Result.skip:type_name -> kookbox.v1.SkipResult
+	19, // 23: kookbox.v1.Result.vote:type_name -> kookbox.v1.VoteResult
+	20, // 24: kookbox.v1.Result.set_transport:type_name -> kookbox.v1.SetTransportResult
+	21, // 25: kookbox.v1.Result.set_volume:type_name -> kookbox.v1.SetVolumeResult
+	22, // 26: kookbox.v1.Result.ban:type_name -> kookbox.v1.BanResult
+	23, // 27: kookbox.v1.Result.unban:type_name -> kookbox.v1.UnbanResult
+	24, // 28: kookbox.v1.Result.set_policy:type_name -> kookbox.v1.SetPolicyResult
+	25, // 29: kookbox.v1.Result.set_room_time_zone:type_name -> kookbox.v1.SetRoomTimeZoneResult
+	34, // 30: kookbox.v1.SearchResult.tracks:type_name -> kookbox.v1.Track
+	27, // 31: kookbox.v1.SearchResult.groups:type_name -> kookbox.v1.SearchGroup
+	34, // 32: kookbox.v1.SearchGroup.tracks:type_name -> kookbox.v1.Track
+	1,  // 33: kookbox.v1.SearchGroup.status:type_name -> kookbox.v1.SearchGroupStatus
+	2,  // 34: kookbox.v1.Error.code:type_name -> kookbox.v1.ErrorCode
+	35, // [35:35] is the sub-list for method output_type
+	35, // [35:35] is the sub-list for method input_type
+	35, // [35:35] is the sub-list for extension type_name
+	35, // [35:35] is the sub-list for extension extendee
+	0,  // [0:35] is the sub-list for field type_name
 }
 
 func init() { file_kookbox_v1_command_proto_init() }
@@ -2105,14 +2357,14 @@ func file_kookbox_v1_command_proto_init() {
 		(*Result_SetPolicy)(nil),
 		(*Result_SetRoomTimeZone)(nil),
 	}
-	file_kookbox_v1_command_proto_msgTypes[24].OneofWrappers = []any{}
+	file_kookbox_v1_command_proto_msgTypes[25].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kookbox_v1_command_proto_rawDesc), len(file_kookbox_v1_command_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   25,
+			NumEnums:      3,
+			NumMessages:   26,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -101,6 +101,7 @@ class FakeBrowser implements Browser {
   List<Map<String, Object?>>? rooms;
   List<String> pending = [];
   bool? canHandoff = true;
+  bool serverOwner = false;
   String? userId;
   final handlers = <String, ApiResponse Function(Map<String, Object?>? body)>{};
   final bodies = <String, List<Map<String, Object?>?>>{};
@@ -202,6 +203,7 @@ class FakeBrowser implements Browser {
           'pending': pending,
           'canHandoff': ?canHandoff,
           'passkeys': passkeys,
+          'serverOwner': serverOwner,
         });
       case 'POST /api/dev/session':
         posted.add(body!['name']! as String);
@@ -277,6 +279,15 @@ class FakeBrowser implements Browser {
 
   @override
   void reload() => reloads++;
+
+  final navigations = <String>[];
+  final opened = <String>[];
+
+  @override
+  void navigate(String url) => navigations.add(url);
+
+  @override
+  void openExternal(String url) => opened.add(url);
 
   final gestures = <void Function()>[];
 

@@ -164,6 +164,17 @@ func goldens() map[string]*kookboxv1.Envelope {
 		"command_search": command(&kookboxv1.Command{Id: "c4", Kind: &kookboxv1.Command_Search{
 			Search: &kookboxv1.Search{Query: "Björk", Page: 2, PageSize: 50},
 		}}),
+		"command_search_merged": command(&kookboxv1.Command{Id: "c5", Kind: &kookboxv1.Command_Search{
+			Search: &kookboxv1.Search{Merged: true, Filter: kookboxv1.SearchFilter_SEARCH_FILTER_RECENTLY_ADDED},
+		}}),
+		"result_ok_search_merged": result(&kookboxv1.Result{CommandId: "c5", Outcome: &kookboxv1.Result_Search{
+			Search: &kookboxv1.SearchResult{Groups: []*kookboxv1.SearchGroup{
+				{Source: "library", Label: "Library", Status: kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_OK, Tracks: []*kookboxv1.Track{
+					{Ref: &kookboxv1.TrackRef{Source: "local", Id: "1"}, Title: "Jóga", AlsoOn: []string{"Spotify"}},
+				}},
+				{Source: "spotify", Label: "Spotify", More: true, Status: kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_UNAVAILABLE, Detail: "resting"},
+			}},
+		}}),
 		"result_ok_join_room": result(&kookboxv1.Result{CommandId: "c1", Outcome: &kookboxv1.Result_JoinRoom{
 			JoinRoom: &kookboxv1.JoinRoomResult{Epoch: "ep-ä", Seq: uint64(bigInt), Resumed: true},
 		}}),

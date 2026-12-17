@@ -50,7 +50,8 @@ type Subscription interface {
 
 // Searcher answers library searches.
 type Searcher interface {
-	Search(ctx context.Context, p auth.Principal, q *kookboxv1.Search) (*kookboxv1.SearchResult, *kookboxv1.Error)
+	// Search runs a query for p; room is the slug of the room p's connection has joined, or "".
+	Search(ctx context.Context, p auth.Principal, room string, q *kookboxv1.Search) (*kookboxv1.SearchResult, *kookboxv1.Error)
 }
 
 // NoRooms is a Hub with no rooms.

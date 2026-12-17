@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -56,6 +57,10 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 		return err
 	}
 	remote, err := subsonicFromEnv(osEnv, lookBinary(logger, "KOOKBOX_FFMPEG", "ffmpeg"), logger)
+	if err != nil {
+		return err
+	}
+	spotifyCfg, err := spotifyFromEnv(osEnv, addr)
 	if err != nil {
 		return err
 	}
@@ -125,7 +130,15 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 		go func() { _ = src.Probe(ctx) }()
 		remoteSources = append(remoteSources, src)
 	}
-	reg, stopRooms, err := startRooms(ctx, logger, st, streams, authn.Access(), authn.UserBanned, remoteSources)
+	var spot *spotifyService
+	if spotifyCfg != nil {
+		spotifyCfg.public, _ = url.Parse(opts.publicURL)
+		spot = newSpotifyService(spotifyCfg, st, authn, authn.Access().ForRoom, logger.With("source", "spotify"))
+		opts.spotify = spot.handler()
+		logger.Info("spotify enabled; link it from the room's Spotify settings", "redirect_uri", spotifyCfg.redirect.String())
+	}
+	cat := newCatalog(st, logger, local.New(st, ""), remoteSources, spot)
+	reg, stopRooms, err := startRooms(ctx, logger, st, streams, authn.Access(), authn.UserBanned, cat, spot)
 	if err != nil {
 		return err
 	}
@@ -134,8 +147,8 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	rooms.Store(reg)
 	reg.LibraryChanged()
 	opts.hub = reg
-	opts.searcher = sourceSearcher{src: local.New(st, ""), access: authn.Access()}
-	opts.art = authn.MemberGate(newSourceSet(st, append([]source.MusicSource{local.New(st, "")}, remoteSources...)...).serveArt(logger))
+	opts.searcher = &sourceSearcher{lib: local.New(st, ""), cat: cat, access: authn.Access(), roomID: authn.RoomID, cache: newSearchCache()}
+	opts.art = authn.MemberGate(newSourceSet(st, cat.sources...).serveArt(logger))
 
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -179,6 +192,7 @@ type options struct {
 	hub             gateway.Hub
 	searcher        gateway.Searcher
 	art             http.Handler
+	spotify         http.Handler
 	auth            *auth.Service
 	devAuth         bool
 	devProxy        *url.URL
@@ -248,17 +262,59 @@ func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway
 	if opts.art != nil {
 		mux.Handle("GET /art/{source}/{id}", opts.art)
 	}
+	if opts.spotify != nil {
+		for _, pattern := range []string{"/api/spotify", "/api/spotify/", "/api/rooms/{room}/spotify", "/api/rooms/{room}/spotify/devices"} {
+			mux.Handle(pattern, opts.spotify)
+		}
+	}
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok", "version": version})
 	})
+	var pages http.Handler
 	if opts.devProxy != nil {
-		mux.Handle("/", web.NewDevProxy(opts.devProxy))
+		pages = web.NewDevProxy(opts.devProxy)
 	} else {
-		mux.Handle("/", web.NewHandler(files))
+		pages = web.NewHandler(files)
 	}
+	signedOut := func(w http.ResponseWriter, r *http.Request) bool {
+		if opts.auth == nil || r.Header.Get("Cookie") == "" {
+			return true
+		}
+		_, err := opts.auth.Authenticate(w, r)
+		return errors.Is(err, auth.ErrUnauthenticated)
+	}
+	mux.Handle("/", toLocalhost(opts.publicURL, signedOut, pages))
 	return mux, gw
+}
+
+// toLocalhost moves signed-out app navigations on a loopback IP to an http://localhost public URL, the only local
+// origin passkeys accept. Displays pair without passkeys, so they keep their own host.
+func toLocalhost(publicURL string, signedOut func(http.ResponseWriter, *http.Request) bool, h http.Handler) http.Handler {
+	pub, err := url.Parse(publicURL)
+	if err != nil || pub.Scheme != "http" || !strings.EqualFold(pub.Hostname(), "localhost") {
+		return h
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := url.URL{Host: r.Host}
+		if r.Method == http.MethodGet && navigation(r) && isLoopbackIP(host.Hostname()) &&
+			cmp.Or(host.Port(), "80") == cmp.Or(pub.Port(), "80") && signedOut(w, r) {
+			http.Redirect(w, r, "http://"+pub.Host+r.URL.RequestURI(), http.StatusTemporaryRedirect)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+func navigation(r *http.Request) bool {
+	if path.Ext(r.URL.Path) != "" || r.URL.Path == "/display" || strings.HasPrefix(r.URL.Path, "/display/") {
+		return false
+	}
+	if mode := r.Header.Get("Sec-Fetch-Mode"); mode != "" {
+		return mode == "navigate"
+	}
+	return strings.Contains(r.Header.Get("Accept"), "text/html")
 }
 
 func isLocalhost(raw string) bool {
