@@ -82,7 +82,14 @@ type Sink interface { Name() string; Run(ctx, subscribe Subscribe) error }
 
 - **Why Connect and not the Web Playback SDK?** The SDK's `connect()` is reported to hang for dev/Personal apps, and it would put Spotify audio in our browser tab, inviting a III.7 mixing violation. Connect keeps Spotify playback inside Spotify's own app.
 - **Policy guard rails built into the product:** (a) no crossfading or ducking across Spotify boundaries; (b) the room setting "venue / commercial use" disables the Spotify source; (c) only the host authorises, so the five-user cap is never hit; (d) a terms-version check in the admin UI linking to the policy, re-reviewed after 7 Jan 2027.
-- **Spike first** ([roadmap](roadmap.md)): register a Personal-tier app; prove device listing, play-on-device, end-of-track detection, and resume after our stream segment; measure the gap between segments. Confirm the 10-result search limit and how pagination behaves.
+- **Spike result (2026-12-17): go.** See [spikes/spotify-connect.md](spikes/spotify-connect.md). Control latency is under a second, the gaps at each boundary are about 0.5–0.9 s, there is no autoplay bleed, and no 429s occurred. The real source must:
+  - follow relinked track URIs;
+  - detect the end from progress, which freezes about 1 s before `duration_ms`;
+  - validate the granted scopes on every refresh (grants accumulate per app, so use a dedicated app);
+  - prompt the host to re-link every 180 days;
+  - stop on `QUOTA_EXCEEDED`.
+
+  The 10-result search cap is documented but not yet enforced.
 
 ### Local files
 
