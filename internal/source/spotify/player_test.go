@@ -584,3 +584,21 @@ func TestRecheckDoesNotWaitOnAnAllowedStop(t *testing.T) {
 		t.Fatal("recheck waited on a stop it didn't ask for")
 	}
 }
+
+func TestLatePlayAfterTimeoutIsPaused(t *testing.T) {
+	dev := newFakeDevice()
+	dev.playDelay = 450 * time.Millisecond
+	p, ev := newTestPlayer(t, dev)
+	p.Cue(item(1))
+	expect(t, ev.next(t, 2*time.Second), room.Failed, "e1", ErrStartTimeout)
+	time.Sleep(300 * time.Millisecond)
+	dev.mu.Lock()
+	playing := dev.playing
+	dev.mu.Unlock()
+	if playing {
+		t.Fatal("the late Play is still playing")
+	}
+	if dev.pauseCount() < 2 {
+		t.Fatalf("pauses = %d, want the late Play paused", dev.pauseCount())
+	}
+}

@@ -127,6 +127,10 @@ type ConnectPlayer struct {
 	pend       *room.PlayerEvent
 	stopTries  int
 	waiters    []func()
+	// lateURI is a track whose start we gave up on; a Play that lands late is paused until lateUntil.
+	lateURI   string
+	lateUntil time.Time
+	abandoned bool
 }
 
 var _ room.Player = (*ConnectPlayer)(nil)
@@ -350,6 +354,8 @@ func (p *ConnectPlayer) nextPoll() (time.Duration, bool) {
 	switch {
 	case p.ph == starting:
 		return p.t.StartPoll, true
+	case p.ph == idle && !p.lateUntil.IsZero():
+		return p.t.StartPoll, true
 	case p.ph == stopping:
 		return min(p.t.NearPoll, p.t.StartPoll<<min(p.stopTries, 8)), true
 	case p.ph == playing && (p.paused || p.mutePaused) && !p.pauseSure:
@@ -374,6 +380,7 @@ func (p *ConnectPlayer) start(ctx context.Context) {
 	p.cue = nil
 	p.cur, p.stalled, p.frozen, p.failures, p.resumeBy = it, false, 0, 0, time.Time{}
 	p.ph, p.endAt, p.kickedAt, p.mutePaused, p.pauseSure = starting, time.Time{}, time.Time{}, false, false
+	p.lateURI, p.lateUntil = "", time.Time{}
 	id, err := p.cfg.TrackID(ctx, it.Track)
 	if err == nil && !ValidTrackID(id) {
 		err = errors.New("spotify: library row has no Spotify track id")
@@ -424,6 +431,9 @@ func (p *ConnectPlayer) poll(ctx context.Context) {
 		return err
 	})
 	switch p.ph {
+	case idle:
+		p.guardLate(st, err)
+		return
 	case starting:
 		p.pollStart(ctx, st, err)
 		return
@@ -562,6 +572,17 @@ func (p *ConnectPlayer) pollStop(ctx context.Context, st *PlayerState, err error
 	}
 }
 
+func (p *ConnectPlayer) guardLate(st *PlayerState, err error) {
+	if !time.Now().Before(p.lateUntil) {
+		p.lateURI, p.lateUntil = "", time.Time{}
+		return
+	}
+	if err == nil && st != nil && st.IsPlaying && st.Device.ID == p.cfg.DeviceID && st.Item != nil && st.Item.URI == p.lateURI {
+		p.log.Warn("spotify started a track after it was abandoned; pausing it", "uri", p.lateURI)
+		p.pause(context.Background())
+	}
+}
+
 // fresh reports whether the device is now playing a track started by our play call. The URI may be a
 // relinked one, so it is not compared with what we asked for.
 func (p *ConnectPlayer) fresh(st *PlayerState) bool {
@@ -595,6 +616,7 @@ func (p *ConnectPlayer) halt(ev *room.PlayerEvent) {
 	if p.cur == nil || p.ph == stopping {
 		return
 	}
+	p.abandoned = p.ph == starting && p.uri != ""
 	p.ph, p.pend, p.stopTries, p.resumeBy = stopping, ev, 0, time.Time{}
 	p.pause(context.Background())
 }
@@ -603,7 +625,10 @@ func (p *ConnectPlayer) finish(ev *room.PlayerEvent) {
 	if ev != nil {
 		p.cfg.Emit(*ev)
 	}
-	p.cur, p.ph, p.uri, p.before, p.stalled, p.pend, p.resumeBy = nil, idle, "", nil, false, nil, time.Time{}
+	if p.abandoned {
+		p.lateURI, p.lateUntil = p.uri, time.Now().Add(p.t.StartTimeout)
+	}
+	p.cur, p.ph, p.uri, p.before, p.stalled, p.pend, p.resumeBy, p.abandoned = nil, idle, "", nil, false, nil, time.Time{}, false
 	p.settled()
 }
 
