@@ -146,6 +146,9 @@ void main() {
     final c = r.springTo(100, spring: spring);
     r.dispose();
     expect(await c, isFalse);
+    expect(await r.jumpTo(5), isFalse);
+    r.setDirect(6);
+    expect(r.value, 7);
     expect(clock.running, isFalse);
   });
 

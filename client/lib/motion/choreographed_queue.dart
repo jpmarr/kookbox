@@ -241,10 +241,17 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
       place(e.id, TileRole.queued, e);
     }
 
+    _Tile? above;
     for (final MapEntry(key: id, value: (ty, role, entry)) in targets.entries) {
       var t = _tiles[id];
       if (t == null) {
-        t = _create(entry!, role, ty);
+        final clear = above == null || initial || _p.reduced
+            ? ty
+            : math.max(ty, above.y.value + above.height.value + widget.gap);
+        t = above = _create(entry!, role, clear);
+        if (clear != ty) {
+          t.y.animateTo(ty, duration: _p.standard, curve: _p.move);
+        }
         _enter(
           t,
           initial: initial,
@@ -252,6 +259,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
         );
         continue;
       }
+      above = t;
       if (t.exiting) {
         t.exiting = false;
         t.exitToken++;

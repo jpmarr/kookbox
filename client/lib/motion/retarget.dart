@@ -247,6 +247,7 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
   void setDirect(T value) => jumpTo(value);
 
   Future<bool> jumpTo(T target, {bool completed = false}) {
+    if (_disposed) return Future.value(false);
     final moved = _segment != null || !_equals(_encode(target), _pos);
     final waiting = _halt(completed);
     codec.write(target, _pos);

@@ -218,9 +218,16 @@ class _PlaygroundState extends State<_Playground> {
                       _PuckPan: GestureRecognizerFactoryWithHandlers<_PuckPan>(
                         () => _PuckPan((at) => (at - puck.value).distance < 40),
                         (r) {
-                          r.onUpdate = (d) => puck.setDirect(d.localPosition);
+                          Offset? start, last;
+                          r.onStart = (d) => start = last = d.localPosition;
+                          r.onUpdate = (d) {
+                            last = d.localPosition;
+                            puck.setDirect(d.localPosition);
+                          };
                           r.onEnd = (d) {
-                            if (p.reduced) {
+                            if ((last! - start!).distance < kTouchSlop) {
+                              _tap(start!, p);
+                            } else if (p.reduced) {
                               puck.jumpTo(_home);
                             } else {
                               puck.springTo(
@@ -393,6 +400,7 @@ class _QueueDemoState extends State<_QueueDemo> {
   late final QueueChoreographer _choreographer = QueueChoreographer(
     QueueView.of(_sim.state),
   );
+  final _listKey = GlobalKey();
   Timer? _timer;
   double _intervalMs = 900;
   int _events = 0;
@@ -431,6 +439,7 @@ class _QueueDemoState extends State<_QueueDemo> {
   @override
   Widget build(BuildContext context) {
     final list = ChoreographedQueue(
+      key: _listKey,
       choreographer: _choreographer,
       builder: (context, e, role, flash) =>
           DemoTile(entry: e, role: role, flash: flash),

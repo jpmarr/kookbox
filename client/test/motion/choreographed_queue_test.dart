@@ -271,10 +271,15 @@ void main() {
     await tester.tap(find.byKey(const Key('sim-step')));
     await tester.pump(frame);
     expect(find.text('2 events'), findsOneWidget);
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(frame);
+    }
+    final tiles = find.byType(DemoTile).evaluate().length;
     tester.view.physicalSize = const Size(700, 1000);
     await tester.pump(frame);
     await tester.pump(frame);
     expect(find.text('2 events'), findsOneWidget);
+    expect(find.byType(DemoTile).evaluate().length, tiles);
     for (var i = 0; i < 60; i++) {
       await tester.pump(frame);
     }
@@ -432,18 +437,21 @@ void main() {
       expect(tileTops(tester).containsKey('np'), isFalse);
     });
 
-    testWidgets('a promoted tile never overlaps the next one', (tester) async {
+    testWidgets('a promotion with its refill never overlaps', (tester) async {
       await tester.pumpWidget(queue());
       push(track('a'));
-      push(queueEvent('main', ++seq, [removeOp('a')]));
+      push(queueEvent('main', ++seq, [removeOp('a'), insertOp(2, entry('d'))]));
       for (var i = 0; i < 40; i++) {
         await tester.pump(frame);
         final tops = tileTops(tester);
-        expect(
-          tops['a']! + tileHeight(tester, 'a'),
-          lessThanOrEqualTo(tops['b']! + .5),
-          reason: 'frame $i',
-        );
+        final order = ['a', 'b', 'c', 'd'];
+        for (var k = 0; k + 1 < order.length; k++) {
+          expect(
+            tops[order[k]]! + tileHeight(tester, order[k]),
+            lessThanOrEqualTo(tops[order[k + 1]]! + .5),
+            reason: 'frame $i: ${order[k]} over ${order[k + 1]}',
+          );
+        }
       }
     });
 
