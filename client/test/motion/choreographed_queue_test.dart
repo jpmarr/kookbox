@@ -142,6 +142,30 @@ void main() {
     }
   });
 
+  testWidgets('demo keeps its state across the layout breakpoint', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(home: MotionScope(child: MotionDemoPage())),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('sim-step')));
+    await tester.tap(find.byKey(const Key('sim-step')));
+    await tester.pump(frame);
+    expect(find.text('2 events'), findsOneWidget);
+    tester.view.physicalSize = const Size(700, 1000);
+    await tester.pump(frame);
+    await tester.pump(frame);
+    expect(find.text('2 events'), findsOneWidget);
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(frame);
+    }
+  });
+
   testWidgets('demo page renders and survives a burst', (tester) async {
     tester.view.physicalSize = const Size(1400, 1000);
     tester.view.devicePixelRatio = 1;
@@ -255,6 +279,9 @@ void main() {
       }
       await tester.pumpWidget(queue(reduced: true));
       await tester.pump(frame);
+      final height = tester.getSize(find.byType(ChoreographedQueue)).height;
+      await tester.pump(frame);
+      expect(tester.getSize(find.byType(ChoreographedQueue)).height, height);
       final tops = tileTops(tester);
       expect(tops['c']! < tops['a']!, isTrue);
       expect(tops['a']! - tops['c']!, closeTo(64 + 6, .01));

@@ -6,7 +6,7 @@ typedef FrameListener = void Function(Duration now);
 /// something listens.
 abstract class FrameClock {
   Duration _now = Duration.zero;
-  final List<FrameListener> _listeners = [];
+  final _listeners = <FrameListener>{};
   double timeScale = 1;
 
   Duration get now => _now;
@@ -14,8 +14,7 @@ abstract class FrameClock {
   bool get hasListeners => _listeners.isNotEmpty;
 
   void addListener(FrameListener listener) {
-    _listeners.add(listener);
-    if (_listeners.length == 1) start();
+    if (_listeners.add(listener) && _listeners.length == 1) start();
   }
 
   void removeListener(FrameListener listener) {

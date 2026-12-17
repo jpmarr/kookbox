@@ -120,6 +120,8 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
       _apply(Choreography(widget.choreographer.view, const []));
 
   void _reduceNow() {
+    final total = _total;
+    total?.jumpTo(total.target);
     for (final MapEntry(key: id, value: t) in _tiles.entries.toList()) {
       t.flash.jumpTo(0);
       t.scale.jumpTo(1);
@@ -235,7 +237,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
         t,
         ty,
         promoted: promoted && !initial,
-        historical: c.opFor<PromoteOp>(id)?.historical ?? false,
+        historical: c.opFor<PromoteOp>(id)?.historical ?? true,
       );
     }
     _resize(math.max(0, y - widget.gap), jump: initial);

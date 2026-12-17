@@ -77,10 +77,11 @@ class _CurveSegment implements _Segment {
   final double duration;
   final Curve curve;
 
-  /// Never samples the clamped endpoints: some curves only approach 0 and 1.
+  /// Wide enough for Cubic's solver tolerance, and never samples the clamped
+  /// endpoints, which some curves only approach.
   double _slope(double u) {
-    const h = 1e-4;
-    final a = (u - h).clamp(h, 1 - 2 * h), b = a + h;
+    const h = .01;
+    final a = (u - h / 2).clamp(1e-6, 1 - h - 1e-6), b = a + h;
     return (curve.transform(b) - curve.transform(a)) / h;
   }
 
@@ -188,6 +189,7 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
   }) {
     if (duration <= Duration.zero) return jumpTo(target, completed: true);
     if (_segment is _CurveSegment && target == _target) return _chain!.future;
+    _sync();
     final to = _encode(target);
     if (_segment == null && _equals(to, _pos)) {
       _generation++;
@@ -212,6 +214,7 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
     required SpringDescription spring,
     T? velocity,
   }) {
+    _sync();
     final v0 = velocity == null ? List.of(_vel) : _encode(velocity);
     final to = _encode(target);
     if (_equals(to, _pos) && v0.every((v) => v == 0)) {
@@ -240,6 +243,7 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
   }
 
   void stop() {
+    _sync();
     _halt(false);
     _vel.fillRange(0, _vel.length, 0);
     _target = value;
@@ -271,6 +275,12 @@ class Retarget<T> extends ChangeNotifier implements ValueListenable<T> {
     if (!_listening) return;
     _listening = false;
     clock.removeListener(_onFrame);
+  }
+
+  void _sync() {
+    final segment = _segment;
+    if (segment == null) return;
+    segment.sample((clock.now - _start).inMicroseconds / 1e6, _pos, _vel);
   }
 
   void _onFrame(Duration now) {

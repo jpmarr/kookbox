@@ -27,6 +27,8 @@ class MotionDemoPage extends StatefulWidget {
 class _MotionDemoPageState extends State<MotionDemoPage> {
   bool _reduced = false, _slow = false;
   late FrameClock clock;
+  final _playgroundKey = GlobalKey();
+  final _queueKey = GlobalKey();
 
   @override
   void didChangeDependencies() {
@@ -67,19 +69,19 @@ class _MotionDemoPageState extends State<MotionDemoPage> {
         child: LayoutBuilder(
           builder: (context, box) {
             final wide = box.maxWidth > 900;
-            const playground = _Playground();
-            final queue = _QueueDemo(seed: widget.seed);
+            final playground = _Playground(key: _playgroundKey);
+            final queue = _QueueDemo(key: _queueKey, seed: widget.seed);
             return wide
                 ? Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Expanded(child: playground),
+                      Expanded(child: playground),
                       Expanded(child: queue),
                     ],
                   )
                 : ListView(
                     children: [
-                      const SizedBox(height: 420, child: playground),
+                      SizedBox(height: 420, child: playground),
                       SizedBox(height: 900, child: queue),
                     ],
                   );
@@ -114,7 +116,7 @@ class _Toggle extends StatelessWidget {
 }
 
 class _Playground extends StatefulWidget {
-  const _Playground();
+  const _Playground({super.key});
 
   @override
   State<_Playground> createState() => _PlaygroundState();
@@ -297,7 +299,7 @@ class _PlaygroundPainter extends CustomPainter {
 }
 
 class _QueueDemo extends StatefulWidget {
-  const _QueueDemo({required this.seed});
+  const _QueueDemo({super.key, required this.seed});
 
   final int seed;
 

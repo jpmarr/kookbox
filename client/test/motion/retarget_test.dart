@@ -1,4 +1,4 @@
-import 'package:flutter/physics.dart';
+import 'package:flutter/animation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/motion/easing.dart';
 import 'package:kookbox_client/motion/frame_clock.dart';
@@ -223,5 +223,27 @@ void main() {
     r.animateTo(100, duration: half);
     clock.frames(80);
     expect(r.value, 0);
+  });
+
+  test('Flutter cubic curves report a steady velocity', () {
+    final r = scalar(clock);
+    r.animateTo(100, duration: half, curve: Curves.easeInOut);
+    clock.frames(14);
+    final (x, v) = (r.value, r.velocity);
+    expect(v, inInclusiveRange(150, 400));
+    r.animateTo(0, duration: half);
+    clock.advance(frame);
+    expect((r.value - x).abs(), lessThan(v * .016 + 2));
+  });
+
+  test('a retarget from another listener samples the current time', () {
+    final leader = scalar(clock), follower = scalar(clock);
+    leader.addListener(
+      () => follower.animateTo(leader.value + 1000, duration: half),
+    );
+    clock.addListener((_) {});
+    leader.animateTo(100, duration: half);
+    clock.frames(10);
+    expect(follower.value, greaterThan(50));
   });
 }
