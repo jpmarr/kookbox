@@ -1127,20 +1127,15 @@ func (r *Room) failed(ctx context.Context, ev PlayerEvent) error {
 		e = r.upcoming[i]
 	}
 	if e != nil {
-		head, up := r.head, without(r.upcoming, e)
-		if wasHead {
-			head = nil
-		}
-		if err := r.commit(ctx, Change{Removed: []*Entry{e}, Order: withHead(head, up), Drawn: []int64{e.Track.ID}}); err != nil {
+		_, ops, err := r.removeEntry(ctx, e, nil)
+		if err != nil {
 			return err
 		}
-		r.head, r.upcoming = head, up
 		r.sweepPolls()
 		if wasHead {
-			r.headStarted, r.headPos = false, nil
 			r.publishTrackRemoved(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_ERRORED, "")
 		} else {
-			r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_ERRORED, "", []*kookboxv1.QueueOp{removeOp(e)})
+			r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_ERRORED, "", ops.render(r.render))
 		}
 		if err := r.refill(ctx); err != nil {
 			return err
@@ -1170,11 +1165,12 @@ func (r *Room) libraryChanged(ctx context.Context) error {
 		isGone[id] = true
 	}
 	unplayable := r.unplayableFiller(ctx)
-	queued, err := r.dropUnstarted(ctx, func(e *Entry) bool { return isGone[e.ID] || unplayable(e) })
+	refreshed := r.refreshTracks(ctx)
+	ops, err := r.dropUnstarted(ctx, func(e *Entry) bool { return isGone[e.ID] || unplayable(e) })
 	if err != nil {
 		return err
 	}
-	ops := append(removeOps(queued), r.refreshTracks(ctx)...)
+	ops = append(refreshed, ops...)
 	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UNSPECIFIED, "", ops)
 	if err := r.refill(ctx); err != nil {
 		return err
@@ -1183,7 +1179,7 @@ func (r *Room) libraryChanged(ctx context.Context) error {
 	return nil
 }
 
-func (r *Room) dropUnstarted(ctx context.Context, drop func(*Entry) bool) ([]*Entry, error) {
+func (r *Room) dropUnstarted(ctx context.Context, drop func(*Entry) bool) ([]*kookboxv1.QueueOp, error) {
 	var queued []*Entry
 	for _, e := range r.upcoming {
 		if drop(e) {
@@ -1199,8 +1195,8 @@ func (r *Room) dropUnstarted(ctx context.Context, drop func(*Entry) bool) ([]*En
 	if len(removed) == 0 {
 		return nil, nil
 	}
-	up := without(r.upcoming, queued...)
-	if err := r.commit(ctx, Change{Removed: removed, Order: withHead(head, up)}); err != nil {
+	up, ops, err := r.commitDrop(ctx, itemPtr(head), queued, func(up []*Entry) Change { return Change{Removed: removed, Order: withHead(head, up)} })
+	if err != nil {
 		return nil, err
 	}
 	r.head, r.upcoming = head, up
@@ -1208,7 +1204,7 @@ func (r *Room) dropUnstarted(ctx context.Context, drop func(*Entry) bool) ([]*En
 	if headGone {
 		r.publishTrack()
 	}
-	return queued, nil
+	return ops.render(r.render), nil
 }
 
 func (r *Room) unplayableFiller(ctx context.Context) func(*Entry) bool {
@@ -1217,8 +1213,8 @@ func (r *Room) unplayableFiller(ctx context.Context) func(*Entry) bool {
 }
 
 func (r *Room) dropUnplayable(ctx context.Context) error {
-	queued, err := r.dropUnstarted(ctx, r.unplayableFiller(ctx))
-	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_FILLER, "", removeOps(queued))
+	ops, err := r.dropUnstarted(ctx, r.unplayableFiller(ctx))
+	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_FILLER, "", ops)
 	return err
 }
 

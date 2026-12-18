@@ -752,6 +752,15 @@ func (s *subscriber) apply(ev *kookboxv1.Event) {
 				return
 			}
 			s.queue = slices.Delete(s.queue, i, i+1)
+		case op.GetMove() != nil:
+			i := slices.Index(s.queue, op.GetMove().GetEntryId())
+			to := int(op.GetMove().GetToIndex())
+			if i < 0 || to >= len(s.queue) {
+				s.fail("move %s to %d in %d", op.GetMove().GetEntryId(), to, len(s.queue))
+				return
+			}
+			id := s.queue[i]
+			s.queue = slices.Insert(slices.Delete(s.queue, i, i+1), to, id)
 		}
 	}
 }
