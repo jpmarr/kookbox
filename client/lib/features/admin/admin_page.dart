@@ -138,6 +138,7 @@ class _AdminPageState extends ConsumerState<AdminPage> {
 
     return RoomThemeSync(
       roomId: roomId,
+      fx: false,
       child: DefaultTabController(
         length: 2,
         initialIndex: widget.events ? 1 : 0,

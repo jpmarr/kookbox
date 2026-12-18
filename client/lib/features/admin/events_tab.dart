@@ -348,9 +348,9 @@ class _EventCard extends StatelessWidget {
           ? t.color(Tk.accent)
           : null,
       padding: const EdgeInsets.all(14),
-      child: Row(
-        children: [
-          Container(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final icon = Container(
             width: 46,
             height: 46,
             decoration: BoxDecoration(
@@ -364,53 +364,49 @@ class _EventCard extends StatelessWidget {
                   ? Icons.auto_awesome
                   : Icons.celebration,
             ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      event.name.isEmpty ? event.id : event.name,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    if (phase == EventPhase.active)
-                      const StatusChip('Active', tone: ChipTone.good),
-                    if (phase == EventPhase.disabled)
-                      const StatusChip('Disabled'),
-                  ],
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  [scheduleSummary(event), ...extras].join(' · '),
-                  style: TextStyle(color: ink.withValues(alpha: .7)),
-                ),
-                for (final (note, wins) in notes)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      note,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: wins
-                            ? t.color(Tk.balloon)
-                            : ink.withValues(alpha: .7),
-                      ),
+          );
+          final info = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    event.name.isEmpty ? event.id : event.name,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          Column(
+                  if (phase == EventPhase.active)
+                    const StatusChip('Active', tone: ChipTone.good),
+                  if (phase == EventPhase.disabled)
+                    const StatusChip('Disabled'),
+                ],
+              ),
+              const SizedBox(height: 3),
+              Text(
+                [scheduleSummary(event), ...extras].join(' · '),
+                style: TextStyle(color: ink.withValues(alpha: .7)),
+              ),
+              for (final (note, wins) in notes)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    note,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: wins
+                          ? t.color(Tk.balloon)
+                          : ink.withValues(alpha: .7),
+                    ),
+                  ),
+                ),
+            ],
+          );
+          final priority = Column(
             children: [
               Text(
                 'PRIORITY',
@@ -429,10 +425,9 @@ class _EventCard extends StatelessWidget {
                 ),
               ),
             ],
-          ),
-          const SizedBox(width: 10),
-          Wrap(
-            direction: Axis.vertical,
+          );
+          Widget buttons(Axis direction) => Wrap(
+            direction: direction,
             spacing: 6,
             children: [
               OutlinedButton(
@@ -446,8 +441,48 @@ class _EventCard extends StatelessWidget {
                 child: const Text('Edit'),
               ),
             ],
-          ),
-        ],
+          );
+          if (box.maxWidth < 560) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    icon,
+                    const SizedBox(width: 14),
+                    Expanded(child: info),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 10,
+                  runSpacing: 8,
+                  children: [
+                    Text(
+                      'Priority ${event.priority}',
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    buttons(Axis.horizontal),
+                  ],
+                ),
+              ],
+            );
+          }
+          return Row(
+            children: [
+              icon,
+              const SizedBox(width: 14),
+              Expanded(child: info),
+              const SizedBox(width: 10),
+              priority,
+              const SizedBox(width: 10),
+              buttons(Axis.vertical),
+            ],
+          );
+        },
       ),
     );
   }
