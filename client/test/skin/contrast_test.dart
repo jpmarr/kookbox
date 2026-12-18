@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/skin/neo_gel/neo_gel_skin.dart';
 import 'package:kookbox_client/skin/registry.dart';
 import 'package:kookbox_client/theme/core_tokens.dart';
+import 'package:kookbox_client/theme/resolver.dart';
 import 'package:material_ui/material_ui.dart';
 
 double contrast(Color a, Color b) {
@@ -33,6 +36,31 @@ void main() {
         final t = skin.schema.defaults;
         expect(contrast(t.color(fg), t.color(bg)), greaterThanOrEqualTo(4.5));
       });
+      for (final pack in packs) {
+        final variant =
+            (pack['skins'] as Map<String, Object?>)[skin.id]
+                as Map<String, Object?>?;
+        if (variant == null) continue;
+        test('${pack['id']} on ${skin.id}: $fg on $bg is at least 4.5:1', () {
+          final v = skin.schema.validate(
+            variant['patch']! as Map<String, Object?>,
+          );
+          expect(v.errors, isEmpty);
+          final t = resolveTheme(
+            skin,
+            events: [
+              EventOverlay(id: '${pack['id']}', priority: 0, patch: v.patch),
+            ],
+          ).tokens;
+          expect(contrast(t.color(fg), t.color(bg)), greaterThanOrEqualTo(4.5));
+        });
+      }
     }
   }
 }
+
+final packs = [
+  for (final f in Directory('../internal/theme/packs').listSync())
+    if (f is File && f.path.endsWith('.json'))
+      jsonDecode(f.readAsStringSync()) as Map<String, Object?>,
+];

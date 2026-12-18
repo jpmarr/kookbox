@@ -224,6 +224,12 @@ type RoomJoinSetting struct {
 	UpdatedAt int64
 }
 
+type RoomPack struct {
+	RoomID      int64
+	Pack        string
+	InstalledAt int64
+}
+
 type RoomPolicy struct {
 	RoomID     int64
 	Role       string

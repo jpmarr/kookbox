@@ -42,6 +42,11 @@ func quotaRoom(t *testing.T, setup func(*memStore)) *pollFixture {
 
 func quotaRoomN(t *testing.T, setup func(*memStore), upcoming int) *pollFixture {
 	t.Helper()
+	return quotaRoomCfg(t, setup, Config{Upcoming: upcoming})
+}
+
+func quotaRoomCfg(t *testing.T, setup func(*memStore), cfg Config) *pollFixture {
+	t.Helper()
 	store := newMemStore(8, time.Hour)
 	store.policies.TimeZone = "UTC"
 	store.members = map[string]bool{"own": true, "amy": true, "bob": true}
@@ -49,7 +54,8 @@ func quotaRoomN(t *testing.T, setup func(*memStore), upcoming int) *pollFixture 
 		setup(store)
 	}
 	f := &pollFixture{store: store, p: &scriptedPlayer{}, sub: &subscriber{}}
-	f.r, f.cancel = startRoom(t, Config{Store: store, Players: f.p.factory(), Upcoming: upcoming, Permissions: quotaPerms})
+	cfg.Store, cfg.Players, cfg.Permissions = store, f.p.factory(), quotaPerms
+	f.r, f.cancel = startRoom(t, cfg)
 	join(t, f.r, f.sub, "", 0)
 	f.head = startCued(t, f.r, f.p)
 	return f

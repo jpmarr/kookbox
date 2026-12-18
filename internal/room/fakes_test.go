@@ -47,6 +47,7 @@ type memStore struct {
 
 	events   []StoredEvent
 	eventErr error
+	packs    map[string]bool
 	seasons  map[int64][]TrackSeason
 }
 
@@ -778,6 +779,25 @@ func (m *memStore) PutEvent(_ context.Context, _ int64, e StoredEvent, _ string,
 	}
 	m.events = slices.DeleteFunc(m.events, func(x StoredEvent) bool { return x.ID == e.ID })
 	m.events = append(m.events, e)
+	return nil
+}
+
+func (m *memStore) InstallPack(_ context.Context, _ int64, e StoredEvent, _ time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.eventErr != nil {
+		return m.eventErr
+	}
+	if m.packs[e.ID] {
+		return nil
+	}
+	if m.packs == nil {
+		m.packs = map[string]bool{}
+	}
+	m.packs[e.ID] = true
+	if !slices.ContainsFunc(m.events, func(x StoredEvent) bool { return x.ID == e.ID }) {
+		m.events = append(m.events, e)
+	}
 	return nil
 }
 

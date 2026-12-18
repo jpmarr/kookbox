@@ -126,6 +126,12 @@
       "max": 1.0
     },
     {
+      "key": "gel.frost",
+      "type": "number",
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
       "key": "color.keep",
       "type": "color"
     },
@@ -190,6 +196,7 @@
     "avatar.pink": "#FFD9468F",
     "gel.gloss": 0.9,
     "gel.glow": 0.32,
+    "gel.frost": 0.0,
     "color.keep": "#FF3DDC84",
     "color.accentAlt": "#FFFFB04A",
     "bg.blob1": "#BFC2185B",

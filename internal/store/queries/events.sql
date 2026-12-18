@@ -38,3 +38,17 @@ WHERE s.room_id = @room_id AND s.track_id IN (SELECT value FROM json_each(CAST(@
         AND (x.tag IN (SELECT value FROM json_each(CAST(@season_tags AS TEXT)))
             OR (x.start_md <= x.end_md AND CAST(@today AS INTEGER) BETWEEN x.start_md AND x.end_md)
             OR (x.start_md > x.end_md AND (CAST(@today AS INTEGER) >= x.start_md OR CAST(@today AS INTEGER) <= x.end_md))));
+
+-- name: MarkPackInstalled :execrows
+INSERT INTO room_packs (room_id, pack, installed_at) VALUES (?, ?, ?)
+ON CONFLICT (room_id, pack) DO NOTHING;
+
+-- name: InsertRoomEventIfAbsent :exec
+INSERT INTO room_events (
+    room_id, id, name, priority, enabled, patch, fx, season_tags, season_share,
+    starts_at, ends_at, start_md, end_md, updated_at, updated_by
+) VALUES (
+    @room_id, @id, @name, @priority, @enabled, @patch, @fx, @season_tags, @season_share,
+    @starts_at, @ends_at, @start_md, @end_md, @updated_at, @updated_by
+)
+ON CONFLICT (room_id, id) DO NOTHING;

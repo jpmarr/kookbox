@@ -1,6 +1,7 @@
 package room
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"math/rand/v2"
@@ -262,7 +263,58 @@ func (r *Room) compileEvents() {
 	}
 }
 
+func (r *Room) installPacks(ctx context.Context) error {
+	for _, p := range r.cfg.Packs {
+		v, ok := p.Variants[r.theme.skin.ID]
+		if !ok {
+			continue
+		}
+		w := p.Window
+		e := StoredEvent{ID: p.ID, Name: p.Name, Priority: p.Priority, Enabled: true, Patch: v.Patch, Fx: v.Fx,
+			SeasonTags: p.SeasonTags, SeasonShare: p.SeasonShare, Schedule: theme.Schedule{Yearly: &w}}
+		if err := r.cfg.Store.InstallPack(ctx, r.cfg.ID, e, time.Now()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func packVariantIs(e StoredEvent, v theme.PackVariant) bool {
+	return bytes.Equal(e.Patch, v.Patch) && slices.Equal(e.Fx, v.Fx)
+}
+
+// followPacks moves pack events the owner hasn't edited onto the current skin's variant.
+func (r *Room) followPacks(ctx context.Context) error {
+	for i, e := range r.ov.stored {
+		j := slices.IndexFunc(r.cfg.Packs, func(p theme.Pack) bool { return p.ID == e.ID })
+		if j < 0 {
+			continue
+		}
+		p := r.cfg.Packs[j]
+		want, ok := p.Variants[r.theme.skin.ID]
+		if !ok || packVariantIs(e, want) {
+			continue
+		}
+		untouched := false
+		for _, v := range p.Variants {
+			untouched = untouched || packVariantIs(e, v)
+		}
+		if !untouched {
+			continue
+		}
+		e.Patch, e.Fx = want.Patch, want.Fx
+		if err := r.cfg.Store.PutEvent(ctx, r.cfg.ID, e, "", time.Now()); err != nil {
+			return err
+		}
+		r.ov.stored[i] = e
+	}
+	return nil
+}
+
 func (r *Room) loadEvents(ctx context.Context) error {
+	if err := r.installPacks(ctx); err != nil {
+		return err
+	}
 	stored, err := r.cfg.Store.Events(ctx, r.cfg.ID)
 	if err != nil {
 		return err
@@ -272,6 +324,9 @@ func (r *Room) loadEvents(ctx context.Context) error {
 		return err
 	}
 	r.ov.stored, r.ov.windows = stored, windows
+	if err := r.followPacks(ctx); err != nil {
+		return err
+	}
 	r.compileEvents()
 	return r.applyEvents(ctx, resyncLoad)
 }

@@ -52,6 +52,56 @@ func (q *Queries) HasSeasonWindows(ctx context.Context, roomID int64) (bool, err
 	return exists, err
 }
 
+const insertRoomEventIfAbsent = `-- name: InsertRoomEventIfAbsent :exec
+INSERT INTO room_events (
+    room_id, id, name, priority, enabled, patch, fx, season_tags, season_share,
+    starts_at, ends_at, start_md, end_md, updated_at, updated_by
+) VALUES (
+    ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9,
+    ?10, ?11, ?12, ?13, ?14, ?15
+)
+ON CONFLICT (room_id, id) DO NOTHING
+`
+
+type InsertRoomEventIfAbsentParams struct {
+	RoomID      int64
+	ID          string
+	Name        string
+	Priority    int64
+	Enabled     int64
+	Patch       string
+	Fx          string
+	SeasonTags  string
+	SeasonShare int64
+	StartsAt    sql.NullInt64
+	EndsAt      sql.NullInt64
+	StartMd     sql.NullInt64
+	EndMd       sql.NullInt64
+	UpdatedAt   int64
+	UpdatedBy   sql.NullString
+}
+
+func (q *Queries) InsertRoomEventIfAbsent(ctx context.Context, arg InsertRoomEventIfAbsentParams) error {
+	_, err := q.db.ExecContext(ctx, insertRoomEventIfAbsent,
+		arg.RoomID,
+		arg.ID,
+		arg.Name,
+		arg.Priority,
+		arg.Enabled,
+		arg.Patch,
+		arg.Fx,
+		arg.SeasonTags,
+		arg.SeasonShare,
+		arg.StartsAt,
+		arg.EndsAt,
+		arg.StartMd,
+		arg.EndMd,
+		arg.UpdatedAt,
+		arg.UpdatedBy,
+	)
+	return err
+}
+
 const insertTrackSeason = `-- name: InsertTrackSeason :exec
 INSERT INTO room_track_seasons (room_id, track_id, tag, start_md, end_md) VALUES (?, ?, ?, ?, ?)
 `
@@ -167,6 +217,25 @@ func (q *Queries) ListTrackSeasons(ctx context.Context, arg ListTrackSeasonsPara
 		return nil, err
 	}
 	return items, nil
+}
+
+const markPackInstalled = `-- name: MarkPackInstalled :execrows
+INSERT INTO room_packs (room_id, pack, installed_at) VALUES (?, ?, ?)
+ON CONFLICT (room_id, pack) DO NOTHING
+`
+
+type MarkPackInstalledParams struct {
+	RoomID      int64
+	Pack        string
+	InstalledAt int64
+}
+
+func (q *Queries) MarkPackInstalled(ctx context.Context, arg MarkPackInstalledParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, markPackInstalled, arg.RoomID, arg.Pack, arg.InstalledAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const outOfSeason = `-- name: OutOfSeason :many

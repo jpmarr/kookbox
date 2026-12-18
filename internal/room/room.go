@@ -59,6 +59,8 @@ type Config struct {
 	Remote RemoteTracks
 	// Themes defaults to the skins built into the client.
 	Themes *theme.Catalog
+	// Packs are installed once into the room on load; none when nil.
+	Packs []theme.Pack
 
 	Upcoming       int
 	ReplayRing     int
@@ -648,6 +650,9 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 		e := r.setTheme(m)
 		var err error
 		if e == nil {
+			err = r.followPacks(ctx)
+		}
+		if e == nil && err == nil {
 			r.compileEvents()
 			err = r.applyEvents(ctx, resyncChanged)
 		}

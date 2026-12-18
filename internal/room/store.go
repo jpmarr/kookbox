@@ -138,6 +138,8 @@ type Store interface {
 	SetTheme(ctx context.Context, roomID int64, skin string, tokens []byte, by string, now time.Time) error
 	Events(ctx context.Context, roomID int64) ([]StoredEvent, error)
 	PutEvent(ctx context.Context, roomID int64, e StoredEvent, by string, now time.Time) error
+	// InstallPack adds a built-in event the first time the room sees the pack; an event already using its id is kept.
+	InstallPack(ctx context.Context, roomID int64, e StoredEvent, now time.Time) error
 	// DeleteEvent reports whether the event existed.
 	DeleteEvent(ctx context.Context, roomID int64, id string) (bool, error)
 	// SetTrackSeasons replaces a track's seasons in the room; none makes it play all year.

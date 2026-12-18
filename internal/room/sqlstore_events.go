@@ -68,6 +68,21 @@ func (s *SQLStore) Events(ctx context.Context, roomID int64) ([]StoredEvent, err
 
 // PutEvent implements Store.
 func (s *SQLStore) PutEvent(ctx context.Context, roomID int64, e StoredEvent, by string, now time.Time) error {
+	return s.st.UpsertRoomEvent(ctx, eventParams(roomID, e, by, now))
+}
+
+// InstallPack implements Store.
+func (s *SQLStore) InstallPack(ctx context.Context, roomID int64, e StoredEvent, now time.Time) error {
+	return s.tx(ctx, func(q *db.Queries) error {
+		n, err := q.MarkPackInstalled(ctx, db.MarkPackInstalledParams{RoomID: roomID, Pack: e.ID, InstalledAt: now.UnixMilli()})
+		if err != nil || n == 0 {
+			return err
+		}
+		return q.InsertRoomEventIfAbsent(ctx, db.InsertRoomEventIfAbsentParams(eventParams(roomID, e, "", now)))
+	})
+}
+
+func eventParams(roomID int64, e StoredEvent, by string, now time.Time) db.UpsertRoomEventParams {
 	p := db.UpsertRoomEventParams{
 		RoomID: roomID, ID: e.ID, Name: e.Name, Priority: int64(e.Priority), Enabled: boolInt(e.Enabled),
 		Patch: string(e.Patch), Fx: jsonList(e.Fx), SeasonTags: jsonList(e.SeasonTags), SeasonShare: int64(e.SeasonShare),
@@ -79,7 +94,7 @@ func (s *SQLStore) PutEvent(ctx context.Context, roomID int64, e StoredEvent, by
 		p.StartsAt = sql.NullInt64{Int64: e.Schedule.From.UnixMilli(), Valid: true}
 		p.EndsAt = sql.NullInt64{Int64: e.Schedule.Until.UnixMilli(), Valid: true}
 	}
-	return s.st.UpsertRoomEvent(ctx, p)
+	return p
 }
 
 // DeleteEvent implements Store.
