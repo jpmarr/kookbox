@@ -203,6 +203,7 @@ func (m *memStore) pick(opts DrawOpts, now time.Time, only []string) (int64, boo
 	for id, c := range m.bag {
 		if c == m.cycle && !m.drawn[id] && m.reserve[id] == 0 && m.live(id) && !m.queued(id) && !m.banned(id, now) &&
 			(opts.ExcludeArtist == 0 || m.tracks[id].ArtistID != opts.ExcludeArtist) && !slices.Contains(opts.ExcludeTracks, id) &&
+			!slices.Contains(opts.SkipSources, m.tracks[id].Source) &&
 			m.inSeason(id, opts.Season) && (only == nil || m.tagged(id, only)) {
 			ids = append(ids, id)
 		}
@@ -229,7 +230,7 @@ func (m *memStore) Draw(_ context.Context, _ int64, opts DrawOpts, now time.Time
 	}
 	live := false
 	for id, c := range m.bag {
-		if c == m.cycle && m.live(id) && !m.banned(id, now) && m.inSeason(id, opts.Season) {
+		if c == m.cycle && m.live(id) && !m.banned(id, now) && m.inSeason(id, opts.Season) && !slices.Contains(opts.SkipSources, m.tracks[id].Source) {
 			if !m.drawn[id] {
 				return Track{}, false, nil
 			}

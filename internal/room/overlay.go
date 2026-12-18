@@ -541,7 +541,7 @@ func (r *Room) redraw(ctx context.Context, replace, expired []*Entry) (up, remov
 			exclude = append(exclude, e.Track.ID)
 		}
 	}
-	playing := r.playingItem()
+	playing, skip := r.playingItem(), r.unplayable(ctx)
 	for _, e := range replace {
 		if slices.Contains(moved, e) {
 			continue
@@ -549,7 +549,7 @@ func (r *Room) redraw(ctx context.Context, replace, expired []*Entry) (up, remov
 		i := slices.Index(up, e)
 		artist, separates := rules.Separates(playing, itemsOf(up), i)
 		separates = separates && !r.cfg.AllowConsecutiveArtists
-		opts := DrawOpts{Eligible: r.cfg.Eligible, ExcludeTracks: exclude, Season: r.season()}
+		opts := DrawOpts{Eligible: r.cfg.Eligible, ExcludeTracks: exclude, SkipSources: skip, Season: r.season()}
 		if separates {
 			opts.ExcludeArtist = artist
 		}

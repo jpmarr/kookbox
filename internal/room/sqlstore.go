@@ -178,7 +178,7 @@ func sourceLink(source, ref string) string {
 // Draw implements Store.
 func (s *SQLStore) Draw(ctx context.Context, roomID int64, opts DrawOpts, now time.Time) (t Track, ok bool, err error) {
 	d := drawer{
-		roomID: roomID, opts: opts, exclude: jsonIDs(opts.ExcludeTracks), now: now, sources: s.sources(),
+		roomID: roomID, opts: opts, exclude: jsonIDs(opts.ExcludeTracks), now: now, sources: s.sources(), skip: jsonList(opts.SkipSources),
 		tags: jsonList(opts.Season.Tags), today: int64(opts.Season.Today.Code()),
 	}
 	narrowed := opts.ExcludeArtist != 0 || len(opts.ExcludeTracks) > 0
@@ -212,6 +212,7 @@ type drawer struct {
 	exclude string
 	now     time.Time
 	sources string
+	skip    string
 	tags    string
 	today   int64
 }
@@ -235,7 +236,7 @@ func (d drawer) pick(ctx context.Context, q *db.Queries, cycle int64, only strin
 	for {
 		id, err := q.DrawFiller(ctx, db.DrawFillerParams{
 			RoomID: d.roomID, Cycle: cycle, ExcludeArtist: d.opts.ExcludeArtist, ExcludeTracks: d.exclude, Now: d.now.UnixMilli(),
-			Sources: d.sources, SeasonTags: d.tags, Today: d.today, OnlyTags: only,
+			Sources: d.sources, SkipSources: d.skip, SeasonTags: d.tags, Today: d.today, OnlyTags: only,
 		})
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
@@ -254,13 +255,13 @@ func (d drawer) pick(ctx context.Context, q *db.Queries, cycle int64, only strin
 // roll starts the next cycle once the current one is used up, undoing it when nothing in the new cycle is eligible.
 func (d drawer) roll(ctx context.Context, tx *sql.Tx, q *db.Queries, cycle int64) (int64, bool, error) {
 	undrawn, err := q.CountUndrawn(ctx, db.CountUndrawnParams{
-		RoomID: d.roomID, Cycle: cycle, Now: d.now.UnixMilli(), Sources: d.sources, SeasonTags: d.tags, Today: d.today,
+		RoomID: d.roomID, Cycle: cycle, Now: d.now.UnixMilli(), Sources: d.sources, SkipSources: d.skip, SeasonTags: d.tags, Today: d.today,
 	})
 	if err != nil || undrawn > 0 {
 		return 0, false, err
 	}
 	if live, err := q.CountBag(ctx, db.CountBagParams{
-		RoomID: d.roomID, Cycle: cycle, Now: d.now.UnixMilli(), Sources: d.sources, SeasonTags: d.tags, Today: d.today,
+		RoomID: d.roomID, Cycle: cycle, Now: d.now.UnixMilli(), Sources: d.sources, SkipSources: d.skip, SeasonTags: d.tags, Today: d.today,
 	}); err != nil || live == 0 {
 		return 0, false, err
 	}

@@ -20,6 +20,7 @@ type DrawOpts struct {
 	Eligible      Eligible
 	ExcludeArtist int64
 	ExcludeTracks []int64
+	SkipSources   []string
 	Season        Season
 }
 

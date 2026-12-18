@@ -177,7 +177,7 @@ func (r *Room) place(ctx context.Context, p *requestPlan, playing *rules.Item, e
 // separator draws a filler by any artist but the given one; nil when the library has none to spare.
 func (r *Room) separator(ctx context.Context, p *requestPlan, artistID int64) (*Entry, error) {
 	t, ok, err := r.cfg.Store.Draw(ctx, r.cfg.ID, DrawOpts{
-		Eligible: r.cfg.Eligible, ExcludeArtist: artistID, ExcludeTracks: p.exclude, Season: r.season(),
+		Eligible: r.cfg.Eligible, ExcludeArtist: artistID, ExcludeTracks: p.exclude, SkipSources: r.unplayable(ctx), Season: r.season(),
 	}, time.Now())
 	if err != nil || !ok {
 		return nil, err

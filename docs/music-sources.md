@@ -97,7 +97,7 @@ type Sink interface { Name() string; Run(ctx, subscribe Subscribe) error }
   - One room at a time drives the account's Connect device.
   - Search fetches limit=10 pages.
   - Search and track lookups send no `market`: `market=from_token` needs the `user-read-private` scope, which Kookbox does not request. Spotify still applies the account's country. A track unavailable there can appear in search and then fail at play, and the room skips it.
-  - Requested tracks are added to the library with `autoplay = 0`, so they never fill background play.
+  - Requested tracks fill background play like any other source's (board decision, 2026-12-18). A room draws them only while it can play Spotify: it needs a device, a linked account that doesn't need relinking, no quota rest, and no venue flag. Otherwise the draw falls through to other sources, and Spotify fillers not yet started are taken out of the queue. Rooms are told when any of these change, including when a quota rest ends. Migration 0022 turned autoplay on for Spotify tracks admitted earlier, including any requested with `non_autoplay`, which can't be told apart.
   - Each track carries a link to open.spotify.com for attribution (Policy II.4).
   - **Attribution in the client (checked against the [design guidelines](https://developer.spotify.com/documentation/design) and [policy](https://developer.spotify.com/policy) on 2026-12-18):**
     - Every track row (library, search, queue, history, now playing, the display hero) shows a badge for its source. Spotify tracks get Spotify's own icon, drawn from the path in Spotify's official icon download.
@@ -170,7 +170,7 @@ Real libraries add disk reads that the freshly written fixture doesn't have (it 
 - When the request is accepted, the same transaction:
   - admits the row;
   - records `added_by`;
-  - sets autoplay. Autoplay is off when the request asked for `non_autoplay`, and is always off for Spotify.
+  - sets autoplay. Autoplay is off when the request asked for `non_autoplay`.
 - A request rejected by a ban, quota or rule leaves only an invisible pending row.
 - Bans address tracks by the same refs, and never fetch a track.
 - **Sources no longer configured** (a server removed or renamed in `KOOKBOX_SUBSONIC`, or Spotify without a client id) are left out of:
