@@ -60,7 +60,7 @@ type Queries interface {
 	LinkSpotifyAccount(ctx context.Context, arg db.LinkSpotifyAccountParams) (int64, error)
 	StoreSpotifyRefresh(ctx context.Context, arg db.StoreSpotifyRefreshParams) (int64, error)
 	MarkSpotifyRelink(ctx context.Context, generation int64) error
-	SetSpotifyQuotaUntil(ctx context.Context, quotaUntil int64) error
+	SetSpotifyQuotaUntil(ctx context.Context, arg db.SetSpotifyQuotaUntilParams) (int64, error)
 	UnlinkSpotifyAccount(ctx context.Context) (int64, error)
 	AckSpotifyTerms(ctx context.Context, termsAck string) error
 	InsertSpotifyPending(ctx context.Context, arg db.InsertSpotifyPendingParams) error
@@ -308,36 +308,36 @@ func (a *Account) Forget() {
 	a.mu.Unlock()
 }
 
-func (a *Account) token(ctx context.Context) (string, error) {
+func (a *Account) token(ctx context.Context) (string, int64, error) {
 	clientID := a.cfg.ClientID()
 	if clientID == "" {
-		return "", ErrNotConfigured
+		return "", 0, ErrNotConfigured
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	row, err := a.cfg.Queries.GetSpotifyAccount(ctx)
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	switch {
 	case row.RefreshToken == nil:
 		a.access = ""
-		return "", ErrNotLinked
+		return "", 0, ErrNotLinked
 	case row.RelinkNeeded != 0, a.otherApp(row):
-		return "", ErrRelink
+		return "", 0, ErrRelink
 	case row.QuotaUntil > a.now().UnixMilli():
-		return "", ErrQuota
+		return "", 0, ErrQuota
 	}
 	if a.access != "" && a.generation == row.Generation && a.expiry.Sub(a.now()) > tokenSlack {
-		return a.access, nil
+		return a.access, row.Generation, nil
 	}
 	refresh, err := a.cfg.Key.Open(row.RefreshToken, refreshAD)
 	if err != nil {
 		a.log.Error("spotify: stored token unreadable (was KOOKBOX_SECRET_KEY or secret.key changed?); link Spotify again", "err", err)
 		if err := a.markRelink(ctx, row.Generation); err != nil {
-			return "", err
+			return "", 0, err
 		}
-		return "", ErrRelink
+		return "", 0, ErrRelink
 	}
 	// Spotify may rotate the refresh token, so a caller giving up must not stop the new one being stored.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), refreshTimeout)
@@ -350,37 +350,37 @@ func (a *Account) token(ctx context.Context) (string, error) {
 	var te *tokenError
 	if errors.As(err, &te) && te.code == "invalid_grant" {
 		if err := a.markRelink(ctx, row.Generation); err != nil {
-			return "", err
+			return "", 0, err
 		}
-		return "", ErrRelink
+		return "", 0, ErrRelink
 	}
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	if missingScopes(tok.scope) {
 		if err := a.markRelink(ctx, row.Generation); err != nil {
-			return "", err
+			return "", 0, err
 		}
-		return "", ErrScope
+		return "", 0, ErrScope
 	}
 	stored := row.RefreshToken
 	if tok.refresh != "" && tok.refresh != string(refresh) {
 		if stored, err = a.cfg.Key.Seal([]byte(tok.refresh), refreshAD); err != nil {
-			return "", err
+			return "", 0, err
 		}
 	}
 	n, err := a.cfg.Queries.StoreSpotifyRefresh(ctx, db.StoreSpotifyRefreshParams{RefreshToken: stored, Scope: tok.scope, LinkedClientID: clientID, Generation: row.Generation})
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	if n == 0 {
-		return "", ErrNotLinked
+		return "", 0, ErrNotLinked
 	}
 	if extra := extraScopes(tok.scope); len(extra) > 0 {
 		a.log.Warn("spotify refresh returned extra scopes", "extra", extra)
 	}
 	a.access, a.expiry, a.generation = tok.access, tok.expiry, row.Generation
-	return a.access, nil
+	return a.access, row.Generation, nil
 }
 
 func (a *Account) invalidate(access string) {
@@ -405,11 +405,16 @@ func (a *Account) changed() {
 	}
 }
 
-func (a *Account) quotaExceeded(ctx context.Context) {
+func (a *Account) quotaExceeded(ctx context.Context, generation int64) {
 	next := a.now().Truncate(time.Hour).Add(time.Hour)
-	if err := a.cfg.Queries.SetSpotifyQuotaUntil(ctx, next.UnixMilli()); err != nil {
+	n, err := a.cfg.Queries.SetSpotifyQuotaUntil(ctx, db.SetSpotifyQuotaUntilParams{QuotaUntil: next.UnixMilli(), Generation: generation})
+	switch {
+	case err != nil:
 		a.log.Warn("spotify: recording the quota stop failed", "err", err)
-	} else {
+	case n == 0:
+		a.log.Debug("spotify: quota answer for a replaced link ignored")
+		return
+	default:
 		a.changed()
 	}
 	a.log.Warn("spotify quota exceeded; Spotify is paused until the next hour", "until", next)

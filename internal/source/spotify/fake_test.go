@@ -64,11 +64,14 @@ func (q *memQueries) MarkSpotifyRelink(_ context.Context, gen int64) error {
 	return nil
 }
 
-func (q *memQueries) SetSpotifyQuotaUntil(_ context.Context, until int64) error {
+func (q *memQueries) SetSpotifyQuotaUntil(_ context.Context, p db.SetSpotifyQuotaUntilParams) (int64, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.acct.QuotaUntil = until
-	return nil
+	if q.acct.Generation != p.Generation {
+		return 0, nil
+	}
+	q.acct.QuotaUntil = p.QuotaUntil
+	return 1, nil
 }
 
 func (q *memQueries) UnlinkSpotifyAccount(context.Context) (int64, error) {
