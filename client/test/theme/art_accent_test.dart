@@ -147,6 +147,19 @@ void main() {
     }
   });
 
+  test('frame correction keeps the accent opacity', () {
+    final skin = skins['neo-gel']!;
+    final from = on(skin).apply(
+      const TokenPatch({Tk.accent: Color(0xFFFF00FF), Tk.onAccent: _black}),
+    );
+    final to = from.apply(const TokenPatch({Tk.accent: Color(0xA000FF00)}));
+    for (var i = 1; i < 20; i++) {
+      final frame = ThemeTokens.lerp(from, to, i / 20);
+      final fixed = readableAccent(frame, to, skin.contrastPairs);
+      expect(fixed.color(Tk.accent).a, closeTo(frame.color(Tk.accent).a, 1e-6));
+    }
+  });
+
   test('a passing frame is left alone', () {
     final skin = skins['minimal']!;
     final t = on(skin);

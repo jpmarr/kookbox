@@ -36,16 +36,26 @@ ThemeTokens? _nearestPassing(
   ThemeTokens t,
   Hsl seed,
   Set<Color> ons,
-  List<ContrastPair> checks,
-) {
+  List<ContrastPair> checks, {
+  double alpha = 1,
+}) {
+  final onOnly = [
+    for (final p in checks)
+      if (!p.keys.contains(Tk.accent)) p,
+  ];
+  final usable = [
+    for (final on in ons)
+      if (_passes(t.apply(TokenPatch({Tk.onAccent: on})), onOnly)) on,
+  ];
+  if (usable.isEmpty) return null;
   for (var step = 0; step <= 100; step++) {
     final ls = {
       (seed.l + step / 100).clamp(0.0, 1.0),
       (seed.l - step / 100).clamp(0.0, 1.0),
     };
     for (final l in ls) {
-      final accent = seed.withLightness(l).toColor(1);
-      for (final on in ons) {
+      final accent = seed.withLightness(l).toColor(alpha);
+      for (final on in usable) {
         final c = t.apply(TokenPatch({Tk.accent: accent, Tk.onAccent: on}));
         if (_passes(c, checks)) return c;
       }
@@ -77,12 +87,14 @@ ThemeTokens readableAccent(
 ) {
   final checks = _accentChecks(pairs);
   if (_passes(frame, checks)) return frame;
-  return _nearestPassing(frame, Hsl.from(frame.color(Tk.accent)), {
-        frame.color(Tk.onAccent),
-        target.color(Tk.onAccent),
-        _black,
-        _white,
-      }, checks) ??
+  final accent = frame.color(Tk.accent);
+  return _nearestPassing(
+        frame,
+        Hsl.from(accent),
+        {frame.color(Tk.onAccent), target.color(Tk.onAccent), _black, _white},
+        checks,
+        alpha: accent.a,
+      ) ??
       frame.apply(
         TokenPatch({
           Tk.accent: target.color(Tk.accent),
