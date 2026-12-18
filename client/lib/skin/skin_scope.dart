@@ -110,7 +110,9 @@ class _SkinScopeState extends ConsumerState<SkinScope> {
     final target = _target(theme, skin);
     final art = target != theme.tokens;
     final tween = _tween!;
-    if (target != tween.target) _guard = art || _artTarget;
+    if (target != tween.target) {
+      _guard = art || _artTarget || (_guard && tween.isAnimating);
+    }
     _artTarget = art;
     tween.retarget(target, motion);
     return ValueListenableBuilder(
@@ -118,7 +120,7 @@ class _SkinScopeState extends ConsumerState<SkinScope> {
       child: widget.child,
       builder: (context, frame, child) {
         final tokens = _guard && frame != tween.target
-            ? readableAccent(frame)
+            ? readableAccent(frame, tween.target, skin.contrastPairs)
             : frame;
         return _SkinInherited(
           data: SkinData(skin, tokens, theme.fx, level),

@@ -117,6 +117,42 @@ void main() {
     expect(accent(), expected(const [_blue]).color(Tk.accent));
   });
 
+  testWidgets('an interrupted tween back from the art stays readable', (
+    tester,
+  ) async {
+    await pump(tester, flag: true);
+    container.read(_palette.notifier).set(const [Color(0xFF00AA00)]);
+    await settle(tester);
+    final step = MotionProfile.neoGel.themeTween ~/ 10;
+    container
+        .read(localThemeInputProvider.notifier)
+        .set(
+          const ThemeInput(
+            roomJson: '{"art.accent": false, "color.accent": "#FF00FF"}',
+          ),
+        );
+    await tester.pump();
+    clock.advance(step * 5);
+    await tester.pump();
+    container
+        .read(localThemeInputProvider.notifier)
+        .set(
+          const ThemeInput(
+            roomJson: '{"art.accent": false, "color.accent": "#FF00FF", "radius.tile": 30}',
+          ),
+        );
+    await tester.pump();
+    for (var i = 0; i < 12; i++) {
+      final t = SkinScope.of(ctx).tokens;
+      expect(
+        compositeRatio(t.color(Tk.accent), const [], (t.color(Tk.onAccent), 1)),
+        greaterThanOrEqualTo(textContrast),
+      );
+      clock.advance(step);
+      await tester.pump();
+    }
+  });
+
   testWidgets('high contrast ignores the art', (tester) async {
     await pump(tester, flag: true);
     container

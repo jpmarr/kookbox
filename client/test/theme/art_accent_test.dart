@@ -100,16 +100,64 @@ void main() {
     );
   });
 
-  test('a tween midpoint is nudged back to a readable accent', () {
+  void expectReadable(Skin skin, ThemeTokens t) {
+    expect(_buttons(t), greaterThanOrEqualTo(textContrast));
+    for (final r in checkContrast(skin.contrastPairs, t)) {
+      if (r.pair.keys.contains(Tk.accent) ||
+          r.pair.keys.contains(Tk.onAccent)) {
+        expect(r.passes, isTrue, reason: '$r');
+      }
+    }
+  }
+
+  ThemeTokens minimal(Map<String, Object> patch) =>
+      on(skins['minimal']!).apply(TokenPatch(patch));
+
+  test('tween frames keep every accent pair readable', () {
     final skin = skins['minimal']!;
-    final a = on(skin).apply(
-      const TokenPatch({Tk.accent: Color(0xFFFF0000), Tk.onAccent: _black}),
-    );
-    final b = a.apply(const TokenPatch({Tk.accent: Color(0xFF00A000)}));
-    final mid = ThemeTokens.lerp(a, b, .5);
-    expect(_buttons(mid), lessThan(textContrast));
-    final fixed = readableAccent(mid);
-    expect(_buttons(fixed), greaterThanOrEqualTo(textContrast));
-    expect(readableAccent(a), same(a));
+    for (final (from, to) in [
+      (
+        minimal({Tk.accent: const Color(0xFFFF0000), Tk.onAccent: _black}),
+        minimal({Tk.accent: const Color(0xFF00A000), Tk.onAccent: _black}),
+      ),
+      (
+        minimal({
+          Tk.background: _white,
+          Tk.accent: const Color(0xFF008800),
+          Tk.onAccent: _black,
+        }),
+        minimal({
+          Tk.background: _white,
+          Tk.accent: const Color(0xFF0000FF),
+          Tk.onAccent: _white,
+        }),
+      ),
+      (
+        minimal({
+          Tk.accent: const Color(0xFF808080),
+          Tk.onAccent: const Color(0xD9000000),
+        }),
+        minimal({Tk.accent: const Color(0xFF0000FF), Tk.onAccent: _white}),
+      ),
+    ]) {
+      for (var i = 1; i < 20; i++) {
+        final frame = ThemeTokens.lerp(from, to, i / 20);
+        expectReadable(skin, readableAccent(frame, to, skin.contrastPairs));
+      }
+    }
+  });
+
+  test('a passing frame is left alone', () {
+    final skin = skins['minimal']!;
+    final t = on(skin);
+    expect(readableAccent(t, t, skin.contrastPairs), same(t));
+  });
+
+  test('the search reaches the ends of the lightness range', () {
+    final skin = skins['minimal']!;
+    final t = minimal({Tk.background: const Color(0xFF747474)});
+    final out = artAccented(t, const [Color(0xFF0000FA)], skin.contrastPairs);
+    expect(out, isNot(same(t)));
+    expectReadable(skin, out);
   });
 }
