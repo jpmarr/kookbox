@@ -20,7 +20,9 @@ func jsonIDs(v []int64) string {
 	return string(b)
 }
 
-func mdOf(code int64) theme.MonthDay { return theme.MonthDay{Month: time.Month(code / 100), Day: int(code % 100)} }
+func mdOf(code int64) theme.MonthDay {
+	return theme.MonthDay{Month: time.Month(code / 100), Day: int(code % 100)}
+}
 
 func window(start, end sql.NullInt64) *theme.Window {
 	if !start.Valid || !end.Valid {

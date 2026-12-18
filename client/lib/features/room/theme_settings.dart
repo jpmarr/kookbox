@@ -41,9 +41,9 @@ class _ThemeSettingsSheetState extends ConsumerState<ThemeSettingsSheet> {
     final skins = ref.read(skinRegistryProvider);
     final theme = current == null ? null : themeFromProto(current, skins);
     _skinId = theme?.skinId ?? defaultSkinId;
-    final overrides = theme == null
+    final overrides = current == null
         ? const <String, Object?>{}
-        : themeOverrides(skins[_skinId]!, theme.tokens);
+        : roomOverrides(current);
     _json.text = overrides.isEmpty
         ? ''
         : const JsonEncoder.withIndent('  ').convert(overrides);
