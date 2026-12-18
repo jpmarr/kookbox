@@ -34,6 +34,17 @@ class ContrastPair {
 
   Iterable<String> get keys => [fg.key, base, for (final l in layers) l.key];
 
+  /// The foreground and background colours as painted, for showing a sample.
+  (Color, Color) painted(ThemeTokens t) {
+    var under = _over(t.color(base), 1, (0, 0, 0));
+    for (final l in layers) {
+      under = _over(t.color(l.key), l.alpha, under);
+    }
+    final fgc = _over(t.color(fg.key), fg.alpha, under);
+    Color c(_Rgb v) => Color.from(alpha: 1, red: v.$1, green: v.$2, blue: v.$3);
+    return (c(fgc), c(under));
+  }
+
   double ratio(ThemeTokens t) => compositeRatio(
     t.color(base),
     [for (final l in layers) (t.color(l.key), l.alpha)],
@@ -104,10 +115,9 @@ class ContrastResult {
 String _min(double m) =>
     m == m.truncateToDouble() ? m.toInt().toString() : m.toString();
 
-List<ContrastResult> checkContrast(
-  List<ContrastPair> pairs,
-  ThemeTokens t,
-) => [for (final p in pairs) ContrastResult(p, p.ratio(t))];
+List<ContrastResult> checkContrast(List<ContrastPair> pairs, ThemeTokens t) => [
+  for (final p in pairs) ContrastResult(p, p.ratio(t)),
+];
 
 /// The nearest lightness of [fg] that passes [pair] under [t], or null when none does.
 Color? suggestPassing(ContrastPair pair, ThemeTokens t, String key) {

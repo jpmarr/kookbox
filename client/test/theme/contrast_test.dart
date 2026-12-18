@@ -1,0 +1,71 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' show Color;
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kookbox_client/skin/registry.dart';
+import 'package:kookbox_client/theme/contrast.dart';
+import 'package:kookbox_client/theme/presets.dart';
+import 'package:kookbox_client/theme/resolver.dart';
+import 'package:kookbox_client/theme/tokens.dart';
+
+void main() {
+  final skins = ProviderContainer().read(skinRegistryProvider);
+
+  group('shared cases', () {
+    final cases = jsonDecode(
+      File('../testdata/theme/contrast_cases.json').readAsStringSync(),
+    ) as List<Object?>;
+    for (final raw in cases.cast<Map<String, Object?>>()) {
+      test('parity with the server: ${raw['name']}', () {
+        (Color, double) layer(Object? l) {
+          final m = l! as Map<String, Object?>;
+          return (
+            parseHexColor(m['color']! as String)!,
+            (m['alpha']! as num).toDouble(),
+          );
+        }
+
+        final ratio = compositeRatio(parseHexColor(raw['base']! as String)!, [
+          for (final l in raw['layers']! as List) layer(l),
+        ], layer(raw['fg']));
+        expect(ratio, closeTo((raw['ratio']! as num).toDouble(), 1e-4));
+      });
+    }
+  });
+
+  test('ratios are truncated so a fail never shows as a pass', () {
+    expect(formatRatio(4.4999), '4.49');
+    expect(formatRatio(21), '21.00');
+  });
+
+  for (final skin in skins.values) {
+    for (final MapEntry(:key, :value) in themePresetsFor(skin.id).entries) {
+      test('${skin.id} preset $key passes every pair', () {
+        final patch = value == null
+            ? const TokenPatch()
+            : skin.schema.decode(value).patch;
+        final failing = checkContrast(
+          skin.contrastPairs,
+          resolveTheme(skin, room: patch).tokens,
+        ).where((r) => !r.passes);
+        expect(failing.map((r) => '$r'), isEmpty);
+      });
+    }
+  }
+
+  test('a suggestion passes with a margin', () {
+    final skin = skins['neo-gel']!;
+    final pair = skin.contrastPairs.firstWhere((p) => p.label == 'Dedications');
+    final t = skin.schema.defaults.apply(
+      skin.schema.validate({'color.onBalloon': '#B0A040'}).patch,
+    );
+    expect(pair.ratio(t), lessThan(pair.min));
+    final fixed = suggestPassing(pair, t, pair.fg.key)!;
+    expect(
+      pair.ratio(t.apply(TokenPatch({pair.fg.key: fixed}))),
+      greaterThanOrEqualTo(pair.min + .05),
+    );
+  });
+}

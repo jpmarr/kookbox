@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/admin/admin_page.dart';
 import '../features/display/display_page.dart';
 import '../features/handoff/handoff_page.dart';
 import '../features/motion_demo/motion_demo_page.dart';
@@ -62,6 +63,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           roomId: state.pathParameters['id']!,
           spotifyResult: state.uri.queryParameters['spotify'],
           query: state.uri.queryParameters,
+        ),
+      ),
+      GoRoute(
+        path: '/admin/:id',
+        builder: (_, state) => AdminPage(
+          roomId: state.pathParameters['id']!,
+          events: state.uri.queryParameters['tab'] == 'events',
         ),
       ),
       GoRoute(path: '/display', builder: (_, _) => const DisplayPage()),

@@ -29,7 +29,7 @@ Consequences for us:
 ```
 client/
   lib/
-    app/            router (go_router): /, /room/:id, /display, /join#t=, /pair#c=, /handoff#t=, /signin
+    app/            router (go_router): /, /room/:id, /admin/:id, /display, /join#t=, /pair#c=, /handoff#t=, /signin
     proto/          generated protobuf (buf → protoc_plugin)
     net/            WebSocket client: reconnect + backoff, snapshot/resume, command futures
     state/          Riverpod 3 providers: session, room projection, library, charts, theme
@@ -79,7 +79,9 @@ These are three layers. See [ADR-0012](adr/0012-skins-themes-and-events.md).
 - Feature widgets (`lib/features`, `lib/ui`) get colours, curves and animation durations only from the skin, tokens or `MotionScope`. `test/lint/style_guard_test.dart` enforces this. A line can opt out with `// style-guard: <reason>`.
 - `/skins` (debug builds, or `--dart-define=KOOKBOX_DEMOS=true`) previews every slot. It can switch skin, room preset, the Christmas event and high contrast at runtime.
 - The room and `/display` pages mount `RoomThemeSync`. It converts the room's `ResolvedTheme` with `themeFromProto`, which drops tokens and FX this build doesn't know and fills gaps from the skin's defaults, and feeds `serverThemeProvider`. `SkinScope` then tweens the tokens and cross-fades FX. Leaving the page reverts to the skin's defaults.
-- Members with `manage_room` change the theme from the room menu (**Room theme**): skin, presets, JSON overrides with live validation. The full `/admin` editor with preview and contrast check comes later.
+- **`/admin/:room`** opens from the room menu (**Theme & events**) for members with `manage_room` and the server owner; anyone else sees a short refusal.
+  - **Theme** tab: a split studio. Controls are generated from the skin's schema and grouped (palette, shape & gel, background shader, avatars), with per-skin presets, reset and an *Advanced (JSON)* box. A live preview renders the skin's real slots in phone, poll and display mock-ups inside its own `ProviderScope`, so the room's live theme is untouched until **Save to room**. The contrast panel lists failing pairs first with a nearest-passing suggestion, and Save stays disabled while any token is invalid or any pair fails. A draft with no edits follows the room's theme as it changes.
+  - **Events** tab: events grouped as active, upcoming, finished and disabled, with priority and notes on which overlapping event wins. Preview shows the event *as if active* or stacked on the events active now. The form edits name and id, enabled, priority, a one-off (wall-clock times in the room's zone, end not included) or yearly window (last day included), FX, seasonal track tags and share, and a token patch. It blocks Save when the event fails contrast alone or with any overlapping event, and sends the whole record. The list refetches on `RoomEventsChanged` and on reconnect.
 - `?skin=minimal` forces a skin on any page. It is a dev override: when it names a different skin from the room's, the room's theme is ignored.
 - `?fx=off|lite|full` forces an fx level on any page. Otherwise the level is auto-detected from frame timings with the thresholds in [the FX spike](spikes/fx-spike.md#fx-auto-detect-provisional-thresholds), and reduced motion forces `off`. `/skins` can also switch the fx level and the demo album art (which tints the background).
 

@@ -65,10 +65,10 @@ func TestBuiltinDefaultsPassTheirPairs(t *testing.T) {
 func TestContrastPairsAreValidated(t *testing.T) {
 	base := `{"id":"x","specs":[` + coreSpecs() + `],"defaults":` + coreDefaults() + `,"contrast":%s}`
 	for name, tc := range map[string]struct{ pairs, want string }{
-		"unknown key": {`[{"label":"a","fg":{"key":"color.nope","alpha":1},"base":"color.background","min":4.5}]`, "not a colour"},
+		"unknown key":  {`[{"label":"a","fg":{"key":"color.nope","alpha":1},"base":"color.background","min":4.5}]`, "not a colour"},
 		"not a colour": {`[{"label":"a","fg":{"key":"radius.tile","alpha":1},"base":"color.background","min":4.5}]`, "not a colour"},
-		"zero alpha": {`[{"label":"a","fg":{"key":"color.onSurface","alpha":0},"base":"color.background","min":4.5}]`, "alpha"},
-		"bad min": {`[{"label":"a","fg":{"key":"color.onSurface","alpha":1},"base":"color.background","min":30}]`, "min"},
+		"zero alpha":   {`[{"label":"a","fg":{"key":"color.onSurface","alpha":0},"base":"color.background","min":4.5}]`, "alpha"},
+		"bad min":      {`[{"label":"a","fg":{"key":"color.onSurface","alpha":1},"base":"color.background","min":30}]`, "min"},
 		"duplicate": {`[{"label":"a","fg":{"key":"color.onSurface","alpha":1},"base":"color.background","min":1},` +
 			`{"label":"a","fg":{"key":"color.onSurface","alpha":1},"base":"color.background","min":1}]`, "duplicate"},
 		"defaults fail": {`[{"label":"a","fg":{"key":"color.onSurface","alpha":1},"base":"color.surface","min":4.5}]`, "defaults fail"},
