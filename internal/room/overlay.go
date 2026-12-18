@@ -408,8 +408,7 @@ func (r *Room) unseasonable(ctx context.Context, widen bool) (head *Entry, repla
 	return head, replace, nil
 }
 
-// redraw swaps each filler in replace for a fresh draw where it stands. A filler that alone keeps two requests
-// by one artist apart is replaced by another artist's track, or by a spare filler moved up, or else kept.
+// A filler that alone keeps same-artist requests apart gets another artist's track, a spare moved up, or stays.
 func (r *Room) redraw(ctx context.Context, replace []*Entry) (up, removed, moved []*Entry, fresh map[*Entry]bool, err error) {
 	up, fresh = slices.Clone(r.upcoming), map[*Entry]bool{}
 	var exclude []int64
