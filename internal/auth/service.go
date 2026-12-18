@@ -56,10 +56,11 @@ type Service struct {
 	// mu orders every write: commit, then the cache update and notifications.
 	mu sync.Mutex
 
-	subsMu     sync.Mutex
-	subs       map[int]func(Revocation)
-	memberSubs map[int]func(roomID int64, userID string)
-	nextID     int
+	subsMu      sync.Mutex
+	subs        map[int]func(Revocation)
+	memberSubs  map[int]func(roomID int64, userID string)
+	profileSubs map[int]func(userID string)
+	nextID      int
 
 	keysMu     sync.RWMutex
 	streamKeys map[int64][]byte
@@ -88,7 +89,7 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 	}
 	s := &Service{
 		cfg: cfg, st: cfg.Store, access: newAccess(cfg.DevAuth),
-		subs: map[int]func(Revocation){}, memberSubs: map[int]func(int64, string){}, streamKeys: map[int64][]byte{}, streams: map[*streamConn]struct{}{},
+		subs: map[int]func(Revocation){}, memberSubs: map[int]func(int64, string){}, profileSubs: map[int]func(string){}, streamKeys: map[int64][]byte{}, streams: map[*streamConn]struct{}{},
 		joinCodes: map[int64]*joinCode{},
 		failures:  newLimiter(30, 10), joins: newLimiter(10, 5), actions: newLimiter(60, 20), claims: newLimiter(60, 30), handoffs: newLimiter(20, 10),
 		passkeyLogins: newLimiter(20, 10),
@@ -114,6 +115,7 @@ func (s *Service) load(ctx context.Context) error {
 	}
 	for _, u := range users {
 		s.access.setUser(u.ID, u.Name, u.ServerOwner == 1)
+		s.access.setAvatar(u.ID, u.Avatar.String)
 	}
 	members, err := s.st.ListMemberships(ctx)
 	if err != nil {

@@ -909,10 +909,12 @@ class Ban extends $pb.GeneratedMessage {
   factory Ban({
     $0.BanTarget? target,
     $fixnum.Int64? untilUnixMs,
+    $core.bool? untilRoomMidnight,
   }) {
     final result = Ban._();
     if (target != null) result.target = target;
     if (untilUnixMs != null) result.untilUnixMs = untilUnixMs;
+    if (untilRoomMidnight != null) result.untilRoomMidnight = untilRoomMidnight;
     return result;
   }
 
@@ -932,6 +934,7 @@ class Ban extends $pb.GeneratedMessage {
     ..aOM<$0.BanTarget>(1, _omitFieldNames ? '' : 'target',
         subBuilder: $0.BanTarget.$_createMessage)
     ..aInt64(2, _omitFieldNames ? '' : 'untilUnixMs')
+    ..aOB(3, _omitFieldNames ? '' : 'untilRoomMidnight')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -973,6 +976,16 @@ class Ban extends $pb.GeneratedMessage {
   $core.bool hasUntilUnixMs() => $_has(1);
   @$pb.TagNumber(2)
   void clearUntilUnixMs() => $_clearField(2);
+
+  /// Ends the ban at the next midnight in the room's time zone; overrides until_unix_ms.
+  @$pb.TagNumber(3)
+  $core.bool get untilRoomMidnight => $_getBF(2);
+  @$pb.TagNumber(3)
+  set untilRoomMidnight($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasUntilRoomMidnight() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearUntilRoomMidnight() => $_clearField(3);
 }
 
 class Unban extends $pb.GeneratedMessage {

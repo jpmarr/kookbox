@@ -118,3 +118,6 @@ INSERT INTO auth_events (kind, actor_id, target_id, room_id, at, data) VALUES (@
 
 -- name: ListAuthEvents :many
 SELECT * FROM auth_events ORDER BY id;
+
+-- name: UpdateProfile :exec
+UPDATE users SET name = @name, avatar = @avatar, description = @description WHERE id = @id;

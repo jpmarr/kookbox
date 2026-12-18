@@ -207,6 +207,9 @@ func (s *Service) Redeem(ctx context.Context, r Redemption) (Joined, error) {
 		return Joined{}, err
 	}
 	s.access.setUser(out.Principal.UserID, out.name, out.owner)
+	if r.Avatar != "" {
+		s.access.setAvatar(out.Principal.UserID, r.Avatar)
+	}
 	if out.Pending {
 		s.cfg.Logger.Info("join requested", "invite", out.inviteID, "user", out.Principal.UserID, "room", out.RoomID)
 		return out.Joined, nil

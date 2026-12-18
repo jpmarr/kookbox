@@ -14,14 +14,26 @@ import (
 
 // Member is one user's membership of a room.
 type Member struct {
-	UserID      string          `json:"userId"`
-	Name        string          `json:"name"`
-	Avatar      *string         `json:"avatar"`
-	Display     bool            `json:"display,omitempty"`
+	UserID      string  `json:"userId"`
+	Name        string  `json:"name"`
+	Avatar      *string `json:"avatar"`
+	Description string  `json:"description,omitempty"`
+	Display     bool    `json:"display,omitempty"`
+	// Former is a user with no membership who is still banned from the room.
+	Former      bool            `json:"former,omitempty"`
 	Role        string          `json:"role"`
 	Overrides   map[string]bool `json:"overrides,omitempty"`
 	Permissions []string        `json:"permissions"`
 	Devices     []Device        `json:"devices,omitempty"`
+	Manage      *Manage         `json:"manage,omitempty"`
+}
+
+// Manage is what the caller may do to one member.
+type Manage struct {
+	Ban       bool     `json:"ban,omitempty"`
+	Edit      bool     `json:"edit,omitempty"`
+	Roles     []string `json:"roles,omitempty"`
+	Grantable []string `json:"grantable,omitempty"`
 }
 
 // Device is one signed-in device of a user.
@@ -61,21 +73,26 @@ func (s *Service) ListMembers(ctx context.Context, actor Principal, roomID int64
 	if err != nil {
 		return nil, err
 	}
-	avatars := make(map[string]*string, len(users))
+	byID := make(map[string]db.User, len(users))
 	for _, u := range users {
-		avatars[u.ID] = avatarJSON(u.Avatar)
+		byID[u.ID] = u
 	}
 	withDevices := s.access.serverOwner(actor.UserID)
+	manage := s.manageFor(actor, roomID)
 	var out []Member
+	listed := map[string]bool{}
 	for _, r := range rows {
 		if r.RoomID != roomID {
 			continue
 		}
+		listed[r.UserID] = true
 		m, _ := s.access.member(roomID, r.UserID)
 		set, _ := s.access.effective(roomID, r.UserID)
+		u := byID[r.UserID]
 		mem := Member{
-			UserID: r.UserID, Name: s.access.Name(r.UserID), Avatar: avatars[r.UserID], Display: s.access.displayRoom(r.UserID) != 0,
-			Role: m.role.String(), Permissions: permissionNames(set),
+			UserID: r.UserID, Name: s.access.Name(r.UserID), Avatar: avatarJSON(u.Avatar), Description: u.Description,
+			Display: s.access.displayRoom(r.UserID) != 0, Role: m.role.String(), Permissions: permissionNames(set),
+			Manage: manage(r.UserID),
 		}
 		for _, p := range m.allow.List() {
 			mem.Overrides = setOverride(mem.Overrides, p, true)
@@ -90,7 +107,46 @@ func (s *Service) ListMembers(ctx context.Context, actor Principal, roomID int64
 		}
 		out = append(out, mem)
 	}
+	bans, err := s.st.ListBans(ctx, roomID)
+	if err != nil {
+		return nil, err
+	}
+	now := s.now().UnixMilli()
+	for _, b := range bans {
+		id := b.UserID.String
+		u, known := byID[id]
+		if !b.UserID.Valid || listed[id] || !known || (b.Until.Valid && b.Until.Int64 <= now) {
+			continue
+		}
+		listed[id] = true
+		out = append(out, Member{UserID: id, Name: u.Name, Avatar: avatarJSON(u.Avatar), Description: u.Description,
+			Former: true, Permissions: []string{}, Manage: manage(id)})
+	}
 	return out, nil
+}
+
+func (s *Service) manageFor(actor Principal, roomID int64) func(target string) *Manage {
+	ra := s.access.ForRoom(roomID)
+	canBan, canEdit := ra.Allows(actor.UserID, rules.BanUser), ra.Allows(actor.UserID, rules.ManageMembers)
+	capRole, capSet := s.access.grantCap(roomID, actor.UserID)
+	var roles []string
+	for r := rules.RoleListener; r <= capRole; r++ {
+		roles = append(roles, r.String())
+	}
+	grantable := permissionNames(capSet)
+	return func(target string) *Manage {
+		if !ra.Outranks(actor.UserID, target) {
+			return nil
+		}
+		m := &Manage{Ban: canBan, Edit: canEdit}
+		if canEdit {
+			m.Roles, m.Grantable = roles, grantable
+		}
+		if !m.Ban && !m.Edit {
+			return nil
+		}
+		return m
+	}
 }
 
 func grantsWithin(old, next member, capSet rules.Set) bool {

@@ -21,6 +21,7 @@ type member struct {
 
 type user struct {
 	name        string
+	avatar      string
 	serverOwner bool
 	display     int64
 }
@@ -47,6 +48,21 @@ func (a *Access) Name(userID string) string {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	return a.users[userID].name
+}
+
+// Avatar returns a user's avatar key, or "" if unset.
+func (a *Access) Avatar(userID string) string {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.users[userID].avatar
+}
+
+func (a *Access) setAvatar(id, avatar string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	u := a.users[id]
+	u.avatar = avatar
+	a.users[id] = u
 }
 
 func (a *Access) isDev(userID string) bool { return a.devMode && strings.HasPrefix(userID, devPrefix) }

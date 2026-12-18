@@ -16,10 +16,11 @@ import (
 	"github.com/jpmarr/kookbox/internal/store"
 )
 
-// roomAccess supplies each room's permissions and users' display names.
+// roomAccess supplies each room's permissions and users' display names and avatars.
 type roomAccess interface {
 	ForRoom(roomID int64) rules.Permissions
 	Name(userID string) string
+	Avatar(userID string) string
 }
 
 func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, streams *mixer.Streams, access roomAccess, onBan func(roomID int64, userID string), cat *catalog, spot *spotifyService) (reg *room.Registry, stop func(), err error) {
@@ -46,7 +47,7 @@ func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, strea
 		}
 	}
 	cfg := room.RegistryConfig{Rooms: st, Store: room.NewSQLStore(st).WithSources(cat.Configured()), Players: players, Logger: logger,
-		PermissionsFor: access.ForRoom, Names: access.Name, UserBanned: onBan, Remote: cat}
+		PermissionsFor: access.ForRoom, Names: access.Name, Avatars: access.Avatar, UserBanned: onBan, Remote: cat}
 	if spot != nil {
 		cfg.Players = segmentPlayers(players, spot, spot.env.handover)
 	}

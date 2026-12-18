@@ -49,6 +49,7 @@ type Config struct {
 	Logger                  *slog.Logger
 	Permissions             rules.Permissions
 	Names                   func(userID string) string
+	Avatars                 func(userID string) string
 	AllowConsecutiveArtists bool
 	// UserBanned, if set, runs on its own goroutine after a user ban is committed.
 	UserBanned func(roomID int64, userID string)
@@ -65,6 +66,7 @@ type Config struct {
 	FailureBackoff time.Duration
 	MaxFailures    int
 	PollDuration   time.Duration
+	PresenceGrace  time.Duration
 }
 
 func (c *Config) defaults() {
@@ -76,6 +78,9 @@ func (c *Config) defaults() {
 	}
 	if c.Names == nil {
 		c.Names = func(string) string { return "" }
+	}
+	if c.Avatars == nil {
+		c.Avatars = func(string) string { return "" }
 	}
 	if c.Players == nil {
 		c.Players = TimerPlayers
@@ -98,6 +103,9 @@ func (c *Config) defaults() {
 	if c.PollDuration <= 0 {
 		c.PollDuration = DefaultPollDuration
 	}
+	if c.PresenceGrace <= 0 {
+		c.PresenceGrace = DefaultPresenceGrace
+	}
 	if c.Themes == nil {
 		c.Themes = theme.Builtin()
 	}
@@ -115,6 +123,8 @@ type Room struct {
 	seq    uint64
 	ring   []*kookboxv1.Event
 	subs   map[gateway.Subscription]struct{}
+	// present is keyed by user id; displays are never present.
+	present map[string]*presence
 
 	head        *Entry
 	headStarted bool
@@ -201,14 +211,15 @@ type requestReply struct {
 func New(cfg Config) *Room {
 	cfg.defaults()
 	return &Room{
-		cfg:   cfg,
-		log:   cfg.Logger.With("room", cfg.Slug),
-		mb:    newMailbox(),
-		done:  make(chan struct{}),
-		subs:  map[gateway.Subscription]struct{}{},
-		polls: map[string]*poll{},
-		bans:  map[BanTarget]Ban{},
-		q:     quotas{sent: map[gateway.Subscription]*kookboxv1.PolicyWindow{}, due: map[gateway.Subscription]time.Time{}},
+		cfg:     cfg,
+		log:     cfg.Logger.With("room", cfg.Slug),
+		mb:      newMailbox(),
+		done:    make(chan struct{}),
+		subs:    map[gateway.Subscription]struct{}{},
+		present: map[string]*presence{},
+		polls:   map[string]*poll{},
+		bans:    map[BanTarget]Ban{},
+		q:       quotas{sent: map[gateway.Subscription]*kookboxv1.PolicyWindow{}, due: map[gateway.Subscription]time.Time{}},
 	}
 }
 
@@ -232,6 +243,7 @@ func (r *Room) Run(ctx context.Context) (err error) {
 	defer r.stopPolls()
 	defer r.stopBanTimer()
 	defer r.stopPolicyTimer()
+	defer r.stopPresence()
 	r.player = player
 	r.epoch = newEpoch()
 	if err := guard(func() error { return r.load(ctx) }); err != nil {
@@ -622,6 +634,10 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 		r.policyTick(ctx, m)
 	case msgMemberChanged:
 		r.memberChanged(ctx, m)
+	case msgPresenceGrace:
+		r.presenceGrace(m)
+	case msgProfileChanged:
+		r.profileChanged(m)
 	case msgSetPolicy:
 		m.reply <- r.setPolicy(m)
 	case msgSetTheme:

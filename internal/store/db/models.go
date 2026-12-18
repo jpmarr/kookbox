@@ -296,4 +296,5 @@ type User struct {
 	ServerOwner int64
 	CreatedAt   int64
 	Avatar      sql.NullString
+	Description string
 }
