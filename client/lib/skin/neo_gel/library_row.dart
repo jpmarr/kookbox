@@ -102,10 +102,22 @@ class NeoGelLibraryRow extends StatelessWidget {
           text: text,
           style: DefaultTextStyle.of(context).style.merge(style),
         ),
-        textDirection: TextDirection.ltr,
+        textDirection: Directionality.of(context),
         textScaler: MediaQuery.textScalerOf(context),
         maxLines: 1,
       )..layout()).width;
+
+  double _pillsWidth(
+    BuildContext context,
+    List<(String, Color, IconData?)> statuses,
+  ) => statuses.fold(
+    0.0,
+    (w, s) =>
+        w +
+        23 +
+        (s.$3 == null ? 0 : 14) +
+        _textWidth(context, s.$1, figtree(10.5, 750, s.$2)),
+  );
 
   double _titleReserve(BuildContext context) =>
       96 * MediaQuery.textScalerOf(context).scale(14) / 14;
@@ -214,18 +226,7 @@ class NeoGelLibraryRow extends StatelessWidget {
                       builder: (context, inner) {
                         final fold =
                             compact ||
-                            statuses.fold(
-                                  0.0,
-                                  (w, s) =>
-                                      w +
-                                      23 +
-                                      (s.$3 == null ? 0 : 14) +
-                                      _textWidth(
-                                        context,
-                                        s.$1,
-                                        figtree(10.5, 750, s.$2),
-                                      ),
-                                ) >
+                            _pillsWidth(context, statuses) >
                                 inner.maxWidth - _titleReserve(context);
                         return Row(
                           children: [
