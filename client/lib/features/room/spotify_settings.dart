@@ -181,7 +181,12 @@ class _SpotifySettingsSheetState extends ConsumerState<SpotifySettingsSheet> {
     final room = _room;
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          0,
+          16,
+          16 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -269,7 +274,9 @@ class _SpotifySettingsSheetState extends ConsumerState<SpotifySettingsSheet> {
                   ? null
                   : 'A client ID is 32 letters and digits',
             ),
-            onSubmitted: valid ? (_) => _saveClientId(s, value) : null,
+            onSubmitted: valid && !_busy
+                ? (_) => _saveClientId(s, value)
+                : null,
           ),
         ),
         const SizedBox(width: 8),
@@ -347,9 +354,20 @@ class _SpotifySettingsSheetState extends ConsumerState<SpotifySettingsSheet> {
               tooltip: 'Copy',
               icon: const Icon(Icons.copy),
               onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: s.redirectUri));
+                var copied = true;
+                try {
+                  await Clipboard.setData(ClipboardData(text: s.redirectUri));
+                } catch (_) {
+                  copied = false;
+                }
                 if (!mounted) return;
-                showToast(context, ToastData('Redirect URI copied'));
+                showToast(
+                  context,
+                  ToastData(
+                    copied ? 'Redirect URI copied' : "This browser won't copy here; select the redirect URI and copy it.",
+                    kind: copied ? ToastKind.info : ToastKind.error,
+                  ),
+                );
               },
             ),
           ],

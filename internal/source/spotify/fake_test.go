@@ -51,7 +51,7 @@ func (q *memQueries) StoreSpotifyRefresh(_ context.Context, p db.StoreSpotifyRef
 	if q.acct.Generation != p.Generation || q.acct.RefreshToken == nil {
 		return 0, nil
 	}
-	q.acct.RefreshToken, q.acct.Scope = p.RefreshToken, p.Scope
+	q.acct.RefreshToken, q.acct.Scope, q.acct.LinkedClientID = p.RefreshToken, p.Scope, p.LinkedClientID
 	return 1, nil
 }
 

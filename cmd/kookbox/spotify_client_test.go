@@ -3,9 +3,11 @@ package main
 import (
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/jpmarr/kookbox/internal/source/local"
 	"github.com/jpmarr/kookbox/internal/source/spotify"
 )
 
@@ -136,5 +138,17 @@ func TestSpotifyEnvClientIDOverridesTheApp(t *testing.T) {
 	f.svc.env.clientID = ""
 	if _, out, _ := f.call("owner", "GET", "/api/spotify", nil); out["relinkNeeded"] != false {
 		t.Fatalf("back on the linked app: %v", out)
+	}
+}
+
+func TestSpotifyIsAConfiguredSourceOnlyWithAClientID(t *testing.T) {
+	f := storedClientFixture(t)
+	cat := newCatalog(f.st, discard(), local.New(f.st, ""), nil, f.svc)
+	if slices.Contains(cat.Configured(), spotify.ID) {
+		t.Fatalf("unconfigured: %v", cat.Configured())
+	}
+	f.setClient(appA)
+	if !slices.Contains(cat.Configured(), spotify.ID) {
+		t.Fatalf("configured: %v", cat.Configured())
 	}
 }

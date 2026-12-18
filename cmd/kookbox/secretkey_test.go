@@ -81,7 +81,12 @@ func TestSecretKeyRefusesUnsafeOrBrokenFiles(t *testing.T) {
 		},
 	}
 	if runtime.GOOS != "windows" {
-		cases["world readable"] = func(_, path string) error { return os.WriteFile(path, []byte(seal.GenerateKey()), 0o644) }
+		cases["world readable"] = func(_, path string) error {
+			if err := os.WriteFile(path, []byte(seal.GenerateKey()), 0o600); err != nil {
+				return err
+			}
+			return os.Chmod(path, 0o644)
+		}
 	}
 	for name, setup := range cases {
 		dir := t.TempDir()

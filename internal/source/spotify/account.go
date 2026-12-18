@@ -367,7 +367,7 @@ func (a *Account) token(ctx context.Context) (string, error) {
 			return "", err
 		}
 	}
-	n, err := a.cfg.Queries.StoreSpotifyRefresh(ctx, db.StoreSpotifyRefreshParams{RefreshToken: stored, Scope: tok.scope, Generation: row.Generation})
+	n, err := a.cfg.Queries.StoreSpotifyRefresh(ctx, db.StoreSpotifyRefreshParams{RefreshToken: stored, Scope: tok.scope, LinkedClientID: clientID, Generation: row.Generation})
 	if err != nil {
 		return "", err
 	}

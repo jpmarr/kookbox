@@ -45,7 +45,7 @@ func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, strea
 			logger.Warn("KOOKBOX_SINKS ignored: sinks need ffmpeg")
 		}
 	}
-	cfg := room.RegistryConfig{Rooms: st, Store: room.NewSQLStore(st).WithSources(cat.Configured()), Players: players, Logger: logger,
+	cfg := room.RegistryConfig{Rooms: st, Store: room.NewSQLStore(st).WithSourcesFunc(cat.Configured), Players: players, Logger: logger,
 		PermissionsFor: access.ForRoom, Names: access.Name, UserBanned: onBan, Remote: cat}
 	if spot != nil {
 		cfg.Players = segmentPlayers(players, spot, spot.env.handover)

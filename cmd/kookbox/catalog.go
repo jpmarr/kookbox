@@ -51,10 +51,14 @@ func newCatalog(st *store.Store, logger *slog.Logger, local source.MusicSource, 
 	return c
 }
 
+// Configured lists the sources that can play now; Spotify drops out while it has no client ID.
 func (c *catalog) Configured() []string {
-	out := make([]string, len(c.sources))
-	for i, s := range c.sources {
-		out[i] = s.ID()
+	out := make([]string, 0, len(c.sources))
+	for _, s := range c.sources {
+		if s.ID() == spotify.ID && c.spot != nil && c.spot.clientID() == "" {
+			continue
+		}
+		out = append(out, s.ID())
 	}
 	return out
 }

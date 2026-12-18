@@ -8,7 +8,7 @@ SET refresh_token = @refresh_token, scope = @scope, linked_by = @linked_by, cons
 WHERE id = 1 AND generation = @generation;
 
 -- name: StoreSpotifyRefresh :execrows
-UPDATE spotify_account SET refresh_token = @refresh_token, scope = @scope
+UPDATE spotify_account SET refresh_token = @refresh_token, scope = @scope, linked_client_id = @linked_client_id
 WHERE id = 1 AND generation = @generation AND refresh_token IS NOT NULL;
 
 -- name: MarkSpotifyRelink :exec

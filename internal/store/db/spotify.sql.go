@@ -222,18 +222,24 @@ func (q *Queries) SetSpotifyQuotaUntil(ctx context.Context, quotaUntil int64) er
 }
 
 const storeSpotifyRefresh = `-- name: StoreSpotifyRefresh :execrows
-UPDATE spotify_account SET refresh_token = ?1, scope = ?2
-WHERE id = 1 AND generation = ?3 AND refresh_token IS NOT NULL
+UPDATE spotify_account SET refresh_token = ?1, scope = ?2, linked_client_id = ?3
+WHERE id = 1 AND generation = ?4 AND refresh_token IS NOT NULL
 `
 
 type StoreSpotifyRefreshParams struct {
-	RefreshToken []byte
-	Scope        string
-	Generation   int64
+	RefreshToken   []byte
+	Scope          string
+	LinkedClientID string
+	Generation     int64
 }
 
 func (q *Queries) StoreSpotifyRefresh(ctx context.Context, arg StoreSpotifyRefreshParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, storeSpotifyRefresh, arg.RefreshToken, arg.Scope, arg.Generation)
+	result, err := q.db.ExecContext(ctx, storeSpotifyRefresh,
+		arg.RefreshToken,
+		arg.Scope,
+		arg.LinkedClientID,
+		arg.Generation,
+	)
 	if err != nil {
 		return 0, err
 	}

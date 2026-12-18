@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/jpmarr/kookbox/internal/source"
 )
@@ -47,5 +48,22 @@ func TestTokenFromAnotherAppNeedsRelink(t *testing.T) {
 	fx.a.cfg.ClientID = func() string { return "client" }
 	if st, _ := fx.a.Status(ctx); st.RelinkNeeded {
 		t.Fatal("relink needed on the linked app")
+	}
+}
+
+func TestRefreshBindsALinkFromBeforeClientIDs(t *testing.T) {
+	fx := newFixture(t)
+	fx.link(t)
+	fx.q.acct.LinkedClientID = ""
+	*fx.now = fx.now.Add(time.Hour)
+	if _, err := fx.a.token(context.Background()); err != nil || fx.f.refreshes != 1 {
+		t.Fatalf("refresh: %v, refreshes %d", err, fx.f.refreshes)
+	}
+	if fx.q.acct.LinkedClientID != "client" {
+		t.Fatalf("linked client id %q", fx.q.acct.LinkedClientID)
+	}
+	fx.a.cfg.ClientID = func() string { return "other" }
+	if st, _ := fx.a.Status(context.Background()); !st.RelinkNeeded {
+		t.Fatal("a token refreshed with another app is still usable")
 	}
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/platform/browser.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
@@ -296,6 +297,21 @@ void main() {
       );
       await tester.tap(find.text('Open the dashboard'));
       expect(browser.opened, ['https://developer.spotify.com/dashboard']);
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async => call.method == 'Clipboard.setData'
+            ? throw PlatformException(code: 'denied')
+            : null,
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await tester.tap(find.byKey(const Key('spotify-copy-redirect')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining("won't copy here"), findsOneWidget);
       ButtonStyleButton save() => tester.widget<ButtonStyleButton>(
         find.byKey(const Key('spotify-client-save')),
       );
