@@ -122,6 +122,12 @@ func resolveRoots(configured []string) (roots, unavailable []string) {
 	return roots, unavailable
 }
 
+// Prune tombstones tracks outside the roots and reports whether that is done. Call it before Run, not during.
+func (l *Library) Prune(ctx context.Context) bool {
+	l.prune(ctx)
+	return l.pruned
+}
+
 // prune tombstones tracks outside the roots, once, after every root has resolved to where it did at startup.
 func (l *Library) prune(ctx context.Context) {
 	if l.pruned {
@@ -137,7 +143,9 @@ func (l *Library) prune(ctx context.Context) {
 	}
 	res, err := l.scanner.PruneOutsideRoots(ctx)
 	if err != nil {
-		l.log.Error("library: pruning removed roots failed", "err", err)
+		if ctx.Err() == nil {
+			l.log.Error("library: pruning removed roots failed", "err", err)
+		}
 		return
 	}
 	l.pruned = true
@@ -191,6 +199,7 @@ func (l *Library) Run(ctx context.Context) error {
 		l.mu.Unlock()
 	}()
 
+	l.prune(ctx)
 	events := make(chan string, 4096)
 	resync := make(chan struct{}, 1)
 	if !l.startWatcher(ctx, &wg, events, resync) {
@@ -205,7 +214,6 @@ func (l *Library) Run(ctx context.Context) error {
 		wg.Go(func() { p.run(ctx, f.wakeProbe) })
 	}
 
-	l.prune(ctx)
 	f.scan(ctx, true, l.opts.Roots)
 	close(l.ready)
 	signal(f.wakeProbe)

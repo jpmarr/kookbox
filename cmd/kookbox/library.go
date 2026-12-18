@@ -8,10 +8,13 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/jpmarr/kookbox/internal/library"
 	"github.com/jpmarr/kookbox/internal/store"
 )
+
+const pruneTimeout = 30 * time.Second
 
 func startLibrary(ctx context.Context, logger *slog.Logger, st *store.Store, onChange func()) (stop func(), err error) {
 	var roots []string
@@ -34,6 +37,12 @@ func startLibrary(ctx context.Context, logger *slog.Logger, st *store.Store, onC
 	lib, err := library.New(st, library.Options{Roots: roots, FFprobe: ffprobe, Logger: logger})
 	if err != nil {
 		return nil, err
+	}
+	pruneCtx, cancelPrune := context.WithTimeout(ctx, pruneTimeout)
+	pruned := lib.Prune(pruneCtx)
+	cancelPrune()
+	if !pruned {
+		logger.Warn("tracks from removed music roots are not pruned yet and may play until they are")
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
