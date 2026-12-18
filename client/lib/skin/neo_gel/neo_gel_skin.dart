@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../fx/fx_cue.dart';
 import '../../motion/choreographed_queue.dart';
 import '../../motion/motion_profile.dart';
 import '../../theme/contrast.dart';
@@ -171,7 +172,25 @@ class NeoGelSkin extends Skin {
   MotionProfile get motion => MotionProfile.neoGel;
 
   @override
-  Set<FxSlot> get supportedFx => const {FxSlot.snow, FxSlot.glow};
+  Set<FxSlot> get supportedFx => const {
+    FxSlot.snow,
+    FxSlot.glow,
+    FxSlot.petals,
+    FxSlot.fireworks,
+  };
+
+  @override
+  bool get flameFx => true;
+
+  @override
+  FxPalette fxPalette(ThemeTokens t) => FxPalette(
+    ink: t.color(Tk.onSurface),
+    accent: t.color(Tk.accent),
+    accentAlt: t.color(NgTk.accentAlt),
+    keep: t.color(NgTk.keep),
+    danger: t.color(Tk.danger),
+    balloon: t.color(Tk.balloon),
+  );
 
   @override
   Set<String> get shaders => const {
@@ -288,7 +307,14 @@ class NeoGelSkin extends Skin {
           ),
         ),
       ),
-      FxSlot.sparkle => const SizedBox.shrink(),
+      FxSlot.petals => PetalStill(
+        colors: [
+          t.color(Tk.accent),
+          t.color(NgTk.accentAlt),
+          t.color(Tk.onSurface),
+        ],
+      ),
+      FxSlot.sparkle || FxSlot.fireworks => const SizedBox.shrink(),
     };
   }
 }

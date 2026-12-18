@@ -616,11 +616,14 @@ class NeoGelQueueTile extends StatelessWidget {
                     color: t.color(Tk.danger),
                   )
                 else
-                  avatarOrPie(
-                    context,
-                    e,
-                    math.max(22, 26 * scale) * (played ? .85 : 1),
-                    poll: played ? null : d.poll,
+                  KeyedSubtree(
+                    key: d.avatarAnchor,
+                    child: avatarOrPie(
+                      context,
+                      e,
+                      math.max(22, 26 * scale) * (played ? .85 : 1),
+                      poll: played ? null : d.poll,
+                    ),
                   ),
               ],
             ),

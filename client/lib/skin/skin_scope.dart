@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../fx/fx_host.dart';
+import '../fx/weather.dart';
 import '../motion/fx_level.dart';
 import '../motion/motion_scope.dart';
 import '../theme/resolver.dart';
@@ -115,7 +117,11 @@ class _Layers extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final motion = MotionScope.of(context).profile;
-    final fx = theme.fx.toList()..sort((a, b) => a.index.compareTo(b.index));
+    final weather = skin.flameFx
+        ? theme.fx.intersection(weatherSlots)
+        : const <FxSlot>{};
+    final fx = theme.fx.difference(weather).toList()
+      ..sort((a, b) => a.index.compareTo(b.index));
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -129,19 +135,37 @@ class _Layers extends StatelessWidget {
             child: skin.background(context, tokens),
           ),
         ),
-        child,
-        IgnorePointer(
-          child: AnimatedSwitcher(
-            duration: motion.fade,
-            layoutBuilder: _fill,
-            child: Stack(
-              key: ValueKey('fx-${skin.id}-${fx.map((f) => f.name).join(',')}'),
-              fit: StackFit.expand,
-              children: [
-                for (final f in fx)
-                  skin.fx(context, f, animate: context.fxLevel != FxLevel.off),
-              ],
-            ),
+        FxHost(
+          level: context.fxLevel,
+          palette: skin.fxPalette(tokens),
+          enabled: skin.flameFx,
+          weather: weather,
+          still: (context, slot) => skin.fx(context, slot, animate: false),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              child,
+              IgnorePointer(
+                child: AnimatedSwitcher(
+                  duration: motion.fade,
+                  layoutBuilder: _fill,
+                  child: Stack(
+                    key: ValueKey(
+                      'fx-${skin.id}-${fx.map((f) => f.name).join(',')}',
+                    ),
+                    fit: StackFit.expand,
+                    children: [
+                      for (final f in fx)
+                        skin.fx(
+                          context,
+                          f,
+                          animate: context.fxLevel != FxLevel.off,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ],

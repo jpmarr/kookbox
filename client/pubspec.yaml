@@ -20,6 +20,7 @@ dependencies:
   protobuf: ^6.1.0
   qr: ^4.0.1
   web: ^1.1.2
+  flame: ^1.38.2
 
 dev_dependencies:
   flutter_test:

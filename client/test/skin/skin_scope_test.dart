@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kookbox_client/fx/fx_host.dart';
+import 'package:kookbox_client/fx/weather.dart';
 import 'package:kookbox_client/features/room/queue_view.dart';
 import 'package:kookbox_client/motion/frame_clock.dart';
 import 'package:kookbox_client/motion/fx_level.dart';
@@ -172,7 +174,7 @@ void main() {
   }
 
   for (final reduced in [false, true]) {
-    testWidgets('snow ${reduced ? 'is static' : 'runs on the motion clock'}'
+    testWidgets('snow ${reduced ? 'is static' : 'falls on the Flame layer'}'
         '${reduced ? ' under reduced motion' : ''}', (tester) async {
       final clock = ManualFrameClock();
       final container = await pumpSkinned(
@@ -193,8 +195,16 @@ void main() {
           );
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
-      expect(find.byKey(const Key('fx-snow')), findsOneWidget);
-      expect(clock.hasListeners, !reduced);
+      final under = tester.state<FxHostState>(find.byType(FxHost)).underGame;
+      expect(
+        find.byKey(const Key('fx-snow')),
+        reduced ? findsOneWidget : findsNothing,
+      );
+      expect(
+        under?.children.whereType<SnowField>(),
+        reduced ? null : hasLength(1),
+      );
+      if (reduced) expect(clock.hasListeners, isFalse);
     });
   }
 

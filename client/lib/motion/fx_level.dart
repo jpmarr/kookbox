@@ -48,14 +48,18 @@ class FxGovernor {
     return !doubleMiss && missed <= refreshes * .02 && p95 <= cadence * .5;
   }
 
-  FxLevel addWindow(List<FrameSample> frames) {
-    if (frames.length < 10) return level;
+  static double cadenceOf(List<FrameSample> frames) {
     final intervals = frames.map((f) => f.intervalMs).toList()..sort();
     final median = intervals[intervals.length ~/ 2];
-    final snapped = _refreshIntervals.lastWhere(
+    return _refreshIntervals.lastWhere(
       (r) => r <= median * 1.1,
       orElse: () => _refreshIntervals.first,
     );
+  }
+
+  FxLevel addWindow(List<FrameSample> frames) {
+    if (frames.length < 10) return level;
+    final snapped = cadenceOf(frames);
     _cadence = math.min(_cadence ?? snapped, snapped);
     final ok = holds(frames, _cadence!);
     if (_probing) {

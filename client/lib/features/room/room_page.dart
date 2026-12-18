@@ -274,6 +274,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                         canSkip: session.may(roomId, 'skip'),
                         canVote: session.may(roomId, 'vote'),
                         padding: const EdgeInsets.only(bottom: 110),
+                        active: tab == 0,
                       ),
                       TickerMode(
                         enabled: tab == 1,

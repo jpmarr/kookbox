@@ -11,8 +11,12 @@ final _rules = <String, RegExp>{
   ),
 };
 
-const _scanned = ['lib/features', 'lib/ui'];
-const _exempt = ['lib/features/motion_demo/', 'lib/features/skins_demo/'];
+const _scanned = ['lib/features', 'lib/ui', 'lib/fx'];
+const _exempt = [
+  'lib/features/motion_demo/',
+  'lib/features/skins_demo/',
+  'lib/features/fx_demo/',
+];
 final _optOut = RegExp(r'//\s*style-guard:\s*\S');
 
 List<String> violations(String path, String source) => [

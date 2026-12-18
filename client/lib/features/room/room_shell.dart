@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../fx/fx_host.dart';
+
 import '../../skin/skin.dart';
 import '../../skin/skin_scope.dart';
 import '../../theme/core_tokens.dart';
@@ -198,13 +200,16 @@ class RoomNavBar extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          context.skin.primaryAction(
-            context,
-            ActionData(
-              key: const Key('request'),
-              icon: Icons.add,
-              label: 'Request a track',
-              onPressed: onRequest,
+          FxAnchor(
+            id: 'request',
+            child: context.skin.primaryAction(
+              context,
+              ActionData(
+                key: const Key('request'),
+                icon: Icons.add,
+                label: 'Request a track',
+                onPressed: onRequest,
+              ),
             ),
           ),
         ],

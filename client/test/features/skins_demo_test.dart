@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/features/skins_demo/skins_demo_page.dart';
+import 'package:kookbox_client/fx/fx_host.dart';
+import 'package:kookbox_client/fx/weather.dart';
+import 'package:kookbox_client/motion/fx_level.dart';
 import 'package:kookbox_client/motion/motion_scope.dart';
 import 'package:kookbox_client/skin/registry.dart';
 import 'package:kookbox_client/skin/skin_scope.dart';
@@ -85,10 +88,20 @@ void main() {
     tester,
   ) async {
     final container = await pumpDemo(tester, const Size(1280, 800));
+    container.read(fxOverrideProvider.notifier).set(FxLevel.off);
     await tester.tap(find.byKey(const Key('toggle-Christmas')));
     await settle(tester);
     expect(find.byKey(const Key('fx-snow')), findsOneWidget);
     expect(container.read(resolvedThemeProvider).activeEventId, 'christmas');
+
+    FxHostState host() => tester.state(find.byType(FxHost));
+    expect(host().underGame, isNull);
+    container.read(fxOverrideProvider.notifier).set(FxLevel.full);
+    await tester.pump();
+    expect(find.byKey(const Key('fx-snow')), findsNothing);
+    expect(host().underGame?.children.whereType<SnowField>(), hasLength(1));
+    container.read(fxOverrideProvider.notifier).set(FxLevel.off);
+    await settle(tester);
 
     container.read(skinOverrideProvider.notifier).set('minimal');
     await settle(tester);

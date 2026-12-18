@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/poll.dart';
 import '../../domain/queue_timing.dart';
+import '../../fx/fx_host.dart';
 import '../../motion/choreographed_queue.dart';
 import '../../motion/queue_choreographer.dart';
 import '../../net/room_connection.dart';
@@ -11,6 +12,7 @@ import '../../skin/skin.dart';
 import '../../skin/skin_scope.dart';
 import '../../ui/size_reporter.dart';
 import '../room/poll_slot.dart';
+import '../room/queue_fx.dart';
 import '../room/queue_text.dart';
 import '../room/room_shell.dart';
 
@@ -39,14 +41,44 @@ class DisplayQueue extends StatefulWidget {
   State<DisplayQueue> createState() => _DisplayQueueState();
 }
 
-class _DisplayQueueState extends State<DisplayQueue> {
+class _DisplayQueueState extends State<DisplayQueue> with QueueFx {
   final _bursts = <(int, Offset, Color)>[];
   final _stackKey = GlobalKey();
   final _slotKeys = <String, GlobalKey>{};
   var _burstId = 0;
   double? _heroExtent;
 
-  void _burst(Offset globalCentre) {
+  @override
+  QueueChoreographer get fxChoreographer => widget.choreographer;
+
+  @override
+  FxPoint? get fxCometSource =>
+      FxPoint.of(_stackKey.currentContext, alignment: Alignment.topRight);
+
+  @override
+  Rect? get fxViewport => visibleRect(_stackKey.currentContext);
+
+  @override
+  void initState() {
+    super.initState();
+    fxListen();
+  }
+
+  @override
+  void didUpdateWidget(DisplayQueue old) {
+    super.didUpdateWidget(old);
+    fxListen();
+  }
+
+  @override
+  void dispose() {
+    fxDispose();
+    super.dispose();
+  }
+
+  void _burst(FxPoint at) => fxBurst(at, _widgetBurst);
+
+  void _widgetBurst(Offset globalCentre) {
     final stack = _stackKey.currentContext?.findRenderObject() as RenderBox?;
     if (stack == null || !mounted) return;
     final centre = stack.globalToLocal(globalCentre);
@@ -85,6 +117,7 @@ class _DisplayQueueState extends State<DisplayQueue> {
     live: widget.choreographer.live,
     effects: effects,
     onWin: effects ? _burst : null,
+    onKept: effects ? fxKept : null,
     builder: (context, poll, failed) =>
         builder(context, spectatorPoll(poll), failed),
   );
@@ -147,6 +180,7 @@ class _DisplayQueueState extends State<DisplayQueue> {
               detail: clock == null ? null : '~$clock',
               poll: poll,
               voteFailed: failed,
+              avatarAnchor: fxAvatar(e.id),
             ),
           ),
         );

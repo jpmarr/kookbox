@@ -5,6 +5,7 @@ import '../domain/notices.dart';
 import '../domain/room_strip.dart';
 import '../motion/choreographed_queue.dart';
 import '../domain/poll.dart';
+import '../fx/fx_cue.dart';
 
 export '../domain/poll.dart' show PollPhase;
 import '../motion/motion_profile.dart';
@@ -13,7 +14,7 @@ import '../theme/core_tokens.dart';
 import '../theme/contrast.dart';
 import '../theme/tokens.dart';
 
-enum FxSlot { snow, sparkle, glow }
+enum FxSlot { snow, sparkle, glow, petals, fireworks }
 
 typedef ToastKind = NoticeKind;
 
@@ -28,6 +29,7 @@ class QueueTileData {
     this.skipping = false,
     this.poll,
     this.voteFailed = false,
+    this.avatarAnchor,
   });
 
   final QueueEntry entry;
@@ -41,6 +43,9 @@ class QueueTileData {
   final bool skipping;
   final PollData? poll;
   final bool voteFailed;
+
+  /// Marks the avatar, where a request's comet lands.
+  final Key? avatarAnchor;
 }
 
 class PlayingData {
@@ -386,6 +391,18 @@ abstract class Skin {
   TokenPatch get highContrast;
   MotionProfile get motion;
   Set<FxSlot> get supportedFx;
+
+  /// Whether weather and one-shot cues play on the Flame layers.
+  bool get flameFx => false;
+
+  FxPalette fxPalette(ThemeTokens t) => FxPalette(
+    ink: t.color(Tk.onSurface),
+    accent: t.color(Tk.accent),
+    accentAlt: t.color(Tk.balloon),
+    keep: voteColour(t, keep: true),
+    danger: t.color(Tk.danger),
+    balloon: t.color(Tk.balloon),
+  );
   Set<String> get shaders => const {};
   Set<String> get assets => const {};
 

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/choreography.dart';
 import '../../domain/poll.dart';
+import '../../fx/fx_host.dart';
 import '../../motion/motion_scope.dart';
 import '../../motion/queue_choreographer.dart';
 import '../../motion/retarget.dart';
@@ -17,10 +18,10 @@ typedef PollTileBuilder = Widget Function(
   bool voteFailed,
 );
 
-typedef WinCallback = void Function(Offset globalCentre);
+typedef PollFxCallback = void Function(FxPoint at);
 
 /// Plays one entry's poll: grows the pie in, counts down, shrinks it out when
-/// the poll fails or is cancelled, and reports a witnessed win once.
+/// the poll fails or is cancelled, and reports a witnessed win or keep once.
 class PollSlot extends StatefulWidget {
   const PollSlot({
     super.key,
@@ -35,6 +36,7 @@ class PollSlot extends StatefulWidget {
     this.pending,
     this.onVote,
     this.onWin,
+    this.onKept,
   });
 
   final QueueEntry entry;
@@ -51,7 +53,7 @@ class PollSlot extends StatefulWidget {
   final VoteOptions votes;
   final VoteChoice? pending;
   final ValueChanged<VoteChoice>? onVote;
-  final WinCallback? onWin;
+  final PollFxCallback? onWin, onKept;
 
   @override
   State<PollSlot> createState() => _PollSlotState();
@@ -158,8 +160,9 @@ class _PollSlotState extends State<PollSlot>
       }
     } else if (op is PollEndedOp) {
       if (phase == PollPhase.votedOff) {
-        if (animate) _win();
+        if (animate) _report(widget.onWin);
       } else if (animate) {
+        if (phase == PollPhase.kept) _report(widget.onKept);
         presence.animateTo(
           0,
           duration: p.poll,
@@ -175,19 +178,14 @@ class _PollSlotState extends State<PollSlot>
     _tick();
   }
 
-  void _win() {
-    final onWin = widget.onWin;
-    if (onWin == null) return;
+  void _report(PollFxCallback? callback) {
+    if (callback == null) return;
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final pie = _anchor.currentContext?.findRenderObject();
-      if (pie is RenderBox && pie.attached) {
-        return onWin(pie.localToGlobal(pie.size.center(Offset.zero)));
-      }
-      final tile = context.findRenderObject();
-      if (tile is RenderBox && tile.attached) {
-        onWin(tile.localToGlobal(tile.size.centerRight(const Offset(-40, 0))));
-      }
+      final at =
+          FxPoint.of(_anchor.currentContext) ??
+          FxPoint.of(context, alignment: const Alignment(.8, 0));
+      if (at != null) callback(at);
     });
   }
 
