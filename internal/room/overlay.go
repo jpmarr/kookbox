@@ -359,27 +359,29 @@ func replaced(stored, events []StoredEvent) []StoredEvent {
 	return out
 }
 
-func (r *Room) loadEvents(ctx context.Context) error {
+// loadEvents sets the active season; the caller reseasons the queue, widening when it reports true.
+func (r *Room) loadEvents(ctx context.Context) (widen bool, err error) {
 	if err := r.installPacks(ctx); err != nil {
-		return err
+		return false, err
 	}
 	stored, err := r.cfg.Store.Events(ctx, r.cfg.ID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	windows, err := r.cfg.Store.HasSeasonWindows(ctx, r.cfg.ID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	r.ov.stored, r.ov.windows = stored, windows
 	if follow := r.packFollow(r.theme.skin); len(follow) > 0 {
 		if err := r.cfg.Store.FollowPacks(ctx, r.cfg.ID, follow, time.Now()); err != nil {
-			return err
+			return false, err
 		}
 		r.ov.stored = replaced(r.ov.stored, follow)
 	}
 	r.compileEvents()
-	return r.applyEvents(ctx, resyncLoad)
+	_, widen = r.observeEvents(resyncLoad)
+	return widen, nil
 }
 
 func seasonOf(active []theme.Event) (tags []string, share int) {
@@ -392,12 +394,21 @@ func seasonOf(active []theme.Event) (tags []string, share int) {
 }
 
 func (r *Room) applyEvents(ctx context.Context, how resync) error {
+	changed, gained := r.observeEvents(how)
+	if !changed {
+		return nil
+	}
+	return r.reseason(ctx, gained, how != resyncLoad)
+}
+
+// observeEvents publishes the active events and season, reporting whether the queue needs reseasoning and whether a tag was gained.
+func (r *Room) observeEvents(how resync) (changed, gained bool) {
 	now := time.Now()
 	active, next := theme.ActiveSet(r.ov.all, now, r.q.loc)
 	tags, share := seasonOf(active)
 	today := theme.Today(now, r.q.loc)
-	gained := slices.ContainsFunc(tags, func(t string) bool { return !slices.Contains(r.ov.tags, t) })
-	changed := how != resyncChanged || gained || !slices.Equal(tags, r.ov.tags) || (r.ov.windows && today != r.ov.today)
+	gained = slices.ContainsFunc(tags, func(t string) bool { return !slices.Contains(r.ov.tags, t) })
+	changed = how != resyncChanged || gained || !slices.Equal(tags, r.ov.tags) || (r.ov.windows && today != r.ov.today)
 	if r.ov.changed || !slices.EqualFunc(active, r.theme.events, func(a, b theme.Event) bool { return a.ID == b.ID }) {
 		r.ov.changed = false
 		r.broadcastEventsChanged()
@@ -406,10 +417,7 @@ func (r *Room) applyEvents(ctx context.Context, how resync) error {
 	r.publishTheme()
 	r.ov.tags, r.ov.share, r.ov.today = tags, share, today
 	r.armEventTimer(now, next)
-	if !changed {
-		return nil
-	}
-	return r.reseason(ctx, gained, how != resyncLoad)
+	return changed, gained
 }
 
 func (r *Room) armEventTimer(now, next time.Time) {

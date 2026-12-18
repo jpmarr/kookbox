@@ -622,10 +622,14 @@ func (r *Room) restore(ctx context.Context) error {
 	if err := r.loadQuotas(ctx); err != nil {
 		return err
 	}
-	if err := r.loadEvents(ctx); err != nil {
+	widen, err := r.loadEvents(ctx)
+	if err != nil {
 		return err
 	}
 	if err := r.dropLoaded(ctx); err != nil {
+		return err
+	}
+	if err := r.reseason(ctx, widen, false); err != nil {
 		return err
 	}
 	r.sweepPolls()
@@ -775,10 +779,14 @@ func (r *Room) load(ctx context.Context) error {
 	if err := r.loadQuotas(ctx); err != nil {
 		return err
 	}
-	if err := r.loadEvents(ctx); err != nil {
+	widen, err := r.loadEvents(ctx)
+	if err != nil {
 		return err
 	}
 	if err := r.dropLoaded(ctx); err != nil {
+		return err
+	}
+	if err := r.reseason(ctx, widen, false); err != nil {
 		return err
 	}
 	if err := r.refill(ctx); err != nil {
@@ -1253,7 +1261,7 @@ func (r *Room) unplayableFiller(ctx context.Context) func(*Entry) bool {
 	return func(e *Entry) bool { return e.Kind == Filler && slices.Contains(skip, e.Track.Source) }
 }
 
-// dropLoaded drops entries a load found gone, banned or unplayable; separators it draws need quotas and events loaded.
+// dropLoaded drops entries a load found gone, banned or unplayable; separators it draws need the season loaded.
 func (r *Room) dropLoaded(ctx context.Context) error {
 	gone, now, unplayable := r.loadGone, time.Now(), r.unplayableFiller(ctx)
 	r.loadGone = nil
