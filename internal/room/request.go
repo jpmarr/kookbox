@@ -179,7 +179,12 @@ func (r *Room) reseparate(ctx context.Context, p *requestPlan, i int, artistID i
 // dropPlan removes drop from the upcoming queue, refilling the slot of any filler that alone kept same-artist requests apart.
 func (r *Room) dropPlan(ctx context.Context, playing *rules.Item, drop []*Entry, separate bool) (*requestPlan, error) {
 	p := &requestPlan{up: slices.Clone(r.upcoming), doomed: drop}
-	for _, e := range drop {
+	isRequest := func(e *Entry) bool { return e.Kind == Request }
+	requestsFirst := slices.Concat(
+		slices.DeleteFunc(slices.Clone(drop), func(e *Entry) bool { return !isRequest(e) }),
+		slices.DeleteFunc(slices.Clone(drop), isRequest),
+	)
+	for _, e := range requestsFirst {
 		i := slices.Index(p.up, e)
 		if i < 0 {
 			continue

@@ -172,6 +172,17 @@ func TestSkippedPlainFillerIsNotReplacedInPlace(t *testing.T) {
 	})
 }
 
+func TestSeparatorDroppedWithTheRequestAfterItIsNotReplaced(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, store, _, sub := separatedRoom(t, "XBCAADE", Config{})
+		store.remove(2)
+		store.remove(5)
+		r.LibraryChanged()
+		wantQueue(t, r, sub, "rA4 fC3 fD6 fE7")
+		wantOps(t, sub, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UNSPECIFIED, "remove remove")
+	})
+}
+
 func TestLibraryDropsTwoSeparators(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r, store, _, sub := separatedRoom(t, "XBCAADDEFG", Config{})
