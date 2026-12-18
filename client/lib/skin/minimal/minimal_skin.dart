@@ -573,43 +573,79 @@ class MinimalSkin extends Skin {
   Widget _pollRow(BuildContext context, PollData poll) {
     final t = context.tokens;
     final c = poll.controls;
-    return Row(
-      children: [
-        KeyedSubtree(key: poll.anchor, child: pollPie(context, poll, size: 24)),
-        SizedBox(width: t.number(Tk.spaceUnit)),
-        if (c != null) ...[
-          Expanded(
-            child: Text(
-              c.status.toUpperCase(),
-              key: const Key('poll-status'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: _label(t),
-            ),
-          ),
-          if (c.mine != null)
-            Text(
-              c.mine == VoteChoice.VOTE_CHOICE_KEEP
-                  ? 'VOTED KEEP'
-                  : 'VOTED SKIP',
-              key: const Key('poll-mine'),
-              style: _label(t),
-            ),
-          if (c.onKeep case final keep? when c.mine == null)
-            TextButton(
-              key: const Key('vote-keep'),
-              onPressed: keep,
-              child: const Text('Keep'),
-            ),
-          if (c.onSkip case final skip? when c.mine == null)
-            TextButton(
-              key: const Key('vote-skip'),
-              onPressed: skip,
-              child: const Text('Skip'),
-            ),
-        ],
-      ],
+    final pie = KeyedSubtree(
+      key: poll.anchor,
+      child: pollPie(context, poll, size: 24),
     );
+    final gap = SizedBox(width: t.number(Tk.spaceUnit));
+    if (c == null) return Row(children: [pie, gap]);
+    final voting = c.mine == null;
+    final keep = voting ? c.onKeep : null;
+    final skip = voting ? c.onSkip : null;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final compact =
+            (keep != null || skip != null) &&
+            !_voteLabelsFit(context, box.maxWidth - 24 - gap.width!);
+        Widget vote(String key, String label, IconData icon, VoidCallback on) =>
+            compact
+            ? IconButton(
+                key: Key(key),
+                onPressed: on,
+                tooltip: label,
+                visualDensity: VisualDensity.compact,
+                icon: Icon(icon, size: 20),
+              )
+            : TextButton(key: Key(key), onPressed: on, child: Text(label));
+        return Row(
+          children: [
+            pie,
+            gap,
+            Expanded(
+              child: Text(
+                c.status.toUpperCase(),
+                key: const Key('poll-status'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: _label(t),
+              ),
+            ),
+            if (c.mine != null)
+              Flexible(
+                child: Text(
+                  c.mine == VoteChoice.VOTE_CHOICE_KEEP
+                      ? 'VOTED KEEP'
+                      : 'VOTED SKIP',
+                  key: const Key('poll-mine'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _label(t),
+                ),
+              ),
+            if (keep != null)
+              vote('vote-keep', 'Keep', Icons.thumb_up_outlined, keep),
+            if (skip != null) vote('vote-skip', 'Skip', Icons.skip_next, skip),
+          ],
+        );
+      },
+    );
+  }
+
+  bool _voteLabelsFit(BuildContext context, double width) {
+    final style = Theme.of(context).textTheme.labelLarge;
+    final scaler = MediaQuery.textScalerOf(context);
+    var buttons = 0.0;
+    for (final label in ['Keep', 'Skip']) {
+      final p = TextPainter(
+        text: TextSpan(text: label, style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      buttons += math.max(64, p.width + 24);
+      p.dispose();
+    }
+    return width - buttons >= scaler.scale(56);
   }
 
   @override
