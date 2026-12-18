@@ -244,6 +244,15 @@ const Command$json = {
       '9': 0,
       '10': 'setTrackSeasons'
     },
+    {
+      '1': 'clear_dedication',
+      '3': 28,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.ClearDedication',
+      '9': 0,
+      '10': 'clearDedication'
+    },
   ],
   '8': [
     {'1': 'kind'},
@@ -269,8 +278,9 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     'ZGVsZXRlX3Jvb21fZXZlbnQYGCABKAsyGy5rb29rYm94LnYxLkRlbGV0ZVJvb21FdmVudEgAUg'
     '9kZWxldGVSb29tRXZlbnQSRgoQbGlzdF9yb29tX2V2ZW50cxgZIAEoCzIaLmtvb2tib3gudjEu'
     'TGlzdFJvb21FdmVudHNIAFIObGlzdFJvb21FdmVudHMSSQoRc2V0X3RyYWNrX3NlYXNvbnMYGi'
-    'ABKAsyGy5rb29rYm94LnYxLlNldFRyYWNrU2Vhc29uc0gAUg9zZXRUcmFja1NlYXNvbnNCBgoE'
-    'a2luZA==');
+    'ABKAsyGy5rb29rYm94LnYxLlNldFRyYWNrU2Vhc29uc0gAUg9zZXRUcmFja1NlYXNvbnMSSAoQ'
+    'Y2xlYXJfZGVkaWNhdGlvbhgcIAEoCzIbLmtvb2tib3gudjEuQ2xlYXJEZWRpY2F0aW9uSABSD2'
+    'NsZWFyRGVkaWNhdGlvbkIGCgRraW5k');
 
 @$core.Deprecated('Use joinRoomDescriptor instead')
 const JoinRoom$json = {
@@ -300,6 +310,13 @@ const Request$json = {
     {'1': 'locked', '3': 2, '4': 1, '5': 8, '10': 'locked'},
     {'1': 'non_autoplay', '3': 3, '4': 1, '5': 8, '10': 'nonAutoplay'},
     {
+      '1': 'dedicated_to_user_id',
+      '3': 4,
+      '4': 1,
+      '5': 9,
+      '10': 'dedicatedToUserId'
+    },
+    {
       '1': 'track',
       '3': 10,
       '4': 1,
@@ -326,9 +343,10 @@ const Request$json = {
 /// Descriptor for `Request`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List requestDescriptor = $convert.base64Decode(
     'CgdSZXF1ZXN0Eh4KCmRlZGljYXRpb24YASABKAlSCmRlZGljYXRpb24SFgoGbG9ja2VkGAIgAS'
-    'gIUgZsb2NrZWQSIQoMbm9uX2F1dG9wbGF5GAMgASgIUgtub25BdXRvcGxheRIsCgV0cmFjaxgK'
-    'IAEoCzIULmtvb2tib3gudjEuVHJhY2tSZWZIAFIFdHJhY2sSLAoFYWxidW0YCyABKAsyFC5rb2'
-    '9rYm94LnYxLkFsYnVtUmVmSABSBWFsYnVtQggKBnRhcmdldA==');
+    'gIUgZsb2NrZWQSIQoMbm9uX2F1dG9wbGF5GAMgASgIUgtub25BdXRvcGxheRIvChRkZWRpY2F0'
+    'ZWRfdG9fdXNlcl9pZBgEIAEoCVIRZGVkaWNhdGVkVG9Vc2VySWQSLAoFdHJhY2sYCiABKAsyFC'
+    '5rb29rYm94LnYxLlRyYWNrUmVmSABSBXRyYWNrEiwKBWFsYnVtGAsgASgLMhQua29va2JveC52'
+    'MS5BbGJ1bVJlZkgAUgVhbGJ1bUIICgZ0YXJnZXQ=');
 
 @$core.Deprecated('Use searchDescriptor instead')
 const Search$json = {
@@ -812,6 +830,15 @@ const Result$json = {
       '9': 0,
       '10': 'setTrackSeasons'
     },
+    {
+      '1': 'clear_dedication',
+      '3': 29,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.ClearDedicationResult',
+      '9': 0,
+      '10': 'clearDedication'
+    },
   ],
   '8': [
     {'1': 'outcome'},
@@ -840,8 +867,9 @@ final $typed_data.Uint8List resultDescriptor = $convert.base64Decode(
     '5rb29rYm94LnYxLkRlbGV0ZVJvb21FdmVudFJlc3VsdEgAUg9kZWxldGVSb29tRXZlbnQSTAoQ'
     'bGlzdF9yb29tX2V2ZW50cxgaIAEoCzIgLmtvb2tib3gudjEuTGlzdFJvb21FdmVudHNSZXN1bH'
     'RIAFIObGlzdFJvb21FdmVudHMSTwoRc2V0X3RyYWNrX3NlYXNvbnMYGyABKAsyIS5rb29rYm94'
-    'LnYxLlNldFRyYWNrU2Vhc29uc1Jlc3VsdEgAUg9zZXRUcmFja1NlYXNvbnNCCQoHb3V0Y29tZQ'
-    '==');
+    'LnYxLlNldFRyYWNrU2Vhc29uc1Jlc3VsdEgAUg9zZXRUcmFja1NlYXNvbnMSTgoQY2xlYXJfZG'
+    'VkaWNhdGlvbhgdIAEoCzIhLmtvb2tib3gudjEuQ2xlYXJEZWRpY2F0aW9uUmVzdWx0SABSD2Ns'
+    'ZWFyRGVkaWNhdGlvbkIJCgdvdXRjb21l');
 
 @$core.Deprecated('Use joinRoomResultDescriptor instead')
 const JoinRoomResult$json = {
@@ -878,6 +906,27 @@ const SkipResult$json = {
 /// Descriptor for `SkipResult`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List skipResultDescriptor =
     $convert.base64Decode('CgpTa2lwUmVzdWx0');
+
+@$core.Deprecated('Use clearDedicationDescriptor instead')
+const ClearDedication$json = {
+  '1': 'ClearDedication',
+  '2': [
+    {'1': 'entry_id', '3': 1, '4': 1, '5': 9, '10': 'entryId'},
+  ],
+};
+
+/// Descriptor for `ClearDedication`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List clearDedicationDescriptor = $convert.base64Decode(
+    'Cg9DbGVhckRlZGljYXRpb24SGQoIZW50cnlfaWQYASABKAlSB2VudHJ5SWQ=');
+
+@$core.Deprecated('Use clearDedicationResultDescriptor instead')
+const ClearDedicationResult$json = {
+  '1': 'ClearDedicationResult',
+};
+
+/// Descriptor for `ClearDedicationResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List clearDedicationResultDescriptor =
+    $convert.base64Decode('ChVDbGVhckRlZGljYXRpb25SZXN1bHQ=');
 
 @$core.Deprecated('Use voteResultDescriptor instead')
 const VoteResult$json = {

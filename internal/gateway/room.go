@@ -26,6 +26,7 @@ type Room interface {
 	Leave(sub Subscription)
 	Request(ctx context.Context, p auth.Principal, req *kookboxv1.Request) (*kookboxv1.RequestResult, *kookboxv1.Error)
 	Skip(ctx context.Context, p auth.Principal, req *kookboxv1.Skip) (*kookboxv1.SkipResult, *kookboxv1.Error)
+	ClearDedication(ctx context.Context, p auth.Principal, req *kookboxv1.ClearDedication) (*kookboxv1.ClearDedicationResult, *kookboxv1.Error)
 	Vote(ctx context.Context, p auth.Principal, req *kookboxv1.Vote) (*kookboxv1.VoteResult, *kookboxv1.Error)
 	SetTransport(ctx context.Context, p auth.Principal, req *kookboxv1.SetTransport) (*kookboxv1.SetTransportResult, *kookboxv1.Error)
 	SetVolume(ctx context.Context, p auth.Principal, req *kookboxv1.SetVolume) (*kookboxv1.SetVolumeResult, *kookboxv1.Error)

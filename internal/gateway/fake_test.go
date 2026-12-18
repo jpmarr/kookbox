@@ -108,6 +108,10 @@ func (f *fakeRoom) Skip(_ context.Context, _ auth.Principal, req *kookboxv1.Skip
 	return &kookboxv1.SkipResult{}, nil
 }
 
+func (f *fakeRoom) ClearDedication(_ context.Context, _ auth.Principal, _ *kookboxv1.ClearDedication) (*kookboxv1.ClearDedicationResult, *kookboxv1.Error) {
+	return &kookboxv1.ClearDedicationResult{}, nil
+}
+
 func (f *fakeRoom) Vote(_ context.Context, _ auth.Principal, req *kookboxv1.Vote) (*kookboxv1.VoteResult, *kookboxv1.Error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

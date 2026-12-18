@@ -141,6 +141,9 @@ func (r *Room) render(e *Entry) *kookboxv1.QueueEntry {
 	if name := r.cfg.Names(e.RequestedBy); e.RequestedBy != "" && name != "" {
 		qe.RequestedByName = &name
 	}
+	if name := r.cfg.Names(e.DedicatedTo); e.DedicatedTo != "" && name != "" {
+		qe.DedicatedToName = &name
+	}
 	if p := r.polls[e.key()]; p != nil {
 		qe.Poll = p.proto()
 	}

@@ -179,6 +179,7 @@ type QueueEntry struct {
 	Locked      int64
 	NonAutoplay int64
 	CreatedAt   int64
+	DedicatedTo sql.NullString
 }
 
 type QuotaUse struct {

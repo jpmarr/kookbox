@@ -279,6 +279,10 @@ func (s *session) handle(cmd *kookboxv1.Command) {
 		roomCommand(s, id, kind.Skip, Room.Skip, func(ok *kookboxv1.SkipResult) *kookboxv1.Result {
 			return &kookboxv1.Result{Outcome: &kookboxv1.Result_Skip{Skip: ok}}
 		})
+	case *kookboxv1.Command_ClearDedication:
+		roomCommand(s, id, kind.ClearDedication, Room.ClearDedication, func(ok *kookboxv1.ClearDedicationResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_ClearDedication{ClearDedication: ok}}
+		})
 	case *kookboxv1.Command_Vote:
 		roomCommand(s, id, kind.Vote, Room.Vote, func(ok *kookboxv1.VoteResult) *kookboxv1.Result {
 			return &kookboxv1.Result{Outcome: &kookboxv1.Result_Vote{Vote: ok}}

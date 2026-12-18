@@ -40,6 +40,7 @@ enum Command_Kind {
   deleteRoomEvent,
   listRoomEvents,
   setTrackSeasons,
+  clearDedication,
   notSet
 }
 
@@ -63,6 +64,7 @@ class Command extends $pb.GeneratedMessage {
     DeleteRoomEvent? deleteRoomEvent,
     ListRoomEvents? listRoomEvents,
     SetTrackSeasons? setTrackSeasons,
+    ClearDedication? clearDedication,
   }) {
     final result = Command._();
     if (id != null) result.id = id;
@@ -83,6 +85,7 @@ class Command extends $pb.GeneratedMessage {
     if (deleteRoomEvent != null) result.deleteRoomEvent = deleteRoomEvent;
     if (listRoomEvents != null) result.listRoomEvents = listRoomEvents;
     if (setTrackSeasons != null) result.setTrackSeasons = setTrackSeasons;
+    if (clearDedication != null) result.clearDedication = clearDedication;
     return result;
   }
 
@@ -113,14 +116,33 @@ class Command extends $pb.GeneratedMessage {
     24: Command_Kind.deleteRoomEvent,
     25: Command_Kind.listRoomEvents,
     26: Command_Kind.setTrackSeasons,
+    28: Command_Kind.clearDedication,
     0: Command_Kind.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Command',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
       createEmptyInstance: Command.$_createMessage)
-    ..oo(
-        0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26])
+    ..oo(0, [
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      28
+    ])
     ..aOS(1, _omitFieldNames ? '' : 'id')
     ..aOM<JoinRoom>(10, _omitFieldNames ? '' : 'joinRoom',
         subBuilder: JoinRoom.$_createMessage)
@@ -156,6 +178,8 @@ class Command extends $pb.GeneratedMessage {
         subBuilder: ListRoomEvents.$_createMessage)
     ..aOM<SetTrackSeasons>(26, _omitFieldNames ? '' : 'setTrackSeasons',
         subBuilder: SetTrackSeasons.$_createMessage)
+    ..aOM<ClearDedication>(28, _omitFieldNames ? '' : 'clearDedication',
+        subBuilder: ClearDedication.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -195,6 +219,7 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(24)
   @$pb.TagNumber(25)
   @$pb.TagNumber(26)
+  @$pb.TagNumber(28)
   Command_Kind whichKind() => _Command_KindByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -213,6 +238,7 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(24)
   @$pb.TagNumber(25)
   @$pb.TagNumber(26)
+  @$pb.TagNumber(28)
   void clearKind() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -410,6 +436,17 @@ class Command extends $pb.GeneratedMessage {
   void clearSetTrackSeasons() => $_clearField(26);
   @$pb.TagNumber(26)
   SetTrackSeasons ensureSetTrackSeasons() => $_ensure(17);
+
+  @$pb.TagNumber(28)
+  ClearDedication get clearDedication => $_getN(18);
+  @$pb.TagNumber(28)
+  set clearDedication(ClearDedication value) => $_setField(28, value);
+  @$pb.TagNumber(28)
+  $core.bool hasClearDedication() => $_has(18);
+  @$pb.TagNumber(28)
+  void clearClearDedication() => $_clearField(28);
+  @$pb.TagNumber(28)
+  ClearDedication ensureClearDedication() => $_ensure(18);
 }
 
 /// An empty epoch or a zero last_seq asks for a Snapshot.
@@ -539,6 +576,7 @@ class Request extends $pb.GeneratedMessage {
     $core.String? dedication,
     $core.bool? locked,
     $core.bool? nonAutoplay,
+    $core.String? dedicatedToUserId,
     $0.TrackRef? track,
     $0.AlbumRef? album,
   }) {
@@ -546,6 +584,7 @@ class Request extends $pb.GeneratedMessage {
     if (dedication != null) result.dedication = dedication;
     if (locked != null) result.locked = locked;
     if (nonAutoplay != null) result.nonAutoplay = nonAutoplay;
+    if (dedicatedToUserId != null) result.dedicatedToUserId = dedicatedToUserId;
     if (track != null) result.track = track;
     if (album != null) result.album = album;
     return result;
@@ -573,6 +612,7 @@ class Request extends $pb.GeneratedMessage {
     ..aOS(1, _omitFieldNames ? '' : 'dedication')
     ..aOB(2, _omitFieldNames ? '' : 'locked')
     ..aOB(3, _omitFieldNames ? '' : 'nonAutoplay')
+    ..aOS(4, _omitFieldNames ? '' : 'dedicatedToUserId')
     ..aOM<$0.TrackRef>(10, _omitFieldNames ? '' : 'track',
         subBuilder: $0.TrackRef.$_createMessage)
     ..aOM<$0.AlbumRef>(11, _omitFieldNames ? '' : 'album',
@@ -633,27 +673,37 @@ class Request extends $pb.GeneratedMessage {
   @$pb.TagNumber(3)
   void clearNonAutoplay() => $_clearField(3);
 
+  /// A room member other than the requester; with no dedication the server writes a default one.
+  @$pb.TagNumber(4)
+  $core.String get dedicatedToUserId => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set dedicatedToUserId($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasDedicatedToUserId() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearDedicatedToUserId() => $_clearField(4);
+
   @$pb.TagNumber(10)
-  $0.TrackRef get track => $_getN(3);
+  $0.TrackRef get track => $_getN(4);
   @$pb.TagNumber(10)
   set track($0.TrackRef value) => $_setField(10, value);
   @$pb.TagNumber(10)
-  $core.bool hasTrack() => $_has(3);
+  $core.bool hasTrack() => $_has(4);
   @$pb.TagNumber(10)
   void clearTrack() => $_clearField(10);
   @$pb.TagNumber(10)
-  $0.TrackRef ensureTrack() => $_ensure(3);
+  $0.TrackRef ensureTrack() => $_ensure(4);
 
   @$pb.TagNumber(11)
-  $0.AlbumRef get album => $_getN(4);
+  $0.AlbumRef get album => $_getN(5);
   @$pb.TagNumber(11)
   set album($0.AlbumRef value) => $_setField(11, value);
   @$pb.TagNumber(11)
-  $core.bool hasAlbum() => $_has(4);
+  $core.bool hasAlbum() => $_has(5);
   @$pb.TagNumber(11)
   void clearAlbum() => $_clearField(11);
   @$pb.TagNumber(11)
-  $0.AlbumRef ensureAlbum() => $_ensure(4);
+  $0.AlbumRef ensureAlbum() => $_ensure(5);
 }
 
 class Search extends $pb.GeneratedMessage {
@@ -1789,6 +1839,7 @@ enum Result_Outcome {
   deleteRoomEvent,
   listRoomEvents,
   setTrackSeasons,
+  clearDedication,
   notSet
 }
 
@@ -1813,6 +1864,7 @@ class Result extends $pb.GeneratedMessage {
     DeleteRoomEventResult? deleteRoomEvent,
     ListRoomEventsResult? listRoomEvents,
     SetTrackSeasonsResult? setTrackSeasons,
+    ClearDedicationResult? clearDedication,
   }) {
     final result = Result._();
     if (commandId != null) result.commandId = commandId;
@@ -1834,6 +1886,7 @@ class Result extends $pb.GeneratedMessage {
     if (deleteRoomEvent != null) result.deleteRoomEvent = deleteRoomEvent;
     if (listRoomEvents != null) result.listRoomEvents = listRoomEvents;
     if (setTrackSeasons != null) result.setTrackSeasons = setTrackSeasons;
+    if (clearDedication != null) result.clearDedication = clearDedication;
     return result;
   }
 
@@ -1865,6 +1918,7 @@ class Result extends $pb.GeneratedMessage {
     25: Result_Outcome.deleteRoomEvent,
     26: Result_Outcome.listRoomEvents,
     27: Result_Outcome.setTrackSeasons,
+    29: Result_Outcome.clearDedication,
     0: Result_Outcome.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -1889,7 +1943,8 @@ class Result extends $pb.GeneratedMessage {
       24,
       25,
       26,
-      27
+      27,
+      29
     ])
     ..aOS(1, _omitFieldNames ? '' : 'commandId')
     ..aOM<Error>(10, _omitFieldNames ? '' : 'error',
@@ -1928,6 +1983,8 @@ class Result extends $pb.GeneratedMessage {
         subBuilder: ListRoomEventsResult.$_createMessage)
     ..aOM<SetTrackSeasonsResult>(27, _omitFieldNames ? '' : 'setTrackSeasons',
         subBuilder: SetTrackSeasonsResult.$_createMessage)
+    ..aOM<ClearDedicationResult>(29, _omitFieldNames ? '' : 'clearDedication',
+        subBuilder: ClearDedicationResult.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1968,6 +2025,7 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(25)
   @$pb.TagNumber(26)
   @$pb.TagNumber(27)
+  @$pb.TagNumber(29)
   Result_Outcome whichOutcome() => _Result_OutcomeByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -1987,6 +2045,7 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(25)
   @$pb.TagNumber(26)
   @$pb.TagNumber(27)
+  @$pb.TagNumber(29)
   void clearOutcome() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -2195,6 +2254,17 @@ class Result extends $pb.GeneratedMessage {
   void clearSetTrackSeasons() => $_clearField(27);
   @$pb.TagNumber(27)
   SetTrackSeasonsResult ensureSetTrackSeasons() => $_ensure(18);
+
+  @$pb.TagNumber(29)
+  ClearDedicationResult get clearDedication => $_getN(19);
+  @$pb.TagNumber(29)
+  set clearDedication(ClearDedicationResult value) => $_setField(29, value);
+  @$pb.TagNumber(29)
+  $core.bool hasClearDedication() => $_has(19);
+  @$pb.TagNumber(29)
+  void clearClearDedication() => $_clearField(29);
+  @$pb.TagNumber(29)
+  ClearDedicationResult ensureClearDedication() => $_ensure(19);
 }
 
 /// resumed: missed events follow; otherwise a Snapshot follows.
@@ -2368,6 +2438,107 @@ class SkipResult extends $pb.GeneratedMessage {
   static SkipResult getDefault() => _defaultInstance ??=
       $pb.GeneratedMessage.$_defaultFor<SkipResult>(SkipResult.$_createMessage);
   static SkipResult? _defaultInstance;
+}
+
+/// Allowed to the entry's requester and to moderate_dedications. A departed entry is CONFLICT.
+class ClearDedication extends $pb.GeneratedMessage {
+  factory ClearDedication({
+    $core.String? entryId,
+  }) {
+    final result = ClearDedication._();
+    if (entryId != null) result.entryId = entryId;
+    return result;
+  }
+
+  ClearDedication._();
+
+  factory ClearDedication.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ClearDedication()..mergeFromBuffer(data, registry);
+  factory ClearDedication.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ClearDedication()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ClearDedication',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: ClearDedication.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'entryId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ClearDedication clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ClearDedication copyWith(void Function(ClearDedication) updates) =>
+      super.copyWith((message) => updates(message as ClearDedication))
+          as ClearDedication;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ClearDedication() / ClearDedication.new instead')
+  static ClearDedication create() => ClearDedication._();
+  static $pb.GeneratedMessage $_createMessage() => ClearDedication._();
+  @$core.override
+  ClearDedication createEmptyInstance() => ClearDedication._();
+  @$core.pragma('dart2js:noInline')
+  static ClearDedication getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ClearDedication>(
+          ClearDedication.$_createMessage);
+  static ClearDedication? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get entryId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set entryId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasEntryId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearEntryId() => $_clearField(1);
+}
+
+class ClearDedicationResult extends $pb.GeneratedMessage {
+  factory ClearDedicationResult() => ClearDedicationResult._();
+
+  ClearDedicationResult._();
+
+  factory ClearDedicationResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ClearDedicationResult()..mergeFromBuffer(data, registry);
+  factory ClearDedicationResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ClearDedicationResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ClearDedicationResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: ClearDedicationResult.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ClearDedicationResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ClearDedicationResult copyWith(
+          void Function(ClearDedicationResult) updates) =>
+      super.copyWith((message) => updates(message as ClearDedicationResult))
+          as ClearDedicationResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ClearDedicationResult() / ClearDedicationResult.new instead')
+  static ClearDedicationResult create() => ClearDedicationResult._();
+  static $pb.GeneratedMessage $_createMessage() => ClearDedicationResult._();
+  @$core.override
+  ClearDedicationResult createEmptyInstance() => ClearDedicationResult._();
+  @$core.pragma('dart2js:noInline')
+  static ClearDedicationResult getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ClearDedicationResult>(
+          ClearDedicationResult.$_createMessage);
+  static ClearDedicationResult? _defaultInstance;
 }
 
 class VoteResult extends $pb.GeneratedMessage {

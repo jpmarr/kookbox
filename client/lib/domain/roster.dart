@@ -140,4 +140,5 @@ const permissionLabels = {
   'invite': 'Invite people',
   'manage_members': 'Manage members',
   'manage_room': 'Manage the room',
+  'moderate_dedications': 'Remove dedications',
 };

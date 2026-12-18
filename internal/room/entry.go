@@ -50,6 +50,7 @@ type Entry struct {
 	Kind        Kind
 	RequestedBy string
 	Dedication  string
+	DedicatedTo string
 	Locked      bool
 	NonAutoplay bool
 	CreatedAt   time.Time
@@ -78,6 +79,7 @@ func (e *Entry) proto() *kookboxv1.QueueEntry {
 		},
 		RequestedByUserId: e.RequestedBy,
 		Dedication:        text(e.Dedication),
+		DedicatedToUserId: e.DedicatedTo,
 		Locked:            e.Locked,
 		NonAutoplay:       e.NonAutoplay,
 	}

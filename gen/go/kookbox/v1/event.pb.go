@@ -35,6 +35,7 @@ const (
 	QueueChangeReason_QUEUE_CHANGE_REASON_FILLER                         QueueChangeReason = 8
 	QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_REPLACED_WITH_REQUEST QueueChangeReason = 9
 	QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_BANNED                   QueueChangeReason = 10
+	QueueChangeReason_QUEUE_CHANGE_REASON_DEDICATION_CLEARED             QueueChangeReason = 11
 )
 
 // Enum value maps for QueueChangeReason.
@@ -51,6 +52,7 @@ var (
 		8:  "QUEUE_CHANGE_REASON_FILLER",
 		9:  "QUEUE_CHANGE_REASON_UPCOMING_REPLACED_WITH_REQUEST",
 		10: "QUEUE_CHANGE_REASON_TRACK_BANNED",
+		11: "QUEUE_CHANGE_REASON_DEDICATION_CLEARED",
 	}
 	QueueChangeReason_value = map[string]int32{
 		"QUEUE_CHANGE_REASON_UNSPECIFIED":                    0,
@@ -64,6 +66,7 @@ var (
 		"QUEUE_CHANGE_REASON_FILLER":                         8,
 		"QUEUE_CHANGE_REASON_UPCOMING_REPLACED_WITH_REQUEST": 9,
 		"QUEUE_CHANGE_REASON_TRACK_BANNED":                   10,
+		"QUEUE_CHANGE_REASON_DEDICATION_CLEARED":             11,
 	}
 )
 
@@ -2342,7 +2345,7 @@ const file_kookbox_v1_event_proto_rawDesc = "" +
 	"\x10retry_at_unix_ms\x18\t \x01(\x03H\x02R\rretryAtUnixMs\x88\x01\x01B\x14\n" +
 	"\x12_resets_at_unix_msB\x19\n" +
 	"\x17_next_change_at_unix_msB\x13\n" +
-	"\x11_retry_at_unix_ms*\xdf\x03\n" +
+	"\x11_retry_at_unix_ms*\x8b\x04\n" +
 	"\x11QueueChangeReason\x12#\n" +
 	"\x1fQUEUE_CHANGE_REASON_UNSPECIFIED\x10\x00\x12-\n" +
 	")QUEUE_CHANGE_REASON_TRACK_PLAYING_CHANGED\x10\x01\x12%\n" +
@@ -2355,7 +2358,8 @@ const file_kookbox_v1_event_proto_rawDesc = "" +
 	"\x1aQUEUE_CHANGE_REASON_FILLER\x10\b\x126\n" +
 	"2QUEUE_CHANGE_REASON_UPCOMING_REPLACED_WITH_REQUEST\x10\t\x12$\n" +
 	" QUEUE_CHANGE_REASON_TRACK_BANNED\x10\n" +
-	"B7Z5github.com/jpmarr/kookbox/gen/go/kookbox/v1;kookboxv1b\x06proto3"
+	"\x12*\n" +
+	"&QUEUE_CHANGE_REASON_DEDICATION_CLEARED\x10\vB7Z5github.com/jpmarr/kookbox/gen/go/kookbox/v1;kookboxv1b\x06proto3"
 
 var (
 	file_kookbox_v1_event_proto_rawDescOnce sync.Once

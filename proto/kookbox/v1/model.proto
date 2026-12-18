@@ -39,6 +39,8 @@ message QueueEntry {
   bool non_autoplay = 6;
   Poll poll = 7;
   optional string requested_by_name = 8;
+  string dedicated_to_user_id = 9;
+  optional string dedicated_to_name = 10;
 }
 
 enum VoteChoice {

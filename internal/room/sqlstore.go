@@ -108,6 +108,7 @@ func (s *SQLStore) Load(ctx context.Context, roomID int64) ([]*Entry, error) {
 				Kind:        Kind(r.Kind),
 				RequestedBy: r.RequestedBy.String,
 				Dedication:  r.Dedication.String,
+				DedicatedTo: r.DedicatedTo.String,
 				Locked:      r.Locked != 0,
 				NonAutoplay: r.NonAutoplay != 0,
 				CreatedAt:   time.UnixMilli(r.CreatedAt),
@@ -339,6 +340,7 @@ func (s *SQLStore) Commit(ctx context.Context, roomID int64, c Change, now time.
 			n, err := q.MakeRequest(ctx, db.MakeRequestParams{
 				RequestedBy: sql.NullString{String: e.RequestedBy, Valid: e.RequestedBy != ""},
 				Dedication:  sql.NullString{String: e.Dedication, Valid: e.Dedication != ""},
+				DedicatedTo: sql.NullString{String: e.DedicatedTo, Valid: e.DedicatedTo != ""},
 				Locked:      boolInt(e.Locked), NonAutoplay: boolInt(e.NonAutoplay), CreatedAt: e.CreatedAt.UnixMilli(), ID: e.ID,
 			})
 			if err != nil {
@@ -422,6 +424,7 @@ func insert(ctx context.Context, q *db.Queries, roomID int64, e *Entry, pos int6
 		Kind:        string(e.Kind),
 		RequestedBy: sql.NullString{String: e.RequestedBy, Valid: e.RequestedBy != ""},
 		Dedication:  sql.NullString{String: e.Dedication, Valid: e.Dedication != ""},
+		DedicatedTo: sql.NullString{String: e.DedicatedTo, Valid: e.DedicatedTo != ""},
 		Locked:      boolInt(e.Locked),
 		NonAutoplay: boolInt(e.NonAutoplay),
 		CreatedAt:   e.CreatedAt.UnixMilli(),
@@ -516,6 +519,12 @@ func (s *SQLStore) Volume(ctx context.Context, roomID int64) (int, error) {
 // SetVolume implements Store.
 func (s *SQLStore) SetVolume(ctx context.Context, roomID int64, volume int) error {
 	return s.st.SetRoomVolume(ctx, db.SetRoomVolumeParams{Volume: int64(volume), ID: roomID})
+}
+
+// ClearDedication implements Store.
+func (s *SQLStore) ClearDedication(ctx context.Context, roomID, entryID int64) (bool, error) {
+	n, err := s.st.ClearDedication(ctx, db.ClearDedicationParams{RoomID: roomID, ID: entryID})
+	return n > 0, err
 }
 
 func boolInt(b bool) int64 {

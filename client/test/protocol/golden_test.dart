@@ -24,6 +24,8 @@ QueueEntry entry(String id, String user, int n) {
     e
       ..requestedByUserId = user
       ..dedication = 'für dich'
+      ..dedicatedToUserId = 'u-bob'
+      ..dedicatedToName = 'Bøb'
       ..locked = true
       ..nonAutoplay = true;
   }
@@ -173,8 +175,15 @@ Map<String, Envelope> goldens() => {
         dedication: 'für dich 🎵',
         locked: true,
         nonAutoplay: true,
+        dedicatedToUserId: 'u-bob',
         track: TrackRef(source: 'local', id: 't-42'),
       ),
+    ),
+  ),
+  'command_clear_dedication': command(
+    Command(
+      id: 'c9',
+      clearDedication: ClearDedication(entryId: 'e-7'),
     ),
   ),
   'command_request_album': command(

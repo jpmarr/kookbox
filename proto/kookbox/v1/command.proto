@@ -26,6 +26,7 @@ message Command {
     DeleteRoomEvent delete_room_event = 24;
     ListRoomEvents list_room_events = 25;
     SetTrackSeasons set_track_seasons = 26;
+    ClearDedication clear_dedication = 28;
   }
 }
 
@@ -46,6 +47,8 @@ message Request {
   string dedication = 1;
   bool locked = 2;
   bool non_autoplay = 3;
+  // A room member other than the requester; with no dedication the server writes a default one.
+  string dedicated_to_user_id = 4;
   oneof target {
     TrackRef track = 10;
     AlbumRef album = 11;
@@ -188,6 +191,7 @@ message Result {
     DeleteRoomEventResult delete_room_event = 25;
     ListRoomEventsResult list_room_events = 26;
     SetTrackSeasonsResult set_track_seasons = 27;
+    ClearDedicationResult clear_dedication = 29;
   }
 }
 
@@ -203,6 +207,13 @@ message RequestResult {
 }
 
 message SkipResult {}
+
+// Allowed to the entry's requester and to moderate_dedications. A departed entry is CONFLICT.
+message ClearDedication {
+  string entry_id = 1;
+}
+
+message ClearDedicationResult {}
 
 message VoteResult {
   bool started = 1;

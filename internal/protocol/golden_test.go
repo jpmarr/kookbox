@@ -38,6 +38,9 @@ func entry(id, user string, n int) *kookboxv1.QueueEntry {
 	}
 	if user != "" {
 		e.Dedication = "für dich"
+		e.DedicatedToUserId = "u-bob"
+		bob := "Bøb"
+		e.DedicatedToName = &bob
 		e.Locked = true
 		e.NonAutoplay = true
 	}
@@ -167,11 +170,15 @@ func goldens() map[string]*kookboxv1.Envelope {
 		}}),
 		"command_request_track": command(&kookboxv1.Command{Id: "c2", Kind: &kookboxv1.Command_Request{
 			Request: &kookboxv1.Request{
-				Dedication:  "für dich 🎵",
-				Locked:      true,
-				NonAutoplay: true,
-				Target:      &kookboxv1.Request_Track{Track: &kookboxv1.TrackRef{Source: "local", Id: "t-42"}},
+				Dedication:        "für dich 🎵",
+				Locked:            true,
+				NonAutoplay:       true,
+				DedicatedToUserId: "u-bob",
+				Target:            &kookboxv1.Request_Track{Track: &kookboxv1.TrackRef{Source: "local", Id: "t-42"}},
 			},
+		}}),
+		"command_clear_dedication": command(&kookboxv1.Command{Id: "c9", Kind: &kookboxv1.Command_ClearDedication{
+			ClearDedication: &kookboxv1.ClearDedication{EntryId: "e-7"},
 		}}),
 		"command_request_album": command(&kookboxv1.Command{Id: "c3", Kind: &kookboxv1.Command_Request{
 			Request: &kookboxv1.Request{
