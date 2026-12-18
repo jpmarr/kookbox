@@ -35,6 +35,8 @@ message Event {
     MemberChanged member_changed = 27;
     // Zero seq, not replayed: refetch the room's events.
     RoomEventsChanged room_events_changed = 28;
+    // Per-connection: zero seq, not replayed; sent to a listener on a resumed join.
+    MyRating my_rating = 29;
   }
 }
 
@@ -207,6 +209,13 @@ message Progress {
 message ProgressChanged {
   string entry_id = 1;
   Progress progress = 2;
+}
+
+// The listener's stars for the playing entry, filled in by the gateway; unset when unrated.
+message MyRating {
+  string entry_id = 1;
+  TrackRef track = 2;
+  optional uint32 stars = 3;
 }
 
 // Sent before the QueueChanged that removes a banned track's entries.

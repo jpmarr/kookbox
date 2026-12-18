@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../domain/library_location.dart';
 import '../../../net/room_connection.dart';
 import '../../../protocol/protocol.dart';
 
@@ -95,7 +96,7 @@ class LibrarySearch extends ChangeNotifier {
   bool _searching = false;
   String? _queued;
   String _text = '';
-  bool _recent = false;
+  var _filter = const ListingFilter();
   bool refreshWhenLive = false;
   List<ResultRow>? _rows;
   var _disposed = false;
@@ -120,9 +121,10 @@ class LibrarySearch extends ChangeNotifier {
     _queued = null;
   }
 
-  Future<void> search(String text, {required bool recent}) async {
+  Future<void> search(String text, {required ListingFilter filter}) async {
     _text = text;
-    _recent = recent;
+    if (filter.ratedBy != _filter.ratedBy) _set(const [], null);
+    _filter = filter;
     final generation = ++_generation;
     if (text.trim().isEmpty) {
       _queued = null;
@@ -140,7 +142,8 @@ class LibrarySearch extends ChangeNotifier {
           search: Search(
             query: text,
             merged: true,
-            filter: recent ? SearchFilter.SEARCH_FILTER_RECENTLY_ADDED : null,
+            filter: filter.proto,
+            ratedBy: filter.ratedByOrNull,
           ),
         ),
       );
@@ -159,7 +162,7 @@ class LibrarySearch extends ChangeNotifier {
       final next = _queued;
       _queued = null;
       if (next != null && !_disposed) {
-        unawaited(search(next, recent: _recent));
+        unawaited(search(next, filter: _filter));
       }
     }
   }
@@ -188,9 +191,8 @@ class LibrarySearch extends ChangeNotifier {
             source: g.flat ? null : g.source,
             page: g.page + 1,
             pageSize: g.pageSize,
-            filter: g.library && _recent
-                ? SearchFilter.SEARCH_FILTER_RECENTLY_ADDED
-                : null,
+            filter: g.library ? _filter.proto : null,
+            ratedBy: g.library ? _filter.ratedByOrNull : null,
           ),
         ),
       );

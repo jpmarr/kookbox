@@ -4,6 +4,7 @@ import 'dart:collection';
 import 'package:flutter/foundation.dart';
 
 import '../protocol/protocol.dart';
+import 'library_location.dart';
 
 typedef BrowseCall = Future<BrowseResult> Function(Browse request);
 
@@ -114,7 +115,7 @@ class LibraryTree extends ChangeNotifier {
   final BrowseCall _browse;
   final int pageSize, maxInFlight;
 
-  var _filter = SearchFilter.SEARCH_FILTER_UNSPECIFIED;
+  var _filter = const ListingFilter();
   var _branches = <String, _Branch>{'': _Branch(null)};
   final _expanded = <String>{};
   var _gen = 0;
@@ -129,14 +130,14 @@ class LibraryTree extends ChangeNotifier {
   Completer<LibraryNode?>? _seekDone;
   var _disposed = false;
 
-  SearchFilter get filter => _filter;
+  ListingFilter get filter => _filter;
 
   List<TreeRow> get rows => _rows ??= _build();
 
   bool get empty => _branches['']!.total == 0;
 
   /// Drops everything loaded, for a new filter or after the library may have changed.
-  void reset({SearchFilter? filter}) {
+  void reset({ListingFilter? filter}) {
     _gen++;
     if (filter != null) _filter = filter;
     _branches = {'': _Branch(null)};
@@ -184,7 +185,8 @@ class LibraryTree extends ChangeNotifier {
           node: branch?.ref,
           offset: f.offset == 0 ? null : f.offset,
           limit: f.limit,
-          filter: _filterOrNull,
+          filter: _filter.proto,
+          ratedBy: _filter.ratedByOrNull,
         ),
       );
       if (f.gen == _gen && branch != null) {
@@ -201,9 +203,6 @@ class LibraryTree extends ChangeNotifier {
       if (!_disposed) _pump();
     }
   }
-
-  SearchFilter? get _filterOrNull =>
-      _filter == SearchFilter.SEARCH_FILTER_UNSPECIFIED ? null : _filter;
 
   static List<Object> _items(BrowseResult r) => [...r.nodes, ...r.tracks];
 
@@ -256,7 +255,12 @@ class LibraryTree extends ChangeNotifier {
       found = null;
       try {
         final res = await _browse(
-          Browse(seek: prefix, limit: pageSize, filter: _filterOrNull),
+          Browse(
+            seek: prefix,
+            limit: pageSize,
+            filter: _filter.proto,
+            ratedBy: _filter.ratedByOrNull,
+          ),
         );
         if (gen != _gen) continue;
         _branches['']!.insert(res.offset, _items(res), res.more);

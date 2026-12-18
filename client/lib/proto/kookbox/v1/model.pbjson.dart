@@ -123,9 +123,19 @@ const Track$json = {
       '10': 'addedUnixMs',
       '17': true
     },
+    {
+      '1': 'rating',
+      '3': 10,
+      '4': 1,
+      '5': 13,
+      '9': 1,
+      '10': 'rating',
+      '17': true
+    },
   ],
   '8': [
     {'1': '_added_unix_ms'},
+    {'1': '_rating'},
   ],
 };
 
@@ -135,8 +145,8 @@ final $typed_data.Uint8List trackDescriptor = $convert.base64Decode(
     'UYAiABKAlSBXRpdGxlEhYKBmFydGlzdBgDIAEoCVIGYXJ0aXN0EhQKBWFsYnVtGAQgASgJUgVh'
     'bGJ1bRIfCgtkdXJhdGlvbl9tcxgFIAEoDVIKZHVyYXRpb25NcxIXCgdhcnRfdXJsGAYgASgJUg'
     'ZhcnRVcmwSEgoEbGluaxgHIAEoCVIEbGluaxIXCgdhbHNvX29uGAggAygJUgZhbHNvT24SJwoN'
-    'YWRkZWRfdW5peF9tcxgJIAEoA0gAUgthZGRlZFVuaXhNc4gBAUIQCg5fYWRkZWRfdW5peF9tcw'
-    '==');
+    'YWRkZWRfdW5peF9tcxgJIAEoA0gAUgthZGRlZFVuaXhNc4gBARIbCgZyYXRpbmcYCiABKA1IAV'
+    'IGcmF0aW5niAEBQhAKDl9hZGRlZF91bml4X21zQgkKB19yYXRpbmc=');
 
 @$core.Deprecated('Use queueEntryDescriptor instead')
 const QueueEntry$json = {

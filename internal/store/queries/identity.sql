@@ -121,3 +121,6 @@ SELECT * FROM auth_events ORDER BY id;
 
 -- name: UpdateProfile :exec
 UPDATE users SET name = @name, avatar = @avatar, description = @description WHERE id = @id;
+
+-- name: SetPublicRatings :exec
+UPDATE users SET public_ratings = @public_ratings WHERE id = @id;

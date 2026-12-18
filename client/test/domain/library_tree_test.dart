@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kookbox_client/domain/library_location.dart';
 import 'package:kookbox_client/domain/library_tree.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
 
@@ -87,6 +88,19 @@ void main() {
     expect(t.empty, isTrue);
   });
 
+  test('a rating filter carries whose ratings into pages and seeks', () async {
+    final s = _Server();
+    final t = LibraryTree(s.browse);
+    t.reset(filter: const ListingFilter(LibraryFilter.two, 'u7'));
+    t.load(t.rows.single as LoaderRow);
+    expect(s.asked.last.filter, SearchFilter.SEARCH_FILTER_TWO_STARS);
+    expect(s.asked.last.ratedBy, 'u7');
+    unawaited(t.seek('a'));
+    await Future<void>.delayed(Duration.zero);
+    expect(s.asked.last.seek, 'a');
+    expect(s.asked.last.ratedBy, 'u7');
+  });
+
   test(
     'expanding lists children under their node and keeps them when closed',
     () async {
@@ -138,9 +152,10 @@ void main() {
     final s = _Server();
     final t = LibraryTree(s.browse);
     t.load(t.rows.single as LoaderRow);
-    t.reset(filter: SearchFilter.SEARCH_FILTER_RECENTLY_ADDED);
+    t.reset(filter: const ListingFilter(LibraryFilter.recent));
     t.load(t.rows.single as LoaderRow);
     expect(s.asked.last.filter, SearchFilter.SEARCH_FILTER_RECENTLY_ADDED);
+    expect(s.asked.last.hasRatedBy(), isFalse);
     await s.reply(BrowseResult(nodes: _artists(0, 3)));
     expect(_rows(t), ['…0+100']);
     await s.reply(BrowseResult(nodes: _artists(5, 1)));

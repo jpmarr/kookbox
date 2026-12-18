@@ -319,3 +319,47 @@ func TestSpotifyClientIDMigrationKeepsTheLink(t *testing.T) {
 		t.Fatalf("account %+v %v", acct, err)
 	}
 }
+
+func TestPlayEventsMigrationKeepsRowsAndTextUserIDs(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "k.db")
+	old, err := open(ctx, path, migrationsUpTo(t, 19))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.DB.ExecContext(ctx, `INSERT INTO rooms (slug, name, created_at) VALUES ('r', 'R', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.DB.ExecContext(ctx,
+		`INSERT INTO play_events (room_id, user_id, kind, at, data) VALUES (1, 7, 'requested', 5, '{}')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.AppendPlayEvent(ctx, db.AppendPlayEventParams{
+		RoomID: 1, UserID: sql.NullString{String: "u-abc", Valid: true}, SubjectUserID: sql.NullString{String: "u-def", Valid: true},
+		EntryID: sql.NullInt64{Int64: 9, Valid: true}, Kind: "skipped", At: 6,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	events, err := s.ListPlayEvents(ctx, db.ListPlayEventsParams{RoomID: 1, Lim: 10})
+	if err != nil || len(events) != 2 {
+		t.Fatalf("events %+v, %v", events, err)
+	}
+	if e := events[0]; e.ID != 1 || e.UserID.String != "7" || e.SubjectUserID.String != "7" || e.Kind != "requested" || e.Data.String != "{}" {
+		t.Errorf("migrated row %+v", e)
+	}
+	if e := events[1]; e.UserID.String != "u-abc" || e.SubjectUserID.String != "u-def" || e.EntryID.Int64 != 9 {
+		t.Errorf("new row %+v", e)
+	}
+	if _, err := s.DB.ExecContext(ctx, `DELETE FROM play_events`); err == nil || !strings.Contains(err.Error(), "append-only") {
+		t.Errorf("delete after migration: %v", err)
+	}
+}

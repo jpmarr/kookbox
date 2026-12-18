@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -33,6 +34,7 @@ type memStore struct {
 	bans     map[BanTarget]Ban
 	volume   int
 	admitted []Admission
+	logged   []string
 
 	policies  PolicySet
 	members   map[string]bool
@@ -292,6 +294,9 @@ func (m *memStore) Commit(_ context.Context, _ int64, c Change, _ time.Time) err
 		m.bans[b.Target] = b
 	}
 	m.charges = append(m.charges, c.Charges...)
+	for _, ev := range c.Events {
+		m.logged = append(m.logged, logLine(ev))
+	}
 	for _, a := range c.Admitted {
 		t := m.tracks[a.TrackID]
 		if t.Pending {
@@ -301,6 +306,32 @@ func (m *memStore) Commit(_ context.Context, _ int64, c Change, _ time.Time) err
 		}
 	}
 	return nil
+}
+
+func logLine(ev PlayEvent) string {
+	track, entry := ev.TrackID, int64(0)
+	if ev.Entry != nil {
+		track, entry = ev.Entry.Track.ID, ev.Entry.ID
+	}
+	dash := func(s string) string {
+		if s == "" {
+			return "-"
+		}
+		return s
+	}
+	return fmt.Sprintf("%s %d %d %s %s", ev.Kind, track, entry, dash(ev.UserID), dash(ev.Subject))
+}
+
+func (m *memStore) log(kind EventKind) []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []string
+	for _, l := range m.logged {
+		if strings.HasPrefix(l, string(kind)+" ") {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 func clonePolicies[K comparable](in map[K]map[rules.Permission]rules.Policy) map[K]map[rules.Permission]rules.Policy {
@@ -592,6 +623,7 @@ type subscriber struct {
 	display       int64
 	present       map[string]*kookboxv1.PresentUser
 	members       []string
+	myRatings     []*kookboxv1.MyRating
 }
 
 func (s *subscriber) Principal() auth.Principal {
@@ -631,6 +663,13 @@ func (s *subscriber) Deliver(ev *kookboxv1.Event) bool {
 			s.fail("member changed with seq %d", ev.GetSeq())
 		}
 		s.members = append(s.members, mc.GetUserId())
+		return true
+	}
+	if mr := ev.GetMyRating(); mr != nil {
+		if ev.GetSeq() != 0 || s.display != 0 {
+			s.fail("my rating with seq %d to display %d", ev.GetSeq(), s.display)
+		}
+		s.myRatings = append(s.myRatings, mr)
 		return true
 	}
 	if ev.GetRoomEventsChanged() != nil {

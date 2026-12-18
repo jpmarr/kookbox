@@ -122,6 +122,8 @@ class RoomState {
 
   bool get hasSnapshot => epoch.isNotEmpty;
 
+  RoomState withMyRating(int? stars) => _with(myRating: () => stars);
+
   RoomState _with({
     Int64? seq,
     List<QueueEntry>? queue,
@@ -282,6 +284,12 @@ RoomState applyEvent(RoomState state, Event event) {
   if (event.whichBody()
       case Event_Body.memberChanged || Event_Body.roomEventsChanged) {
     return state;
+  }
+
+  if (event.whichBody() == Event_Body.myRating) {
+    final r = event.myRating;
+    if (state.nowPlaying?.id != r.entryId) return state;
+    return state.withMyRating(r.hasStars() ? r.stars : null);
   }
 
   if (event.whichBody() == Event_Body.progressChanged) {

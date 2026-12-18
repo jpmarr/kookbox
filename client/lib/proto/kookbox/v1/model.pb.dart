@@ -166,6 +166,7 @@ class Track extends $pb.GeneratedMessage {
     $core.String? link,
     $core.Iterable<$core.String>? alsoOn,
     $fixnum.Int64? addedUnixMs,
+    $core.int? rating,
   }) {
     final result = Track._();
     if (ref != null) result.ref = ref;
@@ -177,6 +178,7 @@ class Track extends $pb.GeneratedMessage {
     if (link != null) result.link = link;
     if (alsoOn != null) result.alsoOn.addAll(alsoOn);
     if (addedUnixMs != null) result.addedUnixMs = addedUnixMs;
+    if (rating != null) result.rating = rating;
     return result;
   }
 
@@ -203,6 +205,7 @@ class Track extends $pb.GeneratedMessage {
     ..aOS(7, _omitFieldNames ? '' : 'link')
     ..pPS(8, _omitFieldNames ? '' : 'alsoOn')
     ..aInt64(9, _omitFieldNames ? '' : 'addedUnixMs')
+    ..aI(10, _omitFieldNames ? '' : 'rating', fieldType: $pb.PbFieldType.OU3)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -304,6 +307,16 @@ class Track extends $pb.GeneratedMessage {
   $core.bool hasAddedUnixMs() => $_has(8);
   @$pb.TagNumber(9)
   void clearAddedUnixMs() => $_clearField(9);
+
+  /// Library tracks only: the caller's stars, or rated_by's when the listing asked for them; unset when unrated.
+  @$pb.TagNumber(10)
+  $core.int get rating => $_getIZ(9);
+  @$pb.TagNumber(10)
+  set rating($core.int value) => $_setUnsignedInt32(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasRating() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearRating() => $_clearField(10);
 }
 
 class QueueEntry extends $pb.GeneratedMessage {

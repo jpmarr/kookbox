@@ -31,9 +31,13 @@ func (s *sourceSearcher) Browse(ctx context.Context, p auth.Principal, roomSlug 
 	}
 	ctx, cancel := context.WithTimeout(ctx, searchBudget)
 	defer cancel()
+	filter := effectiveFilter(q.GetFilter(), q.GetRatedBy())
+	if req.Ratings, e = s.ratings(ctx, p, filter, q.GetRatedBy()); e != nil {
+		return nil, e
+	}
 	roomID, _ := s.room(ctx, roomSlug, libraryGroup)
 	req.Sources = playableSources(s.playable(ctx, roomID))
-	if q.GetFilter() == kookboxv1.SearchFilter_SEARCH_FILTER_RECENTLY_ADDED {
+	if filter == kookboxv1.SearchFilter_SEARCH_FILTER_RECENTLY_ADDED {
 		req.AddedSince = s.clock().Add(-recentlyAdded)
 	}
 	size := clampSize(int(q.GetLimit()), defaultBrowsePage, maxBrowsePage)

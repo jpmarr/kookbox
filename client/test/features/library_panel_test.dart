@@ -10,6 +10,7 @@ import 'package:kookbox_client/features/room/queue_menu.dart';
 import 'package:kookbox_client/net/room_connection.dart';
 import 'package:kookbox_client/skin/skin.dart';
 import 'package:kookbox_client/skin/skin_scope.dart';
+import 'package:kookbox_client/skin/star_rater.dart';
 import 'package:kookbox_client/ui/source_badge.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
 import 'package:kookbox_client/state/room_state.dart';
@@ -53,9 +54,13 @@ class _Host extends StatefulWidget {
     this.location = const LibraryLocation(music: true),
     this.finder,
     this.active = true,
+    this.raters = const [],
+    this.canRate = false,
   });
 
   final _Server server;
+  final List<(String, String)> raters;
+  final bool canRate;
   final bool active;
   final RoomState room;
   final LibraryPermissions permissions;
@@ -72,9 +77,12 @@ class _HostState extends State<_Host> {
   late var room = widget.room;
   var live = true;
   late var active = widget.active;
+  late List<(String, String)>? raters = widget.raters;
+  var ratingsGen = 0;
   Object? sources = 1;
   final navigations = <(LibraryLocation, bool)>[];
   final history = <int>[];
+  final rated = <(String, int)>[];
 
   void update(void Function() f) => setState(f);
 
@@ -97,6 +105,9 @@ class _HostState extends State<_Host> {
     recipients: widget.recipients,
     sources: sources,
     finder: widget.finder,
+    raters: raters,
+    ratingsGen: ratingsGen,
+    onRated: widget.canRate ? (id, stars) => rated.add((id, stars)) : null,
   );
 }
 
@@ -150,6 +161,8 @@ Future<_Server> _pump(
   String skin = 'neo-gel',
   bool active = true,
   List<Person> recipients = const [],
+  List<(String, String)> raters = const [],
+  bool canRate = false,
 }) async {
   final server = _Server();
   await pumpSkinned(
@@ -163,6 +176,8 @@ Future<_Server> _pump(
       location: location,
       finder: finder,
       active: active,
+      raters: raters,
+      canRate: canRate,
     ),
     skin: skin,
   );
@@ -175,6 +190,12 @@ _HostState get _host => _key.currentState!;
 Future<void> _type(WidgetTester tester, String text) async {
   await tester.enterText(find.byKey(const Key('search')), text);
   await tester.pump(const Duration(milliseconds: 300));
+}
+
+Future<void> _frames(WidgetTester tester) async {
+  for (var i = 0; i < 20; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
 }
 
 Future<void> _settle(WidgetTester tester) async {
@@ -1235,5 +1256,236 @@ void main() {
       ),
     );
     expect(find.text('New'), findsOneWidget);
+  });
+
+  group('ratings', () {
+    testWidgets('rating chips filter the tree and the search', (tester) async {
+      final server = await _tree(tester, [_artist('1', 'Abba')]);
+      await tester.tap(find.byKey(const Key('filter-2')));
+      await _settle(tester);
+      expect(_host.navigations.last.$1.filter, LibraryFilter.two);
+      expect(
+        server.browses.last.browse.filter,
+        SearchFilter.SEARCH_FILTER_TWO_STARS,
+      );
+      expect(server.browses.last.browse.hasRatedBy(), isFalse);
+      server.browse(BrowseResult());
+      await _settle(tester);
+      expect(
+        find.text("You haven't rated any tracks like that"),
+        findsOneWidget,
+      );
+      await _type(tester, 'x');
+      expect(
+        server.searches.last.search.filter,
+        SearchFilter.SEARCH_FILTER_TWO_STARS,
+      );
+    });
+
+    testWidgets("another listener's public ratings", (tester) async {
+      final server = await _pump(tester, raters: [('u2', 'Ben')]);
+      server.browse(BrowseResult(nodes: [_artist('1', 'Abba')]));
+      await _settle(tester);
+      await tester.tap(find.byKey(const Key('filter-rated-by')));
+      await _frames(tester);
+      await tester.tap(find.byKey(const Key('rated-by-u2')));
+      await _frames(tester);
+      final loc = _host.navigations.last.$1;
+      expect((loc.filter, loc.ratedBy), (LibraryFilter.rated, 'u2'));
+      expect(loc.toQuery()['by'], 'u2');
+      expect(server.browses.last.browse.ratedBy, 'u2');
+      expect(find.text("Ben's ratings"), findsOneWidget);
+
+      await _type(tester, 'x');
+      expect(server.searches.last.search.ratedBy, 'u2');
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('library', [_t('local', '1', added: 5)..rating = 2]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      final theirs = tester.widget<StarRater>(
+        find.byKey(const Key('row-stars')),
+      );
+      expect((theirs.value, theirs.label), (2, 'Their rating'));
+
+      await tester.tap(find.byKey(const Key('filter-rated-by')));
+      await _frames(tester);
+      await tester.tap(find.byKey(const Key('rated-by-me')));
+      await _frames(tester);
+      expect(
+        find.byKey(const Key('row-stars')),
+        findsNothing,
+        reason: "Ben's results are not shown as mine",
+      );
+
+      await tester.tap(find.byKey(const Key('filter-all')));
+      await _settle(tester);
+      expect(_host.navigations.last.$1.ratedBy, isEmpty);
+      expect(server.searches.last.search.hasRatedBy(), isFalse);
+    });
+
+    testWidgets('rates a track from its menu and shows the stars', (
+      tester,
+    ) async {
+      final server = await _pump(tester, canRate: true);
+      server.answer = (c) => Result(rate: RateResult(tracks: 1));
+      await _type(tester, 'x');
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('library', [_t('local', '1', added: 5), _t('spotify', 's1')]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      await tester.longPress(find.text('spotify s1'));
+      await _frames(tester);
+      expect(
+        find.byKey(const Key('library-action-rate')),
+        findsNothing,
+        reason: 'not in the library',
+      );
+      await tester.tapAt(Offset.zero);
+      await _frames(tester);
+
+      await tester.longPress(find.text('local 1'));
+      await _frames(tester);
+      await tester.tap(find.byKey(const Key('library-action-rate')));
+      await _frames(tester);
+      await tester.tap(find.byKey(const Key('rate-2')));
+      await _frames(tester);
+      final rate = server.sent.last.rate;
+      expect(
+        (rate.stars, rate.track.id, rate.hasNowPlaying()),
+        (2, '1', false),
+      );
+      final mine = tester.widget<StarRater>(find.byKey(const Key('row-stars')));
+      expect((mine.value, mine.label), (2, 'Your rating'));
+      expect(server.searches, hasLength(1), reason: 'updated in place');
+      final browses = server.browses.length;
+      await _type(tester, '');
+      await _frames(tester);
+      expect(
+        server.browses.length,
+        browses + 1,
+        reason: 'the tree may hold the old rating',
+      );
+    });
+
+    testWidgets('rating an album cascades, reloads and reports the playing '
+        'rating', (tester) async {
+      final playing = QueueEntry(id: 'np', track: _t('local', '9', added: 5));
+      final server = await _pump(
+        tester,
+        room: _room(nowPlaying: playing),
+        canRate: true,
+      );
+      server.browse(BrowseResult(nodes: [_artist('1', 'Abba')]));
+      await _settle(tester);
+      await _open(
+        tester,
+        server,
+        'Abba',
+        BrowseResult(nodes: [_album('7', 'Gold')]),
+      );
+      final browses = server.browses.length;
+      server.answer = (c) =>
+          Result(rate: RateResult(tracks: 12, nowPlayingRating: 3));
+      await tester.longPress(find.text('Gold'));
+      await _frames(tester);
+      await tester.tap(find.byKey(const Key('library-action-rate')));
+      await _frames(tester);
+      expect(find.text('Applies to every track on the album.'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('rate-3')));
+      await _frames(tester);
+      final rate = server.sent.lastWhere((c) => c.hasRate()).rate;
+      expect(
+        rate.node,
+        BrowseNode(kind: BrowseKind.BROWSE_KIND_ALBUM, id: '7'),
+      );
+      expect(rate.nowPlaying, playing.track.ref);
+      expect(_host.rated, [('np', 3)]);
+      expect(server.browses.length, greaterThan(browses), reason: 'reloaded');
+    });
+
+    testWidgets('the unknown artist cannot be rated', (tester) async {
+      final server = await _pump(tester, canRate: true);
+      server.browse(BrowseResult(nodes: [_artist('', 'Unknown artist')]));
+      await _settle(tester);
+      await tester.longPress(find.text('Unknown artist'));
+      await _frames(tester);
+      expect(find.byKey(const Key('library-action-rate')), findsNothing);
+    });
+
+    testWidgets('without rating there is no Rate action', (tester) async {
+      final server = await _pump(tester);
+      await _type(tester, 'x');
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('library', [_t('local', '1', added: 5)]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      await tester.longPress(find.text('local 1'));
+      await _frames(tester);
+      expect(find.byKey(const Key('library-action-rate')), findsNothing);
+    });
+
+    testWidgets('a listener who stops sharing is dropped from the filter', (
+      tester,
+    ) async {
+      final server = await _pump(
+        tester,
+        raters: [('u2', 'Ben')],
+        location: const LibraryLocation(
+          music: true,
+          filter: LibraryFilter.rated,
+          ratedBy: 'u2',
+        ),
+      );
+      expect(server.browses.single.browse.ratedBy, 'u2');
+      _host.update(() => _host.raters = null);
+      await _frames(tester);
+      expect(_host.navigations, isEmpty, reason: 'members not known yet');
+      expect(find.byKey(const Key('filter-rated-by')), findsOneWidget);
+      _host.update(() => _host.raters = const []);
+      await _frames(tester);
+      final (loc, replace) = _host.navigations.single;
+      expect(
+        (loc.filter, loc.ratedBy, replace),
+        (LibraryFilter.rated, '', true),
+      );
+      expect(server.browses.last.browse.hasRatedBy(), isFalse);
+    });
+
+    testWidgets('rating elsewhere refreshes the tree and the search', (
+      tester,
+    ) async {
+      final server = await _pump(tester, canRate: true);
+      server.browse(BrowseResult(nodes: [_artist('1', 'Abba')]));
+      await _settle(tester);
+      final before = server.browses.length;
+      _host.update(() => _host.ratingsGen++);
+      await _frames(tester);
+      expect(server.browses.length, before + 1);
+
+      await _type(tester, 'x');
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('library', [_t('local', '1')]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      _host.update(() => _host.ratingsGen++);
+      await _frames(tester);
+      expect(server.searches, hasLength(2));
+    });
   });
 }

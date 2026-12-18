@@ -16,16 +16,18 @@ const maxDescriptionRunes = 280
 
 // ProfileChange updates the caller's own profile; nil fields are left alone and an empty Avatar clears it.
 type ProfileChange struct {
-	Name        *string
-	Avatar      *string
-	Description *string
+	Name          *string
+	Avatar        *string
+	Description   *string
+	PublicRatings *bool
 }
 
 // Profile is a user's public profile.
 type Profile struct {
-	Name        string  `json:"name"`
-	Avatar      *string `json:"avatar"`
-	Description string  `json:"description"`
+	Name          string  `json:"name"`
+	Avatar        *string `json:"avatar"`
+	Description   string  `json:"description"`
+	PublicRatings bool    `json:"publicRatings"`
 }
 
 func validDescription(s string) (string, bool) {
@@ -54,7 +56,7 @@ func (s *Service) UpdateProfile(ctx context.Context, p Principal, ch ProfileChan
 	} else if err != nil {
 		return Profile{}, err
 	}
-	name, avatar, desc := u.Name, u.Avatar, u.Description
+	name, avatar, desc, public := u.Name, u.Avatar, u.Description, u.PublicRatings == 1
 	if ch.Name != nil {
 		var ok bool
 		if name, ok = validName(*ch.Name); !ok {
@@ -73,11 +75,17 @@ func (s *Service) UpdateProfile(ctx context.Context, p Principal, ch ProfileChan
 			return Profile{}, ErrInvalid
 		}
 	}
+	if ch.PublicRatings != nil {
+		public = *ch.PublicRatings
+	}
 	err = s.st.InTx(ctx, func(q *db.Queries) error {
 		if err := q.UpdateProfile(ctx, db.UpdateProfileParams{ID: p.UserID, Name: name, Avatar: avatar, Description: desc}); err != nil {
 			return err
 		}
-		return s.audit(ctx, q, "profile_changed", p.UserID, p.UserID, 0, map[string]any{"name": name, "avatar": avatar.String})
+		if err := q.SetPublicRatings(ctx, db.SetPublicRatingsParams{ID: p.UserID, PublicRatings: boolInt(public)}); err != nil {
+			return err
+		}
+		return s.audit(ctx, q, "profile_changed", p.UserID, p.UserID, 0, map[string]any{"name": name, "avatar": avatar.String, "publicRatings": public})
 	})
 	if err != nil {
 		return Profile{}, err
@@ -85,7 +93,7 @@ func (s *Service) UpdateProfile(ctx context.Context, p Principal, ch ProfileChan
 	s.access.setUser(p.UserID, name, false)
 	s.access.setAvatar(p.UserID, avatar.String)
 	s.profileChanged(p.UserID)
-	return Profile{Name: name, Avatar: avatarJSON(avatar), Description: desc}, nil
+	return Profile{Name: name, Avatar: avatarJSON(avatar), Description: desc, PublicRatings: public}, nil
 }
 
 // OnProfileChange calls fn after every committed profile change, until cancel is called.
@@ -116,9 +124,10 @@ func (s *Service) profileChanged(userID string) {
 
 func (s *Service) serveUpdateProfile(w http.ResponseWriter, r *http.Request, p Principal) {
 	var body struct {
-		Name        *string `json:"name"`
-		Avatar      *string `json:"avatar"`
-		Description *string `json:"description"`
+		Name          *string `json:"name"`
+		Avatar        *string `json:"avatar"`
+		Description   *string `json:"description"`
+		PublicRatings *bool   `json:"publicRatings"`
 	}
 	if err := decode(w, r, &body); err != nil {
 		s.fail(w, err)
@@ -130,4 +139,11 @@ func (s *Service) serveUpdateProfile(w http.ResponseWriter, r *http.Request, p P
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func boolInt(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
 }

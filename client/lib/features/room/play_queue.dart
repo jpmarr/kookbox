@@ -49,6 +49,7 @@ class PlayQueue extends StatefulWidget {
     this.canVote = false,
     this.canTransport = false,
     this.canVolume = false,
+    this.onRated,
     this.nameOf,
     this.padding = EdgeInsets.zero,
     this.clock = _wallClock,
@@ -63,6 +64,9 @@ class PlayQueue extends StatefulWidget {
   final ValueChanged<String> onFind;
   final String? self;
   final bool canSkip, canVote, canTransport, canVolume, canModerateDedications;
+
+  /// Records the listener's rating of the playing entry; null hides the stars.
+  final void Function(String entryId, int stars)? onRated;
 
   final String? Function(String userId)? nameOf;
   final EdgeInsets padding;
@@ -93,6 +97,8 @@ class _PlayQueueState extends State<PlayQueue>
     ),
   );
   var _toggling = false;
+  (String, int, int)? _rating;
+  var _rateGen = 0;
   Timer? _deadline;
   var _burstId = 0;
   double? _playingExtent;
@@ -409,9 +415,43 @@ class _PlayQueueState extends State<PlayQueue>
             poll: poll,
             voteFailed: failed,
             transport: compact ? null : _transport(),
+            rating: compact || widget.onRated == null ? null : _ratingOf(e),
+            onRate: widget.view.status == LinkStatus.live
+                ? (stars) => _rate(e, stars)
+                : null,
           ),
         ),
       );
+
+  int _ratingOf(QueueEntry e) => switch (_rating) {
+    (final id, _, final stars) when id == e.id => stars,
+    _ => _room.nowPlaying?.id == e.id ? _room.myRating ?? 0 : 0,
+  };
+
+  Future<void> _rate(QueueEntry e, int stars) async {
+    final gen = ++_rateGen;
+    final onRated = widget.onRated;
+    setState(() => _rating = (e.id, gen, stars));
+    Result? res;
+    Object? failed;
+    try {
+      res = await widget.send(
+        Command(
+          rate: Rate(stars: stars, track: e.track.ref, nowPlaying: e.track.ref),
+        ),
+      );
+    } on CommandError catch (err) {
+      failed = err.error.detail.isEmpty ? err : err.error.detail;
+    } catch (err) {
+      failed = err;
+    }
+    if (res != null && res.rate.hasNowPlayingRating()) {
+      onRated?.call(e.id, res.rate.nowPlayingRating);
+    }
+    if (!mounted) return;
+    if (failed != null) _toast('Could not rate ${e.track.title}: $failed');
+    if (_rating?.$2 == gen) setState(() => _rating = null);
+  }
 
   TransportData _transport() {
     final self = widget.self;

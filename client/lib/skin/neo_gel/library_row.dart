@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../theme/core_tokens.dart';
 import '../skin.dart';
 import '../skin_scope.dart';
+import '../star_rater.dart';
 import 'materials.dart';
 
 class NeoGelLibraryRow extends StatelessWidget {
@@ -191,6 +192,17 @@ class NeoGelLibraryRow extends StatelessWidget {
                   if (!compact)
                     for (final (label, colour, icon) in statuses)
                       _Pill(label, colour, icon: icon),
+                  if (d.stars > 0)
+                    StarRater(
+                      key: const Key('row-stars'),
+                      value: d.stars,
+                      size: 12,
+                      label: d.othersRating ? 'Their rating' : 'Your rating',
+                      colour: d.othersRating
+                          ? t.color(NgTk.accentAlt)
+                          : t.color(Tk.balloon),
+                      emptyColour: glassWhite(t, .3),
+                    ),
                   ?d.sourceBadge,
                   if (d.requestable) ...[
                     const SizedBox(width: 6),

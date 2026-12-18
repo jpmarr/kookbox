@@ -159,13 +159,15 @@ type PermissionOverride struct {
 }
 
 type PlayEvent struct {
-	ID      int64
-	RoomID  int64
-	TrackID sql.NullInt64
-	UserID  sql.NullInt64
-	Kind    string
-	At      int64
-	Data    sql.NullString
+	ID            int64
+	RoomID        int64
+	TrackID       sql.NullInt64
+	UserID        sql.NullString
+	SubjectUserID sql.NullString
+	EntryID       sql.NullInt64
+	Kind          string
+	At            int64
+	Data          sql.NullString
 }
 
 type QueueEntry struct {
@@ -187,6 +189,13 @@ type QuotaUse struct {
 	UserID     string
 	Permission string
 	At         int64
+}
+
+type Rating struct {
+	UserID  string
+	TrackID int64
+	Stars   int64
+	RatedAt int64
 }
 
 type Room struct {
@@ -329,10 +338,11 @@ type TracksFt struct {
 }
 
 type User struct {
-	ID          string
-	Name        string
-	ServerOwner int64
-	CreatedAt   int64
-	Avatar      sql.NullString
-	Description string
+	ID            string
+	Name          string
+	ServerOwner   int64
+	CreatedAt     int64
+	Avatar        sql.NullString
+	Description   string
+	PublicRatings int64
 }

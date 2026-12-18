@@ -225,6 +225,15 @@ const Event$json = {
       '9': 0,
       '10': 'roomEventsChanged'
     },
+    {
+      '1': 'my_rating',
+      '3': 29,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.MyRating',
+      '9': 0,
+      '10': 'myRating'
+    },
   ],
   '8': [
     {'1': 'body'},
@@ -256,7 +265,8 @@ final $typed_data.Uint8List eventDescriptor = $convert.base64Decode(
     'bmdlZEgAUg9wcmVzZW5jZUNoYW5nZWQSQgoObWVtYmVyX2NoYW5nZWQYGyABKAsyGS5rb29rYm'
     '94LnYxLk1lbWJlckNoYW5nZWRIAFINbWVtYmVyQ2hhbmdlZBJPChNyb29tX2V2ZW50c19jaGFu'
     'Z2VkGBwgASgLMh0ua29va2JveC52MS5Sb29tRXZlbnRzQ2hhbmdlZEgAUhFyb29tRXZlbnRzQ2'
-    'hhbmdlZEIGCgRib2R5');
+    'hhbmdlZBIzCglteV9yYXRpbmcYHSABKAsyFC5rb29rYm94LnYxLk15UmF0aW5nSABSCG15UmF0'
+    'aW5nQgYKBGJvZHk=');
 
 @$core.Deprecated('Use snapshotDescriptor instead')
 const Snapshot$json = {
@@ -866,6 +876,32 @@ const ProgressChanged$json = {
 final $typed_data.Uint8List progressChangedDescriptor = $convert.base64Decode(
     'Cg9Qcm9ncmVzc0NoYW5nZWQSGQoIZW50cnlfaWQYASABKAlSB2VudHJ5SWQSMAoIcHJvZ3Jlc3'
     'MYAiABKAsyFC5rb29rYm94LnYxLlByb2dyZXNzUghwcm9ncmVzcw==');
+
+@$core.Deprecated('Use myRatingDescriptor instead')
+const MyRating$json = {
+  '1': 'MyRating',
+  '2': [
+    {'1': 'entry_id', '3': 1, '4': 1, '5': 9, '10': 'entryId'},
+    {
+      '1': 'track',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.TrackRef',
+      '10': 'track'
+    },
+    {'1': 'stars', '3': 3, '4': 1, '5': 13, '9': 0, '10': 'stars', '17': true},
+  ],
+  '8': [
+    {'1': '_stars'},
+  ],
+};
+
+/// Descriptor for `MyRating`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List myRatingDescriptor = $convert.base64Decode(
+    'CghNeVJhdGluZxIZCghlbnRyeV9pZBgBIAEoCVIHZW50cnlJZBIqCgV0cmFjaxgCIAEoCzIULm'
+    'tvb2tib3gudjEuVHJhY2tSZWZSBXRyYWNrEhkKBXN0YXJzGAMgASgNSABSBXN0YXJziAEBQggK'
+    'Bl9zdGFycw==');
 
 @$core.Deprecated('Use bannedDescriptor instead')
 const Banned$json = {

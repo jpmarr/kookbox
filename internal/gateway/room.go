@@ -68,6 +68,18 @@ type Browser interface {
 	Browse(ctx context.Context, p auth.Principal, room string, q *kookboxv1.Browse) (*kookboxv1.BrowseResult, *kookboxv1.Error)
 }
 
+// Charter answers chart queries; room is the slug of the room p's connection has joined, or "".
+type Charter interface {
+	ListCharts(ctx context.Context, p auth.Principal, room string, q *kookboxv1.ListCharts) (*kookboxv1.ListChartsResult, *kookboxv1.Error)
+	GetChart(ctx context.Context, p auth.Principal, room string, q *kookboxv1.GetChart) (*kookboxv1.GetChartResult, *kookboxv1.Error)
+}
+
+// Rater sets a user's track ratings.
+type Rater interface {
+	// Rate applies q for p; room is the slug of the room p's connection has joined, or "".
+	Rate(ctx context.Context, p auth.Principal, room string, q *kookboxv1.Rate) (*kookboxv1.RateResult, *kookboxv1.Error)
+}
+
 // NoRooms is a Hub with no rooms.
 type NoRooms struct{}
 

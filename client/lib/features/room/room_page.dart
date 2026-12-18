@@ -73,6 +73,7 @@ class _RoomView extends ConsumerStatefulWidget {
 }
 
 class _RoomViewState extends ConsumerState<_RoomView> {
+  var _ratingsGen = 0;
   final _finder = LibraryFinder();
   late QueueChoreographer _queue = _newQueue();
 
@@ -146,7 +147,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
     final location = _location;
     final tab = location.music ? 1 : (location.users ? 2 : 0);
     final nowPlaying = view.room.nowPlaying;
-    final members = view.room.paused
+    final members = view.room.paused || tab == 1
         ? ref.watch(roomMembersProvider(roomId)).value
         : null;
     final banned = view.room.bans.any(
@@ -162,6 +163,13 @@ class _RoomViewState extends ConsumerState<_RoomView> {
               self: session.userId,
             ),
           );
+    final raters = members == null
+        ? null
+        : ([
+            for (final m in members.values)
+              if (m.publicRatings && m.userId != session.userId)
+                (m.userId, m.name),
+          ]..sort((a, b) => a.$2.toLowerCase().compareTo(b.$2.toLowerCase())));
     return RoomThemeSync(
       roomId: roomId,
       child: AmbientArtSync(
@@ -297,6 +305,12 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                         canVote: session.may(roomId, 'vote'),
                         canTransport: session.may(roomId, 'transport'),
                         canVolume: session.may(roomId, 'volume'),
+                        onRated: session.userId == null
+                            ? null
+                            : (id, stars) {
+                                room.rated(id, stars);
+                                setState(() => _ratingsGen++);
+                              },
                         nameOf: (id) =>
                             members?[id]?.name ?? view.room.present[id]?.name,
                         padding: const EdgeInsets.only(bottom: 110),
@@ -305,7 +319,11 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                       TickerMode(
                         enabled: tab == 1,
                         child: LibraryPanel(
+                          key: ValueKey('library-${session.userId}'),
                           active: tab == 1,
+                          raters: raters,
+                          ratingsGen: _ratingsGen,
+                          onRated: session.userId == null ? null : room.rated,
                           send: room.send,
                           view: view,
                           location: location,

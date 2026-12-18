@@ -17,6 +17,7 @@ import '../../ui/track_info.dart';
 import '../common.dart';
 import '../skin.dart';
 import '../skin_scope.dart';
+import '../star_rater.dart';
 import '../transport_parts.dart';
 
 const _rule = 'rule.width';
@@ -364,6 +365,13 @@ class MinimalSkin extends Skin {
                 ),
               ),
           ],
+          if ((e, d.rating) case (_?, final rating?))
+            StarRater(
+              value: rating,
+              onRate: d.onRate,
+              colour: t.color(Tk.onSurface),
+              emptyColour: t.color(Tk.muted),
+            ),
           if (d.transport?.status case final status?)
             Text(
               status.toUpperCase(),
@@ -866,6 +874,17 @@ class MinimalSkin extends Skin {
                         ],
                       ),
                     ),
+                    if (d.stars > 0)
+                      StarRater(
+                        key: const Key('row-stars'),
+                        value: d.stars,
+                        size: 12,
+                        label: d.othersRating ? 'Their rating' : 'Your rating',
+                        colour: d.othersRating
+                            ? t.color(Tk.accent)
+                            : t.color(Tk.onSurface),
+                        emptyColour: t.color(Tk.muted),
+                      ),
                     ?d.sourceBadge,
                     if (d.requestable)
                       d.requestHint == null

@@ -150,6 +150,14 @@ Map<String, Envelope> goldens() => {
         ),
       ),
   ),
+  'event_my_rating': event(
+    Event(roomId: 'room-1', atUnixMs: atMs)
+      ..myRating = MyRating(
+        entryId: 'e2',
+        track: TrackRef(source: 'local', id: 't-42'),
+        stars: 2,
+      ),
+  ),
   'event_progress_changed': event(
     Event(roomId: 'room-1', atUnixMs: atMs)
       ..progressChanged = ProgressChanged(
@@ -232,6 +240,136 @@ Map<String, Envelope> goldens() => {
             more: true,
             status: SearchGroupStatus.SEARCH_GROUP_STATUS_UNAVAILABLE,
             detail: 'resting',
+          ),
+        ],
+      ),
+    ),
+  ),
+  'command_rate_track': command(
+    Command(
+      id: 'c13',
+      rate: Rate(
+        stars: 2,
+        nowPlaying: TrackRef(source: 'local', id: '1'),
+        track: TrackRef(source: 'local', id: '1'),
+      ),
+    ),
+  ),
+  'command_rate_album': command(
+    Command(
+      id: 'c14',
+      rate: Rate(
+        node: BrowseNode(kind: BrowseKind.BROWSE_KIND_ALBUM, id: '7'),
+      ),
+    ),
+  ),
+  'result_ok_rate': result(
+    Result(commandId: 'c13', rate: RateResult(tracks: 12, nowPlayingRating: 0)),
+  ),
+  'command_search_rated_by': command(
+    Command(
+      id: 'c15',
+      search: Search(
+        merged: true,
+        filter: SearchFilter.SEARCH_FILTER_THREE_STARS,
+        ratedBy: 'u-ä',
+      ),
+    ),
+  ),
+  'command_browse_rated': command(
+    Command(
+      id: 'c16',
+      browse: Browse(filter: SearchFilter.SEARCH_FILTER_RATED, ratedBy: 'u2'),
+    ),
+  ),
+  'command_list_charts': command(Command(id: 'c17', listCharts: ListCharts())),
+  'result_ok_list_charts': result(
+    Result(
+      commandId: 'c17',
+      listCharts: ListChartsResult(
+        charts: [
+          ChartInfo(
+            id: 'top-requesters',
+            name: 'All Time Highest Requesters',
+            entity: ChartEntity.CHART_ENTITY_USER,
+            drillTo: ['user-requests'],
+          ),
+          ChartInfo(
+            id: 'user-requests',
+            name: "{0}'s Requests",
+            entity: ChartEntity.CHART_ENTITY_TRACK,
+            parent: ChartEntity.CHART_ENTITY_USER,
+          ),
+        ],
+      ),
+    ),
+  ),
+  'command_get_chart': command(
+    Command(
+      id: 'c18',
+      getChart: GetChart(chartId: 'user-requests', parentId: 'u-ä'),
+    ),
+  ),
+  'result_ok_get_chart': result(
+    Result(
+      commandId: 'c18',
+      getChart: GetChartResult(
+        chart: ChartInfo(
+          id: 'user-requests',
+          name: "{0}'s Requests",
+          entity: ChartEntity.CHART_ENTITY_TRACK,
+          parent: ChartEntity.CHART_ENTITY_USER,
+        ),
+        title: "Zoë's Requests",
+        entries: [
+          ChartEntry(
+            rank: 1,
+            id: '1',
+            name: 'Jóga',
+            detail: 'Björk — Homogenic',
+            caption: '3 requests',
+            value: 3,
+            track: TrackRef(source: 'local', id: '1'),
+          ),
+          ChartEntry(
+            rank: 1,
+            id: '2',
+            name: 'Hunter',
+            caption: '3 requests',
+            value: 3,
+            track: TrackRef(source: 'spotify', id: 'spotify:track:x'),
+          ),
+          ChartEntry(
+            rank: 3,
+            id: 'u2',
+            name: 'Narky',
+            caption: 'Narky is shedding, on average, 0.005 tears per second',
+            value: 0.005,
+          ),
+        ],
+      ),
+    ),
+  ),
+  'result_ok_search_rated': result(
+    Result(
+      commandId: 'c15',
+      search: SearchResult(
+        groups: [
+          SearchGroup(
+            source: 'library',
+            label: 'Library',
+            status: SearchGroupStatus.SEARCH_GROUP_STATUS_OK,
+            tracks: [
+              Track(
+                ref: TrackRef(source: 'local', id: '1'),
+                title: 'Jóga',
+                rating: 3,
+              ),
+              Track(
+                ref: TrackRef(source: 'local', id: '2'),
+                title: 'Hunter',
+              ),
+            ],
           ),
         ],
       ),

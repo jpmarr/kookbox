@@ -165,6 +165,9 @@ func goldens() map[string]*kookboxv1.Envelope {
 		"event_theme_changed":    event(themeChanged),
 		"event_banned":           event(banned),
 		"event_progress_changed": event(progress),
+		"event_my_rating": event(&kookboxv1.Event{RoomId: "room-1", AtUnixMs: atMs, Body: &kookboxv1.Event_MyRating{MyRating: &kookboxv1.MyRating{
+			EntryId: "e2", Track: &kookboxv1.TrackRef{Source: "local", Id: "t-42"}, Stars: proto.Uint32(2),
+		}}}),
 		"command_join_room": command(&kookboxv1.Command{Id: "c1", Kind: &kookboxv1.Command_JoinRoom{
 			JoinRoom: &kookboxv1.JoinRoom{RoomId: "room-1", Epoch: "ep-ä", LastSeq: uint64(bigInt)},
 		}}),
@@ -216,6 +219,48 @@ func goldens() map[string]*kookboxv1.Envelope {
 				Offset:  100,
 				Matched: true,
 			},
+		}}),
+		"command_rate_track": command(&kookboxv1.Command{Id: "c13", Kind: &kookboxv1.Command_Rate{Rate: &kookboxv1.Rate{
+			Stars: 2, NowPlaying: &kookboxv1.TrackRef{Source: "local", Id: "1"}, Target: &kookboxv1.Rate_Track{Track: &kookboxv1.TrackRef{Source: "local", Id: "1"}},
+		}}}),
+		"command_rate_album": command(&kookboxv1.Command{Id: "c14", Kind: &kookboxv1.Command_Rate{Rate: &kookboxv1.Rate{
+			Target: &kookboxv1.Rate_Node{Node: &kookboxv1.BrowseNode{Kind: kookboxv1.BrowseKind_BROWSE_KIND_ALBUM, Id: "7"}},
+		}}}),
+		"result_ok_rate": result(&kookboxv1.Result{CommandId: "c13", Outcome: &kookboxv1.Result_Rate{
+			Rate: &kookboxv1.RateResult{Tracks: 12, NowPlayingRating: proto.Uint32(0)},
+		}}),
+		"command_search_rated_by": command(&kookboxv1.Command{Id: "c15", Kind: &kookboxv1.Command_Search{
+			Search: &kookboxv1.Search{Merged: true, Filter: kookboxv1.SearchFilter_SEARCH_FILTER_THREE_STARS, RatedBy: "u-ä"},
+		}}),
+		"command_browse_rated": command(&kookboxv1.Command{Id: "c16", Kind: &kookboxv1.Command_Browse{
+			Browse: &kookboxv1.Browse{Filter: kookboxv1.SearchFilter_SEARCH_FILTER_RATED, RatedBy: "u2"},
+		}}),
+		"command_list_charts": command(&kookboxv1.Command{Id: "c17", Kind: &kookboxv1.Command_ListCharts{ListCharts: &kookboxv1.ListCharts{}}}),
+		"result_ok_list_charts": result(&kookboxv1.Result{CommandId: "c17", Outcome: &kookboxv1.Result_ListCharts{
+			ListCharts: &kookboxv1.ListChartsResult{Charts: []*kookboxv1.ChartInfo{
+				{Id: "top-requesters", Name: "All Time Highest Requesters", Entity: kookboxv1.ChartEntity_CHART_ENTITY_USER, DrillTo: []string{"user-requests"}},
+				{Id: "user-requests", Name: "{0}'s Requests", Entity: kookboxv1.ChartEntity_CHART_ENTITY_TRACK, Parent: kookboxv1.ChartEntity_CHART_ENTITY_USER},
+			}},
+		}}),
+		"command_get_chart": command(&kookboxv1.Command{Id: "c18", Kind: &kookboxv1.Command_GetChart{
+			GetChart: &kookboxv1.GetChart{ChartId: "user-requests", ParentId: "u-ä"},
+		}}),
+		"result_ok_get_chart": result(&kookboxv1.Result{CommandId: "c18", Outcome: &kookboxv1.Result_GetChart{GetChart: &kookboxv1.GetChartResult{
+			Chart: &kookboxv1.ChartInfo{Id: "user-requests", Name: "{0}'s Requests", Entity: kookboxv1.ChartEntity_CHART_ENTITY_TRACK, Parent: kookboxv1.ChartEntity_CHART_ENTITY_USER},
+			Title: "Zoë's Requests",
+			Entries: []*kookboxv1.ChartEntry{
+				{Rank: 1, Id: "1", Name: "Jóga", Detail: "Björk — Homogenic", Caption: "3 requests", Value: 3, Track: &kookboxv1.TrackRef{Source: "local", Id: "1"}},
+				{Rank: 1, Id: "2", Name: "Hunter", Caption: "3 requests", Value: 3, Track: &kookboxv1.TrackRef{Source: "spotify", Id: "spotify:track:x"}},
+				{Rank: 3, Id: "u2", Name: "Narky", Caption: "Narky is shedding, on average, 0.005 tears per second", Value: 0.005},
+			},
+		}}}),
+		"result_ok_search_rated": result(&kookboxv1.Result{CommandId: "c15", Outcome: &kookboxv1.Result_Search{
+			Search: &kookboxv1.SearchResult{Groups: []*kookboxv1.SearchGroup{
+				{Source: "library", Label: "Library", Status: kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_OK, Tracks: []*kookboxv1.Track{
+					{Ref: &kookboxv1.TrackRef{Source: "local", Id: "1"}, Title: "Jóga", Rating: proto.Uint32(3)},
+					{Ref: &kookboxv1.TrackRef{Source: "local", Id: "2"}, Title: "Hunter"},
+				}},
+			}},
 		}}),
 		"result_ok_join_room": result(&kookboxv1.Result{CommandId: "c1", Outcome: &kookboxv1.Result_JoinRoom{
 			JoinRoom: &kookboxv1.JoinRoomResult{Epoch: "ep-ä", Seq: uint64(bigInt), Resumed: true},

@@ -209,7 +209,7 @@ func (r *Room) skip(ctx context.Context, m msgSkip) error {
 		return nil
 	}
 	charged := charges(m.by, rules.Skip, w, now)
-	wasHead, err := r.removeEntry(m.ctx, e, charged)
+	wasHead, err := r.removeEntry(m.ctx, e, charged, skippedEvent(e, m.by, false))
 	switch {
 	case err != nil && m.ctx.Err() != nil:
 		m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
@@ -223,14 +223,14 @@ func (r *Room) skip(ctx context.Context, m msgSkip) error {
 }
 
 // removeEntry drops an upcoming entry or the unstarted head, counting its track as played.
-func (r *Room) removeEntry(ctx context.Context, e *Entry, charged []Charge) (wasHead bool, err error) {
+func (r *Room) removeEntry(ctx context.Context, e *Entry, charged []Charge, why PlayEvent) (wasHead bool, err error) {
 	head, up := r.head, r.upcoming
 	if e == r.head {
 		head, wasHead = nil, true
 	} else {
 		up = without(up, e)
 	}
-	if err := r.commit(ctx, Change{Removed: []*Entry{e}, Order: withHead(head, up), Drawn: []int64{e.Track.ID}, Charges: charged}); err != nil {
+	if err := r.commit(ctx, Change{Removed: []*Entry{e}, Order: withHead(head, up), Drawn: []int64{e.Track.ID}, Charges: charged, Events: []PlayEvent{why}}); err != nil {
 		return false, err
 	}
 	r.head, r.upcoming = head, up
@@ -356,7 +356,7 @@ func (r *Room) pollEnded(ctx context.Context, m msgPollEnd) error {
 			r.cancelPoll(m.entry)
 		}
 	}()
-	wasHead, err := r.removeEntry(ctx, e, nil)
+	wasHead, err := r.removeEntry(ctx, e, nil, r.votedOffEvent(e, p.startedBy))
 	if err != nil {
 		return err
 	}
@@ -392,16 +392,20 @@ func (r *Room) sweepPolls() {
 	}
 }
 
-// dropVotedOffHead removes a restored head that was voted off before its removal was saved.
-func (r *Room) dropVotedOffHead(ctx context.Context) error {
+// dropLeftHead removes a restored head that was skipped or voted off before its removal was saved.
+func (r *Room) dropLeftHead(ctx context.Context) error {
 	h := r.head
 	if h == nil || r.headStarted {
 		return nil
 	}
-	if p := r.polls[h.key()]; p == nil || p.outcome != rules.VotedOff {
+	events := r.removalEvents(h)
+	if p := r.polls[h.key()]; len(events) == 0 && p != nil && p.outcome == rules.VotedOff {
+		events = []PlayEvent{r.votedOffEvent(h, p.startedBy)}
+	}
+	if len(events) == 0 {
 		return nil
 	}
-	if err := r.commit(ctx, Change{Removed: []*Entry{h}, Order: r.upcoming}); err != nil {
+	if err := r.commit(ctx, Change{Removed: []*Entry{h}, Order: r.upcoming, Events: events}); err != nil {
 		return err
 	}
 	r.head = nil

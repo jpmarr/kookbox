@@ -47,17 +47,61 @@ class SearchFilter extends $pb.ProtobufEnum {
   static const SearchFilter SEARCH_FILTER_RECENTLY_ADDED =
       SearchFilter._(1, _omitEnumNames ? '' : 'SEARCH_FILTER_RECENTLY_ADDED');
 
+  /// Rated at all; with an empty query, most stars first.
+  static const SearchFilter SEARCH_FILTER_RATED =
+      SearchFilter._(2, _omitEnumNames ? '' : 'SEARCH_FILTER_RATED');
+
+  /// Rated exactly that many stars.
+  static const SearchFilter SEARCH_FILTER_ONE_STAR =
+      SearchFilter._(3, _omitEnumNames ? '' : 'SEARCH_FILTER_ONE_STAR');
+  static const SearchFilter SEARCH_FILTER_TWO_STARS =
+      SearchFilter._(4, _omitEnumNames ? '' : 'SEARCH_FILTER_TWO_STARS');
+  static const SearchFilter SEARCH_FILTER_THREE_STARS =
+      SearchFilter._(5, _omitEnumNames ? '' : 'SEARCH_FILTER_THREE_STARS');
+
   static const $core.List<SearchFilter> values = <SearchFilter>[
     SEARCH_FILTER_UNSPECIFIED,
     SEARCH_FILTER_RECENTLY_ADDED,
+    SEARCH_FILTER_RATED,
+    SEARCH_FILTER_ONE_STAR,
+    SEARCH_FILTER_TWO_STARS,
+    SEARCH_FILTER_THREE_STARS,
   ];
 
   static final $core.List<SearchFilter?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 1);
+      $pb.ProtobufEnum.$_initByValueList(values, 5);
   static SearchFilter? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
   const SearchFilter._(super.value, super.name);
+}
+
+class ChartEntity extends $pb.ProtobufEnum {
+  static const ChartEntity CHART_ENTITY_UNSPECIFIED =
+      ChartEntity._(0, _omitEnumNames ? '' : 'CHART_ENTITY_UNSPECIFIED');
+  static const ChartEntity CHART_ENTITY_TRACK =
+      ChartEntity._(1, _omitEnumNames ? '' : 'CHART_ENTITY_TRACK');
+  static const ChartEntity CHART_ENTITY_USER =
+      ChartEntity._(2, _omitEnumNames ? '' : 'CHART_ENTITY_USER');
+  static const ChartEntity CHART_ENTITY_ALBUM =
+      ChartEntity._(3, _omitEnumNames ? '' : 'CHART_ENTITY_ALBUM');
+  static const ChartEntity CHART_ENTITY_ARTIST =
+      ChartEntity._(4, _omitEnumNames ? '' : 'CHART_ENTITY_ARTIST');
+
+  static const $core.List<ChartEntity> values = <ChartEntity>[
+    CHART_ENTITY_UNSPECIFIED,
+    CHART_ENTITY_TRACK,
+    CHART_ENTITY_USER,
+    CHART_ENTITY_ALBUM,
+    CHART_ENTITY_ARTIST,
+  ];
+
+  static final $core.List<ChartEntity?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 4);
+  static ChartEntity? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const ChartEntity._(super.value, super.name);
 }
 
 class SearchGroupStatus extends $pb.ProtobufEnum {

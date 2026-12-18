@@ -91,6 +91,8 @@ type Track struct {
 	Art      *ArtRef
 	// AddedAt is when a library track was added; zero for catalogue results.
 	AddedAt time.Time
+	// Rating is a library track's stars for the listing's rater; 0 when unrated.
+	Rating int
 }
 
 // Node is a browsable container.

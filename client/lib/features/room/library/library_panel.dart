@@ -44,7 +44,7 @@ class LibraryPermissions {
   final bool request, requestAlbum, lock, ban;
 }
 
-enum _Action { request, requestAlbum, ban, unban, info }
+enum _Action { request, requestAlbum, rate, ban, unban, info }
 
 class LibraryPanel extends StatefulWidget {
   const LibraryPanel({
@@ -59,6 +59,9 @@ class LibraryPanel extends StatefulWidget {
     this.recipients = const [],
     this.sources,
     this.finder,
+    this.raters,
+    this.ratingsGen = 0,
+    this.onRated,
     this.padding = EdgeInsets.zero,
   });
 
@@ -80,6 +83,16 @@ class LibraryPanel extends StatefulWidget {
   /// Changes when the room's searchable sources may have changed, which reloads the library.
   final Object? sources;
   final LibraryFinder? finder;
+
+  /// Other listeners whose ratings are public, as (user id, name).
+  /// Null until the room's members are known.
+  final List<(String, String)>? raters;
+
+  /// Bumped when the listener rates outside the panel.
+  final int ratingsGen;
+
+  /// Records the listener's rating of the playing entry; null hides rating.
+  final void Function(String entryId, int stars)? onRated;
   final EdgeInsets padding;
 
   @override
@@ -110,7 +123,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
   Object? _marksFor;
 
   bool get _live => widget.view.status == LinkStatus.live;
-  bool get _recent => widget.location.recent;
+  ListingFilter get _listing => widget.location.listing;
   bool get _searching => _controller.text.trim().isNotEmpty;
 
   @override
@@ -135,7 +148,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
       widget.finder?.addListener(_find);
     }
     final loc = widget.location, was = old.location;
-    if (loc.recent != was.recent) {
+    if (loc.listing != was.listing) {
       _applyFilter();
       _pendingReveal = true;
       if (_searching) _pendingSearch = true;
@@ -156,7 +169,25 @@ class _LibraryPanelState extends State<LibraryPanel> {
       _treeStale = true;
     }
     if (_live && old.view.status != LinkStatus.live) _treeStale = true;
+    if (widget.ratingsGen != old.ratingsGen) _ratingsChanged();
+    final raters = widget.raters;
+    if (loc.ratedBy.isNotEmpty &&
+        raters != null &&
+        !raters.any((r) => r.$1 == loc.ratedBy)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _dropRater());
+    }
     _catchUp();
+  }
+
+  void _ratingsChanged() {
+    _treeStale = true;
+    if (_searching) _pendingSearch = true;
+  }
+
+  void _dropRater() {
+    final loc = widget.location;
+    if (!mounted || loc.ratedBy.isEmpty) return;
+    widget.onNavigate(loc.copyWith(ratedBy: ''), replace: true);
   }
 
   /// Runs what changed while the tab was hidden or offline.
@@ -242,15 +273,11 @@ class _LibraryPanelState extends State<LibraryPanel> {
   Future<BrowseResult> _browse(Browse b) async =>
       (await widget.send(Command(browse: b))).browse;
 
-  void _applyFilter() => _tree.reset(
-    filter: _recent
-        ? SearchFilter.SEARCH_FILTER_RECENTLY_ADDED
-        : SearchFilter.SEARCH_FILTER_UNSPECIFIED,
-  );
+  void _applyFilter() => _tree.reset(filter: _listing);
 
   void _runSearch(String text) {
     _debounce?.cancel();
-    unawaited(_search.search(text, recent: _recent));
+    unawaited(_search.search(text, filter: _listing));
   }
 
   void _find() {
@@ -276,16 +303,71 @@ class _LibraryPanelState extends State<LibraryPanel> {
     _runSearch(text);
   }
 
-  void _setRecent(bool recent) {
-    if (recent == _recent) return;
+  void _setFilter(LibraryFilter filter, {String? ratedBy}) {
+    final by = filter.byRating ? ratedBy ?? _listing.ratedBy : '';
+    if (ListingFilter(filter, by) == _listing) return;
     _debounce?.cancel();
     widget.onNavigate(
       widget.location.copyWith(
-        recent: recent,
+        filter: filter,
+        ratedBy: by,
         query: _controller.text,
         artist: () => null,
       ),
     );
+  }
+
+  void _setRatedBy(String userId) => _setFilter(
+    _listing.filter.byRating ? _listing.filter : LibraryFilter.rated,
+    ratedBy: userId,
+  );
+
+  bool get _canRate => widget.onRated != null && _live;
+
+  Future<void> _rate({
+    required String title,
+    required int? current,
+    Track? track,
+    LibraryNode? node,
+  }) async {
+    final cascade = node == null
+        ? null
+        : node.ref.kind == BrowseKind.BROWSE_KIND_ALBUM
+        ? 'Applies to every track on the album.'
+        : 'Applies to every track of ${node.title}.';
+    final stars = await showRateDialog(
+      context,
+      title: title,
+      current: current,
+      cascade: cascade,
+    );
+    if (stars == null || !mounted) return;
+    final playing = widget.view.room.nowPlaying;
+    Result? res;
+    final ok = await _send(
+      Command(
+        rate: Rate(
+          stars: stars,
+          track: track?.ref,
+          node: node?.ref,
+          nowPlaying: playing?.track.ref,
+        ),
+      ),
+      what: 'rate $title',
+      onResult: (r) => res = r,
+    );
+    if (!ok || !mounted) return;
+    if (playing != null && res!.rate.hasNowPlayingRating()) {
+      widget.onRated?.call(playing.id, res!.rate.nowPlayingRating);
+    }
+    final own = _listing.ratedBy.isEmpty;
+    if (track != null && own && !_listing.filter.byRating) {
+      setState(() => stars == 0 ? track.clearRating() : track.rating = stars);
+      if (_searching) _treeStale = true;
+      return;
+    }
+    _ratingsChanged();
+    _catchUp();
   }
 
   void _revealArtist() {
@@ -373,12 +455,14 @@ class _LibraryPanelState extends State<LibraryPanel> {
     required String what,
     String? ok,
     String? key,
+    void Function(Result)? onResult,
   }) async {
     if (key != null) setState(() => _requesting.add(key));
     final messenger = ScaffoldMessenger.of(context);
     ToastData? toast = ok == null ? null : ToastData(ok);
     try {
-      await widget.send(c);
+      final res = await widget.send(c);
+      onResult?.call(res);
     } on CommandError catch (e) {
       final detail = e.error.detail.isEmpty ? '$e' : e.error.detail;
       toast = ToastData('Could not $what: $detail', kind: ToastKind.error);
@@ -482,6 +566,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
 
   List<_Action> _trackActions(Track t, LibraryMarks marks) => [
     if (_requestHint(t, marks) == null) _Action.request,
+    if (_canRate && t.hasAddedUnixMs()) _Action.rate,
     if (widget.permissions.ban && _live && t.hasAddedUnixMs())
       marks.ban(t) == null ? _Action.ban : _Action.unban,
     _Action.info,
@@ -523,6 +608,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
               leading: Icon(switch (a) {
                 _Action.request => Icons.playlist_add,
                 _Action.requestAlbum => Icons.library_add,
+                _Action.rate => Icons.star_outline_rounded,
                 _Action.ban => Icons.block,
                 _Action.unban => Icons.lock_open,
                 _Action.info => Icons.info_outline,
@@ -530,6 +616,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
               title: Text(switch (a) {
                 _Action.request => 'Request…',
                 _Action.requestAlbum => 'Request whole album',
+                _Action.rate => 'Rate…',
                 _Action.ban => 'Ban track…',
                 _Action.unban => 'Lift ban',
                 _Action.info => 'Information',
@@ -544,6 +631,15 @@ class _LibraryPanelState extends State<LibraryPanel> {
         await _requestWith(track);
       case _Action.requestAlbum when album != null:
         await _requestAlbum(album);
+      case _Action.rate:
+        await _rate(
+          title: title,
+          current: track == null || _listing.ratedBy.isNotEmpty
+              ? null
+              : track.rating,
+          track: track,
+          node: album,
+        );
       case _Action.ban when track != null:
         await _ban(track);
       case _Action.unban when track != null:
@@ -590,6 +686,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
         requestHint: hint,
         sourceBadge: SourceBadge(t),
         menu: true,
+        othersRating: _listing.ratedBy.isNotEmpty,
         onTap: () => _treeFocus.requestFocus(),
       ),
     );
@@ -629,6 +726,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
         final albumActions = [
           if (node.hasAlbum() && widget.permissions.requestAlbum && _live)
             _Action.requestAlbum,
+          if (_canRate && node.ref.id.isNotEmpty) _Action.rate,
         ];
         final row = skin.libraryRow(
           context,
@@ -727,6 +825,36 @@ class _LibraryPanelState extends State<LibraryPanel> {
     }
   }
 
+  Widget _ratersChip() {
+    final by = _listing.ratedBy;
+    final name = by.isEmpty
+        ? null
+        : widget.raters?.where((r) => r.$1 == by).firstOrNull?.$2 ?? 'Someone';
+    return PopupMenuButton<String>(
+      key: const Key('filter-rated-by'),
+      enabled: _live,
+      tooltip: 'Whose ratings',
+      onSelected: _setRatedBy,
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          key: const Key('rated-by-me'),
+          value: '',
+          child: const Text('My ratings'),
+        ),
+        for (final (id, name) in widget.raters ?? const <(String, String)>[])
+          PopupMenuItem(
+            key: Key('rated-by-$id'),
+            value: id,
+            child: Text("$name's ratings"),
+          ),
+      ],
+      child: Chip(
+        avatar: const Icon(Icons.person_outline, size: 18),
+        label: Text(name == null ? 'My ratings' : "$name's ratings"),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final marks = _currentMarks;
@@ -748,9 +876,12 @@ class _LibraryPanelState extends State<LibraryPanel> {
     } else if (_tree.empty) {
       _shownRows = null;
       body = Center(
-        child: Text(
-          _recent ? 'Nothing added in the last week' : 'The library is empty',
-        ),
+        child: Text(switch (_listing.filter) {
+          LibraryFilter.all => 'The library is empty',
+          LibraryFilter.recent => 'Nothing added in the last week',
+          _ when _listing.ratedBy.isNotEmpty => 'No tracks rated like that',
+          _ => "You haven't rated any tracks like that",
+        }),
       );
     } else {
       final rows = _shownRows = _tree.rows;
@@ -823,18 +954,29 @@ class _LibraryPanelState extends State<LibraryPanel> {
             spacing: 8,
             runSpacing: 4,
             children: [
-              ChoiceChip(
-                key: const Key('filter-all'),
-                label: const Text('All'),
-                selected: !_recent,
-                onSelected: _live ? (_) => _setRecent(false) : null,
-              ),
-              ChoiceChip(
-                key: const Key('filter-recent'),
-                label: const Text('Recently added'),
-                selected: _recent,
-                onSelected: _live ? (_) => _setRecent(true) : null,
-              ),
+              for (final f in LibraryFilter.values)
+                ChoiceChip(
+                  key: Key('filter-${f.code ?? 'all'}'),
+                  label: Text(switch (f) {
+                    LibraryFilter.all => 'All',
+                    LibraryFilter.recent => 'Recently added',
+                    LibraryFilter.rated => 'Rated',
+                    LibraryFilter.one => '★',
+                    LibraryFilter.two => '★★',
+                    LibraryFilter.three => '★★★',
+                  }),
+                  tooltip: switch (f) {
+                    LibraryFilter.one => 'Rated 1 star',
+                    LibraryFilter.two => 'Rated 2 stars',
+                    LibraryFilter.three => 'Rated 3 stars',
+                    _ => null,
+                  },
+                  selected: _listing.filter == f,
+                  onSelected: _live ? (_) => _setFilter(f) : null,
+                ),
+              if ((widget.raters?.isNotEmpty ?? false) ||
+                  _listing.ratedBy.isNotEmpty)
+                _ratersChip(),
               FilterChip(
                 key: const Key('non-autoplay'),
                 label: const Text('Keep my requests out of background play'),

@@ -42,6 +42,7 @@ enum Event_Body {
   presenceChanged,
   memberChanged,
   roomEventsChanged,
+  myRating,
   notSet
 }
 
@@ -69,6 +70,7 @@ class Event extends $pb.GeneratedMessage {
     PresenceChanged? presenceChanged,
     MemberChanged? memberChanged,
     RoomEventsChanged? roomEventsChanged,
+    MyRating? myRating,
   }) {
     final result = Event._();
     if (roomId != null) result.roomId = roomId;
@@ -93,6 +95,7 @@ class Event extends $pb.GeneratedMessage {
     if (presenceChanged != null) result.presenceChanged = presenceChanged;
     if (memberChanged != null) result.memberChanged = memberChanged;
     if (roomEventsChanged != null) result.roomEventsChanged = roomEventsChanged;
+    if (myRating != null) result.myRating = myRating;
     return result;
   }
 
@@ -125,6 +128,7 @@ class Event extends $pb.GeneratedMessage {
     26: Event_Body.presenceChanged,
     27: Event_Body.memberChanged,
     28: Event_Body.roomEventsChanged,
+    29: Event_Body.myRating,
     0: Event_Body.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -150,7 +154,8 @@ class Event extends $pb.GeneratedMessage {
       25,
       26,
       27,
-      28
+      28,
+      29
     ])
     ..aOS(1, _omitFieldNames ? '' : 'roomId')
     ..a<$fixnum.Int64>(2, _omitFieldNames ? '' : 'seq', $pb.PbFieldType.OU6,
@@ -194,6 +199,8 @@ class Event extends $pb.GeneratedMessage {
         subBuilder: MemberChanged.$_createMessage)
     ..aOM<RoomEventsChanged>(28, _omitFieldNames ? '' : 'roomEventsChanged',
         subBuilder: RoomEventsChanged.$_createMessage)
+    ..aOM<MyRating>(29, _omitFieldNames ? '' : 'myRating',
+        subBuilder: MyRating.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -235,6 +242,7 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(26)
   @$pb.TagNumber(27)
   @$pb.TagNumber(28)
+  @$pb.TagNumber(29)
   Event_Body whichBody() => _Event_BodyByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -255,6 +263,7 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(26)
   @$pb.TagNumber(27)
   @$pb.TagNumber(28)
+  @$pb.TagNumber(29)
   void clearBody() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -497,6 +506,18 @@ class Event extends $pb.GeneratedMessage {
   void clearRoomEventsChanged() => $_clearField(28);
   @$pb.TagNumber(28)
   RoomEventsChanged ensureRoomEventsChanged() => $_ensure(21);
+
+  /// Per-connection: zero seq, not replayed; sent to a listener on a resumed join.
+  @$pb.TagNumber(29)
+  MyRating get myRating => $_getN(22);
+  @$pb.TagNumber(29)
+  set myRating(MyRating value) => $_setField(29, value);
+  @$pb.TagNumber(29)
+  $core.bool hasMyRating() => $_has(22);
+  @$pb.TagNumber(29)
+  void clearMyRating() => $_clearField(29);
+  @$pb.TagNumber(29)
+  MyRating ensureMyRating() => $_ensure(22);
 }
 
 /// The enclosing Event's seq is the boundary: the next event is seq + 1.
@@ -2426,6 +2447,89 @@ class ProgressChanged extends $pb.GeneratedMessage {
   void clearProgress() => $_clearField(2);
   @$pb.TagNumber(2)
   Progress ensureProgress() => $_ensure(1);
+}
+
+/// The listener's stars for the playing entry, filled in by the gateway; unset when unrated.
+class MyRating extends $pb.GeneratedMessage {
+  factory MyRating({
+    $core.String? entryId,
+    $0.TrackRef? track,
+    $core.int? stars,
+  }) {
+    final result = MyRating._();
+    if (entryId != null) result.entryId = entryId;
+    if (track != null) result.track = track;
+    if (stars != null) result.stars = stars;
+    return result;
+  }
+
+  MyRating._();
+
+  factory MyRating.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      MyRating()..mergeFromBuffer(data, registry);
+  factory MyRating.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      MyRating()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'MyRating',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: MyRating.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'entryId')
+    ..aOM<$0.TrackRef>(2, _omitFieldNames ? '' : 'track',
+        subBuilder: $0.TrackRef.$_createMessage)
+    ..aI(3, _omitFieldNames ? '' : 'stars', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MyRating clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MyRating copyWith(void Function(MyRating) updates) =>
+      super.copyWith((message) => updates(message as MyRating)) as MyRating;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use MyRating() / MyRating.new instead')
+  static MyRating create() => MyRating._();
+  static $pb.GeneratedMessage $_createMessage() => MyRating._();
+  @$core.override
+  MyRating createEmptyInstance() => MyRating._();
+  @$core.pragma('dart2js:noInline')
+  static MyRating getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<MyRating>(MyRating.$_createMessage);
+  static MyRating? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get entryId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set entryId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasEntryId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearEntryId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $0.TrackRef get track => $_getN(1);
+  @$pb.TagNumber(2)
+  set track($0.TrackRef value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasTrack() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearTrack() => $_clearField(2);
+  @$pb.TagNumber(2)
+  $0.TrackRef ensureTrack() => $_ensure(1);
+
+  @$pb.TagNumber(3)
+  $core.int get stars => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set stars($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasStars() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearStars() => $_clearField(3);
 }
 
 /// Sent before the QueueChanged that removes a banned track's entries.
