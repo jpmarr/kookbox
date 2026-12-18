@@ -13,9 +13,7 @@ class _Rows {
   final IndexedWidgetBuilder builder;
 }
 
-/// Even rows enter from the left and odd ones from the right, staggered; the
-/// rows they replace leave the opposite way. Changing [chartKey] plays it;
-/// new rows under the same key update in place.
+/// A new [chartKey] slides its rows in; new rows under the same key update in place.
 class ChartList extends StatefulWidget {
   const ChartList({
     super.key,
@@ -37,10 +35,10 @@ class ChartList extends StatefulWidget {
   final VoidCallback? onEntered;
 
   @override
-  State<ChartList> createState() => ChartListState();
+  State<ChartList> createState() => _ChartListState();
 }
 
-class ChartListState extends State<ChartList> with TickerProviderStateMixin {
+class _ChartListState extends State<ChartList> with TickerProviderStateMixin {
   late _Rows _rows = _Rows(
     widget.chartKey,
     widget.itemCount,
@@ -56,9 +54,6 @@ class ChartListState extends State<ChartList> with TickerProviderStateMixin {
   ScrollController? _leavingScroll;
   var _visible = 1;
   late MotionProfile _motion;
-
-  /// Whether a new chart's rows are still moving.
-  bool get animating => _enter.isAnimating || _exit.isAnimating;
 
   @override
   void initState() {

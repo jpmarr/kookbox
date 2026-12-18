@@ -124,7 +124,6 @@ class NeoGelChartRow extends StatelessWidget {
   }
 }
 
-/// A white italic numeral with a slate outline over its fill.
 class NeoGelNumeral extends StatelessWidget {
   const NeoGelNumeral(this.rank, {super.key, this.weeping = false});
 

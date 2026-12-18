@@ -21,7 +21,6 @@ const requestersChart = 'track-requesters';
 const userRequestsChart = 'user-requests';
 const narkyChart = 'narky';
 
-/// How many of the Narky Chart's top numerals cry, and the gap between them.
 const _criers = 3;
 const _sobGap = Duration(milliseconds: 450);
 

@@ -108,7 +108,6 @@ class LibraryLocation {
 
   bool get recent => filter == LibraryFilter.recent;
 
-  /// Playlist, Music, Users or Charts.
   int get tab => music ? 1 : (users ? 2 : (charts ? 3 : 0));
 
   ListingFilter get listing => ListingFilter(filter, ratedBy);

@@ -297,8 +297,6 @@ class ChartRowData {
 
   /// An avatar or track glyph, already framed by [Skin.avatarFrame].
   final Widget? leading;
-
-  /// Drills down; null when the entry has nowhere to go.
   final VoidCallback? onTap;
   final VoidCallback? onMore;
 

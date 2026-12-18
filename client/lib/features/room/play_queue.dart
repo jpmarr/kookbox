@@ -63,8 +63,6 @@ class PlayQueue extends StatefulWidget {
   final QueueChoreographer choreographer;
   final Future<Result> Function(Command) send;
   final ValueChanged<String> onFind;
-
-  /// Opens who requested a track.
   final ValueChanged<TrackRef>? onChart;
   final String? self;
   final bool canSkip, canVote, canTransport, canVolume, canModerateDedications;

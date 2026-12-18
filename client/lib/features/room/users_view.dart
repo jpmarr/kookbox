@@ -23,8 +23,6 @@ class UsersView extends ConsumerWidget {
 
   final String roomId;
   final Future<Result> Function(Command) send;
-
-  /// Opens a member's requests.
   final ValueChanged<String>? onChart;
 
   @override
