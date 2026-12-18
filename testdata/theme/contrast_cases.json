@@ -55,14 +55,14 @@
     "ratio": 10.011624
   },
   {
-    "name": "a base is painted opaque, as the shader does",
+    "name": "a translucent base is judged at its worst",
     "base": "#800000FF",
     "layers": [],
     "fg": {
       "color": "#FFFFFFFF",
       "alpha": 1
     },
-    "ratio": 8.592471
+    "ratio": 3.290425
   },
   {
     "name": "two layers",

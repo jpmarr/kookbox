@@ -79,19 +79,27 @@ double _luminance(_Rgb c) {
   return .2126 * lin(c.$1) + .7152 * lin(c.$2) + .0722 * lin(c.$3);
 }
 
-/// WCAG 2 contrast of [fg] over [layers] painted on [base], whose alpha is ignored as the shaders do.
+/// WCAG 2 contrast of [fg] over [layers] painted on [base]. A translucent base may be shown opaque or over
+/// anything, so it is judged at the worst of opaque, over black and over white.
 double compositeRatio(
   Color base,
   List<(Color, double)> layers,
   (Color, double) fg,
 ) {
-  var under = _over(base.withValues(alpha: 1), 1, (0, 0, 0));
-  for (final (c, a) in layers) {
-    under = _over(c, a, under);
+  var worst = double.infinity;
+  for (final under0 in [
+    _over(base.withValues(alpha: 1), 1, (0, 0, 0)),
+    if (base.a < 1) ...[_over(base, 1, (0, 0, 0)), _over(base, 1, (1, 1, 1))],
+  ]) {
+    var under = under0;
+    for (final (c, a) in layers) {
+      under = _over(c, a, under);
+    }
+    final a = _luminance(_over(fg.$1, fg.$2, under));
+    final b = _luminance(under);
+    worst = math.min(worst, (math.max(a, b) + .05) / (math.min(a, b) + .05));
   }
-  final a = _luminance(_over(fg.$1, fg.$2, under));
-  final b = _luminance(under);
-  return (math.max(a, b) + .05) / (math.min(a, b) + .05);
+  return worst;
 }
 
 /// Truncated so a failing ratio never displays as passing.
@@ -99,10 +107,13 @@ String formatRatio(double r) => ((r * 100).floor() / 100).toStringAsFixed(2);
 
 @immutable
 class ContrastResult {
-  const ContrastResult(this.pair, this.ratio);
+  const ContrastResult(this.pair, this.ratio, this.tokens);
 
   final ContrastPair pair;
   final double ratio;
+
+  /// The theme the ratio was measured under.
+  final ThemeTokens tokens;
 
   bool get passes => ratio >= pair.min;
 
@@ -115,7 +126,7 @@ String _min(double m) =>
     m == m.truncateToDouble() ? m.toInt().toString() : m.toString();
 
 List<ContrastResult> checkContrast(List<ContrastPair> pairs, ThemeTokens t) => [
-  for (final p in pairs) ContrastResult(p, p.ratio(t)),
+  for (final p in pairs) ContrastResult(p, p.ratio(t), t),
 ];
 
 /// The nearest lightness of [fg] that passes [pair] under [t], or null when none does.

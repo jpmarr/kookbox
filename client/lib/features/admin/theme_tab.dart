@@ -43,8 +43,10 @@ class _ThemeTabState extends ConsumerState<ThemeTab> {
   PreviewMode _mode = PreviewMode.phone;
   final _unparsed = <String>{};
 
-  void _setUnparsed(String key, bool bad) =>
-      setState(() => bad ? _unparsed.add(key) : _unparsed.remove(key));
+  void _setUnparsed(String key, bool bad) {
+    if (!mounted) return;
+    setState(() => bad ? _unparsed.add(key) : _unparsed.remove(key));
+  }
 
   (String, String) _savedOf(pb.ResolvedTheme? current) {
     if (current == null) return (defaultSkinId, '');
@@ -172,7 +174,7 @@ class _ThemeTabState extends ConsumerState<ThemeTab> {
       onValues: (v) => _edit(() => _values = v),
       onJsonInvalid: (bad) => _setUnparsed('json', bad),
     );
-    final contrast = ContrastPanel(results: results, tokens: theme.tokens);
+    final contrast = ContrastPanel(results: results);
     final modes = _ModeTabs(
       mode: _mode,
       onChanged: (m) => setState(() => _mode = m),
@@ -430,6 +432,10 @@ class _AdvancedJsonState extends State<_AdvancedJson> {
 
   @override
   void dispose() {
+    if (_error != null) {
+      final report = widget.onInvalid;
+      WidgetsBinding.instance.addPostFrameCallback((_) => report(false));
+    }
     _c.dispose();
     _focus.dispose();
     super.dispose();

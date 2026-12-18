@@ -77,7 +77,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
   late final List<int> _savedBytes;
   bool _stack = false, _saving = false;
   final _unparsed = <String>{};
-  late final DateTime _now = parseLocal(widget.list.nowLocal) ?? civilNow();
+  late final DateTime _now = roomNow(widget.list);
   pb.EventSpan? _instants;
   (DateTime, DateTime)? _instantsAt;
   String? _serverError;
@@ -154,14 +154,24 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       seasonShare: _tagList.isEmpty ? 0 : _share,
     );
     if (_kind == _Kind.once) {
-      e.once = _instantsAt == (_from, _until)
-          ? _instants!
-          : pb.EventSpan(
-              startsLocal: formatLocal(_from),
-              endsLocal: formatLocal(_until),
-            );
+      e.once = pb.EventSpan(
+        startsLocal: formatLocal(_from),
+        endsLocal: formatLocal(_until),
+      );
+      if (_instantsAt == (_from, _until)) e.once.mergeFromMessage(_instants!);
     } else {
       e.yearly = pb.YearlyWindow(start: _yearFrom, end: _yearTo);
+    }
+    return e;
+  }
+
+  /// Unchanged times go as the original instants, which wall-clock minutes can't always express.
+  pb.RoomEvent _outgoing() {
+    final e = _build();
+    if (e.hasOnce() && e.once.startsAtUnixMs != 0) {
+      e.once
+        ..clearStartsLocal()
+        ..clearEndsLocal();
     }
     return e;
   }
@@ -196,7 +206,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
           .send(
             pb.Command(
               putRoomEvent: pb.PutRoomEvent(
-                event: _build(),
+                event: _outgoing(),
                 createOnly: _isNew,
               ),
             ),
@@ -537,8 +547,10 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
           enabled: !_saving,
           errors: errors,
           failures: failing.values.toList(),
-          onInvalid: (key, bad) =>
-              setState(() => bad ? _unparsed.add(key) : _unparsed.remove(key)),
+          onInvalid: (key, bad) {
+            if (!mounted) return;
+            setState(() => bad ? _unparsed.add(key) : _unparsed.remove(key));
+          },
           onChanged: (key, json) => _edit(() {
             if (json == null) {
               _patch.remove(key);
@@ -571,7 +583,10 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
           ),
         ),
         const SizedBox(height: 14),
-        ContrastPanel(results: worst.values.toList(), tokens: alone),
+        ContrastPanel(
+          results: worst.values.toList(),
+          blocking: failing.keys.toSet(),
+        ),
       ],
     );
 

@@ -244,8 +244,8 @@ void main() {
       enabled: true,
       patchJson: '{"color.accent":"#66CCFF"}',
       once: pb.EventSpan(
-        startsLocal: '${DateTime.now().year}-12-18T20:00',
-        endsLocal: '${DateTime.now().year}-12-19T02:00',
+        startsLocal: '2030-12-18T20:00',
+        endsLocal: '2030-12-19T02:00',
       ),
     );
 
@@ -387,6 +387,7 @@ void main() {
         await tester.tap(find.byKey(const Key('event-enabled')));
         await tester.pump();
         expect(save(tester, 'event-save').onPressed, isNotNull);
+        expect(find.text('1 already failing'), findsOneWidget);
       },
     );
 
@@ -485,6 +486,7 @@ Future<void> answerList(
         events: events,
         activeIds: active,
         timeZone: 'Europe/London',
+        nowLocal: '2030-12-18T12:00',
       ),
     ),
   );

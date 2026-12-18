@@ -73,14 +73,22 @@ func luminance(c rgb) float64 {
 	return 0.2126*lin(c[0]) + 0.7152*lin(c[1]) + 0.0722*lin(c[2])
 }
 
-// CompositeRatio is the WCAG 2 contrast of fg over layers painted back to front on base, whose alpha is ignored as the shaders do.
+// CompositeRatio is the WCAG 2 contrast of fg over layers painted back to front on base. A translucent base may be
+// shown opaque or over anything, so it is judged at the worst of opaque, over black and over white.
 func CompositeRatio(base string, layers []ColorLayer, fg ColorLayer) float64 {
-	_, under := parseARGB(base)
-	for _, l := range layers {
-		under = l.over(under)
+	alpha, opaque := parseARGB(base)
+	worst := math.Inf(1)
+	for _, under := range []rgb{opaque, ColorLayer{base, 1}.over(rgb{}), ColorLayer{base, 1}.over(rgb{1, 1, 1})} {
+		for _, l := range layers {
+			under = l.over(under)
+		}
+		a, b := luminance(fg.over(under)), luminance(under)
+		worst = min(worst, (max(a, b)+0.05)/(min(a, b)+0.05))
+		if alpha == 1 {
+			break
+		}
 	}
-	a, b := luminance(fg.over(under)), luminance(under)
-	return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+	return worst
 }
 
 // Ratio is the pair's contrast under t, which must hold every key the pair names.

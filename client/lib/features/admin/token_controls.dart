@@ -177,7 +177,7 @@ class TokenRow extends StatelessWidget {
     final notes = [?error, for (final f in failures) '$f'];
     final suggestion = failures.isEmpty || spec.type != TokenType.color
         ? null
-        : suggestPassing(failures.first.pair, tokens, spec.key);
+        : suggestPassing(failures.first.pair, failures.first.tokens, spec.key);
     return Container(
       margin: const EdgeInsets.only(top: 2),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -414,6 +414,10 @@ class _HexFieldState extends State<_HexField> {
 
   @override
   void dispose() {
+    if (_invalid) {
+      final report = widget.onInvalid;
+      WidgetsBinding.instance.addPostFrameCallback((_) => report?.call(false));
+    }
     _c.dispose();
     _focus.dispose();
     super.dispose();

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -50,6 +51,7 @@ class _AdminPageState extends ConsumerState<AdminPage> {
 
   Future<bool> _confirmLeave() async {
     if (!_dirty.value && !_formDirty.value) return true;
+    if (!ref.read(sessionProvider).signedIn) return true;
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
@@ -155,6 +157,10 @@ class _AdminPageState extends ConsumerState<AdminPage> {
                       key: const Key('admin-tabs'),
                       isScrollable: true,
                       tabAlignment: TabAlignment.start,
+                      onTap: (i) => SystemNavigator.routeInformationUpdated(
+                        uri: Uri.parse(adminPath(roomId, events: i == 1)),
+                        replace: true,
+                      ),
                       tabs: const [
                         Tab(text: 'Theme'),
                         Tab(text: 'Events'),

@@ -3,25 +3,30 @@ import 'package:material_ui/material_ui.dart';
 import '../../skin/skin_scope.dart';
 import '../../theme/contrast.dart';
 import '../../theme/core_tokens.dart';
-import '../../theme/tokens.dart';
 import 'admin_ui.dart';
 
 class ContrastPanel extends StatelessWidget {
   const ContrastPanel({
     super.key,
     required this.results,
-    required this.tokens,
+    this.blocking,
     this.shown = 4,
   });
 
   final List<ContrastResult> results;
-  final ThemeTokens tokens;
+
+  /// Labels of the failures that block saving; null when every failure does.
+  final Set<String>? blocking;
   final int shown;
+
+  bool _blocks(ContrastResult r) =>
+      !r.passes && (blocking?.contains(r.pair.label) ?? true);
 
   @override
   Widget build(BuildContext context) {
     final ink = context.tokens.color(Tk.onSurface);
     final failing = results.where((r) => !r.passes).length;
+    final blocks = results.where(_blocks).length;
     final ordered = [...results]
       ..sort((a, b) {
         if (a.passes != b.passes) return a.passes ? 1 : -1;
@@ -37,11 +42,19 @@ class ContrastPanel extends StatelessWidget {
           SectionTitle(
             'Contrast (WCAG)',
             trailing: StatusChip(
-              failing == 0 ? 'All readable' : '$failing blocking',
-              tone: failing == 0 ? ChipTone.good : ChipTone.bad,
+              failing == 0
+                  ? 'All readable'
+                  : blocks == 0
+                  ? '$failing already failing'
+                  : '$blocks blocking',
+              tone: failing == 0
+                  ? ChipTone.good
+                  : blocks == 0
+                  ? ChipTone.neutral
+                  : ChipTone.bad,
             ),
           ),
-          for (final r in visible) _ResultRow(r, tokens),
+          for (final r in visible) _ResultRow(r, blocks: _blocks(r)),
           if (rest > 0)
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 6, 4, 2),
@@ -60,16 +73,16 @@ class ContrastPanel extends StatelessWidget {
 }
 
 class _ResultRow extends StatelessWidget {
-  const _ResultRow(this.r, this.tokens);
+  const _ResultRow(this.r, {required this.blocks});
 
   final ContrastResult r;
-  final ThemeTokens tokens;
+  final bool blocks;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final ink = t.color(Tk.onSurface);
-    final (fg, bg) = r.pair.painted(tokens);
+    final (fg, bg) = r.pair.painted(r.tokens);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
       child: Row(
@@ -104,7 +117,9 @@ class _ResultRow extends StatelessWidget {
               fontWeight: FontWeight.w700,
               color: r.passes
                   ? adminGood
-                  : Color.lerp(t.color(Tk.danger), ink, .3),
+                  : blocks
+                  ? Color.lerp(t.color(Tk.danger), ink, .3)
+                  : ink.withValues(alpha: .7),
             ),
           ),
         ],

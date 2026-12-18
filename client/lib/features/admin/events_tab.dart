@@ -29,8 +29,20 @@ final roomEventsProvider = FutureProvider.autoDispose
       return ref
           .read(roomProvider(roomId).notifier)
           .send(pb.Command(listRoomEvents: pb.ListRoomEvents()))
-          .then((r) => r.listRoomEvents);
+          .then((r) {
+            _fetchedAt[r.listRoomEvents] = DateTime.now();
+            return r.listRoomEvents;
+          });
     });
+
+final _fetchedAt = Expando<DateTime>();
+
+/// The room's wall clock now, advanced from when [list] was fetched.
+DateTime roomNow(pb.ListRoomEventsResult list) {
+  final at = parseLocal(list.nowLocal) ?? civilNow();
+  final fetched = _fetchedAt[list];
+  return fetched == null ? at : at.add(DateTime.now().difference(fetched));
+}
 
 class RoomThemeBase {
   RoomThemeBase(this.skin, this.room);
@@ -137,7 +149,7 @@ class _EventsTabState extends ConsumerState<EventsTab> {
   }
 
   Widget _body(pb.ListRoomEventsResult list) {
-    final now = parseLocal(list.nowLocal) ?? civilNow();
+    final now = roomNow(list);
     final active = list.activeIds.toSet();
     final base = RoomThemeBase.of(ref, widget.roomId);
     final byPhase = <EventPhase, List<pb.RoomEvent>>{};
