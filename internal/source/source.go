@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/url"
 	"time"
 )
 
@@ -40,6 +41,14 @@ type TrackRef struct {
 type ArtRef struct {
 	Source string
 	ID     string
+}
+
+// Path is the server URL that proxies this artwork, or "" for no artwork.
+func (r *ArtRef) Path() string {
+	if r == nil || r.Source == "" || r.ID == "" {
+		return ""
+	}
+	return "/art/" + url.PathEscape(r.Source) + "/" + url.PathEscape(r.ID)
 }
 
 // NodeKind is the type of a browse node.

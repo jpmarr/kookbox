@@ -181,8 +181,8 @@ func (q *Queries) ListQueue(ctx context.Context, roomID int64) ([]QueueEntry, er
 
 const listQueueView = `-- name: ListQueueView :many
 SELECT q.id, q.track_id, q.kind, q.requested_by, q.dedication, q.locked, q.non_autoplay, q.created_at,
-    t.source, t.source_ref, t.title, t.artist_id, t.duration_ms, t.removed_at,
-    ar.name AS artist_name, al.title AS album_title
+    t.source, t.source_ref, t.title, t.artist_id, t.album_id, t.duration_ms, t.removed_at, t.art_ref,
+    ar.name AS artist_name, al.title AS album_title, al.art_path AS album_art_path
 FROM queue_entries q
 JOIN tracks t ON t.id = q.track_id
 LEFT JOIN artists ar ON ar.id = t.artist_id
@@ -192,22 +192,25 @@ ORDER BY q.position
 `
 
 type ListQueueViewRow struct {
-	ID          int64
-	TrackID     int64
-	Kind        string
-	RequestedBy sql.NullString
-	Dedication  sql.NullString
-	Locked      int64
-	NonAutoplay int64
-	CreatedAt   int64
-	Source      string
-	SourceRef   string
-	Title       string
-	ArtistID    sql.NullInt64
-	DurationMs  int64
-	RemovedAt   sql.NullInt64
-	ArtistName  sql.NullString
-	AlbumTitle  sql.NullString
+	ID           int64
+	TrackID      int64
+	Kind         string
+	RequestedBy  sql.NullString
+	Dedication   sql.NullString
+	Locked       int64
+	NonAutoplay  int64
+	CreatedAt    int64
+	Source       string
+	SourceRef    string
+	Title        string
+	ArtistID     sql.NullInt64
+	AlbumID      sql.NullInt64
+	DurationMs   int64
+	RemovedAt    sql.NullInt64
+	ArtRef       sql.NullString
+	ArtistName   sql.NullString
+	AlbumTitle   sql.NullString
+	AlbumArtPath sql.NullString
 }
 
 func (q *Queries) ListQueueView(ctx context.Context, roomID int64) ([]ListQueueViewRow, error) {
@@ -232,10 +235,13 @@ func (q *Queries) ListQueueView(ctx context.Context, roomID int64) ([]ListQueueV
 			&i.SourceRef,
 			&i.Title,
 			&i.ArtistID,
+			&i.AlbumID,
 			&i.DurationMs,
 			&i.RemovedAt,
+			&i.ArtRef,
 			&i.ArtistName,
 			&i.AlbumTitle,
+			&i.AlbumArtPath,
 		); err != nil {
 			return nil, err
 		}
