@@ -22,7 +22,7 @@ func TestEventSwitchesAndRevertsEveryClient(t *testing.T) {
 	}
 
 	ev := &kookboxv1.RoomEvent{
-		Id: "flash", Name: "Flash", Enabled: true, PatchJson: `{"color.accent":"#112233"}`, Fx: []string{"snow"},
+		Id: "flash", Name: "Flash", Enabled: true, PatchJson: `{"color.accent":"#FFD54A"}`, Fx: []string{"snow"},
 	}
 	if res := command(t, conns["member"], &kookboxv1.Command{Id: "x", Kind: &kookboxv1.Command_PutRoomEvent{
 		PutRoomEvent: &kookboxv1.PutRoomEvent{Event: ev},
@@ -43,7 +43,7 @@ func TestEventSwitchesAndRevertsEveryClient(t *testing.T) {
 			id = "e1"
 		}
 		on, _ := awaitTheme(t, c, id)
-		if on.GetActiveEventId() != "flash" || on.GetTokens()["color.accent"].GetColor() != "#FF112233" || len(on.GetFx()) != 1 {
+		if on.GetActiveEventId() != "flash" || on.GetTokens()["color.accent"].GetColor() != "#FFFFD54A" || len(on.GetFx()) != 1 {
 			t.Fatalf("%s saw %v during the event", name, on)
 		}
 		off, _ := awaitTheme(t, c, "")

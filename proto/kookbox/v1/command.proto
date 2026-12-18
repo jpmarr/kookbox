@@ -241,9 +241,11 @@ message DeleteRoomEventResult {}
 
 message ListRoomEvents {}
 
+// time_zone names the zone the local times use: an IANA name, or a description of the server's own zone.
 message ListRoomEventsResult {
   repeated RoomEvent events = 1;
   repeated string active_ids = 2;
+  string time_zone = 3;
 }
 
 // Replaces a track's seasons in this room; none makes it play all year.

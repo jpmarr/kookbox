@@ -486,13 +486,16 @@ const EventSpan$json = {
   '2': [
     {'1': 'starts_at_unix_ms', '3': 1, '4': 1, '5': 3, '10': 'startsAtUnixMs'},
     {'1': 'ends_at_unix_ms', '3': 2, '4': 1, '5': 3, '10': 'endsAtUnixMs'},
+    {'1': 'starts_local', '3': 3, '4': 1, '5': 9, '10': 'startsLocal'},
+    {'1': 'ends_local', '3': 4, '4': 1, '5': 9, '10': 'endsLocal'},
   ],
 };
 
 /// Descriptor for `EventSpan`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List eventSpanDescriptor = $convert.base64Decode(
     'CglFdmVudFNwYW4SKQoRc3RhcnRzX2F0X3VuaXhfbXMYASABKANSDnN0YXJ0c0F0VW5peE1zEi'
-    'UKD2VuZHNfYXRfdW5peF9tcxgCIAEoA1IMZW5kc0F0VW5peE1z');
+    'UKD2VuZHNfYXRfdW5peF9tcxgCIAEoA1IMZW5kc0F0VW5peE1zEiEKDHN0YXJ0c19sb2NhbBgD'
+    'IAEoCVILc3RhcnRzTG9jYWwSHQoKZW5kc19sb2NhbBgEIAEoCVIJZW5kc0xvY2Fs');
 
 @$core.Deprecated('Use roomEventDescriptor instead')
 const RoomEvent$json = {

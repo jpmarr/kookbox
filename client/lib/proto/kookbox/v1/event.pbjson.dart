@@ -214,6 +214,15 @@ const Event$json = {
       '9': 0,
       '10': 'memberChanged'
     },
+    {
+      '1': 'room_events_changed',
+      '3': 28,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.RoomEventsChanged',
+      '9': 0,
+      '10': 'roomEventsChanged'
+    },
   ],
   '8': [
     {'1': 'body'},
@@ -243,7 +252,9 @@ final $typed_data.Uint8List eventDescriptor = $convert.base64Decode(
     'aGVtZV9jaGFuZ2VkGBkgASgLMhgua29va2JveC52MS5UaGVtZUNoYW5nZWRIAFIMdGhlbWVDaG'
     'FuZ2VkEkgKEHByZXNlbmNlX2NoYW5nZWQYGiABKAsyGy5rb29rYm94LnYxLlByZXNlbmNlQ2hh'
     'bmdlZEgAUg9wcmVzZW5jZUNoYW5nZWQSQgoObWVtYmVyX2NoYW5nZWQYGyABKAsyGS5rb29rYm'
-    '94LnYxLk1lbWJlckNoYW5nZWRIAFINbWVtYmVyQ2hhbmdlZEIGCgRib2R5');
+    '94LnYxLk1lbWJlckNoYW5nZWRIAFINbWVtYmVyQ2hhbmdlZBJPChNyb29tX2V2ZW50c19jaGFu'
+    'Z2VkGBwgASgLMh0ua29va2JveC52MS5Sb29tRXZlbnRzQ2hhbmdlZEgAUhFyb29tRXZlbnRzQ2'
+    'hhbmdlZEIGCgRib2R5');
 
 @$core.Deprecated('Use snapshotDescriptor instead')
 const Snapshot$json = {
@@ -401,6 +412,15 @@ const MemberChanged$json = {
 /// Descriptor for `MemberChanged`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List memberChangedDescriptor = $convert
     .base64Decode('Cg1NZW1iZXJDaGFuZ2VkEhcKB3VzZXJfaWQYASABKAlSBnVzZXJJZA==');
+
+@$core.Deprecated('Use roomEventsChangedDescriptor instead')
+const RoomEventsChanged$json = {
+  '1': 'RoomEventsChanged',
+};
+
+/// Descriptor for `RoomEventsChanged`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List roomEventsChangedDescriptor =
+    $convert.base64Decode('ChFSb29tRXZlbnRzQ2hhbmdlZA==');
 
 @$core.Deprecated('Use themeChangedDescriptor instead')
 const ThemeChanged$json = {

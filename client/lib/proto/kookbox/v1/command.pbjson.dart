@@ -1038,13 +1038,15 @@ const ListRoomEventsResult$json = {
       '10': 'events'
     },
     {'1': 'active_ids', '3': 2, '4': 3, '5': 9, '10': 'activeIds'},
+    {'1': 'time_zone', '3': 3, '4': 1, '5': 9, '10': 'timeZone'},
   ],
 };
 
 /// Descriptor for `ListRoomEventsResult`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List listRoomEventsResultDescriptor = $convert.base64Decode(
     'ChRMaXN0Um9vbUV2ZW50c1Jlc3VsdBItCgZldmVudHMYASADKAsyFS5rb29rYm94LnYxLlJvb2'
-    '1FdmVudFIGZXZlbnRzEh0KCmFjdGl2ZV9pZHMYAiADKAlSCWFjdGl2ZUlkcw==');
+    '1FdmVudFIGZXZlbnRzEh0KCmFjdGl2ZV9pZHMYAiADKAlSCWFjdGl2ZUlkcxIbCgl0aW1lX3pv'
+    'bmUYAyABKAlSCHRpbWVab25l');
 
 @$core.Deprecated('Use setTrackSeasonsDescriptor instead')
 const SetTrackSeasons$json = {

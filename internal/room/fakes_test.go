@@ -515,25 +515,26 @@ func (p *scriptedPlayer) send(ev PlayerEvent) {
 }
 
 type subscriber struct {
-	mu       sync.Mutex
-	budget   int
-	refuse   bool
-	dead     bool
-	result   *kookboxv1.JoinRoomResult
-	err      *kookboxv1.Error
-	events   []*kookboxv1.Event
-	nowID    string
-	queue    []string
-	lastSeq  uint64
-	modelErr error
-	policy   bool
-	progress bool
-	windows  []*kookboxv1.PolicyWindow
-	theme    *kookboxv1.ResolvedTheme
-	user     string
-	display  int64
-	present  map[string]*kookboxv1.PresentUser
-	members  []string
+	mu            sync.Mutex
+	budget        int
+	refuse        bool
+	dead          bool
+	result        *kookboxv1.JoinRoomResult
+	err           *kookboxv1.Error
+	events        []*kookboxv1.Event
+	nowID         string
+	queue         []string
+	lastSeq       uint64
+	modelErr      error
+	policy        bool
+	progress      bool
+	windows       []*kookboxv1.PolicyWindow
+	eventsChanged int
+	theme         *kookboxv1.ResolvedTheme
+	user          string
+	display       int64
+	present       map[string]*kookboxv1.PresentUser
+	members       []string
 }
 
 func (s *subscriber) Principal() auth.Principal {
@@ -572,6 +573,13 @@ func (s *subscriber) Deliver(ev *kookboxv1.Event) bool {
 			s.fail("member changed with seq %d", ev.GetSeq())
 		}
 		s.members = append(s.members, mc.GetUserId())
+		return true
+	}
+	if ev.GetRoomEventsChanged() != nil {
+		if ev.GetSeq() != 0 {
+			s.fail("room events changed with seq %d", ev.GetSeq())
+		}
+		s.eventsChanged++
 		return true
 	}
 	if ev.GetProgressChanged() != nil {

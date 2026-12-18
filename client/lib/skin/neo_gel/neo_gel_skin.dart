@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../motion/choreographed_queue.dart';
 import '../../motion/motion_profile.dart';
+import '../../theme/contrast.dart';
 import '../../theme/core_tokens.dart';
 import '../../theme/tokens.dart';
 import '../common.dart';
@@ -110,6 +111,61 @@ class NeoGelSkin extends Skin {
 
   @override
   TokenPatch get highContrast => _highContrast;
+
+  // Panels are translucent onSurface glass; the shader's art-lit blobs are not modelled.
+  static const _panel = [ContrastLayer(Tk.onSurface, .12)];
+  static const _pollWell = [ContrastLayer(Tk.onSurface, .07)];
+
+  @override
+  List<ContrastPair> get contrastPairs => const [
+    ContrastPair(
+      'Text on panels',
+      fg: ContrastLayer(Tk.onSurface),
+      layers: _panel,
+      base: Tk.background,
+    ),
+    ContrastPair(
+      'Secondary text',
+      fg: ContrastLayer(Tk.onSurface, .55),
+      layers: _panel,
+      base: Tk.background,
+    ),
+    ContrastPair(
+      'Keep votes',
+      fg: ContrastLayer(NgTk.keep),
+      layers: _pollWell,
+      base: Tk.background,
+    ),
+    ContrastPair(
+      'Skip votes',
+      fg: ContrastLayer(Tk.danger),
+      layers: _pollWell,
+      base: Tk.background,
+    ),
+    ContrastPair(
+      'Accent highlights',
+      fg: ContrastLayer(Tk.accent),
+      layers: _panel,
+      base: Tk.background,
+      min: uiContrast,
+    ),
+    ContrastPair(
+      'Dedications',
+      fg: ContrastLayer(Tk.onBalloon),
+      base: Tk.balloon,
+    ),
+    ContrastPair('Buttons', fg: ContrastLayer(Tk.onAccent), base: Tk.accent),
+    ContrastPair(
+      'Keep buttons',
+      fg: ContrastLayer(Tk.onAccent),
+      base: NgTk.keep,
+    ),
+    ContrastPair(
+      'Skip buttons',
+      fg: ContrastLayer(Tk.onAccent),
+      base: Tk.danger,
+    ),
+  ];
 
   @override
   MotionProfile get motion => MotionProfile.neoGel;

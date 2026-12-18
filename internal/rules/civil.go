@@ -64,3 +64,8 @@ func StartOfDay(y int, m time.Month, d int, loc *time.Location) time.Time {
 func NextMidnight(now time.Time, loc *time.Location) time.Time {
 	return dateIn(now, loc).add(1).at(0, loc)
 }
+
+// At is the instant the wall clock in loc reads hour:minute on y-m-d, resolved as civilDate.at does.
+func At(y int, m time.Month, d, hour, minute int, loc *time.Location) time.Time {
+	return civilDate{y, m, d}.add(0).at(hour*60+minute, loc)
+}

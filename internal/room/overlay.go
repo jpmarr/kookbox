@@ -3,6 +3,7 @@ package room
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -45,6 +46,7 @@ type (
 		ctx   context.Context
 		by    string
 		event StoredEvent
+		local *[2]string
 		reply chan *kookboxv1.Error
 	}
 	msgDeleteEvent struct {
@@ -81,6 +83,8 @@ type overlays struct {
 	windows bool
 	timer   *time.Timer
 	gen     int
+	// changed: the events were edited since RoomEventsChanged was last sent.
+	changed bool
 }
 
 // PutRoomEvent creates or replaces an event overlay.
@@ -88,11 +92,11 @@ func (r *Room) PutRoomEvent(ctx context.Context, p auth.Principal, req *kookboxv
 	if e := r.allowed(p, rules.ManageRoom, eventsDenied); e != nil {
 		return nil, e
 	}
-	ev, e := storedEvent(req.GetEvent())
+	ev, local, e := storedEvent(req.GetEvent())
 	if e != nil {
 		return nil, e
 	}
-	if e := r.ask(ctx, msgPutEvent{ctx: ctx, by: p.UserID, event: ev, reply: make(chan *kookboxv1.Error, 1)}); e != nil {
+	if e := r.ask(ctx, msgPutEvent{ctx: ctx, by: p.UserID, event: ev, local: local, reply: make(chan *kookboxv1.Error, 1)}); e != nil {
 		return nil, e
 	}
 	return &kookboxv1.PutRoomEventResult{}, nil
@@ -170,44 +174,72 @@ func tagsValid(tags []string) bool {
 	return true
 }
 
-func storedEvent(pe *kookboxv1.RoomEvent) (StoredEvent, *kookboxv1.Error) {
+// storedEvent returns the span's wall-clock times when they are set; the room converts them in its zone.
+func storedEvent(pe *kookboxv1.RoomEvent) (StoredEvent, *[2]string, *kookboxv1.Error) {
 	switch {
 	case !theme.ValidSlug(pe.GetId()):
-		return StoredEvent{}, invalidErr("an event id is 1-40 lowercase letters, digits or dashes")
+		return StoredEvent{}, nil, invalidErr("an event id is 1-40 lowercase letters, digits or dashes")
 	case utf8.RuneCountInString(pe.GetName()) > maxEventName:
-		return StoredEvent{}, invalidErr("the event name is too long")
+		return StoredEvent{}, nil, invalidErr("the event name is too long")
 	case pe.GetPriority() < -maxEventPriority || pe.GetPriority() > maxEventPriority:
-		return StoredEvent{}, invalidErr("priority must be between -1000 and 1000")
+		return StoredEvent{}, nil, invalidErr("priority must be between -1000 and 1000")
 	case pe.GetSeasonShare() > theme.MaxSeasonShare:
-		return StoredEvent{}, invalidErr("season share must be between 0 and 100")
+		return StoredEvent{}, nil, invalidErr("season share must be between 0 and 100")
 	case len(pe.GetSeasonTags()) > maxEventTags || !tagsValid(pe.GetSeasonTags()):
-		return StoredEvent{}, invalidErr("season tags are up to 16 lowercase slugs")
+		return StoredEvent{}, nil, invalidErr("season tags are up to 16 lowercase slugs")
 	}
 	ev := StoredEvent{
 		ID: pe.GetId(), Name: pe.GetName(), Priority: int(pe.GetPriority()), Enabled: pe.GetEnabled(),
 		Patch: []byte(cmp.Or(strings.TrimSpace(pe.GetPatchJson()), "{}")), Fx: slices.Compact(slices.Sorted(slices.Values(pe.GetFx()))),
 		SeasonTags: slices.Compact(slices.Sorted(slices.Values(pe.GetSeasonTags()))), SeasonShare: int(pe.GetSeasonShare()),
 	}
+	var local *[2]string
 	switch s := pe.GetSchedule().(type) {
 	case *kookboxv1.RoomEvent_Once:
+		if s.Once.GetStartsLocal() != "" || s.Once.GetEndsLocal() != "" {
+			return ev, &[2]string{s.Once.GetStartsLocal(), s.Once.GetEndsLocal()}, nil
+		}
 		ev.Schedule.From = time.UnixMilli(s.Once.GetStartsAtUnixMs())
 		ev.Schedule.Until = time.UnixMilli(s.Once.GetEndsAtUnixMs())
 	case *kookboxv1.RoomEvent_Yearly:
 		w, e := yearlyWindow(s.Yearly)
 		if e != nil {
-			return StoredEvent{}, e
+			return StoredEvent{}, nil, e
 		}
 		ev.Schedule.Yearly = w
 	default:
-		return StoredEvent{}, invalidErr("an event needs a schedule")
+		return StoredEvent{}, nil, invalidErr("an event needs a schedule")
 	}
 	if err := ev.Schedule.Validate(); err != nil {
-		return StoredEvent{}, invalidErr(err.Error())
+		return StoredEvent{}, nil, invalidErr(err.Error())
 	}
-	return ev, nil
+	return ev, local, nil
 }
 
-func protoEvent(e StoredEvent) *kookboxv1.RoomEvent {
+const localLayout = "2006-01-02T15:04"
+
+func civilInstant(s string, loc *time.Location) (time.Time, bool) {
+	t, err := time.Parse(localLayout, s)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return rules.At(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), loc), true
+}
+
+func (r *Room) localSpan(ev *StoredEvent, local [2]string) *kookboxv1.Error {
+	from, ok1 := civilInstant(local[0], r.q.loc)
+	until, ok2 := civilInstant(local[1], r.q.loc)
+	if !ok1 || !ok2 {
+		return invalidErr("local times are YYYY-MM-DDTHH:MM")
+	}
+	ev.Schedule.From, ev.Schedule.Until = from, until
+	if err := ev.Schedule.Validate(); err != nil {
+		return invalidErr(err.Error())
+	}
+	return nil
+}
+
+func protoEvent(e StoredEvent, loc *time.Location) *kookboxv1.RoomEvent {
 	out := &kookboxv1.RoomEvent{
 		Id: e.ID, Name: e.Name, Priority: int32(e.Priority), Enabled: e.Enabled, PatchJson: string(e.Patch),
 		Fx: e.Fx, SeasonTags: e.SeasonTags, SeasonShare: uint32(e.SeasonShare),
@@ -217,6 +249,7 @@ func protoEvent(e StoredEvent) *kookboxv1.RoomEvent {
 	} else {
 		out.Schedule = &kookboxv1.RoomEvent_Once{Once: &kookboxv1.EventSpan{
 			StartsAtUnixMs: e.Schedule.From.UnixMilli(), EndsAtUnixMs: e.Schedule.Until.UnixMilli(),
+			StartsLocal: e.Schedule.From.In(loc).Format(localLayout), EndsLocal: e.Schedule.Until.In(loc).Format(localLayout),
 		}}
 	}
 	return out
@@ -247,19 +280,32 @@ func trackSeasons(in []*kookboxv1.TrackSeason) ([]TrackSeason, *kookboxv1.Error)
 	return out, nil
 }
 
-func (r *Room) compileEvents() {
-	skin := r.theme.skin
-	r.ov.all = r.ov.all[:0]
-	for _, se := range r.ov.stored {
+func (r *Room) compileEvents() { r.ov.all = r.compile(r.theme.skin, r.ov.stored, true) }
+
+func (r *Room) compile(skin *theme.Schema, stored []StoredEvent, warn bool) []theme.Event {
+	out := make([]theme.Event, 0, len(stored))
+	for _, se := range stored {
 		patch, errs := skin.Validate(se.Patch)
-		if len(errs) > 0 {
+		if len(errs) > 0 && warn {
 			r.log.Warn("dropped event tokens the skin doesn't accept", "event", se.ID, "skin", skin.ID, "errors", theme.Errors(errs))
 		}
-		r.ov.all = append(r.ov.all, theme.Event{
+		out = append(out, theme.Event{
 			ID: se.ID, Name: se.Name, Priority: se.Priority, Enabled: se.Enabled, Patch: patch, Fx: se.Fx,
 			SeasonTags: se.SeasonTags, SeasonShare: se.SeasonShare, Schedule: se.Schedule,
 		})
 	}
+	return out
+}
+
+// unreadable reports contrast failures the candidate theme and events add or worsen; existing ones may stay.
+func (r *Room) unreadable(skin *theme.Schema, tokens theme.Tokens, events []theme.Event) *kookboxv1.Error {
+	now := time.Now()
+	before := theme.Violations(r.theme.skin, r.theme.tokens, r.ov.all, now, r.q.loc)
+	after := theme.Violations(skin, tokens, events, now, r.q.loc)
+	if regs := theme.Regressions(before, after); len(regs) > 0 {
+		return invalidErr(theme.ViolationErrors(regs))
+	}
+	return nil
 }
 
 func (r *Room) loadEvents(ctx context.Context) error {
@@ -292,6 +338,10 @@ func (r *Room) applyEvents(ctx context.Context, how resync) error {
 	today := theme.Today(now, r.q.loc)
 	gained := slices.ContainsFunc(tags, func(t string) bool { return !slices.Contains(r.ov.tags, t) })
 	changed := how != resyncChanged || gained || !slices.Equal(tags, r.ov.tags) || (r.ov.windows && today != r.ov.today)
+	if r.ov.changed || !slices.EqualFunc(active, r.theme.events, func(a, b theme.Event) bool { return a.ID == b.ID }) {
+		r.ov.changed = false
+		r.broadcastEventsChanged()
+	}
 	r.theme.events = active
 	r.publishTheme()
 	r.ov.tags, r.ov.share, r.ov.today = tags, share, today
@@ -502,12 +552,23 @@ func (r *Room) putEvent(ctx context.Context, m msgPutEvent) error {
 			return nil
 		}
 	}
+	if m.local != nil {
+		if e := r.localSpan(&m.event, *m.local); e != nil {
+			m.reply <- e
+			return nil
+		}
+	}
+	stored := append(slices.DeleteFunc(slices.Clone(r.ov.stored), func(e StoredEvent) bool { return e.ID == m.event.ID }), m.event)
+	if e := r.unreadable(r.theme.skin, r.theme.tokens, r.compile(r.theme.skin, stored, false)); e != nil {
+		m.reply <- e
+		return nil
+	}
 	if err := r.cfg.Store.PutEvent(m.ctx, r.cfg.ID, m.event, m.by, time.Now()); err != nil {
 		r.log.Error("saving an event", "err", err)
 		m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
 		return nil
 	}
-	r.ov.stored = append(slices.DeleteFunc(r.ov.stored, func(e StoredEvent) bool { return e.ID == m.event.ID }), m.event)
+	r.ov.stored, r.ov.changed = stored, true
 	r.compileEvents()
 	m.reply <- nil
 	return r.applyEvents(ctx, resyncChanged)
@@ -532,7 +593,7 @@ func (r *Room) deleteEvent(ctx context.Context, m msgDeleteEvent) error {
 		m.reply <- invalidErr("unknown event")
 		return nil
 	}
-	r.ov.stored = slices.DeleteFunc(r.ov.stored, func(e StoredEvent) bool { return e.ID == m.id })
+	r.ov.stored, r.ov.changed = slices.DeleteFunc(r.ov.stored, func(e StoredEvent) bool { return e.ID == m.id }), true
 	r.compileEvents()
 	m.reply <- nil
 	return r.applyEvents(ctx, resyncChanged)
@@ -544,8 +605,9 @@ func (r *Room) listEvents(m msgListEvents) {
 		return
 	}
 	for _, e := range r.ov.stored {
-		m.out.Events = append(m.out.Events, protoEvent(e))
+		m.out.Events = append(m.out.Events, protoEvent(e, r.q.loc))
 	}
+	m.out.TimeZone = r.zoneName(time.Now())
 	for _, e := range r.theme.events {
 		m.out.ActiveIds = append(m.out.ActiveIds, e.ID)
 	}
@@ -573,4 +635,26 @@ func (r *Room) setSeasons(ctx context.Context, m msgSetSeasons) error {
 	}
 	r.ov.windows = windows
 	return r.applyEvents(ctx, resyncAlways)
+}
+
+func (r *Room) zoneName(now time.Time) string {
+	if r.q.set.TimeZone != "" && r.q.loc.String() == r.q.set.TimeZone {
+		return r.q.set.TimeZone
+	}
+	name, off := now.In(r.q.loc).Zone()
+	sign := '+'
+	if off < 0 {
+		sign, off = '-', -off
+	}
+	return fmt.Sprintf("server time (%s, UTC%c%02d:%02d)", name, sign, off/3600, off%3600/60)
+}
+
+func (r *Room) broadcastEventsChanged() {
+	ev := &kookboxv1.Event{RoomId: r.cfg.Slug, AtUnixMs: time.Now().UnixMilli(),
+		Body: &kookboxv1.Event_RoomEventsChanged{RoomEventsChanged: &kookboxv1.RoomEventsChanged{}}}
+	for sub := range r.subs {
+		if !sub.Deliver(ev) {
+			r.dropSub(sub)
+		}
+	}
 }

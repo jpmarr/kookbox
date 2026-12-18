@@ -72,7 +72,7 @@ func TestEventStartsAndRevertsDuringSession(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := quotaRoom(t, nil)
 		base := f.snapshot(t).GetTheme()
-		f.mustPutEvent(t, onceEvent("party", 0, 10*time.Minute, 20*time.Minute, `{"color.accent":"#112233"}`, "snow"))
+		f.mustPutEvent(t, onceEvent("party", 0, 10*time.Minute, 20*time.Minute, `{"color.accent":"#FFD54A"}`, "snow"))
 		synctest.Wait()
 		if n := len(f.themeEvents()); n != 0 {
 			t.Fatalf("%d theme changes before the event", n)
@@ -80,7 +80,7 @@ func TestEventStartsAndRevertsDuringSession(t *testing.T) {
 
 		after(10*time.Minute + time.Second)
 		on := f.lastTheme(t)
-		if on.GetActiveEventId() != "party" || token(on, "color.accent") != "#FF112233" || !slices.Equal(on.GetFx(), []string{"snow"}) {
+		if on.GetActiveEventId() != "party" || token(on, "color.accent") != "#FFFFD54A" || !slices.Equal(on.GetFx(), []string{"snow"}) {
 			t.Fatalf("event theme %v", on)
 		}
 		if on.GetRoomTokensJson() != base.GetRoomTokensJson() {
@@ -110,7 +110,7 @@ func TestOverlappingEventsMergeByPriority(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := quotaRoom(t, nil)
 		f.mustPutEvent(t, onceEvent("low", 1, time.Minute, 30*time.Minute, `{"color.accent":"#FF0000","radius.tile":4}`, "snow"))
-		f.mustPutEvent(t, onceEvent("high", 5, 10*time.Minute, 20*time.Minute, `{"color.accent":"#0000FF"}`, "glow"))
+		f.mustPutEvent(t, onceEvent("high", 5, 10*time.Minute, 20*time.Minute, `{"color.accent":"#66CCFF"}`, "glow"))
 
 		after(5 * time.Minute)
 		th := f.lastTheme(t)
@@ -119,7 +119,7 @@ func TestOverlappingEventsMergeByPriority(t *testing.T) {
 		}
 		after(10 * time.Minute)
 		th = f.lastTheme(t)
-		if th.GetActiveEventId() != "high" || token(th, "color.accent") != "#FF0000FF" || token(th, "radius.tile") != 4.0 ||
+		if th.GetActiveEventId() != "high" || token(th, "color.accent") != "#FF66CCFF" || token(th, "radius.tile") != 4.0 ||
 			!slices.Equal(th.GetFx(), []string{"glow", "snow"}) {
 			t.Fatalf("both: %v", th)
 		}
@@ -135,7 +135,7 @@ func TestOverlappingEventsMergeByPriority(t *testing.T) {
 func TestYearlyEventFollowsTheRoomTimeZone(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := quotaRoom(t, func(m *memStore) { m.policies.TimeZone = "Pacific/Auckland" })
-		ev := &kookboxv1.RoomEvent{Id: "second", Enabled: true, PatchJson: `{"color.accent":"#123456"}`, Schedule: yearly(1, 2, 1, 2)}
+		ev := &kookboxv1.RoomEvent{Id: "second", Enabled: true, PatchJson: `{"color.accent":"#A0E0FF"}`, Schedule: yearly(1, 2, 1, 2)}
 		f.mustPutEvent(t, ev)
 		nz, _ := time.LoadLocation("Pacific/Auckland")
 		start := time.Date(time.Now().In(nz).Year(), 1, 2, 0, 0, 0, 0, nz)
@@ -168,7 +168,7 @@ func TestYearlyEventFollowsTheRoomTimeZone(t *testing.T) {
 func TestEventEditsDeletesAndList(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := quotaRoom(t, nil)
-		ev := onceEvent("party", 0, -time.Minute, time.Hour, `{"color.accent":"#112233"}`)
+		ev := onceEvent("party", 0, -time.Minute, time.Hour, `{"color.accent":"#FFD54A"}`)
 		ev.Enabled = false
 		f.mustPutEvent(t, ev)
 		synctest.Wait()
@@ -182,16 +182,16 @@ func TestEventEditsDeletesAndList(t *testing.T) {
 		if th := f.lastTheme(t); th.GetActiveEventId() != "party" {
 			t.Fatalf("enabled event %v", th)
 		}
-		ev.PatchJson = `{"color.accent":"#445566"}`
+		ev.PatchJson = `{"color.accent":"#FFB04A"}`
 		f.mustPutEvent(t, ev)
 		synctest.Wait()
-		if th := f.lastTheme(t); token(th, "color.accent") != "#FF445566" {
+		if th := f.lastTheme(t); token(th, "color.accent") != "#FFFFB04A" {
 			t.Fatalf("edited active event %v", th)
 		}
 
 		res, e := f.r.ListRoomEvents(context.Background(), auth.Principal{UserID: "own"}, &kookboxv1.ListRoomEvents{})
 		if e != nil || len(res.GetEvents()) != 1 || !slices.Equal(res.GetActiveIds(), []string{"party"}) ||
-			res.GetEvents()[0].GetPatchJson() != `{"color.accent":"#445566"}` {
+			res.GetEvents()[0].GetPatchJson() != `{"color.accent":"#FFB04A"}` {
 			t.Fatalf("list %v %v", res, e)
 		}
 
@@ -252,7 +252,7 @@ func TestPutRoomEventValidation(t *testing.T) {
 func TestSkinChangeRecompilesEvents(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := quotaRoom(t, nil)
-		f.mustPutEvent(t, onceEvent("snowy", 0, -time.Minute, time.Hour, `{"color.accent":"#112233"}`, "snow"))
+		f.mustPutEvent(t, onceEvent("snowy", 0, -time.Minute, time.Hour, `{"radius.tile":3}`, "snow"))
 		synctest.Wait()
 		if th := f.lastTheme(t); !slices.Equal(th.GetFx(), []string{"snow"}) {
 			t.Fatalf("neo-gel %v", th)
@@ -262,7 +262,7 @@ func TestSkinChangeRecompilesEvents(t *testing.T) {
 		}
 		synctest.Wait()
 		th := f.lastTheme(t)
-		if th.GetSkinId() != "minimal" || th.GetActiveEventId() != "snowy" || len(th.GetFx()) != 0 || token(th, "color.accent") != "#FF112233" {
+		if th.GetSkinId() != "minimal" || th.GetActiveEventId() != "snowy" || len(th.GetFx()) != 0 || token(th, "radius.tile") != 3.0 {
 			t.Fatalf("minimal %v", th)
 		}
 		checkModel(t, f.r, f.sub)

@@ -10,6 +10,7 @@ export '../domain/poll.dart' show PollPhase;
 import '../motion/motion_profile.dart';
 import '../protocol/protocol.dart';
 import '../theme/core_tokens.dart';
+import '../theme/contrast.dart';
 import '../theme/tokens.dart';
 
 enum FxSlot { snow, sparkle, glow }
@@ -388,6 +389,9 @@ abstract class Skin {
   Set<String> get shaders => const {};
   Set<String> get assets => const {};
 
+  /// The colour combinations a theme must keep readable; checked on the token values, not the live art.
+  List<ContrastPair> get contrastPairs => const [];
+
   ThemeData material(ThemeTokens t);
 
   /// Flow height of a queue tile, before text scaling.
@@ -437,6 +441,25 @@ abstract class Skin {
       final error = schema.specs[key]?.check(highContrast.values[key]);
       if (schema.specs[key] == null || error != null) {
         throw ArgumentError('$id high-contrast $key: ${error ?? 'unknown'}');
+      }
+    }
+    final labels = <String>{};
+    for (final p in contrastPairs) {
+      if (!labels.add(p.label)) {
+        throw ArgumentError('$id has two contrast pairs named ${p.label}');
+      }
+      for (final key in p.keys) {
+        if (schema.specs[key]?.type != TokenType.color) {
+          throw ArgumentError('$id contrast ${p.label}: $key is not a colour');
+        }
+      }
+    }
+    for (final tokens in [
+      schema.defaults,
+      schema.defaults.apply(highContrast),
+    ]) {
+      for (final r in checkContrast(contrastPairs, tokens)) {
+        if (!r.passes) throw ArgumentError('$id defaults: $r');
       }
     }
   }

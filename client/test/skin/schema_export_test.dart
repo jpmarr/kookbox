@@ -26,7 +26,13 @@ String exportSchema(Skin skin) {
       k: _value(skin.schema.defaults[k]!),
   };
   final fx = [for (final f in skin.supportedFx) f.name]..sort();
-  return '${const JsonEncoder.withIndent('  ').convert({'id': skin.id, 'specs': specs, 'defaults': defaults, 'fx': fx})}\n';
+  return '${const JsonEncoder.withIndent('  ').convert({
+    'id': skin.id,
+    'specs': specs,
+    'defaults': defaults,
+    'fx': fx,
+    'contrast': [for (final p in skin.contrastPairs) p.toJson()],
+  })}\n';
 }
 
 void main() {

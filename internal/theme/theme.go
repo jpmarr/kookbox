@@ -58,6 +58,7 @@ type Schema struct {
 	Specs    map[string]Spec
 	Defaults Tokens
 	Fx       map[string]bool
+	Contrast []ContrastPair
 }
 
 // FieldError is one problem with a theme; an empty Key means the whole document.
@@ -198,8 +199,19 @@ type Event struct {
 	Schedule    Schedule
 }
 
-// Resolve applies skin defaults ← room ← events (priority ascending, id descending on ties).
-func Resolve(s *Schema, room Tokens, events []Event) *kookboxv1.ResolvedTheme {
+func byPriority(events []Event) []Event {
+	ordered := slices.Clone(events)
+	slices.SortStableFunc(ordered, func(a, b Event) int {
+		if a.Priority != b.Priority {
+			return a.Priority - b.Priority
+		}
+		return strings.Compare(b.ID, a.ID)
+	})
+	return ordered
+}
+
+// Merge applies skin defaults ← room ← events (priority ascending, id descending on ties).
+func (s *Schema) Merge(room Tokens, events []Event) Tokens {
 	tokens := make(Tokens, len(s.Defaults))
 	for k, v := range s.Defaults {
 		tokens[k] = v
@@ -212,16 +224,18 @@ func Resolve(s *Schema, room Tokens, events []Event) *kookboxv1.ResolvedTheme {
 		}
 	}
 	apply(room)
-	ordered := slices.Clone(events)
-	slices.SortStableFunc(ordered, func(a, b Event) int {
-		if a.Priority != b.Priority {
-			return a.Priority - b.Priority
-		}
-		return strings.Compare(b.ID, a.ID)
-	})
+	for _, e := range byPriority(events) {
+		apply(e.Patch)
+	}
+	return tokens
+}
+
+// Resolve is Merge plus the events' supported FX and the winning event.
+func Resolve(s *Schema, room Tokens, events []Event) *kookboxv1.ResolvedTheme {
+	tokens := s.Merge(room, events)
+	ordered := byPriority(events)
 	fx := map[string]bool{}
 	for _, e := range ordered {
-		apply(e.Patch)
 		for _, f := range e.Fx {
 			if s.Fx[f] {
 				fx[f] = true
@@ -303,6 +317,7 @@ type schemaFile struct {
 	Specs    []Spec         `json:"specs"`
 	Defaults map[string]any `json:"defaults"`
 	Fx       []string       `json:"fx"`
+	Contrast []ContrastPair `json:"contrast"`
 }
 
 func parseCatalog(files map[string][]byte) (*Catalog, error) {
@@ -370,6 +385,20 @@ func parseSchema(b []byte) (*Schema, error) {
 	}
 	for _, x := range f.Fx {
 		s.Fx[x] = true
+	}
+	labels := map[string]bool{}
+	for _, p := range f.Contrast {
+		if labels[p.Label] {
+			return nil, fmt.Errorf("duplicate contrast pair %q", p.Label)
+		}
+		labels[p.Label] = true
+		if err := p.validate(s); err != nil {
+			return nil, fmt.Errorf("contrast %q: %w", p.Label, err)
+		}
+	}
+	s.Contrast = f.Contrast
+	if fails := s.Check(s.Defaults); len(fails) > 0 {
+		return nil, fmt.Errorf("the defaults fail contrast: %s", fails[0])
 	}
 	return s, nil
 }

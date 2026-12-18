@@ -507,6 +507,7 @@ func (r *Room) setTimeZone(m msgSetTimeZone) *kookboxv1.Error {
 		return rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
 	}
 	r.q.set.TimeZone, r.q.loc = m.zone, m.loc
+	r.ov.changed = true
 	r.pushWindows("")
 	r.armPolicyTimer()
 	return nil

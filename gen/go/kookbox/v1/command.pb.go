@@ -2670,10 +2670,12 @@ func (*ListRoomEvents) Descriptor() ([]byte, []int) {
 	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{33}
 }
 
+// time_zone names the zone the local times use: an IANA name, or a description of the server's own zone.
 type ListRoomEventsResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Events        []*RoomEvent           `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
 	ActiveIds     []string               `protobuf:"bytes,2,rep,name=active_ids,json=activeIds,proto3" json:"active_ids,omitempty"`
+	TimeZone      string                 `protobuf:"bytes,3,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2720,6 +2722,13 @@ func (x *ListRoomEventsResult) GetActiveIds() []string {
 		return x.ActiveIds
 	}
 	return nil
+}
+
+func (x *ListRoomEventsResult) GetTimeZone() string {
+	if x != nil {
+		return x.TimeZone
+	}
+	return ""
 }
 
 // Replaces a track's seasons in this room; none makes it play all year.
@@ -3194,11 +3203,12 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\x0fDeleteRoomEvent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"\x17\n" +
 	"\x15DeleteRoomEventResult\"\x10\n" +
-	"\x0eListRoomEvents\"d\n" +
+	"\x0eListRoomEvents\"\x81\x01\n" +
 	"\x14ListRoomEventsResult\x12-\n" +
 	"\x06events\x18\x01 \x03(\v2\x15.kookbox.v1.RoomEventR\x06events\x12\x1d\n" +
 	"\n" +
-	"active_ids\x18\x02 \x03(\tR\tactiveIds\"p\n" +
+	"active_ids\x18\x02 \x03(\tR\tactiveIds\x12\x1b\n" +
+	"\ttime_zone\x18\x03 \x01(\tR\btimeZone\"p\n" +
 	"\x0fSetTrackSeasons\x12*\n" +
 	"\x05track\x18\x01 \x01(\v2\x14.kookbox.v1.TrackRefR\x05track\x121\n" +
 	"\aseasons\x18\x02 \x03(\v2\x17.kookbox.v1.TrackSeasonR\aseasons\"\x17\n" +

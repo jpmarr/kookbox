@@ -8,6 +8,7 @@ import '../../domain/room_strip.dart';
 import '../../motion/choreographed_queue.dart';
 import '../../motion/motion_profile.dart';
 import '../../protocol/protocol.dart';
+import '../../theme/contrast.dart';
 import '../../theme/core_tokens.dart';
 import '../../theme/tokens.dart';
 import '../../ui/avatar.dart';
@@ -84,6 +85,48 @@ class MinimalSkin extends Skin {
 
   @override
   TokenPatch get highContrast => _highContrast;
+
+  @override
+  List<ContrastPair> get contrastPairs => const [
+    ContrastPair(
+      'Text on surfaces',
+      fg: ContrastLayer(Tk.onSurface),
+      base: Tk.surface,
+    ),
+    ContrastPair(
+      'Text on the background',
+      fg: ContrastLayer(Tk.onSurface),
+      base: Tk.background,
+    ),
+    ContrastPair(
+      'Secondary text',
+      fg: ContrastLayer(Tk.muted),
+      base: Tk.surface,
+    ),
+    ContrastPair(
+      'Secondary text on the background',
+      fg: ContrastLayer(Tk.muted),
+      base: Tk.background,
+    ),
+    ContrastPair(
+      'Dedications',
+      fg: ContrastLayer(Tk.onBalloon),
+      base: Tk.background,
+    ),
+    ContrastPair('Buttons', fg: ContrastLayer(Tk.onAccent), base: Tk.accent),
+    ContrastPair(
+      'Accent highlights',
+      fg: ContrastLayer(Tk.accent),
+      base: Tk.background,
+      min: uiContrast,
+    ),
+    ContrastPair(
+      'Skip votes',
+      fg: ContrastLayer(Tk.danger),
+      base: Tk.surface,
+      min: uiContrast,
+    ),
+  ];
 
   @override
   MotionProfile get motion => MotionProfile.minimal;

@@ -148,5 +148,79 @@
     "avatar.pink": "#FFC2185B",
     "rule.width": 1.0
   },
-  "fx": []
+  "fx": [],
+  "contrast": [
+    {
+      "label": "Text on surfaces",
+      "fg": {
+        "key": "color.onSurface",
+        "alpha": 1.0
+      },
+      "base": "color.surface",
+      "min": 4.5
+    },
+    {
+      "label": "Text on the background",
+      "fg": {
+        "key": "color.onSurface",
+        "alpha": 1.0
+      },
+      "base": "color.background",
+      "min": 4.5
+    },
+    {
+      "label": "Secondary text",
+      "fg": {
+        "key": "color.muted",
+        "alpha": 1.0
+      },
+      "base": "color.surface",
+      "min": 4.5
+    },
+    {
+      "label": "Secondary text on the background",
+      "fg": {
+        "key": "color.muted",
+        "alpha": 1.0
+      },
+      "base": "color.background",
+      "min": 4.5
+    },
+    {
+      "label": "Dedications",
+      "fg": {
+        "key": "color.onBalloon",
+        "alpha": 1.0
+      },
+      "base": "color.background",
+      "min": 4.5
+    },
+    {
+      "label": "Buttons",
+      "fg": {
+        "key": "color.onAccent",
+        "alpha": 1.0
+      },
+      "base": "color.accent",
+      "min": 4.5
+    },
+    {
+      "label": "Accent highlights",
+      "fg": {
+        "key": "color.accent",
+        "alpha": 1.0
+      },
+      "base": "color.background",
+      "min": 3.0
+    },
+    {
+      "label": "Skip votes",
+      "fg": {
+        "key": "color.danger",
+        "alpha": 1.0
+      },
+      "base": "color.surface",
+      "min": 3.0
+    }
+  ]
 }

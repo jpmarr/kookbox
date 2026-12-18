@@ -1160,10 +1160,14 @@ func (x *YearlyWindow) GetEnd() *MonthDay {
 	return nil
 }
 
+// The local fields are wall-clock YYYY-MM-DDTHH:MM in the room's time zone; when set on a put they win over the
+// instants. A skipped time resolves to the clock change, a repeated one to its first occurrence. The end is exclusive.
 type EventSpan struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	StartsAtUnixMs int64                  `protobuf:"varint,1,opt,name=starts_at_unix_ms,json=startsAtUnixMs,proto3" json:"starts_at_unix_ms,omitempty"`
 	EndsAtUnixMs   int64                  `protobuf:"varint,2,opt,name=ends_at_unix_ms,json=endsAtUnixMs,proto3" json:"ends_at_unix_ms,omitempty"`
+	StartsLocal    string                 `protobuf:"bytes,3,opt,name=starts_local,json=startsLocal,proto3" json:"starts_local,omitempty"`
+	EndsLocal      string                 `protobuf:"bytes,4,opt,name=ends_local,json=endsLocal,proto3" json:"ends_local,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -1210,6 +1214,20 @@ func (x *EventSpan) GetEndsAtUnixMs() int64 {
 		return x.EndsAtUnixMs
 	}
 	return 0
+}
+
+func (x *EventSpan) GetStartsLocal() string {
+	if x != nil {
+		return x.StartsLocal
+	}
+	return ""
+}
+
+func (x *EventSpan) GetEndsLocal() string {
+	if x != nil {
+		return x.EndsLocal
+	}
+	return ""
 }
 
 // An event overlay. While active, patch_json overrides room tokens (higher priority wins), fx are added, and
@@ -1507,10 +1525,13 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"\x03day\x18\x02 \x01(\rR\x03day\"b\n" +
 	"\fYearlyWindow\x12*\n" +
 	"\x05start\x18\x01 \x01(\v2\x14.kookbox.v1.MonthDayR\x05start\x12&\n" +
-	"\x03end\x18\x02 \x01(\v2\x14.kookbox.v1.MonthDayR\x03end\"]\n" +
+	"\x03end\x18\x02 \x01(\v2\x14.kookbox.v1.MonthDayR\x03end\"\x9f\x01\n" +
 	"\tEventSpan\x12)\n" +
 	"\x11starts_at_unix_ms\x18\x01 \x01(\x03R\x0estartsAtUnixMs\x12%\n" +
-	"\x0fends_at_unix_ms\x18\x02 \x01(\x03R\fendsAtUnixMs\"\xc5\x02\n" +
+	"\x0fends_at_unix_ms\x18\x02 \x01(\x03R\fendsAtUnixMs\x12!\n" +
+	"\fstarts_local\x18\x03 \x01(\tR\vstartsLocal\x12\x1d\n" +
+	"\n" +
+	"ends_local\x18\x04 \x01(\tR\tendsLocal\"\xc5\x02\n" +
 	"\tRoomEvent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +

@@ -3014,14 +3014,17 @@ class ListRoomEvents extends $pb.GeneratedMessage {
   static ListRoomEvents? _defaultInstance;
 }
 
+/// time_zone names the zone the local times use: an IANA name, or a description of the server's own zone.
 class ListRoomEventsResult extends $pb.GeneratedMessage {
   factory ListRoomEventsResult({
     $core.Iterable<$0.RoomEvent>? events,
     $core.Iterable<$core.String>? activeIds,
+    $core.String? timeZone,
   }) {
     final result = ListRoomEventsResult._();
     if (events != null) result.events.addAll(events);
     if (activeIds != null) result.activeIds.addAll(activeIds);
+    if (timeZone != null) result.timeZone = timeZone;
     return result;
   }
 
@@ -3041,6 +3044,7 @@ class ListRoomEventsResult extends $pb.GeneratedMessage {
     ..pPM<$0.RoomEvent>(1, _omitFieldNames ? '' : 'events',
         subBuilder: $0.RoomEvent.$_createMessage)
     ..pPS(2, _omitFieldNames ? '' : 'activeIds')
+    ..aOS(3, _omitFieldNames ? '' : 'timeZone')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3071,6 +3075,15 @@ class ListRoomEventsResult extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(2)
   $pb.PbList<$core.String> get activeIds => $_getList(1);
+
+  @$pb.TagNumber(3)
+  $core.String get timeZone => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set timeZone($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasTimeZone() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearTimeZone() => $_clearField(3);
 }
 
 /// Replaces a track's seasons in this room; none makes it play all year.
