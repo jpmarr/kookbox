@@ -18,30 +18,31 @@ const testDevice = "dev-1"
 
 // fakeDevice simulates a Connect device: progress freezes freezeGap before the end, then it stops at 0.
 type fakeDevice struct {
-	mu        sync.Mutex
-	device    string
-	uri       string
-	playing   bool
-	base      time.Duration
-	since     time.Time
-	dur       time.Duration
-	freezeGap time.Duration
-	relink    map[string]string
-	ignore    bool
-	playErr   error
-	pauses    int
-	volumes   []int
-	deafTo    int
-	repeat    bool
-	slowStart bool
-	playDelay time.Duration
-	stateErr  error
-	volumeErr error
-	resumes   int
-	plays     int
-	startAt   time.Duration
-	vol       *int
-	states    int
+	mu         sync.Mutex
+	device     string
+	uri        string
+	playing    bool
+	base       time.Duration
+	since      time.Time
+	dur        time.Duration
+	freezeGap  time.Duration
+	relink     map[string]string
+	ignore     bool
+	playErr    error
+	pauses     int
+	volumes    []int
+	deafTo     int
+	repeat     bool
+	slowStart  bool
+	playDelay  time.Duration
+	stateErr   error
+	volumeErr  error
+	resumes    int
+	plays      int
+	startAt    time.Duration
+	vol        *int
+	states     int
+	noProgress bool
 }
 
 func newFakeDevice() *fakeDevice {
@@ -76,7 +77,7 @@ func (d *fakeDevice) State(context.Context) (*PlayerState, error) {
 	} else if pr >= d.dur-d.freezeGap {
 		pr = d.dur - d.freezeGap
 	}
-	st := &PlayerState{Device: Device{ID: d.device, Volume: d.vol}, IsPlaying: d.playing, ProgressMS: pr.Milliseconds()}
+	st := &PlayerState{Device: Device{ID: d.device, Volume: d.vol}, IsPlaying: d.playing, ProgressMS: pr.Milliseconds(), noProgress: d.noProgress}
 	st.Item = &struct {
 		URI        string `json:"uri"`
 		DurationMS int64  `json:"duration_ms"`
@@ -152,6 +153,12 @@ func (d *fakeDevice) SetVolume(_ context.Context, _ string, v int) error {
 	d.volumes = append(d.volumes, v)
 	d.vol = &v
 	return nil
+}
+
+func (d *fakeDevice) set(f func(*fakeDevice)) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	f(d)
 }
 
 func (d *fakeDevice) seek(to time.Duration) {
@@ -831,4 +838,78 @@ func TestPlayerStateKnowsANullProgress(t *testing.T) {
 	if pr, known := st.Progress(); !known || pr != 0 {
 		t.Fatalf("progress %v known %v", pr, known)
 	}
+}
+
+func TestAnEndWithoutProgressStillEnds(t *testing.T) {
+	dev := newFakeDevice()
+	dev.noProgress = true
+	p, ev := newTestPlayer(t, dev)
+	p.Cue(item(1))
+	expect(t, ev.next(t, time.Second), room.Started, "e1", nil)
+	expect(t, ev.next(t, 2*time.Second), room.Ended, "e1", nil)
+}
+
+func TestPlayInSpotifyKeepsAMuteTheDeviceCannotReport(t *testing.T) {
+	dev := newFakeDevice()
+	p, ev := newTestPlayer(t, dev)
+	startLong(t, dev, p, ev)
+	dev.set(func(d *fakeDevice) { d.volumeErr = &APIError{Status: 403, Reason: "VOLUME_CONTROL_DISALLOW"} })
+	p.SetVolume(0)
+	time.Sleep(200 * time.Millisecond)
+	_ = dev.Resume(context.Background(), testDevice)
+	time.Sleep(200 * time.Millisecond)
+	if _, _, playing := dev.stats(); playing {
+		t.Fatal("audible while the room is muted and the device reports no volume")
+	}
+	ev.none(t, 100*time.Millisecond)
+}
+
+func TestVolumeSetInSpotifyWhilePausedIsReported(t *testing.T) {
+	dev := newFakeDevice()
+	p, ev := newTestPlayer(t, dev)
+	p.SetVolume(40)
+	startLong(t, dev, p, ev)
+	p.Pause()
+	time.Sleep(200 * time.Millisecond)
+	dev.setVolume(10)
+	got := ev.next(t, time.Second)
+	if got.Kind != room.VolumeReported || got.Volume != 10 {
+		t.Fatalf("event %+v", got)
+	}
+}
+
+func TestAFailedVolumeWriteIsNotAnExternalChange(t *testing.T) {
+	dev := newFakeDevice()
+	full := 100
+	dev.vol = &full
+	dev.volumeErr = errors.New("refused")
+	p, ev := newTestPlayer(t, dev)
+	p.SetVolume(30)
+	startLong(t, dev, p, ev)
+	ev.none(t, 500*time.Millisecond)
+}
+
+func TestHostTakeoverWhilePausedIsLetGo(t *testing.T) {
+	dev := newFakeDevice()
+	p, ev := newTestPlayer(t, dev)
+	startLong(t, dev, p, ev)
+	_ = dev.Pause(context.Background(), testDevice)
+	expect(t, ev.next(t, time.Second), room.HeldExternally, "e1", nil)
+	_ = dev.Play(context.Background(), testDevice, URI(spotifyID(50)))
+	_, pauses, _ := dev.counts()
+	expect(t, ev.next(t, time.Second), room.Ended, "e1", ErrInterrupted)
+	p.Stop()
+	if _, pp, _ := dev.counts(); pp != pauses {
+		t.Fatal("paused the host's own playback")
+	}
+}
+
+func TestPermanentFailureWhilePausedStops(t *testing.T) {
+	dev := newFakeDevice()
+	p, ev := newTestPlayer(t, dev)
+	startLong(t, dev, p, ev)
+	p.Pause()
+	time.Sleep(200 * time.Millisecond)
+	dev.set(func(d *fakeDevice) { d.stateErr = ErrNoActiveDevice })
+	expect(t, ev.next(t, 6*time.Second), room.Ended, "e1", ErrNoActiveDevice)
 }

@@ -105,9 +105,9 @@ func (a *Account) once(ctx context.Context, method, path string, query url.Value
 			err := a.apiError(ctx, resp.StatusCode, raw)
 			wait := a.retryAfter(resp.Header.Get("Retry-After"))
 			if ae := (*APIError)(nil); errors.As(err, &ae) && resp.StatusCode == http.StatusTooManyRequests {
-				ae.RetryAfter = wait
+				ae.RetryAfter = max(wait, retryAfterHeader(resp.Header.Get("Retry-After")))
 			}
-			return resp.StatusCode, wait, err
+			return resp.StatusCode, min(wait, maxRetryAfter), err
 		}
 		if out != nil && resp.StatusCode != http.StatusNoContent && len(bytes.TrimSpace(raw)) > 0 {
 			if err := json.Unmarshal(raw, out); err != nil {
@@ -173,6 +173,14 @@ func (a *Account) retryAfter(h string) time.Duration {
 		return a.minRetry
 	}
 	return min(time.Duration(s)*time.Second, maxRetryAfter)
+}
+
+func retryAfterHeader(h string) time.Duration {
+	s, err := strconv.Atoi(h)
+	if err != nil || s < 1 {
+		return 0
+	}
+	return time.Duration(s) * time.Second
 }
 
 // Device is a Spotify Connect device on the host's account.

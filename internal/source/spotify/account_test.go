@@ -295,14 +295,14 @@ func TestRateLimitLongerThanTheCallReturnsItsWait(t *testing.T) {
 	var calls int
 	fx.f.handle("GET /me/player", func(w http.ResponseWriter, _ *http.Request) {
 		calls++
-		w.Header().Set("Retry-After", "20")
+		w.Header().Set("Retry-After", "120")
 		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": map[string]any{"status": 429}})
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	_, err := fx.a.State(ctx)
 	var ae *APIError
-	if !errors.As(err, &ae) || ae.Status != 429 || ae.RetryAfter != 20*time.Second || calls != 1 {
+	if !errors.As(err, &ae) || ae.Status != 429 || ae.RetryAfter != 120*time.Second || calls != 1 {
 		t.Fatalf("err = %v, attempts %d", err, calls)
 	}
 }
