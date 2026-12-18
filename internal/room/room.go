@@ -118,12 +118,11 @@ type Room struct {
 	mb   *mailbox
 	done chan struct{}
 
-	player Player
-	epoch  string
-	seq    uint64
-	ring   []*kookboxv1.Event
-	subs   map[gateway.Subscription]struct{}
-	// present is keyed by user id; displays are never present.
+	player  Player
+	epoch   string
+	seq     uint64
+	ring    []*kookboxv1.Event
+	subs    map[gateway.Subscription]struct{}
 	present map[string]*presence
 
 	head        *Entry

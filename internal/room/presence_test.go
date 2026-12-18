@@ -242,3 +242,14 @@ func TestNextMidnightUsesTheZone(t *testing.T) {
 		t.Fatalf("got %v want %v", got, want)
 	}
 }
+
+func TestNextMidnightSkippedByDST(t *testing.T) {
+	scl, err := time.LoadLocation("America/Santiago")
+	if err != nil {
+		t.Skip(err)
+	}
+	now := time.Date(2026, 9, 6, 2, 0, 0, 0, time.UTC)
+	if got, want := nextMidnight(now, scl), time.Date(2026, 9, 6, 4, 0, 0, 0, time.UTC); !got.Equal(want) {
+		t.Fatalf("got %v want %v", got.In(scl), want.In(scl))
+	}
+}

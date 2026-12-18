@@ -30,6 +30,7 @@ Future<void> showMemberSheet(
   required String roomId,
   required Person person,
   required Future<Result> Function(Command) send,
+  required int Function() serverNow,
 }) async {
   final picked = await showModalBottomSheet<MemberAction>(
     context: context,
@@ -59,7 +60,11 @@ Future<void> showMemberSheet(
     case MemberAction.ban:
       final ban = await showDialog<Ban>(
         context: context,
-        builder: (_) => BanDialog(name: displayName(person), target: target),
+        builder: (_) => BanDialog(
+          name: displayName(person),
+          target: target,
+          serverNow: serverNow,
+        ),
       );
       if (ban != null && context.mounted) {
         await _command(
@@ -113,10 +118,9 @@ class MemberSheet extends ConsumerWidget {
       canHandoff: ref.watch(sessionProvider).canHandoff,
     );
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
@@ -198,10 +202,16 @@ IconData _icon(MemberAction a) => switch (a) {
 enum BanLength { minutes, restOfDay, indefinitely }
 
 class BanDialog extends StatefulWidget {
-  const BanDialog({super.key, required this.name, required this.target});
+  const BanDialog({
+    super.key,
+    required this.name,
+    required this.target,
+    required this.serverNow,
+  });
 
   final String name;
   final BanTarget target;
+  final int Function() serverNow;
 
   @override
   State<BanDialog> createState() => _BanDialogState();
@@ -226,7 +236,7 @@ class _BanDialogState extends State<BanDialog> {
     BanLength.minutes when _mins != null => Ban(
       target: widget.target,
       untilUnixMs: Int64(
-        clock.now().add(Duration(minutes: _mins!)).millisecondsSinceEpoch,
+        widget.serverNow() + Duration(minutes: _mins!).inMilliseconds,
       ),
     ),
     BanLength.minutes => null,
@@ -325,6 +335,18 @@ class _RoleSheetState extends ConsumerState<RoleSheet> {
   bool get _demoting =>
       _roleOrder.indexOf(_role) < _roleOrder.indexOf(widget.person.role);
 
+  Map<String, bool> get _base => _demoting ? const {} : _was;
+
+  void _pickRole(String role) => setState(() {
+    _role = role;
+    _now
+      ..clear()
+      ..addAll({
+        for (final e in _base.entries)
+          e.key: e.value ? _Override.allow : _Override.deny,
+      });
+  });
+
   List<String> get _perms => [
     for (final p in permissionLabels.keys)
       if (p != 'join' && (_manage.grantable.contains(p) || _was.containsKey(p)))
@@ -336,16 +358,16 @@ class _RoleSheetState extends ConsumerState<RoleSheet> {
   bool _can(String p, _Override o) {
     final grantable = _manage.grantable.contains(p);
     return switch (o) {
-      _Override.allow => grantable || _was[p] == true,
-      _Override.inherit => grantable || _was[p] != false,
+      _Override.allow => grantable || _base[p] == true,
+      _Override.inherit => grantable || _base[p] != false,
       _Override.deny => true,
     };
   }
 
   Future<void> _save() async {
     final changes = <String, bool?>{};
-    for (final p in {..._was.keys, ..._now.keys}) {
-      final before = _was[p];
+    for (final p in {..._base.keys, ..._now.keys}) {
+      final before = _base[p];
       final after = switch (_state(p)) {
         _Override.allow => true,
         _Override.deny => false,
@@ -415,7 +437,7 @@ class _RoleSheetState extends ConsumerState<RoleSheet> {
                   ),
               ],
               selected: {_role},
-              onSelectionChanged: (s) => setState(() => _role = s.first),
+              onSelectionChanged: (s) => _pickRole(s.first),
             ),
             if (_demoting && _was.isNotEmpty)
               Padding(
@@ -492,7 +514,9 @@ class _ProfileSheetState extends ConsumerState<ProfileSheet> {
   late final SessionState _session = ref.read(sessionProvider);
   late final _name = TextEditingController(text: _session.name ?? '');
   late final _description = TextEditingController(text: _session.description);
-  late Avatar _avatar = Avatar.parse(_session.avatar) ?? Avatar.random();
+  late final Avatar? _wasAvatar = Avatar.parse(_session.avatar);
+  late Avatar? _avatar = _wasAvatar;
+  late final Avatar _shown = _wasAvatar ?? Avatar.random();
   String? _error;
   bool _busy = false;
 
@@ -509,12 +533,24 @@ class _ProfileSheetState extends ConsumerState<ProfileSheet> {
       _error = null;
     });
     try {
+      final name = _name.text.trim();
+      final description = _description.text.trim();
+      final unchanged =
+          name == (_session.name ?? '') &&
+          _avatar == _wasAvatar &&
+          description == _session.description;
+      if (unchanged) {
+        if (mounted) Navigator.pop(context);
+        return;
+      }
       await ref
           .read(apiProvider)
           .updateProfile(
-            name: _name.text.trim(),
-            avatar: _avatar.key,
-            description: _description.text.trim(),
+            name: name == (_session.name ?? '') ? null : name,
+            avatar: _avatar == _wasAvatar ? null : _avatar?.key,
+            description: description == _session.description
+                ? null
+                : description,
           );
       await ref.read(sessionProvider.notifier).refresh();
       if (mounted) Navigator.pop(context);
@@ -548,7 +584,7 @@ class _ProfileSheetState extends ConsumerState<ProfileSheet> {
             decoration: const InputDecoration(labelText: 'Name'),
           ),
           AvatarPicker(
-            value: _avatar,
+            value: _avatar ?? _shown,
             onChanged: (a) => setState(() => _avatar = a),
           ),
           const SizedBox(height: 8),

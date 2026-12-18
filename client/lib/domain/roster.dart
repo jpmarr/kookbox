@@ -36,7 +36,6 @@ class Roster {
   final List<Person> offline;
 }
 
-/// Members plus everyone present, split by presence and sorted by name; displays are left out.
 Roster buildRoster({
   required Map<String, RoomMember> members,
   required Map<String, PresentUser> present,
@@ -107,7 +106,6 @@ String displayName(Person p) {
   return id.substring(id.indexOf(':') + 1);
 }
 
-/// "Banned until 15:42", "Banned until Tue 09:00" or "Banned until further notice".
 String banLine(BanInfo ban, DateTime now) {
   if (!ban.hasUntilUnixMs()) return 'Banned until further notice';
   final until = DateTime.fromMillisecondsSinceEpoch(ban.untilUnixMs.toInt());

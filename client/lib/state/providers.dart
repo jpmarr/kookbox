@@ -376,10 +376,18 @@ class Room extends Notifier<RoomView> {
 
   void _onChange(RoomView v) {
     state = v;
-    final ev = v.event;
-    if (ev == null || ev.whichBody() != Event_Body.memberChanged) return;
+    final user = switch (v.event) {
+      final ev? when ev.whichBody() == Event_Body.memberChanged =>
+        ev.memberChanged.userId,
+      final ev? when ev.whichBody() == Event_Body.banned =>
+        ev.banned.ban.target.userId,
+      final ev? when ev.whichBody() == Event_Body.unbanned =>
+        ev.unbanned.target.userId,
+      _ => '',
+    };
+    if (user.isEmpty) return;
     _refreshMembers();
-    if (ev.memberChanged.userId == ref.read(sessionProvider).userId) {
+    if (user == ref.read(sessionProvider).userId) {
       unawaited(
         ref.read(sessionProvider.notifier).refresh().catchError((_) => 0),
       );

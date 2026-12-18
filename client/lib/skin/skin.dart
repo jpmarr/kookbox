@@ -259,14 +259,11 @@ class MemberRowData {
   final String name;
   final bool online;
 
-  /// listener, dj, moderator or owner; empty for none.
   final String role;
   final bool self;
 
-  /// The member's description; may be empty.
   final String detail;
 
-  /// Set while the member is banned, e.g. "Banned until 15:42".
   final String? banLine;
   final VoidCallback? onTap;
 

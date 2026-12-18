@@ -19,6 +19,7 @@ const _members = ApiResponse(200, {
       'role': 'dj',
       'description': 'Mostly 80s synth\nsorry not sorry',
       'permissions': [],
+      'overrides': {'vote': false},
       'manage': {
         'ban': true,
         'edit': true,
@@ -62,8 +63,10 @@ Future<(FakeBrowser, FakeTransport)> openUsers(WidgetTester tester) async {
     tester,
     setUp: (b) {
       b.handlers['GET /api/rooms/main/members'] = (_) => _members;
-      b.handlers['PUT /api/rooms/main/members/u_bo'] = (_) =>
-          const ApiResponse(204);
+      for (final u in ['u_bo', 'u_al']) {
+        b.handlers['PUT /api/rooms/main/members/$u'] = (_) =>
+            const ApiResponse(204);
+      }
       b.handlers['PUT /api/me/profile'] = (_) =>
           const ApiResponse(200, {'name': 'jo', 'description': 'hello'});
     },
@@ -125,9 +128,17 @@ void main() {
   testWidgets('a moderator bans someone for the rest of the day', (
     tester,
   ) async {
-    final (_, t) = await openUsers(tester);
+    final (browser, t) = await openUsers(tester);
+    final fetches = browser.count('GET /api/rooms/main/members');
     await openMember(tester, 'u_bo');
     expect(find.byKey(const Key('member-unban')), findsNothing);
+    expect(
+      find.ancestor(
+        of: find.byKey(const Key('member-ban')),
+        matching: find.byType(SingleChildScrollView),
+      ),
+      findsOneWidget,
+    );
     await tester.tap(find.byKey(const Key('member-ban')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ban-rest-of-day')));
@@ -149,12 +160,17 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Banned until further notice'), findsOneWidget);
+    expect(browser.count('GET /api/rooms/main/members'), fetches + 1);
     await openMember(tester, 'u_bo');
     await tester.tap(find.byKey(const Key('member-unban')));
     await tester.pumpAndSettle();
     expect(t.sent.last.unban.target.userId, 'u_bo');
     t.pushResult(Result(commandId: t.sent.last.id, unban: UnbanResult()));
+    t.pushEvent(
+      at(6, (e) => e.unbanned = Unbanned(target: BanTarget(userId: 'u_bo'))),
+    );
     await tester.pumpAndSettle();
+    expect(browser.count('GET /api/rooms/main/members'), fetches + 2);
   });
 
   testWidgets('a minutes ban sends an expiry', (tester) async {
@@ -212,6 +228,37 @@ void main() {
     },
   );
 
+  testWidgets('demoting resets overrides to the new role', (tester) async {
+    final (browser, _) = await openUsers(tester);
+    await openMember(tester, 'u_al');
+    await tester.tap(find.byKey(const Key('member-roles')));
+    await tester.pumpAndSettle();
+    final vote = find.byKey(const Key('override-vote'));
+    expect(
+      tester.widget<SegmentedButton<Object>>(vote).selected.single.toString(),
+      contains('deny'),
+    );
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('role-picker')),
+        matching: find.text('listener'),
+      ),
+    );
+    await tester.pump();
+    expect(
+      tester.widget<SegmentedButton<Object>>(vote).selected.single.toString(),
+      contains('inherit'),
+    );
+    await tester.tap(find.descendant(of: vote, matching: find.text('Deny')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('role-save')));
+    await tester.pumpAndSettle();
+    expect(browser.bodies['PUT /api/rooms/main/members/u_al']!.single, {
+      'role': 'listener',
+      'overrides': {'vote': false},
+    });
+  });
+
   testWidgets('a MemberChanged for yourself refreshes your permissions', (
     tester,
   ) async {
@@ -243,8 +290,7 @@ void main() {
     await tester.tap(find.byKey(const Key('profile-save')));
     await tester.pumpAndSettle();
     final body = browser.bodies['PUT /api/me/profile']!.single!;
-    expect(body['description'], 'hello');
-    expect(body['name'], 'jo');
+    expect(body, {'description': 'hello'});
   });
 
   testWidgets('people without a membership have no actions', (tester) async {

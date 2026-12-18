@@ -595,6 +595,5 @@ func nextMidnight(now time.Time, loc *time.Location) time.Time {
 	if loc == nil {
 		loc = time.Local
 	}
-	t := now.In(loc)
-	return time.Date(t.Year(), t.Month(), t.Day()+1, 0, 0, 0, 0, loc)
+	return rules.NextMidnight(now, loc)
 }

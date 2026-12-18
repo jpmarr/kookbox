@@ -276,7 +276,6 @@ class RoomMember {
   final String? avatar;
   final String description;
 
-  /// listener, dj, moderator or owner; empty for a former member.
   final String role;
   final List<String> permissions;
 
@@ -287,7 +286,6 @@ class RoomMember {
   /// No longer a member, but still banned from the room.
   final bool former;
 
-  /// What the caller may do to this member; null when nothing.
   final MemberManage? manage;
 }
 
@@ -311,7 +309,6 @@ class MemberManage {
   final bool ban;
   final bool edit;
 
-  /// Roles the caller may give this member, lowest first.
   final List<String> roles;
 
   /// Permissions the caller may allow as overrides.

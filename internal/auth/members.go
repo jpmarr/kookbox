@@ -120,7 +120,7 @@ func (s *Service) ListMembers(ctx context.Context, actor Principal, roomID int64
 		}
 		listed[id] = true
 		out = append(out, Member{UserID: id, Name: u.Name, Avatar: avatarJSON(u.Avatar), Description: u.Description,
-			Former: true, Permissions: []string{}, Manage: manage(id)})
+			Former: true, Permissions: []string{}, Manage: manage(id).banOnly()})
 	}
 	return out, nil
 }
@@ -129,6 +129,7 @@ func (s *Service) manageFor(actor Principal, roomID int64) func(target string) *
 	ra := s.access.ForRoom(roomID)
 	canBan, canEdit := ra.Allows(actor.UserID, rules.BanUser), ra.Allows(actor.UserID, rules.ManageMembers)
 	capRole, capSet := s.access.grantCap(roomID, actor.UserID)
+	canEdit = canEdit && capRole >= rules.RoleListener
 	var roles []string
 	for r := rules.RoleListener; r <= capRole; r++ {
 		roles = append(roles, r.String())
@@ -147,6 +148,13 @@ func (s *Service) manageFor(actor Principal, roomID int64) func(target string) *
 		}
 		return m
 	}
+}
+
+func (m *Manage) banOnly() *Manage {
+	if m == nil || !m.Ban {
+		return nil
+	}
+	return &Manage{Ban: true}
 }
 
 func grantsWithin(old, next member, capSet rules.Set) bool {

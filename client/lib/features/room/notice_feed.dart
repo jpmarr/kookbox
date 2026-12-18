@@ -76,7 +76,11 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
     return NoticeContext(
       self: ref.read(sessionProvider).userId,
       serverNowMs: view.serverNow(local) ?? local,
-      names: {..._heard, for (final m in _members.values) m.userId: m.name},
+      names: {
+        ..._heard,
+        for (final p in view.room.present.values) p.userId: p.name,
+        for (final m in _members.values) m.userId: m.name,
+      },
     );
   }
 

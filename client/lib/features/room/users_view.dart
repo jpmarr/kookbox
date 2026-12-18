@@ -25,15 +25,30 @@ class UsersView extends ConsumerWidget {
     final session = ref.watch(sessionProvider);
     final members = ref.watch(roomMembersProvider(roomId));
     final error = members.error;
-    final forbidden = error is ApiError && error.status == 403;
+    final selfBanned = room.bans.any(
+      (b) => b.target.userId.isNotEmpty && b.target.userId == session.userId,
+    );
+    final forbidden = selfBanned || (error is ApiError && error.status == 403);
     final roster = buildRoster(
-      members: members.value ?? const {},
+      members: forbidden ? const {} : members.value ?? const {},
       present: room.present,
       bans: room.bans,
       self: session.userId,
       selfDescription: session.description,
     );
     final now = clock.now();
+    int serverNow() {
+      final local = clock.now().millisecondsSinceEpoch;
+      return ref.read(roomProvider(roomId)).serverNow(local) ?? local;
+    }
+
+    void open(Person p) => showMemberSheet(
+      context,
+      roomId: roomId,
+      person: p,
+      send: send,
+      serverNow: serverNow,
+    );
     Widget row(Person p) => KeyedSubtree(
       key: Key('member-${p.userId}'),
       child: context.skin.memberRow(
@@ -46,10 +61,8 @@ class UsersView extends ConsumerWidget {
           self: p.self,
           detail: p.description.split('\n').first,
           banLine: p.ban == null ? null : banLine(p.ban!, now),
-          onTap: () =>
-              showMemberSheet(context, roomId: roomId, person: p, send: send),
-          onMore: () =>
-              showMemberSheet(context, roomId: roomId, person: p, send: send),
+          onTap: () => open(p),
+          onMore: () => open(p),
         ),
       ),
     );

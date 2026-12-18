@@ -144,9 +144,50 @@ func TestBannedFormerMembersAreListed(t *testing.T) {
 			if m.Manage == nil || !m.Manage.Ban {
 				t.Errorf("owner cannot lift %s's ban: %+v", m.Name, m.Manage)
 			}
+			if m.Manage != nil && m.Manage.Edit {
+				t.Errorf("owner may edit former member %s: %+v", m.Name, m.Manage)
+			}
 		}
 	}
 	if !slices.Equal(former, []string{"Lee"}) {
 		t.Fatalf("former members %v", former)
+	}
+}
+
+func TestEditNeedsAGrantCap(t *testing.T) {
+	f := newFixture(t)
+	owner, _ := f.owner()
+	dj, _ := f.join(f.invite(owner, f.room, rules.RoleDJ), "Dee")
+	lee, _ := f.join(f.invite(owner, f.room, rules.RoleListener), "Lee")
+	allow := true
+	if err := f.svc.SetMember(t.Context(), owner, f.room, dj.UserID, MemberChange{
+		Overrides: map[rules.Permission]*bool{rules.ManageMembers: &allow, rules.BanUser: &allow},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ms, err := f.svc.ListMembers(t.Context(), dj, f.room)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range ms {
+		if m.UserID == lee.UserID && (m.Manage == nil || !m.Manage.Ban || m.Manage.Edit) {
+			t.Fatalf("dj with overrides over listener: %+v", m.Manage)
+		}
+	}
+}
+
+func TestRedeemingWithANewAvatarIsAProfileChange(t *testing.T) {
+	f := newFixture(t)
+	var changed []string
+	defer f.svc.OnProfileChange(func(u string) { changed = append(changed, u) })()
+	owner, _ := f.owner()
+	lee, _ := f.join(f.invite(owner, f.room, rules.RoleListener), "Lee")
+	for _, av := range []string{"pets:teal", "pets:teal"} {
+		if _, err := f.svc.Redeem(t.Context(), Redemption{Token: f.invite(owner, f.other, rules.RoleListener), Avatar: av, Existing: &lee}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(changed, []string{lee.UserID}) || f.svc.access.Avatar(lee.UserID) != "pets:teal" {
+		t.Fatalf("changed %v avatar %q", changed, f.svc.access.Avatar(lee.UserID))
 	}
 }
