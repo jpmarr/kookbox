@@ -1,0 +1,83 @@
+name: Visual
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      update:
+        description: Regenerate the goldens and upload them as an artifact
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: visual-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: "3.50.3"
+  UPDATE_GOLDENS: ${{ inputs.update && '1' || '0' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: subosito/flutter-action@v2.24.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: make client-visual
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: web-visual
+          path: client/build/web-visual
+          if-no-files-found: error
+          retention-days: 3
+
+  chromium:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: web-visual
+          path: client/build/web-visual
+      - run: make visual-chromium
+      - if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: visual-diffs-chromium
+          path: client/visual/results
+      - if: env.UPDATE_GOLDENS == '1'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: goldens-chromium
+          path: client/visual/goldens/chromium
+
+  webkit:
+    needs: build
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: web-visual
+          path: client/build/web-visual
+      - run: make visual-webkit
+      - if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: visual-diffs-webkit
+          path: client/visual/results
+      - if: env.UPDATE_GOLDENS == '1'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: goldens-webkit
+          path: client/visual/goldens/webkit

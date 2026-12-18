@@ -31,6 +31,7 @@ type memStore struct {
 	onAlbum  func()
 	nextID   int64
 	panicOn  string
+	onCommit func() error
 	bans     map[BanTarget]Ban
 	volume   int
 	admitted []Admission
@@ -256,6 +257,11 @@ func (m *memStore) Commit(_ context.Context, _ int64, c Change, _ time.Time) err
 	if m.panicOn == "commit" {
 		m.panicOn = ""
 		panic("injected")
+	}
+	if m.onCommit != nil {
+		if err := m.onCommit(); err != nil {
+			return err
+		}
 	}
 	for _, e := range slices.Concat(c.Order, c.Requested) {
 		if (e.ID == 0 || slices.Contains(c.Requested, e)) && !m.live(e.Track.ID) {
@@ -746,6 +752,15 @@ func (s *subscriber) apply(ev *kookboxv1.Event) {
 				return
 			}
 			s.queue = slices.Delete(s.queue, i, i+1)
+		case op.GetMove() != nil:
+			i := slices.Index(s.queue, op.GetMove().GetEntryId())
+			to := int(op.GetMove().GetToIndex())
+			if i < 0 || to >= len(s.queue) {
+				s.fail("move %s to %d in %d", op.GetMove().GetEntryId(), to, len(s.queue))
+				return
+			}
+			id := s.queue[i]
+			s.queue = slices.Insert(slices.Delete(s.queue, i, i+1), to, id)
 		}
 	}
 }

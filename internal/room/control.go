@@ -357,10 +357,17 @@ func (r *Room) ban(ctx context.Context, m msgBan) error {
 	if b.Target.TrackID != 0 {
 		head, queued = r.entriesOf(func(t int64) bool { return t == b.Target.TrackID })
 	}
-	c := r.dropChange(head, queued)
-	c.Bans = []Ban{b}
-	c.Events = append(c.Events, banEvent(b))
-	if err := r.commit(m.ctx, c); err != nil {
+	keep := r.head
+	if head != nil {
+		keep = nil
+	}
+	up, ops, err := r.commitDrop(m.ctx, itemPtr(keep), queued, func(up []*Entry) Change {
+		c := r.dropChange(head, queued, up)
+		c.Bans = []Ban{b}
+		c.Events = append(c.Events, banEvent(b))
+		return c
+	})
+	if err != nil {
 		if m.ctx.Err() != nil {
 			m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
 			return nil
@@ -380,7 +387,8 @@ func (r *Room) ban(ctx context.Context, m msgBan) error {
 		return nil
 	}
 	r.dropped(head, queued)
-	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_BANNED, b.By, removeOps(queued))
+	r.upcoming = up
+	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_BANNED, b.By, ops.render(r.render))
 	if head != nil {
 		r.publishTrackRemoved(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_BANNED, b.By)
 	}
@@ -476,14 +484,14 @@ func (r *Room) entriesOf(match func(trackID int64) bool) (head *Entry, queued []
 	return head, queued
 }
 
-func (r *Room) dropChange(head *Entry, queued []*Entry) Change {
+func (r *Room) dropChange(head *Entry, queued, up []*Entry) Change {
 	keep := r.head
 	removed := queued
 	if head != nil {
 		keep = nil
 		removed = append(slices.Clone(queued), head)
 	}
-	return Change{Removed: removed, Order: withHead(keep, without(r.upcoming, queued...))}
+	return Change{Removed: removed, Order: withHead(keep, up)}
 }
 
 func (r *Room) dropped(head *Entry, queued []*Entry) {
@@ -521,7 +529,7 @@ func (r *Room) loadControls(ctx context.Context) error {
 		b, ok := r.bans[BanTarget{TrackID: t}]
 		return ok && b.Active(now)
 	})
-	c := r.dropChange(head, queued)
+	c := r.dropChange(head, queued, without(r.upcoming, queued...))
 	c.Unbans = r.expiredBans()
 	if len(c.Removed) > 0 || len(c.Unbans) > 0 {
 		if err := r.commit(ctx, c); err != nil {

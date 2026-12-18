@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "RFC 6455 sample Sec-WebSocket-Key"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^scripts/smoke\.sh$''']
+regexes = ['''^dGhlIHNhbXBsZSBub25jZQ==$''']

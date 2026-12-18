@@ -64,6 +64,7 @@ class DisplayStage extends ConsumerStatefulWidget {
     required this.serverNow,
     this.strip,
     this.timeOf,
+    this.drift = true,
   });
 
   final String roomId;
@@ -78,6 +79,9 @@ class DisplayStage extends ConsumerStatefulWidget {
   /// The connection line, when there is one to show.
   final Widget? strip;
   final String Function(int serverMs)? timeOf;
+
+  /// Moves the layout and swaps the QR corner now and then against burn-in.
+  final bool drift;
 
   @override
   ConsumerState<DisplayStage> createState() => _DisplayStageState();
@@ -103,9 +107,11 @@ class _DisplayStageState extends ConsumerState<DisplayStage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _lane.claim(this);
     });
-    _qrSwap = Timer.periodic(qrSwapEvery, (_) {
-      if (mounted) setState(() => _qrTop = !_qrTop);
-    });
+    if (widget.drift) {
+      _qrSwap = Timer.periodic(qrSwapEvery, (_) {
+        if (mounted) setState(() => _qrTop = !_qrTop);
+      });
+    }
     _hideCursorLater();
   }
 
@@ -116,6 +122,7 @@ class _DisplayStageState extends ConsumerState<DisplayStage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!widget.drift) return;
     final still =
         MotionScope.of(context).profile.reduced ||
         context.fxLevel == FxLevel.off;
