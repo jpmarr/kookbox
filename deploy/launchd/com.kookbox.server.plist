@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Runs kookbox at login. See docs/guides/mac-host.md. Replace YOU with your macOS user name. -->
+<!-- Replace YOU with your macOS user name; see docs/guides/mac-host.md. -->
 <plist version="1.0">
 <dict>
 	<key>Label</key>

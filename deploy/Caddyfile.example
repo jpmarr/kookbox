@@ -1,5 +1,4 @@
-# HTTPS for kookbox with a DNS-01 certificate. See docs/guides/https.md.
-# Needs a Caddy built with github.com/caddy-dns/cloudflare and CF_API_TOKEN in the environment.
+# Needs Caddy built with github.com/caddy-dns/cloudflare and CF_API_TOKEN set; see docs/guides/https.md.
 
 kookbox.example.com {
 	tls {
