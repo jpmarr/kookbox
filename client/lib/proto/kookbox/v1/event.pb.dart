@@ -449,7 +449,8 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(23)
   PolicyWindow ensurePolicyWindow() => $_ensure(16);
 
-  /// Per-connection: zero seq, not replayed; only for clients that set JoinRoom.progress.
+  /// Per-connection: zero seq; only for clients that set JoinRoom.progress. A resumed join
+  /// re-sends recent ones in their place among the replayed events.
   @$pb.TagNumber(24)
   ProgressChanged get progressChanged => $_getN(17);
   @$pb.TagNumber(24)
@@ -535,6 +536,7 @@ class Snapshot extends $pb.GeneratedMessage {
     Progress? nowPlayingProgress,
     $0.ResolvedTheme? theme,
     $core.Iterable<PresentUser>? present,
+    IdleBoundary? idle,
   }) {
     final result = Snapshot._();
     if (epoch != null) result.epoch = epoch;
@@ -552,6 +554,7 @@ class Snapshot extends $pb.GeneratedMessage {
       result.nowPlayingProgress = nowPlayingProgress;
     if (theme != null) result.theme = theme;
     if (present != null) result.present.addAll(present);
+    if (idle != null) result.idle = idle;
     return result;
   }
 
@@ -591,6 +594,8 @@ class Snapshot extends $pb.GeneratedMessage {
         subBuilder: $0.ResolvedTheme.$_createMessage)
     ..pPM<PresentUser>(12, _omitFieldNames ? '' : 'present',
         subBuilder: PresentUser.$_createMessage)
+    ..aOM<IdleBoundary>(13, _omitFieldNames ? '' : 'idle',
+        subBuilder: IdleBoundary.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -711,6 +716,123 @@ class Snapshot extends $pb.GeneratedMessage {
   /// Users with a connection open, or whose last one closed within the reconnect grace.
   @$pb.TagNumber(12)
   $pb.PbList<PresentUser> get present => $_getList(11);
+
+  /// Nothing is playing and the stream went idle.
+  @$pb.TagNumber(13)
+  IdleBoundary get idle => $_getN(12);
+  @$pb.TagNumber(13)
+  set idle(IdleBoundary value) => $_setField(13, value);
+  @$pb.TagNumber(13)
+  $core.bool hasIdle() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearIdle() => $_clearField(13);
+  @$pb.TagNumber(13)
+  IdleBoundary ensureIdle() => $_ensure(12);
+}
+
+/// Where the stream went idle and how its last entry left, for listeners who hear it late.
+class IdleBoundary extends $pb.GeneratedMessage {
+  factory IdleBoundary({
+    $fixnum.Int64? atStreamPosMs,
+    TrackEnding? ending,
+    $0.QueueEntry? entry,
+    Progress? progress,
+  }) {
+    final result = IdleBoundary._();
+    if (atStreamPosMs != null) result.atStreamPosMs = atStreamPosMs;
+    if (ending != null) result.ending = ending;
+    if (entry != null) result.entry = entry;
+    if (progress != null) result.progress = progress;
+    return result;
+  }
+
+  IdleBoundary._();
+
+  factory IdleBoundary.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      IdleBoundary()..mergeFromBuffer(data, registry);
+  factory IdleBoundary.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      IdleBoundary()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'IdleBoundary',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: IdleBoundary.$_createMessage)
+    ..a<$fixnum.Int64>(
+        1, _omitFieldNames ? '' : 'atStreamPosMs', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aOM<TrackEnding>(2, _omitFieldNames ? '' : 'ending',
+        subBuilder: TrackEnding.$_createMessage)
+    ..aOM<$0.QueueEntry>(3, _omitFieldNames ? '' : 'entry',
+        subBuilder: $0.QueueEntry.$_createMessage)
+    ..aOM<Progress>(4, _omitFieldNames ? '' : 'progress',
+        subBuilder: Progress.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  IdleBoundary clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  IdleBoundary copyWith(void Function(IdleBoundary) updates) =>
+      super.copyWith((message) => updates(message as IdleBoundary))
+          as IdleBoundary;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use IdleBoundary() / IdleBoundary.new instead')
+  static IdleBoundary create() => IdleBoundary._();
+  static $pb.GeneratedMessage $_createMessage() => IdleBoundary._();
+  @$core.override
+  IdleBoundary createEmptyInstance() => IdleBoundary._();
+  @$core.pragma('dart2js:noInline')
+  static IdleBoundary getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<IdleBoundary>(
+          IdleBoundary.$_createMessage);
+  static IdleBoundary? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $fixnum.Int64 get atStreamPosMs => $_getI64(0);
+  @$pb.TagNumber(1)
+  set atStreamPosMs($fixnum.Int64 value) => $_setInt64(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasAtStreamPosMs() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearAtStreamPosMs() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  TrackEnding get ending => $_getN(1);
+  @$pb.TagNumber(2)
+  set ending(TrackEnding value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasEnding() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearEnding() => $_clearField(2);
+  @$pb.TagNumber(2)
+  TrackEnding ensureEnding() => $_ensure(1);
+
+  @$pb.TagNumber(3)
+  $0.QueueEntry get entry => $_getN(2);
+  @$pb.TagNumber(3)
+  set entry($0.QueueEntry value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasEntry() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearEntry() => $_clearField(3);
+  @$pb.TagNumber(3)
+  $0.QueueEntry ensureEntry() => $_ensure(2);
+
+  @$pb.TagNumber(4)
+  Progress get progress => $_getN(3);
+  @$pb.TagNumber(4)
+  set progress(Progress value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasProgress() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearProgress() => $_clearField(4);
+  @$pb.TagNumber(4)
+  Progress ensureProgress() => $_ensure(3);
 }
 
 class PresentUser extends $pb.GeneratedMessage {

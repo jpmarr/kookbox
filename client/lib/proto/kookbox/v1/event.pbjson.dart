@@ -352,6 +352,14 @@ const Snapshot$json = {
       '6': '.kookbox.v1.PresentUser',
       '10': 'present'
     },
+    {
+      '1': 'idle',
+      '3': 13,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.IdleBoundary',
+      '10': 'idle'
+    },
   ],
   '8': [
     {'1': '_now_playing_starts_at_stream_pos_ms'},
@@ -373,9 +381,48 @@ final $typed_data.Uint8List snapshotDescriptor = $convert.base64Decode(
     'JhbnMSSwoUbm93X3BsYXlpbmdfcHJvZ3Jlc3MYCiABKAsyFC5rb29rYm94LnYxLlByb2dyZXNz'
     'SANSEm5vd1BsYXlpbmdQcm9ncmVzc4gBARIvCgV0aGVtZRgLIAEoCzIZLmtvb2tib3gudjEuUm'
     'Vzb2x2ZWRUaGVtZVIFdGhlbWUSMQoHcHJlc2VudBgMIAMoCzIXLmtvb2tib3gudjEuUHJlc2Vu'
-    'dFVzZXJSB3ByZXNlbnRCJgokX25vd19wbGF5aW5nX3N0YXJ0c19hdF9zdHJlYW1fcG9zX21zQh'
-    'gKFl9ub3dfcGxheWluZ19teV9yYXRpbmdCCQoHX3ZvbHVtZUIXChVfbm93X3BsYXlpbmdfcHJv'
-    'Z3Jlc3M=');
+    'dFVzZXJSB3ByZXNlbnQSLAoEaWRsZRgNIAEoCzIYLmtvb2tib3gudjEuSWRsZUJvdW5kYXJ5Ug'
+    'RpZGxlQiYKJF9ub3dfcGxheWluZ19zdGFydHNfYXRfc3RyZWFtX3Bvc19tc0IYChZfbm93X3Bs'
+    'YXlpbmdfbXlfcmF0aW5nQgkKB192b2x1bWVCFwoVX25vd19wbGF5aW5nX3Byb2dyZXNz');
+
+@$core.Deprecated('Use idleBoundaryDescriptor instead')
+const IdleBoundary$json = {
+  '1': 'IdleBoundary',
+  '2': [
+    {'1': 'at_stream_pos_ms', '3': 1, '4': 1, '5': 4, '10': 'atStreamPosMs'},
+    {
+      '1': 'ending',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.TrackEnding',
+      '10': 'ending'
+    },
+    {
+      '1': 'entry',
+      '3': 3,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.QueueEntry',
+      '10': 'entry'
+    },
+    {
+      '1': 'progress',
+      '3': 4,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.Progress',
+      '10': 'progress'
+    },
+  ],
+};
+
+/// Descriptor for `IdleBoundary`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List idleBoundaryDescriptor = $convert.base64Decode(
+    'CgxJZGxlQm91bmRhcnkSJwoQYXRfc3RyZWFtX3Bvc19tcxgBIAEoBFINYXRTdHJlYW1Qb3NNcx'
+    'IvCgZlbmRpbmcYAiABKAsyFy5rb29rYm94LnYxLlRyYWNrRW5kaW5nUgZlbmRpbmcSLAoFZW50'
+    'cnkYAyABKAsyFi5rb29rYm94LnYxLlF1ZXVlRW50cnlSBWVudHJ5EjAKCHByb2dyZXNzGAQgAS'
+    'gLMhQua29va2JveC52MS5Qcm9ncmVzc1IIcHJvZ3Jlc3M=');
 
 @$core.Deprecated('Use presentUserDescriptor instead')
 const PresentUser$json = {

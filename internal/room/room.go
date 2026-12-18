@@ -145,11 +145,14 @@ type Room struct {
 	upcoming    []*Entry
 	announced   string
 
-	playing    string
-	playingPos *uint64
-	progress   *kookboxv1.Progress
-	progressOf string
-	endedPos   *uint64
+	playing         string
+	playingPos      *uint64
+	progress        *kookboxv1.Progress
+	progressOf      string
+	endedPos        *uint64
+	checkpoints     []checkpoint
+	checkpointsLost uint64
+	idle            *kookboxv1.IdleBoundary
 	// streamPaused is the player's confirmed transport; paused is the requested one.
 	streamPaused bool
 	unsaved      int64
