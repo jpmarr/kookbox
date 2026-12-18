@@ -24,7 +24,6 @@ type roomAccess interface {
 	Avatar(userID string) string
 }
 
-// roomPacks are the built-in events every room gets once.
 var roomPacks = theme.BuiltinPacks
 
 func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, streams *mixer.Streams, access roomAccess, onBan func(roomID int64, userID string), cat *catalog, spot *spotifyService) (reg *room.Registry, stop func(), err error) {

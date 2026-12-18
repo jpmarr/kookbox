@@ -67,11 +67,13 @@ func (r *Room) setTheme(m msgSetTheme) *kookboxv1.Error {
 	if e := r.still(m.by, rules.ManageRoom, themeDenied); e != nil {
 		return e
 	}
-	if err := r.cfg.Store.SetTheme(m.ctx, r.cfg.ID, m.skin.ID, theme.MarshalTokens(m.tokens), m.by, time.Now()); err != nil {
+	follow := r.packFollow(m.skin)
+	if err := r.cfg.Store.SetTheme(m.ctx, r.cfg.ID, m.skin.ID, theme.MarshalTokens(m.tokens), m.by, time.Now(), follow); err != nil {
 		r.log.Error("saving the theme", "err", err)
 		return rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
 	}
 	r.theme.skin, r.theme.tokens = m.skin, m.tokens
+	r.replaceStored(follow)
 	return nil
 }
 

@@ -1,6 +1,8 @@
 -- name: ListRoomEvents :many
-SELECT id, name, priority, enabled, patch, fx, season_tags, season_share, starts_at, ends_at, start_md, end_md
-FROM room_events WHERE room_id = ? ORDER BY id;
+SELECT e.id, e.name, e.priority, e.enabled, e.patch, e.fx, e.season_tags, e.season_share,
+    e.starts_at, e.ends_at, e.start_md, e.end_md, CAST(COALESCE(p.managed, 0) AS INTEGER) AS managed
+FROM room_events e LEFT JOIN room_packs p ON p.room_id = e.room_id AND p.pack = e.id
+WHERE e.room_id = ? ORDER BY e.id;
 
 -- name: UpsertRoomEvent :exec
 INSERT INTO room_events (
@@ -43,7 +45,7 @@ WHERE s.room_id = @room_id AND s.track_id IN (SELECT value FROM json_each(CAST(@
 INSERT INTO room_packs (room_id, pack, installed_at) VALUES (?, ?, ?)
 ON CONFLICT (room_id, pack) DO NOTHING;
 
--- name: InsertRoomEventIfAbsent :exec
+-- name: InsertRoomEventIfAbsent :execrows
 INSERT INTO room_events (
     room_id, id, name, priority, enabled, patch, fx, season_tags, season_share,
     starts_at, ends_at, start_md, end_md, updated_at, updated_by
@@ -52,3 +54,6 @@ INSERT INTO room_events (
     @starts_at, @ends_at, @start_md, @end_md, @updated_at, @updated_by
 )
 ON CONFLICT (room_id, id) DO NOTHING;
+
+-- name: SetPackManaged :exec
+UPDATE room_packs SET managed = ? WHERE room_id = ? AND pack = ?;

@@ -123,9 +123,10 @@ class _GelSurfaceState extends State<GelSurface> {
   final _time = ClockTime();
 
   void _follow() {
-    final sweep =
-        widget.kind == GelKind.candy && context.fxLevel == FxLevel.full;
-    _time.follow(sweep ? MotionScope.of(context).clock : null);
+    final animate =
+        context.fxLevel == FxLevel.full &&
+        (widget.kind == GelKind.candy || context.tokens.number(NgTk.frost) > 0);
+    _time.follow(animate ? MotionScope.of(context).clock : null);
   }
 
   @override
@@ -236,7 +237,7 @@ class _GelShaderPainter extends CustomPainter {
       ..setFloat(7, tint.a)
       ..setFloat(8, kind == GelKind.candy ? 1 : 0)
       ..setFloat(9, gloss)
-      ..setFloat(10, time.value > 0 ? 1 : 0)
+      ..setFloat(10, kind == GelKind.candy && time.value > 0 ? 1 : 0)
       ..setFloat(11, frost);
     canvas.drawRect(Offset.zero & size, Paint()..shader = s);
     s.dispose();

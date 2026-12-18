@@ -46,18 +46,39 @@ void main() {
             variant['patch']! as Map<String, Object?>,
           );
           expect(v.errors, isEmpty);
-          final t = resolveTheme(
-            skin,
-            events: [
-              EventOverlay(id: '${pack['id']}', priority: 0, patch: v.patch),
-            ],
-          ).tokens;
-          expect(contrast(t.color(fg), t.color(bg)), greaterThanOrEqualTo(4.5));
+          for (final room in <Map<String, Object?>>[{}, lightRoom]) {
+            final t = resolveTheme(
+              skin,
+              room: skin.schema.validate(room).patch,
+              events: [
+                EventOverlay(id: '${pack['id']}', priority: 0, patch: v.patch),
+              ],
+            ).tokens;
+            expect(
+              contrast(t.color(fg), t.color(bg)),
+              greaterThanOrEqualTo(4.5),
+              reason: 'room $room',
+            );
+          }
         });
       }
     }
   }
 }
+
+const lightRoom = {
+  'brightness': 'light',
+  'color.background': '#FFFFFF',
+  'color.backgroundAlt': '#FFFFFF',
+  'color.surface': '#FFFFFF',
+  'color.surfaceAlt': '#F0F0F0',
+  'color.onSurface': '#111111',
+  'color.muted': '#555555',
+  'color.accent': '#FFD000',
+  'color.onAccent': '#000000',
+  'color.balloon': '#FFFFFF',
+  'color.onBalloon': '#000000',
+};
 
 final packs = [
   for (final f in Directory('../internal/theme/packs').listSync())

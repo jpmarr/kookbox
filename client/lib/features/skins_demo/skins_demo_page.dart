@@ -26,24 +26,31 @@ const roomPresets = <String, String?>{
       '"gel.gloss": 2}',
 };
 
-const christmas = EventInput(
-  id: 'christmas',
-  priority: 10,
-  patch: {
-    'color.background': '#070B1A',
-    'color.accent': '#FF4058',
-    'color.onAccent': '#1A0006',
-    'color.accentAlt': '#FFD36B',
-    'color.balloon': '#FFD36B',
-    'color.onBalloon': '#332400',
-    'bg.blob1': '#8C5A96FF',
-    'bg.blob2': '#73DC283C',
-    'bg.blob3': '#59C8E6FF',
-    'bg.artTint': false,
-    'gel.frost': 1.0,
-  },
-  fx: {FxSlot.snow},
-);
+const christmas = {
+  'neo-gel': EventInput(
+    id: 'christmas',
+    priority: 10,
+    patch: {
+      'color.background': '#070B1A',
+      'color.accent': '#FF4058',
+      'color.onAccent': '#1A0006',
+      'color.accentAlt': '#FFD36B',
+      'color.balloon': '#FFD36B',
+      'color.onBalloon': '#332400',
+      'bg.blob1': '#8C5A96FF',
+      'bg.blob2': '#73DC283C',
+      'bg.blob3': '#59C8E6FF',
+      'bg.artTint': false,
+      'gel.frost': 1.0,
+    },
+    fx: {FxSlot.snow},
+  ),
+  'minimal': EventInput(
+    id: 'christmas',
+    priority: 10,
+    patch: {'color.accent': '#1B6B35', 'color.onAccent': '#FFFFFF'},
+  ),
+};
 
 QueueEntry _sample(
   String id,
@@ -143,14 +150,17 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
     super.dispose();
   }
 
-  void _apply() => ref
-      .read(localThemeInputProvider.notifier)
-      .set(
-        ThemeInput(
-          roomJson: roomPresets[_preset],
-          events: [if (_christmas) christmas],
-        ),
-      );
+  void _apply([String? skinId]) {
+    final event = christmas[skinId ?? ref.read(activeSkinProvider).id];
+    ref
+        .read(localThemeInputProvider.notifier)
+        .set(
+          ThemeInput(
+            roomJson: roomPresets[_preset],
+            events: [if (_christmas && event != null) event],
+          ),
+        );
+  }
 
   Widget _controls(Map<String, Skin> skins, Skin skin, A11yPrefs a11y) {
     final u = context.tokens.number(Tk.spaceUnit);
@@ -170,6 +180,7 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
             if (!_pickedSkin) _overrideBefore = ref.read(skinOverrideProvider);
             _pickedSkin = true;
             _override.set(v.single);
+            _apply(v.single);
           },
         ),
         DropdownButton<String>(

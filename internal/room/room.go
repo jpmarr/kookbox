@@ -650,9 +650,6 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 		e := r.setTheme(m)
 		var err error
 		if e == nil {
-			err = r.followPacks(ctx)
-		}
-		if e == nil && err == nil {
 			r.compileEvents()
 			err = r.applyEvents(ctx, resyncChanged)
 		}

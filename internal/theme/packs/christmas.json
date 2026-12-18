@@ -8,7 +8,12 @@
   "skins": {
     "neo-gel": {
       "patch": {
+        "brightness": "dark",
         "color.background": "#070B1A",
+        "color.backgroundAlt": "#0E1530",
+        "color.surface": "#121A33",
+        "color.surfaceAlt": "#1C2747",
+        "color.outline": "#2E3B5E",
         "color.onSurface": "#F2F6FF",
         "color.muted": "#A7B3CC",
         "color.accent": "#FF4058",

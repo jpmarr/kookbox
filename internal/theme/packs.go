@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 // Pack is a built-in yearly event installed once into every room, with a patch per skin.
@@ -66,6 +67,9 @@ var BuiltinPacks = sync.OnceValue(func() []Pack {
 	if err != nil {
 		panic(err)
 	}
+	if err := Builtin().covers(packs); err != nil {
+		panic(err)
+	}
 	return packs
 })
 
@@ -88,7 +92,7 @@ func ParsePacks(c *Catalog, files map[string][]byte) ([]Pack, error) {
 
 func parseMonthDay(s string) (MonthDay, error) {
 	var m, d int
-	if n, err := fmt.Sscanf(s, "%02d-%02d", &m, &d); err != nil || n != 2 || len(s) != 5 {
+	if _, err := fmt.Sscanf(s, "%d-%d", &m, &d); err != nil || (MonthDay{time.Month(m), d}).String() != s {
 		return MonthDay{}, fmt.Errorf("%q is not MM-DD", s)
 	}
 	return MonthDay{Month: time.Month(m), Day: d}, nil
@@ -102,8 +106,14 @@ func parsePack(c *Catalog, b []byte) (Pack, error) {
 	if !ValidSlug(f.ID) {
 		return Pack{}, fmt.Errorf("bad id %q", f.ID)
 	}
-	if f.Name == "" {
-		return Pack{}, errors.New("missing name")
+	if f.Name == "" || utf8.RuneCountInString(f.Name) > MaxEventName {
+		return Pack{}, errors.New("the name must be 1 to 80 characters")
+	}
+	if f.Priority < -MaxEventPriority || f.Priority > MaxEventPriority {
+		return Pack{}, fmt.Errorf("priority %d out of range", f.Priority)
+	}
+	if len(f.SeasonTags) > MaxEventTags {
+		return Pack{}, errors.New("too many season tags")
 	}
 	for _, t := range f.SeasonTags {
 		if !ValidSlug(t) {
@@ -146,4 +156,15 @@ func parsePack(c *Catalog, b []byte) (Pack, error) {
 		p.Variants[id] = PackVariant{Patch: MarshalTokens(tokens), Fx: append([]string{}, v.Fx...)}
 	}
 	return p, nil
+}
+
+func (c *Catalog) covers(packs []Pack) error {
+	for _, p := range packs {
+		for id := range c.skins {
+			if _, ok := p.Variants[id]; !ok {
+				return fmt.Errorf("pack %s has no %s variant", p.ID, id)
+			}
+		}
+	}
+	return nil
 }

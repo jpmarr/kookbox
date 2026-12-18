@@ -228,6 +228,7 @@ type RoomPack struct {
 	RoomID      int64
 	Pack        string
 	InstalledAt int64
+	Managed     int64
 }
 
 type RoomPolicy struct {

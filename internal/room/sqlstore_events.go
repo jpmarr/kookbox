@@ -48,7 +48,7 @@ func (s *SQLStore) Events(ctx context.Context, roomID int64) ([]StoredEvent, err
 	for _, row := range rows {
 		e := StoredEvent{
 			ID: row.ID, Name: row.Name, Priority: int(row.Priority), Enabled: row.Enabled != 0,
-			Patch: []byte(row.Patch), SeasonShare: int(row.SeasonShare),
+			Patch: []byte(row.Patch), SeasonShare: int(row.SeasonShare), Managed: row.Managed != 0,
 		}
 		if err := json.Unmarshal([]byte(row.Fx), &e.Fx); err != nil {
 			return nil, err
@@ -68,7 +68,12 @@ func (s *SQLStore) Events(ctx context.Context, roomID int64) ([]StoredEvent, err
 
 // PutEvent implements Store.
 func (s *SQLStore) PutEvent(ctx context.Context, roomID int64, e StoredEvent, by string, now time.Time) error {
-	return s.st.UpsertRoomEvent(ctx, eventParams(roomID, e, by, now))
+	return s.tx(ctx, func(q *db.Queries) error {
+		if err := q.UpsertRoomEvent(ctx, eventParams(roomID, e, by, now)); err != nil {
+			return err
+		}
+		return q.SetPackManaged(ctx, db.SetPackManagedParams{Managed: 0, RoomID: roomID, Pack: e.ID})
+	})
 }
 
 // InstallPack implements Store.
@@ -78,8 +83,26 @@ func (s *SQLStore) InstallPack(ctx context.Context, roomID int64, e StoredEvent,
 		if err != nil || n == 0 {
 			return err
 		}
-		return q.InsertRoomEventIfAbsent(ctx, db.InsertRoomEventIfAbsentParams(eventParams(roomID, e, "", now)))
+		n, err = q.InsertRoomEventIfAbsent(ctx, db.InsertRoomEventIfAbsentParams(eventParams(roomID, e, "", now)))
+		if err != nil || n == 0 {
+			return err
+		}
+		return q.SetPackManaged(ctx, db.SetPackManagedParams{Managed: 1, RoomID: roomID, Pack: e.ID})
 	})
+}
+
+// FollowPacks implements Store.
+func (s *SQLStore) FollowPacks(ctx context.Context, roomID int64, events []StoredEvent, now time.Time) error {
+	return s.tx(ctx, func(q *db.Queries) error { return putPackEvents(ctx, q, roomID, events, now) })
+}
+
+func putPackEvents(ctx context.Context, q *db.Queries, roomID int64, events []StoredEvent, now time.Time) error {
+	for _, e := range events {
+		if err := q.UpsertRoomEvent(ctx, eventParams(roomID, e, "", now)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func eventParams(roomID int64, e StoredEvent, by string, now time.Time) db.UpsertRoomEventParams {
@@ -98,9 +121,16 @@ func eventParams(roomID int64, e StoredEvent, by string, now time.Time) db.Upser
 }
 
 // DeleteEvent implements Store.
-func (s *SQLStore) DeleteEvent(ctx context.Context, roomID int64, id string) (bool, error) {
-	n, err := s.st.DeleteRoomEvent(ctx, db.DeleteRoomEventParams{RoomID: roomID, ID: id})
-	return n > 0, err
+func (s *SQLStore) DeleteEvent(ctx context.Context, roomID int64, id string) (found bool, err error) {
+	err = s.tx(ctx, func(q *db.Queries) error {
+		n, err := q.DeleteRoomEvent(ctx, db.DeleteRoomEventParams{RoomID: roomID, ID: id})
+		found = n > 0
+		if err != nil {
+			return err
+		}
+		return q.SetPackManaged(ctx, db.SetPackManagedParams{Managed: 0, RoomID: roomID, Pack: id})
+	})
+	return found, err
 }
 
 // SetTrackSeasons implements Store.

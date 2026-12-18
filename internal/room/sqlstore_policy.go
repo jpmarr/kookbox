@@ -161,10 +161,15 @@ func (s *SQLStore) Theme(ctx context.Context, roomID int64) (string, []byte, boo
 }
 
 // SetTheme implements Store.
-func (s *SQLStore) SetTheme(ctx context.Context, roomID int64, skin string, tokens []byte, by string, now time.Time) error {
-	return s.st.UpsertRoomTheme(ctx, db.UpsertRoomThemeParams{
-		RoomID: roomID, Skin: skin, Tokens: string(tokens), UpdatedAt: now.UnixMilli(),
-		UpdatedBy: sql.NullString{String: by, Valid: by != ""},
+func (s *SQLStore) SetTheme(ctx context.Context, roomID int64, skin string, tokens []byte, by string, now time.Time, packs []StoredEvent) error {
+	return s.tx(ctx, func(q *db.Queries) error {
+		if err := q.UpsertRoomTheme(ctx, db.UpsertRoomThemeParams{
+			RoomID: roomID, Skin: skin, Tokens: string(tokens), UpdatedAt: now.UnixMilli(),
+			UpdatedBy: sql.NullString{String: by, Valid: by != ""},
+		}); err != nil {
+			return err
+		}
+		return putPackEvents(ctx, q, roomID, packs, now)
 	})
 }
 

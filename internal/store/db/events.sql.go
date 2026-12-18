@@ -52,7 +52,7 @@ func (q *Queries) HasSeasonWindows(ctx context.Context, roomID int64) (bool, err
 	return exists, err
 }
 
-const insertRoomEventIfAbsent = `-- name: InsertRoomEventIfAbsent :exec
+const insertRoomEventIfAbsent = `-- name: InsertRoomEventIfAbsent :execrows
 INSERT INTO room_events (
     room_id, id, name, priority, enabled, patch, fx, season_tags, season_share,
     starts_at, ends_at, start_md, end_md, updated_at, updated_by
@@ -81,8 +81,8 @@ type InsertRoomEventIfAbsentParams struct {
 	UpdatedBy   sql.NullString
 }
 
-func (q *Queries) InsertRoomEventIfAbsent(ctx context.Context, arg InsertRoomEventIfAbsentParams) error {
-	_, err := q.db.ExecContext(ctx, insertRoomEventIfAbsent,
+func (q *Queries) InsertRoomEventIfAbsent(ctx context.Context, arg InsertRoomEventIfAbsentParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, insertRoomEventIfAbsent,
 		arg.RoomID,
 		arg.ID,
 		arg.Name,
@@ -99,7 +99,10 @@ func (q *Queries) InsertRoomEventIfAbsent(ctx context.Context, arg InsertRoomEve
 		arg.UpdatedAt,
 		arg.UpdatedBy,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const insertTrackSeason = `-- name: InsertTrackSeason :exec
@@ -126,8 +129,10 @@ func (q *Queries) InsertTrackSeason(ctx context.Context, arg InsertTrackSeasonPa
 }
 
 const listRoomEvents = `-- name: ListRoomEvents :many
-SELECT id, name, priority, enabled, patch, fx, season_tags, season_share, starts_at, ends_at, start_md, end_md
-FROM room_events WHERE room_id = ? ORDER BY id
+SELECT e.id, e.name, e.priority, e.enabled, e.patch, e.fx, e.season_tags, e.season_share,
+    e.starts_at, e.ends_at, e.start_md, e.end_md, CAST(COALESCE(p.managed, 0) AS INTEGER) AS managed
+FROM room_events e LEFT JOIN room_packs p ON p.room_id = e.room_id AND p.pack = e.id
+WHERE e.room_id = ? ORDER BY e.id
 `
 
 type ListRoomEventsRow struct {
@@ -143,6 +148,7 @@ type ListRoomEventsRow struct {
 	EndsAt      sql.NullInt64
 	StartMd     sql.NullInt64
 	EndMd       sql.NullInt64
+	Managed     int64
 }
 
 func (q *Queries) ListRoomEvents(ctx context.Context, roomID int64) ([]ListRoomEventsRow, error) {
@@ -167,6 +173,7 @@ func (q *Queries) ListRoomEvents(ctx context.Context, roomID int64) ([]ListRoomE
 			&i.EndsAt,
 			&i.StartMd,
 			&i.EndMd,
+			&i.Managed,
 		); err != nil {
 			return nil, err
 		}
@@ -280,6 +287,21 @@ func (q *Queries) OutOfSeason(ctx context.Context, arg OutOfSeasonParams) ([]int
 		return nil, err
 	}
 	return items, nil
+}
+
+const setPackManaged = `-- name: SetPackManaged :exec
+UPDATE room_packs SET managed = ? WHERE room_id = ? AND pack = ?
+`
+
+type SetPackManagedParams struct {
+	Managed int64
+	RoomID  int64
+	Pack    string
+}
+
+func (q *Queries) SetPackManaged(ctx context.Context, arg SetPackManagedParams) error {
+	_, err := q.db.ExecContext(ctx, setPackManaged, arg.Managed, arg.RoomID, arg.Pack)
+	return err
 }
 
 const upsertRoomEvent = `-- name: UpsertRoomEvent :exec

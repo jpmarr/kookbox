@@ -23,9 +23,6 @@ const (
 	// Fillers at the front kept through a season change unless they fall out of season.
 	seasonKeep = 2
 
-	maxEventName     = 80
-	maxEventPriority = 1000
-	maxEventTags     = 16
 	maxTrackSeasons  = 8
 
 	eventRecheck = 24 * time.Hour
@@ -175,13 +172,13 @@ func storedEvent(pe *kookboxv1.RoomEvent) (StoredEvent, *kookboxv1.Error) {
 	switch {
 	case !theme.ValidSlug(pe.GetId()):
 		return StoredEvent{}, invalidErr("an event id is 1-40 lowercase letters, digits or dashes")
-	case utf8.RuneCountInString(pe.GetName()) > maxEventName:
+	case utf8.RuneCountInString(pe.GetName()) > theme.MaxEventName:
 		return StoredEvent{}, invalidErr("the event name is too long")
-	case pe.GetPriority() < -maxEventPriority || pe.GetPriority() > maxEventPriority:
+	case pe.GetPriority() < -theme.MaxEventPriority || pe.GetPriority() > theme.MaxEventPriority:
 		return StoredEvent{}, invalidErr("priority must be between -1000 and 1000")
 	case pe.GetSeasonShare() > theme.MaxSeasonShare:
 		return StoredEvent{}, invalidErr("season share must be between 0 and 100")
-	case len(pe.GetSeasonTags()) > maxEventTags || !tagsValid(pe.GetSeasonTags()):
+	case len(pe.GetSeasonTags()) > theme.MaxEventTags || !tagsValid(pe.GetSeasonTags()):
 		return StoredEvent{}, invalidErr("season tags are up to 16 lowercase slugs")
 	}
 	ev := StoredEvent{
@@ -283,32 +280,30 @@ func packVariantIs(e StoredEvent, v theme.PackVariant) bool {
 	return bytes.Equal(e.Patch, v.Patch) && slices.Equal(e.Fx, v.Fx)
 }
 
-// followPacks moves pack events the owner hasn't edited onto the current skin's variant.
-func (r *Room) followPacks(ctx context.Context) error {
-	for i, e := range r.ov.stored {
+// packFollow returns the managed pack events whose look differs from skin's variant, moved onto it.
+func (r *Room) packFollow(skin *theme.Schema) []StoredEvent {
+	var out []StoredEvent
+	for _, e := range r.ov.stored {
 		j := slices.IndexFunc(r.cfg.Packs, func(p theme.Pack) bool { return p.ID == e.ID })
-		if j < 0 {
+		if !e.Managed || j < 0 {
 			continue
 		}
-		p := r.cfg.Packs[j]
-		want, ok := p.Variants[r.theme.skin.ID]
-		if !ok || packVariantIs(e, want) {
+		v, ok := r.cfg.Packs[j].Variants[skin.ID]
+		if !ok || packVariantIs(e, v) {
 			continue
 		}
-		untouched := false
-		for _, v := range p.Variants {
-			untouched = untouched || packVariantIs(e, v)
-		}
-		if !untouched {
-			continue
-		}
-		e.Patch, e.Fx = want.Patch, want.Fx
-		if err := r.cfg.Store.PutEvent(ctx, r.cfg.ID, e, "", time.Now()); err != nil {
-			return err
-		}
-		r.ov.stored[i] = e
+		e.Patch, e.Fx = v.Patch, v.Fx
+		out = append(out, e)
 	}
-	return nil
+	return out
+}
+
+func (r *Room) replaceStored(events []StoredEvent) {
+	for _, e := range events {
+		if i := slices.IndexFunc(r.ov.stored, func(x StoredEvent) bool { return x.ID == e.ID }); i >= 0 {
+			r.ov.stored[i] = e
+		}
+	}
 }
 
 func (r *Room) loadEvents(ctx context.Context) error {
@@ -324,8 +319,11 @@ func (r *Room) loadEvents(ctx context.Context) error {
 		return err
 	}
 	r.ov.stored, r.ov.windows = stored, windows
-	if err := r.followPacks(ctx); err != nil {
-		return err
+	if follow := r.packFollow(r.theme.skin); len(follow) > 0 {
+		if err := r.cfg.Store.FollowPacks(ctx, r.cfg.ID, follow, time.Now()); err != nil {
+			return err
+		}
+		r.replaceStored(follow)
 	}
 	r.compileEvents()
 	return r.applyEvents(ctx, resyncLoad)

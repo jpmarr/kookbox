@@ -47,6 +47,8 @@ type StoredEvent struct {
 	SeasonTags  []string
 	SeasonShare int
 	Schedule    theme.Schedule
+	// Managed marks a pack's event the owner hasn't edited, which follows the room's skin.
+	Managed bool
 }
 
 // BanTarget names a banned user or track; exactly one field is set.
@@ -135,11 +137,15 @@ type Store interface {
 	SetTimeZone(ctx context.Context, roomID int64, zone string) error
 	// Theme returns the stored skin and token JSON; ok is false when the room has none.
 	Theme(ctx context.Context, roomID int64) (skin string, tokens []byte, ok bool, err error)
-	SetTheme(ctx context.Context, roomID int64, skin string, tokens []byte, by string, now time.Time) error
+	// SetTheme also rewrites the given managed pack events in the same transaction.
+	SetTheme(ctx context.Context, roomID int64, skin string, tokens []byte, by string, now time.Time, packs []StoredEvent) error
 	Events(ctx context.Context, roomID int64) ([]StoredEvent, error)
+	// PutEvent and DeleteEvent end a pack's management of the event.
 	PutEvent(ctx context.Context, roomID int64, e StoredEvent, by string, now time.Time) error
-	// InstallPack adds a built-in event the first time the room sees the pack; an event already using its id is kept.
+	// InstallPack adds a built-in, managed event the first time the room sees the pack; an event already using its id is kept.
 	InstallPack(ctx context.Context, roomID int64, e StoredEvent, now time.Time) error
+	// FollowPacks rewrites managed pack events.
+	FollowPacks(ctx context.Context, roomID int64, events []StoredEvent, now time.Time) error
 	// DeleteEvent reports whether the event existed.
 	DeleteEvent(ctx context.Context, roomID int64, id string) (bool, error)
 	// SetTrackSeasons replaces a track's seasons in the room; none makes it play all year.

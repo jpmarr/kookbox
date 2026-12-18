@@ -8,6 +8,7 @@ import 'package:kookbox_client/motion/motion_scope.dart';
 import 'package:kookbox_client/skin/registry.dart';
 import 'package:kookbox_client/skin/skin_scope.dart';
 import 'package:kookbox_client/theme/art_palette.dart';
+import 'package:kookbox_client/theme/core_tokens.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/skinned.dart';
@@ -112,6 +113,19 @@ void main() {
     await settle(tester);
     expect(find.byKey(const Key('fx-snow')), findsNothing);
     expect(container.read(resolvedThemeProvider).activeEventId, isNull);
+  });
+
+  testWidgets('Christmas uses the variant for the picked skin', (tester) async {
+    final container = await pumpDemo(tester, const Size(1280, 800));
+    container.read(fxOverrideProvider.notifier).set(FxLevel.off);
+    await tester.tap(find.byKey(const Key('toggle-Christmas')));
+    await settle(tester);
+    await tester.tap(find.text('Minimal'));
+    await settle(tester);
+    final th = container.read(resolvedThemeProvider);
+    expect(th.activeEventId, 'christmas');
+    expect(th.tokens.color(Tk.accent), const Color(0xFF1B6B35));
+    expect(find.textContaining('Theme rejected'), findsNothing);
   });
 
   testWidgets('an invalid room theme is reported and ignored', (tester) async {

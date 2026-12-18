@@ -18,31 +18,19 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func packCoveringToday(t *testing.T) theme.Pack {
+func allYearChristmas(t *testing.T) theme.Pack {
 	t.Helper()
 	i := slices.IndexFunc(theme.BuiltinPacks(), func(p theme.Pack) bool { return p.ID == "christmas" })
 	if i < 0 {
 		t.Fatal("no christmas pack")
 	}
 	p := theme.BuiltinPacks()[i]
-	today := theme.Today(time.Now(), time.UTC)
-	yesterday := theme.Today(time.Now().AddDate(0, 0, -1), time.UTC)
-	tomorrow := theme.Today(time.Now().AddDate(0, 0, 1), time.UTC)
-	if today.Month == time.February && today.Day == 29 {
-		today = yesterday
-	}
-	if !yesterday.Valid() {
-		yesterday = today
-	}
-	if !tomorrow.Valid() {
-		tomorrow = today
-	}
-	p.Window = theme.Window{Start: yesterday, End: tomorrow}
+	p.Window = theme.Window{Start: theme.MonthDay{Month: time.January, Day: 1}, End: theme.MonthDay{Month: time.December, Day: 31}}
 	return p
 }
 
 func TestChristmasPackReachesEveryClientAndDeletesCleanly(t *testing.T) {
-	pack := packCoveringToday(t)
+	pack := allYearChristmas(t)
 	roomPacks = func() []theme.Pack { return []theme.Pack{pack} }
 	t.Cleanup(func() { roomPacks = func() []theme.Pack { return nil } })
 

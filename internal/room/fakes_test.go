@@ -360,7 +360,7 @@ func (m *memStore) Theme(context.Context, int64) (string, []byte, bool, error) {
 	return m.themeSkin, m.themeTokens, m.themeSet, nil
 }
 
-func (m *memStore) SetTheme(_ context.Context, _ int64, skin string, tokens []byte, _ string, _ time.Time) error {
+func (m *memStore) SetTheme(_ context.Context, _ int64, skin string, tokens []byte, _ string, _ time.Time, packs []StoredEvent) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.themeErr != nil {
@@ -368,6 +368,25 @@ func (m *memStore) SetTheme(_ context.Context, _ int64, skin string, tokens []by
 	}
 	m.themeSkin, m.themeTokens, m.themeSet = skin, tokens, true
 	m.themeSaves++
+	m.putPackEvents(packs)
+	return nil
+}
+
+func (m *memStore) putPackEvents(events []StoredEvent) {
+	for _, e := range events {
+		if i := slices.IndexFunc(m.events, func(x StoredEvent) bool { return x.ID == e.ID }); i >= 0 {
+			m.events[i] = e
+		}
+	}
+}
+
+func (m *memStore) FollowPacks(_ context.Context, _ int64, events []StoredEvent, _ time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.eventErr != nil {
+		return m.eventErr
+	}
+	m.putPackEvents(events)
 	return nil
 }
 
@@ -777,6 +796,7 @@ func (m *memStore) PutEvent(_ context.Context, _ int64, e StoredEvent, _ string,
 	if m.eventErr != nil {
 		return m.eventErr
 	}
+	e.Managed = false
 	m.events = slices.DeleteFunc(m.events, func(x StoredEvent) bool { return x.ID == e.ID })
 	m.events = append(m.events, e)
 	return nil
@@ -796,6 +816,7 @@ func (m *memStore) InstallPack(_ context.Context, _ int64, e StoredEvent, _ time
 	}
 	m.packs[e.ID] = true
 	if !slices.ContainsFunc(m.events, func(x StoredEvent) bool { return x.ID == e.ID }) {
+		e.Managed = true
 		m.events = append(m.events, e)
 	}
 	return nil

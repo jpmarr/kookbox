@@ -2,6 +2,7 @@ package room
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -64,7 +65,7 @@ func TestChristmasPackInstallsAndRevertsToTheRoomDefault(t *testing.T) {
 
 func TestChristmasPackKeepsAnOwnersEventAndStaysDeleted(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		own := StoredEvent{ID: "christmas", Name: "Ours", Patch: []byte(`{"color.accent":"#112233"}`),
+		own := StoredEvent{ID: "christmas", Name: "Ours", Patch: christmasVariant("minimal").Patch, Fx: christmasVariant("minimal").Fx,
 			Schedule: theme.Schedule{Yearly: &theme.Window{Start: theme.MonthDay{Month: time.June, Day: 1}, End: theme.MonthDay{Month: time.June, Day: 2}}}}
 		f := christmasRoom(t, func(m *memStore) { m.events = []StoredEvent{own} })
 		if e := f.storedEvent(t, "christmas"); e.Name != "Ours" {
@@ -72,6 +73,9 @@ func TestChristmasPackKeepsAnOwnersEventAndStaysDeleted(t *testing.T) {
 		}
 		if th := f.snapshot(t).GetTheme(); th.GetActiveEventId() != "" {
 			t.Fatalf("theme %v", th)
+		}
+		if e := f.storedEvent(t, "christmas"); !packVariantIs(e, christmasVariant("minimal")) {
+			t.Fatalf("an owner's event matching a variant followed the skin: %s", e.Patch)
 		}
 		if err := f.r.cfg.Store.InstallPack(context.Background(), 1, StoredEvent{ID: "christmas", Name: "again"}, time.Now()); err != nil {
 			t.Fatal(err)
@@ -112,6 +116,19 @@ func TestChristmasPackFollowsTheSkinUntilEdited(t *testing.T) {
 		if th := f.lastTheme(t); token(th, "gel.frost") != 1.0 || len(th.GetFx()) != 1 {
 			t.Fatalf("back on neo-gel %v", th)
 		}
+
+		f.store.mu.Lock()
+		f.store.themeErr = errors.New("disk full")
+		f.store.mu.Unlock()
+		if e := f.setTheme("own", "minimal", `{}`); e == nil {
+			t.Fatal("a failed save succeeded")
+		}
+		if e := f.storedEvent(t, "christmas"); !packVariantIs(e, christmasVariant("neo-gel")) {
+			t.Fatalf("a failed theme save moved the pack: %s", e.Patch)
+		}
+		f.store.mu.Lock()
+		f.store.themeErr = nil
+		f.store.mu.Unlock()
 
 		ev := f.storedEvent(t, "christmas")
 		f.mustPutEvent(t, &kookboxv1.RoomEvent{Id: "christmas", Name: "Christmas", Priority: 10, Enabled: true,

@@ -39,6 +39,20 @@ func TestBuiltinChristmasPack(t *testing.T) {
 	}
 }
 
+func TestBuiltinPacksCoverEverySkin(t *testing.T) {
+	p, err := ParsePacks(Builtin(), map[string][]byte{"x.json": []byte(
+		`{"id":"x","name":"X","yearly":{"start":"12-01","end":"12-02"},"skins":{"neo-gel":{"patch":{},"fx":[]}}}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Builtin().covers(p); err == nil || !strings.Contains(err.Error(), "no minimal variant") {
+		t.Fatalf("covers %v", err)
+	}
+	if err := Builtin().covers(BuiltinPacks()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestParsePacksRejectsBadData(t *testing.T) {
 	ok := `{"id":"x","name":"X","yearly":{"start":"12-01","end":"12-02"},"skins":{"neo-gel":{"patch":{},"fx":[]}}}`
 	if _, err := ParsePacks(Builtin(), map[string][]byte{"x.json": []byte(ok)}); err != nil {
@@ -47,7 +61,11 @@ func TestParsePacksRejectsBadData(t *testing.T) {
 	for name, c := range map[string]struct{ file, doc, want string }{
 		"file name":   {"y.json", ok, "does not match"},
 		"bad id":      {"X.json", strings.Replace(ok, `"id":"x"`, `"id":"X"`, 1), "bad id"},
-		"no name":     {"x.json", strings.Replace(ok, `"name":"X"`, `"name":""`, 1), "missing name"},
+		"no name":     {"x.json", strings.Replace(ok, `"name":"X"`, `"name":""`, 1), "1 to 80"},
+		"long name":   {"x.json", strings.Replace(ok, `"name":"X"`, `"name":"`+strings.Repeat("x", 81)+`"`, 1), "1 to 80"},
+		"priority":    {"x.json", strings.Replace(ok, `"name":"X"`, `"name":"X","priority":1001`, 1), "priority"},
+		"tags":        {"x.json", strings.Replace(ok, `"name":"X"`, `"name":"X","seasonTags":["a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p","q"]`, 1), "too many"},
+		"partial day": {"x.json", strings.Replace(ok, `"12-02"`, `"12-2O"`, 1), "MM-DD"},
 		"bad day":     {"x.json", strings.Replace(ok, `"12-02"`, `"02-30"`, 1), "real dates"},
 		"bad format":  {"x.json", strings.Replace(ok, `"12-02"`, `"12/02"`, 1), "MM-DD"},
 		"skin":        {"x.json", strings.Replace(ok, `"neo-gel"`, `"nope"`, 1), "unknown skin"},
