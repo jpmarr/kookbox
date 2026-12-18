@@ -34,7 +34,16 @@ class FxGame extends FlameGame {
     }
   }
 
-  void _step(double dt) => super.update(dt * _timeScale());
+  var _stepping = false;
+
+  void _step(double dt) {
+    _stepping = true;
+    try {
+      update(dt);
+    } finally {
+      _stepping = false;
+    }
+  }
 
   final FxLevel level;
   FxPalette palette;
@@ -49,7 +58,12 @@ class FxGame extends FlameGame {
   Color backgroundColor() => Colors.transparent;
 
   @override
-  void update(double dt) => manualTime ? super.update(0) : _step(dt);
+  void update(double dt) => super.update(dt * _timeScale());
+
+  @override
+  void updateTree(double dt) => manualTime && !_stepping
+      ? processLifecycleEvents()
+      : super.updateTree(dt);
 
   /// Hands back every claim; a disposed GameWidget never removes children.
   void retire() {

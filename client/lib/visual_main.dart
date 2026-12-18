@@ -39,6 +39,17 @@ Future<void> main() async {
         .read(localThemeInputProvider.notifier)
         .set(ThemeInput(events: [event]));
   }
+  final body = web.document.body!;
+  void fail(Object error) {
+    if (!body.hasAttribute('data-visual-error')) {
+      body.setAttribute('data-visual-error', '$error');
+    }
+  }
+
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    fail(details.exceptionAsString());
+  };
   final clock = ManualFrameClock();
   runApp(
     UncontrolledProviderScope(
@@ -58,13 +69,12 @@ Future<void> main() async {
       ),
     ),
   );
-  final body = web.document.body!;
   try {
     if (scene == null) throw StateError('unknown scene ${query['scene']}');
     await _settle(container, clock, neoGel: skin == NeoGelSkin.skinId);
     body.setAttribute('data-visual-ready', '1');
   } catch (e) {
-    body.setAttribute('data-visual-error', '$e');
+    fail(e);
   }
 }
 

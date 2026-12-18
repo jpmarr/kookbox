@@ -55,6 +55,7 @@ RoomState visualRoomState() {
         nowPlayingStartsAtStreamPosMs: Int64(0),
         nowPlayingProgress: Progress(
           atStreamPosMs: Int64(90000),
+          elapsedMs: 90000,
           running: false,
           atUnixMs: Int64(visualNowMs),
         ),

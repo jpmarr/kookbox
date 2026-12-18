@@ -1,5 +1,4 @@
 #!/bin/sh
-# Runs the Chromium half in the pinned Playwright image so its goldens match CI.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 version=$(sed -n 's/.*"@playwright\/test": "\([0-9.]*\)".*/\1/p' "$here/package.json")

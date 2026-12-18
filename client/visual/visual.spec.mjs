@@ -110,12 +110,20 @@ for (const [scene, viewport] of Object.entries(scenes)) {
         expect(blocked, 'requests left the local server').toEqual([]);
         expect(errors).toEqual([]);
 
+        expect(
+          await page.evaluate(() => document.body.getAttribute('data-visual-error')),
+          'Flutter reported an error',
+        ).toBeNull();
+
         const golden = join(goldens, browserName, `${name}.png`);
-        if (update || !existsSync(golden)) {
+        if (update) {
           mkdirSync(dirname(golden), { recursive: true });
           writeFileSync(golden, shot);
-          if (!update) throw new Error(`no golden for ${name}; wrote ${golden}`);
           return;
+        }
+        if (!existsSync(golden)) {
+          writeFileSync(join(results, browserName, `${name}-actual.png`), shot);
+          throw new Error(`no golden for ${name}: run make visual-update`);
         }
         const want = decode(readFileSync(golden));
         const got = decode(shot);

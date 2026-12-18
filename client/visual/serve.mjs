@@ -22,7 +22,6 @@ function isFile(path) {
   }
 }
 
-// Mirrors internal/web: isolation headers and an SPA fallback to the shell.
 export function serve(root) {
   const server = createServer((req, res) => {
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
