@@ -1,5 +1,6 @@
 import 'package:fixnum/fixnum.dart';
-import 'package:flutter/widgets.dart';
+import 'package:kookbox_client/platform/browser.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/features/display/display_queue.dart';
 import 'package:kookbox_client/features/display/display_stage.dart';
@@ -32,6 +33,7 @@ Future<FakeBrowser> pumpDisplay(
   String? skin,
   QueueEntry? now,
   List<QueueEntry> queue = const [],
+  String joinMode = 'rotating',
 }) async {
   tester.view
     ..physicalSize = size
@@ -43,6 +45,17 @@ Future<FakeBrowser> pumpDisplay(
     displayRoom: 'main',
     at: '/display',
     skin: skin,
+    setUp: (b) => b.on(
+      'POST /api/rooms/main/join-code',
+      (_) => ApiResponse(200, {
+        'mode': joinMode,
+        'approval': true,
+        'url': 'https://kookbox.test/join#t=abc',
+        'rotatesAt': DateTime.now()
+            .add(const Duration(minutes: 2))
+            .toIso8601String(),
+      }),
+    ),
   );
   await tester.pump();
   final t = browser.transports.last;
@@ -110,6 +123,7 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.byKey(const Key('stage-rail')), findsOneWidget);
         expect(find.byKey(const Key('stage-poll')), findsOneWidget);
+        expect(find.text('Scan to join'), findsOneWidget);
         expect(find.textContaining('third floor'), findsOneWidget);
         await settle(tester);
       });
@@ -215,6 +229,42 @@ void main() {
     await settle(tester);
   });
 
+  for (final skin in skinIds) {
+    testWidgets('$skin: a queued poll gets room for its pie', (tester) async {
+      await pumpDisplay(
+        tester,
+        skin: skin,
+        now: song('np'),
+        queue: [
+          song('q1', title: 'Polled')..poll = runningPoll(),
+          song('q2', title: 'Second'),
+          song('q3', title: 'Third'),
+        ],
+      );
+      await tester.pump(const Duration(seconds: 2));
+      double top(String t) => tester.getTopLeft(find.text(t)).dy;
+      expect(
+        top('Second') - top('Polled'),
+        greaterThanOrEqualTo(top('Third') - top('Second')),
+      );
+      await settle(tester);
+    });
+  }
+
+  testWidgets('with the join code hidden there is no big QR to show', (
+    tester,
+  ) async {
+    await pumpDisplay(tester, now: song('np'), joinMode: 'hidden');
+    await tester.tapAt(const Offset(900, 600));
+    await tester.pump();
+    expect(find.text('Scan to join'), findsNothing);
+    final button = tester.widget<ButtonStyleButton>(
+      find.byKey(const Key('show-big-qr')),
+    );
+    expect(button.onPressed, isNull);
+    await settle(tester);
+  });
+
   group('driftAt', () {
     test('stays about the drift radius over a whole orbit', () {
       // A figure of eight: its widest point is a hair past the radius.
@@ -254,6 +304,34 @@ void main() {
       expect(v.queue.map((e) => e.id), ['b', 'c']);
     });
 
+    test('lists the room’s track once while the queue still holds it', () {
+      final a = song('a'), b = song('b'), c = song('c');
+      final v = heardView(state(now: b, queue: [b, c]), a);
+      expect(v.queue.map((e) => e.id), ['b', 'c']);
+    });
+
+    test('keeps tracks skipped past unheard out of history', () {
+      final a = song('a'), b = song('b'), c = song('c'), d = song('d');
+      var s = state(now: a, queue: [b, c, d]);
+      for (final (i, (from, to)) in [(a, b), (b, c)].indexed) {
+        s = applyEvent(
+          s,
+          Event(
+            roomId: 'main',
+            seq: Int64(2 + i),
+            trackChanged: TrackChanged(
+              entry: to,
+              previous: TrackEnding(entryId: from.id),
+            ),
+          ),
+        );
+      }
+      final v = heardView(s, a);
+      expect(v.nowPlaying?.id, 'a');
+      expect(v.history, isEmpty);
+      expect(v.queue.map((e) => e.id), ['b', 'c', 'd']);
+    });
+
     test('with nothing heard everything is still to come', () {
       final b = song('b');
       final v = heardView(state(now: b), null);
@@ -262,25 +340,14 @@ void main() {
     });
   });
 
-  group('featuredPoll', () {
-    test('prefers the playing track, then the first polled one queued', () {
-      final a = song('a')..poll = runningPoll();
-      final b = song('b')..poll = runningPoll();
-      expect(featuredPoll(a, [b], wallNow)?.id, 'a');
-      expect(featuredPoll(song('x'), [song('y'), b], wallNow)?.id, 'b');
-      expect(featuredPoll(null, [song('y')], wallNow), isNull);
-    });
-
-    test('lingers on a finished poll, then lets it go', () {
-      final ends = wallNow;
-      final a = song('a')
-        ..poll = (runningPoll()
-          ..endsAtUnixMs = Int64(ends)
-          ..outcome = PollOutcome.POLL_OUTCOME_KEPT);
-      expect(featuredPoll(a, const [], ends + 1000)?.id, 'a');
-      expect(featuredPoll(a, const [], ends + 5000), isNull);
-      expect(featuredPoll(a, const [], null), isNull);
-    });
+  test('the featured poll is the playing track’s, then the first queued', () {
+    final a = song('a')..poll = runningPoll();
+    final b = song('b')..poll = runningPoll();
+    final done = song('c')
+      ..poll = (runningPoll()..outcome = PollOutcome.POLL_OUTCOME_KEPT);
+    expect(featuredPoll(a, [b])?.id, 'a');
+    expect(featuredPoll(done, [song('y'), b])?.id, 'b');
+    expect(featuredPoll(null, [done]), isNull);
   });
 
   test('a spectator poll keeps the tally but drops the controls', () {

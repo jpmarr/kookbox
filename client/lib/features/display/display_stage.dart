@@ -93,6 +93,8 @@ class _DisplayStageState extends ConsumerState<DisplayStage> {
   var _cursorShown = true;
   var _showBigQr = false;
   Duration? _step;
+  late final JoinCodePoller _join = roomJoinCodePoller(ref, widget.roomId)
+    ..addListener(_joinChanged);
 
   @override
   void initState() {
@@ -105,6 +107,10 @@ class _DisplayStageState extends ConsumerState<DisplayStage> {
       if (mounted) setState(() => _qrTop = !_qrTop);
     });
     _hideCursorLater();
+  }
+
+  void _joinChanged() {
+    if (!joinCodeShown(_join.value)) _closeBigQr();
   }
 
   @override
@@ -132,6 +138,7 @@ class _DisplayStageState extends ConsumerState<DisplayStage> {
     for (final t in [_drift, _qrSwap, _barTimer, _cursor, _bigQr]) {
       t?.cancel();
     }
+    _join.dispose();
     final lane = _lane;
     WidgetsBinding.instance.addPostFrameCallback((_) => lane.release(this));
     super.dispose();
@@ -225,25 +232,6 @@ class _DisplayStageState extends ConsumerState<DisplayStage> {
 
   Widget _canvas(BuildContext context, Size canvas, bool portrait) {
     final w = canvas.width, h = canvas.height;
-    // Only the mask's alpha matters.
-    final opaque = context.tokens.color(Tk.onSurface);
-    final qr = Center(
-      child: JoinQrPanel(
-        key: const Key('stage-qr'),
-        roomId: widget.roomId,
-        qrSize: portrait ? 300 : 250,
-        large: true,
-      ),
-    );
-    final poll = _PollCard(
-      view: widget.view,
-      playing: widget.choreographer.view.nowPlaying,
-      queue: widget.choreographer.view.queue,
-      serverNow: widget.serverNow,
-      choreographer: widget.choreographer,
-      // The portrait rail is short; a two-line title must still fit.
-      pieSize: portrait ? 170 : 220,
-    );
     return Stack(
       clipBehavior: Clip.hardEdge,
       children: [
@@ -264,65 +252,13 @@ class _DisplayStageState extends ConsumerState<DisplayStage> {
                   ),
                 ),
                 Positioned(
-                  // Outset by the glow margin so the hero's glow is not
-                  // clipped to a visible edge.
                   left: 43 - queueGlow,
                   top: 112 - queueGlow,
                   width: (portrait ? w - 86 : 1354) + 2 * queueGlow,
                   height: (portrait ? 1300 : h - 136) + queueGlow,
-                  // The queue runs off the bottom edge, so fade it out
-                  // there rather than slicing a tile in half.
-                  child: ShaderMask(
-                    blendMode: BlendMode.dstIn,
-                    shaderCallback: (r) => LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: [0, 1 - queueFade / r.height, 1],
-                      colors: [opaque, opaque, Colors.transparent],
-                    ).createShader(r),
-                    child: ClipRect(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          queueGlow,
-                          queueGlow,
-                          queueGlow,
-                          0,
-                        ),
-                        child: _Scaled(
-                          scale: tileScale,
-                          child: _gone ? _goneNotice(context) : _queue(),
-                        ),
-                      ),
-                    ),
-                  ),
+                  child: _queueArea(context),
                 ),
-                if (portrait)
-                  Positioned(
-                    left: 70,
-                    right: 70,
-                    top: 1440,
-                    bottom: 60,
-                    child: Row(
-                      key: const Key('stage-rail'),
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: _qrTop
-                          ? [Expanded(child: qr), Expanded(child: poll)]
-                          : [Expanded(child: poll), Expanded(child: qr)],
-                    ),
-                  )
-                else
-                  Positioned(
-                    right: 70,
-                    top: 120,
-                    width: 420,
-                    bottom: 50,
-                    child: Column(
-                      key: const Key('stage-rail'),
-                      children: _qrTop
-                          ? [qr, const Spacer(), poll]
-                          : [poll, const Spacer(), qr],
-                    ),
-                  ),
+                _rail(portrait),
               ],
             ),
           ),
@@ -330,14 +266,13 @@ class _DisplayStageState extends ConsumerState<DisplayStage> {
         Positioned(
           left: (w - 840) / 2,
           width: 840,
-          // Toasts centre vertically in the lane; this centres them on the
-          // header band, clear of the hero.
+          // Centres toasts on the header band.
           top: -26,
           height: 180,
-          child: IgnorePointer(
+          child: const IgnorePointer(
             child: _Scaled(
               scale: 1.6,
-              child: const Align(
+              child: Align(
                 alignment: Alignment.topCenter,
                 child: ToastLane(maxWidth: 520),
               ),
@@ -351,29 +286,98 @@ class _DisplayStageState extends ConsumerState<DisplayStage> {
           height: 110,
           child: _Scaled(scale: 1.4, child: _bar(context)),
         ),
-        if (_showBigQr)
-          Positioned.fill(
-            child: GestureDetector(
-              key: const Key('big-qr'),
-              behavior: HitTestBehavior.opaque,
-              onTap: _closeBigQr,
-              child: ColoredBox(
-                color: context.tokens
-                    .color(Tk.background)
-                    .withValues(alpha: .88),
-                child: Center(
-                  child: JoinQrPanel(
-                    roomId: widget.roomId,
-                    qrSize: math.min(w, h) * .62,
-                    large: true,
-                  ),
-                ),
-              ),
-            ),
-          ),
+        if (_showBigQr) Positioned.fill(child: _bigQrOverlay(context, canvas)),
       ],
     );
   }
+
+  Widget _queueArea(BuildContext context) {
+    // Only the mask's alpha matters.
+    final opaque = context.tokens.color(Tk.onSurface);
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (r) => LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: [0, 1 - queueFade / r.height, 1],
+        colors: [opaque, opaque, Colors.transparent],
+      ).createShader(r),
+      child: ClipRect(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            queueGlow,
+            queueGlow,
+            queueGlow,
+            0,
+          ),
+          child: _Scaled(
+            scale: tileScale,
+            child: _gone ? _goneNotice(context) : _queue(),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _rail(bool portrait) {
+    final qr = Center(
+      child: JoinQrPanel(
+        key: const Key('stage-qr'),
+        roomId: widget.roomId,
+        qrSize: portrait ? 220 : 250,
+        large: true,
+        poller: _join,
+      ),
+    );
+    final poll = _PollCard(
+      view: widget.view,
+      playing: widget.choreographer.view.nowPlaying,
+      queue: widget.choreographer.view.queue,
+      serverNow: widget.serverNow,
+      choreographer: widget.choreographer,
+      pieSize: portrait ? 170 : 220,
+    );
+    final order = _qrTop ? [qr, poll] : [poll, qr];
+    if (portrait) {
+      return Positioned(
+        left: 70,
+        right: 70,
+        top: 1440,
+        bottom: 60,
+        child: Row(
+          key: const Key('stage-rail'),
+          children: [for (final c in order) Expanded(child: c)],
+        ),
+      );
+    }
+    return Positioned(
+      right: 70,
+      top: 120,
+      width: 420,
+      bottom: 50,
+      child: Column(
+        key: const Key('stage-rail'),
+        children: [order.first, const Spacer(), order.last],
+      ),
+    );
+  }
+
+  Widget _bigQrOverlay(BuildContext context, Size canvas) => GestureDetector(
+    key: const Key('big-qr'),
+    behavior: HitTestBehavior.opaque,
+    onTap: _closeBigQr,
+    child: ColoredBox(
+      color: context.tokens.color(Tk.background).withValues(alpha: .88),
+      child: Center(
+        child: JoinQrPanel(
+          roomId: widget.roomId,
+          qrSize: canvas.shortestSide * .62,
+          large: true,
+          poller: _join,
+        ),
+      ),
+    ),
+  );
 
   Widget _queue() => DisplayQueue(
     view: widget.view,
@@ -405,8 +409,7 @@ class _DisplayStageState extends ConsumerState<DisplayStage> {
           ),
         ),
         const SizedBox(width: 8),
-        // Capped rather than flexible: a loose flex child leaves its unused
-        // share trailing at the row's end, pulling the speaker pill inwards.
+        // Not Flexible: its unused share would trail the row, pulling the pill in.
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 180),
           child: Text(
@@ -472,11 +475,14 @@ class _DisplayStageState extends ConsumerState<DisplayStage> {
                       label: const Text('Full screen'),
                     ),
                     const SizedBox(width: 8),
-                    OutlinedButton.icon(
-                      key: const Key('show-big-qr'),
-                      onPressed: _openBigQr,
-                      icon: const Icon(Icons.qr_code_2),
-                      label: const Text('Show join QR'),
+                    ValueListenableBuilder(
+                      valueListenable: _join,
+                      builder: (context, code, _) => OutlinedButton.icon(
+                        key: const Key('show-big-qr'),
+                        onPressed: joinCodeShown(code) ? _openBigQr : null,
+                        icon: const Icon(Icons.qr_code_2),
+                        label: const Text('Show join QR'),
+                      ),
                     ),
                   ],
                 ),
@@ -605,7 +611,7 @@ class _PollCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final motion = MotionScope.of(context).profile;
-    final e = featuredPoll(playing, queue, serverNow());
+    final e = featuredPoll(playing, queue);
     return AnimatedSize(
       duration: motion.standard,
       curve: motion.move,

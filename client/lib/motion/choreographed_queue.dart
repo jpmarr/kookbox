@@ -584,10 +584,9 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
                   opacity: t.opacity.value.clamp(0, 1),
                   child: Transform.scale(
                     scale: math.max(0, t.scale.value),
-                    // Clip only while the slot is shorter than its tile, so a
-                    // settled tile's shadow and glow are not boxed in.
+                    // Clip only while resizing, so a settled tile's glow shows.
                     child: ClipRect(
-                      clipBehavior: t.height.value < _contentExtent(t)
+                      clipBehavior: t.exiting || t.height.isAnimating
                           ? Clip.hardEdge
                           : Clip.none,
                       child: OverflowBox(

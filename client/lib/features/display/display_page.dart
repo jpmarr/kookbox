@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../net/backoff.dart';
 import '../../net/room_connection.dart';
 import '../../platform/browser.dart';
+import '../../protocol/protocol.dart';
+import '../../state/room_state.dart';
 import '../../state/providers.dart';
 import '../../ui/room_theme_sync.dart';
 import '../../domain/choreography.dart';
@@ -111,8 +113,8 @@ class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
     QueueView.of(ref.read(roomProvider(widget.roomId)).room),
   );
   PerfLog? _perf;
-  RoomView? _lastView;
-  String? _lastHeard;
+  QueueEntry? _heard;
+  var _heardSeen = false;
 
   @override
   void initState() {
@@ -183,21 +185,21 @@ class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
     super.dispose();
   }
 
-  void _follow(RoomView view, Heard heard) {
-    final prev = _lastView;
-    final roomChanged = prev == null || !identical(prev.room, view.room);
-    final heardChanged = heard.entry?.id != _lastHeard;
-    _lastView = view;
-    _lastHeard = heard.entry?.id;
-    if (!roomChanged && !heardChanged) return;
-    final next = heardView(view.room, heard.entry);
-    if (prev == null) {
-      _queue.push(next, live: false);
-      return;
-    }
+  void _roomChanged(RoomView? prev, RoomView next) {
+    if (prev == null || identical(prev.room, next.room) || !_heardSeen) return;
+    final heard = _heard == null ? null : _latest(next.room, _heard!);
+    _heard = heard;
+    _queue.push(heardView(next.room, heard), live: liveStep(prev, next));
+  }
+
+  void _heardChanged(RoomView view, Heard heard) {
+    final first = !_heardSeen;
+    if (!first && heard.entry?.id == _heard?.id) return;
+    _heardSeen = true;
+    _heard = heard.entry;
     _queue.push(
-      next,
-      live: roomChanged ? liveStep(prev, view) : view.status == LinkStatus.live,
+      heardView(view.room, heard.entry),
+      live: !first && view.status == LinkStatus.live,
     );
   }
 
@@ -217,6 +219,7 @@ class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
   @override
   Widget build(BuildContext context) {
     final view = ref.watch(roomProvider(widget.roomId));
+    ref.listen(roomProvider(widget.roomId), _roomChanged);
     ref.listen(roomProvider(widget.roomId).select((v) => v.status), (_, s) {
       if (s == LinkStatus.roomNotFound || s == LinkStatus.notMember) {
         _speaker.stop();
@@ -246,7 +249,7 @@ class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
                 serverNow: _serverNow,
                 onShown: _syncDebug ? _logShown : null,
                 builder: (context, heard, progress) {
-                  _follow(view, heard);
+                  _heardChanged(view, heard);
                   return DisplayStage(
                     roomId: widget.roomId,
                     view: view,
@@ -274,4 +277,15 @@ class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
       ),
     );
   }
+}
+
+/// [e] as [room] now has it, with any newer poll or lock.
+QueueEntry _latest(RoomState room, QueueEntry e) {
+  for (final c in [?room.nowPlaying, ...room.queue]) {
+    if (c.id == e.id) return c;
+  }
+  for (final p in room.played) {
+    if (p.entry.id == e.id) return p.entry;
+  }
+  return e;
 }

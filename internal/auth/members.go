@@ -71,11 +71,12 @@ func (s *Service) ListMembers(ctx context.Context, actor Principal, roomID int64
 		if r.RoomID != roomID {
 			continue
 		}
-		mem := Member{UserID: r.UserID, Name: s.access.Name(r.UserID), Avatar: avatars[r.UserID], Display: s.access.displayRoom(r.UserID) != 0}
+		mem := Member{UserID: r.UserID, Name: s.access.Name(r.UserID), Avatar: avatars[r.UserID]}
 		if actor.Display != 0 {
 			out = append(out, mem)
 			continue
 		}
+		mem.Display = s.access.displayRoom(r.UserID) != 0
 		m, _ := s.access.member(roomID, r.UserID)
 		set, _ := s.access.effective(roomID, r.UserID)
 		mem.Role, mem.Permissions = m.role.String(), permissionNames(set)

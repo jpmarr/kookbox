@@ -155,8 +155,6 @@ func TestDisplayIsReadOnlyOverTheGateway(t *testing.T) {
 	if code := kiosk.call(http.MethodPost, "/api/me/handoff", map[string]any{}, nil); code != http.StatusForbidden {
 		t.Errorf("display handoff: %d", code)
 	}
-	// The display may read who is in its own room, to name requesters, but
-	// not their roles or devices, and not another room's members.
 	var members struct {
 		Members []struct {
 			Name        string   `json:"name"`

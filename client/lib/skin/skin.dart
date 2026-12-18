@@ -375,6 +375,9 @@ abstract class Skin {
 
   double get pollControlsExtent => 40;
 
+  /// Extra height a queued tile needs for a poll without controls.
+  double get spectatorPollExtent => 0;
+
   Widget background(BuildContext context, ThemeTokens t);
   Widget queueTile(BuildContext context, QueueTileData d);
   Widget playingTile(BuildContext context, PlayingData d);

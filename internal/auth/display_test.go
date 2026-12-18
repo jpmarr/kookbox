@@ -179,7 +179,7 @@ func TestDisplayRestrictedOverHTTP(t *testing.T) {
 		t.Fatalf("members %d %s", rec.Code, rec.Body)
 	}
 	for _, m := range list.Members {
-		if m["name"] == "" || m["role"] != "" || m["permissions"] != nil || m["overrides"] != nil || m["devices"] != nil {
+		if m["name"] == "" || m["role"] != "" || m["permissions"] != nil || m["overrides"] != nil || m["devices"] != nil || m["display"] != nil {
 			t.Errorf("display sees %v", m)
 		}
 	}

@@ -63,8 +63,12 @@ class _DisplayQueueState extends State<DisplayQueue> {
   GlobalKey _slotKey(String id) {
     final key = _slotKeys.remove(id) ?? GlobalKey(debugLabel: 'poll-$id');
     _slotKeys[id] = key;
-    while (_slotKeys.length > 100) {
-      _slotKeys.remove(_slotKeys.keys.first);
+    if (_slotKeys.length > 100) {
+      final v = widget.choreographer.view;
+      final shown = {
+        for (final q in [?v.nowPlaying, ...v.queue, ...v.history]) q.id,
+      };
+      _slotKeys.removeWhere((k, _) => !shown.contains(k));
     }
     return key;
   }
@@ -174,6 +178,9 @@ class _DisplayQueueState extends State<DisplayQueue> {
           gap: 4,
           historyExtent: skin.tileExtent(TileRole.history),
           queuedExtent: skin.tileExtent(TileRole.queued),
+          extentOf: (e, role) => role == TileRole.queued && pollRunning(e)
+              ? skin.tileExtent(TileRole.queued) + skin.spectatorPollExtent
+              : null,
           playingExtent: _heroExtent ?? 220,
           queueHeader: SectionLabel(
             empty ? 'Up next · nothing queued' : 'Up next',
@@ -238,20 +245,10 @@ PollData? spectatorPoll(PollData? p) => p == null || p.controls == null
         anchor: p.anchor,
       );
 
-/// The entry whose poll the display features: the playing one first.
-QueueEntry? featuredPoll(
-  QueueEntry? playing,
-  Iterable<QueueEntry> queue,
-  int? serverNowMs, {
-  int linger = 4000,
-}) {
+/// The entry whose running poll the display features: the playing one first.
+QueueEntry? featuredPoll(QueueEntry? playing, Iterable<QueueEntry> queue) {
   for (final e in [?playing, ...queue]) {
-    if (!e.hasPoll()) continue;
     if (pollRunning(e)) return e;
-    if (serverNowMs != null &&
-        serverNowMs - e.poll.endsAtUnixMs.toInt() < linger) {
-      return e;
-    }
   }
   return null;
 }

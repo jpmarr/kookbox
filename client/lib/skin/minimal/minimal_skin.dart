@@ -189,6 +189,9 @@ class MinimalSkin extends Skin {
   }
 
   @override
+  double get spectatorPollExtent => 28;
+
+  @override
   double tileExtent(TileRole role) => switch (role) {
     TileRole.history => 56,
     TileRole.playing => 140,
@@ -273,6 +276,8 @@ class MinimalSkin extends Skin {
             if (e.dedication.isNotEmpty)
               Text(
                 '“${e.dedication}”',
+                maxLines: d.large ? 3 : null,
+                overflow: d.large ? TextOverflow.ellipsis : null,
                 style: const TextStyle(fontStyle: FontStyle.italic),
               ),
             ?SourceLink.of(e.track),

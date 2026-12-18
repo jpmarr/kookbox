@@ -127,6 +127,7 @@ class NeoGelHero extends StatelessWidget {
             key: const Key('hero-dedication'),
             text: e.dedication,
             fontSize: 15.8,
+            maxLines: 3,
           ),
         ],
       ],

@@ -83,12 +83,29 @@ class JoinCodePoller extends ValueNotifier<JoinCode?> {
   }
 }
 
+bool joinCodeShown(JoinCode? code) =>
+    code != null && code.mode != JoinMode.hidden && code.url != null;
+
+/// Polls [roomId]'s join code, refreshing the session if it has lapsed.
+JoinCodePoller roomJoinCodePoller(WidgetRef ref, String roomId) {
+  final api = ref.read(apiProvider);
+  return JoinCodePoller(
+    () => api.joinCode(roomId),
+    onUnauthorized: () async {
+      try {
+        await ref.read(sessionProvider.notifier).refresh();
+      } catch (_) {}
+    },
+  )..start();
+}
+
 class JoinQrPanel extends ConsumerStatefulWidget {
   const JoinQrPanel({
     super.key,
     required this.roomId,
     this.qrSize = 200,
     this.large = false,
+    this.poller,
   });
 
   final String roomId;
@@ -97,32 +114,22 @@ class JoinQrPanel extends ConsumerStatefulWidget {
   /// Sized to be read across a room.
   final bool large;
 
+  /// Shared with other panels; otherwise the panel polls for itself.
+  final JoinCodePoller? poller;
+
   @override
   ConsumerState<JoinQrPanel> createState() => _JoinQrPanelState();
 }
 
 class _JoinQrPanelState extends ConsumerState<JoinQrPanel> {
-  late final JoinCodePoller _poller;
+  JoinCodePoller? _own;
 
-  @override
-  void initState() {
-    super.initState();
-    final api = ref.read(apiProvider);
-    _poller = JoinCodePoller(
-      () => api.joinCode(widget.roomId),
-      onUnauthorized: _sessionEnded,
-    )..start();
-  }
-
-  Future<void> _sessionEnded() async {
-    try {
-      await ref.read(sessionProvider.notifier).refresh();
-    } catch (_) {}
-  }
+  JoinCodePoller get _poller =>
+      widget.poller ?? (_own ??= roomJoinCodePoller(ref, widget.roomId));
 
   @override
   void dispose() {
-    _poller.dispose();
+    _own?.dispose();
     super.dispose();
   }
 
@@ -131,10 +138,10 @@ class _JoinQrPanelState extends ConsumerState<JoinQrPanel> {
     return ValueListenableBuilder(
       valueListenable: _poller,
       builder: (context, code, _) {
-        final url = code?.url;
-        if (code == null || code.mode == JoinMode.hidden || url == null) {
+        if (code == null || !joinCodeShown(code)) {
           return const SizedBox.shrink();
         }
+        final url = code.url!;
         final text = Theme.of(context).textTheme;
         final title = widget.large ? text.headlineMedium : text.titleMedium;
         final small = widget.large ? text.titleLarge : text.bodySmall;
@@ -165,7 +172,6 @@ class _JoinQrPanelState extends ConsumerState<JoinQrPanel> {
             ),
           ),
         );
-        // On the stage the panel fills its rail like the poll card does.
         return widget.large
             ? SizedBox(width: double.infinity, child: card)
             : card;

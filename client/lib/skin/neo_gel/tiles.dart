@@ -138,10 +138,16 @@ int _stableHash(String s) =>
     s.codeUnits.fold(0, (h, c) => (h * 31 + c) & 0x3fffffff);
 
 class Bubble extends StatelessWidget {
-  const Bubble({super.key, required this.text, this.fontSize = 12});
+  const Bubble({
+    super.key,
+    required this.text,
+    this.fontSize = 12,
+    this.maxLines,
+  });
 
   final String text;
   final double fontSize;
+  final int? maxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -173,6 +179,8 @@ class Bubble extends StatelessWidget {
         ),
         child: Text(
           text,
+          maxLines: maxLines,
+          overflow: maxLines == null ? null : TextOverflow.ellipsis,
           style: figtree(fontSize, 600, t.color(Tk.onBalloon), height: 1.3),
         ),
       ),
