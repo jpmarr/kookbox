@@ -1,6 +1,7 @@
 package room
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -438,6 +439,36 @@ func TestPanicLoopClosesRoom(t *testing.T) {
 		r.Join(s, "", 0)
 		if s.err.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE {
 			t.Fatalf("join on a closed room: %v", s.err)
+		}
+	})
+}
+
+func TestStoppingRoomDoesNotRecoverFromCancelledWork(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var logs bytes.Buffer
+		store := newMemStore(10, song)
+		p := &scriptedPlayer{}
+		r, cancel := startRoom(t, Config{Store: store, Players: p.factory(), Upcoming: 3,
+			Logger: slog.New(slog.NewTextHandler(&logs, nil))})
+		sub := &subscriber{}
+		join(t, r, sub, "", 0)
+		store.mu.Lock()
+		store.onCommit = func() error {
+			cancel()
+			return context.Canceled
+		}
+		store.mu.Unlock()
+		_, e := r.Request(context.Background(), auth.Principal{UserID: "dev:amy"},
+			&kookboxv1.Request{Target: &kookboxv1.Request_Track{Track: &kookboxv1.TrackRef{Source: "local", Id: "9"}}})
+		if e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE {
+			t.Fatalf("got %v, want UNAVAILABLE", e)
+		}
+		<-r.Done()
+		if strings.Contains(logs.String(), "level=ERROR") {
+			t.Fatalf("stopping room logged an error:\n%s", logs.String())
+		}
+		if n := sub.snapshotCount(); n != 1 {
+			t.Fatalf("%d snapshots, want no resync while stopping", n)
 		}
 	})
 }

@@ -522,6 +522,11 @@ func (r *Room) safeHandle(ctx context.Context, m msg) (err error) {
 		if p == nil && err == nil {
 			return
 		}
+		if p == nil && ctx.Err() != nil {
+			answer(m, rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room closed"), ErrClosed)
+			err = ctx.Err()
+			return
+		}
 		if p != nil {
 			r.log.Error("room handler panicked", "panic", p, "msg", fmt.Sprintf("%T", m))
 		} else {
@@ -536,36 +541,40 @@ func (r *Room) safeHandle(ctx context.Context, m msg) (err error) {
 	return nil
 }
 
-func (r *Room) recoverFrom(ctx context.Context, m msg) error {
+func answer(m msg, e *kookboxv1.Error, nextErr error) {
 	switch m := m.(type) {
 	case msgRequest:
 		select {
-		case m.reply <- requestReply{err: rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")}:
+		case m.reply <- requestReply{err: e}:
 		default:
 		}
 	case msgNext:
 		select {
-		case m.reply <- errors.New("room: skip failed"):
+		case m.reply <- nextErr:
 		default:
 		}
 	case msgSkip:
 		select {
-		case m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, ""):
+		case m.reply <- e:
 		default:
 		}
 	case msgVote:
 		select {
-		case m.reply <- voteReply{err: rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")}:
+		case m.reply <- voteReply{err: e}:
 		default:
 		}
 	case errReplier:
 		select {
-		case m.errReply() <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, ""):
+		case m.errReply() <- e:
 		default:
 		}
 	case msgFunc:
 		close(m.reply)
 	}
+}
+
+func (r *Room) recoverFrom(ctx context.Context, m msg) error {
+	answer(m, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, ""), errors.New("room: skip failed"))
 	now := time.Now()
 	r.panics = append(r.panics, now)
 	for len(r.panics) > 0 && now.Sub(r.panics[0]) > panicWindow {
