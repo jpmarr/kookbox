@@ -4,7 +4,11 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/platform/browser.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
+import 'package:flutter/foundation.dart';
+import 'package:kookbox_client/ui/picture_crop.dart';
 import 'package:material_ui/material_ui.dart' show SegmentedButton;
+
+import '../ui/picture_crop_test.dart' show onePixelPng;
 
 import '../support/app.dart';
 import '../support/fakes.dart';
@@ -30,6 +34,7 @@ const _members = ApiResponse(200, {
     {
       'userId': 'u_bo',
       'name': 'Bob',
+      'avatar': 'pic:0123456789abcdef:mic:pink',
       'role': 'listener',
       'permissions': [],
       'overrides': {'vote': false},
@@ -58,10 +63,14 @@ Event online(int seq, String id, String name) => at(
   ),
 );
 
-Future<(FakeBrowser, FakeTransport)> openUsers(WidgetTester tester) async {
+Future<(FakeBrowser, FakeTransport)> openUsers(
+  WidgetTester tester, {
+  void Function(FakeBrowser)? also,
+}) async {
   final browser = await pumpApp(
     tester,
     setUp: (b) {
+      also?.call(b);
       b.handlers['GET /api/rooms/main/members'] = (_) => _members;
       for (final u in ['u_bo', 'u_al']) {
         b.handlers['PUT /api/rooms/main/members/$u'] = (_) =>
@@ -89,6 +98,16 @@ List<String> rowsIn(WidgetTester tester) => [
         when value.startsWith('member-u') || value.startsWith('member-dev'))
       value.substring('member-'.length),
 ];
+
+Future<void> settleReal(WidgetTester tester) async {
+  for (var i = 0; i < 8; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
+  }
+  await tester.pumpAndSettle();
+}
 
 Future<void> openMember(WidgetTester tester, String id) async {
   await tester.tap(find.byKey(Key('member-$id')));
@@ -360,5 +379,136 @@ void main() {
     await tester.pumpAndSettle();
     final body = browser.bodies['PUT /api/me/profile']!.single!;
     expect(body, {'publicRatings': true});
+  });
+
+  testWidgets('a moderator can remove a member\'s picture', (tester) async {
+    final (browser, _) = await openUsers(
+      tester,
+      also: (b) =>
+          b.handlers['DELETE /api/rooms/main/members/u_bo/picture'] = (_) =>
+              const ApiResponse(200, {'avatar': 'mic:pink'}),
+    );
+    await openMember(tester, 'u_al');
+    expect(find.byKey(const Key('member-removePicture')), findsNothing);
+    Navigator.of(tester.element(find.text('Alice').last)).pop();
+    await tester.pumpAndSettle();
+    await openMember(tester, 'u_bo');
+    await tester.tap(find.byKey(const Key('member-removePicture')));
+    await tester.pumpAndSettle();
+    expect(find.text("Remove Bob's picture?"), findsOneWidget);
+    await tester.tap(find.byKey(const Key('remove-picture-confirm')));
+    await tester.pumpAndSettle();
+    expect(browser.count('DELETE /api/rooms/main/members/u_bo/picture'), 1);
+  });
+
+  testWidgets('you can choose, frame and save a picture', (tester) async {
+    final (browser, _) = await openUsers(
+      tester,
+      also: (b) {
+        b.avatar = 'bolt:teal';
+        b.nextPick = PickedFile('me.png', 'image/png', onePixelPng);
+        b.handlers['POST /api/me/picture'] = (_) => const ApiResponse(200, {
+          'avatar': 'pic:0123456789abcdef:bolt:teal',
+        });
+      },
+    );
+    await openMember(tester, 'u_jo');
+    await tester.tap(find.byKey(const Key('member-editProfile')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('avatar-drop-zone')), findsNothing);
+    await tester.tap(find.byKey(const Key('avatar-choose')));
+    await settleReal(tester);
+    expect(browser.picks, [false]);
+    expect(find.byType(PictureCropper), findsOneWidget);
+    await tester.drag(
+      find.byKey(const Key('avatar-zoom')),
+      const Offset(60, 0),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('profile-save')));
+    await tester.tap(find.byKey(const Key('profile-save')));
+    await settleReal(tester);
+    final body = browser.bodies['POST /api/me/picture']!.single!;
+    expect(body['data'], isA<String>());
+    expect(browser.count('PUT /api/me/profile'), 0);
+  });
+
+  testWidgets('an unreadable file shows an inline error', (tester) async {
+    await openUsers(
+      tester,
+      also: (b) => b.nextPick = PickedFile(
+        'holiday.heic',
+        'image/heic',
+        Uint8List.fromList(List.filled(64, 7)),
+      ),
+    );
+    await openMember(tester, 'u_jo');
+    await tester.tap(find.byKey(const Key('member-editProfile')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('avatar-camera')));
+    await settleReal(tester);
+    expect(find.byKey(const Key('avatar-error')), findsOneWidget);
+    expect(find.byType(PictureCropper), findsNothing);
+  });
+
+  testWidgets('a file over 10 MB is refused before it is read', (tester) async {
+    await openUsers(
+      tester,
+      also: (b) => b.nextPick = PickedFile(
+        'huge.jpg',
+        'image/jpeg',
+        Uint8List(0),
+        size: maxPictureBytes + 1,
+      ),
+    );
+    await openMember(tester, 'u_jo');
+    await tester.tap(find.byKey(const Key('member-editProfile')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('avatar-choose')));
+    await settleReal(tester);
+    expect(
+      find.text('huge.jpg is over 10 MB. Try a smaller image.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('you can remove your picture and keep your icon', (tester) async {
+    final (browser, _) = await openUsers(
+      tester,
+      also: (b) {
+        b.avatar = 'pic:0123456789abcdef:bolt:teal';
+        b.handlers['DELETE /api/me/picture'] = (_) =>
+            const ApiResponse(200, {'avatar': 'bolt:teal'});
+      },
+    );
+    await openMember(tester, 'u_jo');
+    await tester.tap(find.byKey(const Key('member-editProfile')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('avatar-remove')));
+    await tester.pumpAndSettle();
+    expect(find.text('Keep picture'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('profile-save')));
+    await tester.tap(find.byKey(const Key('profile-save')));
+    await tester.pumpAndSettle();
+    expect(browser.count('DELETE /api/me/picture'), 1);
+    expect(browser.count('PUT /api/me/profile'), 0);
+  });
+
+  testWidgets('on a PC you can drop or paste a picture', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final (browser, _) = await openUsers(tester);
+    await openMember(tester, 'u_jo');
+    await tester.tap(find.byKey(const Key('member-editProfile')));
+    await tester.pumpAndSettle();
+    expect(find.text('Drop an image here'), findsOneWidget);
+    browser.dragging.add(true);
+    await settleReal(tester);
+    expect(find.text('Drop to use it'), findsOneWidget);
+    browser.dragging.add(false);
+    browser.drops.add(PickedFile('pasted.png', 'image/png', onePixelPng));
+    await settleReal(tester);
+    expect(find.byType(PictureCropper), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
   });
 }

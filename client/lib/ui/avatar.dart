@@ -31,10 +31,19 @@ const avatarIcons = <String, IconData>{
 
 const avatarColours = avatarColourNames;
 
+const _picturePrefix = 'pic:';
+
+ImageProvider pictureImage(String hash) => NetworkImage('/avatar/$hash');
+
 class Avatar {
   const Avatar(this.icon, this.colour);
 
   static Avatar? parse(String? key) {
+    if (key != null && key.startsWith(_picturePrefix)) {
+      final rest = key.substring(_picturePrefix.length);
+      final at = rest.indexOf(':');
+      key = at < 0 ? null : rest.substring(at + 1);
+    }
     final parts = key?.split(':');
     if (parts == null || parts.length != 2) return null;
     if (!avatarIcons.containsKey(parts[0])) return null;
@@ -48,6 +57,12 @@ class Avatar {
       avatarIcons.keys.elementAt(r.nextInt(avatarIcons.length)),
       avatarColours[r.nextInt(avatarColours.length)],
     );
+  }
+
+  static String? pictureHash(String? key) {
+    if (key == null || !key.startsWith(_picturePrefix)) return null;
+    final hash = key.substring(_picturePrefix.length).split(':').first;
+    return RegExp(r'^[0-9a-f]{16}$').hasMatch(hash) ? hash : null;
   }
 
   final String icon;
@@ -85,6 +100,7 @@ class AvatarBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = Avatar.parse(avatar);
+    final picture = Avatar.pictureHash(avatar);
     final t = context.tokens;
     final trimmed = name.trim();
     final initial = trimmed.isEmpty
@@ -100,6 +116,7 @@ class AvatarBadge extends StatelessWidget {
           colour: a?.colorIn(t) ?? _fallback(t),
           initial: initial,
           size: size,
+          image: picture == null ? null : pictureImage(picture),
         ),
       ),
     );

@@ -752,16 +752,20 @@ class MinimalSkin extends Skin {
         ),
       ),
       alignment: Alignment.center,
-      child: d.icon == null
-          ? Text(
-              d.initial,
-              style: TextStyle(
-                fontSize: d.size * .45,
-                color: t.color(Tk.onSurface),
-                fontWeight: FontWeight.w300,
-              ),
-            )
-          : Icon(d.icon, size: d.size * .5, color: d.colour),
+      child: framedPicture(
+        d,
+        circle: false,
+        d.icon == null
+            ? Text(
+                d.initial,
+                style: TextStyle(
+                  fontSize: d.size * .45,
+                  color: t.color(Tk.onSurface),
+                  fontWeight: FontWeight.w300,
+                ),
+              )
+            : Icon(d.icon, size: d.size * .5, color: d.colour),
+      ),
     );
   }
 

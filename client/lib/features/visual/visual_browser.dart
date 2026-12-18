@@ -82,6 +82,15 @@ class VisualBrowser implements Browser {
 
   @override
   void toggleFullscreen() {}
+
+  @override
+  Future<PickedFile?> pickImage({bool camera = false}) async => null;
+
+  @override
+  Stream<PickedFile> get fileDrops => const Stream.empty();
+
+  @override
+  Stream<bool> get fileDragging => const Stream.empty();
 }
 
 class _SilentAudio implements AudioOutput {

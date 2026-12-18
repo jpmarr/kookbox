@@ -62,7 +62,7 @@ func (a *Account) call(ctx context.Context, method, path string, query url.Value
 
 func (a *Account) once(ctx context.Context, method, path string, query url.Values, body, out any) (int, time.Duration, error) {
 	for refreshed := false; ; refreshed = true {
-		access, err := a.token(ctx)
+		access, generation, err := a.token(ctx)
 		if err != nil {
 			return 0, 0, err
 		}
@@ -102,7 +102,7 @@ func (a *Account) once(ctx context.Context, method, path string, query url.Value
 			continue
 		}
 		if resp.StatusCode >= 300 {
-			err := a.apiError(ctx, resp.StatusCode, raw)
+			err := a.apiError(ctx, generation, resp.StatusCode, raw)
 			wait := a.retryAfter(resp.Header.Get("Retry-After"))
 			if ae := (*APIError)(nil); errors.As(err, &ae) && resp.StatusCode == http.StatusTooManyRequests {
 				ae.RetryAfter = max(wait, retryAfterHeader(resp.Header.Get("Retry-After")))
@@ -118,7 +118,7 @@ func (a *Account) once(ctx context.Context, method, path string, query url.Value
 	}
 }
 
-func (a *Account) apiError(ctx context.Context, status int, raw []byte) error {
+func (a *Account) apiError(ctx context.Context, generation int64, status int, raw []byte) error {
 	var body struct {
 		Error struct {
 			Reason  string `json:"reason"`
@@ -129,7 +129,7 @@ func (a *Account) apiError(ctx context.Context, status int, raw []byte) error {
 	reason := safeReason(body.Error.Reason)
 	switch {
 	case reason == "QUOTA_EXCEEDED":
-		a.quotaExceeded(ctx)
+		a.quotaExceeded(ctx, generation)
 		return ErrQuota
 	case reason == "PREMIUM_REQUIRED":
 		return ErrPremiumRequired

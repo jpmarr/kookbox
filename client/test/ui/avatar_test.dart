@@ -68,6 +68,37 @@ void main() {
     expect(Avatar.parse(null), isNull);
   });
 
+  test('picture keys carry a hash and their icon fallback', () {
+    const key = 'pic:0123456789abcdef:bolt:teal';
+    expect(Avatar.pictureHash(key), '0123456789abcdef');
+    expect(Avatar.parse(key), const Avatar('bolt', 'teal'));
+    expect(Avatar.pictureHash('pic:0123456789abcdef'), '0123456789abcdef');
+    expect(Avatar.parse('pic:0123456789abcdef'), isNull);
+    expect(Avatar.pictureHash('pic:../../etc:bolt:teal'), isNull);
+    expect(Avatar.pictureHash('bolt:teal'), isNull);
+    expect(Avatar.pictureHash(null), isNull);
+  });
+
+  for (final skin in skinIds) {
+    testWidgets('$skin: a picture badge loads /avatar/<hash> over its icon', (
+      tester,
+    ) async {
+      await pumpSkinned(
+        tester,
+        const AvatarBadge(
+          userId: 'u:ali',
+          avatar: 'pic:0123456789abcdef:bolt:teal',
+          name: 'Ali',
+        ),
+        skin: skin,
+      );
+      final image = tester.widget<Image>(find.byType(Image)).image;
+      expect(image, isA<NetworkImage>());
+      expect((image as NetworkImage).url, '/avatar/0123456789abcdef');
+      expect(find.byIcon(Icons.bolt), findsOneWidget);
+    });
+  }
+
   testWidgets(
     'a badge draws the chosen avatar, else the initial on a stable colour',
     (tester) async {
