@@ -121,12 +121,26 @@ class _WebBrowser implements Browser {
     controller = StreamController<void>.broadcast(
       onListen: () {
         web.window.addEventListener('online', online);
+        web.window.addEventListener('pageshow', online);
         web.document.addEventListener('visibilitychange', visible);
       },
       onCancel: () {
         web.window.removeEventListener('online', online);
+        web.window.removeEventListener('pageshow', online);
         web.document.removeEventListener('visibilitychange', visible);
       },
+    );
+    return controller.stream;
+  }
+
+  @override
+  Stream<void> get pageHides {
+    late final StreamController<void> controller;
+    final hidden = ((web.Event _) => controller.add(null)).toJS;
+    controller = StreamController<void>.broadcast(
+      sync: true,
+      onListen: () => web.window.addEventListener('pagehide', hidden),
+      onCancel: () => web.window.removeEventListener('pagehide', hidden),
     );
     return controller.stream;
   }

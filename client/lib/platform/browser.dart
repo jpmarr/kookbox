@@ -80,6 +80,7 @@ abstract interface class Browser {
   Future<Map<String, Object?>> getPasskey(Map<String, Object?> options);
 
   Stream<void> get wakeups;
+  Stream<void> get pageHides;
   AudioOutput createAudio();
   void reload();
 

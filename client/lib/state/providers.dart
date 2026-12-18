@@ -368,6 +368,7 @@ class Room extends Notifier<RoomView> {
       onChange: _onChange,
       onJoined: _refreshMembers,
       wakeups: browser.wakeups,
+      pageHides: browser.pageHides,
     );
     ref.onDispose(_conn.dispose);
     _conn.start();

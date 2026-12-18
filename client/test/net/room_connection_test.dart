@@ -27,6 +27,7 @@ class Harness {
       },
       onChange: views.add,
       wakeups: wakeups.stream,
+      pageHides: hides.stream,
       backoff: Backoff(random: Random(0)),
       localNow: () => localNow,
     );
@@ -41,6 +42,7 @@ class Harness {
   final transports = <FakeTransport>[];
   final views = <RoomView>[];
   final wakeups = StreamController<void>.broadcast();
+  final hides = StreamController<void>.broadcast();
 
   FakeTransport get t => transports.last;
   LinkStatus get status => conn.view.status;
@@ -443,6 +445,23 @@ void main() {
         isTrue,
         reason: 'a half-open socket never answers',
       );
+    });
+  });
+
+  test('leaving the page closes the socket until the page is shown again', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.live(seq: 5);
+      h.hides.add(null);
+      h.flush();
+      expect(h.transports.single.closed, isTrue);
+      async.elapse(const Duration(minutes: 5));
+      expect(h.transports, hasLength(1), reason: 'no retries while hidden');
+      h.wakeups.add(null);
+      h.flush();
+      expect(h.transports, hasLength(2));
+      final join = h.openAndJoin();
+      expect(join.lastSeq, Int64(5));
     });
   });
 

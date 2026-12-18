@@ -83,6 +83,7 @@ class RoomConnection {
     required this.onChange,
     this.onJoined,
     Stream<void>? wakeups,
+    Stream<void>? pageHides,
     Backoff? backoff,
     this.timeout = const Duration(seconds: 10),
     int Function()? localNow,
@@ -90,6 +91,7 @@ class RoomConnection {
        _backoff = backoff ?? Backoff(),
        _view = RoomView(LinkStatus.connecting, RoomState(roomId: roomId)) {
     _wakeups = wakeups?.listen((_) => _wake());
+    _hides = pageHides?.listen((_) => _hide());
   }
 
   final String roomId;
@@ -108,6 +110,8 @@ class RoomConnection {
   Transport? _transport;
   StreamSubscription<Uint8List>? _frames;
   StreamSubscription<void>? _wakeups;
+  StreamSubscription<void>? _hides;
+  bool _hidden = false;
   Timer? _retry;
   int? _retryAt;
   Timer? _joinTimer;
@@ -157,6 +161,7 @@ class RoomConnection {
     _retry?.cancel();
     _retry = null;
     _opening = true;
+    _hidden = false;
     if (_view.retryAtLocalMs != null) _set(_view.status);
     final AuthCheck auth;
     try {
@@ -349,10 +354,24 @@ class RoomConnection {
   void _wake() {
     final t = _transport;
     if (t == null) {
-      if (_retry != null) start();
+      if (_retry != null || _hidden) start();
     } else if (_view.status == LinkStatus.live && !_syncing) {
       _join(t);
     }
+  }
+
+  // A page frozen in the back/forward cache still answers pings, so it would stay present.
+  void _hide() {
+    if (_disposed || _terminal) return;
+    _retry?.cancel();
+    _retry = null;
+    _hidden = true;
+    final t = _transport;
+    if (t != null) {
+      _teardown(t);
+      t.close();
+    }
+    _set(LinkStatus.reconnecting);
   }
 
   String _newId() => 'c${_nextId++}';
@@ -387,6 +406,7 @@ class RoomConnection {
     _disposed = true;
     _retry?.cancel();
     unawaited(_wakeups?.cancel());
+    unawaited(_hides?.cancel());
     final t = _transport;
     if (t != null) {
       _teardown(t);
