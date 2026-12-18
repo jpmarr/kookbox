@@ -160,10 +160,10 @@ func TestSQLThemeRoundTrip(t *testing.T) {
 		t.Fatalf("new room has a theme: %v %v", ok, err)
 	}
 	addMember(t, st, roomID, "u1")
-	if err := s.SetTheme(ctx, roomID, "minimal", []byte(`{"rule.width":2}`), "u1", time.UnixMilli(5)); err != nil {
+	if err := s.SetTheme(ctx, roomID, "minimal", []byte(`{"rule.width":2}`), "u1", time.UnixMilli(5), nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetTheme(ctx, roomID, "neo-gel", []byte(`{}`), "", time.UnixMilli(6)); err != nil {
+	if err := s.SetTheme(ctx, roomID, "neo-gel", []byte(`{}`), "", time.UnixMilli(6), nil); err != nil {
 		t.Fatal(err)
 	}
 	skin, tokens, ok, err := s.Theme(ctx, roomID)
@@ -173,7 +173,7 @@ func TestSQLThemeRoundTrip(t *testing.T) {
 	if _, _, ok, _ := s.Theme(ctx, other); ok {
 		t.Fatal("the theme leaked into another room")
 	}
-	if err := s.SetTheme(ctx, roomID, "neo-gel", []byte(`not json`), "", time.UnixMilli(7)); err == nil {
+	if err := s.SetTheme(ctx, roomID, "neo-gel", []byte(`not json`), "", time.UnixMilli(7), nil); err == nil {
 		t.Fatal("stored invalid JSON")
 	}
 }

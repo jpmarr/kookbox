@@ -52,6 +52,59 @@ func (q *Queries) HasSeasonWindows(ctx context.Context, roomID int64) (bool, err
 	return exists, err
 }
 
+const insertRoomEventIfAbsent = `-- name: InsertRoomEventIfAbsent :execrows
+INSERT INTO room_events (
+    room_id, id, name, priority, enabled, patch, fx, season_tags, season_share,
+    starts_at, ends_at, start_md, end_md, updated_at, updated_by
+) VALUES (
+    ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9,
+    ?10, ?11, ?12, ?13, ?14, ?15
+)
+ON CONFLICT (room_id, id) DO NOTHING
+`
+
+type InsertRoomEventIfAbsentParams struct {
+	RoomID      int64
+	ID          string
+	Name        string
+	Priority    int64
+	Enabled     int64
+	Patch       string
+	Fx          string
+	SeasonTags  string
+	SeasonShare int64
+	StartsAt    sql.NullInt64
+	EndsAt      sql.NullInt64
+	StartMd     sql.NullInt64
+	EndMd       sql.NullInt64
+	UpdatedAt   int64
+	UpdatedBy   sql.NullString
+}
+
+func (q *Queries) InsertRoomEventIfAbsent(ctx context.Context, arg InsertRoomEventIfAbsentParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, insertRoomEventIfAbsent,
+		arg.RoomID,
+		arg.ID,
+		arg.Name,
+		arg.Priority,
+		arg.Enabled,
+		arg.Patch,
+		arg.Fx,
+		arg.SeasonTags,
+		arg.SeasonShare,
+		arg.StartsAt,
+		arg.EndsAt,
+		arg.StartMd,
+		arg.EndMd,
+		arg.UpdatedAt,
+		arg.UpdatedBy,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const insertTrackSeason = `-- name: InsertTrackSeason :exec
 INSERT INTO room_track_seasons (room_id, track_id, tag, start_md, end_md) VALUES (?, ?, ?, ?, ?)
 `
@@ -76,8 +129,10 @@ func (q *Queries) InsertTrackSeason(ctx context.Context, arg InsertTrackSeasonPa
 }
 
 const listRoomEvents = `-- name: ListRoomEvents :many
-SELECT id, name, priority, enabled, patch, fx, season_tags, season_share, starts_at, ends_at, start_md, end_md
-FROM room_events WHERE room_id = ? ORDER BY id
+SELECT e.id, e.name, e.priority, e.enabled, e.patch, e.fx, e.season_tags, e.season_share,
+    e.starts_at, e.ends_at, e.start_md, e.end_md, CAST(COALESCE(p.managed, 0) AS INTEGER) AS managed
+FROM room_events e LEFT JOIN room_packs p ON p.room_id = e.room_id AND p.pack = e.id
+WHERE e.room_id = ? ORDER BY e.id
 `
 
 type ListRoomEventsRow struct {
@@ -93,6 +148,7 @@ type ListRoomEventsRow struct {
 	EndsAt      sql.NullInt64
 	StartMd     sql.NullInt64
 	EndMd       sql.NullInt64
+	Managed     int64
 }
 
 func (q *Queries) ListRoomEvents(ctx context.Context, roomID int64) ([]ListRoomEventsRow, error) {
@@ -117,6 +173,7 @@ func (q *Queries) ListRoomEvents(ctx context.Context, roomID int64) ([]ListRoomE
 			&i.EndsAt,
 			&i.StartMd,
 			&i.EndMd,
+			&i.Managed,
 		); err != nil {
 			return nil, err
 		}
@@ -169,6 +226,25 @@ func (q *Queries) ListTrackSeasons(ctx context.Context, arg ListTrackSeasonsPara
 	return items, nil
 }
 
+const markPackInstalled = `-- name: MarkPackInstalled :execrows
+INSERT INTO room_packs (room_id, pack, installed_at) VALUES (?, ?, ?)
+ON CONFLICT (room_id, pack) DO NOTHING
+`
+
+type MarkPackInstalledParams struct {
+	RoomID      int64
+	Pack        string
+	InstalledAt int64
+}
+
+func (q *Queries) MarkPackInstalled(ctx context.Context, arg MarkPackInstalledParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, markPackInstalled, arg.RoomID, arg.Pack, arg.InstalledAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const outOfSeason = `-- name: OutOfSeason :many
 SELECT DISTINCT s.track_id FROM room_track_seasons s
 WHERE s.room_id = ?1 AND s.track_id IN (SELECT value FROM json_each(CAST(?2 AS TEXT)))
@@ -211,6 +287,21 @@ func (q *Queries) OutOfSeason(ctx context.Context, arg OutOfSeasonParams) ([]int
 		return nil, err
 	}
 	return items, nil
+}
+
+const setPackManaged = `-- name: SetPackManaged :exec
+UPDATE room_packs SET managed = ? WHERE room_id = ? AND pack = ?
+`
+
+type SetPackManagedParams struct {
+	Managed int64
+	RoomID  int64
+	Pack    string
+}
+
+func (q *Queries) SetPackManaged(ctx context.Context, arg SetPackManagedParams) error {
+	_, err := q.db.ExecContext(ctx, setPackManaged, arg.Managed, arg.RoomID, arg.Pack)
+	return err
 }
 
 const upsertRoomEvent = `-- name: UpsertRoomEvent :exec

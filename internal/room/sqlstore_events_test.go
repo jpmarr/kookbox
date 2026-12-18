@@ -213,3 +213,71 @@ func TestSQLBoostSurvivesACycleRoll(t *testing.T) {
 		}
 	}
 }
+
+func TestSQLInstallPackOnce(t *testing.T) {
+	st := openStore(t)
+	roomID := createRoom(t, st, "r")
+	other := createRoom(t, st, "o")
+	s := NewSQLStore(st)
+	ctx := context.Background()
+	pack := StoredEvent{ID: "xmas", Name: "Xmas", Priority: 10, Enabled: true, Patch: []byte(`{}`), Fx: []string{"snow"},
+		SeasonTags: []string{"xmas"}, SeasonShare: 40,
+		Schedule: theme.Schedule{Yearly: &theme.Window{Start: md(time.December, 1), End: md(time.January, 1)}}}
+
+	broken := pack
+	broken.Patch = []byte(`{`)
+	if err := s.InstallPack(ctx, roomID, broken, time.Now()); err == nil {
+		t.Fatal("installed a broken patch")
+	}
+	for range 2 {
+		if err := s.InstallPack(ctx, roomID, pack, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	managed := pack
+	managed.Managed = true
+	if got, err := s.Events(ctx, roomID); err != nil || !reflect.DeepEqual(got, []StoredEvent{managed}) {
+		t.Fatalf("after install %+v %v", got, err)
+	}
+	moved := managed
+	moved.Patch = []byte(`{"color.accent":"#FF112233"}`)
+	if err := s.SetTheme(ctx, roomID, "minimal", []byte(`{}`), "", time.Now(), []StoredEvent{moved}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.Events(ctx, roomID); !reflect.DeepEqual(got, []StoredEvent{moved}) {
+		t.Fatalf("after following the skin %+v", got)
+	}
+	if err := s.SetTheme(ctx, roomID, "neo-gel", []byte(`not json`), "", time.Now(), []StoredEvent{managed}); err == nil {
+		t.Fatal("saved a broken theme")
+	}
+	if got, _ := s.Events(ctx, roomID); !reflect.DeepEqual(got, []StoredEvent{moved}) {
+		t.Fatalf("a failed theme save moved the pack %+v", got)
+	}
+	if err := s.PutEvent(ctx, roomID, pack, "", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.Events(ctx, roomID); len(got) != 1 || got[0].Managed {
+		t.Fatalf("an owner edit stayed managed %+v", got)
+	}
+	if ok, err := s.DeleteEvent(ctx, roomID, "xmas"); !ok || err != nil {
+		t.Fatalf("delete %v %v", ok, err)
+	}
+	if err := s.InstallPack(ctx, roomID, pack, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.Events(ctx, roomID); len(got) != 0 {
+		t.Fatalf("a deleted pack came back: %+v", got)
+	}
+
+	own := pack
+	own.Name, own.Fx = "Ours", []string{}
+	if err := s.PutEvent(ctx, other, own, "", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.InstallPack(ctx, other, pack, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.Events(ctx, other); len(got) != 1 || got[0].Name != "Ours" || got[0].Managed {
+		t.Fatalf("pack overwrote the owner's event: %+v", got)
+	}
+}

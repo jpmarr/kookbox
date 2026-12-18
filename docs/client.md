@@ -67,7 +67,7 @@ These are three layers. See [ADR-0012](adr/0012-skins-themes-and-events.md).
 |---|---|---|---|
 | **Skin** | Structure and rendering: widget builders for each slot (queue tile, playing tile, poll, toast, tab bar, background, balloon), painters, shader set, motion profile, default tokens | Dart code compiled into the client; selected by id (`neo-gel`, later e.g. `retro-2008`, `minimal-dark`) | Switchable by id, but only to skins compiled into the build |
 | **Room theme** | Data: palette, typography choice, textures and art, background shader + uniforms, particle presets, corner radii and gloss strength, accent-from-album-art on/off, sound cues | JSON in the DB, edited in `/admin`, pushed to clients via `ThemeChanged` | Yes, live (tokens tween over ~800 ms) |
-| **Event overlay** | A *partial* theme patch plus FX (e.g. Christmas: snow layer, red/green/gold palette, sleigh-bell sound cue, seasonal-track boost), with `start`/`end`, recurrence and priority | DB; scheduled by the room actor | Yes: applies at start and **reverts automatically** at end |
+| **Event overlay** | A *partial* theme patch plus FX (e.g. Christmas: snow layer, red/green/gold palette, frosted gel, seasonal-track boost), with `start`/`end`, recurrence and priority | DB; scheduled by the room actor | Yes: applies at start and **reverts automatically** at end |
 
 **Resolution order:** `skin defaults ← room theme ← active event overlay(s), by priority ← user accessibility overrides` (contrast, reduced motion, text scale). The server computes and sends the resolved theme together with the active event, so every client and the `/display` switch at the same moment. The client only tweens between token sets.
 
@@ -84,6 +84,13 @@ These are three layers. See [ADR-0012](adr/0012-skins-themes-and-events.md).
   - **Events** tab: events grouped as active, upcoming, finished and disabled, with priority and notes on which overlapping event wins. Preview shows the event *as if active* or stacked on the events active now. The form edits name and id, enabled, priority, a one-off (wall-clock times in the room's zone, end not included) or yearly window (last day included), FX, seasonal track tags and share, and a token patch. It blocks Save when the event fails contrast alone or with any overlapping event, and sends the whole record. The list refetches on `RoomEventsChanged` and on reconnect.
 - `?skin=minimal` forces a skin on any page. It is a dev override: when it names a different skin from the room's, the room's theme is ignored.
 - `?fx=off|lite|full` forces an fx level on any page. Otherwise the level is auto-detected from frame timings with the thresholds in [the FX spike](spikes/fx-spike.md#fx-auto-detect-provisional-thresholds), and reduced motion forces `off`. `/skins` can also switch the fx level and the demo album art (which tints the background).
+
+**Built-in event packs:**
+- `internal/theme/packs/*.json` holds yearly events with one patch per skin.
+- Each room gets each pack once, enabled, when it loads; a `room_packs` marker records it. That means deleting a pack event, or editing it, sticks. If the room already has an event with the pack's id, that event is kept.
+- While a pack event is still unedited, it moves to the matching skin's variant whenever the room's skin changes.
+- **Christmas** (Dec 1 – Jan 1, priority 10, the `christmas` season tag at a 40% share) is the "Midnight Frost" look ([mockup](design/christmas/mock-b.png)): navy, an icy glow, a holly-red accent, gold balloons, frosted gel (`gel.frost`) and snow. On minimal it changes only the accent, to green.
+- `test/skin/contrast_test.dart` checks every pack variant against the skin's contrast pairs.
 
 **Events and the library:** an event can reference **seasonal tracks**, which extends the legacy month/day seasonal window. During the event, the filler shuffle bag includes (and optionally favours) them. When the event ends they drop out again.
 

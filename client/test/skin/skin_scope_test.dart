@@ -8,6 +8,8 @@ import 'package:kookbox_client/motion/fx_level.dart';
 import 'package:kookbox_client/motion/motion_profile.dart';
 import 'package:kookbox_client/motion/motion_scope.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
+import 'package:kookbox_client/skin/neo_gel/materials.dart';
+import 'package:kookbox_client/skin/neo_gel/neo_gel_skin.dart';
 import 'package:kookbox_client/skin/registry.dart';
 import 'package:kookbox_client/skin/skin.dart';
 import 'package:kookbox_client/skin/skin_scope.dart';
@@ -54,6 +56,41 @@ class _ProbeState extends State<_Probe> {
 }
 
 void main() {
+  test('neo-gel frost is off by default and in high contrast', () {
+    final skin = ProviderContainer().read(
+      skinRegistryProvider,
+    )[NeoGelSkin.skinId]!;
+    final spec = skin.schema.specs[NgTk.frost]!;
+    expect((spec.min, spec.max), (0, 1));
+    expect(skin.schema.defaults.number(NgTk.frost), 0);
+    expect(skin.highContrast.values[NgTk.frost], 0);
+    final frosted = resolveTheme(
+      skin,
+      events: [
+        EventOverlay(
+          id: 'christmas',
+          priority: 10,
+          patch: skin.schema.validate({NgTk.frost: 1.0}).patch,
+        ),
+      ],
+    );
+    expect(frosted.tokens.number(NgTk.frost), 1);
+    expect(
+      resolveTheme(
+        skin,
+        events: [
+          EventOverlay(
+            id: 'christmas',
+            priority: 10,
+            patch: skin.schema.validate({NgTk.frost: 1.0}).patch,
+          ),
+        ],
+        a11y: const A11yPrefs(highContrast: true),
+      ).tokens.number(NgTk.frost),
+      0,
+    );
+  });
+
   for (final id in skinIds) {
     testWidgets('$id keeps Spotify attribution on playing and queue tiles', (
       tester,

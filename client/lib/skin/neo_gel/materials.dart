@@ -16,6 +16,7 @@ import '../skin_scope.dart';
 abstract final class NgTk {
   static const gloss = 'gel.gloss';
   static const glow = 'gel.glow';
+  static const frost = 'gel.frost';
   static const keep = 'color.keep';
   static const accentAlt = 'color.accentAlt';
   static const blob1 = 'bg.blob1';
@@ -122,9 +123,10 @@ class _GelSurfaceState extends State<GelSurface> {
   final _time = ClockTime();
 
   void _follow() {
-    final sweep =
-        widget.kind == GelKind.candy && context.fxLevel == FxLevel.full;
-    _time.follow(sweep ? MotionScope.of(context).clock : null);
+    final animate =
+        context.fxLevel == FxLevel.full &&
+        (widget.kind == GelKind.candy || context.tokens.number(NgTk.frost) > 0);
+    _time.follow(animate ? MotionScope.of(context).clock : null);
   }
 
   @override
@@ -183,6 +185,7 @@ class _GelSurfaceState extends State<GelSurface> {
                 tint,
                 widget.radius,
                 t.number(NgTk.gloss),
+                t.number(NgTk.frost),
               ),
         child: child,
       ),
@@ -212,13 +215,14 @@ class _GelShaderPainter extends CustomPainter {
     this.tint,
     this.radius,
     this.gloss,
+    this.frost,
   ) : super(repaint: time);
 
   final ui.FragmentProgram program;
   final ValueListenable<double> time;
   final GelKind kind;
   final Color tint;
-  final double radius, gloss;
+  final double radius, gloss, frost;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -233,7 +237,8 @@ class _GelShaderPainter extends CustomPainter {
       ..setFloat(7, tint.a)
       ..setFloat(8, kind == GelKind.candy ? 1 : 0)
       ..setFloat(9, gloss)
-      ..setFloat(10, time.value > 0 ? 1 : 0);
+      ..setFloat(10, kind == GelKind.candy && time.value > 0 ? 1 : 0)
+      ..setFloat(11, frost);
     canvas.drawRect(Offset.zero & size, Paint()..shader = s);
     s.dispose();
   }
@@ -244,7 +249,8 @@ class _GelShaderPainter extends CustomPainter {
       old.kind != kind ||
       old.tint != tint ||
       old.radius != radius ||
-      old.gloss != gloss;
+      old.gloss != gloss ||
+      old.frost != frost;
 }
 
 class _GelFallbackPainter extends CustomPainter {
@@ -307,6 +313,33 @@ class _GelFallbackPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..color = white.withValues(alpha: kind == GelKind.candy ? .35 : .18),
+    );
+    final frost = t.number(NgTk.frost);
+    if (frost <= 0) return;
+    const ice = Color(0xFFEDF7FF);
+    canvas.save();
+    canvas.clipRRect(rr);
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            ice.withValues(alpha: .75 * frost),
+            ice.withValues(alpha: .12 * frost),
+            ice.withValues(alpha: .08 * frost),
+          ],
+          stops: [0, math.min(.5, 10 / size.height), 1],
+        ).createShader(rect),
+    );
+    canvas.restore();
+    canvas.drawRRect(
+      rr.deflate(1),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..color = ice.withValues(alpha: .6 * frost),
     );
   }
 

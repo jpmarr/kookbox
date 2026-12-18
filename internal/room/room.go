@@ -59,6 +59,8 @@ type Config struct {
 	Remote RemoteTracks
 	// Themes defaults to the skins built into the client.
 	Themes *theme.Catalog
+	// Packs are installed once into the room on load; none when nil.
+	Packs []theme.Pack
 
 	Upcoming       int
 	ReplayRing     int

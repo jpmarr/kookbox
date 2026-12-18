@@ -10,6 +10,7 @@ import (
 	"github.com/jpmarr/kookbox/internal/gateway"
 	"github.com/jpmarr/kookbox/internal/rules"
 	"github.com/jpmarr/kookbox/internal/store/db"
+	"github.com/jpmarr/kookbox/internal/theme"
 )
 
 // DefaultSlug is the room created when there are none.
@@ -38,6 +39,7 @@ type RegistryConfig struct {
 	PollDuration            time.Duration
 	UserBanned              func(roomID int64, userID string)
 	Remote                  RemoteTracks
+	Packs                   []theme.Pack
 }
 
 // Registry runs every room and finds them by slug for the gateway.
@@ -84,6 +86,7 @@ func (g *Registry) start(ctx context.Context, row db.Room) {
 		Upcoming: g.cfg.Upcoming, Logger: g.cfg.Logger,
 		Permissions: g.permissions(row.ID), Names: g.cfg.Names, Avatars: g.cfg.Avatars, AllowConsecutiveArtists: g.cfg.AllowConsecutiveArtists,
 		PollDuration: g.cfg.PollDuration, UserBanned: g.cfg.UserBanned, Remote: g.cfg.Remote, LibraryChanged: g.LibraryChanged,
+		Packs: g.cfg.Packs,
 	})
 	g.mu.Lock()
 	g.rooms[row.Slug] = r

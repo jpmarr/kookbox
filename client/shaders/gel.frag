@@ -9,12 +9,39 @@ uniform vec4 uTint;
 uniform float uCandy;
 uniform float uGloss;
 uniform float uSweep;
+uniform float uFrost;
 
 out vec4 fragColor;
 
 float sdRoundRect(vec2 p, vec2 b, float r) {
   vec2 q = abs(p) - b + r;
   return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+float hash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float vnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+// Rime thickest on the top edge, icicles hanging from it, a crystalline haze and twinkling grains.
+float frostCover(vec2 p, float d) {
+  float n = vnoise(p * 0.22) * 0.65 + vnoise(p * 0.9) * 0.35;
+  float rim = exp(-max(-d, 0.0) / (1.2 + 2.5 * n));
+  float cap = exp(-max(p.y, 0.0) / (1.5 + 3.5 * n));
+  float k = p.x / 17.0;
+  float h = hash(vec2(floor(k), 7.0));
+  float w = 1.0 - abs(fract(k) - 0.5) * 2.0;
+  float len = (3.0 + 10.0 * h) * step(0.5, h) * min(1.0, uSize.y / 140.0) * w * w * w;
+  float icicle = (1.0 - smoothstep(len - 0.8, len + 0.8, p.y)) * step(0.15, w);
+  vec2 g = floor(p / 3.0);
+  float grain = step(0.994, hash(g)) * (0.5 + 0.5 * sin(uTime * 2.5 + hash(g + 3.1) * 6.2832));
+  return clamp(max(rim * 0.7, max(cap * 0.9, icicle * 0.75)) + n * 0.05 + grain * 0.45, 0.0, 1.0);
 }
 
 void main() {
@@ -46,6 +73,13 @@ void main() {
     col = mix(vec3(1.0), uTint.rgb, glow / max(body + glow, 0.001));
     alpha = body + gloss + glow * uTint.a + rim * 0.22 + sweep;
     col = mix(col, vec3(1.0), (gloss + rim * 0.22 + sweep) / max(alpha, 0.001));
+  }
+  if (uFrost > 0.0) {
+    float fa = frostCover(p, d) * 0.8 * uFrost;
+    float a0 = clamp(alpha, 0.0, 1.0);
+    float a1 = fa + a0 * (1.0 - fa);
+    col = (vec3(0.93, 0.97, 1.0) * fa + col * a0 * (1.0 - fa)) / max(a1, 0.001);
+    alpha = a1;
   }
   float a = clamp(alpha, 0.0, 1.0) * inside;
   fragColor = vec4(col * a, a);

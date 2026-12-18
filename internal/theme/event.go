@@ -120,8 +120,14 @@ func (s Schedule) Next(now time.Time, loc *time.Location) time.Time {
 	return next
 }
 
-// MaxSeasonShare is the highest season share: every filler draw prefers seasonal tracks.
-const MaxSeasonShare = 100
+// Event limits.
+const (
+	// MaxSeasonShare is the highest season share: every filler draw prefers seasonal tracks.
+	MaxSeasonShare   = 100
+	MaxEventName     = 80
+	MaxEventPriority = 1000
+	MaxEventTags     = 16
+)
 
 var slug = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 

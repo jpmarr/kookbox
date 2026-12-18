@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/features/skins_demo/skins_demo_page.dart';
@@ -8,6 +11,7 @@ import 'package:kookbox_client/motion/motion_scope.dart';
 import 'package:kookbox_client/skin/registry.dart';
 import 'package:kookbox_client/skin/skin_scope.dart';
 import 'package:kookbox_client/theme/art_palette.dart';
+import 'package:kookbox_client/theme/core_tokens.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/skinned.dart';
@@ -112,6 +116,36 @@ void main() {
     await settle(tester);
     expect(find.byKey(const Key('fx-snow')), findsNothing);
     expect(container.read(resolvedThemeProvider).activeEventId, isNull);
+  });
+
+  test('the Christmas preview matches the built-in pack', () {
+    final pack = jsonDecode(
+      File('../internal/theme/packs/christmas.json').readAsStringSync(),
+    ) as Map<String, Object?>;
+    final skins = pack['skins']! as Map<String, Object?>;
+    expect(christmas.keys.toSet(), skins.keys.toSet());
+    for (final MapEntry(:key, :value) in christmas.entries) {
+      final want = skins[key]! as Map<String, Object?>;
+      expect(value.patch, want['patch'], reason: key);
+      expect(
+        value.fx.map((f) => f.name).toSet(),
+        (want['fx']! as List).toSet(),
+      );
+      expect(value.priority, pack['priority']);
+    }
+  });
+
+  testWidgets('Christmas uses the variant for the picked skin', (tester) async {
+    final container = await pumpDemo(tester, const Size(1280, 800));
+    container.read(fxOverrideProvider.notifier).set(FxLevel.off);
+    await tester.tap(find.byKey(const Key('toggle-Christmas')));
+    await settle(tester);
+    await tester.tap(find.text('Minimal'));
+    await settle(tester);
+    final th = container.read(resolvedThemeProvider);
+    expect(th.activeEventId, 'christmas');
+    expect(th.tokens.color(Tk.accent), const Color(0xFF1B6B35));
+    expect(find.textContaining('Theme rejected'), findsNothing);
   });
 
   testWidgets('an invalid room theme is reported and ignored', (tester) async {

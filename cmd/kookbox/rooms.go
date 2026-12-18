@@ -14,6 +14,7 @@ import (
 	"github.com/jpmarr/kookbox/internal/source"
 	"github.com/jpmarr/kookbox/internal/source/local"
 	"github.com/jpmarr/kookbox/internal/store"
+	"github.com/jpmarr/kookbox/internal/theme"
 )
 
 // roomAccess supplies each room's permissions and users' display names and avatars.
@@ -22,6 +23,8 @@ type roomAccess interface {
 	Name(userID string) string
 	Avatar(userID string) string
 }
+
+var roomPacks = theme.BuiltinPacks
 
 func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, streams *mixer.Streams, access roomAccess, onBan func(roomID int64, userID string), cat *catalog, spot *spotifyService) (reg *room.Registry, stop func(), err error) {
 	crossfade, err := crossfadeFromEnv()
@@ -47,7 +50,8 @@ func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, strea
 		}
 	}
 	cfg := room.RegistryConfig{Rooms: st, Store: room.NewSQLStore(st).WithSourcesFunc(cat.Configured), Players: players, Logger: logger,
-		PermissionsFor: access.ForRoom, Names: access.Name, Avatars: access.Avatar, UserBanned: onBan, Remote: cat}
+		PermissionsFor: access.ForRoom, Names: access.Name, Avatars: access.Avatar, UserBanned: onBan, Remote: cat,
+		Packs: roomPacks()}
 	if spot != nil {
 		cfg.Players = segmentPlayers(players, spot, spot.env.handover)
 	}
