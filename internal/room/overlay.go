@@ -18,7 +18,7 @@ const (
 	eventsDenied  = "you can't change this room's events"
 	seasonsDenied = "you can't change this room's seasonal tracks"
 
-	// seasonKeep fillers at the front of the queue survive a season change unless they fall out of season.
+	// Fillers at the front kept through a season change unless they fall out of season.
 	seasonKeep = 2
 
 	maxEventName     = 80
@@ -236,7 +236,6 @@ func trackSeasons(in []*kookboxv1.TrackSeason) ([]TrackSeason, *kookboxv1.Error)
 	return out, nil
 }
 
-// compileEvents checks stored patches against the current skin, dropping what it doesn't know.
 func (r *Room) compileEvents() {
 	skin := r.theme.skin
 	r.ov.all = r.ov.all[:0]
@@ -275,8 +274,7 @@ func seasonOf(active []theme.Event) (tags []string, share int) {
 	return slices.Compact(tags), share
 }
 
-// applyEvents brings the theme and the filler in line with the events active now and re-arms the timer.
-// reconcile drops out-of-season filler even when nothing changed, as after loading the queue.
+// reconcile drops out-of-season filler even when the active events are unchanged.
 func (r *Room) applyEvents(ctx context.Context, reconcile bool) error {
 	now := time.Now()
 	active, next := theme.ActiveSet(r.ov.all, now, r.q.loc)
@@ -325,7 +323,7 @@ func (r *Room) eventTick(ctx context.Context, m msgEventTick) error {
 	return r.applyEvents(ctx, false)
 }
 
-// season is what a filler draw may pick now; each call rolls the boost afresh.
+// Each call rolls the boost afresh.
 func (r *Room) season() Season {
 	return Season{
 		Today: theme.Today(time.Now(), r.q.loc),
@@ -334,39 +332,11 @@ func (r *Room) season() Season {
 	}
 }
 
-// reseason replaces out-of-season filler where it stands and, when widen is set, the filler after the first
-// seasonKeep so newly active seasonal tracks can come up soon.
+// widen also replaces the filler after the first seasonKeep.
 func (r *Room) reseason(ctx context.Context, widen bool) error {
-	var ids []int64
-	if r.head != nil && !r.headStarted && r.head.Kind == Filler {
-		ids = append(ids, r.head.Track.ID)
-	}
-	for _, e := range r.upcoming {
-		if e.Kind == Filler {
-			ids = append(ids, e.Track.ID)
-		}
-	}
-	out, err := r.cfg.Store.OutOfSeason(ctx, r.cfg.ID, ids, r.season())
-	if err != nil {
+	head, replace, err := r.unseasonable(ctx, widen)
+	if err != nil || (head == nil && len(replace) == 0) {
 		return err
-	}
-	var head *Entry
-	if r.head != nil && !r.headStarted && r.head.Kind == Filler && slices.Contains(out, r.head.Track.ID) {
-		head = r.head
-	}
-	replace := map[*Entry]bool{}
-	fillers := 0
-	for _, e := range r.upcoming {
-		if e.Kind != Filler {
-			continue
-		}
-		if slices.Contains(out, e.Track.ID) || (widen && fillers >= seasonKeep) {
-			replace[e] = true
-		}
-		fillers++
-	}
-	if head == nil && len(replace) == 0 {
-		return nil
 	}
 	up, added, err := r.redraw(ctx, replace)
 	if err != nil {
@@ -404,8 +374,39 @@ func (r *Room) reseason(ctx context.Context, widen bool) error {
 	return nil
 }
 
-// redraw returns upcoming with each replaced filler swapped for a fresh draw in its place, or dropped when
-// nothing is left to draw. A replacement never shares an artist with the request before it.
+// A replacement never shares an artist with the request before it.
+func (r *Room) unseasonable(ctx context.Context, widen bool) (head *Entry, replace map[*Entry]bool, err error) {
+	fillerHead := r.head != nil && !r.headStarted && r.head.Kind == Filler
+	var ids []int64
+	if fillerHead {
+		ids = append(ids, r.head.Track.ID)
+	}
+	for _, e := range r.upcoming {
+		if e.Kind == Filler {
+			ids = append(ids, e.Track.ID)
+		}
+	}
+	out, err := r.cfg.Store.OutOfSeason(ctx, r.cfg.ID, ids, r.season())
+	if err != nil {
+		return nil, nil, err
+	}
+	if fillerHead && slices.Contains(out, r.head.Track.ID) {
+		head = r.head
+	}
+	replace = map[*Entry]bool{}
+	fillers := 0
+	for _, e := range r.upcoming {
+		if e.Kind != Filler {
+			continue
+		}
+		if slices.Contains(out, e.Track.ID) || (widen && fillers >= seasonKeep) {
+			replace[e] = true
+		}
+		fillers++
+	}
+	return head, replace, nil
+}
+
 func (r *Room) redraw(ctx context.Context, replace map[*Entry]bool) (up []*Entry, added map[*Entry]bool, err error) {
 	added = map[*Entry]bool{}
 	var exclude []int64

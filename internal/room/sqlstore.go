@@ -202,8 +202,7 @@ func (d drawer) fill(ctx context.Context, q *db.Queries, cycle int64) error {
 	return q.FillBag(ctx, db.FillBagParams{RoomID: d.roomID, Cycle: cycle, Sources: d.sources})
 }
 
-// pick draws from cycle, only from tracks tagged with one of only unless it is "[]", marking tracks the
-// Eligible hook rejects as played.
+// pick draws from cycle, marking tracks the Eligible hook rejects as played.
 func (d drawer) pick(ctx context.Context, q *db.Queries, cycle int64, only string) (int64, bool, error) {
 	for {
 		id, err := q.DrawFiller(ctx, db.DrawFillerParams{

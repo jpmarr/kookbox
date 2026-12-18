@@ -30,8 +30,7 @@ type Season struct {
 	Boost bool
 }
 
-// TrackSeason makes a track seasonal in a room: it plays as filler only while Tag belongs to an active
-// event or today falls in Window.
+// TrackSeason limits a track's filler draws to while Tag's event is active or today is in Window.
 type TrackSeason struct {
 	Tag    string
 	Window *theme.Window
@@ -144,9 +143,7 @@ type Store interface {
 	// SetTrackSeasons replaces a track's seasons in the room; none makes it play all year.
 	SetTrackSeasons(ctx context.Context, roomID, trackID int64, seasons []TrackSeason) error
 	TrackSeasons(ctx context.Context, roomID, trackID int64) ([]TrackSeason, error)
-	// HasSeasonWindows reports whether any track in the room has a yearly window, which turns over at midnight.
 	HasSeasonWindows(ctx context.Context, roomID int64) (bool, error)
-	// OutOfSeason returns those of the tracks that may not play as filler in the season.
 	OutOfSeason(ctx context.Context, roomID int64, trackIDs []int64, s Season) ([]int64, error)
 	// QuotaUses returns charges after since, oldest first.
 	QuotaUses(ctx context.Context, roomID int64, since time.Time) ([]Charge, error)
