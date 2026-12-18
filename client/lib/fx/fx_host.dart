@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flame/game.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,7 +25,11 @@ class FxPoint {
   }) {
     final box = context?.findRenderObject();
     if (box is! RenderBox || !box.attached || !box.hasSize) return null;
-    final scale = box.getTransformTo(null).getMaxScaleOnAxis();
+    final m = box.getTransformTo(null).storage;
+    final scale =
+        (math.sqrt(m[0] * m[0] + m[1] * m[1]) +
+            math.sqrt(m[4] * m[4] + m[5] * m[5])) /
+        2;
     return FxPoint(
       box.localToGlobal(alignment.alongSize(box.size)),
       scale.isFinite && scale > 0 ? scale : 1,
@@ -96,6 +101,7 @@ class FxHostState extends State<FxHost> implements FxBus {
       _dropOver();
     }
     if (relevel || !_sameSlots(old.weather, widget.weather)) {
+      _under?.retire();
       _under = _makeUnder();
     }
     if (old.palette != widget.palette) {
@@ -106,8 +112,8 @@ class FxHostState extends State<FxHost> implements FxBus {
 
   @override
   void dispose() {
-    _idle?.cancel();
-    _over?.active.removeListener(_activeChanged);
+    _under?.retire();
+    _dropOver();
     super.dispose();
   }
 
@@ -123,6 +129,7 @@ class FxHostState extends State<FxHost> implements FxBus {
   );
 
   FxGame? _makeUnder() {
+    _budget.reserve = on ? weatherReserve(widget.weather, widget.level) : 0;
     if (!on) return null;
     final fields = [for (final slot in widget.weather) ?weatherFor(slot)];
     if (fields.isEmpty) return null;
@@ -131,7 +138,9 @@ class FxHostState extends State<FxHost> implements FxBus {
 
   void _dropOver() {
     _idle?.cancel();
-    _over?.active.removeListener(_activeChanged);
+    _over
+      ?..active.removeListener(_activeChanged)
+      ..retire();
     _over = null;
   }
 

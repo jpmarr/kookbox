@@ -45,6 +45,17 @@ void main() {
       expect(b.live, 0);
     });
 
+    test('one-shots never eat the weather reserve', () {
+      final b = FxBudget(100)..reserve = 70;
+      expect(b.take(50), 30);
+      expect(b.take(80, weather: true), 70);
+      expect(b.take(1, weather: true), 0);
+      b.release(30);
+      expect(b.take(40), 30);
+      b.release(70, weather: true);
+      expect(b.live, 30);
+    });
+
     test('nothing plays at off, and lite is lighter than full', () {
       for (final count in [
         FxCounts.burst,
@@ -179,6 +190,34 @@ void main() {
       expect(host(tester).underGame, isNot(same(under)));
       expect(host(tester).particles, FxCounts.snow(FxLevel.lite));
       expect(find.byKey(const Key('still-snow')), findsNothing);
+    });
+
+    testWidgets('toggling weather hands its particles back', (tester) async {
+      for (var i = 0; i < 3; i++) {
+        await pumpHost(tester, weather: {FxSlot.snow});
+        await frames(tester, const Duration(milliseconds: 50));
+        expect(host(tester).particles, FxCounts.snow(FxLevel.full));
+        await pumpHost(tester);
+        await frames(tester, const Duration(milliseconds: 50));
+        expect(host(tester).particles, 0);
+      }
+      host(tester).emit(const Confetti(Offset(100, 100)));
+      await frames(tester, const Duration(milliseconds: 50));
+      expect(host(tester).particles, FxCounts.confetti(FxLevel.full));
+    });
+
+    testWidgets('weather keeps its share while one-shots are busy', (
+      tester,
+    ) async {
+      await pumpHost(tester);
+      for (var i = 0; i < 12; i++) {
+        host(tester).emit(const Confetti(Offset(100, 100)));
+      }
+      await frames(tester, const Duration(milliseconds: 50));
+      await pumpHost(tester, weather: {FxSlot.snow});
+      await frames(tester, const Duration(milliseconds: 50));
+      final snow = host(tester).underGame!.children.whereType<SnowField>();
+      expect(snow.single.p.count, FxCounts.snow(FxLevel.full));
     });
 
     testWidgets('taps pass through both layers', (tester) async {

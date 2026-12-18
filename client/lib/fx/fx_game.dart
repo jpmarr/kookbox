@@ -26,18 +26,39 @@ class FxGame extends FlameGame {
   final math.Random rng;
 
   final active = ValueNotifier<int>(0);
+  bool _retired = false;
 
   @override
   Color backgroundColor() => Colors.transparent;
 
   @override
   void update(double dt) => super.update(dt * _timeScale());
+
+  /// Hands back every claim; a disposed GameWidget never removes children.
+  void retire() {
+    _retired = true;
+    for (final c in descendants().whereType<FxEffect>()) {
+      c._release();
+    }
+  }
 }
 
 mixin FxEffect on Component, HasGameReference<FxGame> {
   int _granted = 0;
 
-  int claim(int want) => _granted += game.budget.take(want);
+  bool get weather => false;
+
+  int claim(int want) {
+    if (game._retired) return 0;
+    final granted = game.budget.take(want, weather: weather);
+    _granted += granted;
+    return granted;
+  }
+
+  void _release() {
+    game.budget.release(_granted, weather: weather);
+    _granted = 0;
+  }
 
   @override
   void onMount() {
@@ -47,8 +68,7 @@ mixin FxEffect on Component, HasGameReference<FxGame> {
 
   @override
   void onRemove() {
-    game.budget.release(_granted);
-    _granted = 0;
+    _release();
     game.active.value--;
     super.onRemove();
   }
@@ -65,8 +85,11 @@ class ParticleBatch extends Component with HasGameReference<FxGame>, FxEffect {
     this.gravity = 0,
     this.drag = 0,
     this.delay = 0,
+    this.weather = false,
   });
 
+  @override
+  final bool weather;
   final int want;
   final ParticleShape shape;
   final List<Color> colours;
@@ -211,9 +234,8 @@ class Particles {
               Offset(x[i] + ax + bx, y[i] + ay + by),
               Offset(x[i] - ax + bx, y[i] - ay + by),
             ];
-      final argb = colours[colour[i] % colours.length]
-          .withValues(alpha: a)
-          .toARGB32();
+      final base = colours[colour[i] % colours.length];
+      final argb = base.withValues(alpha: base.a * a).toARGB32();
       for (var t = 1; t + 1 < corners.length; t++) {
         for (final p in [corners[0], corners[t], corners[t + 1]]) {
           _verts[v++] = p.dx;

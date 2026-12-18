@@ -84,19 +84,33 @@ abstract final class FxCounts {
   static int cap(FxLevel l) => _pick(l, 400, 1200);
 }
 
+/// Weather draws from [reserve]; one-shots share what is left of [cap].
 class FxBudget {
   FxBudget(this.cap);
 
   final int cap;
-  int _live = 0;
+  int _reserve = 0, _weather = 0, _shots = 0;
 
-  int get live => _live;
+  int get live => _weather + _shots;
 
-  int take(int want) {
-    final granted = want.clamp(0, (cap - _live).clamp(0, cap));
-    _live += granted;
+  set reserve(int n) => _reserve = n.clamp(0, cap);
+
+  int take(int want, {bool weather = false}) {
+    final room = weather ? _reserve - _weather : cap - _reserve - _shots;
+    final granted = want.clamp(0, room < 0 ? 0 : room);
+    if (weather) {
+      _weather += granted;
+    } else {
+      _shots += granted;
+    }
     return granted;
   }
 
-  void release(int n) => _live = (_live - n).clamp(0, cap);
+  void release(int n, {bool weather = false}) {
+    if (weather) {
+      _weather = (_weather - n).clamp(0, cap);
+    } else {
+      _shots = (_shots - n).clamp(0, cap);
+    }
+  }
 }

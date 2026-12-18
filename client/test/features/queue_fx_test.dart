@@ -9,7 +9,7 @@ import 'package:kookbox_client/protocol/protocol.dart';
 
 import '../support/fakes.dart';
 import 'play_queue_test.dart' show frame, room, seeded, song;
-import 'poll_vote_test.dart' show pumpFeed;
+import 'poll_vote_test.dart' show at, ended, pumpFeed, running;
 
 List<FxCue> cues(WidgetTester tester) =>
     tester.state<FxHostState>(find.byType(FxHost)).emitted;
@@ -93,6 +93,26 @@ void main() {
     ]);
     await fly(tester);
     expect(cues(tester).whereType<Comet>(), isEmpty);
+  });
+
+  testWidgets('a hidden queue does not celebrate its polls', (tester) async {
+    final p = running(skip: ['u:sam', 'u:ben']);
+    final h = await pumpFeed(
+      tester,
+      seeded([song('a', poll: p), song('b')]),
+      active: false,
+    );
+    h.apply([
+      at(
+        2,
+        ended: PollEnded(
+          entryId: 'a',
+          poll: ended(p, PollOutcome.POLL_OUTCOME_VOTED_OFF),
+        ),
+      ),
+    ]);
+    await fly(tester);
+    expect(cues(tester), isEmpty);
   });
 
   testWidgets('fx off keeps comets away', (tester) async {

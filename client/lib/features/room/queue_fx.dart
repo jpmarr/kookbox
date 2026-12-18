@@ -32,7 +32,10 @@ List<QueueEntry> freshRequests(
 Rect? visibleRect(BuildContext? context) {
   final box = context?.findRenderObject();
   if (box is! RenderBox || !box.attached || !box.hasSize) return null;
-  var rect = box.localToGlobal(Offset.zero) & box.size;
+  final rect = MatrixUtils.transformRect(
+    box.getTransformTo(null),
+    Offset.zero & box.size,
+  );
   for (RenderObject? r = box.parent; r != null; r = r.parent) {
     if (r is RenderClipRect && r.hasSize) {
       final clip = MatrixUtils.transformRect(
@@ -59,6 +62,7 @@ mixin QueueFx<T extends StatefulWidget> on State<T> {
   final _seen = <String>{};
   final _avatars = <String, GlobalKey>{};
   final _timers = <Timer>{};
+  var _generation = 0;
   QueueChoreographer? _listening;
 
   void fxListen() {
@@ -79,6 +83,7 @@ mixin QueueFx<T extends StatefulWidget> on State<T> {
   void fxBurst(FxPoint at, void Function(Offset global) fallback) {
     final bus = FxScope.busOf(context);
     if (bus == null) return fallback(at.at);
+    if (!fxActive) return;
     bus.emit(
       WinBurst(
         at.at,
@@ -88,10 +93,13 @@ mixin QueueFx<T extends StatefulWidget> on State<T> {
     );
   }
 
-  void fxKept(FxPoint at) =>
-      FxScope.busOf(context)?.emit(Confetti(at.at, scale: at.scale));
+  void fxKept(FxPoint at) {
+    if (!fxActive) return;
+    FxScope.busOf(context)?.emit(Confetti(at.at, scale: at.scale));
+  }
 
   void _cancel() {
+    _generation++;
     for (final t in _timers) {
       t.cancel();
     }
@@ -122,7 +130,9 @@ mixin QueueFx<T extends StatefulWidget> on State<T> {
         : const <QueueEntry>[];
     _remember(q.view);
     if (fresh.isEmpty || FxScope.busOf(context) == null) return;
+    final generation = _generation;
     SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (generation != _generation) return;
       for (final (i, e) in fresh.indexed) {
         late final Timer timer;
         timer = Timer(_stagger * i, () {

@@ -4,11 +4,24 @@ import 'dart:ui';
 
 import 'package:flame/components.dart';
 
+import '../motion/fx_level.dart';
 import '../skin/skin.dart' show FxSlot;
 import 'fx_cue.dart';
 import 'fx_game.dart';
 
 const weatherSlots = {FxSlot.snow, FxSlot.petals, FxSlot.fireworks};
+
+int weatherReserve(Iterable<FxSlot> slots, FxLevel level) => slots.fold(
+  0,
+  (sum, slot) =>
+      sum +
+      switch (slot) {
+        FxSlot.snow => FxCounts.snow(level),
+        FxSlot.petals => FxCounts.petals(level),
+        FxSlot.fireworks => FxCounts.rockets(level) * FxCounts.sparks(level),
+        _ => 0,
+      },
+);
 
 Component? weatherFor(FxSlot slot) => switch (slot) {
   FxSlot.snow => SnowField(),
@@ -27,6 +40,9 @@ mixin _FadeIn on Component {
 
 abstract class _Field extends Component
     with HasGameReference<FxGame>, FxEffect, _FadeIn {
+  @override
+  bool get weather => true;
+
   late Particles p;
   Vector2 _size = Vector2.zero();
 
@@ -192,6 +208,7 @@ class Fireworks extends Component
         colours: [r.colour, game.palette.ink],
         gravity: 70,
         drag: 1.4,
+        weather: true,
         spawn: (p, i, rng) {
           final a = i / p.count * math.pi * 2 + rng.nextDouble() * .2;
           final v = ring * (.75 + rng.nextDouble() * .25);

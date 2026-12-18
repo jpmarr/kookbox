@@ -53,9 +53,7 @@ class _FxDemoPageState extends ConsumerState<FxDemoPage> {
   final _narky = GlobalKey();
   final _rng = math.Random(7);
   late final ThemeInput _themeBefore;
-  late final LocalThemeInput _theme = ref.read(
-    localThemeInputProvider.notifier,
-  );
+  late final LocalThemeInput _theme;
   FrameClock? _clock;
   _Cue _cue = _Cue.burst;
   _Weather _weather = _Weather.none;
@@ -67,6 +65,7 @@ class _FxDemoPageState extends ConsumerState<FxDemoPage> {
   void initState() {
     super.initState();
     _themeBefore = ref.read(localThemeInputProvider);
+    _theme = ref.read(localThemeInputProvider.notifier);
     final q = Uri.base.queryParameters;
     final w = _Weather.values.where((v) => v.name == q['weather']).firstOrNull;
     if (w != null) {
@@ -214,13 +213,13 @@ class _FxDemoPageState extends ConsumerState<FxDemoPage> {
               const _PerfHud(),
               SizedBox(height: u * 2),
               Expanded(
-                child: Listener(
-                  behavior: HitTestBehavior.translucent,
-                  onPointerUp: (e) => _fire(_cue, e.position),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Listener(
+                        behavior: HitTestBehavior.translucent,
+                        onPointerUp: (e) => _fire(_cue, e.position),
                         child: Column(
                           children: [
                             for (var i = 0; i < _tiles; i++)
@@ -241,31 +240,31 @@ class _FxDemoPageState extends ConsumerState<FxDemoPage> {
                           ],
                         ),
                       ),
-                      SizedBox(width: u * 3),
-                      Column(
-                        children: [
-                          Text('13', key: _narky, style: text.displayLarge),
-                          Text('Narky Chart', style: text.labelLarge),
-                          SizedBox(height: u * 4),
-                          FxAnchor(
-                            id: 'request',
-                            child: skin.primaryAction(
-                              context,
-                              ActionData(
-                                icon: Icons.add,
-                                label: 'Comet',
-                                onPressed: () => _comet(_rng.nextInt(_tiles)),
-                              ),
+                    ),
+                    SizedBox(width: u * 3),
+                    Column(
+                      children: [
+                        Text('13', key: _narky, style: text.displayLarge),
+                        Text('Narky Chart', style: text.labelLarge),
+                        SizedBox(height: u * 4),
+                        FxAnchor(
+                          id: 'request',
+                          child: skin.primaryAction(
+                            context,
+                            ActionData(
+                              icon: Icons.add,
+                              label: 'Comet',
+                              onPressed: () => _comet(_rng.nextInt(_tiles)),
                             ),
                           ),
-                        ],
-                      ),
-                    ],
-                  ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
               Text(
-                'Tap anywhere to fire the selected cue.',
+                'Tap the queue side to fire the selected cue.',
                 style: text.bodySmall,
               ),
             ],
@@ -341,6 +340,7 @@ class _PerfHud extends StatefulWidget {
 class _PerfHudState extends State<_PerfHud> {
   final _frames = <FrameSample>[];
   int? _lastVsync, _windowStart;
+  double? _cadence;
   String _line = 'measuring…';
 
   @override
@@ -374,7 +374,10 @@ class _PerfHudState extends State<_PerfHud> {
   }
 
   void _report() {
-    final cadence = FxGovernor.cadenceOf(_frames);
+    final cadence = _cadence = math.min(
+      _cadence ?? double.infinity,
+      FxGovernor.cadenceOf(_frames),
+    );
     var refreshes = 0, missed = 0;
     for (final f in _frames) {
       final slots = math.max(1, (f.intervalMs / cadence).round());
