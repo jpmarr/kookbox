@@ -157,6 +157,9 @@ class _RequestSheetState extends State<_RequestSheet> {
             decoration: InputDecoration(
               labelText: _to == null ? 'Dedication (optional)' : 'Dedication',
               hintText: defaultDedication,
+              floatingLabelBehavior: _to == null
+                  ? null
+                  : FloatingLabelBehavior.always,
               counterText: '$_length/$maxDedication',
               errorText: _tooLong ? 'Too long' : null,
             ),
