@@ -4,6 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import '../domain/notices.dart';
 import '../domain/room_strip.dart';
 import '../motion/choreographed_queue.dart';
+import '../domain/poll.dart';
+
+export '../domain/poll.dart' show PollPhase;
 import '../motion/motion_profile.dart';
 import '../protocol/protocol.dart';
 import '../theme/core_tokens.dart';
@@ -23,6 +26,7 @@ class QueueTileData {
     this.detail,
     this.skipping = false,
     this.poll,
+    this.voteFailed = false,
   });
 
   final QueueEntry entry;
@@ -35,6 +39,7 @@ class QueueTileData {
   final String? detail;
   final bool skipping;
   final PollData? poll;
+  final bool voteFailed;
 }
 
 class PlayingData {
@@ -44,30 +49,59 @@ class PlayingData {
     this.compact = false,
     this.elapsedMs,
     this.progress,
+    this.poll,
+    this.voteFailed = false,
   });
 
   final QueueEntry? entry;
   final bool large;
+  final PollData? poll;
+  final bool voteFailed;
 
   final bool compact;
   final int? elapsedMs;
   final ValueListenable<double>? progress;
 }
 
-class PollOption {
-  const PollOption(this.label, this.votes);
+class PollControls {
+  const PollControls({
+    required this.status,
+    this.mine,
+    this.onKeep,
+    this.onSkip,
+  });
 
-  final String label;
-  final int votes;
+  final String status;
+  final VoteChoice? mine;
+  final VoidCallback? onKeep, onSkip;
 }
 
 class PollData {
-  const PollData({required this.options, required this.remaining});
+  const PollData({
+    required this.keep,
+    required this.skip,
+    required this.remaining,
+    this.phase = PollPhase.running,
+    this.presence = 1,
+    this.animate = true,
+    this.anchor,
+    this.controls,
+  });
 
-  final List<PollOption> options;
+  /// Voter ids in the order they voted: one wedge each.
+  final List<String> keep, skip;
 
   /// Fraction of the poll's time left, 1 → 0.
-  final double remaining;
+  final ValueListenable<double> remaining;
+  final PollPhase phase;
+
+  /// How far the pie has grown into the avatar's place, 0 → 1.
+  final double presence;
+  final bool animate;
+
+  /// Marks where a win's burst should centre.
+  final Key? anchor;
+  final PollControls? controls;
 }
 
 class ActorData {
@@ -332,10 +366,16 @@ abstract class Skin {
   /// Height of a library row, before text scaling.
   double get libraryRowExtent => 52;
 
+  Color voteColour(ThemeTokens t, {required bool keep}) =>
+      t.color(keep ? Tk.accent : Tk.danger);
+
+  double get pollControlsExtent => 40;
+
   Widget background(BuildContext context, ThemeTokens t);
   Widget queueTile(BuildContext context, QueueTileData d);
   Widget playingTile(BuildContext context, PlayingData d);
-  Widget pollPie(BuildContext context, PollData d);
+  Widget pollPie(BuildContext context, PollData d, {double size = 56});
+  Widget pollBurst(BuildContext context, Color colour, {VoidCallback? onDone});
   Widget toast(BuildContext context, ToastData d);
   Widget tabBar(BuildContext context, TabBarData d);
   Widget balloon(BuildContext context, BalloonData d);

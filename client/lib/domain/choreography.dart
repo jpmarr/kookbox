@@ -1,5 +1,6 @@
 import '../protocol/protocol.dart';
 import '../state/room_state.dart';
+import 'poll.dart';
 
 /// The playing entry is never also a queue tile, even before its remove lands.
 class QueueView {
@@ -69,6 +70,14 @@ class PollEndedOp extends MotionOp {
   bool get votedOff => outcome == PollOutcome.POLL_OUTCOME_VOTED_OFF;
 }
 
+class PollStartedOp extends MotionOp {
+  const PollStartedOp(super.id);
+}
+
+class PollCancelledOp extends MotionOp {
+  const PollCancelledOp(super.id);
+}
+
 class UpdateOp extends MotionOp {
   const UpdateOp(super.id, {super.historical});
 }
@@ -123,16 +132,26 @@ Choreography choreograph(
     promote.add(PromoteOp(nowPlaying.id, historical: historical));
   }
 
-  void pollEnded(QueueEntry? old, QueueEntry e) {
+  final earlier = {?wasPlaying?.id: ?wasPlaying, ...before};
+  void pollChanged(QueueEntry e) {
+    final old = earlier[e.id];
     if (historical || old == null) return;
-    final was = _outcome(old), now = _outcome(e);
-    if (now != PollOutcome.POLL_OUTCOME_UNSPECIFIED && was != now) {
-      polls.add(PollEndedOp(e.id, now));
+    final was = old.hasPoll() ? pollIdentity(old.poll) : null;
+    final now = e.hasPoll() ? pollIdentity(e.poll) : null;
+    if (now != null && now != was) {
+      polls.add(PollStartedOp(e.id));
+    } else if (now == null && was != null && pollRunning(old)) {
+      polls.add(PollCancelledOp(e.id));
+    }
+    final outcome = _outcome(e);
+    if (outcome != PollOutcome.POLL_OUTCOME_UNSPECIFIED &&
+        (now != was || _outcome(old) != outcome)) {
+      polls.add(PollEndedOp(e.id, outcome));
     }
   }
 
+  if (nowPlaying != null) pollChanged(nowPlaying);
   if (nowPlaying != null && nowPlaying.id == wasPlaying?.id) {
-    pollEnded(wasPlaying, nowPlaying);
     if (nowPlaying != wasPlaying) {
       update.add(UpdateOp(nowPlaying.id, historical: historical));
     }
@@ -154,7 +173,7 @@ Choreography choreograph(
       insert.add(InsertOp(e.id, historical: historical));
       continue;
     }
-    pollEnded(old, e);
+    pollChanged(e);
     if (old != e) update.add(UpdateOp(e.id, historical: historical));
   }
 

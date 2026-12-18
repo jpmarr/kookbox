@@ -8,7 +8,7 @@ import 'package:kookbox_client/net/room_connection.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
 import 'package:kookbox_client/state/room_state.dart';
 import 'package:flutter/services.dart';
-import 'package:kookbox_client/skin/neo_gel/controls.dart';
+import 'package:kookbox_client/skin/neo_gel/poll_pie.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/fakes.dart';
@@ -226,7 +226,7 @@ void main() {
     await openMenu(tester, 'Song a');
     expect(menuItems(tester), ['info', 'find', 'voteKeep', 'voteSkip']);
     expect(
-      find.text('Going: 1 skip, 0 keep. 1 more keep vote saves it'),
+      find.textContaining('Going: 1 skip, 0 keep. 1 more keep vote saves it'),
       findsOneWidget,
     );
     await tester.tap(find.byKey(const Key('menu-voteKeep')));
@@ -377,8 +377,11 @@ void main() {
       ),
     );
     await tester.pump(frame);
-    double remaining() =>
-        tester.widget<NeoGelPollPie>(find.byType(NeoGelPollPie)).d.remaining;
+    double remaining() => tester
+        .widget<NeoGelPollPie>(find.byType(NeoGelPollPie))
+        .d
+        .remaining
+        .value;
     final before = remaining();
     h.now += 6000;
     await settle(tester);

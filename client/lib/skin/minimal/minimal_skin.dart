@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/notices.dart';
@@ -168,11 +171,14 @@ class MinimalSkin extends Skin {
                     requester(e),
                     ?d.detail,
                     if (e.locked) 'locked',
+                    if (d.voteFailed) 'vote failed',
                   ].where((s) => s.isNotEmpty).join(' / ').toUpperCase(),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: _label(t),
                 ),
+                if (d.poll case final poll? when d.role != TileRole.history)
+                  _pollRow(context, poll),
               ],
             ),
           ),
@@ -270,6 +276,8 @@ class MinimalSkin extends Skin {
                 style: const TextStyle(fontStyle: FontStyle.italic),
               ),
             ?SourceLink.of(e.track),
+            if (d.poll case final poll?) _pollRow(context, poll),
+            if (d.voteFailed) Text('VOTE FAILED', style: _label(t)),
             if (d.progress case final progress? when d.elapsedMs != null)
               Padding(
                 padding: EdgeInsets.only(top: u, right: u * 2),
@@ -291,45 +299,74 @@ class MinimalSkin extends Skin {
   }
 
   @override
-  Widget pollPie(BuildContext context, PollData d) {
+  Widget pollPie(BuildContext context, PollData d, {double size = 56}) {
     final t = context.tokens;
-    final u = t.number(Tk.spaceUnit);
-    final total = d.options.fold(0, (s, o) => s + o.votes);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final o in d.options)
-          Padding(
-            padding: EdgeInsets.only(bottom: u),
-            child: Row(
-              children: [
-                SizedBox(width: u * 12, child: Text(o.label)),
-                Expanded(
-                  child: LinearProgressIndicator(
-                    value: total == 0 ? 0 : o.votes / total,
-                    minHeight: u / 2,
-                    color: t.color(Tk.onSurface),
-                    backgroundColor: t.color(Tk.surfaceAlt),
-                  ),
-                ),
-                SizedBox(
-                  width: u * 5,
-                  child: Text(
-                    '${o.votes}',
-                    textAlign: TextAlign.end,
-                    style: _label(t),
-                  ),
-                ),
-              ],
+    return Semantics(
+      label: 'Skip vote: ${d.skip.length} to skip, ${d.keep.length} to keep',
+      child: Opacity(
+        opacity: d.presence.clamp(0.0, 1.0),
+        child: SizedBox.square(
+          dimension: size,
+          child: CustomPaint(
+            painter: _FlatPie(
+              d.keep.length,
+              d.skip.length,
+              d.remaining,
+              keep: t.color(Tk.onSurface),
+              skip: t.color(Tk.danger),
+              track: t.color(Tk.surfaceAlt),
+              timer: t.color(Tk.accent),
             ),
           ),
-        LinearProgressIndicator(
-          value: d.remaining,
-          minHeight: t.number(_rule),
-          color: t.color(Tk.accent),
-          backgroundColor: Colors.transparent,
         ),
+      ),
+    );
+  }
+
+  @override
+  Widget pollBurst(BuildContext context, Color colour, {VoidCallback? onDone}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => onDone?.call());
+    return const SizedBox.shrink();
+  }
+
+  Widget _pollRow(BuildContext context, PollData poll) {
+    final t = context.tokens;
+    final c = poll.controls;
+    return Row(
+      children: [
+        KeyedSubtree(key: poll.anchor, child: pollPie(context, poll, size: 24)),
+        SizedBox(width: t.number(Tk.spaceUnit)),
+        if (c != null) ...[
+          Expanded(
+            child: Text(
+              c.status.toUpperCase(),
+              key: const Key('poll-status'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: _label(t),
+            ),
+          ),
+          if (c.mine != null)
+            Text(
+              c.mine == VoteChoice.VOTE_CHOICE_KEEP
+                  ? 'VOTED KEEP'
+                  : 'VOTED SKIP',
+              key: const Key('poll-mine'),
+              style: _label(t),
+            ),
+          if (c.onKeep case final keep? when c.mine == null)
+            TextButton(
+              key: const Key('vote-keep'),
+              onPressed: keep,
+              child: const Text('Keep'),
+            ),
+          if (c.onSkip case final skip? when c.mine == null)
+            TextButton(
+              key: const Key('vote-skip'),
+              onPressed: skip,
+              child: const Text('Skip'),
+            ),
+        ],
       ],
     );
   }
@@ -753,4 +790,58 @@ class MinimalSkin extends Skin {
   @override
   Widget fx(BuildContext context, FxSlot slot, {required bool animate}) =>
       const SizedBox.shrink();
+}
+
+class _FlatPie extends CustomPainter {
+  _FlatPie(
+    this.keepVotes,
+    this.skipVotes,
+    this.remaining, {
+    required this.keep,
+    required this.skip,
+    required this.track,
+    required this.timer,
+  }) : super(repaint: remaining);
+
+  final int keepVotes, skipVotes;
+  final ValueListenable<double> remaining;
+  final Color keep, skip, track, timer;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.shortestSide / 2;
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = r * .3;
+    final arc = Rect.fromCircle(center: c, radius: r * .85);
+    canvas.drawCircle(c, r * .85, ring..color = track);
+    final total = keepVotes + skipVotes;
+    if (total > 0) {
+      final k = 2 * math.pi * keepVotes / total;
+      canvas.drawArc(arc, -math.pi / 2, k, false, ring..color = keep);
+      canvas.drawArc(
+        arc,
+        -math.pi / 2 + k,
+        2 * math.pi - k,
+        false,
+        ring..color = skip,
+      );
+    }
+    canvas.drawArc(
+      Rect.fromCircle(center: c, radius: r * .5),
+      -math.pi / 2,
+      2 * math.pi * remaining.value.clamp(0.0, 1.0),
+      true,
+      Paint()..color = timer,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_FlatPie old) =>
+      old.keepVotes != keepVotes ||
+      old.skipVotes != skipVotes ||
+      old.remaining != remaining ||
+      old.keep != keep ||
+      old.skip != skip;
 }

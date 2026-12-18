@@ -33,6 +33,7 @@ class ChoreographedQueue extends StatefulWidget {
     this.queueHeader,
     this.queueHeaderExtent = 0,
     this.playingSlot,
+    this.extentOf,
   });
 
   final QueueChoreographer choreographer;
@@ -46,6 +47,9 @@ class ChoreographedQueue extends StatefulWidget {
 
   /// Receives the playing tile's top and height in the flow after each frame.
   final ValueNotifier<(double, double)?>? playingSlot;
+
+  /// Overrides the role's extent for one entry; read again whenever it changes.
+  final double? Function(QueueEntry entry, TileRole role)? extentOf;
 
   @override
   State<ChoreographedQueue> createState() => _ChoreographedQueueState();
@@ -181,11 +185,13 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     if (mounted) setState(() {});
   }
 
-  double _extent(TileRole role) => switch (role) {
-    TileRole.history => widget.historyExtent,
-    TileRole.playing => widget.playingExtent,
-    TileRole.queued => widget.queuedExtent,
-  };
+  double _extent(TileRole role, QueueEntry entry) =>
+      widget.extentOf?.call(entry, role) ??
+      switch (role) {
+        TileRole.history => widget.historyExtent,
+        TileRole.playing => widget.playingExtent,
+        TileRole.queued => widget.queuedExtent,
+      };
 
   double _contentExtent(_Tile t) => math.max(t.floor, t.height.value);
 
@@ -194,7 +200,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
   /// The gap scales with height, so it opens and closes with the tile.
   double _span(_Tile t) {
     final h = math.max(0.0, t.height.value);
-    return h + widget.gap * (h / _extent(t.role)).clamp(0.0, 1.0);
+    return h + widget.gap * (h / _extent(t.role, t.entry)).clamp(0.0, 1.0);
   }
 
   double get _headerExtent =>
@@ -257,7 +263,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
   }
 
   _Tile _create(QueueEntry e, TileRole role, double height) {
-    final t = _Tile(e, role, _motion, height, _extent(role));
+    final t = _Tile(e, role, _motion, height, _extent(role, e));
     for (final r in t.all) {
       r.addListener(_changed);
     }
@@ -366,10 +372,10 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     for (final (id, role, entry) in layout) {
       var t = _tiles[id];
       if (t == null) {
-        t = _create(entry, role, animated ? 0 : _extent(role));
+        t = _create(entry, role, animated ? 0 : _extent(role, entry));
         if (animated) {
           t.height.animateTo(
-            _extent(role),
+            _extent(role, entry),
             duration: _p.standard,
             curve: _p.move,
           );
@@ -385,7 +391,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
         t.exiting = false;
         t.exitToken++;
         t.fixedTop = null;
-        t.floor = _extent(role);
+        t.floor = _extent(role, entry);
         t.scale.animateTo(1, duration: _p.standard, curve: _p.move);
       }
       if (role != TileRole.history) {
@@ -444,7 +450,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
 
   void _settle(_Tile t, {required bool promoted, required bool historical}) {
     final p = _p;
-    final h = _extent(t.role), o = _opacityOf(t.role);
+    final h = _extent(t.role, t.entry), o = _opacityOf(t.role);
     t.floor = math.min(t.floor, h);
     if (p.reduced) {
       t.height.jumpTo(h);

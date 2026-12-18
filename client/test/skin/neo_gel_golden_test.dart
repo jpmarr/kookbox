@@ -86,8 +86,10 @@ class _Gallery extends StatelessWidget {
                 s.pollPie(
                   context,
                   const PollData(
-                    options: [PollOption('Keep', 3), PollOption('Skip', 2)],
-                    remaining: .7,
+                    keep: ['a', 'b', 'c'],
+                    skip: ['d', 'e'],
+                    remaining: AlwaysStoppedAnimation(.7),
+                    animate: false,
                   ),
                 ),
                 const SizedBox(width: 16),
