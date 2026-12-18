@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+export 'samples.dart' show christmas;
+
 import '../../domain/notices.dart';
 import '../../domain/room_strip.dart';
 import '../../motion/choreographed_queue.dart';
@@ -16,6 +18,7 @@ import '../../theme/resolver.dart';
 import '../../theme/tokens.dart';
 import '../../ui/avatar.dart';
 import '../admin/preview_fixtures.dart';
+import 'samples.dart';
 import '../room/queue_view.dart';
 import '../../motion/fx_level.dart';
 import '../../ui/ambient_art.dart';
@@ -25,41 +28,6 @@ final roomPresets = <String, String?>{
   'Invalid':
       '{"color.accent": "orange", "radius.tile": 99, "sparkle": true, '
       '"gel.gloss": 2}',
-};
-
-const christmas = {
-  'neo-gel': EventInput(
-    id: 'christmas',
-    priority: 10,
-    patch: {
-      'brightness': 'dark',
-      'color.background': '#070B1A',
-      'color.backgroundAlt': '#0E1530',
-      'color.surface': '#121A33',
-      'color.surfaceAlt': '#1C2747',
-      'color.outline': '#2E3B5E',
-      'color.onSurface': '#F2F6FF',
-      'color.muted': '#A7B3CC',
-      'color.accent': '#FF4058',
-      'color.onAccent': '#1A0006',
-      'color.accentAlt': '#FFD36B',
-      'color.balloon': '#FFD36B',
-      'color.onBalloon': '#332400',
-      'color.keep': '#5BE0A0',
-      'bg.blob1': '#8C5A96FF',
-      'bg.blob2': '#73DC283C',
-      'bg.blob3': '#59C8E6FF',
-      'bg.artTint': false,
-      'gel.gloss': 1.0,
-      'gel.frost': 1.0,
-    },
-    fx: {FxSlot.snow},
-  ),
-  'minimal': EventInput(
-    id: 'christmas',
-    priority: 10,
-    patch: {'color.accent': '#1B6B35', 'color.onAccent': '#FFFFFF'},
-  ),
 };
 
 const _covers = {...sampleCovers, 'No art': ''};
@@ -241,7 +209,7 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
                 spacing: u * 2,
                 runSpacing: u,
                 children: [
-                  for (final d in _statusSamples) s.statusOverlay(context, d),
+                  for (final d in statusSamples) s.statusOverlay(context, d),
                 ],
               ),
             ),
@@ -427,7 +395,7 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    for (final line in _stripSamples)
+                    for (final line in stripSamples)
                       Padding(
                         padding: EdgeInsets.only(bottom: u),
                         child: s.quotaStrip(
@@ -454,11 +422,11 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
                   spacing: u * 2,
                   runSpacing: u,
                   children: [
-                    for (final d in _toastSamples(() {})) s.toast(context, d),
+                    for (final d in toastSamples(() {})) s.toast(context, d),
                     TextButton(
                       key: const Key('show-toast'),
                       onPressed: () {
-                        for (final d in _toastSamples(() {})) {
+                        for (final d in toastSamples(() {})) {
                           showToast(context, d);
                         }
                       },
@@ -588,79 +556,3 @@ class _TokenList extends StatelessWidget {
     );
   }
 }
-
-const _ali = ActorData(name: 'Ali', avatar: 'favorite:pink');
-const _sam = ActorData(name: 'Sam', avatar: 'headphones:teal');
-
-List<ToastData> _toastSamples(VoidCallback onAction) => [
-  const ToastData.rich(
-    [
-      TextRun('Ali', strong: true),
-      TextRun(' requested '),
-      TextRun('Dreams', strong: true),
-    ],
-    actor: _ali,
-    detail: 'Fleetwood Mac',
-    position: 1,
-    count: 3,
-  ),
-  const ToastData.rich(
-    [
-      TextRun('Ali', strong: true),
-      TextRun(' requested '),
-      TextRun('Heart of Glass', strong: true),
-    ],
-    actor: _ali,
-    detail: '“This one\'s for you…”',
-  ),
-  ToastData.rich(
-    const [
-      TextRun('Sam', strong: true),
-      TextRun(' wants to skip '),
-      TextRun('Midnight City', strong: true),
-    ],
-    kind: ToastKind.vote,
-    actor: _sam,
-    detail: 'Keep it or skip it?',
-    actions: [
-      ToastAction('Keep', onAction, tone: ToastActionTone.keep),
-      ToastAction('Skip', onAction, tone: ToastActionTone.skip),
-    ],
-  ),
-  const ToastData.rich([
-    TextRun("Couldn't play "),
-    TextRun('Teardrop', strong: true),
-  ], kind: ToastKind.error),
-];
-
-const _statusSamples = [
-  StatusData(glyph: StatusGlyph.pause, actor: _sam),
-  StatusData(glyph: StatusGlyph.volume, label: '40 %', actor: _ali),
-  StatusData(glyph: StatusGlyph.stall, label: 'Buffering…'),
-];
-
-const _stripSamples = [
-  StripLine(StripIcon.timer, [
-    TextRun('2', strong: true),
-    TextRun(' of 5 requests left · another in '),
-    TextRun('12:34', strong: true),
-  ]),
-  StripLine(StripIcon.timer, [
-    TextRun('You can request in '),
-    TextRun('4:05', strong: true),
-  ], tone: StripTone.warning),
-  StripLine(StripIcon.open, [
-    TextRun('Unlimited requests until '),
-    TextRun('5:30 PM', strong: true),
-  ]),
-  StripLine(StripIcon.banned, [
-    TextRun("You're banned until "),
-    TextRun('9:00 PM', strong: true),
-  ], tone: StripTone.danger),
-  StripLine(
-    StripIcon.offline,
-    [TextRun('Connection lost · retrying in '), TextRun('0:07', strong: true)],
-    tone: StripTone.warning,
-    action: StripAction.retry,
-  ),
-];

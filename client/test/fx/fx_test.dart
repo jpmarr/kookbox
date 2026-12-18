@@ -225,6 +225,21 @@ void main() {
       );
     });
 
+    testWidgets('manual time freezes weather until it is stepped', (
+      tester,
+    ) async {
+      FxGame.manualTime = true;
+      addTearDown(() => FxGame.manualTime = false);
+      await pumpHost(tester, weather: {FxSlot.snow});
+      await frames(tester, const Duration(milliseconds: 50));
+      final snow = host(tester).underGame!.children.whereType<SnowField>();
+      final y = snow.single.p.y[0];
+      await frames(tester, const Duration(seconds: 1));
+      expect(snow.single.p.y[0], y);
+      FxGame.stepAll(1 / 60, 30);
+      expect(snow.single.p.y[0], isNot(y));
+    });
+
     testWidgets('taps pass through both layers', (tester) async {
       var taps = 0;
       await pumpHost(tester, weather: {FxSlot.snow}, onTap: () => taps++);

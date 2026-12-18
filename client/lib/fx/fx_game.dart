@@ -17,7 +17,24 @@ class FxGame extends FlameGame {
     double Function()? timeScale,
     int seed = 0,
   }) : _timeScale = timeScale ?? (() => 1),
-       rng = math.Random(seed);
+       rng = math.Random(seed) {
+    if (manualTime) _manual.add(this);
+  }
+
+  /// Games ignore frame time and move only through [stepAll].
+  static bool manualTime = false;
+  static final _manual = <FxGame>[];
+
+  static void stepAll(double dt, int steps) {
+    _manual.removeWhere((g) => g._retired);
+    for (final g in _manual) {
+      for (var i = 0; i < steps; i++) {
+        g._step(dt);
+      }
+    }
+  }
+
+  void _step(double dt) => super.update(dt * _timeScale());
 
   final FxLevel level;
   FxPalette palette;
@@ -32,7 +49,7 @@ class FxGame extends FlameGame {
   Color backgroundColor() => Colors.transparent;
 
   @override
-  void update(double dt) => super.update(dt * _timeScale());
+  void update(double dt) => manualTime ? super.update(0) : _step(dt);
 
   /// Hands back every claim; a disposed GameWidget never removes children.
   void retire() {

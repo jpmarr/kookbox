@@ -19,7 +19,7 @@ PROTOS   := $(shell find proto -name '*.proto' 2>/dev/null)
 
 FLUTTER_BUILD_FLAGS := --wasm --web-content-hash --no-web-resources-cdn --release
 
-.PHONY: all doctor tools gen check-gen golden gen-sql check-sql skin-schemas client embed build build-go cross run smoke \
+.PHONY: all doctor tools gen check-gen golden gen-sql check-sql skin-schemas client client-visual visual visual-chromium visual-webkit visual-update embed build build-go cross run smoke \
 	docker docker-multi docker-smoke \
 	test test-go test-timing test-navidrome soak kookbot soak-bots soak-bots-long test-client lint lint-go lint-proto lint-client lint-ci secrets clean
 
@@ -69,6 +69,23 @@ check-sql: gen-sql
 
 client:
 	cd client && "$(FLUTTER)" pub get && "$(FLUTTER)" build web $(FLUTTER_BUILD_FLAGS)
+
+client-visual:
+	cd client && "$(FLUTTER)" pub get && "$(FLUTTER)" build web $(FLUTTER_BUILD_FLAGS) \
+		-t lib/visual_main.dart -o build/web-visual
+
+visual: client-visual
+	$(MAKE) visual-chromium visual-webkit
+
+visual-chromium:
+	client/visual/run.sh
+
+visual-webkit:
+	cd client/visual && npm ci --no-audit --no-fund && npx playwright install webkit && \
+		npx playwright test --project=webkit
+
+visual-update: client-visual
+	UPDATE_GOLDENS=1 $(MAKE) visual-chromium visual-webkit
 
 embed:
 	@test -f client/build/web/index.html || { echo "no client build: run make client"; exit 1; }
