@@ -401,7 +401,6 @@ func (r *Room) applyEvents(ctx context.Context, how resync) error {
 	return r.reseason(ctx, gained, how != resyncLoad)
 }
 
-// observeEvents publishes the active events and season, reporting whether the queue needs reseasoning and whether a tag was gained.
 func (r *Room) observeEvents(how resync) (changed, gained bool) {
 	now := time.Now()
 	active, next := theme.ActiveSet(r.ov.all, now, r.q.loc)
