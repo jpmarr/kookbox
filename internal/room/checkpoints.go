@@ -33,6 +33,9 @@ func (r *Room) recordCheckpoint() {
 			first = max(first, i+1)
 		}
 	}
+	if first > 0 && r.checkpoints[first-1].seq+1 >= r.checkpointsLost {
+		r.checkpointsLost = 0
+	}
 	if over := len(r.checkpoints) - maxCheckpoints; over > first {
 		first = over
 		r.checkpointsLost = r.checkpoints[over-1].seq + 1

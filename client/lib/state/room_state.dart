@@ -203,7 +203,14 @@ List<PlayedEntry> _retire(RoomState state, TrackChanged t) {
   if (old == null || !t.hasPrevious() || t.previous.entryId != old.id) {
     return state.played;
   }
-  final p = t.previous;
+  return _retired(state.played, old, t.previous);
+}
+
+List<PlayedEntry> _retired(
+  List<PlayedEntry> history,
+  QueueEntry old,
+  TrackEnding p,
+) {
   final ending = switch (p.reason) {
     QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_SKIPPED => Ending.skipped,
     QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_VOTED => Ending.votedOff,
@@ -212,7 +219,7 @@ List<PlayedEntry> _retire(RoomState state, TrackChanged t) {
     _ => Ending.played,
   };
   final played = [
-    ...state.played.where((e) => e.entry.id != old.id),
+    ...history.where((e) => e.entry.id != old.id),
     PlayedEntry(
       old,
       elapsedMs: p.hasElapsedMs() ? p.elapsedMs : null,
@@ -243,18 +250,18 @@ List<ProgressPoint> _seedTimeline(RoomState old, Snapshot s) {
   if (!s.hasNowPlaying()) {
     final last = old.timeline.lastOrNull?.entry;
     if (old.epoch == s.epoch &&
-        s.hasIdleAtStreamPosMs() &&
         last != null &&
-        last.id == s.idleAfterEntryId) {
-      final timeline = s.hasIdleAfterProgress()
-          ? _appendPoint(
-              old.timeline,
-              _progressPoint(last, s.idleAfterProgress),
-            )
-          : old.timeline;
+        s.idle.hasEnding() &&
+        last.id == s.idle.ending.entryId) {
+      final idle = s.idle;
+      final entry = idle.hasEntry() ? idle.entry : last;
+      var timeline = _withEntries(old.timeline, {entry.id: entry});
+      if (idle.hasProgress()) {
+        timeline = _appendPoint(timeline, _progressPoint(entry, idle.progress));
+      }
       return _appendPoint(
         timeline,
-        ProgressPoint(entry: null, atStreamPosMs: s.idleAtStreamPosMs.toInt()),
+        ProgressPoint(entry: null, atStreamPosMs: idle.atStreamPosMs.toInt()),
       );
     }
     final known =
@@ -286,14 +293,11 @@ List<PlayedEntry> _snapshotPlayed(RoomState old, Snapshot s, Set<String> live) {
   if (old.epoch != s.epoch) return const [];
   final kept = [...old.played.where((p) => !live.contains(p.entry.id))];
   final gone = old.nowPlaying;
-  if (gone == null || s.hasNowPlaying() || gone.id != s.idleAfterEntryId) {
+  final idle = s.idle;
+  if (gone == null || !idle.hasEnding() || gone.id != idle.ending.entryId) {
     return kept;
   }
-  final played = [
-    ...kept.where((p) => p.entry.id != gone.id),
-    PlayedEntry(gone),
-  ];
-  return played.sublist(max(played.length - playedLimit, 0));
+  return _retired(kept, idle.hasEntry() ? idle.entry : gone, idle.ending);
 }
 
 /// Events at or below the current seq are ignored.
@@ -519,11 +523,17 @@ List<ProgressPoint> _updateTimeline(
   List<ProgressPoint> timeline,
   List<QueueOp> ops,
 ) {
-  final updated = {
+  return _withEntries(timeline, {
     for (final op in ops)
       if (op.whichOp() == QueueOp_Op.update)
         op.update.entry.id: op.update.entry,
-  };
+  });
+}
+
+List<ProgressPoint> _withEntries(
+  List<ProgressPoint> timeline,
+  Map<String, QueueEntry> updated,
+) {
   if (!timeline.any((p) => updated.containsKey(p.entry?.id))) return timeline;
   return [
     for (final p in timeline)

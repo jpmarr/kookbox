@@ -364,14 +364,25 @@ void main() {
     expect(s.at(50000), (null, null));
   });
 
-  Event idleSnap({int? at, String after = '', Progress? last}) => Event(
+  Event idleSnap({
+    int at = 0,
+    String after = '',
+    Progress? last,
+    QueueEntry? entry,
+    TrackEnding? ending,
+  }) => Event(
     roomId: room,
     seq: Int64(80),
     snapshot: Snapshot(
       epoch: 'e1',
-      idleAtStreamPosMs: at == null ? null : Int64(at),
-      idleAfterEntryId: after,
-      idleAfterProgress: last,
+      idle: after.isEmpty && ending == null
+          ? null
+          : IdleBoundary(
+              atStreamPosMs: Int64(at),
+              ending: ending ?? TrackEnding(entryId: after),
+              entry: entry,
+              progress: last,
+            ),
     ),
   );
 
@@ -390,7 +401,7 @@ void main() {
 
   test('an idle resync without a position goes idle at once', () {
     final s = Script(snap(now: song('a'), startsAt: 0));
-    s.state = applyEvent(s.state, idleSnap());
+    s.state = applyEvent(s.state, idleSnap(at: 50000));
     expect(s.at(49000), (null, null));
   });
 
@@ -437,5 +448,27 @@ void main() {
     expect(view.nowPlaying?.id, 'a');
     expect(view.history.map((e) => e.id), ['x']);
     expect(view.queue, isEmpty);
+  });
+
+  test('an idle resync retires the track as the server says it left', () {
+    final s = Script(snap(now: song('a'), startsAt: 0));
+    final cleared = song('a')..track.title = 'final';
+    s.state = applyEvent(
+      s.state,
+      idleSnap(
+        at: 50000,
+        entry: cleared,
+        ending: TrackEnding(
+          entryId: 'a',
+          reason: QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_SKIPPED,
+          byName: 'Sam',
+          elapsedMs: 12000,
+        ),
+      ),
+    );
+    final p = s.state.played.single;
+    expect(p.entry.track.title, 'final');
+    expect((p.ending, p.byName, p.elapsedMs), (Ending.skipped, 'Sam', 12000));
+    expect(heardAt(s.state, 40000).entry?.track.title, 'final');
   });
 }

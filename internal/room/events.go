@@ -74,6 +74,7 @@ func (r *Room) publishTrackRemoved(reason kookboxv1.QueueChangeReason, by string
 }
 
 func (r *Room) publishTrackEnding(ending *kookboxv1.TrackEnding) {
+	gone := r.lastHead
 	r.lastHead, r.lastPos = nil, nil
 	r.announced = ""
 	tc := &kookboxv1.TrackChanged{Previous: ending}
@@ -81,16 +82,27 @@ func (r *Room) publishTrackEnding(ending *kookboxv1.TrackEnding) {
 		r.announced = r.head.key()
 		tc.Entry = r.render(r.head)
 		tc.StartsAtStreamPosMs = r.headPos
-		r.idlePos, r.idleAfter, r.idleProgress = nil, "", nil
+		r.idle = nil
 	} else {
 		tc.StartsAtStreamPosMs, r.endedPos = r.endedPos, nil
-		r.idlePos, r.idleAfter, r.idleProgress = tc.StartsAtStreamPosMs, ending.GetEntryId(), nil
-		if r.progressOf != "" && r.progressOf == r.idleAfter {
-			r.idleProgress = r.progress
-		}
+		r.idle = r.idleBoundary(tc.StartsAtStreamPosMs, ending, gone)
 		r.progress, r.progressOf = nil, ""
 	}
 	r.publish(func(ev *kookboxv1.Event) { ev.Body = &kookboxv1.Event_TrackChanged{TrackChanged: tc} })
+}
+
+func (r *Room) idleBoundary(pos *uint64, ending *kookboxv1.TrackEnding, gone *Entry) *kookboxv1.IdleBoundary {
+	if pos == nil {
+		return nil
+	}
+	b := &kookboxv1.IdleBoundary{AtStreamPosMs: *pos, Ending: ending}
+	if gone != nil && gone.key() == ending.GetEntryId() {
+		b.Entry = r.render(gone)
+	}
+	if r.progressOf != "" && r.progressOf == ending.GetEntryId() {
+		b.Progress = r.progress
+	}
+	return b
 }
 
 func (r *Room) snapshot() *kookboxv1.Event {
@@ -106,8 +118,8 @@ func (r *Room) snapshot() *kookboxv1.Event {
 		if r.progress != nil && now.key() == r.progressOf {
 			s.NowPlayingProgress = r.progress
 		}
-	} else if r.idlePos != nil {
-		s.IdleAtStreamPosMs, s.IdleAfterEntryId, s.IdleAfterProgress = r.idlePos, r.idleAfter, r.idleProgress
+	} else {
+		s.Idle = r.idle
 	}
 	for _, e := range r.upcoming {
 		s.Queue = append(s.Queue, r.render(e))

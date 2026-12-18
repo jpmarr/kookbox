@@ -515,12 +515,10 @@ type Snapshot struct {
 	Theme              *ResolvedTheme `protobuf:"bytes,11,opt,name=theme,proto3" json:"theme,omitempty"`
 	// Users with a connection open, or whose last one closed within the reconnect grace.
 	Present []*PresentUser `protobuf:"bytes,12,rep,name=present,proto3" json:"present,omitempty"`
-	// Nothing is playing: where the stream went idle, the entry it went idle after, and that entry's last progress.
-	IdleAtStreamPosMs *uint64   `protobuf:"varint,13,opt,name=idle_at_stream_pos_ms,json=idleAtStreamPosMs,proto3,oneof" json:"idle_at_stream_pos_ms,omitempty"`
-	IdleAfterEntryId  string    `protobuf:"bytes,14,opt,name=idle_after_entry_id,json=idleAfterEntryId,proto3" json:"idle_after_entry_id,omitempty"`
-	IdleAfterProgress *Progress `protobuf:"bytes,15,opt,name=idle_after_progress,json=idleAfterProgress,proto3" json:"idle_after_progress,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Nothing is playing and the stream went idle.
+	Idle          *IdleBoundary `protobuf:"bytes,13,opt,name=idle,proto3" json:"idle,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Snapshot) Reset() {
@@ -637,23 +635,78 @@ func (x *Snapshot) GetPresent() []*PresentUser {
 	return nil
 }
 
-func (x *Snapshot) GetIdleAtStreamPosMs() uint64 {
-	if x != nil && x.IdleAtStreamPosMs != nil {
-		return *x.IdleAtStreamPosMs
+func (x *Snapshot) GetIdle() *IdleBoundary {
+	if x != nil {
+		return x.Idle
+	}
+	return nil
+}
+
+// Where the stream went idle and how its last entry left, for listeners who hear it late.
+type IdleBoundary struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AtStreamPosMs uint64                 `protobuf:"varint,1,opt,name=at_stream_pos_ms,json=atStreamPosMs,proto3" json:"at_stream_pos_ms,omitempty"`
+	Ending        *TrackEnding           `protobuf:"bytes,2,opt,name=ending,proto3" json:"ending,omitempty"`
+	Entry         *QueueEntry            `protobuf:"bytes,3,opt,name=entry,proto3" json:"entry,omitempty"`
+	Progress      *Progress              `protobuf:"bytes,4,opt,name=progress,proto3" json:"progress,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IdleBoundary) Reset() {
+	*x = IdleBoundary{}
+	mi := &file_kookbox_v1_event_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IdleBoundary) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IdleBoundary) ProtoMessage() {}
+
+func (x *IdleBoundary) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_event_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IdleBoundary.ProtoReflect.Descriptor instead.
+func (*IdleBoundary) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *IdleBoundary) GetAtStreamPosMs() uint64 {
+	if x != nil {
+		return x.AtStreamPosMs
 	}
 	return 0
 }
 
-func (x *Snapshot) GetIdleAfterEntryId() string {
+func (x *IdleBoundary) GetEnding() *TrackEnding {
 	if x != nil {
-		return x.IdleAfterEntryId
+		return x.Ending
 	}
-	return ""
+	return nil
 }
 
-func (x *Snapshot) GetIdleAfterProgress() *Progress {
+func (x *IdleBoundary) GetEntry() *QueueEntry {
 	if x != nil {
-		return x.IdleAfterProgress
+		return x.Entry
+	}
+	return nil
+}
+
+func (x *IdleBoundary) GetProgress() *Progress {
+	if x != nil {
+		return x.Progress
 	}
 	return nil
 }
@@ -669,7 +722,7 @@ type PresentUser struct {
 
 func (x *PresentUser) Reset() {
 	*x = PresentUser{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[2]
+	mi := &file_kookbox_v1_event_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -681,7 +734,7 @@ func (x *PresentUser) String() string {
 func (*PresentUser) ProtoMessage() {}
 
 func (x *PresentUser) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[2]
+	mi := &file_kookbox_v1_event_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -694,7 +747,7 @@ func (x *PresentUser) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PresentUser.ProtoReflect.Descriptor instead.
 func (*PresentUser) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{2}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *PresentUser) GetUserId() string {
@@ -729,7 +782,7 @@ type PresenceChanged struct {
 
 func (x *PresenceChanged) Reset() {
 	*x = PresenceChanged{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[3]
+	mi := &file_kookbox_v1_event_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -741,7 +794,7 @@ func (x *PresenceChanged) String() string {
 func (*PresenceChanged) ProtoMessage() {}
 
 func (x *PresenceChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[3]
+	mi := &file_kookbox_v1_event_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -754,7 +807,7 @@ func (x *PresenceChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PresenceChanged.ProtoReflect.Descriptor instead.
 func (*PresenceChanged) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{3}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *PresenceChanged) GetUser() *PresentUser {
@@ -780,7 +833,7 @@ type MemberChanged struct {
 
 func (x *MemberChanged) Reset() {
 	*x = MemberChanged{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[4]
+	mi := &file_kookbox_v1_event_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -792,7 +845,7 @@ func (x *MemberChanged) String() string {
 func (*MemberChanged) ProtoMessage() {}
 
 func (x *MemberChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[4]
+	mi := &file_kookbox_v1_event_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -805,7 +858,7 @@ func (x *MemberChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MemberChanged.ProtoReflect.Descriptor instead.
 func (*MemberChanged) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{4}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *MemberChanged) GetUserId() string {
@@ -823,7 +876,7 @@ type RoomEventsChanged struct {
 
 func (x *RoomEventsChanged) Reset() {
 	*x = RoomEventsChanged{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[5]
+	mi := &file_kookbox_v1_event_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -835,7 +888,7 @@ func (x *RoomEventsChanged) String() string {
 func (*RoomEventsChanged) ProtoMessage() {}
 
 func (x *RoomEventsChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[5]
+	mi := &file_kookbox_v1_event_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -848,7 +901,7 @@ func (x *RoomEventsChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoomEventsChanged.ProtoReflect.Descriptor instead.
 func (*RoomEventsChanged) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{5}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{6}
 }
 
 type ThemeChanged struct {
@@ -860,7 +913,7 @@ type ThemeChanged struct {
 
 func (x *ThemeChanged) Reset() {
 	*x = ThemeChanged{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[6]
+	mi := &file_kookbox_v1_event_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -872,7 +925,7 @@ func (x *ThemeChanged) String() string {
 func (*ThemeChanged) ProtoMessage() {}
 
 func (x *ThemeChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[6]
+	mi := &file_kookbox_v1_event_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -885,7 +938,7 @@ func (x *ThemeChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ThemeChanged.ProtoReflect.Descriptor instead.
 func (*ThemeChanged) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{6}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ThemeChanged) GetTheme() *ResolvedTheme {
@@ -909,7 +962,7 @@ type TrackChanged struct {
 
 func (x *TrackChanged) Reset() {
 	*x = TrackChanged{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[7]
+	mi := &file_kookbox_v1_event_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -921,7 +974,7 @@ func (x *TrackChanged) String() string {
 func (*TrackChanged) ProtoMessage() {}
 
 func (x *TrackChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[7]
+	mi := &file_kookbox_v1_event_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -934,7 +987,7 @@ func (x *TrackChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrackChanged.ProtoReflect.Descriptor instead.
 func (*TrackChanged) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{7}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *TrackChanged) GetEntry() *QueueEntry {
@@ -980,7 +1033,7 @@ type TrackEnding struct {
 
 func (x *TrackEnding) Reset() {
 	*x = TrackEnding{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[8]
+	mi := &file_kookbox_v1_event_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -992,7 +1045,7 @@ func (x *TrackEnding) String() string {
 func (*TrackEnding) ProtoMessage() {}
 
 func (x *TrackEnding) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[8]
+	mi := &file_kookbox_v1_event_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1005,7 +1058,7 @@ func (x *TrackEnding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrackEnding.ProtoReflect.Descriptor instead.
 func (*TrackEnding) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{8}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *TrackEnding) GetEntryId() string {
@@ -1055,7 +1108,7 @@ type QueueChanged struct {
 
 func (x *QueueChanged) Reset() {
 	*x = QueueChanged{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[9]
+	mi := &file_kookbox_v1_event_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1067,7 +1120,7 @@ func (x *QueueChanged) String() string {
 func (*QueueChanged) ProtoMessage() {}
 
 func (x *QueueChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[9]
+	mi := &file_kookbox_v1_event_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1080,7 +1133,7 @@ func (x *QueueChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueueChanged.ProtoReflect.Descriptor instead.
 func (*QueueChanged) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{9}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *QueueChanged) GetReason() QueueChangeReason {
@@ -1119,7 +1172,7 @@ type QueueOp struct {
 
 func (x *QueueOp) Reset() {
 	*x = QueueOp{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[10]
+	mi := &file_kookbox_v1_event_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1131,7 +1184,7 @@ func (x *QueueOp) String() string {
 func (*QueueOp) ProtoMessage() {}
 
 func (x *QueueOp) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[10]
+	mi := &file_kookbox_v1_event_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1144,7 +1197,7 @@ func (x *QueueOp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueueOp.ProtoReflect.Descriptor instead.
 func (*QueueOp) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{10}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *QueueOp) GetOp() isQueueOp_Op {
@@ -1228,7 +1281,7 @@ type QueueInsert struct {
 
 func (x *QueueInsert) Reset() {
 	*x = QueueInsert{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[11]
+	mi := &file_kookbox_v1_event_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1240,7 +1293,7 @@ func (x *QueueInsert) String() string {
 func (*QueueInsert) ProtoMessage() {}
 
 func (x *QueueInsert) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[11]
+	mi := &file_kookbox_v1_event_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1253,7 +1306,7 @@ func (x *QueueInsert) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueueInsert.ProtoReflect.Descriptor instead.
 func (*QueueInsert) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{11}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *QueueInsert) GetIndex() uint32 {
@@ -1279,7 +1332,7 @@ type QueueRemove struct {
 
 func (x *QueueRemove) Reset() {
 	*x = QueueRemove{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[12]
+	mi := &file_kookbox_v1_event_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1291,7 +1344,7 @@ func (x *QueueRemove) String() string {
 func (*QueueRemove) ProtoMessage() {}
 
 func (x *QueueRemove) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[12]
+	mi := &file_kookbox_v1_event_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1304,7 +1357,7 @@ func (x *QueueRemove) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueueRemove.ProtoReflect.Descriptor instead.
 func (*QueueRemove) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{12}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *QueueRemove) GetEntryId() string {
@@ -1325,7 +1378,7 @@ type QueueMove struct {
 
 func (x *QueueMove) Reset() {
 	*x = QueueMove{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[13]
+	mi := &file_kookbox_v1_event_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1337,7 +1390,7 @@ func (x *QueueMove) String() string {
 func (*QueueMove) ProtoMessage() {}
 
 func (x *QueueMove) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[13]
+	mi := &file_kookbox_v1_event_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1350,7 +1403,7 @@ func (x *QueueMove) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueueMove.ProtoReflect.Descriptor instead.
 func (*QueueMove) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{13}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *QueueMove) GetEntryId() string {
@@ -1376,7 +1429,7 @@ type QueueUpdate struct {
 
 func (x *QueueUpdate) Reset() {
 	*x = QueueUpdate{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[14]
+	mi := &file_kookbox_v1_event_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1388,7 +1441,7 @@ func (x *QueueUpdate) String() string {
 func (*QueueUpdate) ProtoMessage() {}
 
 func (x *QueueUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[14]
+	mi := &file_kookbox_v1_event_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1401,7 +1454,7 @@ func (x *QueueUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueueUpdate.ProtoReflect.Descriptor instead.
 func (*QueueUpdate) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{14}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *QueueUpdate) GetEntry() *QueueEntry {
@@ -1420,7 +1473,7 @@ type Reload struct {
 
 func (x *Reload) Reset() {
 	*x = Reload{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[15]
+	mi := &file_kookbox_v1_event_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1432,7 +1485,7 @@ func (x *Reload) String() string {
 func (*Reload) ProtoMessage() {}
 
 func (x *Reload) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[15]
+	mi := &file_kookbox_v1_event_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1445,7 +1498,7 @@ func (x *Reload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Reload.ProtoReflect.Descriptor instead.
 func (*Reload) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{15}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *Reload) GetServerProtocol() uint32 {
@@ -1465,7 +1518,7 @@ type PollStarted struct {
 
 func (x *PollStarted) Reset() {
 	*x = PollStarted{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[16]
+	mi := &file_kookbox_v1_event_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1477,7 +1530,7 @@ func (x *PollStarted) String() string {
 func (*PollStarted) ProtoMessage() {}
 
 func (x *PollStarted) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[16]
+	mi := &file_kookbox_v1_event_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1490,7 +1543,7 @@ func (x *PollStarted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PollStarted.ProtoReflect.Descriptor instead.
 func (*PollStarted) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{16}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *PollStarted) GetEntryId() string {
@@ -1518,7 +1571,7 @@ type PollVote struct {
 
 func (x *PollVote) Reset() {
 	*x = PollVote{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[17]
+	mi := &file_kookbox_v1_event_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1530,7 +1583,7 @@ func (x *PollVote) String() string {
 func (*PollVote) ProtoMessage() {}
 
 func (x *PollVote) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[17]
+	mi := &file_kookbox_v1_event_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1543,7 +1596,7 @@ func (x *PollVote) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PollVote.ProtoReflect.Descriptor instead.
 func (*PollVote) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{17}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *PollVote) GetEntryId() string {
@@ -1578,7 +1631,7 @@ type PollEnded struct {
 
 func (x *PollEnded) Reset() {
 	*x = PollEnded{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[18]
+	mi := &file_kookbox_v1_event_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1590,7 +1643,7 @@ func (x *PollEnded) String() string {
 func (*PollEnded) ProtoMessage() {}
 
 func (x *PollEnded) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[18]
+	mi := &file_kookbox_v1_event_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1603,7 +1656,7 @@ func (x *PollEnded) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PollEnded.ProtoReflect.Descriptor instead.
 func (*PollEnded) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{18}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *PollEnded) GetEntryId() string {
@@ -1630,7 +1683,7 @@ type PollCancelled struct {
 
 func (x *PollCancelled) Reset() {
 	*x = PollCancelled{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[19]
+	mi := &file_kookbox_v1_event_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1642,7 +1695,7 @@ func (x *PollCancelled) String() string {
 func (*PollCancelled) ProtoMessage() {}
 
 func (x *PollCancelled) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[19]
+	mi := &file_kookbox_v1_event_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1655,7 +1708,7 @@ func (x *PollCancelled) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PollCancelled.ProtoReflect.Descriptor instead.
 func (*PollCancelled) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{19}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *PollCancelled) GetEntryId() string {
@@ -1677,7 +1730,7 @@ type TransportChanged struct {
 
 func (x *TransportChanged) Reset() {
 	*x = TransportChanged{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[20]
+	mi := &file_kookbox_v1_event_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1689,7 +1742,7 @@ func (x *TransportChanged) String() string {
 func (*TransportChanged) ProtoMessage() {}
 
 func (x *TransportChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[20]
+	mi := &file_kookbox_v1_event_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1702,7 +1755,7 @@ func (x *TransportChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransportChanged.ProtoReflect.Descriptor instead.
 func (*TransportChanged) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{20}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *TransportChanged) GetPaused() bool {
@@ -1738,7 +1791,7 @@ type VolumeChanged struct {
 
 func (x *VolumeChanged) Reset() {
 	*x = VolumeChanged{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[21]
+	mi := &file_kookbox_v1_event_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1750,7 +1803,7 @@ func (x *VolumeChanged) String() string {
 func (*VolumeChanged) ProtoMessage() {}
 
 func (x *VolumeChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[21]
+	mi := &file_kookbox_v1_event_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1763,7 +1816,7 @@ func (x *VolumeChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VolumeChanged.ProtoReflect.Descriptor instead.
 func (*VolumeChanged) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{21}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *VolumeChanged) GetVolume() uint32 {
@@ -1798,7 +1851,7 @@ type StallChanged struct {
 
 func (x *StallChanged) Reset() {
 	*x = StallChanged{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[22]
+	mi := &file_kookbox_v1_event_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1810,7 +1863,7 @@ func (x *StallChanged) String() string {
 func (*StallChanged) ProtoMessage() {}
 
 func (x *StallChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[22]
+	mi := &file_kookbox_v1_event_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1823,7 +1876,7 @@ func (x *StallChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StallChanged.ProtoReflect.Descriptor instead.
 func (*StallChanged) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{22}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *StallChanged) GetEntryId() string {
@@ -1862,7 +1915,7 @@ type Progress struct {
 
 func (x *Progress) Reset() {
 	*x = Progress{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[23]
+	mi := &file_kookbox_v1_event_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1874,7 +1927,7 @@ func (x *Progress) String() string {
 func (*Progress) ProtoMessage() {}
 
 func (x *Progress) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[23]
+	mi := &file_kookbox_v1_event_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1887,7 +1940,7 @@ func (x *Progress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Progress.ProtoReflect.Descriptor instead.
 func (*Progress) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{23}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *Progress) GetAtStreamPosMs() uint64 {
@@ -1929,7 +1982,7 @@ type ProgressChanged struct {
 
 func (x *ProgressChanged) Reset() {
 	*x = ProgressChanged{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[24]
+	mi := &file_kookbox_v1_event_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1941,7 +1994,7 @@ func (x *ProgressChanged) String() string {
 func (*ProgressChanged) ProtoMessage() {}
 
 func (x *ProgressChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[24]
+	mi := &file_kookbox_v1_event_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1954,7 +2007,7 @@ func (x *ProgressChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProgressChanged.ProtoReflect.Descriptor instead.
 func (*ProgressChanged) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{24}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ProgressChanged) GetEntryId() string {
@@ -1983,7 +2036,7 @@ type MyRating struct {
 
 func (x *MyRating) Reset() {
 	*x = MyRating{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[25]
+	mi := &file_kookbox_v1_event_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1995,7 +2048,7 @@ func (x *MyRating) String() string {
 func (*MyRating) ProtoMessage() {}
 
 func (x *MyRating) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[25]
+	mi := &file_kookbox_v1_event_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2008,7 +2061,7 @@ func (x *MyRating) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MyRating.ProtoReflect.Descriptor instead.
 func (*MyRating) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{25}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *MyRating) GetEntryId() string {
@@ -2042,7 +2095,7 @@ type Banned struct {
 
 func (x *Banned) Reset() {
 	*x = Banned{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[26]
+	mi := &file_kookbox_v1_event_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2054,7 +2107,7 @@ func (x *Banned) String() string {
 func (*Banned) ProtoMessage() {}
 
 func (x *Banned) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[26]
+	mi := &file_kookbox_v1_event_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2067,7 +2120,7 @@ func (x *Banned) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Banned.ProtoReflect.Descriptor instead.
 func (*Banned) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{26}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *Banned) GetBan() *BanInfo {
@@ -2088,7 +2141,7 @@ type Unbanned struct {
 
 func (x *Unbanned) Reset() {
 	*x = Unbanned{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[27]
+	mi := &file_kookbox_v1_event_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2100,7 +2153,7 @@ func (x *Unbanned) String() string {
 func (*Unbanned) ProtoMessage() {}
 
 func (x *Unbanned) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[27]
+	mi := &file_kookbox_v1_event_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2113,7 +2166,7 @@ func (x *Unbanned) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Unbanned.ProtoReflect.Descriptor instead.
 func (*Unbanned) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{27}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *Unbanned) GetTarget() *BanTarget {
@@ -2140,7 +2193,7 @@ type PolicyWindow struct {
 
 func (x *PolicyWindow) Reset() {
 	*x = PolicyWindow{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[28]
+	mi := &file_kookbox_v1_event_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2152,7 +2205,7 @@ func (x *PolicyWindow) String() string {
 func (*PolicyWindow) ProtoMessage() {}
 
 func (x *PolicyWindow) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[28]
+	mi := &file_kookbox_v1_event_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2165,7 +2218,7 @@ func (x *PolicyWindow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PolicyWindow.ProtoReflect.Descriptor instead.
 func (*PolicyWindow) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{28}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *PolicyWindow) GetWindows() []*PermissionWindow {
@@ -2193,7 +2246,7 @@ type PermissionWindow struct {
 
 func (x *PermissionWindow) Reset() {
 	*x = PermissionWindow{}
-	mi := &file_kookbox_v1_event_proto_msgTypes[29]
+	mi := &file_kookbox_v1_event_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2205,7 +2258,7 @@ func (x *PermissionWindow) String() string {
 func (*PermissionWindow) ProtoMessage() {}
 
 func (x *PermissionWindow) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_event_proto_msgTypes[29]
+	mi := &file_kookbox_v1_event_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2218,7 +2271,7 @@ func (x *PermissionWindow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PermissionWindow.ProtoReflect.Descriptor instead.
 func (*PermissionWindow) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{29}
+	return file_kookbox_v1_event_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *PermissionWindow) GetPermission() string {
@@ -2318,7 +2371,7 @@ const file_kookbox_v1_event_proto_rawDesc = "" +
 	"\x0emember_changed\x18\x1b \x01(\v2\x19.kookbox.v1.MemberChangedH\x00R\rmemberChanged\x12O\n" +
 	"\x13room_events_changed\x18\x1c \x01(\v2\x1d.kookbox.v1.RoomEventsChangedH\x00R\x11roomEventsChanged\x123\n" +
 	"\tmy_rating\x18\x1d \x01(\v2\x14.kookbox.v1.MyRatingH\x00R\bmyRatingB\x06\n" +
-	"\x04body\"\xe5\x06\n" +
+	"\x04body\"\xcd\x05\n" +
 	"\bSnapshot\x12\x14\n" +
 	"\x05epoch\x18\x01 \x01(\tR\x05epoch\x127\n" +
 	"\vnow_playing\x18\x02 \x01(\v2\x16.kookbox.v1.QueueEntryR\n" +
@@ -2333,15 +2386,17 @@ const file_kookbox_v1_event_proto_rawDesc = "" +
 	"\x14now_playing_progress\x18\n" +
 	" \x01(\v2\x14.kookbox.v1.ProgressH\x03R\x12nowPlayingProgress\x88\x01\x01\x12/\n" +
 	"\x05theme\x18\v \x01(\v2\x19.kookbox.v1.ResolvedThemeR\x05theme\x121\n" +
-	"\apresent\x18\f \x03(\v2\x17.kookbox.v1.PresentUserR\apresent\x125\n" +
-	"\x15idle_at_stream_pos_ms\x18\r \x01(\x04H\x04R\x11idleAtStreamPosMs\x88\x01\x01\x12-\n" +
-	"\x13idle_after_entry_id\x18\x0e \x01(\tR\x10idleAfterEntryId\x12D\n" +
-	"\x13idle_after_progress\x18\x0f \x01(\v2\x14.kookbox.v1.ProgressR\x11idleAfterProgressB&\n" +
+	"\apresent\x18\f \x03(\v2\x17.kookbox.v1.PresentUserR\apresent\x12,\n" +
+	"\x04idle\x18\r \x01(\v2\x18.kookbox.v1.IdleBoundaryR\x04idleB&\n" +
 	"$_now_playing_starts_at_stream_pos_msB\x18\n" +
 	"\x16_now_playing_my_ratingB\t\n" +
 	"\a_volumeB\x17\n" +
-	"\x15_now_playing_progressB\x18\n" +
-	"\x16_idle_at_stream_pos_ms\"R\n" +
+	"\x15_now_playing_progress\"\xc8\x01\n" +
+	"\fIdleBoundary\x12'\n" +
+	"\x10at_stream_pos_ms\x18\x01 \x01(\x04R\ratStreamPosMs\x12/\n" +
+	"\x06ending\x18\x02 \x01(\v2\x17.kookbox.v1.TrackEndingR\x06ending\x12,\n" +
+	"\x05entry\x18\x03 \x01(\v2\x16.kookbox.v1.QueueEntryR\x05entry\x120\n" +
+	"\bprogress\x18\x04 \x01(\v2\x14.kookbox.v1.ProgressR\bprogress\"R\n" +
 	"\vPresentUser\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
@@ -2488,101 +2543,105 @@ func file_kookbox_v1_event_proto_rawDescGZIP() []byte {
 }
 
 var file_kookbox_v1_event_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_kookbox_v1_event_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
+var file_kookbox_v1_event_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
 var file_kookbox_v1_event_proto_goTypes = []any{
 	(QueueChangeReason)(0),    // 0: kookbox.v1.QueueChangeReason
 	(*Event)(nil),             // 1: kookbox.v1.Event
 	(*Snapshot)(nil),          // 2: kookbox.v1.Snapshot
-	(*PresentUser)(nil),       // 3: kookbox.v1.PresentUser
-	(*PresenceChanged)(nil),   // 4: kookbox.v1.PresenceChanged
-	(*MemberChanged)(nil),     // 5: kookbox.v1.MemberChanged
-	(*RoomEventsChanged)(nil), // 6: kookbox.v1.RoomEventsChanged
-	(*ThemeChanged)(nil),      // 7: kookbox.v1.ThemeChanged
-	(*TrackChanged)(nil),      // 8: kookbox.v1.TrackChanged
-	(*TrackEnding)(nil),       // 9: kookbox.v1.TrackEnding
-	(*QueueChanged)(nil),      // 10: kookbox.v1.QueueChanged
-	(*QueueOp)(nil),           // 11: kookbox.v1.QueueOp
-	(*QueueInsert)(nil),       // 12: kookbox.v1.QueueInsert
-	(*QueueRemove)(nil),       // 13: kookbox.v1.QueueRemove
-	(*QueueMove)(nil),         // 14: kookbox.v1.QueueMove
-	(*QueueUpdate)(nil),       // 15: kookbox.v1.QueueUpdate
-	(*Reload)(nil),            // 16: kookbox.v1.Reload
-	(*PollStarted)(nil),       // 17: kookbox.v1.PollStarted
-	(*PollVote)(nil),          // 18: kookbox.v1.PollVote
-	(*PollEnded)(nil),         // 19: kookbox.v1.PollEnded
-	(*PollCancelled)(nil),     // 20: kookbox.v1.PollCancelled
-	(*TransportChanged)(nil),  // 21: kookbox.v1.TransportChanged
-	(*VolumeChanged)(nil),     // 22: kookbox.v1.VolumeChanged
-	(*StallChanged)(nil),      // 23: kookbox.v1.StallChanged
-	(*Progress)(nil),          // 24: kookbox.v1.Progress
-	(*ProgressChanged)(nil),   // 25: kookbox.v1.ProgressChanged
-	(*MyRating)(nil),          // 26: kookbox.v1.MyRating
-	(*Banned)(nil),            // 27: kookbox.v1.Banned
-	(*Unbanned)(nil),          // 28: kookbox.v1.Unbanned
-	(*PolicyWindow)(nil),      // 29: kookbox.v1.PolicyWindow
-	(*PermissionWindow)(nil),  // 30: kookbox.v1.PermissionWindow
-	(*QueueEntry)(nil),        // 31: kookbox.v1.QueueEntry
-	(*BanInfo)(nil),           // 32: kookbox.v1.BanInfo
-	(*ResolvedTheme)(nil),     // 33: kookbox.v1.ResolvedTheme
-	(*Poll)(nil),              // 34: kookbox.v1.Poll
-	(VoteChoice)(0),           // 35: kookbox.v1.VoteChoice
-	(*TrackRef)(nil),          // 36: kookbox.v1.TrackRef
-	(*BanTarget)(nil),         // 37: kookbox.v1.BanTarget
+	(*IdleBoundary)(nil),      // 3: kookbox.v1.IdleBoundary
+	(*PresentUser)(nil),       // 4: kookbox.v1.PresentUser
+	(*PresenceChanged)(nil),   // 5: kookbox.v1.PresenceChanged
+	(*MemberChanged)(nil),     // 6: kookbox.v1.MemberChanged
+	(*RoomEventsChanged)(nil), // 7: kookbox.v1.RoomEventsChanged
+	(*ThemeChanged)(nil),      // 8: kookbox.v1.ThemeChanged
+	(*TrackChanged)(nil),      // 9: kookbox.v1.TrackChanged
+	(*TrackEnding)(nil),       // 10: kookbox.v1.TrackEnding
+	(*QueueChanged)(nil),      // 11: kookbox.v1.QueueChanged
+	(*QueueOp)(nil),           // 12: kookbox.v1.QueueOp
+	(*QueueInsert)(nil),       // 13: kookbox.v1.QueueInsert
+	(*QueueRemove)(nil),       // 14: kookbox.v1.QueueRemove
+	(*QueueMove)(nil),         // 15: kookbox.v1.QueueMove
+	(*QueueUpdate)(nil),       // 16: kookbox.v1.QueueUpdate
+	(*Reload)(nil),            // 17: kookbox.v1.Reload
+	(*PollStarted)(nil),       // 18: kookbox.v1.PollStarted
+	(*PollVote)(nil),          // 19: kookbox.v1.PollVote
+	(*PollEnded)(nil),         // 20: kookbox.v1.PollEnded
+	(*PollCancelled)(nil),     // 21: kookbox.v1.PollCancelled
+	(*TransportChanged)(nil),  // 22: kookbox.v1.TransportChanged
+	(*VolumeChanged)(nil),     // 23: kookbox.v1.VolumeChanged
+	(*StallChanged)(nil),      // 24: kookbox.v1.StallChanged
+	(*Progress)(nil),          // 25: kookbox.v1.Progress
+	(*ProgressChanged)(nil),   // 26: kookbox.v1.ProgressChanged
+	(*MyRating)(nil),          // 27: kookbox.v1.MyRating
+	(*Banned)(nil),            // 28: kookbox.v1.Banned
+	(*Unbanned)(nil),          // 29: kookbox.v1.Unbanned
+	(*PolicyWindow)(nil),      // 30: kookbox.v1.PolicyWindow
+	(*PermissionWindow)(nil),  // 31: kookbox.v1.PermissionWindow
+	(*QueueEntry)(nil),        // 32: kookbox.v1.QueueEntry
+	(*BanInfo)(nil),           // 33: kookbox.v1.BanInfo
+	(*ResolvedTheme)(nil),     // 34: kookbox.v1.ResolvedTheme
+	(*Poll)(nil),              // 35: kookbox.v1.Poll
+	(VoteChoice)(0),           // 36: kookbox.v1.VoteChoice
+	(*TrackRef)(nil),          // 37: kookbox.v1.TrackRef
+	(*BanTarget)(nil),         // 38: kookbox.v1.BanTarget
 }
 var file_kookbox_v1_event_proto_depIdxs = []int32{
 	2,  // 0: kookbox.v1.Event.snapshot:type_name -> kookbox.v1.Snapshot
-	8,  // 1: kookbox.v1.Event.track_changed:type_name -> kookbox.v1.TrackChanged
-	10, // 2: kookbox.v1.Event.queue_changed:type_name -> kookbox.v1.QueueChanged
-	16, // 3: kookbox.v1.Event.reload:type_name -> kookbox.v1.Reload
-	17, // 4: kookbox.v1.Event.poll_started:type_name -> kookbox.v1.PollStarted
-	18, // 5: kookbox.v1.Event.poll_vote:type_name -> kookbox.v1.PollVote
-	19, // 6: kookbox.v1.Event.poll_ended:type_name -> kookbox.v1.PollEnded
-	20, // 7: kookbox.v1.Event.poll_cancelled:type_name -> kookbox.v1.PollCancelled
-	21, // 8: kookbox.v1.Event.transport_changed:type_name -> kookbox.v1.TransportChanged
-	22, // 9: kookbox.v1.Event.volume_changed:type_name -> kookbox.v1.VolumeChanged
-	23, // 10: kookbox.v1.Event.stall_changed:type_name -> kookbox.v1.StallChanged
-	27, // 11: kookbox.v1.Event.banned:type_name -> kookbox.v1.Banned
-	28, // 12: kookbox.v1.Event.unbanned:type_name -> kookbox.v1.Unbanned
-	29, // 13: kookbox.v1.Event.policy_window:type_name -> kookbox.v1.PolicyWindow
-	25, // 14: kookbox.v1.Event.progress_changed:type_name -> kookbox.v1.ProgressChanged
-	7,  // 15: kookbox.v1.Event.theme_changed:type_name -> kookbox.v1.ThemeChanged
-	4,  // 16: kookbox.v1.Event.presence_changed:type_name -> kookbox.v1.PresenceChanged
-	5,  // 17: kookbox.v1.Event.member_changed:type_name -> kookbox.v1.MemberChanged
-	6,  // 18: kookbox.v1.Event.room_events_changed:type_name -> kookbox.v1.RoomEventsChanged
-	26, // 19: kookbox.v1.Event.my_rating:type_name -> kookbox.v1.MyRating
-	31, // 20: kookbox.v1.Snapshot.now_playing:type_name -> kookbox.v1.QueueEntry
-	31, // 21: kookbox.v1.Snapshot.queue:type_name -> kookbox.v1.QueueEntry
-	32, // 22: kookbox.v1.Snapshot.bans:type_name -> kookbox.v1.BanInfo
-	24, // 23: kookbox.v1.Snapshot.now_playing_progress:type_name -> kookbox.v1.Progress
-	33, // 24: kookbox.v1.Snapshot.theme:type_name -> kookbox.v1.ResolvedTheme
-	3,  // 25: kookbox.v1.Snapshot.present:type_name -> kookbox.v1.PresentUser
-	24, // 26: kookbox.v1.Snapshot.idle_after_progress:type_name -> kookbox.v1.Progress
-	3,  // 27: kookbox.v1.PresenceChanged.user:type_name -> kookbox.v1.PresentUser
-	33, // 28: kookbox.v1.ThemeChanged.theme:type_name -> kookbox.v1.ResolvedTheme
-	31, // 29: kookbox.v1.TrackChanged.entry:type_name -> kookbox.v1.QueueEntry
-	9,  // 30: kookbox.v1.TrackChanged.previous:type_name -> kookbox.v1.TrackEnding
-	0,  // 31: kookbox.v1.TrackEnding.reason:type_name -> kookbox.v1.QueueChangeReason
-	0,  // 32: kookbox.v1.QueueChanged.reason:type_name -> kookbox.v1.QueueChangeReason
-	11, // 33: kookbox.v1.QueueChanged.ops:type_name -> kookbox.v1.QueueOp
-	12, // 34: kookbox.v1.QueueOp.insert:type_name -> kookbox.v1.QueueInsert
-	13, // 35: kookbox.v1.QueueOp.remove:type_name -> kookbox.v1.QueueRemove
-	14, // 36: kookbox.v1.QueueOp.move:type_name -> kookbox.v1.QueueMove
-	15, // 37: kookbox.v1.QueueOp.update:type_name -> kookbox.v1.QueueUpdate
-	31, // 38: kookbox.v1.QueueInsert.entry:type_name -> kookbox.v1.QueueEntry
-	31, // 39: kookbox.v1.QueueUpdate.entry:type_name -> kookbox.v1.QueueEntry
-	34, // 40: kookbox.v1.PollStarted.poll:type_name -> kookbox.v1.Poll
-	35, // 41: kookbox.v1.PollVote.choice:type_name -> kookbox.v1.VoteChoice
-	34, // 42: kookbox.v1.PollEnded.poll:type_name -> kookbox.v1.Poll
-	24, // 43: kookbox.v1.ProgressChanged.progress:type_name -> kookbox.v1.Progress
-	36, // 44: kookbox.v1.MyRating.track:type_name -> kookbox.v1.TrackRef
-	32, // 45: kookbox.v1.Banned.ban:type_name -> kookbox.v1.BanInfo
-	37, // 46: kookbox.v1.Unbanned.target:type_name -> kookbox.v1.BanTarget
-	30, // 47: kookbox.v1.PolicyWindow.windows:type_name -> kookbox.v1.PermissionWindow
-	48, // [48:48] is the sub-list for method output_type
-	48, // [48:48] is the sub-list for method input_type
-	48, // [48:48] is the sub-list for extension type_name
-	48, // [48:48] is the sub-list for extension extendee
-	0,  // [0:48] is the sub-list for field type_name
+	9,  // 1: kookbox.v1.Event.track_changed:type_name -> kookbox.v1.TrackChanged
+	11, // 2: kookbox.v1.Event.queue_changed:type_name -> kookbox.v1.QueueChanged
+	17, // 3: kookbox.v1.Event.reload:type_name -> kookbox.v1.Reload
+	18, // 4: kookbox.v1.Event.poll_started:type_name -> kookbox.v1.PollStarted
+	19, // 5: kookbox.v1.Event.poll_vote:type_name -> kookbox.v1.PollVote
+	20, // 6: kookbox.v1.Event.poll_ended:type_name -> kookbox.v1.PollEnded
+	21, // 7: kookbox.v1.Event.poll_cancelled:type_name -> kookbox.v1.PollCancelled
+	22, // 8: kookbox.v1.Event.transport_changed:type_name -> kookbox.v1.TransportChanged
+	23, // 9: kookbox.v1.Event.volume_changed:type_name -> kookbox.v1.VolumeChanged
+	24, // 10: kookbox.v1.Event.stall_changed:type_name -> kookbox.v1.StallChanged
+	28, // 11: kookbox.v1.Event.banned:type_name -> kookbox.v1.Banned
+	29, // 12: kookbox.v1.Event.unbanned:type_name -> kookbox.v1.Unbanned
+	30, // 13: kookbox.v1.Event.policy_window:type_name -> kookbox.v1.PolicyWindow
+	26, // 14: kookbox.v1.Event.progress_changed:type_name -> kookbox.v1.ProgressChanged
+	8,  // 15: kookbox.v1.Event.theme_changed:type_name -> kookbox.v1.ThemeChanged
+	5,  // 16: kookbox.v1.Event.presence_changed:type_name -> kookbox.v1.PresenceChanged
+	6,  // 17: kookbox.v1.Event.member_changed:type_name -> kookbox.v1.MemberChanged
+	7,  // 18: kookbox.v1.Event.room_events_changed:type_name -> kookbox.v1.RoomEventsChanged
+	27, // 19: kookbox.v1.Event.my_rating:type_name -> kookbox.v1.MyRating
+	32, // 20: kookbox.v1.Snapshot.now_playing:type_name -> kookbox.v1.QueueEntry
+	32, // 21: kookbox.v1.Snapshot.queue:type_name -> kookbox.v1.QueueEntry
+	33, // 22: kookbox.v1.Snapshot.bans:type_name -> kookbox.v1.BanInfo
+	25, // 23: kookbox.v1.Snapshot.now_playing_progress:type_name -> kookbox.v1.Progress
+	34, // 24: kookbox.v1.Snapshot.theme:type_name -> kookbox.v1.ResolvedTheme
+	4,  // 25: kookbox.v1.Snapshot.present:type_name -> kookbox.v1.PresentUser
+	3,  // 26: kookbox.v1.Snapshot.idle:type_name -> kookbox.v1.IdleBoundary
+	10, // 27: kookbox.v1.IdleBoundary.ending:type_name -> kookbox.v1.TrackEnding
+	32, // 28: kookbox.v1.IdleBoundary.entry:type_name -> kookbox.v1.QueueEntry
+	25, // 29: kookbox.v1.IdleBoundary.progress:type_name -> kookbox.v1.Progress
+	4,  // 30: kookbox.v1.PresenceChanged.user:type_name -> kookbox.v1.PresentUser
+	34, // 31: kookbox.v1.ThemeChanged.theme:type_name -> kookbox.v1.ResolvedTheme
+	32, // 32: kookbox.v1.TrackChanged.entry:type_name -> kookbox.v1.QueueEntry
+	10, // 33: kookbox.v1.TrackChanged.previous:type_name -> kookbox.v1.TrackEnding
+	0,  // 34: kookbox.v1.TrackEnding.reason:type_name -> kookbox.v1.QueueChangeReason
+	0,  // 35: kookbox.v1.QueueChanged.reason:type_name -> kookbox.v1.QueueChangeReason
+	12, // 36: kookbox.v1.QueueChanged.ops:type_name -> kookbox.v1.QueueOp
+	13, // 37: kookbox.v1.QueueOp.insert:type_name -> kookbox.v1.QueueInsert
+	14, // 38: kookbox.v1.QueueOp.remove:type_name -> kookbox.v1.QueueRemove
+	15, // 39: kookbox.v1.QueueOp.move:type_name -> kookbox.v1.QueueMove
+	16, // 40: kookbox.v1.QueueOp.update:type_name -> kookbox.v1.QueueUpdate
+	32, // 41: kookbox.v1.QueueInsert.entry:type_name -> kookbox.v1.QueueEntry
+	32, // 42: kookbox.v1.QueueUpdate.entry:type_name -> kookbox.v1.QueueEntry
+	35, // 43: kookbox.v1.PollStarted.poll:type_name -> kookbox.v1.Poll
+	36, // 44: kookbox.v1.PollVote.choice:type_name -> kookbox.v1.VoteChoice
+	35, // 45: kookbox.v1.PollEnded.poll:type_name -> kookbox.v1.Poll
+	25, // 46: kookbox.v1.ProgressChanged.progress:type_name -> kookbox.v1.Progress
+	37, // 47: kookbox.v1.MyRating.track:type_name -> kookbox.v1.TrackRef
+	33, // 48: kookbox.v1.Banned.ban:type_name -> kookbox.v1.BanInfo
+	38, // 49: kookbox.v1.Unbanned.target:type_name -> kookbox.v1.BanTarget
+	31, // 50: kookbox.v1.PolicyWindow.windows:type_name -> kookbox.v1.PermissionWindow
+	51, // [51:51] is the sub-list for method output_type
+	51, // [51:51] is the sub-list for method input_type
+	51, // [51:51] is the sub-list for extension type_name
+	51, // [51:51] is the sub-list for extension extendee
+	0,  // [0:51] is the sub-list for field type_name
 }
 
 func init() { file_kookbox_v1_event_proto_init() }
@@ -2614,24 +2673,24 @@ func file_kookbox_v1_event_proto_init() {
 		(*Event_MyRating)(nil),
 	}
 	file_kookbox_v1_event_proto_msgTypes[1].OneofWrappers = []any{}
-	file_kookbox_v1_event_proto_msgTypes[7].OneofWrappers = []any{}
 	file_kookbox_v1_event_proto_msgTypes[8].OneofWrappers = []any{}
-	file_kookbox_v1_event_proto_msgTypes[10].OneofWrappers = []any{
+	file_kookbox_v1_event_proto_msgTypes[9].OneofWrappers = []any{}
+	file_kookbox_v1_event_proto_msgTypes[11].OneofWrappers = []any{
 		(*QueueOp_Insert)(nil),
 		(*QueueOp_Remove)(nil),
 		(*QueueOp_Move)(nil),
 		(*QueueOp_Update)(nil),
 	}
-	file_kookbox_v1_event_proto_msgTypes[22].OneofWrappers = []any{}
-	file_kookbox_v1_event_proto_msgTypes[25].OneofWrappers = []any{}
-	file_kookbox_v1_event_proto_msgTypes[29].OneofWrappers = []any{}
+	file_kookbox_v1_event_proto_msgTypes[23].OneofWrappers = []any{}
+	file_kookbox_v1_event_proto_msgTypes[26].OneofWrappers = []any{}
+	file_kookbox_v1_event_proto_msgTypes[30].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kookbox_v1_event_proto_rawDesc), len(file_kookbox_v1_event_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   30,
+			NumMessages:   31,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

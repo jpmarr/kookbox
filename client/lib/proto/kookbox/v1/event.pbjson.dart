@@ -353,28 +353,12 @@ const Snapshot$json = {
       '10': 'present'
     },
     {
-      '1': 'idle_at_stream_pos_ms',
+      '1': 'idle',
       '3': 13,
       '4': 1,
-      '5': 4,
-      '9': 4,
-      '10': 'idleAtStreamPosMs',
-      '17': true
-    },
-    {
-      '1': 'idle_after_entry_id',
-      '3': 14,
-      '4': 1,
-      '5': 9,
-      '10': 'idleAfterEntryId'
-    },
-    {
-      '1': 'idle_after_progress',
-      '3': 15,
-      '4': 1,
       '5': 11,
-      '6': '.kookbox.v1.Progress',
-      '10': 'idleAfterProgress'
+      '6': '.kookbox.v1.IdleBoundary',
+      '10': 'idle'
     },
   ],
   '8': [
@@ -382,7 +366,6 @@ const Snapshot$json = {
     {'1': '_now_playing_my_rating'},
     {'1': '_volume'},
     {'1': '_now_playing_progress'},
-    {'1': '_idle_at_stream_pos_ms'},
   ],
 };
 
@@ -398,12 +381,48 @@ final $typed_data.Uint8List snapshotDescriptor = $convert.base64Decode(
     'JhbnMSSwoUbm93X3BsYXlpbmdfcHJvZ3Jlc3MYCiABKAsyFC5rb29rYm94LnYxLlByb2dyZXNz'
     'SANSEm5vd1BsYXlpbmdQcm9ncmVzc4gBARIvCgV0aGVtZRgLIAEoCzIZLmtvb2tib3gudjEuUm'
     'Vzb2x2ZWRUaGVtZVIFdGhlbWUSMQoHcHJlc2VudBgMIAMoCzIXLmtvb2tib3gudjEuUHJlc2Vu'
-    'dFVzZXJSB3ByZXNlbnQSNQoVaWRsZV9hdF9zdHJlYW1fcG9zX21zGA0gASgESARSEWlkbGVBdF'
-    'N0cmVhbVBvc01ziAEBEi0KE2lkbGVfYWZ0ZXJfZW50cnlfaWQYDiABKAlSEGlkbGVBZnRlckVu'
-    'dHJ5SWQSRAoTaWRsZV9hZnRlcl9wcm9ncmVzcxgPIAEoCzIULmtvb2tib3gudjEuUHJvZ3Jlc3'
-    'NSEWlkbGVBZnRlclByb2dyZXNzQiYKJF9ub3dfcGxheWluZ19zdGFydHNfYXRfc3RyZWFtX3Bv'
-    'c19tc0IYChZfbm93X3BsYXlpbmdfbXlfcmF0aW5nQgkKB192b2x1bWVCFwoVX25vd19wbGF5aW'
-    '5nX3Byb2dyZXNzQhgKFl9pZGxlX2F0X3N0cmVhbV9wb3NfbXM=');
+    'dFVzZXJSB3ByZXNlbnQSLAoEaWRsZRgNIAEoCzIYLmtvb2tib3gudjEuSWRsZUJvdW5kYXJ5Ug'
+    'RpZGxlQiYKJF9ub3dfcGxheWluZ19zdGFydHNfYXRfc3RyZWFtX3Bvc19tc0IYChZfbm93X3Bs'
+    'YXlpbmdfbXlfcmF0aW5nQgkKB192b2x1bWVCFwoVX25vd19wbGF5aW5nX3Byb2dyZXNz');
+
+@$core.Deprecated('Use idleBoundaryDescriptor instead')
+const IdleBoundary$json = {
+  '1': 'IdleBoundary',
+  '2': [
+    {'1': 'at_stream_pos_ms', '3': 1, '4': 1, '5': 4, '10': 'atStreamPosMs'},
+    {
+      '1': 'ending',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.TrackEnding',
+      '10': 'ending'
+    },
+    {
+      '1': 'entry',
+      '3': 3,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.QueueEntry',
+      '10': 'entry'
+    },
+    {
+      '1': 'progress',
+      '3': 4,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.Progress',
+      '10': 'progress'
+    },
+  ],
+};
+
+/// Descriptor for `IdleBoundary`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List idleBoundaryDescriptor = $convert.base64Decode(
+    'CgxJZGxlQm91bmRhcnkSJwoQYXRfc3RyZWFtX3Bvc19tcxgBIAEoBFINYXRTdHJlYW1Qb3NNcx'
+    'IvCgZlbmRpbmcYAiABKAsyFy5rb29rYm94LnYxLlRyYWNrRW5kaW5nUgZlbmRpbmcSLAoFZW50'
+    'cnkYAyABKAsyFi5rb29rYm94LnYxLlF1ZXVlRW50cnlSBWVudHJ5EjAKCHByb2dyZXNzGAQgAS'
+    'gLMhQua29va2JveC52MS5Qcm9ncmVzc1IIcHJvZ3Jlc3M=');
 
 @$core.Deprecated('Use presentUserDescriptor instead')
 const PresentUser$json = {
