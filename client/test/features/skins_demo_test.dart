@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/features/skins_demo/skins_demo_page.dart';
@@ -113,6 +116,23 @@ void main() {
     await settle(tester);
     expect(find.byKey(const Key('fx-snow')), findsNothing);
     expect(container.read(resolvedThemeProvider).activeEventId, isNull);
+  });
+
+  test('the Christmas preview matches the built-in pack', () {
+    final pack = jsonDecode(
+      File('../internal/theme/packs/christmas.json').readAsStringSync(),
+    ) as Map<String, Object?>;
+    final skins = pack['skins']! as Map<String, Object?>;
+    expect(christmas.keys.toSet(), skins.keys.toSet());
+    for (final MapEntry(:key, :value) in christmas.entries) {
+      final want = skins[key]! as Map<String, Object?>;
+      expect(value.patch, want['patch'], reason: key);
+      expect(
+        value.fx.map((f) => f.name).toSet(),
+        (want['fx']! as List).toSet(),
+      );
+      expect(value.priority, pack['priority']);
+    }
   });
 
   testWidgets('Christmas uses the variant for the picked skin', (tester) async {
