@@ -2238,6 +2238,7 @@ type Unbanned struct {
 	Target        *BanTarget             `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
 	ByUserId      string                 `protobuf:"bytes,2,opt,name=by_user_id,json=byUserId,proto3" json:"by_user_id,omitempty"`
 	ByName        string                 `protobuf:"bytes,3,opt,name=by_name,json=byName,proto3" json:"by_name,omitempty"`
+	TargetName    string                 `protobuf:"bytes,4,opt,name=target_name,json=targetName,proto3" json:"target_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2289,6 +2290,13 @@ func (x *Unbanned) GetByUserId() string {
 func (x *Unbanned) GetByName() string {
 	if x != nil {
 		return x.ByName
+	}
+	return ""
+}
+
+func (x *Unbanned) GetTargetName() string {
+	if x != nil {
+		return x.TargetName
 	}
 	return ""
 }
@@ -2613,12 +2621,14 @@ const file_kookbox_v1_event_proto_rawDesc = "" +
 	"\x05stars\x18\x03 \x01(\rH\x00R\x05stars\x88\x01\x01B\b\n" +
 	"\x06_stars\"/\n" +
 	"\x06Banned\x12%\n" +
-	"\x03ban\x18\x01 \x01(\v2\x13.kookbox.v1.BanInfoR\x03ban\"p\n" +
+	"\x03ban\x18\x01 \x01(\v2\x13.kookbox.v1.BanInfoR\x03ban\"\x91\x01\n" +
 	"\bUnbanned\x12-\n" +
 	"\x06target\x18\x01 \x01(\v2\x15.kookbox.v1.BanTargetR\x06target\x12\x1c\n" +
 	"\n" +
 	"by_user_id\x18\x02 \x01(\tR\bbyUserId\x12\x17\n" +
-	"\aby_name\x18\x03 \x01(\tR\x06byName\"F\n" +
+	"\aby_name\x18\x03 \x01(\tR\x06byName\x12\x1f\n" +
+	"\vtarget_name\x18\x04 \x01(\tR\n" +
+	"targetName\"F\n" +
 	"\fPolicyWindow\x126\n" +
 	"\awindows\x18\x01 \x03(\v2\x1c.kookbox.v1.PermissionWindowR\awindows\"\x9e\x03\n" +
 	"\x10PermissionWindow\x12\x1e\n" +

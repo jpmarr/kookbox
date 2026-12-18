@@ -86,6 +86,7 @@ message BanInfo {
   optional int64 until_unix_ms = 2;
   string by_user_id = 3;
   string by_name = 4;
+  string target_name = 5;
 }
 
 enum Weekday {

@@ -4,9 +4,11 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/platform/browser.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
+import 'package:kookbox_client/state/toast_prefs.dart';
 import 'package:flutter/foundation.dart';
 import 'package:kookbox_client/ui/picture_crop.dart';
-import 'package:material_ui/material_ui.dart' show SegmentedButton;
+import 'package:material_ui/material_ui.dart'
+    show CheckboxListTile, SegmentedButton;
 
 import '../ui/picture_crop_test.dart' show onePixelPng;
 
@@ -355,6 +357,7 @@ void main() {
       find.byKey(const Key('profile-description')),
       '  hello  ',
     );
+    await tester.ensureVisible(find.byKey(const Key('profile-save')));
     await tester.tap(find.byKey(const Key('profile-save')));
     await tester.pumpAndSettle();
     final body = browser.bodies['PUT /api/me/profile']!.single!;
@@ -375,12 +378,38 @@ void main() {
     await openMember(tester, 'u_jo');
     await tester.tap(find.byKey(const Key('member-editProfile')));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('profile-public-ratings')));
     await tester.tap(find.byKey(const Key('profile-public-ratings')));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('profile-save')));
     await tester.tap(find.byKey(const Key('profile-save')));
     await tester.pumpAndSettle();
     final body = browser.bodies['PUT /api/me/profile']!.single!;
     expect(body, {'publicRatings': true});
+  });
+
+  testWidgets('toast preferences save on this device without Save', (
+    tester,
+  ) async {
+    final (browser, _) = await openUsers(tester);
+    await openMember(tester, 'u_jo');
+    await tester.tap(find.byKey(const Key('member-editProfile')));
+    await tester.pumpAndSettle();
+    final presence = find.byKey(const Key('toast-pref-presence'));
+    await tester.ensureVisible(presence);
+    expect(tester.widget<CheckboxListTile>(presence).value, isTrue);
+    await tester.tap(presence);
+    await tester.pumpAndSettle();
+    expect(tester.widget<CheckboxListTile>(presence).value, isFalse);
+    expect(browser.settings[toastPrefsSetting], 'presence');
+    await tester.tap(find.byKey(const Key('toast-pref-skip')));
+    await tester.pumpAndSettle();
+    expect(browser.settings[toastPrefsSetting], 'skip,presence');
+    await tester.tap(presence);
+    await tester.tap(find.byKey(const Key('toast-pref-skip')));
+    await tester.pumpAndSettle();
+    expect(browser.settings.containsKey(toastPrefsSetting), isFalse);
+    expect(browser.bodies['PUT /api/me/profile'], isNull);
   });
 
   testWidgets('a moderator can remove a member\'s picture', (tester) async {

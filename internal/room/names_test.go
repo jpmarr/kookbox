@@ -13,7 +13,7 @@ func namedCtrlRoom(t *testing.T) *pollFixture {
 	t.Helper()
 	f := &pollFixture{store: newMemStore(8, song), p: &scriptedPlayer{}, sub: &subscriber{}}
 	f.r, f.cancel = startRoom(t, Config{Store: f.store, Players: f.p.factory(), Upcoming: 3, Permissions: ctrlPerms,
-		Names: func(id string) string { return map[string]string{"amy": "Amy", "bob": "Bob"}[id] }})
+		Names: func(id string) string { return map[string]string{"amy": "Amy", "bob": "Bob", "cat": "Cat"}[id] }})
 	join(t, f.r, f.sub, "", 0)
 	f.head = startCued(t, f.r, f.p)
 	return f
@@ -71,6 +71,47 @@ func TestActorEventsCarryNames(t *testing.T) {
 		}
 		if got := f.snapshot(t).GetNowPlaying().GetPoll().GetStartedByName(); got != "Bob" {
 			t.Errorf("snapshot poll started by %q", got)
+		}
+	})
+}
+
+func TestBanEventsCarryTargetNames(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := namedCtrlRoom(t)
+		n := f.mark()
+		amy := auth.Principal{UserID: "amy"}
+		for _, id := range []string{"cat", "dan"} {
+			if e := f.ban("amy", userTarget(id), 0); e != nil {
+				t.Fatal(e)
+			}
+		}
+		bans := map[string]string{}
+		for _, b := range f.snapshot(t).GetBans() {
+			bans[b.GetTarget().GetUserId()] = b.GetTargetName()
+		}
+		for _, id := range []string{"cat", "dan"} {
+			if _, e := f.r.Unban(context.Background(), amy, &kookboxv1.Unban{Target: userTarget(id)}); e != nil {
+				t.Fatal(e)
+			}
+		}
+		stateOf(t, f.r)
+
+		banned, unbanned := map[string]string{}, map[string]string{}
+		f.sub.mu.Lock()
+		for _, ev := range f.sub.events[n:] {
+			if b := ev.GetBanned().GetBan(); b != nil {
+				banned[b.GetTarget().GetUserId()] = b.GetTargetName()
+			}
+			if u := ev.GetUnbanned(); u != nil {
+				unbanned[u.GetTarget().GetUserId()] = u.GetTargetName()
+			}
+		}
+		f.sub.mu.Unlock()
+		want := map[string]string{"cat": "Cat", "dan": ""}
+		for name, got := range map[string]map[string]string{"banned": banned, "unbanned": unbanned, "snapshot": bans} {
+			if len(got) != len(want) || got["cat"] != want["cat"] || got["dan"] != want["dan"] {
+				t.Errorf("%s target names %v, want %v", name, got, want)
+			}
 		}
 	})
 }

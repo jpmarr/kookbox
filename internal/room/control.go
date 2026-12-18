@@ -457,7 +457,7 @@ func (r *Room) lifted(targets []BanTarget, by string) {
 		info := r.banInfo(r.bans[t])
 		delete(r.bans, t)
 		r.publish(func(ev *kookboxv1.Event) {
-			ev.Body = &kookboxv1.Event_Unbanned{Unbanned: &kookboxv1.Unbanned{Target: info.GetTarget(), ByUserId: by, ByName: r.nameOf(by)}}
+			ev.Body = &kookboxv1.Event_Unbanned{Unbanned: &kookboxv1.Unbanned{Target: info.GetTarget(), ByUserId: by, ByName: r.nameOf(by), TargetName: info.GetTargetName()}}
 		})
 	}
 	r.armBanTimer()
@@ -649,6 +649,7 @@ func (r *Room) banInfo(b Ban) *kookboxv1.BanInfo {
 	info := &kookboxv1.BanInfo{ByUserId: b.By, ByName: r.nameOf(b.By)}
 	if b.Target.UserID != "" {
 		info.Target = &kookboxv1.BanTarget{Target: &kookboxv1.BanTarget_UserId{UserId: b.Target.UserID}}
+		info.TargetName = r.nameOf(b.Target.UserID)
 	} else {
 		info.Target = &kookboxv1.BanTarget{Target: &kookboxv1.BanTarget_Track{Track: &kookboxv1.TrackRef{
 			Source: b.TrackSource, Id: Track{ID: b.Target.TrackID, SourceRef: b.TrackRef}.Ref(),

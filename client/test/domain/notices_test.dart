@@ -687,4 +687,199 @@ void main() {
       expect(volume.actorName, 'Gone');
     });
   });
+
+  group('topics', () {
+    ToastNotice toast(RoomState before, Event e) =>
+        notices(before, e).whereType<ToastNotice>().single;
+
+    final dreams = entry('a', title: 'Dreams', by: 'u_ali');
+    Event requested(QueueEntry e) => queueChanged(
+      QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_REQUESTED,
+      [insertOp(0, e)],
+    );
+
+    test('each kind of toast belongs to its legacy checklist topic', () {
+      expect(toast(room(), requested(dreams)).topic, NoticeTopic.request);
+      expect(
+        toast(
+          room(queue: [dreams]),
+          queueChanged(
+            QueueChangeReason.QUEUE_CHANGE_REASON_DEDICATION_CLEARED,
+            [QueueOp(update: QueueUpdate(entry: dreams))],
+            by: 'u_sam',
+          ),
+        ).topic,
+        NoticeTopic.request,
+      );
+      expect(
+        toast(
+          room(queue: [dreams]),
+          queueChanged(
+            QueueChangeReason.QUEUE_CHANGE_REASON_UPCOMING_TRACK_SKIPPED,
+            [removeOp('a')],
+            by: 'u_sam',
+          ),
+        ).topic,
+        NoticeTopic.skip,
+      );
+      expect(
+        toast(
+          room(playing: dreams),
+          ev(
+            (e) => e.trackChanged = TrackChanged(
+              previous: TrackEnding(
+                entryId: 'a',
+                reason: QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_SKIPPED,
+                byUserId: 'u_sam',
+              ),
+            ),
+          ),
+        ).topic,
+        NoticeTopic.skip,
+      );
+      expect(
+        toast(
+          room(playing: dreams),
+          ev((e) => e.pollStarted = PollStarted(entryId: 'a', poll: poll())),
+        ).topic,
+        NoticeTopic.vote,
+      );
+      expect(
+        toast(
+          room(playing: dreams),
+          ev(
+            (e) => e.pollEnded = PollEnded(
+              entryId: 'a',
+              poll: poll(outcome: PollOutcome.POLL_OUTCOME_VOTED_OFF),
+            ),
+          ),
+        ).topic,
+        NoticeTopic.vote,
+      );
+      expect(
+        toast(room(), ev((e) => e.musicAdded = MusicAdded(tracks: 2))).topic,
+        NoticeTopic.newMusic,
+      );
+      expect(
+        toast(
+          room(),
+          ev(
+            (e) => e.presenceChanged = PresenceChanged(
+              user: PresentUser(userId: 'u_kim'),
+              online: true,
+            ),
+          ),
+        ).topic,
+        NoticeTopic.presence,
+      );
+    });
+
+    test('dedications to me, failures and bans have no topic', () {
+      final forMe = entry('b', title: 'Dreams', by: 'u_ali')
+        ..dedication = 'hi'
+        ..dedicatedToUserId = me;
+      expect(toast(room(), requested(forMe)).topic, isNull);
+      expect(
+        toast(
+          room(queue: [dreams]),
+          queueChanged(QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_ERRORED, [
+            removeOp('a'),
+          ]),
+        ).topic,
+        isNull,
+      );
+      expect(
+        toast(
+          room(),
+          ev(
+            (e) => e.banned = Banned(
+              ban: BanInfo(
+                target: BanTarget(userId: 'u_ali'),
+                byUserId: 'u_sam',
+              ),
+            ),
+          ),
+        ).topic,
+        isNull,
+      );
+    });
+
+    test('a muted topic is hidden unless it is an error or offers a vote', () {
+      const muted = {NoticeTopic.vote, NoticeTopic.presence};
+      expect(toastAllowed(const ToastNotice([]), muted), isTrue);
+      expect(
+        toastAllowed(const ToastNotice([], topic: NoticeTopic.request), muted),
+        isTrue,
+      );
+      expect(
+        toastAllowed(const ToastNotice([], topic: NoticeTopic.presence), muted),
+        isFalse,
+      );
+      expect(
+        toastAllowed(
+          const ToastNotice([], topic: NoticeTopic.vote, kind: NoticeKind.vote),
+          muted,
+        ),
+        isFalse,
+      );
+      expect(
+        toastAllowed(
+          ToastNotice([], topic: NoticeTopic.vote, vote: dreams),
+          muted,
+        ),
+        isTrue,
+      );
+      expect(
+        toastAllowed(
+          const ToastNotice(
+            [],
+            topic: NoticeTopic.presence,
+            kind: NoticeKind.error,
+          ),
+          muted,
+        ),
+        isTrue,
+      );
+    });
+  });
+
+  test('a ban names its target from the event when nobody knows them', () {
+    final banned = notices(
+      room(),
+      ev(
+        (e) => e.banned = Banned(
+          ban: BanInfo(
+            target: BanTarget(userId: 'u_gone'),
+            targetName: 'Gone',
+            byUserId: 'u_sam',
+          ),
+        ),
+      ),
+    );
+    expect(texts(banned), ['**Sam** banned **Gone**']);
+    final unbanned = notices(
+      room(),
+      ev(
+        (e) => e.unbanned = Unbanned(
+          target: BanTarget(userId: 'u_gone'),
+          targetName: 'Gone',
+          byUserId: 'u_sam',
+        ),
+      ),
+    );
+    expect(texts(unbanned), ['**Sam** unbanned **Gone**']);
+    final self = notices(
+      room(),
+      ev(
+        (e) => e.banned = Banned(
+          ban: BanInfo(
+            target: BanTarget(userId: me),
+            targetName: 'Me',
+            byUserId: 'u_sam',
+          ),
+        ),
+      ),
+    );
+    expect(texts(self), ['**Sam** banned you']);
+  });
 }

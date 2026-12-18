@@ -329,6 +329,7 @@ const BanInfo$json = {
     },
     {'1': 'by_user_id', '3': 3, '4': 1, '5': 9, '10': 'byUserId'},
     {'1': 'by_name', '3': 4, '4': 1, '5': 9, '10': 'byName'},
+    {'1': 'target_name', '3': 5, '4': 1, '5': 9, '10': 'targetName'},
   ],
   '8': [
     {'1': '_until_unix_ms'},
@@ -339,8 +340,8 @@ const BanInfo$json = {
 final $typed_data.Uint8List banInfoDescriptor = $convert.base64Decode(
     'CgdCYW5JbmZvEi0KBnRhcmdldBgBIAEoCzIVLmtvb2tib3gudjEuQmFuVGFyZ2V0UgZ0YXJnZX'
     'QSJwoNdW50aWxfdW5peF9tcxgCIAEoA0gAUgt1bnRpbFVuaXhNc4gBARIcCgpieV91c2VyX2lk'
-    'GAMgASgJUghieVVzZXJJZBIXCgdieV9uYW1lGAQgASgJUgZieU5hbWVCEAoOX3VudGlsX3VuaX'
-    'hfbXM=');
+    'GAMgASgJUghieVVzZXJJZBIXCgdieV9uYW1lGAQgASgJUgZieU5hbWUSHwoLdGFyZ2V0X25hbW'
+    'UYBSABKAlSCnRhcmdldE5hbWVCEAoOX3VudGlsX3VuaXhfbXM=');
 
 @$core.Deprecated('Use policySpecDescriptor instead')
 const PolicySpec$json = {
