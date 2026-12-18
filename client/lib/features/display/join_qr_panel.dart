@@ -159,7 +159,11 @@ class _JoinQrPanelState extends ConsumerState<JoinQrPanel> {
                   style: title?.copyWith(fontWeight: FontWeight.w800),
                 ),
                 if (isLoopbackLink(url))
-                  LocalOnlyLinkHint(url, width: widget.qrSize)
+                  LocalOnlyLinkHint(
+                    url,
+                    width: widget.qrSize,
+                    style: widget.large ? text.bodyMedium : null,
+                  )
                 else if (code.approval)
                   Text('A moderator lets you in', style: small),
                 if (!isLoopbackLink(url) &&
