@@ -193,7 +193,6 @@ func takeCopy(p *requestPlan, after *rules.Item, items []rules.Item, e *Entry) *
 	return &req
 }
 
-// fillGaps fills each open gap with a fresh draw or a trailing filler moved up, filling as many as it can.
 func (r *Room) fillGaps(ctx context.Context, p *requestPlan) error {
 	gaps := p.gaps
 	p.gaps = nil

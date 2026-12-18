@@ -1249,7 +1249,7 @@ func (r *Room) unplayableFiller(ctx context.Context) func(*Entry) bool {
 	return func(e *Entry) bool { return e.Kind == Filler && slices.Contains(skip, e.Track.Source) }
 }
 
-// dropLoaded drops entries a load found gone, banned or unplayable, once the room can draw seasonal separators.
+// dropLoaded drops entries a load found gone, banned or unplayable; separators it draws need the time zone loaded.
 func (r *Room) dropLoaded(ctx context.Context) error {
 	gone, now, unplayable := r.loadGone, time.Now(), r.unplayableFiller(ctx)
 	r.loadGone = nil

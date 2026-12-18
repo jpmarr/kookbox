@@ -584,7 +584,6 @@ func (r *Room) redraw(ctx context.Context, after *rules.Item, replace, expired [
 	return up, removed, moved, fresh, nil
 }
 
-// respace swaps each gap's filler for a trailing spare by another artist, filling as many gaps as it can.
 func respace(up []*Entry, gaps []gap, expired, removed []*Entry, fresh map[*Entry]bool) (_, _, moved []*Entry) {
 	if len(gaps) == 0 {
 		return up, removed, nil
