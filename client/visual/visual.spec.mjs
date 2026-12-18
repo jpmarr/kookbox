@@ -24,10 +24,6 @@ const renderers = { chromium: 'skwasm', webkit: 'canvaskit' };
 
 const maxDiffRatio = 0.001;
 const stableTries = 8;
-const knownIssues = {
-  'webkit/polls-neo-gel-none':
-    'neo-gel shaders misrender on CanvasKit and sometimes leave a stray blob',
-};
 
 let server;
 test.beforeAll(async () => {
@@ -58,8 +54,6 @@ for (const [scene, viewport] of Object.entries(scenes)) {
     for (const event of events) {
       const name = `${scene}-${skin}-${event}`;
       test(name, async ({ page, browserName }) => {
-        const known = knownIssues[`${browserName}/${name}`];
-        test.fixme(known !== undefined, known);
         const blocked = [];
         const errors = [];
         page.on('pageerror', (e) => errors.push(String(e)));

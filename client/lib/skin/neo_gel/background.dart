@@ -33,6 +33,7 @@ class NeoGelBackground extends ConsumerStatefulWidget {
 class _NeoGelBackgroundState extends ConsumerState<NeoGelBackground>
     with SingleTickerProviderStateMixin {
   final _time = ClockTime();
+  final _shader = OwnedShader();
   late final _blend = AnimationController(vsync: this);
   List<Color> _from = const [], _to = const [];
   List<Color> _art = const [];
@@ -49,6 +50,7 @@ class _NeoGelBackgroundState extends ConsumerState<NeoGelBackground>
   void dispose() {
     _time.dispose();
     _blend.dispose();
+    _shader.dispose();
     super.dispose();
   }
 
@@ -84,7 +86,7 @@ class _NeoGelBackgroundState extends ConsumerState<NeoGelBackground>
           painter: program == null
               ? _StaticBackground(widget.tokens, _blend, () => _current)
               : _ShaderBackground(
-                  program,
+                  _shader.of(program),
                   widget.tokens,
                   Listenable.merge([_time, _blend]),
                   _time,
@@ -99,7 +101,7 @@ class _NeoGelBackgroundState extends ConsumerState<NeoGelBackground>
 
 class _ShaderBackground extends CustomPainter {
   _ShaderBackground(
-    this.program,
+    this.shader,
     this.t,
     Listenable repaint,
     this.time,
@@ -107,7 +109,7 @@ class _ShaderBackground extends CustomPainter {
     this.full,
   ) : super(repaint: repaint);
 
-  final ui.FragmentProgram program;
+  final ui.FragmentShader shader;
   final ThemeTokens t;
   final ValueListenable<double> time;
   final List<Color> Function() blobs;
@@ -115,29 +117,28 @@ class _ShaderBackground extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final s = program.fragmentShader()
+    shader
       ..setFloat(0, size.width)
       ..setFloat(1, size.height)
       ..setFloat(2, time.value);
     var i = 3;
     for (final c in [t.color(Tk.background), ...blobs()]) {
-      s
+      shader
         ..setFloat(i++, c.r)
         ..setFloat(i++, c.g)
         ..setFloat(i++, c.b)
         ..setFloat(i++, c.a);
     }
-    s
+    shader
       ..setFloat(i++, t.number(NgTk.grain))
       ..setFloat(i++, t.number(NgTk.scanline))
       ..setFloat(i, full ? 1 : 0);
-    canvas.drawRect(Offset.zero & size, Paint()..shader = s);
-    s.dispose();
+    canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
   }
 
   @override
   bool shouldRepaint(_ShaderBackground old) =>
-      old.program != program || old.t != t || old.full != full;
+      old.shader != shader || old.t != t || old.full != full;
 }
 
 class _StaticBackground extends CustomPainter {
