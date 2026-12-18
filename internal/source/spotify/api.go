@@ -24,9 +24,10 @@ const (
 
 // APIError is a Web API failure without a more specific meaning.
 type APIError struct {
-	Status  int
-	Reason  string
-	Message string
+	Status     int
+	Reason     string
+	Message    string
+	RetryAfter time.Duration
 }
 
 func (e *APIError) Error() string {
@@ -44,6 +45,9 @@ func (a *Account) call(ctx context.Context, method, path string, query url.Value
 	for attempt := 0; ; attempt++ {
 		status, wait, err := a.once(ctx, method, path, query, body, out)
 		if status != http.StatusTooManyRequests || errors.Is(err, ErrQuota) || attempt == maxRetries {
+			return status, err
+		}
+		if d, ok := ctx.Deadline(); ok && time.Until(d) < wait {
 			return status, err
 		}
 		t := time.NewTimer(wait)
@@ -99,7 +103,11 @@ func (a *Account) once(ctx context.Context, method, path string, query url.Value
 		}
 		if resp.StatusCode >= 300 {
 			err := a.apiError(ctx, resp.StatusCode, raw)
-			return resp.StatusCode, a.retryAfter(resp.Header.Get("Retry-After")), err
+			wait := a.retryAfter(resp.Header.Get("Retry-After"))
+			if ae := (*APIError)(nil); errors.As(err, &ae) && resp.StatusCode == http.StatusTooManyRequests {
+				ae.RetryAfter = max(wait, retryAfterHeader(resp.Header.Get("Retry-After")))
+			}
+			return resp.StatusCode, min(wait, maxRetryAfter), err
 		}
 		if out != nil && resp.StatusCode != http.StatusNoContent && len(bytes.TrimSpace(raw)) > 0 {
 			if err := json.Unmarshal(raw, out); err != nil {
@@ -167,6 +175,14 @@ func (a *Account) retryAfter(h string) time.Duration {
 	return min(time.Duration(s)*time.Second, maxRetryAfter)
 }
 
+func retryAfterHeader(h string) time.Duration {
+	s, err := strconv.Atoi(h)
+	if err != nil || s < 1 {
+		return 0
+	}
+	return time.Duration(s) * time.Second
+}
+
 // Device is a Spotify Connect device on the host's account.
 type Device struct {
 	ID             string `json:"id"`
@@ -186,6 +202,30 @@ type PlayerState struct {
 		URI        string `json:"uri"`
 		DurationMS int64  `json:"duration_ms"`
 	} `json:"item"`
+	noProgress bool
+}
+
+// UnmarshalJSON records whether Spotify sent a null progress.
+func (s *PlayerState) UnmarshalJSON(b []byte) error {
+	type plain PlayerState
+	var raw struct {
+		plain
+		ProgressMS *int64 `json:"progress_ms"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	*s = PlayerState(raw.plain)
+	s.noProgress = raw.ProgressMS == nil
+	if raw.ProgressMS != nil {
+		s.ProgressMS = *raw.ProgressMS
+	}
+	return nil
+}
+
+// Progress is how far into the item playback is, and whether Spotify said.
+func (s *PlayerState) Progress() (time.Duration, bool) {
+	return time.Duration(s.ProgressMS) * time.Millisecond, !s.noProgress
 }
 
 // Devices lists the host's Connect devices.

@@ -465,24 +465,48 @@ type scriptedPlayer struct {
 	paused  bool
 	volume  int
 	emit    func(PlayerEvent)
+	calls   []string
 }
 
 func (p *scriptedPlayer) Pause() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.paused = true
+	p.calls = append(p.calls, "pause")
 }
 
 func (p *scriptedPlayer) Resume() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.paused = false
+	p.calls = append(p.calls, "resume")
 }
 
 func (p *scriptedPlayer) SetVolume(v int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.volume = v
+	p.calls = append(p.calls, fmt.Sprintf("volume %d", v))
+}
+
+func (p *scriptedPlayer) Follow(paused bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.calls = append(p.calls, fmt.Sprintf("follow %v", paused))
+}
+
+func (p *scriptedPlayer) FollowVolume(v int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.calls = append(p.calls, fmt.Sprintf("follow volume %d", v))
+}
+
+func (p *scriptedPlayer) takeCalls() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	c := p.calls
+	p.calls = nil
+	return c
 }
 
 func (p *scriptedPlayer) state() (paused bool, volume int) {

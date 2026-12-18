@@ -239,6 +239,7 @@ List<Notice> noticesFor(RoomState before, Event event, NoticeContext ctx) {
       return [
         StatusNotice(
           t.paused ? StatusGlyph.pause : StatusGlyph.play,
+          label: t.via.isEmpty ? null : _via(t.via),
           actorId: t.byUserId,
         ),
       ];
@@ -247,7 +248,9 @@ List<Notice> noticesFor(RoomState before, Event event, NoticeContext ctx) {
       return [
         StatusNotice(
           StatusGlyph.volume,
-          label: '${v.volume} %',
+          label: v.via.isEmpty
+              ? '${v.volume} %'
+              : '${v.volume} % ${_via(v.via)}',
           actorId: v.byUserId,
         ),
       ];
@@ -375,3 +378,5 @@ ToastNotice _ban(
     actorName: by,
   );
 }
+
+String _via(String via) => 'in ${via[0].toUpperCase()}${via.substring(1)}';

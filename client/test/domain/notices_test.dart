@@ -433,6 +433,32 @@ void main() {
         texts(
           notices(
             room(),
+            ev(
+              (e) => e.transportChanged = TransportChanged(
+                paused: true,
+                via: 'spotify',
+              ),
+            ),
+          ),
+        ),
+        ['pause in Spotify'],
+      );
+      expect(
+        texts(
+          notices(
+            room(),
+            ev(
+              (e) =>
+                  e.volumeChanged = VolumeChanged(volume: 25, via: 'spotify'),
+            ),
+          ),
+        ),
+        ['volume 25 % in Spotify'],
+      );
+      expect(
+        texts(
+          notices(
+            room(),
             ev((e) => e.stallChanged = StallChanged(stalled: true)),
           ),
         ),

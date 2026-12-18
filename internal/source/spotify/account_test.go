@@ -288,3 +288,21 @@ func TestSupersededLinkAttemptIsRefused(t *testing.T) {
 		t.Fatalf("second attempt: err %v, guard ran %v", err, guarded)
 	}
 }
+
+func TestRateLimitLongerThanTheCallReturnsItsWait(t *testing.T) {
+	fx := newFixture(t)
+	fx.link(t)
+	var calls int
+	fx.f.handle("GET /me/player", func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		w.Header().Set("Retry-After", "120")
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": map[string]any{"status": 429}})
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	_, err := fx.a.State(ctx)
+	var ae *APIError
+	if !errors.As(err, &ae) || ae.Status != 429 || ae.RetryAfter != 120*time.Second || calls != 1 {
+		t.Fatalf("err = %v, attempts %d", err, calls)
+	}
+}

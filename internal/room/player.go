@@ -38,7 +38,21 @@ const (
 	// Paused and Resumed confirm the transport on the stream; EntryID is empty when nothing is playing.
 	Paused
 	Resumed
+	// HeldExternally and ReleasedExternally report a pause or play made on the device outside kookbox.
+	HeldExternally
+	ReleasedExternally
+	// Seeked reports that the item's progress jumped to Elapsed.
+	Seeked
+	// VolumeReported reports a volume set on the device outside kookbox.
+	VolumeReported
 )
+
+// Follower is a Player that can take on transport and volume changes made on its device, without sending them back
+// to that device.
+type Follower interface {
+	Follow(paused bool)
+	FollowVolume(volume int)
+}
 
 // PlayerEvent reports a change in what a player is playing. Pos is only meaningful when OnStream is set; Elapsed is how much of the item had played.
 type PlayerEvent struct {
@@ -48,6 +62,9 @@ type PlayerEvent struct {
 	Elapsed  time.Duration
 	OnStream bool
 	Err      error
+	Volume   int
+	// Via names where an external change was made, e.g. a source ID.
+	Via string
 	// At is when the player emitted the event; the room stamps it if unset.
 	At time.Time
 }

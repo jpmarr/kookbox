@@ -83,6 +83,9 @@ type fakeConnect struct {
 	stuck   bool
 	log     []string
 	onPause func()
+	// progress, if set, replaces the fixed 1 s position; volume is reported when set.
+	progress func() int64
+	volume   *int
 }
 
 func (d *fakeConnect) record(s string) {
@@ -105,8 +108,16 @@ func (d *fakeConnect) routes(mux *http.ServeMux) {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		writeAPI(w, http.StatusOK, map[string]any{"device": map[string]any{"id": "dev-1"}, "is_playing": d.playing,
-			"progress_ms": 1000, "item": map[string]any{"uri": d.uri, "duration_ms": 213560}})
+		progress := int64(1000)
+		if d.progress != nil {
+			progress = d.progress()
+		}
+		device := map[string]any{"id": "dev-1"}
+		if d.volume != nil {
+			device["volume_percent"] = *d.volume
+		}
+		writeAPI(w, http.StatusOK, map[string]any{"device": device, "is_playing": d.playing,
+			"progress_ms": progress, "item": map[string]any{"uri": d.uri, "duration_ms": 213560}})
 	})
 	mux.HandleFunc("PUT /v1/me/player/play", func(w http.ResponseWriter, r *http.Request) {
 		d.record("play")

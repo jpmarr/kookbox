@@ -786,13 +786,14 @@ const TransportChanged$json = {
   '2': [
     {'1': 'paused', '3': 1, '4': 1, '5': 8, '10': 'paused'},
     {'1': 'by_user_id', '3': 2, '4': 1, '5': 9, '10': 'byUserId'},
+    {'1': 'via', '3': 3, '4': 1, '5': 9, '10': 'via'},
   ],
 };
 
 /// Descriptor for `TransportChanged`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List transportChangedDescriptor = $convert.base64Decode(
     'ChBUcmFuc3BvcnRDaGFuZ2VkEhYKBnBhdXNlZBgBIAEoCFIGcGF1c2VkEhwKCmJ5X3VzZXJfaW'
-    'QYAiABKAlSCGJ5VXNlcklk');
+    'QYAiABKAlSCGJ5VXNlcklkEhAKA3ZpYRgDIAEoCVIDdmlh');
 
 @$core.Deprecated('Use volumeChangedDescriptor instead')
 const VolumeChanged$json = {
@@ -800,13 +801,14 @@ const VolumeChanged$json = {
   '2': [
     {'1': 'volume', '3': 1, '4': 1, '5': 13, '10': 'volume'},
     {'1': 'by_user_id', '3': 2, '4': 1, '5': 9, '10': 'byUserId'},
+    {'1': 'via', '3': 3, '4': 1, '5': 9, '10': 'via'},
   ],
 };
 
 /// Descriptor for `VolumeChanged`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List volumeChangedDescriptor = $convert.base64Decode(
     'Cg1Wb2x1bWVDaGFuZ2VkEhYKBnZvbHVtZRgBIAEoDVIGdm9sdW1lEhwKCmJ5X3VzZXJfaWQYAi'
-    'ABKAlSCGJ5VXNlcklk');
+    'ABKAlSCGJ5VXNlcklkEhAKA3ZpYRgDIAEoCVIDdmlh');
 
 @$core.Deprecated('Use stallChangedDescriptor instead')
 const StallChanged$json = {

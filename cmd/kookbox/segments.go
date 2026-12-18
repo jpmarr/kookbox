@@ -116,6 +116,25 @@ func (p *segmentPlayer) Resume() {
 	})
 }
 
+// Follow implements room.Follower; the device already made the change.
+func (p *segmentPlayer) Follow(paused bool) {
+	p.post(func() {
+		p.paused = paused
+		if paused {
+			p.stream.Pause()
+		} else {
+			p.stream.Resume()
+		}
+	})
+}
+
+func (p *segmentPlayer) FollowVolume(v int) {
+	p.post(func() {
+		p.volume = v
+		p.stream.SetVolume(v)
+	})
+}
+
 func (p *segmentPlayer) SetVolume(v int) {
 	p.post(func() {
 		p.volume = v
@@ -283,7 +302,9 @@ func (p *segmentPlayer) event(from side, ev room.PlayerEvent) {
 		}
 	}
 	p.emit(ev)
-	if ev.Kind != room.Stalled && ev.Kind != room.Unstalled {
+	switch ev.Kind {
+	case room.Stalled, room.Unstalled, room.HeldExternally, room.ReleasedExternally, room.Seeked, room.VolumeReported:
+	default:
 		p.dispatch()
 	}
 }

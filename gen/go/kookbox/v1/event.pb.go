@@ -1637,9 +1637,11 @@ func (x *PollCancelled) GetEntryId() string {
 }
 
 type TransportChanged struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Paused        bool                   `protobuf:"varint,1,opt,name=paused,proto3" json:"paused,omitempty"`
-	ByUserId      string                 `protobuf:"bytes,2,opt,name=by_user_id,json=byUserId,proto3" json:"by_user_id,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Paused   bool                   `protobuf:"varint,1,opt,name=paused,proto3" json:"paused,omitempty"`
+	ByUserId string                 `protobuf:"bytes,2,opt,name=by_user_id,json=byUserId,proto3" json:"by_user_id,omitempty"`
+	// Set when the change was made outside kookbox, e.g. "spotify"; by_user_id is then empty.
+	Via           string `protobuf:"bytes,3,opt,name=via,proto3" json:"via,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1688,10 +1690,19 @@ func (x *TransportChanged) GetByUserId() string {
 	return ""
 }
 
+func (x *TransportChanged) GetVia() string {
+	if x != nil {
+		return x.Via
+	}
+	return ""
+}
+
 type VolumeChanged struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Volume        uint32                 `protobuf:"varint,1,opt,name=volume,proto3" json:"volume,omitempty"`
-	ByUserId      string                 `protobuf:"bytes,2,opt,name=by_user_id,json=byUserId,proto3" json:"by_user_id,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Volume   uint32                 `protobuf:"varint,1,opt,name=volume,proto3" json:"volume,omitempty"`
+	ByUserId string                 `protobuf:"bytes,2,opt,name=by_user_id,json=byUserId,proto3" json:"by_user_id,omitempty"`
+	// Set when the change was made outside kookbox, e.g. "spotify"; by_user_id is then empty.
+	Via           string `protobuf:"bytes,3,opt,name=via,proto3" json:"via,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1736,6 +1747,13 @@ func (x *VolumeChanged) GetVolume() uint32 {
 func (x *VolumeChanged) GetByUserId() string {
 	if x != nil {
 		return x.ByUserId
+	}
+	return ""
+}
+
+func (x *VolumeChanged) GetVia() string {
+	if x != nil {
+		return x.Via
 	}
 	return ""
 }
@@ -2355,15 +2373,17 @@ const file_kookbox_v1_event_proto_rawDesc = "" +
 	"\bentry_id\x18\x01 \x01(\tR\aentryId\x12$\n" +
 	"\x04poll\x18\x02 \x01(\v2\x10.kookbox.v1.PollR\x04poll\"*\n" +
 	"\rPollCancelled\x12\x19\n" +
-	"\bentry_id\x18\x01 \x01(\tR\aentryId\"H\n" +
+	"\bentry_id\x18\x01 \x01(\tR\aentryId\"Z\n" +
 	"\x10TransportChanged\x12\x16\n" +
 	"\x06paused\x18\x01 \x01(\bR\x06paused\x12\x1c\n" +
 	"\n" +
-	"by_user_id\x18\x02 \x01(\tR\bbyUserId\"E\n" +
+	"by_user_id\x18\x02 \x01(\tR\bbyUserId\x12\x10\n" +
+	"\x03via\x18\x03 \x01(\tR\x03via\"W\n" +
 	"\rVolumeChanged\x12\x16\n" +
 	"\x06volume\x18\x01 \x01(\rR\x06volume\x12\x1c\n" +
 	"\n" +
-	"by_user_id\x18\x02 \x01(\tR\bbyUserId\"\x86\x01\n" +
+	"by_user_id\x18\x02 \x01(\tR\bbyUserId\x12\x10\n" +
+	"\x03via\x18\x03 \x01(\tR\x03via\"\x86\x01\n" +
 	"\fStallChanged\x12\x19\n" +
 	"\bentry_id\x18\x01 \x01(\tR\aentryId\x12\x18\n" +
 	"\astalled\x18\x02 \x01(\bR\astalled\x12,\n" +
