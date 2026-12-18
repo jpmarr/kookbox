@@ -713,8 +713,7 @@ type JoinRoom struct {
 	PolicyWindows bool                   `protobuf:"varint,4,opt,name=policy_windows,json=policyWindows,proto3" json:"policy_windows,omitempty"`
 	Progress      bool                   `protobuf:"varint,5,opt,name=progress,proto3" json:"progress,omitempty"`
 	// Opts in to RoomEventsChanged.
-	RoomEvents bool `protobuf:"varint,6,opt,name=room_events,json=roomEvents,proto3" json:"room_events,omitempty"`
-	// Opts in to MusicAdded.
+	RoomEvents    bool `protobuf:"varint,6,opt,name=room_events,json=roomEvents,proto3" json:"room_events,omitempty"`
 	MusicAdded    bool `protobuf:"varint,7,opt,name=music_added,json=musicAdded,proto3" json:"music_added,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

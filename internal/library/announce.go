@@ -5,8 +5,7 @@ import (
 	"time"
 )
 
-// Additions summarises the tracks that became new to the library. Album and Artist are set when every addition
-// shares them.
+// Album and Artist are set when every addition shares them.
 type Additions struct {
 	Tracks        int
 	Album, Artist string

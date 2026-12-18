@@ -137,7 +137,6 @@ func (g *Registry) LibraryChanged() {
 	}
 }
 
-// MusicAdded tells every room that tracks were added to the local library.
 func (g *Registry) MusicAdded(added *kookboxv1.MusicAdded) {
 	g.mu.RLock()
 	defer g.mu.RUnlock()

@@ -51,7 +51,6 @@ type Subscription interface {
 	Progress() bool
 	// RoomEvents reports whether the client asked for RoomEventsChanged events.
 	RoomEvents() bool
-	// MusicAdded reports whether the client asked for MusicAdded events.
 	MusicAdded() bool
 	Joined(ok *kookboxv1.JoinRoomResult, err *kookboxv1.Error) bool
 	// Deliver never blocks; events are shared and must not be mutated.

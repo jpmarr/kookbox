@@ -631,7 +631,6 @@ class JoinRoom extends $pb.GeneratedMessage {
   @$pb.TagNumber(6)
   void clearRoomEvents() => $_clearField(6);
 
-  /// Opts in to MusicAdded.
   @$pb.TagNumber(7)
   $core.bool get musicAdded => $_getBF(6);
   @$pb.TagNumber(7)

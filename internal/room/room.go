@@ -511,7 +511,6 @@ func (r *Room) LibraryChanged() { r.mb.post(msgLibrary{}) }
 // ArtChanged tells the room that artwork was stored for some tracks.
 func (r *Room) ArtChanged() { r.mb.post(msgArt{}) }
 
-// MusicAdded tells the room's listeners that tracks were added to the local library.
 func (r *Room) MusicAdded(added *kookboxv1.MusicAdded) { r.mb.post(msgMusic{added}) }
 
 func rpcError(code kookboxv1.ErrorCode, detail string) *kookboxv1.Error {
