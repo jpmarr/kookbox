@@ -135,6 +135,16 @@ class _PictureCropperState extends State<PictureCropper> {
     );
   }
 
+  void _start(ScaleStartDetails _) => _startZoom = widget.crop.zoom;
+
+  void _update(ScaleUpdateDetails d) {
+    var c = widget.crop;
+    if (d.pointerCount > 1) {
+      c = c.zoomTo(_startZoom * d.scale, widget.size, focal: d.localFocalPoint);
+    }
+    widget.onChanged(c.panBy(d.focalPointDelta, widget.size));
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
@@ -143,19 +153,16 @@ class _PictureCropperState extends State<PictureCropper> {
       label: 'Picture framing. Drag to move, pinch or scroll to zoom.',
       child: Listener(
         onPointerSignal: _scroll,
-        child: GestureDetector(
+        child: RawGestureDetector(
           key: const Key('picture-cropper'),
-          onScaleStart: (_) => _startZoom = widget.crop.zoom,
-          onScaleUpdate: (d) {
-            var c = widget.crop;
-            if (d.pointerCount > 1) {
-              c = c.zoomTo(
-                _startZoom * d.scale,
-                widget.size,
-                focal: d.localFocalPoint,
-              );
-            }
-            widget.onChanged(c.panBy(d.focalPointDelta, widget.size));
+          gestures: {
+            _ClaimingScale:
+                GestureRecognizerFactoryWithHandlers<_ClaimingScale>(
+                  _ClaimingScale.new,
+                  (r) => r
+                    ..onStart = _start
+                    ..onUpdate = _update,
+                ),
           },
           child: MouseRegion(
             cursor: SystemMouseCursors.grab,
@@ -188,6 +195,15 @@ class _PictureCropperState extends State<PictureCropper> {
         ),
       ),
     );
+  }
+}
+
+/// Wins its pointers at once, so the sheet around it neither scrolls nor closes.
+class _ClaimingScale extends ScaleGestureRecognizer {
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    resolvePointer(event.pointer, GestureDisposition.accepted);
   }
 }
 

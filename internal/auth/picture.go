@@ -22,8 +22,8 @@ import (
 
 const (
 	maxPictureBytes  = 10 << 20
-	maxPictureSide   = 8000
-	maxPicturePixels = 40_000_000
+	maxPictureSide   = 4096
+	maxPicturePixels = 16_000_000
 	pictureSize      = 256
 )
 

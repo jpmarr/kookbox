@@ -1,9 +1,19 @@
 import 'dart:convert';
 import 'dart:ui' as ui;
-import 'dart:ui' show Offset, Rect, Size;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/ui/picture_crop.dart';
+import 'package:material_ui/material_ui.dart'
+    show
+        ListView,
+        Offset,
+        Rect,
+        ScrollController,
+        Size,
+        SizedBox,
+        StatefulBuilder;
+
+import '../support/skinned.dart';
 
 final onePixelPng = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
@@ -58,5 +68,35 @@ void main() {
       decodePicture(utf8.encode('<svg xmlns="http://www.w3.org/2000/svg"/>')),
       throwsA(anything),
     );
+  });
+
+  testWidgets('dragging the picture pans it instead of scrolling the sheet', (
+    tester,
+  ) async {
+    final image = (await tester.runAsync(
+      () => createTestImage(width: 400, height: 300),
+    ))!;
+    var crop = PictureCrop.cover(const Size(400, 300));
+    final scroll = ScrollController();
+    await pumpSkinned(
+      tester,
+      StatefulBuilder(
+        builder: (context, setState) => ListView(
+          controller: scroll,
+          children: [
+            PictureCropper(
+              image: image,
+              crop: crop,
+              onChanged: (c) => setState(() => crop = c),
+            ),
+            const SizedBox(height: 2000),
+          ],
+        ),
+      ),
+    );
+    await tester.drag(find.byType(PictureCropper), const Offset(40, -80));
+    await tester.pump();
+    expect(scroll.offset, 0);
+    expect(crop.source.left, lessThan(50));
   });
 }
