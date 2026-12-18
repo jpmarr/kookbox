@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/ui/picture_crop.dart';
 import 'package:material_ui/material_ui.dart'
@@ -98,5 +99,12 @@ void main() {
     await tester.pump();
     expect(scroll.offset, 0);
     expect(crop.source.left, lessThan(50));
+    final at = tester.getCenter(find.byType(PictureCropper));
+    final mouse = TestPointer(1, PointerDeviceKind.mouse);
+    await tester.sendEventToBinding(mouse.hover(at));
+    await tester.sendEventToBinding(mouse.scroll(const Offset(0, -200)));
+    await tester.pump();
+    expect(scroll.offset, 0);
+    expect(crop.zoom, greaterThan(1));
   });
 }

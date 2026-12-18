@@ -13,6 +13,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"net/http"
+	"time"
 
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp" // decoder registration
@@ -61,6 +62,12 @@ func (s *Service) SetPicture(ctx context.Context, p Principal, data []byte) (str
 	if p.Display != 0 {
 		return "", ErrForbidden
 	}
+	select {
+	case s.pictureSlot <- struct{}{}:
+		defer func() { <-s.pictureSlot }()
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
 	img, mime, err := processPicture(data)
 	if err != nil {
 		return "", err
@@ -103,6 +110,11 @@ func (s *Service) RemovePicture(ctx context.Context, actor Principal, roomID int
 		if err := s.manage(ctx, actor, roomID, userID); err != nil {
 			return "", err
 		}
+		if _, err := s.st.GetMembership(ctx, db.GetMembershipParams{RoomID: roomID, UserID: userID}); errors.Is(err, sql.ErrNoRows) {
+			return "", ErrNotFound
+		} else if err != nil {
+			return "", err
+		}
 	}
 	u, err := s.st.GetUser(ctx, userID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -135,7 +147,7 @@ func (s *Service) avatarChanged(userID, avatar string) {
 	s.profileChanged(userID)
 }
 
-// PictureHandler serves pictures by content hash, so responses are immutable.
+// PictureHandler serves pictures by content hash, revalidated so access is rechecked.
 func (s *Service) PictureHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hash := r.PathValue("hash")
@@ -153,11 +165,11 @@ func (s *Service) PictureHandler() http.Handler {
 		}
 		h := w.Header()
 		h.Set("Content-Type", row.Mime)
-		h.Set("Cache-Control", "private, max-age=31536000, immutable")
+		h.Set("Cache-Control", "private, no-cache")
 		h.Set("ETag", `"`+hash+`"`)
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Cross-Origin-Resource-Policy", "same-origin")
-		_, _ = w.Write(row.Data)
+		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(row.Data))
 	})
 }
 

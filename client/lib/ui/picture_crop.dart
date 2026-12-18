@@ -8,7 +8,6 @@ import 'package:material_ui/material_ui.dart';
 import '../skin/skin_scope.dart';
 import '../theme/core_tokens.dart';
 
-const maxPictureBytes = 10 << 20;
 const maxPictureZoom = 4.0;
 const _maxDecodeSide = 2048;
 
@@ -125,14 +124,16 @@ class _PictureCropperState extends State<PictureCropper> {
 
   void _scroll(PointerSignalEvent e) {
     if (e is! PointerScrollEvent) return;
-    final c = widget.crop;
-    widget.onChanged(
-      c.zoomTo(
-        c.zoom * math.exp(-e.scrollDelta.dy / 400),
-        widget.size,
-        focal: e.localPosition,
-      ),
-    );
+    GestureBinding.instance.pointerSignalResolver.register(e, (_) {
+      final c = widget.crop;
+      widget.onChanged(
+        c.zoomTo(
+          c.zoom * math.exp(-e.scrollDelta.dy / 400),
+          widget.size,
+          focal: e.localPosition,
+        ),
+      );
+    });
   }
 
   void _start(ScaleStartDetails _) => _startZoom = widget.crop.zoom;
@@ -170,8 +171,7 @@ class _PictureCropperState extends State<PictureCropper> {
               width: widget.size,
               height: widget.size,
               decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: rim, width: 3),
+                borderRadius: BorderRadius.circular(widget.size / 10),
                 boxShadow: [
                   BoxShadow(
                     color: t.color(Tk.background).withValues(alpha: .55),
@@ -180,13 +180,15 @@ class _PictureCropperState extends State<PictureCropper> {
                   ),
                 ],
               ),
-              child: ClipOval(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(widget.size / 10),
                 child: CustomPaint(
                   size: Size.square(widget.size),
                   painter: _CropPainter(
                     widget.image,
                     widget.crop,
-                    rim.withValues(alpha: .3),
+                    rim,
+                    t.color(Tk.background),
                   ),
                 ),
               ),
@@ -208,11 +210,12 @@ class _ClaimingScale extends ScaleGestureRecognizer {
 }
 
 class _CropPainter extends CustomPainter {
-  _CropPainter(this.image, this.crop, this.guide);
+  _CropPainter(this.image, this.crop, this.rim, this.shade);
 
   final ui.Image image;
   final PictureCrop crop;
-  final Color guide;
+  final Color rim;
+  final Color shade;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -222,8 +225,24 @@ class _CropPainter extends CustomPainter {
       Offset.zero & size,
       Paint()..filterQuality = FilterQuality.medium,
     );
+    final circle = Rect.fromLTWH(0, 0, size.width, size.height).deflate(6);
+    canvas
+      ..drawPath(
+        Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRect(Offset.zero & size)
+          ..addOval(circle),
+        Paint()..color = shade.withValues(alpha: .5),
+      )
+      ..drawOval(
+        circle,
+        Paint()
+          ..color = rim
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3,
+      );
     final line = Paint()
-      ..color = guide
+      ..color = rim.withValues(alpha: .3)
       ..strokeWidth = 1;
     for (final f in const [1 / 3, 2 / 3]) {
       canvas
@@ -242,5 +261,8 @@ class _CropPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_CropPainter old) =>
-      old.image != image || old.crop != crop || old.guide != guide;
+      old.image != image ||
+      old.crop != crop ||
+      old.rim != rim ||
+      old.shade != shade;
 }

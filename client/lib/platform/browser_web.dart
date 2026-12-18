@@ -301,7 +301,10 @@ bool _hasFiles(web.DragEvent e) {
 Future<PickedFile> _read(web.File f) async => PickedFile(
   f.name,
   f.type,
-  (await f.arrayBuffer().toDart).toDart.asUint8List(),
+  f.size > maxPictureBytes
+      ? Uint8List(0)
+      : (await f.arrayBuffer().toDart).toDart.asUint8List(),
+  size: f.size,
 );
 
 class _WebTransport implements Transport {

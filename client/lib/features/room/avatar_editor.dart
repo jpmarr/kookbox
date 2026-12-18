@@ -17,11 +17,17 @@ import '../../ui/picture_crop.dart';
 enum AvatarTab { picture, icon }
 
 class AvatarEdit {
-  const AvatarEdit({this.icon, this.crop, this.removePicture = false});
+  const AvatarEdit({
+    this.icon,
+    this.crop,
+    this.removePicture = false,
+    this.pending = false,
+  });
 
   final Avatar? icon;
   final (ui.Image, PictureCrop)? crop;
   final bool removePicture;
+  final bool pending;
 }
 
 class AvatarEditor extends ConsumerStatefulWidget {
@@ -56,6 +62,7 @@ class _AvatarEditorState extends ConsumerState<AvatarEditor> {
   var _remove = false;
   var _dragging = false;
   var _loading = false;
+  var _generation = 0;
   String? _error;
   final _subs = <StreamSubscription<Object?>>[];
 
@@ -89,6 +96,7 @@ class _AvatarEditorState extends ConsumerState<AvatarEditor> {
       icon: _icon == _wasIcon ? null : _icon,
       crop: _image == null ? null : (_image!, _crop!),
       removePicture: _remove && _image == null,
+      pending: _loading,
     ),
   );
 
@@ -98,22 +106,26 @@ class _AvatarEditorState extends ConsumerState<AvatarEditor> {
   }
 
   Future<void> _use(PickedFile file) async {
-    if (file.bytes.length > maxPictureBytes) {
+    if (file.size > maxPictureBytes) {
       return _fail('${file.name} is over 10 MB. Try a smaller image.');
     }
+    final generation = ++_generation;
     setState(() {
       _tab = AvatarTab.picture;
       _loading = true;
       _error = null;
     });
+    _report();
     final ui.Image image;
     try {
       image = await decodePicture(file.bytes);
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (!mounted || generation != _generation) return;
+      setState(() => _loading = false);
+      _report();
       return _fail(_unreadable);
     }
-    if (!mounted) return image.dispose();
+    if (!mounted || generation != _generation) return image.dispose();
     setState(() {
       _image?.dispose();
       _image = image;
@@ -143,7 +155,7 @@ class _AvatarEditorState extends ConsumerState<AvatarEditor> {
         _ => false,
       };
 
-  String? get _shownKey => _remove ? (_icon ?? _shownIcon).key : widget.current;
+  String? get _shownKey => _remove ? _icon?.key : widget.current;
 
   @override
   Widget build(BuildContext context) {

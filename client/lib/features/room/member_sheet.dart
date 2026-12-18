@@ -143,12 +143,12 @@ Future<void> _removePicture(
       context,
       listen: false,
     ).read(apiProvider).removeMemberPicture(roomId, person.userId);
-  } on ApiError catch (e) {
+  } catch (e) {
     if (messenger != null) {
       toastVia(
         messenger,
         ToastData(
-          "Could not remove $name's picture: ${e.message}",
+          "Could not remove $name's picture: ${e is ApiError ? e.message : e}",
           kind: ToastKind.error,
         ),
       );
@@ -675,6 +675,7 @@ class _ProfileSheetState extends ConsumerState<ProfileSheet> {
         upload: api.setPicture,
         remove: api.removePicture,
       );
+      _edit = AvatarEdit(icon: _edit.icon);
       if (profileChanged) {
         await api.updateProfile(
           name: newName,
@@ -718,7 +719,7 @@ class _ProfileSheetState extends ConsumerState<ProfileSheet> {
             userId: _session.userId,
             name: _session.name ?? '',
             current: _session.avatar,
-            onChanged: (e) => _edit = e,
+            onChanged: (e) => setState(() => _edit = e),
           ),
           const SizedBox(height: 16),
           TextField(
@@ -752,7 +753,7 @@ class _ProfileSheetState extends ConsumerState<ProfileSheet> {
             alignment: Alignment.centerRight,
             child: FilledButton(
               key: const Key('profile-save'),
-              onPressed: _busy ? null : _save,
+              onPressed: _busy || _edit.pending ? null : _save,
               child: const Text('Save'),
             ),
           ),

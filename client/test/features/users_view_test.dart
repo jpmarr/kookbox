@@ -451,6 +451,27 @@ void main() {
     expect(find.byType(PictureCropper), findsNothing);
   });
 
+  testWidgets('a file over 10 MB is refused before it is read', (tester) async {
+    await openUsers(
+      tester,
+      also: (b) => b.nextPick = PickedFile(
+        'huge.jpg',
+        'image/jpeg',
+        Uint8List(0),
+        size: maxPictureBytes + 1,
+      ),
+    );
+    await openMember(tester, 'u_jo');
+    await tester.tap(find.byKey(const Key('member-editProfile')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('avatar-choose')));
+    await settleReal(tester);
+    expect(
+      find.text('huge.jpg is over 10 MB. Try a smaller image.'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('you can remove your picture and keep your icon', (tester) async {
     final (browser, _) = await openUsers(
       tester,

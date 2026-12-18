@@ -117,11 +117,19 @@ func TestPictureLifecycle(t *testing.T) {
 	served := httptest.NewRecorder()
 	f.svc.PictureHandler().ServeHTTP(served, req)
 	if served.Code != http.StatusOK || served.Header().Get("Content-Type") != "image/jpeg" ||
-		served.Header().Get("Cache-Control") != "private, max-age=31536000, immutable" {
+		served.Header().Get("Cache-Control") != "private, no-cache" || served.Header().Get("ETag") != `"`+hash+`"` {
 		t.Fatalf("serve %d %v", served.Code, served.Header())
 	}
 	if img, _ := decoded(t, served.Body.Bytes()); img.Bounds().Dx() != pictureSize {
 		t.Fatalf("served %v", img.Bounds())
+	}
+	again := httptest.NewRequest(http.MethodGet, "/avatar/"+hash, nil)
+	again.SetPathValue("hash", hash)
+	again.Header.Set("If-None-Match", `"`+hash+`"`)
+	unchanged := httptest.NewRecorder()
+	f.svc.PictureHandler().ServeHTTP(unchanged, again)
+	if unchanged.Code != http.StatusNotModified {
+		t.Fatalf("revalidation %d", unchanged.Code)
 	}
 
 	if _, err := f.svc.UpdateProfile(t.Context(), lee, ProfileChange{Avatar: ptr("star:pink")}); err != nil {
@@ -194,5 +202,39 @@ func TestPictureIsInBackups(t *testing.T) {
 	hash, _, _ := splitPicture(avatar)
 	if row, err := restored.GetPictureByHash(t.Context(), hash); err != nil || len(row.Data) == 0 {
 		t.Fatalf("backup lacks the picture: %v", err)
+	}
+}
+
+func TestModeratorsOnlyRemovePicturesInTheirRoom(t *testing.T) {
+	f := newFixture(t)
+	owner, _ := f.owner()
+	mo, _ := f.join(f.invite(owner, f.room, rules.RoleModerator), "Mo")
+	ola, _ := f.join(f.invite(owner, f.other, rules.RoleListener), "Ola")
+	if _, err := f.svc.SetPicture(t.Context(), ola, testImage(t, 20, 20, 255, pngOf)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.RemovePicture(t.Context(), mo, f.room, ola.UserID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("moderator removed a picture from another room's member: %v", err)
+	}
+	if _, _, ok := splitPicture(f.svc.Access().Avatar(ola.UserID)); !ok {
+		t.Fatal("picture gone")
+	}
+}
+
+func TestRedeemingWithAnIconKeepsThePicture(t *testing.T) {
+	f := newFixture(t)
+	owner, _ := f.owner()
+	lee, _ := f.join(f.invite(owner, f.room, rules.RoleListener), "Lee")
+	avatar, err := f.svc.SetPicture(t.Context(), lee, testImage(t, 20, 20, 255, pngOf))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash, _, _ := splitPicture(avatar)
+	if _, err := f.svc.Redeem(t.Context(), Redemption{Token: f.invite(owner, f.other, rules.RoleListener), Existing: &lee, Avatar: "star:pink"}); err != nil {
+		t.Fatal(err)
+	}
+	want := pictureAvatar(hash, "star:pink")
+	if me, _ := f.svc.Me(t.Context(), lee); *me.Avatar != want || f.svc.Access().Avatar(lee.UserID) != want {
+		t.Fatalf("avatar %q cached %q", *me.Avatar, f.svc.Access().Avatar(lee.UserID))
 	}
 }

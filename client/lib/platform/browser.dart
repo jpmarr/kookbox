@@ -47,12 +47,18 @@ class ApiResponse {
   final Map<String, Object?> body;
 }
 
+const maxPictureBytes = 10 << 20;
+
 class PickedFile {
-  const PickedFile(this.name, this.type, this.bytes);
+  PickedFile(this.name, this.type, this.bytes, {int? size})
+    : size = size ?? bytes.length;
 
   final String name;
   final String type;
+
+  /// Empty when [size] is over [maxPictureBytes].
   final Uint8List bytes;
+  final int size;
 }
 
 abstract interface class Browser {
