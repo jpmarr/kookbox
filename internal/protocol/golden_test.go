@@ -192,6 +192,24 @@ func goldens() map[string]*kookboxv1.Envelope {
 				{Source: "spotify", Label: "Spotify", More: true, Status: kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_UNAVAILABLE, Detail: "resting"},
 			}},
 		}}),
+		"command_browse": command(&kookboxv1.Command{Id: "c11", Kind: &kookboxv1.Command_Browse{
+			Browse: &kookboxv1.Browse{Node: &kookboxv1.BrowseNode{Kind: kookboxv1.BrowseKind_BROWSE_KIND_ARTIST, Id: "42"}, Offset: 100, Limit: 50,
+				Filter: kookboxv1.SearchFilter_SEARCH_FILTER_RECENTLY_ADDED},
+		}}),
+		"command_browse_seek": command(&kookboxv1.Command{Id: "c12", Kind: &kookboxv1.Command_Browse{Browse: &kookboxv1.Browse{Seek: "Bjö"}}}),
+		"result_ok_browse": result(&kookboxv1.Result{CommandId: "c11", Outcome: &kookboxv1.Result_Browse{
+			Browse: &kookboxv1.BrowseResult{
+				Nodes: []*kookboxv1.LibraryNode{
+					{Ref: &kookboxv1.BrowseNode{Kind: kookboxv1.BrowseKind_BROWSE_KIND_LOOSE, Id: "42"}, Title: "Other tracks", NewestAddedUnixMs: bigInt},
+					{Ref: &kookboxv1.BrowseNode{Kind: kookboxv1.BrowseKind_BROWSE_KIND_ALBUM, Id: "7"}, Title: "Début", Year: 1993,
+						Album: &kookboxv1.AlbumRef{Source: "local", Id: "7"}},
+				},
+				Tracks:  []*kookboxv1.Track{{Ref: &kookboxv1.TrackRef{Source: "local", Id: "1"}, Title: "Jóga", AddedUnixMs: proto.Int64(bigInt)}},
+				More:    true,
+				Offset:  100,
+				Matched: true,
+			},
+		}}),
 		"result_ok_join_room": result(&kookboxv1.Result{CommandId: "c1", Outcome: &kookboxv1.Result_JoinRoom{
 			JoinRoom: &kookboxv1.JoinRoomResult{Epoch: "ep-ä", Seq: uint64(bigInt), Resumed: true},
 		}}),

@@ -35,6 +35,7 @@ enum Command_Kind {
   setPolicy,
   setRoomTimeZone,
   updateRoomTheme,
+  browse,
   notSet
 }
 
@@ -53,6 +54,7 @@ class Command extends $pb.GeneratedMessage {
     SetPolicy? setPolicy,
     SetRoomTimeZone? setRoomTimeZone,
     UpdateRoomTheme? updateRoomTheme,
+    Browse? browse,
   }) {
     final result = Command._();
     if (id != null) result.id = id;
@@ -68,6 +70,7 @@ class Command extends $pb.GeneratedMessage {
     if (setPolicy != null) result.setPolicy = setPolicy;
     if (setRoomTimeZone != null) result.setRoomTimeZone = setRoomTimeZone;
     if (updateRoomTheme != null) result.updateRoomTheme = updateRoomTheme;
+    if (browse != null) result.browse = browse;
     return result;
   }
 
@@ -93,13 +96,14 @@ class Command extends $pb.GeneratedMessage {
     19: Command_Kind.setPolicy,
     20: Command_Kind.setRoomTimeZone,
     21: Command_Kind.updateRoomTheme,
+    22: Command_Kind.browse,
     0: Command_Kind.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Command',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
       createEmptyInstance: Command.$_createMessage)
-    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21])
+    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22])
     ..aOS(1, _omitFieldNames ? '' : 'id')
     ..aOM<JoinRoom>(10, _omitFieldNames ? '' : 'joinRoom',
         subBuilder: JoinRoom.$_createMessage)
@@ -125,6 +129,8 @@ class Command extends $pb.GeneratedMessage {
         subBuilder: SetRoomTimeZone.$_createMessage)
     ..aOM<UpdateRoomTheme>(21, _omitFieldNames ? '' : 'updateRoomTheme',
         subBuilder: UpdateRoomTheme.$_createMessage)
+    ..aOM<Browse>(22, _omitFieldNames ? '' : 'browse',
+        subBuilder: Browse.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -159,6 +165,7 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(19)
   @$pb.TagNumber(20)
   @$pb.TagNumber(21)
+  @$pb.TagNumber(22)
   Command_Kind whichKind() => _Command_KindByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -172,6 +179,7 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(19)
   @$pb.TagNumber(20)
   @$pb.TagNumber(21)
+  @$pb.TagNumber(22)
   void clearKind() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -314,6 +322,17 @@ class Command extends $pb.GeneratedMessage {
   void clearUpdateRoomTheme() => $_clearField(21);
   @$pb.TagNumber(21)
   UpdateRoomTheme ensureUpdateRoomTheme() => $_ensure(12);
+
+  @$pb.TagNumber(22)
+  Browse get browse => $_getN(13);
+  @$pb.TagNumber(22)
+  set browse(Browse value) => $_setField(22, value);
+  @$pb.TagNumber(22)
+  $core.bool hasBrowse() => $_has(13);
+  @$pb.TagNumber(22)
+  void clearBrowse() => $_clearField(22);
+  @$pb.TagNumber(22)
+  Browse ensureBrowse() => $_ensure(13);
 }
 
 /// An empty epoch or a zero last_seq asks for a Snapshot.
@@ -665,6 +684,395 @@ class Search extends $pb.GeneratedMessage {
   $core.bool hasFilter() => $_has(5);
   @$pb.TagNumber(6)
   void clearFilter() => $_clearField(6);
+}
+
+/// Lists the library's artists, an artist's albums and loose tracks, or an album's tracks.
+class Browse extends $pb.GeneratedMessage {
+  factory Browse({
+    BrowseNode? node,
+    $core.int? offset,
+    $core.int? limit,
+    $core.String? seek,
+    SearchFilter? filter,
+  }) {
+    final result = Browse._();
+    if (node != null) result.node = node;
+    if (offset != null) result.offset = offset;
+    if (limit != null) result.limit = limit;
+    if (seek != null) result.seek = seek;
+    if (filter != null) result.filter = filter;
+    return result;
+  }
+
+  Browse._();
+
+  factory Browse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Browse()..mergeFromBuffer(data, registry);
+  factory Browse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Browse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Browse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: Browse.$_createMessage)
+    ..aOM<BrowseNode>(1, _omitFieldNames ? '' : 'node',
+        subBuilder: BrowseNode.$_createMessage)
+    ..aI(2, _omitFieldNames ? '' : 'offset', fieldType: $pb.PbFieldType.OU3)
+    ..aI(3, _omitFieldNames ? '' : 'limit', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(4, _omitFieldNames ? '' : 'seek')
+    ..aE<SearchFilter>(5, _omitFieldNames ? '' : 'filter',
+        enumValues: SearchFilter.values)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Browse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Browse copyWith(void Function(Browse) updates) =>
+      super.copyWith((message) => updates(message as Browse)) as Browse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use Browse() / Browse.new instead')
+  static Browse create() => Browse._();
+  static $pb.GeneratedMessage $_createMessage() => Browse._();
+  @$core.override
+  Browse createEmptyInstance() => Browse._();
+  @$core.pragma('dart2js:noInline')
+  static Browse getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<Browse>(Browse.$_createMessage);
+  static Browse? _defaultInstance;
+
+  /// Unset: the artists.
+  @$pb.TagNumber(1)
+  BrowseNode get node => $_getN(0);
+  @$pb.TagNumber(1)
+  set node(BrowseNode value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasNode() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearNode() => $_clearField(1);
+  @$pb.TagNumber(1)
+  BrowseNode ensureNode() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  $core.int get offset => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set offset($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasOffset() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearOffset() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get limit => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set limit($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasLimit() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearLimit() => $_clearField(3);
+
+  /// Artists only: start at the first artist whose name sorts at or after this prefix instead of at offset.
+  @$pb.TagNumber(4)
+  $core.String get seek => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set seek($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasSeek() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearSeek() => $_clearField(4);
+
+  /// RECENTLY_ADDED keeps only nodes and tracks with a track added in the last seven days.
+  @$pb.TagNumber(5)
+  SearchFilter get filter => $_getN(4);
+  @$pb.TagNumber(5)
+  set filter(SearchFilter value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasFilter() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearFilter() => $_clearField(5);
+}
+
+/// An empty ARTIST id is the unknown artist. A LOOSE node is an artist's tracks without an album; its id is the artist's.
+class BrowseNode extends $pb.GeneratedMessage {
+  factory BrowseNode({
+    BrowseKind? kind,
+    $core.String? id,
+  }) {
+    final result = BrowseNode._();
+    if (kind != null) result.kind = kind;
+    if (id != null) result.id = id;
+    return result;
+  }
+
+  BrowseNode._();
+
+  factory BrowseNode.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BrowseNode()..mergeFromBuffer(data, registry);
+  factory BrowseNode.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BrowseNode()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'BrowseNode',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: BrowseNode.$_createMessage)
+    ..aE<BrowseKind>(1, _omitFieldNames ? '' : 'kind',
+        enumValues: BrowseKind.values)
+    ..aOS(2, _omitFieldNames ? '' : 'id')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BrowseNode clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BrowseNode copyWith(void Function(BrowseNode) updates) =>
+      super.copyWith((message) => updates(message as BrowseNode)) as BrowseNode;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use BrowseNode() / BrowseNode.new instead')
+  static BrowseNode create() => BrowseNode._();
+  static $pb.GeneratedMessage $_createMessage() => BrowseNode._();
+  @$core.override
+  BrowseNode createEmptyInstance() => BrowseNode._();
+  @$core.pragma('dart2js:noInline')
+  static BrowseNode getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<BrowseNode>(BrowseNode.$_createMessage);
+  static BrowseNode? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  BrowseKind get kind => $_getN(0);
+  @$pb.TagNumber(1)
+  set kind(BrowseKind value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasKind() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearKind() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get id => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set id($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearId() => $_clearField(2);
+}
+
+class BrowseResult extends $pb.GeneratedMessage {
+  factory BrowseResult({
+    $core.Iterable<LibraryNode>? nodes,
+    $core.Iterable<$0.Track>? tracks,
+    $core.bool? more,
+    $core.int? offset,
+    $core.bool? matched,
+  }) {
+    final result = BrowseResult._();
+    if (nodes != null) result.nodes.addAll(nodes);
+    if (tracks != null) result.tracks.addAll(tracks);
+    if (more != null) result.more = more;
+    if (offset != null) result.offset = offset;
+    if (matched != null) result.matched = matched;
+    return result;
+  }
+
+  BrowseResult._();
+
+  factory BrowseResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BrowseResult()..mergeFromBuffer(data, registry);
+  factory BrowseResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BrowseResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'BrowseResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: BrowseResult.$_createMessage)
+    ..pPM<LibraryNode>(1, _omitFieldNames ? '' : 'nodes',
+        subBuilder: LibraryNode.$_createMessage)
+    ..pPM<$0.Track>(2, _omitFieldNames ? '' : 'tracks',
+        subBuilder: $0.Track.$_createMessage)
+    ..aOB(3, _omitFieldNames ? '' : 'more')
+    ..aI(4, _omitFieldNames ? '' : 'offset', fieldType: $pb.PbFieldType.OU3)
+    ..aOB(5, _omitFieldNames ? '' : 'matched')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BrowseResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BrowseResult copyWith(void Function(BrowseResult) updates) =>
+      super.copyWith((message) => updates(message as BrowseResult))
+          as BrowseResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use BrowseResult() / BrowseResult.new instead')
+  static BrowseResult create() => BrowseResult._();
+  static $pb.GeneratedMessage $_createMessage() => BrowseResult._();
+  @$core.override
+  BrowseResult createEmptyInstance() => BrowseResult._();
+  @$core.pragma('dart2js:noInline')
+  static BrowseResult getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<BrowseResult>(
+          BrowseResult.$_createMessage);
+  static BrowseResult? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<LibraryNode> get nodes => $_getList(0);
+
+  @$pb.TagNumber(2)
+  $pb.PbList<$0.Track> get tracks => $_getList(1);
+
+  @$pb.TagNumber(3)
+  $core.bool get more => $_getBF(2);
+  @$pb.TagNumber(3)
+  set more($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasMore() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearMore() => $_clearField(3);
+
+  /// Where the page starts in the listing.
+  @$pb.TagNumber(4)
+  $core.int get offset => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set offset($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasOffset() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearOffset() => $_clearField(4);
+
+  /// With seek: an artist's name starts with the prefix.
+  @$pb.TagNumber(5)
+  $core.bool get matched => $_getBF(4);
+  @$pb.TagNumber(5)
+  set matched($core.bool value) => $_setBool(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasMatched() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearMatched() => $_clearField(5);
+}
+
+class LibraryNode extends $pb.GeneratedMessage {
+  factory LibraryNode({
+    BrowseNode? ref,
+    $core.String? title,
+    $core.int? year,
+    $fixnum.Int64? newestAddedUnixMs,
+    $0.AlbumRef? album,
+  }) {
+    final result = LibraryNode._();
+    if (ref != null) result.ref = ref;
+    if (title != null) result.title = title;
+    if (year != null) result.year = year;
+    if (newestAddedUnixMs != null) result.newestAddedUnixMs = newestAddedUnixMs;
+    if (album != null) result.album = album;
+    return result;
+  }
+
+  LibraryNode._();
+
+  factory LibraryNode.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      LibraryNode()..mergeFromBuffer(data, registry);
+  factory LibraryNode.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      LibraryNode()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'LibraryNode',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: LibraryNode.$_createMessage)
+    ..aOM<BrowseNode>(1, _omitFieldNames ? '' : 'ref',
+        subBuilder: BrowseNode.$_createMessage)
+    ..aOS(2, _omitFieldNames ? '' : 'title')
+    ..aI(3, _omitFieldNames ? '' : 'year', fieldType: $pb.PbFieldType.OU3)
+    ..aInt64(4, _omitFieldNames ? '' : 'newestAddedUnixMs')
+    ..aOM<$0.AlbumRef>(5, _omitFieldNames ? '' : 'album',
+        subBuilder: $0.AlbumRef.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LibraryNode clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LibraryNode copyWith(void Function(LibraryNode) updates) =>
+      super.copyWith((message) => updates(message as LibraryNode))
+          as LibraryNode;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use LibraryNode() / LibraryNode.new instead')
+  static LibraryNode create() => LibraryNode._();
+  static $pb.GeneratedMessage $_createMessage() => LibraryNode._();
+  @$core.override
+  LibraryNode createEmptyInstance() => LibraryNode._();
+  @$core.pragma('dart2js:noInline')
+  static LibraryNode getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<LibraryNode>(
+          LibraryNode.$_createMessage);
+  static LibraryNode? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  BrowseNode get ref => $_getN(0);
+  @$pb.TagNumber(1)
+  set ref(BrowseNode value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasRef() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearRef() => $_clearField(1);
+  @$pb.TagNumber(1)
+  BrowseNode ensureRef() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  $core.String get title => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set title($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasTitle() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearTitle() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get year => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set year($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasYear() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearYear() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $fixnum.Int64 get newestAddedUnixMs => $_getI64(3);
+  @$pb.TagNumber(4)
+  set newestAddedUnixMs($fixnum.Int64 value) => $_setInt64(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasNewestAddedUnixMs() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearNewestAddedUnixMs() => $_clearField(4);
+
+  /// Set when every track of the album is from one source, so it can be requested whole.
+  @$pb.TagNumber(5)
+  $0.AlbumRef get album => $_getN(4);
+  @$pb.TagNumber(5)
+  set album($0.AlbumRef value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasAlbum() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearAlbum() => $_clearField(5);
+  @$pb.TagNumber(5)
+  $0.AlbumRef ensureAlbum() => $_ensure(4);
 }
 
 class Skip extends $pb.GeneratedMessage {
@@ -1273,6 +1681,7 @@ enum Result_Outcome {
   setPolicy,
   setRoomTimeZone,
   updateRoomTheme,
+  browse,
   notSet
 }
 
@@ -1292,6 +1701,7 @@ class Result extends $pb.GeneratedMessage {
     SetPolicyResult? setPolicy,
     SetRoomTimeZoneResult? setRoomTimeZone,
     UpdateRoomThemeResult? updateRoomTheme,
+    BrowseResult? browse,
   }) {
     final result = Result._();
     if (commandId != null) result.commandId = commandId;
@@ -1308,6 +1718,7 @@ class Result extends $pb.GeneratedMessage {
     if (setPolicy != null) result.setPolicy = setPolicy;
     if (setRoomTimeZone != null) result.setRoomTimeZone = setRoomTimeZone;
     if (updateRoomTheme != null) result.updateRoomTheme = updateRoomTheme;
+    if (browse != null) result.browse = browse;
     return result;
   }
 
@@ -1334,13 +1745,14 @@ class Result extends $pb.GeneratedMessage {
     20: Result_Outcome.setPolicy,
     21: Result_Outcome.setRoomTimeZone,
     22: Result_Outcome.updateRoomTheme,
+    23: Result_Outcome.browse,
     0: Result_Outcome.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Result',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
       createEmptyInstance: Result.$_createMessage)
-    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22])
+    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23])
     ..aOS(1, _omitFieldNames ? '' : 'commandId')
     ..aOM<Error>(10, _omitFieldNames ? '' : 'error',
         subBuilder: Error.$_createMessage)
@@ -1368,6 +1780,8 @@ class Result extends $pb.GeneratedMessage {
         subBuilder: SetRoomTimeZoneResult.$_createMessage)
     ..aOM<UpdateRoomThemeResult>(22, _omitFieldNames ? '' : 'updateRoomTheme',
         subBuilder: UpdateRoomThemeResult.$_createMessage)
+    ..aOM<BrowseResult>(23, _omitFieldNames ? '' : 'browse',
+        subBuilder: BrowseResult.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1403,6 +1817,7 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(20)
   @$pb.TagNumber(21)
   @$pb.TagNumber(22)
+  @$pb.TagNumber(23)
   Result_Outcome whichOutcome() => _Result_OutcomeByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -1417,6 +1832,7 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(20)
   @$pb.TagNumber(21)
   @$pb.TagNumber(22)
+  @$pb.TagNumber(23)
   void clearOutcome() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -1570,6 +1986,17 @@ class Result extends $pb.GeneratedMessage {
   void clearUpdateRoomTheme() => $_clearField(22);
   @$pb.TagNumber(22)
   UpdateRoomThemeResult ensureUpdateRoomTheme() => $_ensure(13);
+
+  @$pb.TagNumber(23)
+  BrowseResult get browse => $_getN(14);
+  @$pb.TagNumber(23)
+  set browse(BrowseResult value) => $_setField(23, value);
+  @$pb.TagNumber(23)
+  $core.bool hasBrowse() => $_has(14);
+  @$pb.TagNumber(23)
+  void clearBrowse() => $_clearField(23);
+  @$pb.TagNumber(23)
+  BrowseResult ensureBrowse() => $_ensure(14);
 }
 
 /// resumed: missed events follow; otherwise a Snapshot follows.

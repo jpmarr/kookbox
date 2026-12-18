@@ -147,7 +147,8 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	rooms.Store(reg)
 	reg.LibraryChanged()
 	opts.hub = reg
-	opts.searcher = &sourceSearcher{lib: local.New(st, ""), cat: cat, access: authn.Access(), roomID: authn.RoomID, cache: newSearchCache()}
+	searcher := &sourceSearcher{lib: local.New(st, ""), cat: cat, access: authn.Access(), roomID: authn.RoomID, cache: newSearchCache()}
+	opts.searcher, opts.browser = searcher, searcher
 	opts.art = authn.MemberGate(newSourceSet(st, cat.sources...).serveArt(logger))
 
 	ln, err := net.Listen("tcp", addr)
@@ -191,6 +192,7 @@ func serve(ctx context.Context, logger *slog.Logger, ln net.Listener, handler ht
 type options struct {
 	hub             gateway.Hub
 	searcher        gateway.Searcher
+	browser         gateway.Browser
 	art             http.Handler
 	spotify         http.Handler
 	auth            *auth.Service
@@ -254,6 +256,7 @@ func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway
 	gw := gateway.New(gateway.Config{
 		Hub:            hub,
 		Searcher:       opts.searcher,
+		Browser:        opts.browser,
 		Auth:           authn,
 		Revocations:    revocations,
 		AllowedOrigins: opts.allowedOrigins,

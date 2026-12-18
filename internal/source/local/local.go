@@ -112,19 +112,24 @@ func (s *Source) SearchLibrary(ctx context.Context, q LibraryQuery, page source.
 	}
 	res := source.Results{More: len(hits) > page.Limit}
 	for _, h := range hits[:min(len(hits), page.Limit)] {
-		t := source.Track{
-			Ref: source.TrackRef{Source: h.Source, ID: h.SourceRef}, Title: h.Title, Artist: h.ArtistName.String,
-			Album: h.AlbumTitle.String, Duration: time.Duration(h.DurationMs) * time.Millisecond, ISRC: h.ISRC,
-		}
-		if h.Source == library.Source {
-			t.Ref = s.trackRef(h.ID)
-			if h.HasArt {
-				t.Art = s.artRef(h.AlbumID.Int64)
-			}
-		}
-		res.Tracks = append(res.Tracks, t)
+		res.Tracks = append(res.Tracks, s.libraryTrack(h))
 	}
 	return res, nil
+}
+
+func (s *Source) libraryTrack(h store.SearchHit) source.Track {
+	t := source.Track{
+		Ref: source.TrackRef{Source: h.Source, ID: h.SourceRef}, Title: h.Title, Artist: h.ArtistName.String,
+		Album: h.AlbumTitle.String, Duration: time.Duration(h.DurationMs) * time.Millisecond, ISRC: h.ISRC,
+		AddedAt: time.UnixMilli(h.AddedAt),
+	}
+	if h.Source == library.Source {
+		t.Ref = s.trackRef(h.ID)
+		if h.HasArt {
+			t.Art = s.artRef(h.AlbumID.Int64)
+		}
+	}
+	return t
 }
 
 // Browse lists artists (root), an artist's albums, or an album's tracks.

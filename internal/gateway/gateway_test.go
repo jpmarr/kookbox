@@ -637,3 +637,59 @@ func TestJoinPolicyWindowsCapability(t *testing.T) {
 		t.Errorf("PolicyWindows per join = %v", room.windows)
 	}
 }
+
+type fakeBrowser struct {
+	mu   sync.Mutex
+	room string
+}
+
+func (b *fakeBrowser) Browse(_ context.Context, p auth.Principal, room string, q *kookboxv1.Browse) (*kookboxv1.BrowseResult, *kookboxv1.Error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.room = room
+	if q.GetSeek() == "bad" {
+		return nil, &kookboxv1.Error{Code: kookboxv1.ErrorCode_ERROR_CODE_INVALID}
+	}
+	return &kookboxv1.BrowseResult{Offset: q.GetOffset(), Matched: p.UserID != ""}, nil
+}
+
+func TestBrowse(t *testing.T) {
+	_, plain := newServer(t, Config{Hub: fakeHub{"r1": newFakeRoom("r1")}})
+	c := mustDial(t, userURL(plain, "alice"))
+	c.send(&kookboxv1.Command{Id: "1", Kind: &kookboxv1.Command_Browse{Browse: &kookboxv1.Browse{}}})
+	if res := c.result(); res.GetError().GetCode() != kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE {
+		t.Fatalf("without a browser: %v", res)
+	}
+
+	b := &fakeBrowser{}
+	_, url := newServer(t, Config{Hub: fakeHub{"r1": newFakeRoom("r1")}, Browser: b})
+	c = mustDial(t, userURL(url, "alice"))
+	c.join("1", "r1", "", 0)
+	c.send(&kookboxv1.Command{Id: "2", Kind: &kookboxv1.Command_Browse{Browse: &kookboxv1.Browse{Offset: 5}}})
+	for {
+		res := c.mustRecv().GetResult()
+		if res == nil || res.GetCommandId() == "1" {
+			continue
+		}
+		if res.GetCommandId() != "2" || res.GetBrowse().GetOffset() != 5 || !res.GetBrowse().GetMatched() {
+			t.Fatalf("browse result %v", res)
+		}
+		break
+	}
+	b.mu.Lock()
+	if b.room != "r1" {
+		t.Errorf("room %q", b.room)
+	}
+	b.mu.Unlock()
+	c.send(&kookboxv1.Command{Id: "3", Kind: &kookboxv1.Command_Browse{Browse: &kookboxv1.Browse{Seek: "bad"}}})
+	for {
+		res := c.mustRecv().GetResult()
+		if res == nil {
+			continue
+		}
+		if res.GetCommandId() != "3" || res.GetError().GetCode() != kookboxv1.ErrorCode_ERROR_CODE_INVALID {
+			t.Fatalf("browse error %v", res)
+		}
+		break
+	}
+}

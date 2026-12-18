@@ -240,6 +240,50 @@ Map<String, Envelope> goldens() => {
       request: RequestResult(entryIds: ['e1', 'e2']),
     ),
   ),
+  'command_browse': command(
+    Command(
+      id: 'c11',
+      browse: Browse(
+        node: BrowseNode(kind: BrowseKind.BROWSE_KIND_ARTIST, id: '42'),
+        offset: 100,
+        limit: 50,
+        filter: SearchFilter.SEARCH_FILTER_RECENTLY_ADDED,
+      ),
+    ),
+  ),
+  'command_browse_seek': command(
+    Command(id: 'c12', browse: Browse(seek: 'Bjö')),
+  ),
+  'result_ok_browse': result(
+    Result(
+      commandId: 'c11',
+      browse: BrowseResult(
+        nodes: [
+          LibraryNode(
+            ref: BrowseNode(kind: BrowseKind.BROWSE_KIND_LOOSE, id: '42'),
+            title: 'Other tracks',
+            newestAddedUnixMs: bigInt,
+          ),
+          LibraryNode(
+            ref: BrowseNode(kind: BrowseKind.BROWSE_KIND_ALBUM, id: '7'),
+            title: 'Début',
+            year: 1993,
+            album: AlbumRef(source: 'local', id: '7'),
+          ),
+        ],
+        tracks: [
+          Track(
+            ref: TrackRef(source: 'local', id: '1'),
+            title: 'Jóga',
+            addedUnixMs: bigInt,
+          ),
+        ],
+        more: true,
+        offset: 100,
+        matched: true,
+      ),
+    ),
+  ),
   'result_ok_search': result(
     Result(
       commandId: 'c4',

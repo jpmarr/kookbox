@@ -80,6 +80,8 @@ type Track struct {
 	Duration time.Duration
 	ISRC     string
 	Art      *ArtRef
+	// AddedAt is when a library track was added; zero for catalogue results.
+	AddedAt time.Time
 }
 
 // Node is a browsable container.

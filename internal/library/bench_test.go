@@ -25,6 +25,7 @@ const (
 	burstBudget  = 5 * time.Second
 	searchBudget = 20 * time.Millisecond
 	browseBudget = 100 * time.Millisecond
+	treeBudget   = 50 * time.Millisecond
 )
 
 // Run without -race: KOOKBOX_SCAN_BENCH=1 [KOOKBOX_SCAN_BENCH_TRACKS=n] go test -run TestScan50k -v ./internal/library
@@ -78,6 +79,8 @@ func TestScan50k(t *testing.T) {
 
 	browse := browseLatency(t, st)
 	t.Logf("browse: slowest root page or artist/album step %v", browse.Round(100*time.Microsecond))
+	tree := libraryTreeLatency(t, st)
+	t.Logf("library tree: slowest page, seek or recent listing %v", tree.Round(100*time.Microsecond))
 
 	burst := burstLatency(t, st, root)
 	t.Logf("100-file burst visible in search after %v", burst.Round(time.Millisecond))
@@ -91,6 +94,7 @@ func TestScan50k(t *testing.T) {
 		{"burst", burst, burstBudget},
 		{"selective search p95", p95, searchBudget},
 		{"browse", browse, browseBudget},
+		{"library tree", tree, treeBudget},
 	} {
 		if c.got > c.want {
 			t.Errorf("%s took %v, budget %v", c.name, c.got, c.want)
@@ -193,6 +197,51 @@ func browseLatency(t *testing.T, st *store.Store) time.Duration {
 			_, err = st.ListTracksForAlbum(ctx, db.ListTracksForAlbumParams{AlbumID: sql.NullInt64{Int64: albums[0].ID, Valid: true}, Source: Source, Lim: 500})
 			return err
 		})
+	}
+	return worst
+}
+
+func libraryTreeLatency(t *testing.T, st *store.Store) time.Duration {
+	t.Helper()
+	ctx := context.Background()
+	var worst time.Duration
+	timed := func(f func() error) {
+		start := time.Now()
+		if err := f(); err != nil {
+			t.Fatal(err)
+		}
+		worst = max(worst, time.Since(start))
+	}
+	for _, since := range []int64{0, time.Now().Add(-7 * 24 * time.Hour).UnixMilli()} {
+		var artists []store.BrowseArtist
+		for off := 0; ; off += 200 {
+			var rows []store.BrowseArtist
+			timed(func() (err error) {
+				rows, err = st.BrowseArtists(ctx, store.BrowseOpts{AddedSince: since, Limit: 201, Offset: off})
+				return err
+			})
+			artists = append(artists, rows[:min(len(rows), 200)]...)
+			if len(rows) <= 200 {
+				break
+			}
+		}
+		for _, p := range []string{"a", "be", "zz", "mö", "night ghost"} {
+			timed(func() error { _, _, err := st.SeekArtist(ctx, store.BrowseOpts{AddedSince: since}, p); return err })
+		}
+		for i := 0; i < len(artists); i += max(len(artists)/50, 1) {
+			opts := store.BrowseOpts{AddedSince: since, Limit: 101}
+			timed(func() error {
+				if _, _, err := st.LooseNewest(ctx, artists[i].ID, opts); err != nil {
+					return err
+				}
+				albums, err := st.BrowseAlbums(ctx, artists[i].ID, opts)
+				if err != nil || len(albums) == 0 {
+					return err
+				}
+				_, err = st.BrowseAlbumTracks(ctx, albums[0].ID, opts)
+				return err
+			})
+		}
 	}
 	return worst
 }

@@ -15,6 +15,22 @@ import 'dart:convert' as $convert;
 import 'dart:core' as $core;
 import 'dart:typed_data' as $typed_data;
 
+@$core.Deprecated('Use browseKindDescriptor instead')
+const BrowseKind$json = {
+  '1': 'BrowseKind',
+  '2': [
+    {'1': 'BROWSE_KIND_UNSPECIFIED', '2': 0},
+    {'1': 'BROWSE_KIND_ARTIST', '2': 1},
+    {'1': 'BROWSE_KIND_ALBUM', '2': 2},
+    {'1': 'BROWSE_KIND_LOOSE', '2': 3},
+  ],
+};
+
+/// Descriptor for `BrowseKind`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List browseKindDescriptor = $convert.base64Decode(
+    'CgpCcm93c2VLaW5kEhsKF0JST1dTRV9LSU5EX1VOU1BFQ0lGSUVEEAASFgoSQlJPV1NFX0tJTk'
+    'RfQVJUSVNUEAESFQoRQlJPV1NFX0tJTkRfQUxCVU0QAhIVChFCUk9XU0VfS0lORF9MT09TRRAD');
+
 @$core.Deprecated('Use searchFilterDescriptor instead')
 const SearchFilter$json = {
   '1': 'SearchFilter',
@@ -183,6 +199,15 @@ const Command$json = {
       '9': 0,
       '10': 'updateRoomTheme'
     },
+    {
+      '1': 'browse',
+      '3': 22,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.Browse',
+      '9': 0,
+      '10': 'browse'
+    },
   ],
   '8': [
     {'1': 'kind'},
@@ -202,8 +227,8 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     'bkgAUgV1bmJhbhI2CgpzZXRfcG9saWN5GBMgASgLMhUua29va2JveC52MS5TZXRQb2xpY3lIAF'
     'IJc2V0UG9saWN5EkoKEnNldF9yb29tX3RpbWVfem9uZRgUIAEoCzIbLmtvb2tib3gudjEuU2V0'
     'Um9vbVRpbWVab25lSABSD3NldFJvb21UaW1lWm9uZRJJChF1cGRhdGVfcm9vbV90aGVtZRgVIA'
-    'EoCzIbLmtvb2tib3gudjEuVXBkYXRlUm9vbVRoZW1lSABSD3VwZGF0ZVJvb21UaGVtZUIGCgRr'
-    'aW5k');
+    'EoCzIbLmtvb2tib3gudjEuVXBkYXRlUm9vbVRoZW1lSABSD3VwZGF0ZVJvb21UaGVtZRIsCgZi'
+    'cm93c2UYFiABKAsyEi5rb29rYm94LnYxLkJyb3dzZUgAUgZicm93c2VCBgoEa2luZA==');
 
 @$core.Deprecated('Use joinRoomDescriptor instead')
 const JoinRoom$json = {
@@ -287,6 +312,132 @@ final $typed_data.Uint8List searchDescriptor = $convert.base64Decode(
     'FnZV9zaXplGAMgASgNUghwYWdlU2l6ZRIWCgZzb3VyY2UYBCABKAlSBnNvdXJjZRIWCgZtZXJn'
     'ZWQYBSABKAhSBm1lcmdlZBIwCgZmaWx0ZXIYBiABKA4yGC5rb29rYm94LnYxLlNlYXJjaEZpbH'
     'RlclIGZmlsdGVy');
+
+@$core.Deprecated('Use browseDescriptor instead')
+const Browse$json = {
+  '1': 'Browse',
+  '2': [
+    {
+      '1': 'node',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.BrowseNode',
+      '10': 'node'
+    },
+    {'1': 'offset', '3': 2, '4': 1, '5': 13, '10': 'offset'},
+    {'1': 'limit', '3': 3, '4': 1, '5': 13, '10': 'limit'},
+    {'1': 'seek', '3': 4, '4': 1, '5': 9, '10': 'seek'},
+    {
+      '1': 'filter',
+      '3': 5,
+      '4': 1,
+      '5': 14,
+      '6': '.kookbox.v1.SearchFilter',
+      '10': 'filter'
+    },
+  ],
+};
+
+/// Descriptor for `Browse`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List browseDescriptor = $convert.base64Decode(
+    'CgZCcm93c2USKgoEbm9kZRgBIAEoCzIWLmtvb2tib3gudjEuQnJvd3NlTm9kZVIEbm9kZRIWCg'
+    'ZvZmZzZXQYAiABKA1SBm9mZnNldBIUCgVsaW1pdBgDIAEoDVIFbGltaXQSEgoEc2VlaxgEIAEo'
+    'CVIEc2VlaxIwCgZmaWx0ZXIYBSABKA4yGC5rb29rYm94LnYxLlNlYXJjaEZpbHRlclIGZmlsdG'
+    'Vy');
+
+@$core.Deprecated('Use browseNodeDescriptor instead')
+const BrowseNode$json = {
+  '1': 'BrowseNode',
+  '2': [
+    {
+      '1': 'kind',
+      '3': 1,
+      '4': 1,
+      '5': 14,
+      '6': '.kookbox.v1.BrowseKind',
+      '10': 'kind'
+    },
+    {'1': 'id', '3': 2, '4': 1, '5': 9, '10': 'id'},
+  ],
+};
+
+/// Descriptor for `BrowseNode`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List browseNodeDescriptor = $convert.base64Decode(
+    'CgpCcm93c2VOb2RlEioKBGtpbmQYASABKA4yFi5rb29rYm94LnYxLkJyb3dzZUtpbmRSBGtpbm'
+    'QSDgoCaWQYAiABKAlSAmlk');
+
+@$core.Deprecated('Use browseResultDescriptor instead')
+const BrowseResult$json = {
+  '1': 'BrowseResult',
+  '2': [
+    {
+      '1': 'nodes',
+      '3': 1,
+      '4': 3,
+      '5': 11,
+      '6': '.kookbox.v1.LibraryNode',
+      '10': 'nodes'
+    },
+    {
+      '1': 'tracks',
+      '3': 2,
+      '4': 3,
+      '5': 11,
+      '6': '.kookbox.v1.Track',
+      '10': 'tracks'
+    },
+    {'1': 'more', '3': 3, '4': 1, '5': 8, '10': 'more'},
+    {'1': 'offset', '3': 4, '4': 1, '5': 13, '10': 'offset'},
+    {'1': 'matched', '3': 5, '4': 1, '5': 8, '10': 'matched'},
+  ],
+};
+
+/// Descriptor for `BrowseResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List browseResultDescriptor = $convert.base64Decode(
+    'CgxCcm93c2VSZXN1bHQSLQoFbm9kZXMYASADKAsyFy5rb29rYm94LnYxLkxpYnJhcnlOb2RlUg'
+    'Vub2RlcxIpCgZ0cmFja3MYAiADKAsyES5rb29rYm94LnYxLlRyYWNrUgZ0cmFja3MSEgoEbW9y'
+    'ZRgDIAEoCFIEbW9yZRIWCgZvZmZzZXQYBCABKA1SBm9mZnNldBIYCgdtYXRjaGVkGAUgASgIUg'
+    'dtYXRjaGVk');
+
+@$core.Deprecated('Use libraryNodeDescriptor instead')
+const LibraryNode$json = {
+  '1': 'LibraryNode',
+  '2': [
+    {
+      '1': 'ref',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.BrowseNode',
+      '10': 'ref'
+    },
+    {'1': 'title', '3': 2, '4': 1, '5': 9, '10': 'title'},
+    {'1': 'year', '3': 3, '4': 1, '5': 13, '10': 'year'},
+    {
+      '1': 'newest_added_unix_ms',
+      '3': 4,
+      '4': 1,
+      '5': 3,
+      '10': 'newestAddedUnixMs'
+    },
+    {
+      '1': 'album',
+      '3': 5,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.AlbumRef',
+      '10': 'album'
+    },
+  ],
+};
+
+/// Descriptor for `LibraryNode`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List libraryNodeDescriptor = $convert.base64Decode(
+    'CgtMaWJyYXJ5Tm9kZRIoCgNyZWYYASABKAsyFi5rb29rYm94LnYxLkJyb3dzZU5vZGVSA3JlZh'
+    'IUCgV0aXRsZRgCIAEoCVIFdGl0bGUSEgoEeWVhchgDIAEoDVIEeWVhchIvChRuZXdlc3RfYWRk'
+    'ZWRfdW5peF9tcxgEIAEoA1IRbmV3ZXN0QWRkZWRVbml4TXMSKgoFYWxidW0YBSABKAsyFC5rb2'
+    '9rYm94LnYxLkFsYnVtUmVmUgVhbGJ1bQ==');
 
 @$core.Deprecated('Use skipDescriptor instead')
 const Skip$json = {
@@ -564,6 +715,15 @@ const Result$json = {
       '9': 0,
       '10': 'updateRoomTheme'
     },
+    {
+      '1': 'browse',
+      '3': 23,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.BrowseResult',
+      '9': 0,
+      '10': 'browse'
+    },
   ],
   '8': [
     {'1': 'outcome'},
@@ -586,7 +746,8 @@ final $typed_data.Uint8List resultDescriptor = $convert.base64Decode(
     'N1bHRIAFIJc2V0UG9saWN5ElAKEnNldF9yb29tX3RpbWVfem9uZRgVIAEoCzIhLmtvb2tib3gu'
     'djEuU2V0Um9vbVRpbWVab25lUmVzdWx0SABSD3NldFJvb21UaW1lWm9uZRJPChF1cGRhdGVfcm'
     '9vbV90aGVtZRgWIAEoCzIhLmtvb2tib3gudjEuVXBkYXRlUm9vbVRoZW1lUmVzdWx0SABSD3Vw'
-    'ZGF0ZVJvb21UaGVtZUIJCgdvdXRjb21l');
+    'ZGF0ZVJvb21UaGVtZRIyCgZicm93c2UYFyABKAsyGC5rb29rYm94LnYxLkJyb3dzZVJlc3VsdE'
+    'gAUgZicm93c2VCCQoHb3V0Y29tZQ==');
 
 @$core.Deprecated('Use joinRoomResultDescriptor instead')
 const JoinRoomResult$json = {

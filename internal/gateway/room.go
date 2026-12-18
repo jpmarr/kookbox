@@ -55,6 +55,12 @@ type Searcher interface {
 	Search(ctx context.Context, p auth.Principal, room string, q *kookboxv1.Search) (*kookboxv1.SearchResult, *kookboxv1.Error)
 }
 
+// Browser lists the library tree.
+type Browser interface {
+	// Browse lists one level for p; room is the slug of the room p's connection has joined, or "".
+	Browse(ctx context.Context, p auth.Principal, room string, q *kookboxv1.Browse) (*kookboxv1.BrowseResult, *kookboxv1.Error)
+}
+
 // NoRooms is a Hub with no rooms.
 type NoRooms struct{}
 
