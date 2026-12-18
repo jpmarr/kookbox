@@ -85,7 +85,6 @@ class TransportData {
 
   final bool paused;
 
-  /// Display name of whoever paused, when known.
   final String? pausedBy;
   final bool stalled, busy;
 

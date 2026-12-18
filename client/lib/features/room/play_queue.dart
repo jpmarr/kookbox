@@ -63,7 +63,6 @@ class PlayQueue extends StatefulWidget {
   final String? self;
   final bool canSkip, canVote, canTransport, canVolume;
 
-  /// A member's display name, or null when unknown.
   final String? Function(String userId)? nameOf;
   final EdgeInsets padding;
   final LocalClock clock;

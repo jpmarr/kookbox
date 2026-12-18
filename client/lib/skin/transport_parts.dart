@@ -38,7 +38,6 @@ IconData volumeIcon(int? v) => switch (v) {
   _ => Icons.volume_up_rounded,
 };
 
-/// The room volume slider: 0–100, reporting whole steps.
 class VolumeSlider extends StatelessWidget {
   const VolumeSlider({
     super.key,
@@ -75,7 +74,6 @@ class VolumeSlider extends StatelessWidget {
   }
 }
 
-/// A play/pause hit target that reads and acts like a button.
 class TransportToggle extends StatelessWidget {
   const TransportToggle({super.key, required this.d, required this.child});
 
