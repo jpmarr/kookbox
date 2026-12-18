@@ -622,10 +622,10 @@ func (r *Room) restore(ctx context.Context) error {
 	if err := r.loadQuotas(ctx); err != nil {
 		return err
 	}
-	if err := r.dropLoaded(ctx); err != nil {
+	if err := r.loadEvents(ctx); err != nil {
 		return err
 	}
-	if err := r.loadEvents(ctx); err != nil {
+	if err := r.dropLoaded(ctx); err != nil {
 		return err
 	}
 	r.sweepPolls()
@@ -775,10 +775,10 @@ func (r *Room) load(ctx context.Context) error {
 	if err := r.loadQuotas(ctx); err != nil {
 		return err
 	}
-	if err := r.dropLoaded(ctx); err != nil {
+	if err := r.loadEvents(ctx); err != nil {
 		return err
 	}
-	if err := r.loadEvents(ctx); err != nil {
+	if err := r.dropLoaded(ctx); err != nil {
 		return err
 	}
 	if err := r.refill(ctx); err != nil {
@@ -801,7 +801,11 @@ func (r *Room) reload(ctx context.Context) error {
 		if artist, ok := rules.Separates(itemPtr(e), itemsOf(entries), i); ok {
 			r.pendingGaps = []gap{{before: entries[i+1], artist: artist}}
 		}
-		entries, moved = withHead(e, without(entries, e)), true
+		rest := without(entries, e)
+		if artist, ok := rules.FrontGap(itemPtr(e), itemsOf(rest)); ok {
+			r.pendingGaps = append(r.pendingGaps, gap{before: rest[0], artist: artist})
+		}
+		entries, moved = withHead(e, rest), true
 	}
 	if len(entries) > 0 {
 		r.head, entries = entries[0], entries[1:]
@@ -1077,7 +1081,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 	}
 	r.unsaved = e.Track.ID
 	events := append(r.removalEvents(r.head), playedEvent(e))
-	up, ops, err := r.commitDrop(ctx, dropSpec{after: itemPtr(e), drop: []*Entry{e}, front: true}, func(up []*Entry) Change {
+	up, ops, err := r.commitDrop(ctx, dropSpec{after: itemPtr(e), drop: []*Entry{e}, front: idx > 0}, func(up []*Entry) Change {
 		return Change{Removed: removed, Order: withHead(e, up), Drawn: []int64{e.Track.ID}, Events: events}
 	})
 	if err != nil {
@@ -1249,7 +1253,7 @@ func (r *Room) unplayableFiller(ctx context.Context) func(*Entry) bool {
 	return func(e *Entry) bool { return e.Kind == Filler && slices.Contains(skip, e.Track.Source) }
 }
 
-// dropLoaded drops entries a load found gone, banned or unplayable; separators it draws need the time zone loaded.
+// dropLoaded drops entries a load found gone, banned or unplayable; separators it draws need quotas and events loaded.
 func (r *Room) dropLoaded(ctx context.Context) error {
 	gone, now, unplayable := r.loadGone, time.Now(), r.unplayableFiller(ctx)
 	r.loadGone = nil

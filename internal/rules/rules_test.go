@@ -169,6 +169,29 @@ func TestFrontGap(t *testing.T) {
 	}
 }
 
+func TestUnseparated(t *testing.T) {
+	for _, tc := range []struct {
+		name, playing, queue string
+		i                    int
+		hi                   int
+		ok                   bool
+	}{
+		{"between requests", "", "rA1 rA2", 1, 1, true},
+		{"before a same-artist filler run", "", "rA1 fA3 rA2", 1, 2, true},
+		{"after playing request", "rA9", "rA1", 0, 0, true},
+		{"separator present", "", "rA1 fB3 rA2", 1, 0, false},
+		{"other artist after", "", "rA1 rB2", 1, 0, false},
+		{"no request after", "", "rA1 fA2", 1, 0, false},
+		{"nothing before", "", "rA1", 0, 0, false},
+		{"out of range", "", "rA1", 3, 0, false},
+	} {
+		hi, ok := Unseparated(playing(tc.playing), items(tc.queue), tc.i, 1)
+		if ok != tc.ok || (ok && hi != tc.hi) {
+			t.Errorf("%s: Unseparated = %d, %v; want %d, %v", tc.name, hi, ok, tc.hi, tc.ok)
+		}
+	}
+}
+
 func TestAssignSpares(t *testing.T) {
 	for _, tc := range []struct {
 		name             string

@@ -174,6 +174,36 @@ func FrontGap(playing *Item, upcoming []Item) (int64, bool) {
 	return 0, false
 }
 
+// Unseparated reports whether a filler not by artist is still needed at slot i, and the index of the request it would separate.
+func Unseparated(playing *Item, upcoming []Item, i int, artist int64) (int, bool) {
+	if i < 0 || i > len(upcoming) {
+		return 0, false
+	}
+	lo, hi := i, i
+	for lo > 0 && !upcoming[lo-1].Request {
+		lo--
+	}
+	for hi < len(upcoming) && !upcoming[hi].Request {
+		hi++
+	}
+	if hi == len(upcoming) || upcoming[hi].ArtistID != artist {
+		return 0, false
+	}
+	prev := playing
+	if lo > 0 {
+		prev = &upcoming[lo-1]
+	}
+	if !sameArtistRequest(prev, artist) {
+		return 0, false
+	}
+	for j := lo; j < hi; j++ {
+		if upcoming[j].ArtistID != artist {
+			return 0, false
+		}
+	}
+	return hi, true
+}
+
 // AssignSpares gives each gap a candidate whose artist differs from the gap's, filling as many gaps as possible; -1 marks a gap left open.
 func AssignSpares(gaps, candidates []int64) []int {
 	pick := make([]int, len(gaps))

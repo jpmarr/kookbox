@@ -282,15 +282,15 @@ func TestRecoveryPromotionOfASeparatorIsReplaced(t *testing.T) {
 	})
 }
 
-// storedRoom starts a room on a stored queue "fX1 rA4 fB2 rA5 fC3", track i+1 by artists[i].
-func storedRoom(t *testing.T, artists string, prep func(*memStore)) (*Room, *subscriber) {
+// storedRoom starts a room on a stored queue such as "f1 r4 f2", head first, track i+1 by artists[i].
+func storedRoom(t *testing.T, artists, queue string, prep func(*memStore)) (*Room, *memStore, *scriptedPlayer, *subscriber) {
 	t.Helper()
 	store := newMemStore(len(artists), song)
 	for i, a := range artists {
 		store.setArtist(int64(a-'A')+1, int64(i+1))
 	}
 	var order []*Entry
-	for _, s := range strings.Fields("f1 r4 f2 r5 f3") {
+	for _, s := range strings.Fields(queue) {
 		e := &Entry{Track: store.tracks[int64(s[1]-'0')], Kind: Filler}
 		if s[0] == 'r' {
 			e.Kind, e.RequestedBy = Request, "dev:amy"
@@ -302,22 +302,22 @@ func storedRoom(t *testing.T, artists string, prep func(*memStore)) (*Room, *sub
 	}
 	prep(store)
 	p := &scriptedPlayer{}
-	r, _ := startRoom(t, Config{Store: store, Players: p.factory(), Upcoming: 4})
+	r, _ := startRoom(t, Config{Store: store, Players: p.factory(), Upcoming: 4, Permissions: dropPerms})
 	sub := &subscriber{}
 	join(t, r, sub, "", 0)
-	return r, sub
+	return r, store, p, sub
 }
 
 func TestLoadReplacesAGoneSeparator(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r, sub := storedRoom(t, "XBCAADE", func(s *memStore) { s.remove(2) })
+		r, _, _, sub := storedRoom(t, "XBCAADE", "f1 r4 f2 r5 f3", func(s *memStore) { s.remove(2) })
 		wantQueue(t, r, sub, "rA4 fD6 rA5 fC3")
 	})
 }
 
 func TestLoadReplacesABannedSeparator(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r, sub := storedRoom(t, "XBCAADE", func(s *memStore) { s.bans[BanTarget{TrackID: 2}] = Ban{Target: BanTarget{TrackID: 2}} })
+		r, _, _, sub := storedRoom(t, "XBCAADE", "f1 r4 f2 r5 f3", func(s *memStore) { s.bans[BanTarget{TrackID: 2}] = Ban{Target: BanTarget{TrackID: 2}} })
 		wantQueue(t, r, sub, "rA4 fD6 rA5 fC3")
 	})
 }
@@ -348,5 +348,46 @@ func TestDroppedSeparatorsShareTheSparesWithoutStranding(t *testing.T) {
 		store.remove(7)
 		r.LibraryChanged()
 		wantQueue(t, r, sub, "rA2 fB9 rA3 rB4 fC8 rB5")
+	})
+}
+
+func TestStartingTheNextOfConsecutiveRequestsKeepsThemTogether(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, p, sub := storedRoom(t, "XBCAADE", "f1 r4 r5 f2 f3", func(*memStore) {})
+		startCued(t, r, p)
+		p.send(PlayerEvent{Kind: Ended, EntryID: headOf(t, r)})
+		p.send(PlayerEvent{Kind: Started, EntryID: entryOf(t, r, 4)})
+		wantQueue(t, r, sub, "rA5 fB2 fC3 fD6")
+	})
+}
+
+func TestRecoveryPromotionOfARequestSeparatesTheQueueFront(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, store, p, sub := separatedRoom(t, "XBCAADE", Config{})
+		p.send(PlayerEvent{Kind: Ended, EntryID: headOf(t, r)})
+		stateOf(t, r)
+		failNextCommit(store)
+		p.send(PlayerEvent{Kind: Started, EntryID: entryOf(t, r, 5)})
+		stateOf(t, r)
+		if got := queueOf(t, r); strings.HasPrefix(got, "rA4") || !strings.Contains(got, "rA4") {
+			t.Fatalf("queue %q after recovering the promoted A request, want a filler before rA4", got)
+		}
+		checkModel(t, r, sub)
+	})
+}
+
+func TestRecoveryDropsAGapWhoseRequestIsGone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, store, p, sub := separatedRoom(t, "XBCAADE", Config{})
+		p.send(PlayerEvent{Kind: Ended, EntryID: headOf(t, r)})
+		stateOf(t, r)
+		store.remove(5)
+		failNextCommit(store)
+		p.send(PlayerEvent{Kind: Started, EntryID: entryOf(t, r, 2)})
+		stateOf(t, r)
+		if got := queueOf(t, r); !strings.HasPrefix(got, "rA4 fC3") {
+			t.Fatalf("queue %q, want rA4 followed by the remaining fillers", got)
+		}
+		checkModel(t, r, sub)
 	})
 }

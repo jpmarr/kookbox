@@ -152,7 +152,7 @@ func (r *Room) planRequest(ctx context.Context, entries []*Entry, consecutiveOK 
 		}
 		accepted = append(accepted, req)
 	}
-	if err := r.fillGaps(ctx, p); err != nil {
+	if err := r.fillGaps(ctx, p, after); err != nil {
 		return nil, err
 	}
 	items = itemsOf(p.up)
@@ -193,8 +193,8 @@ func takeCopy(p *requestPlan, after *rules.Item, items []rules.Item, e *Entry) *
 	return &req
 }
 
-func (r *Room) fillGaps(ctx context.Context, p *requestPlan) error {
-	gaps := p.gaps
+func (r *Room) fillGaps(ctx context.Context, p *requestPlan, after *rules.Item) error {
+	gaps := openGaps(p.up, p.gaps, after)
 	p.gaps = nil
 	if len(gaps) == 0 {
 		return nil
@@ -235,6 +235,21 @@ func (r *Room) fillGaps(ctx context.Context, p *requestPlan) error {
 	return nil
 }
 
+// openGaps keeps one gap per run that still lacks a separator.
+func openGaps(up []*Entry, gaps []gap, after *rules.Item) []gap {
+	items := itemsOf(up)
+	seen := map[int]bool{}
+	var out []gap
+	for _, g := range gaps {
+		hi, ok := rules.Unseparated(after, items, slices.Index(up, g.before), g.artist)
+		if ok && !seen[hi] {
+			seen[hi] = true
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
 // dropSpec is what to drop: lead is an unstarted head going with drop, checked as a separator but removed without a queue op;
 // front also separates after from the queue's first request.
 type dropSpec struct {
@@ -251,11 +266,7 @@ func (r *Room) dropPlan(ctx context.Context, d dropSpec, separate bool) (*reques
 		drop = append([]*Entry{d.lead}, drop...)
 	}
 	p := &requestPlan{up: withHead(d.lead, r.upcoming), doomed: drop}
-	for _, g := range r.pendingGaps {
-		if slices.Contains(p.up, g.before) {
-			p.gaps = append(p.gaps, g)
-		}
-	}
+	p.gaps = slices.Clone(r.pendingGaps)
 	isRequest := func(e *Entry) bool { return e.Kind == Request }
 	requestsFirst := slices.Concat(
 		slices.DeleteFunc(slices.Clone(drop), func(e *Entry) bool { return !isRequest(e) }),
@@ -281,7 +292,7 @@ func (r *Room) dropPlan(ctx context.Context, d dropSpec, separate bool) (*reques
 	if !separate || r.cfg.AllowConsecutiveArtists {
 		p.gaps = nil
 	}
-	return p, r.fillGaps(ctx, p)
+	return p, r.fillGaps(ctx, p, d.after)
 }
 
 const separatorAttempts = 3

@@ -547,36 +547,55 @@ func (r *Room) redraw(ctx context.Context, after *rules.Item, replace, expired [
 		}
 	}
 	skip := r.unplayable(ctx)
+	draw := func(e *Entry, artist int64) (bool, error) {
+		opts := DrawOpts{Eligible: r.cfg.Eligible, ExcludeTracks: exclude, SkipSources: skip, Season: r.season(), ExcludeArtist: artist}
+		t, ok, err := r.cfg.Store.Draw(ctx, r.cfg.ID, opts, time.Now())
+		if err != nil || !ok {
+			return false, err
+		}
+		exclude = append(exclude, t.ID)
+		n := &Entry{Track: t, Kind: Filler, CreatedAt: time.Now()}
+		fresh[n] = true
+		up[slices.Index(up, e)] = n
+		removed = append(removed, e)
+		return true, nil
+	}
 	var gaps []gap
-	var undrawn []*Entry
+	var reserved []*Entry
 	for _, e := range replace {
 		i := slices.Index(up, e)
-		artist, separates := rules.Separates(after, itemsOf(up), i)
-		separates = separates && !r.cfg.AllowConsecutiveArtists
-		opts := DrawOpts{Eligible: r.cfg.Eligible, ExcludeTracks: exclude, SkipSources: skip, Season: r.season()}
-		if separates {
-			opts.ExcludeArtist = artist
+		if len(gaps) > 0 && i >= rules.RequestIndex(itemsOf(up)) && !slices.Contains(expired, e) {
+			reserved = append(reserved, e)
+			continue
 		}
-		t, ok, err := r.cfg.Store.Draw(ctx, r.cfg.ID, opts, time.Now())
+		artist, separates := rules.Separates(after, itemsOf(up), i)
+		if !separates || r.cfg.AllowConsecutiveArtists {
+			artist = 0
+		}
+		ok, err := draw(e, artist)
 		if err != nil {
 			return nil, nil, nil, nil, err
 		}
-		switch {
-		case ok:
-			exclude = append(exclude, t.ID)
-			n := &Entry{Track: t, Kind: Filler, CreatedAt: time.Now()}
-			fresh[n] = true
-			up[i] = n
-			removed = append(removed, e)
-		case separates:
-			gaps = append(gaps, gap{before: e, artist: artist})
-		default:
-			undrawn = append(undrawn, e)
+		if ok {
+			continue
 		}
+		if artist != 0 {
+			gaps = append(gaps, gap{before: e, artist: artist})
+			continue
+		}
+		up = without(up, e)
+		removed = append(removed, e)
 	}
 	up, removed, moved = respace(up, gaps, expired, removed, fresh)
-	for _, e := range undrawn {
-		if !slices.Contains(moved, e) {
+	for _, e := range reserved {
+		if slices.Contains(moved, e) {
+			continue
+		}
+		ok, err := draw(e, 0)
+		if err != nil {
+			return nil, nil, nil, nil, err
+		}
+		if !ok {
 			up = without(up, e)
 			removed = append(removed, e)
 		}
