@@ -366,6 +366,13 @@ func (s *session) handle(cmd *kookboxv1.Command) {
 		serviceCommand(s, id, kind.GetChart, s.g.cfg.Charter.GetChart, func(ok *kookboxv1.GetChartResult) *kookboxv1.Result {
 			return &kookboxv1.Result{Outcome: &kookboxv1.Result_GetChart{GetChart: ok}}
 		})
+	case *kookboxv1.Command_GetStats:
+		if s.unavailable(id, s.g.cfg.Charter == nil, "stats are not available") {
+			return
+		}
+		serviceCommand(s, id, kind.GetStats, s.g.cfg.Charter.GetStats, func(ok *kookboxv1.GetStatsResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_GetStats{GetStats: ok}}
+		})
 	default:
 		s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown command"))
 	}

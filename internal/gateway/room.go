@@ -69,10 +69,11 @@ type Browser interface {
 	Browse(ctx context.Context, p auth.Principal, room string, q *kookboxv1.Browse) (*kookboxv1.BrowseResult, *kookboxv1.Error)
 }
 
-// Charter answers chart queries; room is the slug of the room p's connection has joined, or "".
+// Charter answers chart and stats queries; room is the slug of the room p's connection has joined, or "".
 type Charter interface {
 	ListCharts(ctx context.Context, p auth.Principal, room string, q *kookboxv1.ListCharts) (*kookboxv1.ListChartsResult, *kookboxv1.Error)
 	GetChart(ctx context.Context, p auth.Principal, room string, q *kookboxv1.GetChart) (*kookboxv1.GetChartResult, *kookboxv1.Error)
+	GetStats(ctx context.Context, p auth.Principal, room string, q *kookboxv1.GetStats) (*kookboxv1.GetStatsResult, *kookboxv1.Error)
 }
 
 // Rater sets a user's track ratings.
