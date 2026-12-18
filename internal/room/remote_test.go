@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
 	"github.com/jpmarr/kookbox/internal/auth"
@@ -248,4 +249,29 @@ func upcoming(r *Room) []string {
 		}
 	})
 	return out
+}
+
+func TestRestoredQueueDropsUnplayableFillers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := newMemStore(4, song)
+		store.add(Track{ID: 2, Source: "remote", SourceRef: "2", Duration: song})
+		order := []*Entry{{Track: store.tracks[2], Kind: Filler}, {Track: store.tracks[3], Kind: Filler}}
+		if err := store.Commit(t.Context(), 1, Change{Order: order}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		remote := &fakeRemote{store: store, blocked: "Spotify is resting"}
+		p := &scriptedPlayer{}
+		r, _ := startRoom(t, Config{Store: store, Players: p.factory(), Upcoming: 2, Remote: remote})
+		join(t, r, &subscriber{}, "", 0)
+		synctest.Wait()
+		p.mu.Lock()
+		cues := slices.Clone(p.cues)
+		p.mu.Unlock()
+		if len(cues) == 0 || cues[0] != order[1].key() {
+			t.Fatalf("cues %v, want the local filler %s first", cues, order[1].key())
+		}
+		if got := upcoming(r); slices.Contains(got, "f2") {
+			t.Fatalf("queue %v kept the unplayable filler", got)
+		}
+	})
 }

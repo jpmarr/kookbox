@@ -85,8 +85,8 @@ type Config struct {
 	Now         func() time.Time
 	// LinkGuard, if set, runs install once a consent attempt has been verified, e.g. after stopping playback.
 	LinkGuard func(ctx context.Context, install func() error) error
-	// OnQuota, if set, is told when Spotify starts resting and until when.
-	OnQuota func(until time.Time)
+	// OnChange, if set, runs after the account is marked for relinking or starts a quota rest.
+	OnChange func()
 }
 
 // Account holds the host's link and hands out access tokens.
@@ -334,7 +334,7 @@ func (a *Account) token(ctx context.Context) (string, error) {
 	refresh, err := a.cfg.Key.Open(row.RefreshToken, refreshAD)
 	if err != nil {
 		a.log.Error("spotify: stored token unreadable (was KOOKBOX_SECRET_KEY or secret.key changed?); link Spotify again", "err", err)
-		if err := a.cfg.Queries.MarkSpotifyRelink(ctx, row.Generation); err != nil {
+		if err := a.markRelink(ctx, row.Generation); err != nil {
 			return "", err
 		}
 		return "", ErrRelink
@@ -349,7 +349,7 @@ func (a *Account) token(ctx context.Context) (string, error) {
 	})
 	var te *tokenError
 	if errors.As(err, &te) && te.code == "invalid_grant" {
-		if err := a.cfg.Queries.MarkSpotifyRelink(ctx, row.Generation); err != nil {
+		if err := a.markRelink(ctx, row.Generation); err != nil {
 			return "", err
 		}
 		return "", ErrRelink
@@ -358,7 +358,7 @@ func (a *Account) token(ctx context.Context) (string, error) {
 		return "", err
 	}
 	if missingScopes(tok.scope) {
-		if err := a.cfg.Queries.MarkSpotifyRelink(ctx, row.Generation); err != nil {
+		if err := a.markRelink(ctx, row.Generation); err != nil {
 			return "", err
 		}
 		return "", ErrScope
@@ -391,12 +391,26 @@ func (a *Account) invalidate(access string) {
 	a.mu.Unlock()
 }
 
+func (a *Account) markRelink(ctx context.Context, generation int64) error {
+	if err := a.cfg.Queries.MarkSpotifyRelink(ctx, generation); err != nil {
+		return err
+	}
+	a.changed()
+	return nil
+}
+
+func (a *Account) changed() {
+	if a.cfg.OnChange != nil {
+		a.cfg.OnChange()
+	}
+}
+
 func (a *Account) quotaExceeded(ctx context.Context) {
 	next := a.now().Truncate(time.Hour).Add(time.Hour)
 	if err := a.cfg.Queries.SetSpotifyQuotaUntil(ctx, next.UnixMilli()); err != nil {
 		a.log.Warn("spotify: recording the quota stop failed", "err", err)
-	} else if a.cfg.OnQuota != nil {
-		a.cfg.OnQuota(next)
+	} else {
+		a.changed()
 	}
 	a.log.Warn("spotify quota exceeded; Spotify is paused until the next hour", "until", next)
 }

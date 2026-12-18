@@ -822,7 +822,7 @@ func TestSpotifyFillerFollowsWhetherTheRoomCanPlay(t *testing.T) {
 	if err := f.st.SetSpotifyQuotaUntil(t.Context(), until.UnixMilli()); err != nil {
 		t.Fatal(err)
 	}
-	f.svc.quotaUntil(until)
+	f.svc.accountChanged()
 	if got := cat.Unplayable(t.Context(), f.room); !slices.Equal(got, []string{"spotify"}) {
 		t.Fatalf("resting: %v", got)
 	}

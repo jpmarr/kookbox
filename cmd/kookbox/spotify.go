@@ -86,11 +86,11 @@ func newSpotifyService(ctx context.Context, cfg *spotifyEnv, st *store.Store, au
 	s.acct = spotify.NewAccount(spotify.Config{
 		ClientID: s.clientID, RedirectURI: cfg.redirect.String(), Key: cfg.key, Queries: st.Queries, Logger: logger,
 		AccountsURL: cfg.accountsURL, APIURL: cfg.apiURL, ImageURL: cfg.imageURL, LinkGuard: s.withPlaybackStopped,
-		OnQuota: s.quotaUntil,
+		OnChange: s.accountChanged,
 	})
 	s.Source = spotify.NewSource(s.acct)
 	if until := time.UnixMilli(row.QuotaUntil); until.After(time.Now()) {
-		s.quotaUntil(until)
+		s.wakeAt(until)
 	}
 	return s, nil
 }
@@ -101,15 +101,21 @@ func (s *spotifyService) changed() {
 	}
 }
 
-// quotaUntil tells rooms Spotify is resting now and again once it may play.
-func (s *spotifyService) quotaUntil(until time.Time) {
+func (s *spotifyService) accountChanged() {
+	if st, err := s.acct.Status(context.Background()); err == nil && !st.QuotaUntil.IsZero() {
+		s.wakeAt(st.QuotaUntil)
+	}
+	s.changed()
+}
+
+// wakeAt tells rooms when a quota rest ends.
+func (s *spotifyService) wakeAt(until time.Time) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.quota != nil {
 		s.quota.Stop()
 	}
 	s.quota = time.AfterFunc(time.Until(until), s.changed)
-	s.mu.Unlock()
-	s.changed()
 }
 
 func (s *spotifyService) clientID() string {
@@ -310,6 +316,7 @@ func (s *spotifyService) withPlaybackStopped(ctx context.Context, f func() error
 	defer s.changed()
 	s.held.Store(true)
 	defer s.held.Store(false)
+	s.changed()
 	if err := s.recheck(ctx, s.stopWithin); err != nil {
 		return err
 	}
@@ -762,6 +769,7 @@ func (s *spotifyService) serveSetRoom(w http.ResponseWriter, r *http.Request, p 
 			err = s.st.DisableOtherRoomSpotify(r.Context(), roomID)
 		}
 		if err == nil {
+			s.changed()
 			err = s.recheck(r.Context(), s.stopWithin)
 		}
 	}
@@ -794,6 +802,7 @@ func (s *spotifyService) serveSetRoom(w http.ResponseWriter, r *http.Request, p 
 		delete(s.faults, *in.DeviceID)
 		s.mu.Unlock()
 	}
+	s.changed()
 	if err := s.recheck(r.Context(), s.stopWithin); err != nil {
 		writeAPIError(w, http.StatusServiceUnavailable, "Saved, but Spotify hasn't confirmed it stopped playing: check the device")
 		return

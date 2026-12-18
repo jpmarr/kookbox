@@ -607,6 +607,9 @@ func (r *Room) restore(ctx context.Context) error {
 	r.sweepPolls()
 	r.resync()
 	r.cued = staleCue
+	if err := r.dropUnplayable(ctx); err != nil {
+		return err
+	}
 	if err := r.refill(ctx); err != nil {
 		return err
 	}
@@ -744,6 +747,9 @@ func (r *Room) load(ctx context.Context) error {
 		return err
 	}
 	if err := r.loadEvents(ctx); err != nil {
+		return err
+	}
+	if err := r.dropUnplayable(ctx); err != nil {
 		return err
 	}
 	if err := r.refill(ctx); err != nil {
@@ -1154,10 +1160,22 @@ func (r *Room) libraryChanged(ctx context.Context) error {
 	for _, id := range gone {
 		isGone[id] = true
 	}
-	skip := r.unplayable(ctx)
-	drop := func(e *Entry) bool {
-		return isGone[e.ID] || (e.Kind == Filler && slices.Contains(skip, e.Track.Source))
+	unplayable := r.unplayableFiller(ctx)
+	queued, err := r.dropUnstarted(ctx, func(e *Entry) bool { return isGone[e.ID] || unplayable(e) })
+	if err != nil {
+		return err
 	}
+	ops := append(removeOps(queued), r.refreshTracks(ctx)...)
+	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UNSPECIFIED, "", ops)
+	if err := r.refill(ctx); err != nil {
+		return err
+	}
+	r.recue()
+	return nil
+}
+
+// dropUnstarted removes the matching upcoming entries, and the head unless it has started; it returns the upcoming ones.
+func (r *Room) dropUnstarted(ctx context.Context, drop func(*Entry) bool) ([]*Entry, error) {
 	var queued []*Entry
 	for _, e := range r.upcoming {
 		if drop(e) {
@@ -1170,24 +1188,30 @@ func (r *Room) libraryChanged(ctx context.Context) error {
 		removed = append(slices.Clone(queued), head)
 		head = nil
 	}
-	if len(removed) > 0 {
-		up := without(r.upcoming, queued...)
-		if err := r.commit(ctx, Change{Removed: removed, Order: withHead(head, up)}); err != nil {
-			return err
-		}
-		r.head, r.upcoming = head, up
-		r.sweepPolls()
-		if headGone {
-			r.publishTrack()
-		}
+	if len(removed) == 0 {
+		return nil, nil
 	}
-	ops := append(removeOps(queued), r.refreshTracks(ctx)...)
-	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UNSPECIFIED, "", ops)
-	if err := r.refill(ctx); err != nil {
-		return err
+	up := without(r.upcoming, queued...)
+	if err := r.commit(ctx, Change{Removed: removed, Order: withHead(head, up)}); err != nil {
+		return nil, err
 	}
-	r.recue()
-	return nil
+	r.head, r.upcoming = head, up
+	r.sweepPolls()
+	if headGone {
+		r.publishTrack()
+	}
+	return queued, nil
+}
+
+func (r *Room) unplayableFiller(ctx context.Context) func(*Entry) bool {
+	skip := r.unplayable(ctx)
+	return func(e *Entry) bool { return e.Kind == Filler && slices.Contains(skip, e.Track.Source) }
+}
+
+func (r *Room) dropUnplayable(ctx context.Context) error {
+	queued, err := r.dropUnstarted(ctx, r.unplayableFiller(ctx))
+	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_FILLER, "", removeOps(queued))
+	return err
 }
 
 func (r *Room) unplayable(ctx context.Context) []string {
