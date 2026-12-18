@@ -1576,11 +1576,13 @@ func (x *ListChartsResult) GetCharts() []*ChartInfo {
 	return nil
 }
 
-// Drill-down charts (those with a parent) need parent_id: a user id, or a track's library id.
+// Drill-down charts (those with a parent) need parent_id (a user id, or a track's library id) or parent_track.
 type GetChart struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ChartId       string                 `protobuf:"bytes,1,opt,name=chart_id,json=chartId,proto3" json:"chart_id,omitempty"`
-	ParentId      string                 `protobuf:"bytes,2,opt,name=parent_id,json=parentId,proto3" json:"parent_id,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	ChartId  string                 `protobuf:"bytes,1,opt,name=chart_id,json=chartId,proto3" json:"chart_id,omitempty"`
+	ParentId string                 `protobuf:"bytes,2,opt,name=parent_id,json=parentId,proto3" json:"parent_id,omitempty"`
+	// A track parent by its public ref, for callers that only have a queue entry; it overrides parent_id.
+	ParentTrack   *TrackRef `protobuf:"bytes,3,opt,name=parent_track,json=parentTrack,proto3" json:"parent_track,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1627,6 +1629,13 @@ func (x *GetChart) GetParentId() string {
 		return x.ParentId
 	}
 	return ""
+}
+
+func (x *GetChart) GetParentTrack() *TrackRef {
+	if x != nil {
+		return x.ParentTrack
+	}
+	return nil
 }
 
 type GetChartResult struct {
@@ -3996,10 +4005,11 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\n" +
 	"ListCharts\"A\n" +
 	"\x10ListChartsResult\x12-\n" +
-	"\x06charts\x18\x01 \x03(\v2\x15.kookbox.v1.ChartInfoR\x06charts\"B\n" +
+	"\x06charts\x18\x01 \x03(\v2\x15.kookbox.v1.ChartInfoR\x06charts\"{\n" +
 	"\bGetChart\x12\x19\n" +
 	"\bchart_id\x18\x01 \x01(\tR\achartId\x12\x1b\n" +
-	"\tparent_id\x18\x02 \x01(\tR\bparentId\"\x85\x01\n" +
+	"\tparent_id\x18\x02 \x01(\tR\bparentId\x127\n" +
+	"\fparent_track\x18\x03 \x01(\v2\x14.kookbox.v1.TrackRefR\vparentTrack\"\x85\x01\n" +
 	"\x0eGetChartResult\x12+\n" +
 	"\x05chart\x18\x01 \x01(\v2\x15.kookbox.v1.ChartInfoR\x05chart\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x120\n" +
@@ -4290,51 +4300,52 @@ var file_kookbox_v1_command_proto_depIdxs = []int32{
 	55, // 32: kookbox.v1.Rate.track:type_name -> kookbox.v1.TrackRef
 	10, // 33: kookbox.v1.Rate.node:type_name -> kookbox.v1.BrowseNode
 	20, // 34: kookbox.v1.ListChartsResult.charts:type_name -> kookbox.v1.ChartInfo
-	20, // 35: kookbox.v1.GetChartResult.chart:type_name -> kookbox.v1.ChartInfo
-	21, // 36: kookbox.v1.GetChartResult.entries:type_name -> kookbox.v1.ChartEntry
-	2,  // 37: kookbox.v1.ChartInfo.entity:type_name -> kookbox.v1.ChartEntity
-	2,  // 38: kookbox.v1.ChartInfo.parent:type_name -> kookbox.v1.ChartEntity
-	55, // 39: kookbox.v1.ChartEntry.track:type_name -> kookbox.v1.TrackRef
-	58, // 40: kookbox.v1.Vote.choice:type_name -> kookbox.v1.VoteChoice
-	59, // 41: kookbox.v1.Ban.target:type_name -> kookbox.v1.BanTarget
-	59, // 42: kookbox.v1.Unban.target:type_name -> kookbox.v1.BanTarget
-	60, // 43: kookbox.v1.SetPolicy.spec:type_name -> kookbox.v1.PolicySpec
-	54, // 44: kookbox.v1.Result.error:type_name -> kookbox.v1.Error
-	30, // 45: kookbox.v1.Result.join_room:type_name -> kookbox.v1.JoinRoomResult
-	31, // 46: kookbox.v1.Result.request:type_name -> kookbox.v1.RequestResult
-	52, // 47: kookbox.v1.Result.search:type_name -> kookbox.v1.SearchResult
-	32, // 48: kookbox.v1.Result.skip:type_name -> kookbox.v1.SkipResult
-	35, // 49: kookbox.v1.Result.vote:type_name -> kookbox.v1.VoteResult
-	36, // 50: kookbox.v1.Result.set_transport:type_name -> kookbox.v1.SetTransportResult
-	37, // 51: kookbox.v1.Result.set_volume:type_name -> kookbox.v1.SetVolumeResult
-	38, // 52: kookbox.v1.Result.ban:type_name -> kookbox.v1.BanResult
-	39, // 53: kookbox.v1.Result.unban:type_name -> kookbox.v1.UnbanResult
-	40, // 54: kookbox.v1.Result.set_policy:type_name -> kookbox.v1.SetPolicyResult
-	41, // 55: kookbox.v1.Result.set_room_time_zone:type_name -> kookbox.v1.SetRoomTimeZoneResult
-	43, // 56: kookbox.v1.Result.update_room_theme:type_name -> kookbox.v1.UpdateRoomThemeResult
-	11, // 57: kookbox.v1.Result.browse:type_name -> kookbox.v1.BrowseResult
-	45, // 58: kookbox.v1.Result.put_room_event:type_name -> kookbox.v1.PutRoomEventResult
-	47, // 59: kookbox.v1.Result.delete_room_event:type_name -> kookbox.v1.DeleteRoomEventResult
-	49, // 60: kookbox.v1.Result.list_room_events:type_name -> kookbox.v1.ListRoomEventsResult
-	51, // 61: kookbox.v1.Result.set_track_seasons:type_name -> kookbox.v1.SetTrackSeasonsResult
-	14, // 62: kookbox.v1.Result.rate:type_name -> kookbox.v1.RateResult
-	17, // 63: kookbox.v1.Result.list_charts:type_name -> kookbox.v1.ListChartsResult
-	19, // 64: kookbox.v1.Result.get_chart:type_name -> kookbox.v1.GetChartResult
-	34, // 65: kookbox.v1.Result.clear_dedication:type_name -> kookbox.v1.ClearDedicationResult
-	61, // 66: kookbox.v1.PutRoomEvent.event:type_name -> kookbox.v1.RoomEvent
-	61, // 67: kookbox.v1.ListRoomEventsResult.events:type_name -> kookbox.v1.RoomEvent
-	55, // 68: kookbox.v1.SetTrackSeasons.track:type_name -> kookbox.v1.TrackRef
-	62, // 69: kookbox.v1.SetTrackSeasons.seasons:type_name -> kookbox.v1.TrackSeason
-	57, // 70: kookbox.v1.SearchResult.tracks:type_name -> kookbox.v1.Track
-	53, // 71: kookbox.v1.SearchResult.groups:type_name -> kookbox.v1.SearchGroup
-	57, // 72: kookbox.v1.SearchGroup.tracks:type_name -> kookbox.v1.Track
-	3,  // 73: kookbox.v1.SearchGroup.status:type_name -> kookbox.v1.SearchGroupStatus
-	4,  // 74: kookbox.v1.Error.code:type_name -> kookbox.v1.ErrorCode
-	75, // [75:75] is the sub-list for method output_type
-	75, // [75:75] is the sub-list for method input_type
-	75, // [75:75] is the sub-list for extension type_name
-	75, // [75:75] is the sub-list for extension extendee
-	0,  // [0:75] is the sub-list for field type_name
+	55, // 35: kookbox.v1.GetChart.parent_track:type_name -> kookbox.v1.TrackRef
+	20, // 36: kookbox.v1.GetChartResult.chart:type_name -> kookbox.v1.ChartInfo
+	21, // 37: kookbox.v1.GetChartResult.entries:type_name -> kookbox.v1.ChartEntry
+	2,  // 38: kookbox.v1.ChartInfo.entity:type_name -> kookbox.v1.ChartEntity
+	2,  // 39: kookbox.v1.ChartInfo.parent:type_name -> kookbox.v1.ChartEntity
+	55, // 40: kookbox.v1.ChartEntry.track:type_name -> kookbox.v1.TrackRef
+	58, // 41: kookbox.v1.Vote.choice:type_name -> kookbox.v1.VoteChoice
+	59, // 42: kookbox.v1.Ban.target:type_name -> kookbox.v1.BanTarget
+	59, // 43: kookbox.v1.Unban.target:type_name -> kookbox.v1.BanTarget
+	60, // 44: kookbox.v1.SetPolicy.spec:type_name -> kookbox.v1.PolicySpec
+	54, // 45: kookbox.v1.Result.error:type_name -> kookbox.v1.Error
+	30, // 46: kookbox.v1.Result.join_room:type_name -> kookbox.v1.JoinRoomResult
+	31, // 47: kookbox.v1.Result.request:type_name -> kookbox.v1.RequestResult
+	52, // 48: kookbox.v1.Result.search:type_name -> kookbox.v1.SearchResult
+	32, // 49: kookbox.v1.Result.skip:type_name -> kookbox.v1.SkipResult
+	35, // 50: kookbox.v1.Result.vote:type_name -> kookbox.v1.VoteResult
+	36, // 51: kookbox.v1.Result.set_transport:type_name -> kookbox.v1.SetTransportResult
+	37, // 52: kookbox.v1.Result.set_volume:type_name -> kookbox.v1.SetVolumeResult
+	38, // 53: kookbox.v1.Result.ban:type_name -> kookbox.v1.BanResult
+	39, // 54: kookbox.v1.Result.unban:type_name -> kookbox.v1.UnbanResult
+	40, // 55: kookbox.v1.Result.set_policy:type_name -> kookbox.v1.SetPolicyResult
+	41, // 56: kookbox.v1.Result.set_room_time_zone:type_name -> kookbox.v1.SetRoomTimeZoneResult
+	43, // 57: kookbox.v1.Result.update_room_theme:type_name -> kookbox.v1.UpdateRoomThemeResult
+	11, // 58: kookbox.v1.Result.browse:type_name -> kookbox.v1.BrowseResult
+	45, // 59: kookbox.v1.Result.put_room_event:type_name -> kookbox.v1.PutRoomEventResult
+	47, // 60: kookbox.v1.Result.delete_room_event:type_name -> kookbox.v1.DeleteRoomEventResult
+	49, // 61: kookbox.v1.Result.list_room_events:type_name -> kookbox.v1.ListRoomEventsResult
+	51, // 62: kookbox.v1.Result.set_track_seasons:type_name -> kookbox.v1.SetTrackSeasonsResult
+	14, // 63: kookbox.v1.Result.rate:type_name -> kookbox.v1.RateResult
+	17, // 64: kookbox.v1.Result.list_charts:type_name -> kookbox.v1.ListChartsResult
+	19, // 65: kookbox.v1.Result.get_chart:type_name -> kookbox.v1.GetChartResult
+	34, // 66: kookbox.v1.Result.clear_dedication:type_name -> kookbox.v1.ClearDedicationResult
+	61, // 67: kookbox.v1.PutRoomEvent.event:type_name -> kookbox.v1.RoomEvent
+	61, // 68: kookbox.v1.ListRoomEventsResult.events:type_name -> kookbox.v1.RoomEvent
+	55, // 69: kookbox.v1.SetTrackSeasons.track:type_name -> kookbox.v1.TrackRef
+	62, // 70: kookbox.v1.SetTrackSeasons.seasons:type_name -> kookbox.v1.TrackSeason
+	57, // 71: kookbox.v1.SearchResult.tracks:type_name -> kookbox.v1.Track
+	53, // 72: kookbox.v1.SearchResult.groups:type_name -> kookbox.v1.SearchGroup
+	57, // 73: kookbox.v1.SearchGroup.tracks:type_name -> kookbox.v1.Track
+	3,  // 74: kookbox.v1.SearchGroup.status:type_name -> kookbox.v1.SearchGroupStatus
+	4,  // 75: kookbox.v1.Error.code:type_name -> kookbox.v1.ErrorCode
+	76, // [76:76] is the sub-list for method output_type
+	76, // [76:76] is the sub-list for method input_type
+	76, // [76:76] is the sub-list for extension type_name
+	76, // [76:76] is the sub-list for extension extendee
+	0,  // [0:76] is the sub-list for field type_name
 }
 
 func init() { file_kookbox_v1_command_proto_init() }

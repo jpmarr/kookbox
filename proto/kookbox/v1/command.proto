@@ -158,10 +158,12 @@ message ListChartsResult {
   repeated ChartInfo charts = 1;
 }
 
-// Drill-down charts (those with a parent) need parent_id: a user id, or a track's library id.
+// Drill-down charts (those with a parent) need parent_id (a user id, or a track's library id) or parent_track.
 message GetChart {
   string chart_id = 1;
   string parent_id = 2;
+  // A track parent by its public ref, for callers that only have a queue entry; it overrides parent_id.
+  TrackRef parent_track = 3;
 }
 
 message GetChartResult {

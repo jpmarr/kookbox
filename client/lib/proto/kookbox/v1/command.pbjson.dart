@@ -673,13 +673,22 @@ const GetChart$json = {
   '2': [
     {'1': 'chart_id', '3': 1, '4': 1, '5': 9, '10': 'chartId'},
     {'1': 'parent_id', '3': 2, '4': 1, '5': 9, '10': 'parentId'},
+    {
+      '1': 'parent_track',
+      '3': 3,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.TrackRef',
+      '10': 'parentTrack'
+    },
   ],
 };
 
 /// Descriptor for `GetChart`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List getChartDescriptor = $convert.base64Decode(
     'CghHZXRDaGFydBIZCghjaGFydF9pZBgBIAEoCVIHY2hhcnRJZBIbCglwYXJlbnRfaWQYAiABKA'
-    'lSCHBhcmVudElk');
+    'lSCHBhcmVudElkEjcKDHBhcmVudF90cmFjaxgDIAEoCzIULmtvb2tib3gudjEuVHJhY2tSZWZS'
+    'C3BhcmVudFRyYWNr');
 
 @$core.Deprecated('Use getChartResultDescriptor instead')
 const GetChartResult$json = {

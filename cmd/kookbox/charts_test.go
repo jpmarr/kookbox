@@ -54,6 +54,21 @@ func TestCharter(t *testing.T) {
 		got.GetTrack().GetSource() != "local" || got.GetTrack().GetId() != got.GetId() {
 		t.Errorf("entry %v: local tracks must use the library id, never the file path", got)
 	}
+	remote, err := st.UpsertTrack(ctx, db.UpsertTrackParams{Source: "spotify", SourceRef: "sp1", Title: "Beta", Now: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AppendPlayEvent(ctx, db.AppendPlayEventParams{RoomID: room.ID, TrackID: sql.NullInt64{Int64: remote, Valid: true},
+		UserID: sql.NullString{String: "dev:amy", Valid: true}, SubjectUserID: sql.NullString{String: "dev:amy", Valid: true},
+		Kind: "requested", At: 1}); err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []*kookboxv1.TrackRef{{Source: "local", Id: got.GetId()}, {Source: "spotify", Id: "sp1"}} {
+		byRef, e := c.GetChart(ctx, amy, "main", &kookboxv1.GetChart{ChartId: "track-requesters", ParentTrack: ref})
+		if e != nil || len(byRef.GetEntries()) != 1 || byRef.GetEntries()[0].GetId() != "dev:amy" {
+			t.Errorf("track-requesters by %v: %v, %v", ref, byRef, e)
+		}
+	}
 	users, e := c.GetChart(ctx, amy, "main", &kookboxv1.GetChart{ChartId: "top-requesters"})
 	if e != nil || len(users.GetEntries()) != 1 || users.GetEntries()[0].GetTrack() != nil {
 		t.Errorf("user chart %v, %v", users, e)
@@ -70,6 +85,8 @@ func TestCharter(t *testing.T) {
 		"not a member":  {auth.Principal{UserID: "bob"}, "main", &kookboxv1.GetChart{ChartId: "narky"}, kookboxv1.ErrorCode_ERROR_CODE_DENIED},
 		"unknown chart": {amy, "main", &kookboxv1.GetChart{ChartId: "nope"}, kookboxv1.ErrorCode_ERROR_CODE_INVALID},
 		"bad parent":    {amy, "main", &kookboxv1.GetChart{ChartId: "user-requests", ParentId: "zed"}, kookboxv1.ErrorCode_ERROR_CODE_INVALID},
+		"unknown track": {amy, "main", &kookboxv1.GetChart{ChartId: "track-requesters", ParentTrack: &kookboxv1.TrackRef{Source: "spotify", Id: "nope"}},
+			kookboxv1.ErrorCode_ERROR_CODE_INVALID},
 	} {
 		if _, e := c.GetChart(ctx, call.p, call.room, call.q); e.GetCode() != call.want {
 			t.Errorf("%s: %v, want %v", name, e, call.want)

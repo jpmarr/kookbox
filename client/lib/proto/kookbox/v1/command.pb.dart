@@ -1633,15 +1633,17 @@ class ListChartsResult extends $pb.GeneratedMessage {
   $pb.PbList<ChartInfo> get charts => $_getList(0);
 }
 
-/// Drill-down charts (those with a parent) need parent_id: a user id, or a track's library id.
+/// Drill-down charts (those with a parent) need parent_id (a user id, or a track's library id) or parent_track.
 class GetChart extends $pb.GeneratedMessage {
   factory GetChart({
     $core.String? chartId,
     $core.String? parentId,
+    $0.TrackRef? parentTrack,
   }) {
     final result = GetChart._();
     if (chartId != null) result.chartId = chartId;
     if (parentId != null) result.parentId = parentId;
+    if (parentTrack != null) result.parentTrack = parentTrack;
     return result;
   }
 
@@ -1660,6 +1662,8 @@ class GetChart extends $pb.GeneratedMessage {
       createEmptyInstance: GetChart.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'chartId')
     ..aOS(2, _omitFieldNames ? '' : 'parentId')
+    ..aOM<$0.TrackRef>(3, _omitFieldNames ? '' : 'parentTrack',
+        subBuilder: $0.TrackRef.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1699,6 +1703,18 @@ class GetChart extends $pb.GeneratedMessage {
   $core.bool hasParentId() => $_has(1);
   @$pb.TagNumber(2)
   void clearParentId() => $_clearField(2);
+
+  /// A track parent by its public ref, for callers that only have a queue entry; it overrides parent_id.
+  @$pb.TagNumber(3)
+  $0.TrackRef get parentTrack => $_getN(2);
+  @$pb.TagNumber(3)
+  set parentTrack($0.TrackRef value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasParentTrack() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearParentTrack() => $_clearField(3);
+  @$pb.TagNumber(3)
+  $0.TrackRef ensureParentTrack() => $_ensure(2);
 }
 
 class GetChartResult extends $pb.GeneratedMessage {
