@@ -677,14 +677,39 @@ void main() {
       h.conn.setMyRating('np', 2);
       expect(h.conn.view.room.myRating, 2);
       expect(h.conn.view.status, LinkStatus.live);
+      h.event(
+        Event(
+          roomId: room,
+          myRating: MyRating(entryId: 'np', stars: 3),
+        ),
+      );
+      expect(h.conn.view.room.myRating, 3);
+      h.event(
+        Event(
+          roomId: room,
+          myRating: MyRating(entryId: 'np'),
+        ),
+      );
+      expect(h.conn.view.room.myRating, isNull);
+      h.event(
+        Event(
+          roomId: room,
+          myRating: MyRating(entryId: 'old', stars: 1),
+        ),
+      );
+      expect(h.conn.view.room.myRating, isNull);
     });
   });
 
   test('forgetting the snapshot rejoins with an empty cursor', () {
     fakeAsync((async) {
       final h = Harness(async)..conn.start();
-      h.live(seq: 5);
+      h.openAndJoin();
+      h.joined(epoch: 'e1', seq: 5);
+      h.event(snapshotEvent(room, 5, now: entry('np')));
+      h.conn.setMyRating('np', 2);
       h.conn.forgetSnapshot();
+      expect(h.conn.view.room.myRating, isNull, reason: 'not the new user');
       h.t.serverClose(1001);
       async.elapse(const Duration(seconds: 1));
       final join = h.openAndJoin();

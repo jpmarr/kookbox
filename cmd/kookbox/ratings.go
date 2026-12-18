@@ -30,7 +30,7 @@ var starRange = map[kookboxv1.SearchFilter][2]int{
 }
 
 func effectiveFilter(f kookboxv1.SearchFilter, ratedBy string) kookboxv1.SearchFilter {
-	if ratedBy != "" && f == kookboxv1.SearchFilter_SEARCH_FILTER_UNSPECIFIED {
+	if _, rating := starRange[f]; ratedBy != "" && !rating {
 		return kookboxv1.SearchFilter_SEARCH_FILTER_RATED
 	}
 	return f
@@ -154,7 +154,7 @@ func nodeTarget(node *kookboxv1.BrowseNode) (store.RateTarget, bool) {
 
 const projectTimeout = 2 * time.Second
 
-// projector adds the listener's own stars to TrackChanged and Snapshot.
+// projector adds the listener's own stars to TrackChanged, Snapshot and MyRating.
 func (r *rater) projector(p auth.Principal, ev *kookboxv1.Event) *kookboxv1.Event {
 	if p.Display != 0 || p.UserID == "" {
 		return ev
@@ -165,6 +165,8 @@ func (r *rater) projector(p auth.Principal, ev *kookboxv1.Event) *kookboxv1.Even
 		entry = b.TrackChanged.GetEntry()
 	case *kookboxv1.Event_Snapshot:
 		entry = b.Snapshot.GetNowPlaying()
+	case *kookboxv1.Event_MyRating:
+		entry = &kookboxv1.QueueEntry{Track: &kookboxv1.Track{Ref: b.MyRating.GetTrack()}}
 	}
 	if entry == nil {
 		return ev
@@ -181,6 +183,8 @@ func (r *rater) projector(p auth.Principal, ev *kookboxv1.Event) *kookboxv1.Even
 		b.TrackChanged.MyRating = &stars
 	case *kookboxv1.Event_Snapshot:
 		b.Snapshot.NowPlayingMyRating = &stars
+	case *kookboxv1.Event_MyRating:
+		b.MyRating.Stars = &stars
 	}
 	return out
 }

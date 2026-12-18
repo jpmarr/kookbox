@@ -148,6 +148,14 @@ Map<String, Envelope> goldens() => {
         ),
       ),
   ),
+  'event_my_rating': event(
+    Event(roomId: 'room-1', atUnixMs: atMs)
+      ..myRating = MyRating(
+        entryId: 'e2',
+        track: TrackRef(source: 'local', id: 't-42'),
+        stars: 2,
+      ),
+  ),
   'event_progress_changed': event(
     Event(roomId: 'room-1', atUnixMs: atMs)
       ..progressChanged = ProgressChanged(

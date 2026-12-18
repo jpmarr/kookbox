@@ -145,6 +145,7 @@ func (r *Room) join(sub gateway.Subscription, epoch string, lastSeq uint64) {
 	r.connected(sub)
 	if resumed {
 		r.sendProgress(sub, r.progressEvent())
+		r.sendMyRating(sub)
 	}
 	r.sendWindow(sub, true, time.Now())
 	r.armPolicyTimer()
@@ -174,6 +175,22 @@ func (r *Room) broadcastProgress() {
 	pe := r.progressEvent()
 	for sub := range r.subs {
 		r.sendProgress(sub, pe)
+	}
+}
+
+func (r *Room) sendMyRating(sub gateway.Subscription) {
+	now := r.head
+	if now == nil {
+		now = r.lastHead
+	}
+	if p := sub.Principal(); now == nil || p.Display != 0 || p.UserID == "" {
+		return
+	}
+	e := r.render(now)
+	ev := &kookboxv1.Event{RoomId: r.cfg.Slug, AtUnixMs: time.Now().UnixMilli(), Body: &kookboxv1.Event_MyRating{
+		MyRating: &kookboxv1.MyRating{EntryId: e.GetId(), Track: e.GetTrack().GetRef()}}}
+	if !sub.Deliver(ev) {
+		r.dropSub(sub)
 	}
 }
 

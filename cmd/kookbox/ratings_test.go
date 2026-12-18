@@ -125,6 +125,10 @@ func TestRaterProjectsOwnRating(t *testing.T) {
 	if got := r.projector(auth.Principal{UserID: "amy"}, snap); got.GetSnapshot().GetNowPlayingMyRating() != 3 {
 		t.Errorf("amy's Snapshot = %v", got)
 	}
+	mine := &kookboxv1.Event{Body: &kookboxv1.Event_MyRating{MyRating: &kookboxv1.MyRating{EntryId: "e1", Track: localRef(l.t1)}}}
+	if got := r.projector(auth.Principal{UserID: "amy"}, mine); got.GetMyRating().GetStars() != 3 || got.GetMyRating().GetEntryId() != "e1" {
+		t.Errorf("amy's MyRating = %v", got)
+	}
 	for name, p := range map[string]auth.Principal{"unrated": {UserID: "ben"}, "display": {UserID: "amy", Display: 1}} {
 		if got := r.projector(p, changed); got != changed {
 			t.Errorf("%s: event changed: %v", name, got)
@@ -133,6 +137,19 @@ func TestRaterProjectsOwnRating(t *testing.T) {
 	idle := &kookboxv1.Event{Body: &kookboxv1.Event_TrackChanged{TrackChanged: &kookboxv1.TrackChanged{}}}
 	if got := r.projector(auth.Principal{UserID: "amy"}, idle); got != idle {
 		t.Errorf("idle TrackChanged changed: %v", got)
+	}
+}
+
+func TestEffectiveFilter(t *testing.T) {
+	recent, two, rated := kookboxv1.SearchFilter_SEARCH_FILTER_RECENTLY_ADDED, kookboxv1.SearchFilter_SEARCH_FILTER_TWO_STARS, kookboxv1.SearchFilter_SEARCH_FILTER_RATED
+	for _, c := range []struct {
+		f       kookboxv1.SearchFilter
+		ratedBy string
+		want    kookboxv1.SearchFilter
+	}{{recent, "", recent}, {recent, "ben", rated}, {kookboxv1.SearchFilter_SEARCH_FILTER_UNSPECIFIED, "ben", rated}, {two, "ben", two}} {
+		if got := effectiveFilter(c.f, c.ratedBy); got != c.want {
+			t.Errorf("effectiveFilter(%v, %q) = %v", c.f, c.ratedBy, got)
+		}
 	}
 }
 

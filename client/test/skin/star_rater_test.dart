@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/skin/star_rater.dart';
@@ -85,5 +86,16 @@ void main() {
     await _pump(tester, value: 2, readOnly: true);
     expect(find.byKey(const Key('star-rater')), findsNothing);
     expect(find.bySemanticsLabel('Your rating: 2 of 3 stars'), findsOneWidget);
+  });
+
+  testWidgets('a right-click leaves the rating alone', (tester) async {
+    final rated = await _pump(tester);
+    await tester.tap(
+      find.byKey(const Key('star-3')),
+      buttons: kSecondaryMouseButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    expect(rated, isEmpty);
   });
 }

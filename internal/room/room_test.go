@@ -266,6 +266,9 @@ func TestJoinSnapshotAndResume(t *testing.T) {
 		if !resume.result.GetResumed() || resume.snapshotCount() != 0 {
 			t.Fatalf("resume: %v", resume.result)
 		}
+		if len(resume.myRatings) != 1 || resume.myRatings[0].GetEntryId() != now.head || resume.myRatings[0].GetTrack() == nil {
+			t.Fatalf("resume rating: %v, playing %s", resume.myRatings, now.head)
+		}
 		var seqs []uint64
 		for _, ev := range resume.events {
 			seqs = append(seqs, ev.GetSeq())

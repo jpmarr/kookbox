@@ -556,6 +556,7 @@ type subscriber struct {
 	display       int64
 	present       map[string]*kookboxv1.PresentUser
 	members       []string
+	myRatings     []*kookboxv1.MyRating
 }
 
 func (s *subscriber) Principal() auth.Principal {
@@ -595,6 +596,13 @@ func (s *subscriber) Deliver(ev *kookboxv1.Event) bool {
 			s.fail("member changed with seq %d", ev.GetSeq())
 		}
 		s.members = append(s.members, mc.GetUserId())
+		return true
+	}
+	if mr := ev.GetMyRating(); mr != nil {
+		if ev.GetSeq() != 0 || s.display != 0 {
+			s.fail("my rating with seq %d to display %d", ev.GetSeq(), s.display)
+		}
+		s.myRatings = append(s.myRatings, mr)
 		return true
 	}
 	if ev.GetRoomEventsChanged() != nil {

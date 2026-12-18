@@ -74,6 +74,8 @@ class _HostState extends State<_Host> {
   late var room = widget.room;
   var live = true;
   late var active = widget.active;
+  late List<(String, String)>? raters = widget.raters;
+  var ratingsGen = 0;
   Object? sources = 1;
   final navigations = <(LibraryLocation, bool)>[];
   final history = <int>[];
@@ -99,7 +101,8 @@ class _HostState extends State<_Host> {
     permissions: widget.permissions,
     sources: sources,
     finder: widget.finder,
-    raters: widget.raters,
+    raters: raters,
+    ratingsGen: ratingsGen,
     onRated: widget.canRate ? (id, stars) => rated.add((id, stars)) : null,
   );
 }
@@ -1272,6 +1275,16 @@ void main() {
       );
       expect((theirs.value, theirs.label), (2, 'Their rating'));
 
+      await tester.tap(find.byKey(const Key('filter-rated-by')));
+      await _frames(tester);
+      await tester.tap(find.byKey(const Key('rated-by-me')));
+      await _frames(tester);
+      expect(
+        find.byKey(const Key('row-stars')),
+        findsNothing,
+        reason: "Ben's results are not shown as mine",
+      );
+
       await tester.tap(find.byKey(const Key('filter-all')));
       await _settle(tester);
       expect(_host.navigations.last.$1.ratedBy, isEmpty);
@@ -1316,6 +1329,14 @@ void main() {
       final mine = tester.widget<StarRater>(find.byKey(const Key('row-stars')));
       expect((mine.value, mine.label), (2, 'Your rating'));
       expect(server.searches, hasLength(1), reason: 'updated in place');
+      final browses = server.browses.length;
+      await _type(tester, '');
+      await _frames(tester);
+      expect(
+        server.browses.length,
+        browses + 1,
+        reason: 'the tree may hold the old rating',
+      );
     });
 
     testWidgets('rating an album cascades, reloads and reports the playing '
@@ -1377,6 +1398,58 @@ void main() {
       await tester.longPress(find.text('local 1'));
       await _frames(tester);
       expect(find.byKey(const Key('library-action-rate')), findsNothing);
+    });
+
+    testWidgets('a listener who stops sharing is dropped from the filter', (
+      tester,
+    ) async {
+      final server = await _pump(
+        tester,
+        raters: [('u2', 'Ben')],
+        location: const LibraryLocation(
+          music: true,
+          filter: LibraryFilter.rated,
+          ratedBy: 'u2',
+        ),
+      );
+      expect(server.browses.single.browse.ratedBy, 'u2');
+      _host.update(() => _host.raters = null);
+      await _frames(tester);
+      expect(_host.navigations, isEmpty, reason: 'members not known yet');
+      expect(find.byKey(const Key('filter-rated-by')), findsOneWidget);
+      _host.update(() => _host.raters = const []);
+      await _frames(tester);
+      final (loc, replace) = _host.navigations.single;
+      expect(
+        (loc.filter, loc.ratedBy, replace),
+        (LibraryFilter.rated, '', true),
+      );
+      expect(server.browses.last.browse.hasRatedBy(), isFalse);
+    });
+
+    testWidgets('rating elsewhere refreshes the tree and the search', (
+      tester,
+    ) async {
+      final server = await _pump(tester, canRate: true);
+      server.browse(BrowseResult(nodes: [_artist('1', 'Abba')]));
+      await _settle(tester);
+      final before = server.browses.length;
+      _host.update(() => _host.ratingsGen++);
+      await _frames(tester);
+      expect(server.browses.length, before + 1);
+
+      await _type(tester, 'x');
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('library', [_t('local', '1')]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      _host.update(() => _host.ratingsGen++);
+      await _frames(tester);
+      expect(server.searches, hasLength(2));
     });
   });
 }

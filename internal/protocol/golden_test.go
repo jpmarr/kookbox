@@ -162,6 +162,9 @@ func goldens() map[string]*kookboxv1.Envelope {
 		"event_theme_changed":    event(themeChanged),
 		"event_banned":           event(banned),
 		"event_progress_changed": event(progress),
+		"event_my_rating": event(&kookboxv1.Event{RoomId: "room-1", AtUnixMs: atMs, Body: &kookboxv1.Event_MyRating{MyRating: &kookboxv1.MyRating{
+			EntryId: "e2", Track: &kookboxv1.TrackRef{Source: "local", Id: "t-42"}, Stars: proto.Uint32(2),
+		}}}),
 		"command_join_room": command(&kookboxv1.Command{Id: "c1", Kind: &kookboxv1.Command_JoinRoom{
 			JoinRoom: &kookboxv1.JoinRoom{RoomId: "room-1", Epoch: "ep-ä", LastSeq: uint64(bigInt)},
 		}}),

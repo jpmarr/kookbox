@@ -420,8 +420,10 @@ class _PlayQueueState extends State<PlayQueue>
 
   Future<void> _rate(QueueEntry e, int stars) async {
     final gen = ++_rateGen;
+    final onRated = widget.onRated;
     setState(() => _rating = (e.id, gen, stars));
     Result? res;
+    Object? failed;
     try {
       res = await widget.send(
         Command(
@@ -429,16 +431,16 @@ class _PlayQueueState extends State<PlayQueue>
         ),
       );
     } on CommandError catch (err) {
-      _toast(
-        'Could not rate ${e.track.title}: ${err.error.detail.isEmpty ? err : err.error.detail}',
-      );
+      failed = err.error.detail.isEmpty ? err : err.error.detail;
     } catch (err) {
-      _toast('Could not rate ${e.track.title}: $err');
+      failed = err;
     }
     if (res != null && res.rate.hasNowPlayingRating()) {
-      widget.onRated?.call(e.id, res.rate.nowPlayingRating);
+      onRated?.call(e.id, res.rate.nowPlayingRating);
     }
-    if (mounted && _rating?.$2 == gen) setState(() => _rating = null);
+    if (!mounted) return;
+    if (failed != null) _toast('Could not rate ${e.track.title}: $failed');
+    if (_rating?.$2 == gen) setState(() => _rating = null);
   }
 
   TransportData _transport() {

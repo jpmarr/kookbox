@@ -367,7 +367,11 @@ class RoomConnection {
   }
 
   /// The next join asks for a snapshot instead of resuming, as after a change of user.
-  void forgetSnapshot() => _resync = true;
+  void forgetSnapshot() {
+    _resync = true;
+    final room = _view.room;
+    if (room.myRating != null) _set(_view.status, room.withMyRating(null));
+  }
 
   // A socket can look open after the device sleeps; rejoining on it proves it.
   void _wake() {

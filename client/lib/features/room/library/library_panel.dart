@@ -57,7 +57,8 @@ class LibraryPanel extends StatefulWidget {
     this.permissions = const LibraryPermissions(),
     this.sources,
     this.finder,
-    this.raters = const [],
+    this.raters,
+    this.ratingsGen = 0,
     this.onRated,
     this.padding = EdgeInsets.zero,
   });
@@ -81,7 +82,11 @@ class LibraryPanel extends StatefulWidget {
   final LibraryFinder? finder;
 
   /// Other listeners whose ratings are public, as (user id, name).
-  final List<(String, String)> raters;
+  /// Null until the room's members are known.
+  final List<(String, String)>? raters;
+
+  /// Bumped when the listener rates outside the panel.
+  final int ratingsGen;
 
   /// Records the listener's rating of the playing entry; null hides rating.
   final void Function(String entryId, int stars)? onRated;
@@ -161,7 +166,25 @@ class _LibraryPanelState extends State<LibraryPanel> {
       _treeStale = true;
     }
     if (_live && old.view.status != LinkStatus.live) _treeStale = true;
+    if (widget.ratingsGen != old.ratingsGen) _ratingsChanged();
+    final raters = widget.raters;
+    if (loc.ratedBy.isNotEmpty &&
+        raters != null &&
+        !raters.any((r) => r.$1 == loc.ratedBy)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _dropRater());
+    }
     _catchUp();
+  }
+
+  void _ratingsChanged() {
+    _treeStale = true;
+    if (_searching) _pendingSearch = true;
+  }
+
+  void _dropRater() {
+    final loc = widget.location;
+    if (!mounted || loc.ratedBy.isEmpty) return;
+    widget.onNavigate(loc.copyWith(ratedBy: ''), replace: true);
   }
 
   /// Runs what changed while the tab was hidden or offline.
@@ -337,10 +360,10 @@ class _LibraryPanelState extends State<LibraryPanel> {
     final own = _listing.ratedBy.isEmpty;
     if (track != null && own && !_listing.filter.byRating) {
       setState(() => stars == 0 ? track.clearRating() : track.rating = stars);
+      if (_searching) _treeStale = true;
       return;
     }
-    _treeStale = true;
-    if (_searching) _pendingSearch = true;
+    _ratingsChanged();
     _catchUp();
   }
 
@@ -799,7 +822,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
     final by = _listing.ratedBy;
     final name = by.isEmpty
         ? null
-        : widget.raters.where((r) => r.$1 == by).firstOrNull?.$2 ?? 'Someone';
+        : widget.raters?.where((r) => r.$1 == by).firstOrNull?.$2 ?? 'Someone';
     return PopupMenuButton<String>(
       key: const Key('filter-rated-by'),
       enabled: _live,
@@ -811,7 +834,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
           value: '',
           child: const Text('My ratings'),
         ),
-        for (final (id, name) in widget.raters)
+        for (final (id, name) in widget.raters ?? const <(String, String)>[])
           PopupMenuItem(
             key: Key('rated-by-$id'),
             value: id,
@@ -944,7 +967,9 @@ class _LibraryPanelState extends State<LibraryPanel> {
                   selected: _listing.filter == f,
                   onSelected: _live ? (_) => _setFilter(f) : null,
                 ),
-              if (widget.raters.isNotEmpty) _ratersChip(),
+              if ((widget.raters?.isNotEmpty ?? false) ||
+                  _listing.ratedBy.isNotEmpty)
+                _ratersChip(),
               FilterChip(
                 key: const Key('non-autoplay'),
                 label: const Text('Keep my requests out of background play'),

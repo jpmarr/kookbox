@@ -1,3 +1,5 @@
+import 'package:flutter/gestures.dart';
+
 import 'dart:async';
 
 import 'package:fixnum/fixnum.dart';
@@ -80,6 +82,7 @@ class HostState extends State<Host> {
     if (fail case final f?) throw CommandError(f);
     if (c.hasRate()) {
       await rateGate?.future;
+      if (fail case final f?) throw CommandError(f);
       return Result(
         rate: RateResult(tracks: 1, nowPlayingRating: c.rate.stars),
       );
@@ -864,6 +867,50 @@ void main() {
       await settle(tester);
       expect(h.sent.last.rate.stars, 0);
       expect(h.sent.where((c) => c.hasVote()), isEmpty);
+    });
+
+    testWidgets('a right-click on the stars opens the tile menu', (
+      tester,
+    ) async {
+      final h = await pumpQueue(tester, seeded([]), canRate: true);
+      await settle(tester);
+      await tester.tap(
+        find.byKey(const Key('star-3')),
+        buttons: kSecondaryMouseButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await settle(tester);
+      expect(h.sent.where((c) => c.hasRate()), isEmpty);
+      expect(menuItems(tester), contains('info'));
+    });
+
+    testWidgets('a reply after the queue is gone still records the rating', (
+      tester,
+    ) async {
+      final h = await pumpQueue(tester, seeded([]), canRate: true);
+      await settle(tester);
+      h.rateGate = Completer();
+      await tester.tap(find.byKey(const Key('star-2')));
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox());
+      h.rateGate!.complete();
+      await tester.pump();
+      expect(h.rated, [('np', 2)]);
+    });
+
+    testWidgets('a failure after the queue is gone is dropped quietly', (
+      tester,
+    ) async {
+      final h = await pumpQueue(tester, seeded([]), canRate: true);
+      await settle(tester);
+      h.rateGate = Completer();
+      await tester.tap(find.byKey(const Key('star-2')));
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox());
+      h.fail = Error(code: ErrorCode.ERROR_CODE_DENIED, detail: 'no');
+      h.rateGate!.complete();
+      await tester.pump();
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('without rating the stars are hidden', (tester) async {

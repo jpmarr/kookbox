@@ -123,6 +123,7 @@ class LibrarySearch extends ChangeNotifier {
 
   Future<void> search(String text, {required ListingFilter filter}) async {
     _text = text;
+    if (filter.ratedBy != _filter.ratedBy) _set(const [], null);
     _filter = filter;
     final generation = ++_generation;
     if (text.trim().isEmpty) {

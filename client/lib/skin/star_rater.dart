@@ -31,6 +31,7 @@ class StarRater extends StatefulWidget {
 
 class _StarRaterState extends State<StarRater> {
   int? _drag;
+  int? _pointer;
 
   double get _pad => widget.size * .25;
   double get _step => widget.size + _pad;
@@ -111,21 +112,35 @@ class _StarRaterState extends State<StarRater> {
             gestures: {
               EagerGestureRecognizer:
                   GestureRecognizerFactoryWithHandlers<EagerGestureRecognizer>(
-                    EagerGestureRecognizer.new,
+                    () => EagerGestureRecognizer(
+                      allowedButtonsFilter: (b) => b == kPrimaryButton,
+                    ),
                     (_) {},
                   ),
             },
             child: Listener(
               key: const Key('star-rater'),
               behavior: HitTestBehavior.opaque,
-              onPointerDown: (e) =>
-                  setState(() => _drag = _at(e.localPosition.dx)),
+              onPointerDown: (e) {
+                if (_pointer != null || e.buttons != kPrimaryButton) return;
+                _pointer = e.pointer;
+                setState(() => _drag = _at(e.localPosition.dx));
+              },
               onPointerMove: (e) {
+                if (e.pointer != _pointer) return;
                 final v = _at(e.localPosition.dx);
                 if (v != _drag) setState(() => _drag = v);
               },
-              onPointerUp: (e) => _commit(_at(e.localPosition.dx)),
-              onPointerCancel: (_) => setState(() => _drag = null),
+              onPointerUp: (e) {
+                if (e.pointer != _pointer) return;
+                _pointer = null;
+                _commit(_at(e.localPosition.dx));
+              },
+              onPointerCancel: (e) {
+                if (e.pointer != _pointer) return;
+                _pointer = null;
+                setState(() => _drag = null);
+              },
               child: stars,
             ),
           ),
