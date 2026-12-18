@@ -1,3 +1,6 @@
+import 'dart:ui' show FrameTiming;
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/motion/fx_level.dart';
 import 'package:kookbox_client/skin/skin_scope.dart';
@@ -36,7 +39,7 @@ void main() {
 
     test('more than three stalls in a window fail', () {
       List<FrameSample> stalled(int n) => [
-        ...smooth(),
+        ...smooth(n: 1000),
         for (var i = 0; i < n; i++) const FrameSample(_c * 3, 4),
       ];
       expect(FxGovernor.holds(stalled(3), _c), isTrue);
@@ -188,6 +191,29 @@ void main() {
     test('short windows are ignored', () {
       expect(g.addWindow(janky(n: 5)), FxLevel.full);
     });
+  });
+
+  testWidgets('a hitch straddling the warm-up is not judged', (tester) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    expect(container.read(fxAutoProvider), FxLevel.full);
+    FrameTiming at(int micros) => FrameTiming(
+      vsyncStart: micros,
+      buildStart: micros,
+      buildFinish: micros + 1000,
+      rasterStart: micros + 1000,
+      rasterFinish: micros + 2000,
+      rasterFinishWallTime: micros + 2000,
+    );
+    const step = 16667;
+    final vsyncs = [
+      for (var t = 0; t < 1750000; t += step) t,
+      for (var t = 2000000; t < 13000000; t += step) t,
+    ];
+    tester.binding.platformDispatcher.onReportTimings!([
+      for (final v in vsyncs) at(v),
+    ]);
+    expect(container.read(fxAutoProvider), FxLevel.full);
   });
 
   test('parses fx levels', () {

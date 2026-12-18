@@ -163,7 +163,7 @@ class FxAuto extends Notifier<FxLevel> {
     _retry = Timer(wait, () {
       _frames.clear();
       _windowStart = null;
-      _lastVsync = null;
+      _lastVsync = _firstVsync = null;
       _set(_governor.retry());
     });
   }
@@ -171,10 +171,10 @@ class FxAuto extends Notifier<FxLevel> {
   void _onTimings(List<FrameTiming> timings) {
     for (final t in timings) {
       final vsync = t.timestampInMicroseconds(FramePhase.vsyncStart);
-      final last = _lastVsync;
-      _lastVsync = vsync;
       _firstVsync ??= vsync;
       if (vsync - _firstVsync! < _warmUpMicros) continue;
+      final last = _lastVsync;
+      _lastVsync = vsync;
       if (last == null || vsync - last > _idleGapMicros) continue;
       final at = Duration(microseconds: vsync);
       _windowStart ??= at;
