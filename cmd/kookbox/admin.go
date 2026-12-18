@@ -52,7 +52,6 @@ func admin(ctx context.Context, args []string, out io.Writer, addr, dataDir stri
 	return nil
 }
 
-// adminBackup snapshots the database, which may be in use by a running server.
 func adminBackup(ctx context.Context, out io.Writer, path, dataDir string, args []string) (err error) {
 	cfg, err := backupFromEnv(osEnv, dataDir)
 	if err != nil {

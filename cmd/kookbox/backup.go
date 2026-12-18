@@ -107,7 +107,6 @@ func (b *backupScheduler) once(ctx context.Context) error {
 	return nil
 }
 
-// pruneBackups keeps the newest keep backups. Names sort chronologically, and other files are left alone.
 func pruneBackups(dir string, keep int) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {

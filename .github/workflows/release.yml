@@ -99,10 +99,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: |
-          flags="--generate-notes --verify-tag"
-          [ "$PRERELEASE" = true ] && flags="$flags --prerelease"
-          # shellcheck disable=SC2086
-          gh release create "$VERSION" $flags dist/*
+          if [ "$PRERELEASE" = true ]; then set -- --prerelease; else set --; fi
+          gh release create "$VERSION" --generate-notes --verify-tag "$@" dist/*
 
   image:
     needs: [version]

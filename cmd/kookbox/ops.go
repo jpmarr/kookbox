@@ -88,7 +88,6 @@ func newLogger(e env, w io.Writer) (*slog.Logger, error) {
 	}
 }
 
-// healthcheck probes the local server's /healthz, for container health checks.
 func healthcheck(ctx context.Context, addr string) error {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
