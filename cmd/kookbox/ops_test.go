@@ -168,6 +168,9 @@ type backupFunc func(context.Context, string) error
 func (f backupFunc) Backup(ctx context.Context, dest string) error { return f(ctx, dest) }
 
 func TestAdminBackup(t *testing.T) {
+	for _, k := range []string{"KOOKBOX_BACKUP_DIR", "KOOKBOX_BACKUP_AT", "KOOKBOX_BACKUP_KEEP"} {
+		t.Setenv(k, "")
+	}
 	dataDir := t.TempDir()
 	path := filepath.Join(dataDir, "kookbox.db")
 	st, err := store.Open(t.Context(), path)

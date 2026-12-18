@@ -136,7 +136,9 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	} else if ok {
 		link := strings.TrimSuffix(opts.publicURL, "/") + auth.JoinPath(token)
 		logger.Warn("open this single-use link within 30 minutes to become the owner", "url", link)
-		printLink(os.Stderr, link)
+		if !strings.EqualFold(osEnv.get("KOOKBOX_LOG_FORMAT"), "json") {
+			printLink(os.Stderr, link)
+		}
 	}
 	opts.auth = authn
 

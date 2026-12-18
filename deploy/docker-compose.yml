@@ -1,6 +1,6 @@
 # Example home-server deployment. From the repo root:
 #   cp deploy/.env.example deploy/.env    # then set KOOKBOX_MUSIC_DIR
-#   docker compose -f deploy/docker-compose.yml up -d --build
+#   docker compose -f deploy/docker-compose.yml up -d
 #   docker compose -f deploy/docker-compose.yml logs kookbox   # first-boot owner link
 # Optional services: add --profile snapcast and/or --profile navidrome (see the README).
 
@@ -47,7 +47,7 @@ services:
     image: navidrome/navidrome:0.65.0@sha256:9e53a54af883627d7c4ca54a7a11c804e4b89844544eb715656fa93badce0ce4
     restart: unless-stopped
     ports:
-      - "4533:4533"
+      - "127.0.0.1:4533:4533"
     environment:
       ND_SCANSCHEDULE: 1h
       TZ: ${TZ:-UTC}

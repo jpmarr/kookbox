@@ -54,6 +54,5 @@ func syncDir(path string) error {
 	if err != nil {
 		return err
 	}
-	_ = d.Sync()
-	return d.Close()
+	return errors.Join(d.Sync(), d.Close())
 }

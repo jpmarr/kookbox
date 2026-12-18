@@ -8,7 +8,7 @@ base="http://127.0.0.1:$port"
 name="kookbox-smoke-$$"
 
 docker run -d --name "$name" -p "127.0.0.1:$port:8080" -e KOOKBOX_PUBLIC_URL="$base" "$image" >/dev/null
-trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
+trap 'docker rm -fv "$name" >/dev/null 2>&1 || true' EXIT
 
 fail() { echo "FAIL: $*"; docker logs "$name" 2>&1 | tail -50; exit 1; }
 

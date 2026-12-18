@@ -70,15 +70,15 @@ The image (`ghcr.io/jpmarr/kookbox`, linux/amd64 and linux/arm64) is Debian slim
 
 ```sh
 cp deploy/.env.example deploy/.env          # set KOOKBOX_MUSIC_DIR (and TZ)
-docker compose -f deploy/docker-compose.yml up -d --build
+docker compose -f deploy/docker-compose.yml up -d
 docker compose -f deploy/docker-compose.yml logs kookbox    # the first-boot owner link and QR code
 ```
 
-Then open http://localhost:8080. The compose file builds the image from this checkout. To use a release instead, set `KOOKBOX_IMAGE=ghcr.io/jpmarr/kookbox:<version>` and `KOOKBOX_PULL_POLICY=always` in `deploy/.env`. Every line of `deploy/.env` is also passed to kookbox, so any setting from the table above can go there.
+Then open http://localhost:8080. The compose file builds the image from this checkout on every `up`. To use a release instead, set `KOOKBOX_IMAGE=ghcr.io/jpmarr/kookbox:<version>` and `KOOKBOX_PULL_POLICY=always` in `deploy/.env`. Every line of `deploy/.env` is also passed to kookbox, so any setting from the table above can go there.
 
-- The database lives in the named volume `kookbox-data`. To bind a host directory instead, make it writable by uid 10001 (`sudo chown 10001:10001 ./data`). To move an existing `./data` directory into the volume, stop kookbox, then run `docker run --rm -v kookbox_kookbox-data:/data -v "$PWD/data":/old alpine sh -c 'cp -a /old/. /data/ && chown -R 10001:10001 /data'`.
+- The database lives in the named volume `kookbox-data`. To bind a host directory instead, make it writable by uid 10001 (`sudo chown 10001:10001 ./data`). To move the database from an older compose file that mounted `deploy/data`, stop kookbox, then run `docker run --rm -v kookbox_kookbox-data:/data -v "$PWD/deploy/data":/old alpine sh -c 'cp -a /old/. /data/ && chown -R 10001:10001 /data'`.
 - `--profile snapcast` adds a snapserver. Set `KOOKBOX_SINKS=main=snapcast://snapserver`, then point each speaker's snapclient at this host on port 1704. Its control ports stay inside the compose network.
-- `--profile navidrome` adds Navidrome on port 4533 over the same music folder. Create its admin user and an API key under **Players & API keys**, then set `KOOKBOX_SUBSONIC=navidrome=http://navidrome:4533` and `KOOKBOX_SUBSONIC_NAVIDROME_API_KEY`.
+- `--profile navidrome` adds Navidrome over the same music folder, published on 127.0.0.1:4533 only, because its first visitor creates the admin user. Create its admin user and an API key under **Players & API keys**, then set `KOOKBOX_SUBSONIC=navidrome=http://navidrome:4533` and `KOOKBOX_SUBSONIC_NAVIDROME_API_KEY`.
 - The sound-card sink works on Linux only: uncomment `devices: [/dev/snd]`. The image's user is already in the `audio` group.
 - On Docker Desktop, file-change events from the Mac's music folder may not reach the container. kookbox also rescans hourly.
 - For HTTPS (needed for passkeys anywhere but localhost), put Tailscale Serve or Caddy in front and set `KOOKBOX_PUBLIC_URL` to the https address.
