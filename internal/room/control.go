@@ -539,12 +539,13 @@ func (r *Room) progressed(ev PlayerEvent) {
 	at := eventTime(ev)
 	p := &kookboxv1.Progress{Running: ev.Kind != Ended && !r.streamPaused && !r.stalled, AtUnixMs: at.UnixMilli()}
 	if r.playingPos == nil {
-		// Off the stream (e.g. Spotify Connect): the stream's transport events carry no entry.
 		if ev.EntryID != "" && ev.EntryID != r.playing {
 			return
 		}
 		p.ElapsedMs = prev.ElapsedMs
-		if prev.Running {
+		if ev.EntryID == r.playing && ev.Elapsed > 0 {
+			p.ElapsedMs = millis(ev.Elapsed)
+		} else if prev.Running {
 			p.ElapsedMs += millis(at.Sub(time.UnixMilli(prev.AtUnixMs)))
 		}
 	} else {

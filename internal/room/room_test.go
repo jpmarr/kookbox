@@ -842,13 +842,19 @@ func TestProgressOffTheStreamFollowsTheClock(t *testing.T) {
 		p.send(PlayerEvent{Kind: Resumed, Pos: 60 * time.Second, OnStream: true})
 		time.Sleep(4 * time.Second)
 		p.send(PlayerEvent{Kind: Stalled, EntryID: id})
-		p.send(PlayerEvent{Kind: Paused, EntryID: "other"})
+		p.send(PlayerEvent{Kind: Unstalled, EntryID: "other", Elapsed: time.Minute})
+		time.Sleep(5 * time.Second)
+		p.send(PlayerEvent{Kind: Unstalled, EntryID: id, Elapsed: 8 * time.Second})
+		time.Sleep(time.Second)
+		p.send(PlayerEvent{Kind: Stalled, EntryID: id})
 		stateOf(t, r)
 
 		want := []string{
 			id + "@0:2000:true",
 			id + "@0:5000:false",
 			id + "@0:5000:true",
+			id + "@0:9000:false",
+			id + "@0:8000:true",
 			id + "@0:9000:false",
 		}
 		if got := progressEvents(sub); !slices.Equal(got, want) {

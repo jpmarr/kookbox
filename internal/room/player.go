@@ -108,6 +108,7 @@ func (p *TimerPlayer) Pause() {
 		return
 	}
 	p.paused = true
+	p.emit(PlayerEvent{Kind: Paused, EntryID: p.current})
 	if p.timer != nil {
 		p.left = time.Until(p.deadline)
 		p.disarm()
@@ -122,6 +123,7 @@ func (p *TimerPlayer) Resume() {
 		return
 	}
 	p.paused = false
+	p.emit(PlayerEvent{Kind: Resumed, EntryID: p.current})
 	if p.current == "" {
 		p.startCue()
 		return

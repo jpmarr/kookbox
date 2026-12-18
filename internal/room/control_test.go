@@ -484,12 +484,12 @@ func TestTimerPlayerPauseKeepsTheRemainder(t *testing.T) {
 		p.Resume()
 		time.Sleep(39 * time.Second)
 		synctest.Wait()
-		if evs := rec.get(); len(evs) != 1 {
+		if evs := rec.get(); len(evs) != 3 {
 			t.Fatalf("a ended early: %v", evs)
 		}
 		time.Sleep(time.Second)
 		synctest.Wait()
-		if evs, want := rec.get(), []string{"1:a", "2:a", "1:b"}; !slices.Equal(evs, want) {
+		if evs, want := rec.get(), []string{"1:a", "6:a", "7:a", "2:a", "1:b"}; !slices.Equal(evs, want) {
 			t.Fatalf("events %v, want %v", evs, want)
 		}
 	})
@@ -507,13 +507,13 @@ func TestTimerPlayerSkipWhilePausedHoldsTheCue(t *testing.T) {
 		p.Skip("a")
 		time.Sleep(time.Hour)
 		synctest.Wait()
-		if evs, want := rec.get(), []string{"1:a", "2:a"}; !slices.Equal(evs, want) {
+		if evs, want := rec.get(), []string{"1:a", "6:a", "2:a"}; !slices.Equal(evs, want) {
 			t.Fatalf("while paused %v, want %v", evs, want)
 		}
 		p.Resume()
 		time.Sleep(time.Minute)
 		synctest.Wait()
-		if evs, want := rec.get(), []string{"1:a", "2:a", "1:b", "2:b"}; !slices.Equal(evs, want) {
+		if evs, want := rec.get(), []string{"1:a", "6:a", "2:a", "7:", "1:b", "2:b"}; !slices.Equal(evs, want) {
 			t.Fatalf("after resume %v, want %v", evs, want)
 		}
 	})

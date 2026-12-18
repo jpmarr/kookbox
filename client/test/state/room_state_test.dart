@@ -50,6 +50,37 @@ void main() {
     expect(s.queue, isEmpty);
   });
 
+  test('an out-of-order report for a streamed entry is ignored', () {
+    Event progress(int pos, int elapsed, bool running, int at) => Event(
+      roomId: room,
+      progressChanged: ProgressChanged(
+        entryId: 'np',
+        progress: Progress(
+          atStreamPosMs: Int64(pos),
+          elapsedMs: elapsed,
+          running: running,
+          atUnixMs: Int64(at),
+        ),
+      ),
+    );
+    var s = applyEvent(
+      RoomState(roomId: room),
+      Event(
+        roomId: room,
+        seq: Int64(1),
+        snapshot: Snapshot(
+          epoch: 'e1',
+          nowPlaying: entry('np'),
+          nowPlayingStartsAtStreamPosMs: Int64(1000),
+        ),
+      ),
+    );
+    s = applyEvent(s, progress(5000, 4000, false, 14000));
+    s = applyEvent(s, progress(3000, 2000, true, 12000));
+    expect(elapsedAt(s, 20000), 4000);
+    expect(progressRunning(s), isFalse);
+  });
+
   test('track changed, including silence', () {
     var s = applyEvent(
       seeded([]),

@@ -465,7 +465,7 @@ func (p *ConnectPlayer) poll(ctx context.Context) {
 		p.resumeBy = time.Time{}
 		if !p.stalled {
 			p.stalled = true
-			p.emit(room.Stalled, nil)
+			p.cfg.Emit(room.PlayerEvent{Kind: room.Stalled, EntryID: p.cur.EntryID, Elapsed: progress})
 		}
 		p.progress = progress
 		p.endAt = time.Now().Add(p.duration - progress)
@@ -474,7 +474,7 @@ func (p *ConnectPlayer) poll(ctx context.Context) {
 	p.resumeBy = time.Time{}
 	if p.stalled {
 		p.stalled = false
-		p.emit(room.Unstalled, nil)
+		p.cfg.Emit(room.PlayerEvent{Kind: room.Unstalled, EntryID: p.cur.EntryID, Elapsed: progress})
 	}
 	switch {
 	case progress < p.progress && p.duration-p.progress <= p.t.NearWindow && progress < p.t.NearWindow:

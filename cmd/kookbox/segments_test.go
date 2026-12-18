@@ -287,10 +287,16 @@ func TestSegmentsFirstDeviceClearsTheStreamCue(t *testing.T) {
 		t.Fatal("device cued before a withdrawn stream cue could report starting")
 	}
 	p.Resume()
-	select {
-	case ev := <-rec.ch:
-		t.Fatalf("replaced stream cue still played: %+v", ev)
-	case <-time.After(100 * time.Millisecond):
+	deadline := time.After(100 * time.Millisecond)
+	for waiting := true; waiting; {
+		select {
+		case ev := <-rec.ch:
+			if ev.Kind != room.Paused && ev.Kind != room.Resumed {
+				t.Fatalf("replaced stream cue still played: %+v", ev)
+			}
+		case <-deadline:
+			waiting = false
+		}
 	}
 	time.Sleep(streamSettle)
 	if cue, _ := r.player(t).lastCue(); cue != "s" {

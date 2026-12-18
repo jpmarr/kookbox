@@ -291,7 +291,7 @@ RoomState applyEvent(RoomState state, Event event) {
     final i = state.timeline.lastIndexWhere((p) => p.entry?.id == c.entryId);
     final onTimeline = i >= 0 && at >= state.timeline.last.atStreamPosMs;
     final now = state.nowPlaying;
-    final current = now != null && now.id == c.entryId;
+    final current = now != null && now.id == c.entryId && (onTimeline || i < 0);
     if (!onTimeline && !current) return state;
     return state._with(
       timeline: onTimeline
