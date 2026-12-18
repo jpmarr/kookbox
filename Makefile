@@ -21,7 +21,7 @@ FLUTTER_BUILD_FLAGS := --wasm --web-content-hash --no-web-resources-cdn --releas
 
 .PHONY: all doctor tools gen check-gen golden gen-sql check-sql skin-schemas client client-visual visual visual-chromium visual-webkit visual-update embed build build-go cross run smoke \
 	docker docker-multi docker-smoke \
-	test test-go test-timing test-navidrome soak kookbot soak-bots soak-bots-long test-client lint lint-go lint-proto lint-client lint-ci secrets clean
+	test test-go test-timing test-navidrome soak soak-spotify soak-spotify-smoke kookbot soak-bots soak-bots-long test-client lint lint-go lint-proto lint-client lint-ci secrets clean
 
 .NOTPARALLEL:
 
@@ -140,6 +140,16 @@ test-navidrome:
 
 soak:
 	KOOKBOX_SOAK=2h go test -count=1 -timeout=2h15m -run '^TestSoak$$' -v ./internal/mixer
+
+# Needs the server stopped and the linked Spotify account and device to itself.
+SPOTIFY_SOAK ?= 1h
+soak-spotify:
+	set -a; [ ! -f .env.local ] || . ./.env.local; set +a; \
+	KOOKBOX_DATA="$${KOOKBOX_DATA:-$(CURDIR)/data}" KOOKBOX_SPOTIFY_SOAK=$(SPOTIFY_SOAK) \
+	go test -count=1 -timeout=3h -run '^TestSpotifySoak$$' -v ./cmd/kookbox
+
+soak-spotify-smoke:
+	$(MAKE) soak-spotify SPOTIFY_SOAK=3m
 
 SOAK_DURATION ?= 10m
 SOAK_LONG_DURATION ?= 1h

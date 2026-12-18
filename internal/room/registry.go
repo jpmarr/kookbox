@@ -37,6 +37,7 @@ type RegistryConfig struct {
 	Avatars                 func(userID string) string
 	AllowConsecutiveArtists bool
 	PollDuration            time.Duration
+	CueGrace                time.Duration
 	UserBanned              func(roomID int64, userID string)
 	Remote                  RemoteTracks
 	MissingArt              func()
@@ -86,7 +87,7 @@ func (g *Registry) start(ctx context.Context, row db.Room) {
 		ID: row.ID, Slug: row.Slug, Store: g.cfg.Store, Players: g.cfg.Players, Eligible: g.cfg.Eligible,
 		Upcoming: g.cfg.Upcoming, Logger: g.cfg.Logger,
 		Permissions: g.permissions(row.ID), Names: g.cfg.Names, Avatars: g.cfg.Avatars, AllowConsecutiveArtists: g.cfg.AllowConsecutiveArtists,
-		PollDuration: g.cfg.PollDuration, UserBanned: g.cfg.UserBanned, Remote: g.cfg.Remote, LibraryChanged: g.LibraryChanged,
+		PollDuration: g.cfg.PollDuration, CueGrace: g.cfg.CueGrace, UserBanned: g.cfg.UserBanned, Remote: g.cfg.Remote, LibraryChanged: g.LibraryChanged,
 		MissingArt: g.cfg.MissingArt, Packs: g.cfg.Packs,
 	})
 	g.mu.Lock()

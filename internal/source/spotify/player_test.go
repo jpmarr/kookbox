@@ -824,6 +824,94 @@ func TestRecheckDoesNotWaitOnAnAllowedStop(t *testing.T) {
 	}
 }
 
+func TestLatePlayAfterTimeoutIsPaused(t *testing.T) {
+	dev := newFakeDevice()
+	dev.playDelay = 450 * time.Millisecond
+	p, ev := newTestPlayer(t, dev)
+	p.Cue(item(1))
+	expect(t, ev.next(t, 2*time.Second), room.Failed, "e1", ErrStartTimeout)
+	time.Sleep(300 * time.Millisecond)
+	dev.mu.Lock()
+	playing := dev.playing
+	dev.mu.Unlock()
+	if playing {
+		t.Fatal("the late Play is still playing")
+	}
+	if dev.pauseCount() < 2 {
+		t.Fatalf("pauses = %d, want the late Play paused", dev.pauseCount())
+	}
+}
+
+func timedItem(n int) *room.Item {
+	it := item(n)
+	it.Track.Duration = 800 * time.Millisecond
+	return it
+}
+
+func (d *fakeDevice) playingURI() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.playing {
+		return ""
+	}
+	return d.uri
+}
+
+func TestLateRelinkedPlayIsPaused(t *testing.T) {
+	dev := newFakeDevice()
+	dev.playDelay = 450 * time.Millisecond
+	dev.relink[URI(spotifyID(1))] = URI(spotifyID(901))
+	p, ev := newTestPlayer(t, dev)
+	p.Cue(timedItem(1))
+	expect(t, ev.next(t, 2*time.Second), room.Failed, "e1", ErrStartTimeout)
+	time.Sleep(300 * time.Millisecond)
+	if uri := dev.playingURI(); uri != "" {
+		t.Fatalf("the late relinked Play is still playing %s", uri)
+	}
+}
+
+func TestLatePlayIsNotTakenForTheNextStart(t *testing.T) {
+	dev := newFakeDevice()
+	dev.playDelay = 450 * time.Millisecond
+	p, ev := newTestPlayer(t, dev)
+	p.Cue(timedItem(1))
+	expect(t, ev.next(t, 2*time.Second), room.Failed, "e1", ErrStartTimeout)
+	dev.mu.Lock()
+	dev.playDelay = 250 * time.Millisecond
+	dev.mu.Unlock()
+	p.Cue(timedItem(2))
+	expect(t, ev.next(t, 2*time.Second), room.Started, "e2", nil)
+	if uri := dev.playingURI(); uri != URI(spotifyID(2)) {
+		t.Fatalf("started e2 while the device plays %q", uri)
+	}
+}
+
+func TestRecheckRetiresTheLateGuard(t *testing.T) {
+	dev := newFakeDevice()
+	dev.playDelay = 2 * time.Second
+	var mu sync.Mutex
+	var denied error
+	p, ev := newAllowedPlayer(t, dev, func(context.Context) error {
+		mu.Lock()
+		defer mu.Unlock()
+		return denied
+	})
+	p.Cue(timedItem(1))
+	expect(t, ev.next(t, 2*time.Second), room.Failed, "e1", ErrStartTimeout)
+	mu.Lock()
+	denied = errors.New("moved to another room")
+	mu.Unlock()
+	<-p.Recheck()
+	dev.mu.Lock()
+	dev.playDelay = 0
+	dev.mu.Unlock()
+	_ = dev.Play(context.Background(), testDevice, URI(spotifyID(1)))
+	time.Sleep(200 * time.Millisecond)
+	if dev.playingURI() == "" {
+		t.Fatal("a retired guard paused another room's playback")
+	}
+}
+
 func TestPlayerStateKnowsANullProgress(t *testing.T) {
 	var st PlayerState
 	if err := json.Unmarshal([]byte(`{"is_playing":true,"progress_ms":null,"device":{"id":"d","volume_percent":30}}`), &st); err != nil {
