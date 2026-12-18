@@ -49,8 +49,8 @@ type spotifyService struct {
 	mu      sync.Mutex
 	players map[*spotifyPlayer]struct{}
 	// faults holds playback failures by device id until the host chooses the device again or it plays.
-	faults map[string]string
-	quota  *time.Timer
+	faults   map[string]string
+	quota    *time.Timer
 	onChange func()
 }
 
