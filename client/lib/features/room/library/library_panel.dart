@@ -101,6 +101,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
   Timer? _expiry;
   var _typeAhead = '';
   var _treeStale = false;
+  var _pendingSearch = false, _pendingReveal = false;
   LibraryMarks? _marks;
   Object? _marksFor;
 
@@ -116,8 +117,9 @@ class _LibraryPanelState extends State<LibraryPanel> {
     _applyFilter();
     _tree.addListener(_treeChanged);
     _search.addListener(_redraw);
-    if (_searching) _runSearch(_controller.text);
-    _revealArtist();
+    _pendingSearch = _searching;
+    _pendingReveal = true;
+    _catchUp();
   }
 
   @override
@@ -131,27 +133,47 @@ class _LibraryPanelState extends State<LibraryPanel> {
     final loc = widget.location, was = old.location;
     if (loc.recent != was.recent) {
       _applyFilter();
-      if (_searching) _runSearch(_controller.text);
+      _pendingReveal = true;
+      if (_searching) _pendingSearch = true;
     }
     if (loc.query != was.query && loc.query != _controller.text) {
+      _debounce?.cancel();
       _controller.text = loc.query;
-      _runSearch(loc.query);
+      _pendingSearch = true;
     }
-    if (loc.artistId != was.artistId) _revealArtist();
+    if (loc.artistId != was.artistId) {
+      if ((was.artistId, loc.artistId) case (final id?, null)) {
+        _tree.collapseArtist(id);
+      }
+      _pendingReveal = true;
+    }
     if (old.sources != widget.sources) {
       if (_search.active) _search.refreshWhenLive = true;
       _treeStale = true;
     }
-    final regained = _live && old.view.status != LinkStatus.live;
-    if (regained) _treeStale = true;
-    if (_live && _treeStale) {
+    if (_live && old.view.status != LinkStatus.live) _treeStale = true;
+    _catchUp();
+  }
+
+  /// Runs what changed while the tab was hidden or offline.
+  void _catchUp() {
+    if (!_live || !widget.active) return;
+    if (_treeStale) {
       _treeStale = false;
       _tree.reset();
-      _revealArtist();
+      _pendingReveal = true;
     }
-    if (_live && _search.refreshWhenLive) {
+    if (_search.refreshWhenLive) {
       _search.refreshWhenLive = false;
+      _pendingSearch = true;
+    }
+    if (_pendingSearch) {
+      _pendingSearch = false;
       _runSearch(_controller.text);
+    }
+    if (_pendingReveal) {
+      _pendingReveal = false;
+      _revealArtist();
     }
   }
 
@@ -228,9 +250,11 @@ class _LibraryPanelState extends State<LibraryPanel> {
   }
 
   void _find() {
-    final query = widget.finder!.query;
-    _controller.text = query;
-    _runSearch(query);
+    _debounce?.cancel();
+    _controller.text = widget.finder!.query;
+    _pendingSearch = true;
+    _catchUp();
+    _redraw();
   }
 
   void _onChanged(String text) {
@@ -249,6 +273,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
   }
 
   void _setRecent(bool recent) {
+    if (recent == _recent) return;
     _debounce?.cancel();
     widget.onNavigate(
       widget.location.copyWith(
@@ -264,8 +289,8 @@ class _LibraryPanelState extends State<LibraryPanel> {
     final id = loc.artistId;
     if (id == null || loc.query.isNotEmpty) return;
     unawaited(
-      _tree.reveal(id, loc.artistName).then((row) {
-        if (row != null && mounted) _scrollTo(row);
+      _tree.reveal(id, loc.artistName).then((node) {
+        if (node != null && mounted) _scrollTo(node);
       }),
     );
   }
@@ -274,13 +299,15 @@ class _LibraryPanelState extends State<LibraryPanel> {
       MediaQuery.textScalerOf(context).scale(context.skin.libraryRowExtent);
 
   /// Rows a seek just loaded may not be laid out yet, so a target past the end waits a frame or two.
-  void _scrollTo(int row, [int frames = 3]) {
+  void _scrollTo(LibraryNode node, [int frames = 3]) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
-      final target = row * _extent;
+      if (!mounted || !_scroll.hasClients || _searching) return;
+      final row = _tree.rowOf(node);
+      if (row == null) return;
+      final target = widget.padding.top + row * _extent;
       final max = _scroll.position.maxScrollExtent;
       _scroll.jumpTo(target.clamp(0.0, max));
-      if (target > max && frames > 1) _scrollTo(row, frames - 1);
+      if (target > max && frames > 1) _scrollTo(node, frames - 1);
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
@@ -302,8 +329,8 @@ class _LibraryPanelState extends State<LibraryPanel> {
     _typeAheadTimer = Timer(_typeAheadReset, () => _typeAhead = '');
     final prefix = _typeAhead;
     unawaited(
-      _tree.seek(prefix).then((row) {
-        if (row != null && mounted && prefix == _typeAhead) _scrollTo(row);
+      _tree.seek(prefix).then((node) {
+        if (node != null && mounted && prefix == _typeAhead) _scrollTo(node);
       }),
     );
     return KeyEventResult.handled;
@@ -337,7 +364,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
     );
   }
 
-  Future<void> _send(
+  Future<bool> _send(
     Command c, {
     required String what,
     String? ok,
@@ -357,26 +384,34 @@ class _LibraryPanelState extends State<LibraryPanel> {
         kind: ToastKind.error,
       );
     }
-    if (!mounted) return;
+    if (!mounted) return false;
     if (key != null) setState(() => _requesting.remove(key));
     if (toast != null) toastVia(messenger, toast);
+    return toast?.kind != ToastKind.error;
   }
 
-  Future<void> _request(Track t, [RequestChoice? choice]) => _send(
-    Command(
-      request: Request(
-        track: t.ref,
-        dedication: choice == null || choice.dedication.isEmpty
-            ? null
-            : choice.dedication,
-        locked: choice?.locked == true ? true : null,
-        nonAutoplay: (choice?.nonAutoplay ?? _nonAutoplay) ? true : null,
+  Future<void> _request(Track t, [RequestChoice? choice]) async {
+    final ok = await _send(
+      Command(
+        request: Request(
+          track: t.ref,
+          dedication: choice == null || choice.dedication.isEmpty
+              ? null
+              : choice.dedication,
+          locked: choice?.locked == true ? true : null,
+          nonAutoplay: (choice?.nonAutoplay ?? _nonAutoplay) ? true : null,
+        ),
       ),
-    ),
-    what: 'request ${t.title}',
-    ok: 'Requested ${t.title}',
-    key: trackKey(t),
-  );
+      what: 'request ${t.title}',
+      ok: 'Requested ${t.title}',
+      key: trackKey(t),
+    );
+    // A catalogue track joins the library when requested.
+    if (ok && !t.hasAddedUnixMs() && mounted) {
+      _treeStale = true;
+      _catchUp();
+    }
+  }
 
   Future<void> _requestWith(Track t) async {
     final choice = await showRequestSheet(
@@ -628,13 +663,14 @@ class _LibraryPanelState extends State<LibraryPanel> {
     _treeFocus.requestFocus();
     final opening = !r.expanded;
     _tree.toggle(r);
-    if (opening && r.depth == 0) {
+    if (r.depth != 0) return;
+    final loc = widget.location;
+    if (opening) {
       widget.onNavigate(
-        widget.location.copyWith(
-          artist: () => r.node.ref.id,
-          artistName: r.node.title,
-        ),
+        loc.copyWith(artist: () => r.node.ref.id, artistName: r.node.title),
       );
+    } else if (loc.artistId == r.node.ref.id) {
+      widget.onNavigate(loc.copyWith(artist: () => null));
     }
   }
 

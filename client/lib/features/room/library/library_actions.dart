@@ -47,25 +47,38 @@ class _RequestSheetState extends State<_RequestSheet> {
   var _locked = false;
   late var _nonAutoplay = widget.nonAutoplay;
 
+  /// Counted in code points, as the server counts them.
+  int get _length => _dedication.text.trim().runes.length;
+  bool get _tooLong => _length > maxDedication;
+
+  @override
+  void initState() {
+    super.initState();
+    _dedication.addListener(() => setState(() {}));
+  }
+
   @override
   void dispose() {
     _dedication.dispose();
     super.dispose();
   }
 
-  void _submit() => Navigator.of(context).pop(
-    RequestChoice(
-      dedication: _dedication.text.trim(),
-      locked: _locked,
-      nonAutoplay: _nonAutoplay,
-    ),
-  );
+  void _submit() {
+    if (_tooLong) return;
+    Navigator.of(context).pop(
+      RequestChoice(
+        dedication: _dedication.text.trim(),
+        locked: _locked,
+        nonAutoplay: _nonAutoplay,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final t = widget.track;
-    return Padding(
+    return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
         20,
         0,
@@ -82,14 +95,15 @@ class _RequestSheetState extends State<_RequestSheet> {
           TextField(
             key: const Key('request-dedication'),
             controller: _dedication,
-            maxLength: maxDedication,
             minLines: 1,
             maxLines: 3,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _submit(),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Dedication (optional)',
               hintText: "This one's for you…",
+              counterText: '$_length/$maxDedication',
+              errorText: _tooLong ? 'Too long' : null,
             ),
           ),
           if (widget.canLock)
@@ -122,7 +136,7 @@ class _RequestSheetState extends State<_RequestSheet> {
               const SizedBox(width: 8),
               FilledButton(
                 key: const Key('request-confirm'),
-                onPressed: _submit,
+                onPressed: _tooLong ? null : _submit,
                 child: const Text('Request'),
               ),
             ],

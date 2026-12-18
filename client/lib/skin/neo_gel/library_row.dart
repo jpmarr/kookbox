@@ -86,11 +86,13 @@ class NeoGelLibraryRow extends StatelessWidget {
           LibraryRowKind.album ||
           LibraryRowKind.loose ||
           LibraryRowKind.track:
-        return _item(context);
+        return LayoutBuilder(
+          builder: (context, c) => _item(context, compact: c.maxWidth < 480),
+        );
     }
   }
 
-  Widget _item(BuildContext context) {
+  Widget _item(BuildContext context, {required bool compact}) {
     final t = context.tokens;
     final muted = glassWhite(t, .58);
     final banned = d.banned != null;
@@ -110,8 +112,41 @@ class NeoGelLibraryRow extends StatelessWidget {
       ),
     };
     final titleColour = banned ? t.color(Tk.danger) : t.color(Tk.onSurface);
+    final statuses = [
+      if (d.isNew) ('New', t.color(Tk.accent), null),
+      if (d.queued case final q?) (q, t.color(NgTk.keep), Icons.queue_music),
+      if (d.banned case final b?) (b, t.color(Tk.danger), Icons.block),
+    ];
+    final subtitle = compact && statuses.isNotEmpty
+        ? Text.rich(
+            TextSpan(
+              children: [
+                for (final (label, colour, _) in statuses) ...[
+                  TextSpan(text: label, style: figtree(11.5, 750, colour)),
+                  const TextSpan(text: ' · '),
+                ],
+                TextSpan(text: d.subtitle),
+              ],
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: figtree(11.5, 500, muted),
+          )
+        : d.subtitle.isEmpty
+        ? null
+        : Text(
+            d.subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: figtree(11.5, 500, muted),
+          );
     return Padding(
-      padding: EdgeInsets.fromLTRB(10.0 + 20 * d.depth, 2, 10, 2),
+      padding: EdgeInsets.fromLTRB(
+        (compact ? 6.0 : 10.0) + (compact ? 12 : 20) * d.depth,
+        2,
+        compact ? 6 : 10,
+        2,
+      ),
       child: GlassPanel(
         radius: t.number(Tk.radiusTile),
         fill: top ? .06 : .035,
@@ -144,27 +179,23 @@ class NeoGelLibraryRow extends StatelessWidget {
                             titleColour,
                           ),
                         ),
-                        if (d.subtitle.isNotEmpty)
-                          Text(
-                            d.subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: figtree(11.5, 500, muted),
-                          ),
+                        ?subtitle,
                       ],
                     ),
                   ),
-                  if (d.isNew) _Pill('New', t.color(Tk.accent)),
-                  if (d.queued case final q?)
-                    _Pill(q, t.color(NgTk.keep), icon: Icons.queue_music),
-                  if (d.banned case final b?)
-                    _Pill(b, t.color(Tk.danger), icon: Icons.block),
+                  if (!compact)
+                    for (final (label, colour, icon) in statuses)
+                      _Pill(label, colour, icon: icon),
                   ?d.attribution,
                   if (d.requestable) ...[
                     const SizedBox(width: 6),
-                    _RequestButton(onPressed: d.onRequest, hint: d.requestHint),
+                    _RequestButton(
+                      onPressed: d.onRequest,
+                      hint: d.requestHint,
+                      compact: compact,
+                    ),
                   ],
-                  if (d.menu) const SizedBox(width: 52),
+                  if (d.menu && !compact) const SizedBox(width: 52),
                 ],
               ),
             ),
@@ -205,15 +236,35 @@ class _Pill extends StatelessWidget {
 }
 
 class _RequestButton extends StatelessWidget {
-  const _RequestButton({required this.onPressed, this.hint});
+  const _RequestButton({
+    required this.onPressed,
+    this.hint,
+    this.compact = false,
+  });
 
   final VoidCallback? onPressed;
   final String? hint;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final accent = t.color(Tk.accent);
+    if (compact) {
+      return IconButton.filled(
+        onPressed: onPressed,
+        tooltip: hint ?? 'Request',
+        visualDensity: VisualDensity.compact,
+        iconSize: 18,
+        style: IconButton.styleFrom(
+          backgroundColor: accent,
+          foregroundColor: t.color(Tk.onAccent),
+          disabledBackgroundColor: glassWhite(t, .08),
+          disabledForegroundColor: glassWhite(t, .4),
+        ),
+        icon: const Icon(Icons.playlist_add),
+      );
+    }
     final button = FilledButton(
       onPressed: onPressed,
       style: FilledButton.styleFrom(

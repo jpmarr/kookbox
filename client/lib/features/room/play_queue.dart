@@ -257,11 +257,8 @@ class _PlayQueueState extends State<PlayQueue>
     if (messenger != null) toastVia(messenger, ToastData(message));
   }
 
-  bool _allowed(String permission, bool fallback) {
-    final w = _room.policy[permission];
-    if (w == null) return fallback;
-    return w.allowed && (!w.limited || w.remaining > 0);
-  }
+  bool _allowed(String permission, bool fallback) =>
+      _room.allows(permission, fallback: fallback);
 
   Future<bool> _command(Command cmd, String failure) async {
     final messenger = ScaffoldMessenger.maybeOf(context);

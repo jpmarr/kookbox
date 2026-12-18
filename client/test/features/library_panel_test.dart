@@ -7,6 +7,9 @@ import 'package:kookbox_client/domain/library_location.dart';
 import 'package:kookbox_client/features/room/library/library_panel.dart';
 import 'package:kookbox_client/features/room/queue_menu.dart';
 import 'package:kookbox_client/net/room_connection.dart';
+import 'package:kookbox_client/skin/skin.dart';
+import 'package:kookbox_client/skin/skin_scope.dart';
+import 'package:kookbox_client/ui/track_info.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
 import 'package:kookbox_client/state/room_state.dart';
 import 'package:material_ui/material_ui.dart';
@@ -47,9 +50,11 @@ class _Host extends StatefulWidget {
     this.permissions = const LibraryPermissions(request: true),
     this.location = const LibraryLocation(music: true),
     this.finder,
+    this.active = true,
   });
 
   final _Server server;
+  final bool active;
   final RoomState room;
   final LibraryPermissions permissions;
   final LibraryLocation location;
@@ -63,6 +68,7 @@ class _HostState extends State<_Host> {
   late var location = widget.location;
   late var room = widget.room;
   var live = true;
+  late var active = widget.active;
   Object? sources = 1;
   final navigations = <(LibraryLocation, bool)>[];
   final history = <int>[];
@@ -72,6 +78,7 @@ class _HostState extends State<_Host> {
   @override
   Widget build(BuildContext context) => LibraryPanel(
     send: widget.server.send,
+    active: active,
     view: RoomView(
       live ? LinkStatus.live : LinkStatus.reconnecting,
       room,
@@ -137,6 +144,7 @@ Future<_Server> _pump(
   LibraryLocation location = const LibraryLocation(music: true),
   LibraryFinder? finder,
   String skin = 'neo-gel',
+  bool active = true,
 }) async {
   final server = _Server();
   await pumpSkinned(
@@ -148,6 +156,7 @@ Future<_Server> _pump(
       permissions: permissions,
       location: location,
       finder: finder,
+      active: active,
     ),
     skin: skin,
   );
@@ -960,4 +969,202 @@ void main() {
       expect(find.textContaining('NEW'), findsOneWidget);
     });
   });
+
+  group('review fixes', () {
+    testWidgets('collapsing the open artist clears it, and Back collapses', (
+      tester,
+    ) async {
+      final server = await _tree(tester, [
+        _artist('1', 'Abba'),
+        _artist('2', 'Blur'),
+      ]);
+      await _open(tester, server, 'Abba', BrowseResult());
+      expect(_host.location.artistId, '1');
+      await tester.tap(find.text('Abba'));
+      await _settle(tester);
+      expect(_host.location.artistId, isNull);
+
+      await _open(
+        tester,
+        server,
+        'Blur',
+        BrowseResult(nodes: [_album('5', 'Parklife')]),
+      );
+      expect(find.text('Parklife'), findsOneWidget);
+      _host.update(() => _host.location = const LibraryLocation(music: true));
+      await _settle(tester);
+      expect(find.text('Parklife'), findsNothing);
+      expect(server.pendingBrowses, 0);
+    });
+
+    testWidgets('reselecting the active filter keeps the pending search', (
+      tester,
+    ) async {
+      final server = await _pump(tester);
+      await tester.enterText(find.byKey(const Key('search')), 'blu');
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.byKey(const Key('filter-all')));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(server.searches.single.search.query, 'blu');
+      server.reply(SearchResult());
+      await tester.pump();
+    });
+
+    testWidgets('a hidden tab waits to search and browse until shown', (
+      tester,
+    ) async {
+      final server = await _pump(
+        tester,
+        active: false,
+        location: const LibraryLocation(music: true, query: 'blur'),
+      );
+      expect(server.searches, isEmpty);
+      expect(server.browses, isEmpty);
+      _host.update(() => _host.active = true);
+      await _settle(tester);
+      expect(server.searches.single.search.query, 'blur');
+      server.reply(SearchResult());
+      await tester.pump();
+    });
+
+    testWidgets('a requested catalogue track reloads the tree', (tester) async {
+      final server = await _tree(tester, [_artist('1', 'Abba')]);
+      await _type(tester, 'x');
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('spotify', [_t('spotify', 's1')]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      await tester.tap(find.text('Request'));
+      await _settle(tester);
+      expect(server.sent.last.hasRequest(), isTrue);
+      await tester.tap(find.byKey(const Key('search-clear')));
+      await tester.pump(const Duration(milliseconds: 300));
+      await _settle(tester);
+      expect(server.browses, hasLength(2));
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('a dedication over 280 code points cannot be sent', (
+      tester,
+    ) async {
+      final server = await _pump(tester);
+      await _type(tester, 'x');
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('library', [_t('local', '1')]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      await tester.longPress(find.text('local 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('library-action-request')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('request-dedication')),
+        '🇬🇧' * 141,
+      );
+      await tester.pump();
+      final confirm = find.byKey(const Key('request-confirm'));
+      expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+      expect(find.text('Too long'), findsOneWidget);
+    });
+  });
+
+  testWidgets(
+    'a history artist keeps its place when the root page lands later',
+    (tester) async {
+      final server = await _pump(
+        tester,
+        location: const LibraryLocation(
+          music: true,
+          artistId: '500',
+          artistName: 'Muse',
+        ),
+      );
+      await _settle(tester);
+      final seek = server.browses.indexWhere((c) => c.browse.seek.isNotEmpty);
+      server._browses
+          .removeAt(seek)
+          .complete(
+            Result(
+              browse: BrowseResult(
+                nodes: [
+                  _artist('500', 'Muse'),
+                  for (var i = 501; i < 520; i++) _artist('$i', 'N$i'),
+                ],
+                offset: 500,
+                matched: true,
+                more: true,
+              ),
+            ),
+          );
+      server.browse(
+        BrowseResult(
+          nodes: [for (var i = 0; i < 100; i++) _artist('$i', 'A$i')],
+          more: true,
+        ),
+      );
+      await _settle(tester);
+      await tester.pump();
+      expect(find.text('Muse'), findsOneWidget);
+      expect(find.text('A0'), findsNothing);
+    },
+  );
+
+  for (final skin in ['neo-gel', 'minimal']) {
+    testWidgets('a deep $skin track row fits a 360px phone with every badge', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final t = _t(
+        'spotify',
+        's1',
+        added: DateTime.now().millisecondsSinceEpoch,
+      )..link = 'https://open.spotify.com/track/s1';
+      await pumpSkinned(
+        tester,
+        MediaQuery.withClampedTextScaling(
+          minScaleFactor: 1.3,
+          maxScaleFactor: 1.3,
+          child: Builder(
+            builder: (context) => SizedBox(
+              height: 80,
+              child: context.skin.libraryRow(
+                context,
+                LibraryRowData(
+                  kind: LibraryRowKind.track,
+                  title: 'A rather long track title that goes on',
+                  subtitle: '3m · spotify',
+                  depth: 2,
+                  track: t,
+                  queued: 'Requested',
+                  isNew: true,
+                  banned: 'Banned until Mon 8:00 AM',
+                  requestable: true,
+                  onRequest: () {},
+                  attribution: SourceLink.of(t),
+                  menu: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+        skin: skin,
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(
+        find.textContaining(RegExp('requested', caseSensitive: false)),
+        findsOneWidget,
+      );
+    });
+  }
 }

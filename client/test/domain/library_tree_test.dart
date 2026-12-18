@@ -191,7 +191,7 @@ void main() {
             matched: true,
           ),
         );
-        expect(await row, 3);
+        expect(t.rowOf((await row)!), 3);
         expect(_rows(t), ['A000', 'A001', '…8+2', 'A010', 'A011', '…12+2']);
 
         t.load(t.rows[2] as LoaderRow);
@@ -228,7 +228,7 @@ void main() {
             ],
           ),
         );
-        expect(await t.seek('BL'), 2);
+        expect((await t.seek('BL'))?.title, 'Blur');
         expect(s.pending, 0);
       },
     );
@@ -253,12 +253,8 @@ void main() {
       await s.reply(
         BrowseResult(nodes: [_artist('9', 'Abcd')], offset: 30, matched: true),
       );
-      final rows = [await first, await second, await third];
-      expect(rows.toSet().single, isNotNull);
-      expect(
-        t.rows[rows.first!],
-        isA<NodeRow>().having((r) => r.node.title, 'title', 'Abcd'),
-      );
+      final found = [await first, await second, await third];
+      expect(found.map((n) => n?.title).toSet(), {'Abcd'});
     });
 
     test('reveal opens the artist with the id', () async {
@@ -272,12 +268,43 @@ void main() {
           matched: true,
         ),
       );
-      final at = await row;
+      final node = await row;
+      expect(node?.ref.id, '12');
       expect(
-        t.rows[at!],
+        t.rows[t.rowOf(node!)!],
         isA<NodeRow>().having((r) => r.expanded, 'expanded', isTrue),
       );
-      expect((t.rows[at] as NodeRow).node.ref.id, '12');
+
+      t.collapseArtist('12');
+      expect((t.rows[t.rowOf(node)!] as NodeRow).expanded, isFalse);
+    });
+
+    test('reveal opens the unknown artist without seeking', () async {
+      final s = _Server();
+      final t = LibraryTree(s.browse);
+      expect(await t.reveal('', 'Unknown artist'), isNull);
+      expect(s.pending, 0);
+      t.load(t.rows.single as LoaderRow);
+      await s.reply(
+        BrowseResult(nodes: [_artist('1', 'Abba'), _artist('', 'Unknown')]),
+      );
+      expect(
+        t.rows[1],
+        isA<NodeRow>().having((r) => r.expanded, 'expanded', isTrue),
+      );
+      expect(t.rows[2], isA<LoaderRow>());
+    });
+
+    test('a long name seeks by its first 64 bytes', () async {
+      final s = _Server();
+      final t = LibraryTree(s.browse);
+      final name = 'Ö' * 40;
+      final row = t.reveal('7', name);
+      expect(s.asked.single.seek, 'Ö' * 32);
+      await s.reply(
+        BrowseResult(nodes: [_artist('7', name)], offset: 3, matched: true),
+      );
+      expect((await row)?.ref.id, '7');
     });
   });
 }

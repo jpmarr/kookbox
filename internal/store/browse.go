@@ -42,6 +42,11 @@ const (
 	albumLive = `SELECT %s FROM albums al JOIN tracks t ON t.album_id = al.id WHERE al.artist_id %s AND ` + liveTracks
 )
 
+// albumSource ignores AddedSince: an album is requested whole, however much of it the filter shows.
+const albumSource = `SELECT CASE WHEN min(s.source) = max(s.source) THEN min(s.source) ELSE '' END
+    FROM tracks s WHERE s.album_id = al.id AND s.removed_at IS NULL AND s.admitted = 1
+    AND (?1 = '[]' OR s.source IN (SELECT value FROM json_each(?1)))`
+
 func liveArtist(match string) string {
 	return "(EXISTS (" + fmt.Sprintf(looseLive, "1", match) + ") OR EXISTS (" + fmt.Sprintf(albumLive, "1", match) + "))"
 }
@@ -148,7 +153,7 @@ func (s *Store) BrowseAlbums(ctx context.Context, artistID int64, opts BrowseOpt
 	}
 	cond, extra := artistMatch("al.artist_id", artistID)
 	rows, err := s.DB.QueryContext(ctx, `
-SELECT al.id, al.title, ifnull(al.year, 0), max(t.added_at), min(t.source), max(t.source)
+SELECT al.id, al.title, ifnull(al.year, 0), max(t.added_at), (`+albumSource+`)
 FROM albums al JOIN tracks t ON t.album_id = al.id
 WHERE `+cond+` AND `+liveTracks+`
 GROUP BY al.id
@@ -160,15 +165,9 @@ LIMIT ?3 OFFSET ?4`, append([]any{src, opts.AddedSince, opts.Limit, opts.Offset}
 	defer rows.Close()
 	out := []BrowseAlbum{}
 	for rows.Next() {
-		var (
-			a      BrowseAlbum
-			lo, hi string
-		)
-		if err := rows.Scan(&a.ID, &a.Title, &a.Year, &a.NewestAdded, &lo, &hi); err != nil {
+		var a BrowseAlbum
+		if err := rows.Scan(&a.ID, &a.Title, &a.Year, &a.NewestAdded, &a.Source); err != nil {
 			return nil, err
-		}
-		if lo == hi {
-			a.Source = lo
 		}
 		out = append(out, a)
 	}

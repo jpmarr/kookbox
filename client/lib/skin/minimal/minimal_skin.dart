@@ -596,60 +596,77 @@ class MinimalSkin extends Skin {
           ?d.queued?.toLowerCase(),
           ?d.banned?.toLowerCase(),
         ].join(' / ');
-        final request = FilledButton(
-          onPressed: d.onRequest,
-          child: const Text('Request'),
-        );
-        return InkWell(
-          onTap: d.onTap,
-          child: Container(
-            padding: EdgeInsets.fromLTRB(indent, 0, u * 3, 0),
-            decoration: BoxDecoration(border: Border(bottom: _side(t))),
-            child: Row(
-              children: [
-                if (d.kind != LibraryRowKind.track)
-                  Icon(
-                    d.expanded ? Icons.expand_more : Icons.chevron_right,
-                    size: 18,
-                    color: t.color(Tk.muted),
-                  ),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        d.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.bodyLarge?.copyWith(
-                          color: d.banned != null
-                              ? t.color(Tk.danger)
-                              : t.color(Tk.onSurface),
-                        ),
-                      ),
-                      if (d.subtitle.isNotEmpty || marks.isNotEmpty)
-                        Text(
-                          [d.subtitle, marks]
-                              .where((s) => s.isNotEmpty)
-                              .join(' / ')
-                              .toUpperCase(),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: _label(t),
-                        ),
-                    ],
-                  ),
+        return LayoutBuilder(
+          builder: (context, c) {
+            final compact = c.maxWidth < 480;
+            final request = compact
+                ? IconButton.filled(
+                    onPressed: d.onRequest,
+                    tooltip: 'Request',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.playlist_add),
+                  )
+                : FilledButton(
+                    onPressed: d.onRequest,
+                    child: const Text('Request'),
+                  );
+            return InkWell(
+              onTap: d.onTap,
+              child: Container(
+                padding: EdgeInsets.fromLTRB(
+                  compact ? u * 2 + u * 2 * d.depth : indent,
+                  0,
+                  compact ? u : u * 3,
+                  0,
                 ),
-                ?d.attribution,
-                if (d.requestable)
-                  d.requestHint == null
-                      ? request
-                      : Tooltip(message: d.requestHint, child: request),
-                if (d.menu) const SizedBox(width: 48),
-              ],
-            ),
-          ),
+                decoration: BoxDecoration(border: Border(bottom: _side(t))),
+                child: Row(
+                  children: [
+                    if (d.kind != LibraryRowKind.track)
+                      Icon(
+                        d.expanded ? Icons.expand_more : Icons.chevron_right,
+                        size: 18,
+                        color: t.color(Tk.muted),
+                      ),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            d.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: text.bodyLarge?.copyWith(
+                              color: d.banned != null
+                                  ? t.color(Tk.danger)
+                                  : t.color(Tk.onSurface),
+                            ),
+                          ),
+                          if (d.subtitle.isNotEmpty || marks.isNotEmpty)
+                            Text(
+                              [d.subtitle, marks]
+                                  .where((s) => s.isNotEmpty)
+                                  .join(' / ')
+                                  .toUpperCase(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: _label(t),
+                            ),
+                        ],
+                      ),
+                    ),
+                    ?d.attribution,
+                    if (d.requestable)
+                      d.requestHint == null
+                          ? request
+                          : Tooltip(message: d.requestHint, child: request),
+                    if (d.menu && !compact) const SizedBox(width: 48),
+                  ],
+                ),
+              ),
+            );
+          },
         );
     }
   }

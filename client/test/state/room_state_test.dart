@@ -420,4 +420,22 @@ void main() {
     s = applyEvent(s, queueEvent(room, 7, []));
     expect(s.theme, next);
   });
+
+  test('allows reads the live quota window, else the fallback', () {
+    final room = RoomState(
+      roomId: 'r',
+      policy: {
+        'request_track': PermissionWindow(
+          permission: 'request_track',
+          allowed: true,
+          limited: true,
+          remaining: 0,
+        ),
+        'ban_track': PermissionWindow(permission: 'ban_track', allowed: true),
+      },
+    );
+    expect(room.allows('request_track', fallback: true), isFalse);
+    expect(room.allows('ban_track', fallback: false), isTrue);
+    expect(room.allows('request_album', fallback: true), isTrue);
+  });
 }

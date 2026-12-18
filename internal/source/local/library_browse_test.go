@@ -159,7 +159,7 @@ func TestBrowseLibrary(t *testing.T) {
 	}
 	recent.Level, recent.ID = LibraryArtist, abba.Int64
 	r, _ = s.BrowseLibrary(ctx, recent, page)
-	if !slices.Equal(nodeTitles(r), []string{"Arrival"}) || r.Nodes[0].AlbumSource != "spotify" {
+	if !slices.Equal(nodeTitles(r), []string{"Arrival"}) || r.Nodes[0].AlbumSource != "" {
 		t.Errorf("recent abba = %v %+v", nodeTitles(r), r.Nodes)
 	}
 }

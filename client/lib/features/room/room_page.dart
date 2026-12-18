@@ -280,12 +280,24 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                           onNavigate: _navigate,
                           onHistory: ref.read(browserProvider).historyGo,
                           permissions: LibraryPermissions(
-                            request:
-                                !session.isMember(roomId) ||
-                                session.may(roomId, 'request_track'),
-                            requestAlbum: session.may(roomId, 'request_album'),
-                            lock: session.may(roomId, 'request_locked'),
-                            ban: session.may(roomId, 'ban_track'),
+                            request: view.room.allows(
+                              'request_track',
+                              fallback:
+                                  !session.isMember(roomId) ||
+                                  session.may(roomId, 'request_track'),
+                            ),
+                            requestAlbum: view.room.allows(
+                              'request_album',
+                              fallback: session.may(roomId, 'request_album'),
+                            ),
+                            lock: view.room.allows(
+                              'request_locked',
+                              fallback: session.may(roomId, 'request_locked'),
+                            ),
+                            ban: view.room.allows(
+                              'ban_track',
+                              fallback: session.may(roomId, 'ban_track'),
+                            ),
                           ),
                           sources: (view.room.epoch, spotify?.available),
                           finder: _finder,

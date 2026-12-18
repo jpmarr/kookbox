@@ -126,7 +126,7 @@ class LibraryTree extends ChangeNotifier {
 
   String? _seekNext;
   var _seeking = false;
-  Completer<int?>? _seekDone;
+  Completer<LibraryNode?>? _seekDone;
   var _disposed = false;
 
   SearchFilter get filter => _filter;
@@ -207,18 +207,32 @@ class LibraryTree extends ChangeNotifier {
 
   static List<Object> _items(BrowseResult r) => [...r.nodes, ...r.tracks];
 
-  /// Finds the first artist starting with [prefix], loading its window if needed, and returns its row; null
-  /// when no artist starts with it. Overlapping calls share the answer to the latest prefix.
-  Future<int?> seek(String prefix) {
+  /// Finds the first artist starting with [prefix], loading its window if needed; null when no artist starts
+  /// with it. Overlapping calls share the answer to the latest prefix.
+  Future<LibraryNode?> seek(String prefix) {
+    prefix = _clip(prefix);
     final local = _seekLoaded(prefix);
     if (local != null) return Future.value(local);
     _seekNext = prefix;
-    final done = _seekDone ??= Completer<int?>();
+    final done = _seekDone ??= Completer<LibraryNode?>();
     if (!_seeking) unawaited(_drainSeeks());
     return done.future;
   }
 
-  int? _seekLoaded(String prefix) {
+  /// The server takes at most [maxSeekBytes] of UTF-8.
+  static String _clip(String prefix) {
+    var bytes = 0, end = 0;
+    for (final r in prefix.runes) {
+      bytes += r < 0x80 ? 1 : (r < 0x800 ? 2 : (r < 0x10000 ? 3 : 4));
+      if (bytes > maxSeekBytes) break;
+      end += r < 0x10000 ? 1 : 2;
+    }
+    return prefix.substring(0, end);
+  }
+
+  static const maxSeekBytes = 64;
+
+  LibraryNode? _seekLoaded(String prefix) {
     final fold = prefix.toLowerCase();
     final root = _branches['']!;
     for (final s in root.segments) {
@@ -226,7 +240,7 @@ class LibraryTree extends ChangeNotifier {
         final n = s.items[i] as LibraryNode;
         if (!n.title.toLowerCase().startsWith(fold)) continue;
         final first = s.start + i == 0 || i > 0;
-        return first ? _rowOfRoot(s.start + i) : null;
+        return first ? n : null;
       }
     }
     return null;
@@ -234,7 +248,7 @@ class LibraryTree extends ChangeNotifier {
 
   Future<void> _drainSeeks() async {
     _seeking = true;
-    int? found;
+    LibraryNode? found;
     while (_seekNext != null) {
       final prefix = _seekNext!;
       _seekNext = null;
@@ -247,7 +261,7 @@ class LibraryTree extends ChangeNotifier {
         if (gen != _gen) continue;
         _branches['']!.insert(res.offset, _items(res), res.more);
         _changed();
-        if (res.matched) found = _rowOfRoot(res.offset);
+        if (res.matched && res.nodes.isNotEmpty) found = res.nodes.first;
       } catch (_) {
         found = null;
       }
@@ -258,29 +272,48 @@ class LibraryTree extends ChangeNotifier {
     done?.complete(found);
   }
 
-  /// Seeks to the artist named [name], opens the one with [id] and returns its row.
-  Future<int?> reveal(String id, String name) async {
-    if (name.isEmpty) return null;
-    final row = await seek(name);
-    if (row == null || _disposed) return null;
-    final all = rows;
-    for (var i = row; i < all.length && i < row + pageSize; i++) {
-      final r = all[i];
-      if (r is! NodeRow || r.depth != 0) continue;
-      if (r.node.ref.id == id) {
-        if (!r.expanded) toggle(r);
-        return i;
+  /// Opens the artist with [id], seeking by [name] to load it, and returns its node once loaded. The unknown
+  /// artist ('') sorts last outside the name index, so it is opened without being found.
+  Future<LibraryNode?> reveal(String id, String name) async {
+    if (id.isEmpty) {
+      _open(BrowseNode(kind: BrowseKind.BROWSE_KIND_ARTIST));
+      return null;
+    }
+    if (name.isEmpty || await seek(name) == null || _disposed) return null;
+    for (final s in _branches['']!.segments) {
+      for (final item in s.items) {
+        if (item case LibraryNode n when n.ref.id == id) {
+          _open(n.ref);
+          return n;
+        }
       }
     }
-    return row;
+    return null;
   }
 
-  int? _rowOfRoot(int offset) {
+  void _open(BrowseNode ref) {
+    final key = nodeKey(ref);
+    if (!_expanded.add(key)) return;
+    _branches.putIfAbsent(key, () => _Branch(ref));
+    _changed();
+  }
+
+  void collapseArtist(String id) {
+    final key = nodeKey(
+      BrowseNode(kind: BrowseKind.BROWSE_KIND_ARTIST, id: id),
+    );
+    if (_expanded.remove(key)) _changed();
+  }
+
+  int? rowOf(Object item) {
     final all = rows;
     for (var i = 0; i < all.length; i++) {
-      if (all[i] case NodeRow(depth: 0, offset: final o) when o == offset) {
-        return i;
-      }
+      final shown = switch (all[i]) {
+        NodeRow(:final node) => node,
+        TrackRow(:final track) => track,
+        LoaderRow() => null,
+      };
+      if (identical(shown, item)) return i;
     }
     return null;
   }
