@@ -306,6 +306,42 @@ Map<String, Envelope> goldens() => {
       ),
     ),
   ),
+  'command_get_stats_track': command(
+    Command(
+      id: 'c19',
+      getStats: GetStats(
+        track: TrackRef(source: 'spotify', id: 'spotify:track:ä'),
+      ),
+    ),
+  ),
+  'command_get_stats_node': command(
+    Command(
+      id: 'c20',
+      getStats: GetStats(
+        node: BrowseNode(kind: BrowseKind.BROWSE_KIND_ALBUM, id: '42'),
+      ),
+    ),
+  ),
+  'command_get_stats_user': command(
+    Command(
+      id: 'c21',
+      getStats: GetStats(userId: 'u-ä'),
+    ),
+  ),
+  'result_ok_get_stats': result(
+    Result(
+      commandId: 'c21',
+      getStats: GetStatsResult(
+        played: 12,
+        requested: 300,
+        skipped: 4,
+        votedOff: 1,
+      ),
+    ),
+  ),
+  'result_ok_get_stats_zero': result(
+    Result(commandId: 'c19', getStats: GetStatsResult()),
+  ),
   'command_get_chart': command(
     Command(
       id: 'c18',

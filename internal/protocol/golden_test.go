@@ -269,6 +269,21 @@ func goldens() map[string]*kookboxv1.Envelope {
 				{Rank: 3, Id: "u2", Name: "Narky", Avatar: "pets:pink", Caption: "Narky is shedding, on average, 0.005 tears per second", Value: 0.005},
 			},
 		}}}),
+		"command_get_stats_track": command(&kookboxv1.Command{Id: "c19", Kind: &kookboxv1.Command_GetStats{GetStats: &kookboxv1.GetStats{
+			Target: &kookboxv1.GetStats_Track{Track: &kookboxv1.TrackRef{Source: "spotify", Id: "spotify:track:ä"}},
+		}}}),
+		"command_get_stats_node": command(&kookboxv1.Command{Id: "c20", Kind: &kookboxv1.Command_GetStats{GetStats: &kookboxv1.GetStats{
+			Target: &kookboxv1.GetStats_Node{Node: &kookboxv1.BrowseNode{Kind: kookboxv1.BrowseKind_BROWSE_KIND_ALBUM, Id: "42"}},
+		}}}),
+		"command_get_stats_user": command(&kookboxv1.Command{Id: "c21", Kind: &kookboxv1.Command_GetStats{GetStats: &kookboxv1.GetStats{
+			Target: &kookboxv1.GetStats_UserId{UserId: "u-ä"},
+		}}}),
+		"result_ok_get_stats": result(&kookboxv1.Result{CommandId: "c21", Outcome: &kookboxv1.Result_GetStats{
+			GetStats: &kookboxv1.GetStatsResult{Played: 12, Requested: 300, Skipped: 4, VotedOff: 1},
+		}}),
+		"result_ok_get_stats_zero": result(&kookboxv1.Result{CommandId: "c19", Outcome: &kookboxv1.Result_GetStats{
+			GetStats: &kookboxv1.GetStatsResult{},
+		}}),
 		"result_ok_search_rated": result(&kookboxv1.Result{CommandId: "c15", Outcome: &kookboxv1.Result_Search{
 			Search: &kookboxv1.SearchResult{Groups: []*kookboxv1.SearchGroup{
 				{Source: "library", Label: "Library", Status: kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_OK, Tracks: []*kookboxv1.Track{

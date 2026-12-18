@@ -304,6 +304,15 @@ const Command$json = {
       '9': 0,
       '10': 'clearDedication'
     },
+    {
+      '1': 'get_stats',
+      '3': 32,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.GetStats',
+      '9': 0,
+      '10': 'getStats'
+    },
   ],
   '8': [
     {'1': 'kind'},
@@ -334,7 +343,8 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     'gLMhYua29va2JveC52MS5MaXN0Q2hhcnRzSABSCmxpc3RDaGFydHMSMwoJZ2V0X2NoYXJ0GB4g'
     'ASgLMhQua29va2JveC52MS5HZXRDaGFydEgAUghnZXRDaGFydBJIChBjbGVhcl9kZWRpY2F0aW'
     '9uGB8gASgLMhsua29va2JveC52MS5DbGVhckRlZGljYXRpb25IAFIPY2xlYXJEZWRpY2F0aW9u'
-    'QgYKBGtpbmQ=');
+    'EjMKCWdldF9zdGF0cxggIAEoCzIULmtvb2tib3gudjEuR2V0U3RhdHNIAFIIZ2V0U3RhdHNCBg'
+    'oEa2luZA==');
 
 @$core.Deprecated('Use joinRoomDescriptor instead')
 const JoinRoom$json = {
@@ -722,6 +732,58 @@ final $typed_data.Uint8List getChartResultDescriptor = $convert.base64Decode(
     'VjaGFydBIUCgV0aXRsZRgCIAEoCVIFdGl0bGUSMAoHZW50cmllcxgDIAMoCzIWLmtvb2tib3gu'
     'djEuQ2hhcnRFbnRyeVIHZW50cmllcxIjCg1wYXJlbnRfYXZhdGFyGAQgASgJUgxwYXJlbnRBdm'
     'F0YXI=');
+
+@$core.Deprecated('Use getStatsDescriptor instead')
+const GetStats$json = {
+  '1': 'GetStats',
+  '2': [
+    {
+      '1': 'track',
+      '3': 10,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.TrackRef',
+      '9': 0,
+      '10': 'track'
+    },
+    {
+      '1': 'node',
+      '3': 11,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.BrowseNode',
+      '9': 0,
+      '10': 'node'
+    },
+    {'1': 'user_id', '3': 12, '4': 1, '5': 9, '9': 0, '10': 'userId'},
+  ],
+  '8': [
+    {'1': 'target'},
+  ],
+};
+
+/// Descriptor for `GetStats`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List getStatsDescriptor = $convert.base64Decode(
+    'CghHZXRTdGF0cxIsCgV0cmFjaxgKIAEoCzIULmtvb2tib3gudjEuVHJhY2tSZWZIAFIFdHJhY2'
+    'sSLAoEbm9kZRgLIAEoCzIWLmtvb2tib3gudjEuQnJvd3NlTm9kZUgAUgRub2RlEhkKB3VzZXJf'
+    'aWQYDCABKAlIAFIGdXNlcklkQggKBnRhcmdldA==');
+
+@$core.Deprecated('Use getStatsResultDescriptor instead')
+const GetStatsResult$json = {
+  '1': 'GetStatsResult',
+  '2': [
+    {'1': 'played', '3': 1, '4': 1, '5': 13, '10': 'played'},
+    {'1': 'requested', '3': 2, '4': 1, '5': 13, '10': 'requested'},
+    {'1': 'skipped', '3': 3, '4': 1, '5': 13, '10': 'skipped'},
+    {'1': 'voted_off', '3': 4, '4': 1, '5': 13, '10': 'votedOff'},
+  ],
+};
+
+/// Descriptor for `GetStatsResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List getStatsResultDescriptor = $convert.base64Decode(
+    'Cg5HZXRTdGF0c1Jlc3VsdBIWCgZwbGF5ZWQYASABKA1SBnBsYXllZBIcCglyZXF1ZXN0ZWQYAi'
+    'ABKA1SCXJlcXVlc3RlZBIYCgdza2lwcGVkGAMgASgNUgdza2lwcGVkEhsKCXZvdGVkX29mZhgE'
+    'IAEoDVIIdm90ZWRPZmY=');
 
 @$core.Deprecated('Use chartInfoDescriptor instead')
 const ChartInfo$json = {
@@ -1138,6 +1200,15 @@ const Result$json = {
       '9': 0,
       '10': 'clearDedication'
     },
+    {
+      '1': 'get_stats',
+      '3': 33,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.GetStatsResult',
+      '9': 0,
+      '10': 'getStats'
+    },
   ],
   '8': [
     {'1': 'outcome'},
@@ -1171,7 +1242,8 @@ final $typed_data.Uint8List resultDescriptor = $convert.base64Decode(
     'Mhwua29va2JveC52MS5MaXN0Q2hhcnRzUmVzdWx0SABSCmxpc3RDaGFydHMSOQoJZ2V0X2NoYX'
     'J0GB8gASgLMhoua29va2JveC52MS5HZXRDaGFydFJlc3VsdEgAUghnZXRDaGFydBJOChBjbGVh'
     'cl9kZWRpY2F0aW9uGCAgASgLMiEua29va2JveC52MS5DbGVhckRlZGljYXRpb25SZXN1bHRIAF'
-    'IPY2xlYXJEZWRpY2F0aW9uQgkKB291dGNvbWU=');
+    'IPY2xlYXJEZWRpY2F0aW9uEjkKCWdldF9zdGF0cxghIAEoCzIaLmtvb2tib3gudjEuR2V0U3Rh'
+    'dHNSZXN1bHRIAFIIZ2V0U3RhdHNCCQoHb3V0Y29tZQ==');
 
 @$core.Deprecated('Use joinRoomResultDescriptor instead')
 const JoinRoomResult$json = {

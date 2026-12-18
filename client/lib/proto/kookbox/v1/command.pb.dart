@@ -44,6 +44,7 @@ enum Command_Kind {
   listCharts,
   getChart,
   clearDedication,
+  getStats,
   notSet
 }
 
@@ -71,6 +72,7 @@ class Command extends $pb.GeneratedMessage {
     ListCharts? listCharts,
     GetChart? getChart,
     ClearDedication? clearDedication,
+    GetStats? getStats,
   }) {
     final result = Command._();
     if (id != null) result.id = id;
@@ -95,6 +97,7 @@ class Command extends $pb.GeneratedMessage {
     if (listCharts != null) result.listCharts = listCharts;
     if (getChart != null) result.getChart = getChart;
     if (clearDedication != null) result.clearDedication = clearDedication;
+    if (getStats != null) result.getStats = getStats;
     return result;
   }
 
@@ -129,6 +132,7 @@ class Command extends $pb.GeneratedMessage {
     29: Command_Kind.listCharts,
     30: Command_Kind.getChart,
     31: Command_Kind.clearDedication,
+    32: Command_Kind.getStats,
     0: Command_Kind.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -156,7 +160,8 @@ class Command extends $pb.GeneratedMessage {
       27,
       29,
       30,
-      31
+      31,
+      32
     ])
     ..aOS(1, _omitFieldNames ? '' : 'id')
     ..aOM<JoinRoom>(10, _omitFieldNames ? '' : 'joinRoom',
@@ -201,6 +206,8 @@ class Command extends $pb.GeneratedMessage {
         subBuilder: GetChart.$_createMessage)
     ..aOM<ClearDedication>(31, _omitFieldNames ? '' : 'clearDedication',
         subBuilder: ClearDedication.$_createMessage)
+    ..aOM<GetStats>(32, _omitFieldNames ? '' : 'getStats',
+        subBuilder: GetStats.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -244,6 +251,7 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(29)
   @$pb.TagNumber(30)
   @$pb.TagNumber(31)
+  @$pb.TagNumber(32)
   Command_Kind whichKind() => _Command_KindByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -266,6 +274,7 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(29)
   @$pb.TagNumber(30)
   @$pb.TagNumber(31)
+  @$pb.TagNumber(32)
   void clearKind() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -507,6 +516,17 @@ class Command extends $pb.GeneratedMessage {
   void clearClearDedication() => $_clearField(31);
   @$pb.TagNumber(31)
   ClearDedication ensureClearDedication() => $_ensure(21);
+
+  @$pb.TagNumber(32)
+  GetStats get getStats => $_getN(22);
+  @$pb.TagNumber(32)
+  set getStats(GetStats value) => $_setField(32, value);
+  @$pb.TagNumber(32)
+  $core.bool hasGetStats() => $_has(22);
+  @$pb.TagNumber(32)
+  void clearGetStats() => $_clearField(32);
+  @$pb.TagNumber(32)
+  GetStats ensureGetStats() => $_ensure(22);
 }
 
 /// An empty epoch or a zero last_seq asks for a Snapshot.
@@ -1822,6 +1842,205 @@ class GetChartResult extends $pb.GeneratedMessage {
   void clearParentAvatar() => $_clearField(4);
 }
 
+enum GetStats_Target { track, node, userId, notSet }
+
+/// Counts what happened in the joined room to a track, a library album or artist, or a user's requests.
+/// Targets nothing has happened to, including remote tracks the server has never seen, count zero.
+class GetStats extends $pb.GeneratedMessage {
+  factory GetStats({
+    $0.TrackRef? track,
+    BrowseNode? node,
+    $core.String? userId,
+  }) {
+    final result = GetStats._();
+    if (track != null) result.track = track;
+    if (node != null) result.node = node;
+    if (userId != null) result.userId = userId;
+    return result;
+  }
+
+  GetStats._();
+
+  factory GetStats.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetStats()..mergeFromBuffer(data, registry);
+  factory GetStats.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetStats()..mergeFromJson(json, registry);
+
+  static const $core.Map<$core.int, GetStats_Target> _GetStats_TargetByTag = {
+    10: GetStats_Target.track,
+    11: GetStats_Target.node,
+    12: GetStats_Target.userId,
+    0: GetStats_Target.notSet
+  };
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GetStats',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: GetStats.$_createMessage)
+    ..oo(0, [10, 11, 12])
+    ..aOM<$0.TrackRef>(10, _omitFieldNames ? '' : 'track',
+        subBuilder: $0.TrackRef.$_createMessage)
+    ..aOM<BrowseNode>(11, _omitFieldNames ? '' : 'node',
+        subBuilder: BrowseNode.$_createMessage)
+    ..aOS(12, _omitFieldNames ? '' : 'userId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetStats clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetStats copyWith(void Function(GetStats) updates) =>
+      super.copyWith((message) => updates(message as GetStats)) as GetStats;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use GetStats() / GetStats.new instead')
+  static GetStats create() => GetStats._();
+  static $pb.GeneratedMessage $_createMessage() => GetStats._();
+  @$core.override
+  GetStats createEmptyInstance() => GetStats._();
+  @$core.pragma('dart2js:noInline')
+  static GetStats getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<GetStats>(GetStats.$_createMessage);
+  static GetStats? _defaultInstance;
+
+  @$pb.TagNumber(10)
+  @$pb.TagNumber(11)
+  @$pb.TagNumber(12)
+  GetStats_Target whichTarget() => _GetStats_TargetByTag[$_whichOneof(0)]!;
+  @$pb.TagNumber(10)
+  @$pb.TagNumber(11)
+  @$pb.TagNumber(12)
+  void clearTarget() => $_clearField($_whichOneof(0));
+
+  @$pb.TagNumber(10)
+  $0.TrackRef get track => $_getN(0);
+  @$pb.TagNumber(10)
+  set track($0.TrackRef value) => $_setField(10, value);
+  @$pb.TagNumber(10)
+  $core.bool hasTrack() => $_has(0);
+  @$pb.TagNumber(10)
+  void clearTrack() => $_clearField(10);
+  @$pb.TagNumber(10)
+  $0.TrackRef ensureTrack() => $_ensure(0);
+
+  /// ALBUM, or ARTIST with an id: its loose tracks and the tracks of its albums, as browsed.
+  @$pb.TagNumber(11)
+  BrowseNode get node => $_getN(1);
+  @$pb.TagNumber(11)
+  set node(BrowseNode value) => $_setField(11, value);
+  @$pb.TagNumber(11)
+  $core.bool hasNode() => $_has(1);
+  @$pb.TagNumber(11)
+  void clearNode() => $_clearField(11);
+  @$pb.TagNumber(11)
+  BrowseNode ensureNode() => $_ensure(1);
+
+  @$pb.TagNumber(12)
+  $core.String get userId => $_getSZ(2);
+  @$pb.TagNumber(12)
+  set userId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(12)
+  $core.bool hasUserId() => $_has(2);
+  @$pb.TagNumber(12)
+  void clearUserId() => $_clearField(12);
+}
+
+class GetStatsResult extends $pb.GeneratedMessage {
+  factory GetStatsResult({
+    $core.int? played,
+    $core.int? requested,
+    $core.int? skipped,
+    $core.int? votedOff,
+  }) {
+    final result = GetStatsResult._();
+    if (played != null) result.played = played;
+    if (requested != null) result.requested = requested;
+    if (skipped != null) result.skipped = skipped;
+    if (votedOff != null) result.votedOff = votedOff;
+    return result;
+  }
+
+  GetStatsResult._();
+
+  factory GetStatsResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetStatsResult()..mergeFromBuffer(data, registry);
+  factory GetStatsResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetStatsResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GetStatsResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: GetStatsResult.$_createMessage)
+    ..aI(1, _omitFieldNames ? '' : 'played', fieldType: $pb.PbFieldType.OU3)
+    ..aI(2, _omitFieldNames ? '' : 'requested', fieldType: $pb.PbFieldType.OU3)
+    ..aI(3, _omitFieldNames ? '' : 'skipped', fieldType: $pb.PbFieldType.OU3)
+    ..aI(4, _omitFieldNames ? '' : 'votedOff', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetStatsResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetStatsResult copyWith(void Function(GetStatsResult) updates) =>
+      super.copyWith((message) => updates(message as GetStatsResult))
+          as GetStatsResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use GetStatsResult() / GetStatsResult.new instead')
+  static GetStatsResult create() => GetStatsResult._();
+  static $pb.GeneratedMessage $_createMessage() => GetStatsResult._();
+  @$core.override
+  GetStatsResult createEmptyInstance() => GetStatsResult._();
+  @$core.pragma('dart2js:noInline')
+  static GetStatsResult getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<GetStatsResult>(
+          GetStatsResult.$_createMessage);
+  static GetStatsResult? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get played => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set played($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasPlayed() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearPlayed() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get requested => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set requested($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasRequested() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearRequested() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get skipped => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set skipped($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSkipped() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSkipped() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get votedOff => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set votedOff($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasVotedOff() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearVotedOff() => $_clearField(4);
+}
+
 /// An unspecified parent marks a top-level chart. An entry opens each drill_to chart with itself as the parent.
 class ChartInfo extends $pb.GeneratedMessage {
   factory ChartInfo({
@@ -2639,6 +2858,7 @@ enum Result_Outcome {
   listCharts,
   getChart,
   clearDedication,
+  getStats,
   notSet
 }
 
@@ -2667,6 +2887,7 @@ class Result extends $pb.GeneratedMessage {
     ListChartsResult? listCharts,
     GetChartResult? getChart,
     ClearDedicationResult? clearDedication,
+    GetStatsResult? getStats,
   }) {
     final result = Result._();
     if (commandId != null) result.commandId = commandId;
@@ -2692,6 +2913,7 @@ class Result extends $pb.GeneratedMessage {
     if (listCharts != null) result.listCharts = listCharts;
     if (getChart != null) result.getChart = getChart;
     if (clearDedication != null) result.clearDedication = clearDedication;
+    if (getStats != null) result.getStats = getStats;
     return result;
   }
 
@@ -2727,6 +2949,7 @@ class Result extends $pb.GeneratedMessage {
     30: Result_Outcome.listCharts,
     31: Result_Outcome.getChart,
     32: Result_Outcome.clearDedication,
+    33: Result_Outcome.getStats,
     0: Result_Outcome.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -2755,7 +2978,8 @@ class Result extends $pb.GeneratedMessage {
       28,
       30,
       31,
-      32
+      32,
+      33
     ])
     ..aOS(1, _omitFieldNames ? '' : 'commandId')
     ..aOM<Error>(10, _omitFieldNames ? '' : 'error',
@@ -2802,6 +3026,8 @@ class Result extends $pb.GeneratedMessage {
         subBuilder: GetChartResult.$_createMessage)
     ..aOM<ClearDedicationResult>(32, _omitFieldNames ? '' : 'clearDedication',
         subBuilder: ClearDedicationResult.$_createMessage)
+    ..aOM<GetStatsResult>(33, _omitFieldNames ? '' : 'getStats',
+        subBuilder: GetStatsResult.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2846,6 +3072,7 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(30)
   @$pb.TagNumber(31)
   @$pb.TagNumber(32)
+  @$pb.TagNumber(33)
   Result_Outcome whichOutcome() => _Result_OutcomeByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -2869,6 +3096,7 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(30)
   @$pb.TagNumber(31)
   @$pb.TagNumber(32)
+  @$pb.TagNumber(33)
   void clearOutcome() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -3121,6 +3349,17 @@ class Result extends $pb.GeneratedMessage {
   void clearClearDedication() => $_clearField(32);
   @$pb.TagNumber(32)
   ClearDedicationResult ensureClearDedication() => $_ensure(22);
+
+  @$pb.TagNumber(33)
+  GetStatsResult get getStats => $_getN(23);
+  @$pb.TagNumber(33)
+  set getStats(GetStatsResult value) => $_setField(33, value);
+  @$pb.TagNumber(33)
+  $core.bool hasGetStats() => $_has(23);
+  @$pb.TagNumber(33)
+  void clearGetStats() => $_clearField(33);
+  @$pb.TagNumber(33)
+  GetStatsResult ensureGetStats() => $_ensure(23);
 }
 
 /// resumed: missed events follow; otherwise a Snapshot follows.
