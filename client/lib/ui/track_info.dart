@@ -11,7 +11,6 @@ String requester(QueueEntry e) {
   return 'requested by ${i < 0 ? 'someone' : id.substring(i + 1)}';
 }
 
-/// Null when the dedication is for no one in particular.
 String? recipientName(QueueEntry e) {
   final id = e.dedicatedToUserId;
   if (id.isEmpty) return null;

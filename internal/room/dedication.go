@@ -70,7 +70,7 @@ func (r *Room) clearDedication(m msgClearDedication) error {
 
 func (r *Room) mayClearDedication(by string, e *Entry) *kookboxv1.Error {
 	if by == e.RequestedBy {
-		return r.userBanned(by)
+		return r.still(by, rules.Join, "you are no longer in this room")
 	}
 	return r.still(by, rules.ModerateDedications, "you can't remove dedications")
 }

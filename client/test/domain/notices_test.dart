@@ -171,6 +171,7 @@ void main() {
         ..dedicatedToUserId = 'u_sam';
       final t = notices(room(), requested(e)).single as ToastNotice;
       expect(text(t), '**Ali** requested **Dreams**');
+      expect(t.tag, dedicationTag('a'));
       expect(t.detail, '“happy birthday” — for Sam');
     });
 
@@ -191,9 +192,12 @@ void main() {
         by: by,
       );
       expect(texts(notices(room(queue: [e]), cleared('u_sam'))), [
+        'retract dedication:a',
         '**Sam** removed the dedication on **Dreams**',
       ]);
-      expect(notices(room(queue: [e]), cleared(me)), isEmpty);
+      expect(texts(notices(room(queue: [e]), cleared(me))), [
+        'retract dedication:a',
+      ]);
     });
   });
 

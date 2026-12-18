@@ -165,7 +165,6 @@ Widget voteFailedBadge(BuildContext context, double scale) {
 int _stableHash(String s) =>
     s.codeUnits.fold(0, (h, c) => (h * 31 + c) & 0x3fffffff);
 
-/// The balloon, with the recipient's avatar at its end when it is for someone.
 class Dedication extends StatelessWidget {
   const Dedication(
     this.e, {

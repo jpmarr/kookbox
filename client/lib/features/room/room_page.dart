@@ -149,14 +149,19 @@ class _RoomViewState extends ConsumerState<_RoomView> {
     final members = view.room.paused
         ? ref.watch(roomMembersProvider(roomId)).value
         : null;
-    final recipients = dedicationRecipients(
-      buildRoster(
-        members: ref.watch(roomMembersProvider(roomId)).value ?? const {},
-        present: view.room.present,
-        bans: view.room.bans,
-        self: session.userId,
-      ),
+    final banned = view.room.bans.any(
+      (b) => b.target.hasUserId() && b.target.userId == session.userId,
     );
+    final recipients = banned
+        ? const <Person>[]
+        : dedicationRecipients(
+            buildRoster(
+              members: ref.watch(roomMembersProvider(roomId)).value ?? const {},
+              present: view.room.present,
+              bans: view.room.bans,
+              self: session.userId,
+            ),
+          );
     return RoomThemeSync(
       roomId: roomId,
       child: AmbientArtSync(

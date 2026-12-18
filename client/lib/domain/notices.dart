@@ -76,6 +76,8 @@ class RetractNotice extends Notice {
 
 String pollTag(String entryId) => 'poll:$entryId';
 
+String dedicationTag(String entryId) => 'dedication:$entryId';
+
 class NoticeContext {
   const NoticeContext({
     required this.self,
@@ -297,16 +299,20 @@ List<Notice> _queueNotices(
           ),
       ];
     case QueueChangeReason.QUEUE_CHANGE_REASON_DEDICATION_CLEARED:
-      if (q.byUserId == ctx.self) return const [];
       final name = ctx.nameOf(q.byUserId);
-      return [
+      final cleared = [
         for (final op in q.ops)
-          if (op.whichOp() == QueueOp_Op.update)
+          if (op.whichOp() == QueueOp_Op.update) op.update.entry,
+      ];
+      return [
+        for (final e in cleared) RetractNotice(dedicationTag(e.id)),
+        if (q.byUserId != ctx.self)
+          for (final e in cleared)
             ToastNotice(
               [
                 TextRun(name, strong: true),
                 const TextRun(' removed the dedication on '),
-                _title(op.update.entry),
+                _title(e),
               ],
               actorId: q.byUserId,
               actorName: name,
@@ -345,6 +351,7 @@ ToastNotice _request(String user, List<QueueEntry> entries, NoticeContext ctx) {
       detail: dedication ?? _nonEmpty(first.track.artist),
       actorId: user,
       actorName: name,
+      tag: dedication == null ? null : dedicationTag(first.id),
     );
   }
   final albums = {for (final e in entries) e.track.album};
@@ -360,6 +367,7 @@ ToastNotice _request(String user, List<QueueEntry> entries, NoticeContext ctx) {
       ...tail,
     ],
     detail: dedication,
+    tag: dedication == null ? null : dedicationTag(first.id),
     actorId: user,
     actorName: name,
   );

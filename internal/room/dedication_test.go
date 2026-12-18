@@ -92,6 +92,7 @@ func TestClearDedication(t *testing.T) {
 		if e := clearAs("amy", id); e != nil {
 			t.Fatalf("requester: %v", e)
 		}
+		synctest.Wait()
 		cleared := clearedEvents(sub)
 		if len(cleared) != 1 || cleared[0].GetByUserId() != "amy" {
 			t.Fatalf("cleared events %v", cleared)
@@ -100,7 +101,9 @@ func TestClearDedication(t *testing.T) {
 		if up.GetId() != id || up.GetDedication() != "" || up.GetDedicatedToUserId() != "" {
 			t.Fatalf("update %v", up)
 		}
-		if e := clearAs("mo", id); e != nil || len(clearedEvents(sub)) != 1 {
+		e = clearAs("mo", id)
+		synctest.Wait()
+		if e != nil || len(clearedEvents(sub)) != 1 {
 			t.Fatalf("no-op clear: %v, %d events", e, len(clearedEvents(sub)))
 		}
 
@@ -109,6 +112,7 @@ func TestClearDedication(t *testing.T) {
 		if e := clearAs("mo", head.key()); e != nil {
 			t.Fatalf("moderator on head: %v", e)
 		}
+		synctest.Wait()
 		if n := len(clearedEvents(sub)); n != 2 {
 			t.Fatalf("%d cleared events after clearing the head", n)
 		}

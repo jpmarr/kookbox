@@ -7,10 +7,9 @@ import '../../../ui/avatar.dart';
 const maxDedication = 280;
 const defaultDedication = "This one's for you…";
 
-/// People a request can be dedicated to, connected first: members other than me who aren't banned.
 List<Person> dedicationRecipients(Roster roster) => [
   for (final p in [...roster.connected, ...roster.offline])
-    if (!p.self && p.ban == null && p.member != null && !p.member!.former) p,
+    if (!p.self && p.ban == null && p.member?.former != true) p,
 ];
 
 class RequestChoice {
@@ -116,6 +115,7 @@ class _RequestSheetState extends State<_RequestSheet> {
             DropdownButtonFormField<String?>(
               key: const Key('request-recipient'),
               initialValue: _to,
+              isExpanded: true,
               decoration: const InputDecoration(labelText: 'For'),
               items: [
                 const DropdownMenuItem(value: null, child: Text('Everyone')),
@@ -130,10 +130,14 @@ class _RequestSheetState extends State<_RequestSheet> {
                           size: 24,
                         ),
                         const SizedBox(width: 10),
-                        Text(
-                          p.online
-                              ? displayName(p)
-                              : '${displayName(p)} · away',
+                        Flexible(
+                          child: Text(
+                            p.online
+                                ? displayName(p)
+                                : '${displayName(p)} · away',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ],
                     ),
