@@ -12,6 +12,7 @@ import '../../theme/contrast.dart';
 import '../../theme/core_tokens.dart';
 import '../../theme/tokens.dart';
 import '../../ui/avatar.dart';
+import '../../ui/source_badge.dart';
 import '../../ui/track_info.dart';
 import '../common.dart';
 import '../skin.dart';
@@ -170,6 +171,7 @@ class MinimalSkin extends Skin {
     final u = t.number(Tk.spaceUnit);
     final text = Theme.of(context).textTheme;
     final e = d.entry;
+    final dim = d.role == TileRole.history ? .5 : 1.0;
     return Container(
       margin: EdgeInsets.symmetric(horizontal: u * 3),
       padding: EdgeInsets.symmetric(vertical: d.large ? u * 2 : u * 1.5),
@@ -185,48 +187,55 @@ class MinimalSkin extends Skin {
         children: [
           SizedBox(
             width: u * 6,
-            child: Text(
-              d.position?.toString().padLeft(2, '0') ??
-                  (d.role == TileRole.history ? '—' : ''),
-              style: _label(t).copyWith(fontSize: d.large ? 16 : 12),
+            child: Opacity(
+              opacity: dim,
+              child: Text(
+                d.position?.toString().padLeft(2, '0') ??
+                    (d.role == TileRole.history ? '—' : ''),
+                style: _label(t).copyWith(fontSize: d.large ? 16 : 12),
+              ),
             ),
           ),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  e.track.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: (d.large ? text.headlineSmall : text.bodyLarge)
-                      ?.copyWith(
-                        color: d.role == TileRole.history
-                            ? t.color(Tk.muted)
-                            : t.color(Tk.onSurface),
-                        decoration: d.skipping
-                            ? TextDecoration.lineThrough
-                            : null,
-                      ),
-                ),
-                Text(
-                  [
-                    describeTrack(e.track),
-                    requester(e),
-                    ?d.detail,
-                    if (e.locked) 'locked',
-                    if (d.voteFailed) 'vote failed',
-                  ].where((s) => s.isNotEmpty).join(' / ').toUpperCase(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: _label(t),
-                ),
-                if (d.poll case final poll? when d.role != TileRole.history)
-                  _pollRow(context, poll),
-              ],
+            child: Opacity(
+              opacity: dim,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    e.track.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: (d.large ? text.headlineSmall : text.bodyLarge)
+                        ?.copyWith(
+                          color: d.role == TileRole.history
+                              ? t.color(Tk.muted)
+                              : t.color(Tk.onSurface),
+                          decoration: d.skipping
+                              ? TextDecoration.lineThrough
+                              : null,
+                        ),
+                  ),
+                  Text(
+                    [
+                      describeTrack(e.track),
+                      requester(e),
+                      ?d.detail,
+                      if (e.locked) 'locked',
+                      if (d.voteFailed) 'vote failed',
+                    ].where((s) => s.isNotEmpty).join(' / ').toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _label(t),
+                  ),
+                  if (d.poll case final poll? when d.role != TileRole.history)
+                    _pollRow(context, poll),
+                ],
+              ),
             ),
           ),
-          ?SourceLink.of(e.track),
+          SourceBadge(e.track),
+          const SizedBox(width: 48),
         ],
       ),
     );
@@ -266,7 +275,8 @@ class MinimalSkin extends Skin {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              ?SourceLink.of(e.track),
+              SourceBadge(e.track),
+              const SizedBox(width: 48),
             ],
           ),
           if (progress != null && d.elapsedMs != null)
@@ -304,7 +314,12 @@ class MinimalSkin extends Skin {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('NOW PLAYING', style: _label(t)),
+          Row(
+            children: [
+              Text('NOW PLAYING', style: _label(t)),
+              if (e != null) SourceBadge(e.track),
+            ],
+          ),
           Text(
             e?.track.title ?? 'Nothing playing',
             style: d.large ? text.displayMedium : text.headlineSmall,
@@ -324,7 +339,6 @@ class MinimalSkin extends Skin {
                 overflow: d.large ? TextOverflow.ellipsis : null,
                 style: const TextStyle(fontStyle: FontStyle.italic),
               ),
-            ?SourceLink.of(e.track),
             if (d.poll case final poll?) _pollRow(context, poll),
             if (d.voteFailed) Text('VOTE FAILED', style: _label(t)),
             if (d.progress case final progress? when d.elapsedMs != null)
@@ -846,7 +860,7 @@ class MinimalSkin extends Skin {
                         ],
                       ),
                     ),
-                    ?d.attribution,
+                    ?d.sourceBadge,
                     if (d.requestable)
                       d.requestHint == null
                           ? request

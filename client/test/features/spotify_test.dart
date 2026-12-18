@@ -10,7 +10,7 @@ const _link = 'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT';
 
 void main() {
   group('Spotify', () {
-    testWidgets('shows a Spotify group with attribution', (tester) async {
+    testWidgets('badges Spotify results and links them', (tester) async {
       final browser = await pumpApp(
         tester,
         setUp: (b) => b.on(
@@ -58,8 +58,17 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.byKey(const Key('group-spotify')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('source-link')));
+      expect(find.byKey(const Key('source-link')), findsNothing);
+      await tester.tap(find.byKey(const Key('source-badge')));
       expect(browser.opened, [_link]);
+      await tester.longPress(find.text('Never'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('library-action-info')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('track-info')), findsOneWidget);
+      expect(find.text('Open Spotify'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('source-link')));
+      expect(browser.opened, [_link, _link]);
     });
 
     testWidgets('hides the Spotify search where it cannot play', (

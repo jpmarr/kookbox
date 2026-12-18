@@ -191,7 +191,7 @@ class NeoGelLibraryRow extends StatelessWidget {
                   if (!compact)
                     for (final (label, colour, icon) in statuses)
                       _Pill(label, colour, icon: icon),
-                  ?d.attribution,
+                  ?d.sourceBadge,
                   if (d.requestable) ...[
                     const SizedBox(width: 6),
                     _RequestButton(

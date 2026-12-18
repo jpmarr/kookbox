@@ -6,6 +6,7 @@ import '../../motion/choreographed_queue.dart';
 import '../../motion/fx_level.dart';
 import '../../protocol/protocol.dart';
 import '../../theme/core_tokens.dart';
+import '../../ui/source_badge.dart';
 import '../../ui/track_info.dart';
 import '../common.dart';
 import '../skin.dart';
@@ -327,7 +328,7 @@ class NeoGelPlayingTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                ?SourceLink.of(e.track),
+                SourceBadge(e.track),
                 const SizedBox(width: 8),
                 avatarOrPie(context, e, 26, poll: d.poll),
               ],
@@ -455,11 +456,24 @@ class NeoGelPlayingTile extends StatelessWidget {
           ).copyWith(letterSpacing: 1.5 * scale),
         ),
         SizedBox(height: 3 * scale),
-        Text(
-          e.track.title,
-          maxLines: d.large ? 2 : 1,
-          overflow: TextOverflow.ellipsis,
-          style: figtree(19 * scale, 750, t.color(Tk.onSurface), height: 1.15),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Text(
+                e.track.title,
+                maxLines: d.large ? 2 : 1,
+                overflow: TextOverflow.ellipsis,
+                style: figtree(
+                  19 * scale,
+                  750,
+                  t.color(Tk.onSurface),
+                  height: 1.15,
+                ),
+              ),
+            ),
+            SourceBadge(e.track, size: spotifyMinSize * scale),
+          ],
         ),
         SizedBox(height: 2 * scale),
         Text(
@@ -498,7 +512,6 @@ class NeoGelPlayingTile extends StatelessWidget {
             padding: EdgeInsets.only(top: 4 * scale),
             child: voteFailedBadge(context, scale),
           ),
-        ?SourceLink.of(e.track),
       ],
     );
   }
@@ -545,6 +558,7 @@ class NeoGelQueueTile extends StatelessWidget {
     final art = (played ? 26.0 : 38.0) * scale;
     final glow = d.flash.clamp(0.0, 1.0);
     final muted = glassWhite(t, .55);
+    final dim = played ? .5 : 1.0;
     final sub = [
       if (e.track.artist.isNotEmpty) e.track.artist,
       if (d.detail case final detail?)
@@ -570,8 +584,8 @@ class NeoGelQueueTile extends StatelessWidget {
         ),
         child: GlassPanel(
           radius: t.number(Tk.radiusTile),
-          fill: .06 + .06 * glow,
-          rim: .08 + .3 * glow,
+          fill: (.06 + .06 * glow) * dim,
+          rim: (.08 + .3 * glow) * dim,
           padding: EdgeInsets.fromLTRB(6, played ? 4 : 6, 10, played ? 4 : 6),
           child: _withControls(
             d.poll?.controls,
@@ -581,7 +595,7 @@ class NeoGelQueueTile extends StatelessWidget {
               children: [
                 Expanded(
                   child: Opacity(
-                    opacity: d.skipping ? .4 : 1,
+                    opacity: (d.skipping ? .4 : 1) * dim,
                     child: Row(
                       children: [
                         ArtThumb(track: e.track, size: art, radius: 8 * scale),
@@ -651,7 +665,7 @@ class NeoGelQueueTile extends StatelessWidget {
                     ),
                   ),
                 ),
-                ?SourceLink.of(e.track),
+                SourceBadge(e.track, size: spotifyMinSize * scale),
                 const SizedBox(width: 6),
                 if (d.skipping)
                   Icon(
@@ -663,11 +677,14 @@ class NeoGelQueueTile extends StatelessWidget {
                 else
                   KeyedSubtree(
                     key: d.avatarAnchor,
-                    child: avatarOrPie(
-                      context,
-                      e,
-                      math.max(22, 26 * scale) * (played ? .85 : 1),
-                      poll: played ? null : d.poll,
+                    child: Opacity(
+                      opacity: dim,
+                      child: avatarOrPie(
+                        context,
+                        e,
+                        math.max(22, 26 * scale) * (played ? .85 : 1),
+                        poll: played ? null : d.poll,
+                      ),
                     ),
                   ),
               ],

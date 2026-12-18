@@ -7,10 +7,11 @@ QueueEntry sampleEntry(
   String? by,
   String dedication = '',
   String art = '',
+  String source = 'local',
 }) => QueueEntry(
   id: id,
   track: Track(
-    ref: TrackRef(source: 'local', id: id),
+    ref: TrackRef(source: source, id: id),
     title: title,
     artist: artist,
     album: 'Demo',
@@ -35,6 +36,7 @@ final samplePlaying = sampleEntry(
   by: 'Ana',
   dedication: 'for the night shift',
   art: sampleCovers['Sunset']!,
+  source: 'spotify',
 );
 
 final sampleQueue = [
@@ -45,7 +47,7 @@ final sampleQueue = [
     by: 'Ben',
     art: sampleCovers['Ocean']!,
   ),
-  sampleEntry('q2', 'Scanline Lullaby', 'CRT Dreams'),
+  sampleEntry('q2', 'Scanline Lullaby', 'CRT Dreams', source: 'subsonic:home'),
   sampleEntry(
     'q3',
     'Album Art Accent',

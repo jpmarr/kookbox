@@ -263,7 +263,7 @@ class _PlayQueueState extends State<PlayQueue>
   Future<void> _run(QueueAction action, QueueEntry e) async {
     switch (action) {
       case QueueAction.info:
-        return showTrackInfo(context, e, self: widget.self);
+        return showTrackInfo(context, e.track, entry: e, self: widget.self);
       case QueueAction.find:
         widget.onFind(
           [e.track.artist, e.track.title].where((s) => s.isNotEmpty).join(' '),

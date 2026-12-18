@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../protocol/protocol.dart';
 import '../../theme/core_tokens.dart';
+import '../../ui/source_badge.dart';
 import '../../ui/track_info.dart';
 import '../skin.dart';
 import '../skin_scope.dart';
@@ -118,7 +119,7 @@ class NeoGelHero extends StatelessWidget {
               const SizedBox(width: 10),
               voteFailedBadge(context, 1.2),
             ],
-            ?SourceLink.of(e.track),
+            SourceBadge(e.track, size: 26),
           ],
         ),
         if (e.dedication.isNotEmpty) ...[

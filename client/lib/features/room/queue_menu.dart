@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../protocol/protocol.dart';
+import '../../ui/source_badge.dart';
 import '../../ui/track_info.dart';
 import '../../domain/poll.dart';
 import 'queue_text.dart';
@@ -82,22 +83,30 @@ Future<QueueAction?> showQueueMenu(
   );
 }
 
-Future<void> showTrackInfo(BuildContext context, QueueEntry e, {String? self}) {
-  final t = e.track;
+Future<void> showTrackInfo(
+  BuildContext context,
+  Track t, {
+  QueueEntry? entry,
+  String? self,
+}) {
+  final e = entry;
   final rows = [
     ('Title', t.title),
     ('Artist', t.artist),
     ('Album', t.album),
     if (t.durationMs > 0) ('Length', formatClock(t.durationMs)),
-    ('Source', t.ref.source),
-    (
-      'Requested',
-      e.requestedByUserId.isEmpty
-          ? 'Shuffle'
-          : who(e.requestedByUserId, self: self, entry: e),
-    ),
-    if (e.dedication.isNotEmpty) ('Dedication', e.dedication),
-    if (e.locked) ('Locked', "Yes: it can't be voted off"),
+    ('Source', sourceLabel(t.ref.source)),
+    ('Also on', t.alsoOn.join(', ')),
+    if (e != null) ...[
+      (
+        'Requested',
+        e.requestedByUserId.isEmpty
+            ? 'Shuffle'
+            : who(e.requestedByUserId, self: self, entry: e),
+      ),
+      ('Dedication', e.dedication),
+      if (e.locked) ('Locked', "Yes: it can't be voted off"),
+    ],
   ].where((r) => r.$2.isNotEmpty);
   return showDialog<void>(
     context: context,
@@ -130,7 +139,7 @@ Future<void> showTrackInfo(BuildContext context, QueueEntry e, {String? self}) {
         ),
       ),
       actions: [
-        ?SourceLink.of(t),
+        ?SourceOpenLink.of(t),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Close'),

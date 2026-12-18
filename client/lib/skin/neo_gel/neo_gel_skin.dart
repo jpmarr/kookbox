@@ -147,6 +147,13 @@ class NeoGelSkin extends Skin {
       base: Tk.background,
     ),
     ContrastPair(
+      'Source badges',
+      fg: ContrastLayer(Tk.muted),
+      layers: _panel,
+      base: Tk.background,
+      min: uiContrast,
+    ),
+    ContrastPair(
       'Accent highlights',
       fg: ContrastLayer(Tk.accent),
       layers: _panel,

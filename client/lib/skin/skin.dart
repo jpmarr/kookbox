@@ -394,7 +394,7 @@ class LibraryRowData {
     this.requestable = false,
     this.onRequest,
     this.requestHint,
-    this.attribution,
+    this.sourceBadge,
     this.menu = false,
   });
 
@@ -417,8 +417,7 @@ class LibraryRowData {
   final VoidCallback? onRequest;
   final String? requestHint;
 
-  /// The source's attribution link, for sources whose terms require one.
-  final Widget? attribution;
+  final Widget? sourceBadge;
 
   /// The row has a menu, so the end keeps room for its hover button.
   final bool menu;
