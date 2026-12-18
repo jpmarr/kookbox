@@ -1014,6 +1014,34 @@ func TestCheckpointsKeepAMinuteOfTheStream(t *testing.T) {
 	})
 }
 
+func TestResumeNeedsEveryCheckpointItMissed(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, _, _ := scripted(t, 5, 2)
+		x := startCued(t, r, p)
+		mark := stateOf(t, r)
+		for i := range maxCheckpoints + 2 {
+			kind := Paused
+			if i%2 == 1 {
+				kind = Resumed
+			}
+			pos := time.Duration(2000+10*i) * time.Millisecond
+			p.send(PlayerEvent{Kind: kind, EntryID: x, Pos: pos, Elapsed: pos, OnStream: true})
+		}
+		stateOf(t, r)
+
+		withProgress := &subscriber{progress: true, budget: 1000}
+		join(t, r, withProgress, mark.epoch, mark.seq)
+		if withProgress.result.GetResumed() {
+			t.Fatal("resumed without checkpoints the cap dropped")
+		}
+		plain := &subscriber{budget: 1000}
+		join(t, r, plain, mark.epoch, mark.seq)
+		if !plain.result.GetResumed() {
+			t.Fatal("a client without progress could not resume")
+		}
+	})
+}
+
 func TestIdleSnapshotSaysWhereTheStreamWentIdle(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r, p, _, sub := scripted(t, 1, 0)
@@ -1037,7 +1065,8 @@ func TestIdleSnapshotSaysWhereTheStreamWentIdle(t *testing.T) {
 		late := &subscriber{}
 		join(t, r, late, "", 0)
 		s := late.events[0].GetSnapshot()
-		if idle.Entry != nil || s.IdleAtStreamPosMs == nil || s.GetIdleAtStreamPosMs() != idle.GetStartsAtStreamPosMs() || s.GetIdleAfterEntryId() != id {
+		if idle.Entry != nil || s.IdleAtStreamPosMs == nil || s.GetIdleAtStreamPosMs() != idle.GetStartsAtStreamPosMs() || s.GetIdleAfterEntryId() != id ||
+			s.GetIdleAfterProgress().GetAtStreamPosMs() != 6000 {
 			t.Fatalf("idle snapshot %v after %v", s, idle)
 		}
 	})

@@ -538,6 +538,7 @@ class Snapshot extends $pb.GeneratedMessage {
     $core.Iterable<PresentUser>? present,
     $fixnum.Int64? idleAtStreamPosMs,
     $core.String? idleAfterEntryId,
+    Progress? idleAfterProgress,
   }) {
     final result = Snapshot._();
     if (epoch != null) result.epoch = epoch;
@@ -557,6 +558,7 @@ class Snapshot extends $pb.GeneratedMessage {
     if (present != null) result.present.addAll(present);
     if (idleAtStreamPosMs != null) result.idleAtStreamPosMs = idleAtStreamPosMs;
     if (idleAfterEntryId != null) result.idleAfterEntryId = idleAfterEntryId;
+    if (idleAfterProgress != null) result.idleAfterProgress = idleAfterProgress;
     return result;
   }
 
@@ -600,6 +602,8 @@ class Snapshot extends $pb.GeneratedMessage {
         13, _omitFieldNames ? '' : 'idleAtStreamPosMs', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
     ..aOS(14, _omitFieldNames ? '' : 'idleAfterEntryId')
+    ..aOM<Progress>(15, _omitFieldNames ? '' : 'idleAfterProgress',
+        subBuilder: Progress.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -721,7 +725,7 @@ class Snapshot extends $pb.GeneratedMessage {
   @$pb.TagNumber(12)
   $pb.PbList<PresentUser> get present => $_getList(11);
 
-  /// Nothing is playing: where the stream went idle, and the entry it went idle after.
+  /// Nothing is playing: where the stream went idle, the entry it went idle after, and that entry's last progress.
   @$pb.TagNumber(13)
   $fixnum.Int64 get idleAtStreamPosMs => $_getI64(12);
   @$pb.TagNumber(13)
@@ -739,6 +743,17 @@ class Snapshot extends $pb.GeneratedMessage {
   $core.bool hasIdleAfterEntryId() => $_has(13);
   @$pb.TagNumber(14)
   void clearIdleAfterEntryId() => $_clearField(14);
+
+  @$pb.TagNumber(15)
+  Progress get idleAfterProgress => $_getN(14);
+  @$pb.TagNumber(15)
+  set idleAfterProgress(Progress value) => $_setField(15, value);
+  @$pb.TagNumber(15)
+  $core.bool hasIdleAfterProgress() => $_has(14);
+  @$pb.TagNumber(15)
+  void clearIdleAfterProgress() => $_clearField(15);
+  @$pb.TagNumber(15)
+  Progress ensureIdleAfterProgress() => $_ensure(14);
 }
 
 class PresentUser extends $pb.GeneratedMessage {

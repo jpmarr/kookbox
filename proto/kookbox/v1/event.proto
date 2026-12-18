@@ -57,9 +57,10 @@ message Snapshot {
   ResolvedTheme theme = 11;
   // Users with a connection open, or whose last one closed within the reconnect grace.
   repeated PresentUser present = 12;
-  // Nothing is playing: where the stream went idle, and the entry it went idle after.
+  // Nothing is playing: where the stream went idle, the entry it went idle after, and that entry's last progress.
   optional uint64 idle_at_stream_pos_ms = 13;
   string idle_after_entry_id = 14;
+  Progress idle_after_progress = 15;
 }
 
 message PresentUser {

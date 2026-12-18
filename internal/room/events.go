@@ -81,10 +81,13 @@ func (r *Room) publishTrackEnding(ending *kookboxv1.TrackEnding) {
 		r.announced = r.head.key()
 		tc.Entry = r.render(r.head)
 		tc.StartsAtStreamPosMs = r.headPos
-		r.idlePos, r.idleAfter = nil, ""
+		r.idlePos, r.idleAfter, r.idleProgress = nil, "", nil
 	} else {
 		tc.StartsAtStreamPosMs, r.endedPos = r.endedPos, nil
-		r.idlePos, r.idleAfter = tc.StartsAtStreamPosMs, ending.GetEntryId()
+		r.idlePos, r.idleAfter, r.idleProgress = tc.StartsAtStreamPosMs, ending.GetEntryId(), nil
+		if r.progressOf != "" && r.progressOf == r.idleAfter {
+			r.idleProgress = r.progress
+		}
 		r.progress, r.progressOf = nil, ""
 	}
 	r.publish(func(ev *kookboxv1.Event) { ev.Body = &kookboxv1.Event_TrackChanged{TrackChanged: tc} })
@@ -104,7 +107,7 @@ func (r *Room) snapshot() *kookboxv1.Event {
 			s.NowPlayingProgress = r.progress
 		}
 	} else if r.idlePos != nil {
-		s.IdleAtStreamPosMs, s.IdleAfterEntryId = r.idlePos, r.idleAfter
+		s.IdleAtStreamPosMs, s.IdleAfterEntryId, s.IdleAfterProgress = r.idlePos, r.idleAfter, r.idleProgress
 	}
 	for _, e := range r.upcoming {
 		s.Queue = append(s.Queue, r.render(e))
@@ -136,6 +139,7 @@ func (r *Room) join(sub gateway.Subscription, epoch string, lastSeq uint64) {
 		replay, resumed = r.replayFrom(lastSeq)
 		if sub.Progress() {
 			cps = r.checkpointsFrom(lastSeq)
+			resumed = resumed && lastSeq >= r.checkpointsLost
 		}
 		resumed = resumed && len(replay)+len(cps) <= max(sub.ReplayBudget(), 0)
 	}
@@ -163,7 +167,7 @@ func (r *Room) join(sub gateway.Subscription, epoch string, lastSeq uint64) {
 func (r *Room) resync() {
 	r.epoch = newEpoch()
 	r.ring = r.ring[:0]
-	r.checkpoints = r.checkpoints[:0]
+	r.checkpoints, r.checkpointsLost = r.checkpoints[:0], 0
 	ev := r.snapshot()
 	for sub := range r.subs {
 		if !sub.Deliver(ev) {
@@ -173,7 +177,6 @@ func (r *Room) resync() {
 	r.refreshWindows()
 }
 
-// deliverReplay interleaves the checkpoints among the replayed events in the order live clients saw them.
 func (r *Room) deliverReplay(sub gateway.Subscription, replay []*kookboxv1.Event, cps []checkpoint) bool {
 	for _, ev := range replay {
 		for len(cps) > 0 && cps[0].seq < ev.Seq {

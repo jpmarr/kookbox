@@ -24,7 +24,7 @@ func (r *Room) recordCheckpoint() {
 	}
 	r.checkpoints = append(r.checkpoints, checkpoint{seq: r.seq, entryID: r.progressOf, progress: r.progress})
 	newest := r.progress.AtStreamPosMs
-	first := max(len(r.checkpoints)-maxCheckpoints, 0)
+	first := 0
 	for i, c := range r.checkpoints {
 		if newest >= checkpointHistoryMs && c.progress.AtStreamPosMs <= newest-checkpointHistoryMs {
 			first = max(first, i)
@@ -32,6 +32,10 @@ func (r *Room) recordCheckpoint() {
 		if len(r.ring) > 0 && c.seq+1 < r.ring[0].Seq {
 			first = max(first, i+1)
 		}
+	}
+	if over := len(r.checkpoints) - maxCheckpoints; over > first {
+		first = over
+		r.checkpointsLost = r.checkpoints[over-1].seq + 1
 	}
 	r.checkpoints = slices.Delete(r.checkpoints, 0, first)
 }

@@ -246,8 +246,14 @@ List<ProgressPoint> _seedTimeline(RoomState old, Snapshot s) {
         s.hasIdleAtStreamPosMs() &&
         last != null &&
         last.id == s.idleAfterEntryId) {
+      final timeline = s.hasIdleAfterProgress()
+          ? _appendPoint(
+              old.timeline,
+              _progressPoint(last, s.idleAfterProgress),
+            )
+          : old.timeline;
       return _appendPoint(
-        old.timeline,
+        timeline,
         ProgressPoint(entry: null, atStreamPosMs: s.idleAtStreamPosMs.toInt()),
       );
     }
@@ -274,6 +280,20 @@ List<ProgressPoint> _seedTimeline(RoomState old, Snapshot s) {
     );
   }
   return timeline;
+}
+
+List<PlayedEntry> _snapshotPlayed(RoomState old, Snapshot s, Set<String> live) {
+  if (old.epoch != s.epoch) return const [];
+  final kept = [...old.played.where((p) => !live.contains(p.entry.id))];
+  final gone = old.nowPlaying;
+  if (gone == null || s.hasNowPlaying() || gone.id != s.idleAfterEntryId) {
+    return kept;
+  }
+  final played = [
+    ...kept.where((p) => p.entry.id != gone.id),
+    PlayedEntry(gone),
+  ];
+  return played.sublist(max(played.length - playedLimit, 0));
 }
 
 /// Events at or below the current seq are ignored.
@@ -345,9 +365,7 @@ RoomState applyEvent(RoomState state, Event event) {
       progress: np != null && s.hasNowPlayingProgress()
           ? _progressPoint(np, s.nowPlayingProgress)
           : null,
-      played: state.epoch == s.epoch
-          ? [...state.played.where((p) => !live.contains(p.entry.id))]
-          : const [],
+      played: _snapshotPlayed(state, s, live),
       myRating: np != null && s.hasNowPlayingMyRating()
           ? s.nowPlayingMyRating
           : null,

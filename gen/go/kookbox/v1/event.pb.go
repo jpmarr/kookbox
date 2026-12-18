@@ -515,9 +515,10 @@ type Snapshot struct {
 	Theme              *ResolvedTheme `protobuf:"bytes,11,opt,name=theme,proto3" json:"theme,omitempty"`
 	// Users with a connection open, or whose last one closed within the reconnect grace.
 	Present []*PresentUser `protobuf:"bytes,12,rep,name=present,proto3" json:"present,omitempty"`
-	// Nothing is playing: where the stream went idle, and the entry it went idle after.
-	IdleAtStreamPosMs *uint64 `protobuf:"varint,13,opt,name=idle_at_stream_pos_ms,json=idleAtStreamPosMs,proto3,oneof" json:"idle_at_stream_pos_ms,omitempty"`
-	IdleAfterEntryId  string  `protobuf:"bytes,14,opt,name=idle_after_entry_id,json=idleAfterEntryId,proto3" json:"idle_after_entry_id,omitempty"`
+	// Nothing is playing: where the stream went idle, the entry it went idle after, and that entry's last progress.
+	IdleAtStreamPosMs *uint64   `protobuf:"varint,13,opt,name=idle_at_stream_pos_ms,json=idleAtStreamPosMs,proto3,oneof" json:"idle_at_stream_pos_ms,omitempty"`
+	IdleAfterEntryId  string    `protobuf:"bytes,14,opt,name=idle_after_entry_id,json=idleAfterEntryId,proto3" json:"idle_after_entry_id,omitempty"`
+	IdleAfterProgress *Progress `protobuf:"bytes,15,opt,name=idle_after_progress,json=idleAfterProgress,proto3" json:"idle_after_progress,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -648,6 +649,13 @@ func (x *Snapshot) GetIdleAfterEntryId() string {
 		return x.IdleAfterEntryId
 	}
 	return ""
+}
+
+func (x *Snapshot) GetIdleAfterProgress() *Progress {
+	if x != nil {
+		return x.IdleAfterProgress
+	}
+	return nil
 }
 
 type PresentUser struct {
@@ -2310,7 +2318,7 @@ const file_kookbox_v1_event_proto_rawDesc = "" +
 	"\x0emember_changed\x18\x1b \x01(\v2\x19.kookbox.v1.MemberChangedH\x00R\rmemberChanged\x12O\n" +
 	"\x13room_events_changed\x18\x1c \x01(\v2\x1d.kookbox.v1.RoomEventsChangedH\x00R\x11roomEventsChanged\x123\n" +
 	"\tmy_rating\x18\x1d \x01(\v2\x14.kookbox.v1.MyRatingH\x00R\bmyRatingB\x06\n" +
-	"\x04body\"\x9f\x06\n" +
+	"\x04body\"\xe5\x06\n" +
 	"\bSnapshot\x12\x14\n" +
 	"\x05epoch\x18\x01 \x01(\tR\x05epoch\x127\n" +
 	"\vnow_playing\x18\x02 \x01(\v2\x16.kookbox.v1.QueueEntryR\n" +
@@ -2327,7 +2335,8 @@ const file_kookbox_v1_event_proto_rawDesc = "" +
 	"\x05theme\x18\v \x01(\v2\x19.kookbox.v1.ResolvedThemeR\x05theme\x121\n" +
 	"\apresent\x18\f \x03(\v2\x17.kookbox.v1.PresentUserR\apresent\x125\n" +
 	"\x15idle_at_stream_pos_ms\x18\r \x01(\x04H\x04R\x11idleAtStreamPosMs\x88\x01\x01\x12-\n" +
-	"\x13idle_after_entry_id\x18\x0e \x01(\tR\x10idleAfterEntryIdB&\n" +
+	"\x13idle_after_entry_id\x18\x0e \x01(\tR\x10idleAfterEntryId\x12D\n" +
+	"\x13idle_after_progress\x18\x0f \x01(\v2\x14.kookbox.v1.ProgressR\x11idleAfterProgressB&\n" +
 	"$_now_playing_starts_at_stream_pos_msB\x18\n" +
 	"\x16_now_playing_my_ratingB\t\n" +
 	"\a_volumeB\x17\n" +
@@ -2547,32 +2556,33 @@ var file_kookbox_v1_event_proto_depIdxs = []int32{
 	24, // 23: kookbox.v1.Snapshot.now_playing_progress:type_name -> kookbox.v1.Progress
 	33, // 24: kookbox.v1.Snapshot.theme:type_name -> kookbox.v1.ResolvedTheme
 	3,  // 25: kookbox.v1.Snapshot.present:type_name -> kookbox.v1.PresentUser
-	3,  // 26: kookbox.v1.PresenceChanged.user:type_name -> kookbox.v1.PresentUser
-	33, // 27: kookbox.v1.ThemeChanged.theme:type_name -> kookbox.v1.ResolvedTheme
-	31, // 28: kookbox.v1.TrackChanged.entry:type_name -> kookbox.v1.QueueEntry
-	9,  // 29: kookbox.v1.TrackChanged.previous:type_name -> kookbox.v1.TrackEnding
-	0,  // 30: kookbox.v1.TrackEnding.reason:type_name -> kookbox.v1.QueueChangeReason
-	0,  // 31: kookbox.v1.QueueChanged.reason:type_name -> kookbox.v1.QueueChangeReason
-	11, // 32: kookbox.v1.QueueChanged.ops:type_name -> kookbox.v1.QueueOp
-	12, // 33: kookbox.v1.QueueOp.insert:type_name -> kookbox.v1.QueueInsert
-	13, // 34: kookbox.v1.QueueOp.remove:type_name -> kookbox.v1.QueueRemove
-	14, // 35: kookbox.v1.QueueOp.move:type_name -> kookbox.v1.QueueMove
-	15, // 36: kookbox.v1.QueueOp.update:type_name -> kookbox.v1.QueueUpdate
-	31, // 37: kookbox.v1.QueueInsert.entry:type_name -> kookbox.v1.QueueEntry
-	31, // 38: kookbox.v1.QueueUpdate.entry:type_name -> kookbox.v1.QueueEntry
-	34, // 39: kookbox.v1.PollStarted.poll:type_name -> kookbox.v1.Poll
-	35, // 40: kookbox.v1.PollVote.choice:type_name -> kookbox.v1.VoteChoice
-	34, // 41: kookbox.v1.PollEnded.poll:type_name -> kookbox.v1.Poll
-	24, // 42: kookbox.v1.ProgressChanged.progress:type_name -> kookbox.v1.Progress
-	36, // 43: kookbox.v1.MyRating.track:type_name -> kookbox.v1.TrackRef
-	32, // 44: kookbox.v1.Banned.ban:type_name -> kookbox.v1.BanInfo
-	37, // 45: kookbox.v1.Unbanned.target:type_name -> kookbox.v1.BanTarget
-	30, // 46: kookbox.v1.PolicyWindow.windows:type_name -> kookbox.v1.PermissionWindow
-	47, // [47:47] is the sub-list for method output_type
-	47, // [47:47] is the sub-list for method input_type
-	47, // [47:47] is the sub-list for extension type_name
-	47, // [47:47] is the sub-list for extension extendee
-	0,  // [0:47] is the sub-list for field type_name
+	24, // 26: kookbox.v1.Snapshot.idle_after_progress:type_name -> kookbox.v1.Progress
+	3,  // 27: kookbox.v1.PresenceChanged.user:type_name -> kookbox.v1.PresentUser
+	33, // 28: kookbox.v1.ThemeChanged.theme:type_name -> kookbox.v1.ResolvedTheme
+	31, // 29: kookbox.v1.TrackChanged.entry:type_name -> kookbox.v1.QueueEntry
+	9,  // 30: kookbox.v1.TrackChanged.previous:type_name -> kookbox.v1.TrackEnding
+	0,  // 31: kookbox.v1.TrackEnding.reason:type_name -> kookbox.v1.QueueChangeReason
+	0,  // 32: kookbox.v1.QueueChanged.reason:type_name -> kookbox.v1.QueueChangeReason
+	11, // 33: kookbox.v1.QueueChanged.ops:type_name -> kookbox.v1.QueueOp
+	12, // 34: kookbox.v1.QueueOp.insert:type_name -> kookbox.v1.QueueInsert
+	13, // 35: kookbox.v1.QueueOp.remove:type_name -> kookbox.v1.QueueRemove
+	14, // 36: kookbox.v1.QueueOp.move:type_name -> kookbox.v1.QueueMove
+	15, // 37: kookbox.v1.QueueOp.update:type_name -> kookbox.v1.QueueUpdate
+	31, // 38: kookbox.v1.QueueInsert.entry:type_name -> kookbox.v1.QueueEntry
+	31, // 39: kookbox.v1.QueueUpdate.entry:type_name -> kookbox.v1.QueueEntry
+	34, // 40: kookbox.v1.PollStarted.poll:type_name -> kookbox.v1.Poll
+	35, // 41: kookbox.v1.PollVote.choice:type_name -> kookbox.v1.VoteChoice
+	34, // 42: kookbox.v1.PollEnded.poll:type_name -> kookbox.v1.Poll
+	24, // 43: kookbox.v1.ProgressChanged.progress:type_name -> kookbox.v1.Progress
+	36, // 44: kookbox.v1.MyRating.track:type_name -> kookbox.v1.TrackRef
+	32, // 45: kookbox.v1.Banned.ban:type_name -> kookbox.v1.BanInfo
+	37, // 46: kookbox.v1.Unbanned.target:type_name -> kookbox.v1.BanTarget
+	30, // 47: kookbox.v1.PolicyWindow.windows:type_name -> kookbox.v1.PermissionWindow
+	48, // [48:48] is the sub-list for method output_type
+	48, // [48:48] is the sub-list for method input_type
+	48, // [48:48] is the sub-list for extension type_name
+	48, // [48:48] is the sub-list for extension extendee
+	0,  // [0:48] is the sub-list for field type_name
 }
 
 func init() { file_kookbox_v1_event_proto_init() }

@@ -368,6 +368,14 @@ const Snapshot$json = {
       '5': 9,
       '10': 'idleAfterEntryId'
     },
+    {
+      '1': 'idle_after_progress',
+      '3': 15,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.Progress',
+      '10': 'idleAfterProgress'
+    },
   ],
   '8': [
     {'1': '_now_playing_starts_at_stream_pos_ms'},
@@ -392,9 +400,10 @@ final $typed_data.Uint8List snapshotDescriptor = $convert.base64Decode(
     'Vzb2x2ZWRUaGVtZVIFdGhlbWUSMQoHcHJlc2VudBgMIAMoCzIXLmtvb2tib3gudjEuUHJlc2Vu'
     'dFVzZXJSB3ByZXNlbnQSNQoVaWRsZV9hdF9zdHJlYW1fcG9zX21zGA0gASgESARSEWlkbGVBdF'
     'N0cmVhbVBvc01ziAEBEi0KE2lkbGVfYWZ0ZXJfZW50cnlfaWQYDiABKAlSEGlkbGVBZnRlckVu'
-    'dHJ5SWRCJgokX25vd19wbGF5aW5nX3N0YXJ0c19hdF9zdHJlYW1fcG9zX21zQhgKFl9ub3dfcG'
-    'xheWluZ19teV9yYXRpbmdCCQoHX3ZvbHVtZUIXChVfbm93X3BsYXlpbmdfcHJvZ3Jlc3NCGAoW'
-    'X2lkbGVfYXRfc3RyZWFtX3Bvc19tcw==');
+    'dHJ5SWQSRAoTaWRsZV9hZnRlcl9wcm9ncmVzcxgPIAEoCzIULmtvb2tib3gudjEuUHJvZ3Jlc3'
+    'NSEWlkbGVBZnRlclByb2dyZXNzQiYKJF9ub3dfcGxheWluZ19zdGFydHNfYXRfc3RyZWFtX3Bv'
+    'c19tc0IYChZfbm93X3BsYXlpbmdfbXlfcmF0aW5nQgkKB192b2x1bWVCFwoVX25vd19wbGF5aW'
+    '5nX3Byb2dyZXNzQhgKFl9pZGxlX2F0X3N0cmVhbV9wb3NfbXM=');
 
 @$core.Deprecated('Use presentUserDescriptor instead')
 const PresentUser$json = {
