@@ -17,8 +17,8 @@ class ToastPrefsSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final muted = ref.watch(toastPrefsProvider);
-    final prefs = ref.read(toastPrefsProvider.notifier);
+    final muted = ref.watch(mutedToastsProvider);
+    final prefs = ref.read(mutedToastsProvider.notifier);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

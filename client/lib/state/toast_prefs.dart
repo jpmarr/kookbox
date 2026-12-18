@@ -5,15 +5,16 @@ import 'providers.dart';
 
 const toastPrefsSetting = 'kookbox.toasts.muted';
 
-/// The topics whose toasts this device hides.
-class ToastPrefs extends Notifier<Set<NoticeTopic>> {
+class MutedToasts extends Notifier<Set<NoticeTopic>> {
   @override
-  Set<NoticeTopic> build() {
+  Set<NoticeTopic> build() => _stored() ?? const {};
+
+  Set<NoticeTopic>? _stored() {
     final String? raw;
     try {
       raw = ref.read(browserProvider).readSetting(toastPrefsSetting);
     } catch (_) {
-      return const {};
+      return null;
     }
     final names = (raw ?? '').split(',');
     return {
@@ -23,9 +24,8 @@ class ToastPrefs extends Notifier<Set<NoticeTopic>> {
   }
 
   void setShown(NoticeTopic topic, bool shown) {
-    final next = {...state};
+    final next = {...(_stored() ?? state)};
     shown ? next.remove(topic) : next.add(topic);
-    if (next.length == state.length) return;
     state = next;
     try {
       ref
@@ -43,6 +43,6 @@ class ToastPrefs extends Notifier<Set<NoticeTopic>> {
   }
 }
 
-final toastPrefsProvider = NotifierProvider<ToastPrefs, Set<NoticeTopic>>(
-  ToastPrefs.new,
+final mutedToastsProvider = NotifierProvider<MutedToasts, Set<NoticeTopic>>(
+  MutedToasts.new,
 );

@@ -110,7 +110,7 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
     final ctx = _context(next);
     final muted = widget.spectator
         ? const <NoticeTopic>{}
-        : ref.read(toastPrefsProvider);
+        : ref.read(mutedToastsProvider);
     for (final n in noticesFor(prev.room, event, ctx)) {
       switch (n) {
         case ToastNotice():
