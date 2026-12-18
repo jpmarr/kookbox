@@ -42,6 +42,7 @@ func (s *Service) Handler() http.Handler {
 	mux.Handle("DELETE /api/me/passkeys/{passkey}", s.signedIn(s.serveRemovePasskey))
 	mux.HandleFunc("POST /api/passkey/begin", s.serveBeginPasskeySignIn)
 	mux.HandleFunc("POST /api/passkey/finish", s.servePasskeySignIn)
+	mux.Handle("PUT /api/me/profile", s.signedIn(s.serveUpdateProfile))
 	mux.Handle("GET /api/me/devices", s.signedIn(s.serveMyDevices))
 	mux.Handle("DELETE /api/me/devices/{device}", s.signedIn(s.serveRevokeMyDevice))
 	mux.Handle("DELETE /api/users/{user}/devices/{device}", s.signedIn(s.serveRevokeUserDevice))

@@ -301,7 +301,7 @@ func TestPasskeysMigrationKeepsAuthEvents(t *testing.T) {
 func TestSpotifyClientIDMigrationKeepsTheLink(t *testing.T) {
 	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "k.db")
-	old, err := open(ctx, path, migrationsUpTo(t, 13))
+	old, err := open(ctx, path, migrationsUpTo(t, 14))
 	if err != nil {
 		t.Fatal(err)
 	}

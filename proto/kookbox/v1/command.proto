@@ -132,6 +132,8 @@ message SetVolume {
 message Ban {
   BanTarget target = 1;
   optional int64 until_unix_ms = 2;
+  // Ends the ban at the next midnight in the room's time zone; overrides until_unix_ms.
+  bool until_room_midnight = 3;
 }
 
 message Unban {

@@ -109,7 +109,7 @@ It is the 2008 feel in a 2026 form: dark, lit by the album, with gel kept for th
   - The menu, the buttons and the swipe all check `voteOptions`, which follows the server's rules: starting a poll needs `vote` and quota, joining is free, and votes close at `endsAt`. A vote shows as yours as soon as it is sent, until the tally includes you or the command fails.
 - **Charts:** big outlined rank numerals with staggered OutBack entries; the Narky Chart gets its own tear-drop particle gag.
 - **Toolbar** built from permissions; an **accordion tab bar** (icon only when inactive; the active tab expands with a label, 150 ms).
-- **Toasts** (`ui/toast_queue.dart`, `ui/toast_host.dart`): one at a time above the bottom bar, as a glass pill with the actor's avatar, a bold-name title and a sub-line (detail, "1 of 3"). They stay 2 s, or 6 s for errors and toasts with actions. Hovering pauses them and a tap or swipe dismisses. Vote toasts go ahead of the rest, and a toast with the same tag replaces the older one. `showToast` / `toastVia` feed the same queue. `features/room/notice_feed.dart` turns live room events into toasts through `domain/notices.dart`: requests (with the dedication), skips, polls (a running poll offers Keep / Skip unless you've voted, it's locked or you're banned; the result follows), failed tracks, and bans. Your own requests and replayed events stay silent. Names and avatars come from `GET /api/rooms/{room}/members`. Presence and new-music toasts need server events and come later.
+- **Toasts** (`ui/toast_queue.dart`, `ui/toast_host.dart`): one at a time above the bottom bar, as a glass pill with the actor's avatar, a bold-name title and a sub-line (detail, "1 of 3"). They stay 2 s, or 6 s for errors and toasts with actions. Hovering pauses them and a tap or swipe dismisses. Vote toasts go ahead of the rest, and a toast with the same tag replaces the older one. `showToast` / `toastVia` feed the same queue. `features/room/notice_feed.dart` turns live room events into toasts through `domain/notices.dart`: requests (with the dedication), skips, polls (a running poll offers Keep / Skip unless you've voted, it's locked or you're banned; the result follows), failed tracks, and bans. Your own requests and replayed events stay silent. Names and avatars come from `GET /api/rooms/{room}/members`. Present users (`Snapshot.present`, `PresenceChanged`) are a fallback for names and avatars. Presence and new-music toasts are still to come.
 - **Status overlay:** a translucent circular glyph (play, pause, volume, buffering) plus the actor's avatar, fading after 1.5 s.
 - **Status strip** (`features/room/status_strip.dart`, the `quotaStrip` slot), under the header, shows one line, in this priority:
   1. The connection: "Connection lost · retrying in 0:07" with **Retry now**, signed out, or a new version with **Reload**.
@@ -178,3 +178,18 @@ Retrieved 2026-12-16.
 - Riverpod 3 (what's new): <https://riverpod.dev/docs/whats_new>
 - flutter_riverpod changelog: <https://pub.dev/packages/flutter_riverpod/versions/3.4.1/changelog>
 - Chrome autoplay policy: <https://developer.chrome.com/blog/autoplay>
+
+### Users view
+
+`features/room/users_view.dart` is the third room tab.
+- **Groups:** Connected and Offline. The roster is the room's members plus everyone present (`domain/roster.dart`), sorted by name; displays are left out.
+- **Rows:** drawn by the skin's `memberRow` slot. In neo-gel, a glowing green presence ring marks online users, and a grey desaturated ring marks offline ones. Each row shows a role chip, the description in italics, and a red badge with "Banned until …" for banned users.
+- **Member sheet:** tapping a row (or long-press / right-click) opens `features/room/member_sheet.dart`. The sheet shows what the server's per-row `manage` block allows:
+  - Ban… (minutes, the rest of the room's day, or indefinitely)
+  - Lift ban
+  - Role & permissions… (a role picker capped at what the caller may grant, plus allow / role / deny overrides)
+  - on your own row, Edit profile (name, avatar, description via `PUT /api/me/profile`)
+- **My devices:** a section at the bottom of the view opens the devices sheet.
+- **Live refresh:** `MemberChanged` and every join refetch the members, and a change to yourself also refreshes `/api/me`.
+- **Banned users:** they get 403 from `/members`, so they see only who is present.
+- **Requests chart:** the per-user requests chart joins the sheet once the charts engine exists.

@@ -153,6 +153,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	}
 	defer stopRooms()
 	defer authn.OnMemberChange(reg.MemberChanged)()
+	defer authn.OnProfileChange(reg.ProfileChanged)()
 	rooms.Store(reg)
 	reg.LibraryChanged()
 	opts.hub = reg

@@ -3,6 +3,7 @@
 class LibraryLocation {
   const LibraryLocation({
     this.music = false,
+    this.users = false,
     this.query = '',
     this.recent = false,
     this.artistId,
@@ -13,6 +14,7 @@ class LibraryLocation {
     final artist = q['artist'];
     return LibraryLocation(
       music: q['tab'] == 'music',
+      users: q['tab'] == 'users',
       query: q['q'] ?? '',
       recent: q['f'] == 'recent',
       artistId: artist == null ? null : (artist == _unknown ? '' : artist),
@@ -23,6 +25,7 @@ class LibraryLocation {
   static const _unknown = 'unknown';
 
   final bool music;
+  final bool users;
   final String query;
   final bool recent;
 
@@ -32,6 +35,7 @@ class LibraryLocation {
 
   Map<String, String> toQuery() => {
     if (music) 'tab': 'music',
+    if (users && !music) 'tab': 'users',
     if (query.isNotEmpty) 'q': query,
     if (recent) 'f': 'recent',
     if (artistId case final id?) 'artist': id.isEmpty ? _unknown : id,
@@ -40,12 +44,14 @@ class LibraryLocation {
 
   LibraryLocation copyWith({
     bool? music,
+    bool? users,
     String? query,
     bool? recent,
     String? Function()? artist,
     String? artistName,
   }) => LibraryLocation(
     music: music ?? this.music,
+    users: users ?? (music == true ? false : this.users),
     query: query ?? this.query,
     recent: recent ?? this.recent,
     artistId: artist == null ? artistId : artist(),
@@ -56,11 +62,13 @@ class LibraryLocation {
   bool operator ==(Object other) =>
       other is LibraryLocation &&
       other.music == music &&
+      other.users == users &&
       other.query == query &&
       other.recent == recent &&
       other.artistId == artistId &&
       other.artistName == artistName;
 
   @override
-  int get hashCode => Object.hash(music, query, recent, artistId, artistName);
+  int get hashCode =>
+      Object.hash(music, users, query, recent, artistId, artistName);
 }

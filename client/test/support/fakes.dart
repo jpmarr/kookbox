@@ -263,6 +263,11 @@ class FakeBrowser implements Browser {
   @override
   Stream<void> get wakeups => wakeupController.stream;
 
+  final pageHideController = StreamController<void>.broadcast(sync: true);
+
+  @override
+  Stream<void> get pageHides => pageHideController.stream;
+
   final fragmentController = StreamController<void>.broadcast(sync: true);
 
   @override

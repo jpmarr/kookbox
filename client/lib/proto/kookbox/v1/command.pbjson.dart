@@ -517,6 +517,13 @@ const Ban$json = {
       '10': 'untilUnixMs',
       '17': true
     },
+    {
+      '1': 'until_room_midnight',
+      '3': 3,
+      '4': 1,
+      '5': 8,
+      '10': 'untilRoomMidnight'
+    },
   ],
   '8': [
     {'1': '_until_unix_ms'},
@@ -526,7 +533,8 @@ const Ban$json = {
 /// Descriptor for `Ban`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List banDescriptor = $convert.base64Decode(
     'CgNCYW4SLQoGdGFyZ2V0GAEgASgLMhUua29va2JveC52MS5CYW5UYXJnZXRSBnRhcmdldBInCg'
-    '11bnRpbF91bml4X21zGAIgASgDSABSC3VudGlsVW5peE1ziAEBQhAKDl91bnRpbF91bml4X21z');
+    '11bnRpbF91bml4X21zGAIgASgDSABSC3VudGlsVW5peE1ziAEBEi4KE3VudGlsX3Jvb21fbWlk'
+    'bmlnaHQYAyABKAhSEXVudGlsUm9vbU1pZG5pZ2h0QhAKDl91bnRpbF91bml4X21z');
 
 @$core.Deprecated('Use unbanDescriptor instead')
 const Unban$json = {

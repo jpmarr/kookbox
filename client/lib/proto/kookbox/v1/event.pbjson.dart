@@ -196,6 +196,24 @@ const Event$json = {
       '9': 0,
       '10': 'themeChanged'
     },
+    {
+      '1': 'presence_changed',
+      '3': 26,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.PresenceChanged',
+      '9': 0,
+      '10': 'presenceChanged'
+    },
+    {
+      '1': 'member_changed',
+      '3': 27,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.MemberChanged',
+      '9': 0,
+      '10': 'memberChanged'
+    },
   ],
   '8': [
     {'1': 'body'},
@@ -223,7 +241,9 @@ final $typed_data.Uint8List eventDescriptor = $convert.base64Decode(
     'LnYxLlBvbGljeVdpbmRvd0gAUgxwb2xpY3lXaW5kb3cSSAoQcHJvZ3Jlc3NfY2hhbmdlZBgYIA'
     'EoCzIbLmtvb2tib3gudjEuUHJvZ3Jlc3NDaGFuZ2VkSABSD3Byb2dyZXNzQ2hhbmdlZBI/Cg10'
     'aGVtZV9jaGFuZ2VkGBkgASgLMhgua29va2JveC52MS5UaGVtZUNoYW5nZWRIAFIMdGhlbWVDaG'
-    'FuZ2VkQgYKBGJvZHk=');
+    'FuZ2VkEkgKEHByZXNlbmNlX2NoYW5nZWQYGiABKAsyGy5rb29rYm94LnYxLlByZXNlbmNlQ2hh'
+    'bmdlZEgAUg9wcmVzZW5jZUNoYW5nZWQSQgoObWVtYmVyX2NoYW5nZWQYGyABKAsyGS5rb29rYm'
+    '94LnYxLk1lbWJlckNoYW5nZWRIAFINbWVtYmVyQ2hhbmdlZEIGCgRib2R5');
 
 @$core.Deprecated('Use snapshotDescriptor instead')
 const Snapshot$json = {
@@ -301,6 +321,14 @@ const Snapshot$json = {
       '6': '.kookbox.v1.ResolvedTheme',
       '10': 'theme'
     },
+    {
+      '1': 'present',
+      '3': 12,
+      '4': 3,
+      '5': 11,
+      '6': '.kookbox.v1.PresentUser',
+      '10': 'present'
+    },
   ],
   '8': [
     {'1': '_now_playing_starts_at_stream_pos_ms'},
@@ -321,9 +349,58 @@ final $typed_data.Uint8List snapshotDescriptor = $convert.base64Decode(
     'bGVkGAggASgIUgdzdGFsbGVkEicKBGJhbnMYCSADKAsyEy5rb29rYm94LnYxLkJhbkluZm9SBG'
     'JhbnMSSwoUbm93X3BsYXlpbmdfcHJvZ3Jlc3MYCiABKAsyFC5rb29rYm94LnYxLlByb2dyZXNz'
     'SANSEm5vd1BsYXlpbmdQcm9ncmVzc4gBARIvCgV0aGVtZRgLIAEoCzIZLmtvb2tib3gudjEuUm'
-    'Vzb2x2ZWRUaGVtZVIFdGhlbWVCJgokX25vd19wbGF5aW5nX3N0YXJ0c19hdF9zdHJlYW1fcG9z'
-    'X21zQhgKFl9ub3dfcGxheWluZ19teV9yYXRpbmdCCQoHX3ZvbHVtZUIXChVfbm93X3BsYXlpbm'
-    'dfcHJvZ3Jlc3M=');
+    'Vzb2x2ZWRUaGVtZVIFdGhlbWUSMQoHcHJlc2VudBgMIAMoCzIXLmtvb2tib3gudjEuUHJlc2Vu'
+    'dFVzZXJSB3ByZXNlbnRCJgokX25vd19wbGF5aW5nX3N0YXJ0c19hdF9zdHJlYW1fcG9zX21zQh'
+    'gKFl9ub3dfcGxheWluZ19teV9yYXRpbmdCCQoHX3ZvbHVtZUIXChVfbm93X3BsYXlpbmdfcHJv'
+    'Z3Jlc3M=');
+
+@$core.Deprecated('Use presentUserDescriptor instead')
+const PresentUser$json = {
+  '1': 'PresentUser',
+  '2': [
+    {'1': 'user_id', '3': 1, '4': 1, '5': 9, '10': 'userId'},
+    {'1': 'name', '3': 2, '4': 1, '5': 9, '10': 'name'},
+    {'1': 'avatar', '3': 3, '4': 1, '5': 9, '10': 'avatar'},
+  ],
+};
+
+/// Descriptor for `PresentUser`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List presentUserDescriptor = $convert.base64Decode(
+    'CgtQcmVzZW50VXNlchIXCgd1c2VyX2lkGAEgASgJUgZ1c2VySWQSEgoEbmFtZRgCIAEoCVIEbm'
+    'FtZRIWCgZhdmF0YXIYAyABKAlSBmF2YXRhcg==');
+
+@$core.Deprecated('Use presenceChangedDescriptor instead')
+const PresenceChanged$json = {
+  '1': 'PresenceChanged',
+  '2': [
+    {
+      '1': 'user',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.PresentUser',
+      '10': 'user'
+    },
+    {'1': 'online', '3': 2, '4': 1, '5': 8, '10': 'online'},
+  ],
+};
+
+/// Descriptor for `PresenceChanged`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List presenceChangedDescriptor = $convert.base64Decode(
+    'Cg9QcmVzZW5jZUNoYW5nZWQSKwoEdXNlchgBIAEoCzIXLmtvb2tib3gudjEuUHJlc2VudFVzZX'
+    'JSBHVzZXISFgoGb25saW5lGAIgASgIUgZvbmxpbmU=');
+
+@$core.Deprecated('Use memberChangedDescriptor instead')
+const MemberChanged$json = {
+  '1': 'MemberChanged',
+  '2': [
+    {'1': 'user_id', '3': 1, '4': 1, '5': 9, '10': 'userId'},
+  ],
+};
+
+/// Descriptor for `MemberChanged`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List memberChangedDescriptor = $convert
+    .base64Decode('Cg1NZW1iZXJDaGFuZ2VkEhcKB3VzZXJfaWQYASABKAlSBnVzZXJJZA==');
 
 @$core.Deprecated('Use themeChangedDescriptor instead')
 const ThemeChanged$json = {

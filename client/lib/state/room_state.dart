@@ -70,7 +70,9 @@ class RoomState {
     List<PlayedEntry> played = const [],
     this.myRating,
     this.theme,
+    Map<String, PresentUser> present = const {},
   }) : seq = seq ?? Int64.ZERO,
+       present = Map.unmodifiable(present),
        queue = List.unmodifiable(queue),
        timeline = List.unmodifiable(timeline),
        played = List.unmodifiable(played),
@@ -107,6 +109,9 @@ class RoomState {
   final int? myRating;
   final ResolvedTheme? theme;
 
+  /// Users connected to the room, or within their reconnect grace, by id.
+  final Map<String, PresentUser> present;
+
   bool get hasSnapshot => epoch.isNotEmpty;
 
   RoomState _with({
@@ -123,6 +128,7 @@ class RoomState {
     List<PlayedEntry>? played,
     int? Function()? myRating,
     ResolvedTheme? theme,
+    Map<String, PresentUser>? present,
   }) => RoomState(
     roomId: roomId,
     epoch: epoch,
@@ -141,6 +147,7 @@ class RoomState {
     played: played ?? this.played,
     myRating: myRating != null ? myRating() : this.myRating,
     theme: theme ?? this.theme,
+    present: present ?? this.present,
   );
 }
 
@@ -266,6 +273,8 @@ RoomState applyEvent(RoomState state, Event event) {
     );
   }
 
+  if (event.whichBody() == Event_Body.memberChanged) return state;
+
   if (event.whichBody() == Event_Body.progressChanged) {
     if (!state.hasSnapshot) return state;
     final c = event.progressChanged;
@@ -313,6 +322,7 @@ RoomState applyEvent(RoomState state, Event event) {
           ? s.nowPlayingMyRating
           : null,
       theme: s.hasTheme() ? s.theme : null,
+      present: {for (final p in s.present) p.userId: p},
     );
   }
 
@@ -376,6 +386,15 @@ RoomState applyEvent(RoomState state, Event event) {
       return state._with(seq: event.seq, volume: event.volumeChanged.volume);
     case Event_Body.themeChanged:
       return state._with(seq: event.seq, theme: event.themeChanged.theme);
+    case Event_Body.presenceChanged:
+      final p = event.presenceChanged;
+      final present = {...state.present};
+      if (p.online) {
+        present[p.user.userId] = p.user;
+      } else {
+        present.remove(p.user.userId);
+      }
+      return state._with(seq: event.seq, present: present);
     case Event_Body.stallChanged:
       return state._with(seq: event.seq, stalled: event.stallChanged.stalled);
     case Event_Body.banned:

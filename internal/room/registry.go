@@ -33,6 +33,7 @@ type RegistryConfig struct {
 	// PermissionsFor returns a room's permissions; nil denies everything.
 	PermissionsFor          func(roomID int64) rules.Permissions
 	Names                   func(userID string) string
+	Avatars                 func(userID string) string
 	AllowConsecutiveArtists bool
 	PollDuration            time.Duration
 	UserBanned              func(roomID int64, userID string)
@@ -81,7 +82,7 @@ func (g *Registry) start(ctx context.Context, row db.Room) {
 	r := New(Config{
 		ID: row.ID, Slug: row.Slug, Store: g.cfg.Store, Players: g.cfg.Players, Eligible: g.cfg.Eligible,
 		Upcoming: g.cfg.Upcoming, Logger: g.cfg.Logger,
-		Permissions: g.permissions(row.ID), Names: g.cfg.Names, AllowConsecutiveArtists: g.cfg.AllowConsecutiveArtists,
+		Permissions: g.permissions(row.ID), Names: g.cfg.Names, Avatars: g.cfg.Avatars, AllowConsecutiveArtists: g.cfg.AllowConsecutiveArtists,
 		PollDuration: g.cfg.PollDuration, UserBanned: g.cfg.UserBanned, Remote: g.cfg.Remote, LibraryChanged: g.LibraryChanged,
 	})
 	g.mu.Lock()
@@ -139,6 +140,15 @@ func (g *Registry) MemberChanged(roomID int64, userID string) {
 		if roomID == 0 || r.cfg.ID == roomID {
 			r.MemberChanged(userID)
 		}
+	}
+}
+
+// ProfileChanged tells every room that a user's name or avatar changed; rooms they are not in ignore it.
+func (g *Registry) ProfileChanged(userID string) {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	for _, r := range g.rooms {
+		r.ProfileChanged(userID)
 	}
 }
 

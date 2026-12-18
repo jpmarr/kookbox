@@ -241,6 +241,36 @@ class ChartRowData {
   final int delta;
 }
 
+class MemberRowData {
+  const MemberRowData({
+    required this.avatar,
+    required this.name,
+    required this.online,
+    this.role = '',
+    this.self = false,
+    this.detail = '',
+    this.banLine,
+    this.onTap,
+    this.onMore,
+  });
+
+  /// The member's avatar, already framed by [Skin.avatarFrame].
+  final Widget avatar;
+  final String name;
+  final bool online;
+
+  final String role;
+  final bool self;
+
+  final String detail;
+
+  final String? banLine;
+  final VoidCallback? onTap;
+
+  /// Long press or secondary click.
+  final VoidCallback? onMore;
+}
+
 class StatusData {
   const StatusData({required this.glyph, this.label, this.actor});
 
@@ -388,6 +418,7 @@ abstract class Skin {
   Widget balloon(BuildContext context, BalloonData d);
   Widget avatarFrame(BuildContext context, AvatarData d);
   Widget chartRow(BuildContext context, ChartRowData d);
+  Widget memberRow(BuildContext context, MemberRowData d);
   Widget libraryRow(BuildContext context, LibraryRowData d);
   Widget statusOverlay(BuildContext context, StatusData d);
   Widget quotaStrip(BuildContext context, QuotaData d);

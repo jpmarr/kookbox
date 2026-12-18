@@ -30,6 +30,9 @@ message Event {
     // Per-connection: zero seq, not replayed; only for clients that set JoinRoom.progress.
     ProgressChanged progress_changed = 24;
     ThemeChanged theme_changed = 25;
+    PresenceChanged presence_changed = 26;
+    // Zero seq, not replayed: refetch the room's members.
+    MemberChanged member_changed = 27;
   }
 }
 
@@ -47,6 +50,24 @@ message Snapshot {
   repeated BanInfo bans = 9;
   optional Progress now_playing_progress = 10;
   ResolvedTheme theme = 11;
+  // Users with a connection open, or whose last one closed within the reconnect grace.
+  repeated PresentUser present = 12;
+}
+
+message PresentUser {
+  string user_id = 1;
+  string name = 2;
+  string avatar = 3;
+}
+
+// online with a user already present updates their name or avatar.
+message PresenceChanged {
+  PresentUser user = 1;
+  bool online = 2;
+}
+
+message MemberChanged {
+  string user_id = 1;
 }
 
 message ThemeChanged {

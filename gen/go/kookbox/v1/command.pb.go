@@ -1254,11 +1254,13 @@ func (x *SetVolume) GetVolume() uint32 {
 
 // Unset until_unix_ms: permanent. Banning again replaces the expiry.
 type Ban struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Target        *BanTarget             `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
-	UntilUnixMs   *int64                 `protobuf:"varint,2,opt,name=until_unix_ms,json=untilUnixMs,proto3,oneof" json:"until_unix_ms,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Target      *BanTarget             `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
+	UntilUnixMs *int64                 `protobuf:"varint,2,opt,name=until_unix_ms,json=untilUnixMs,proto3,oneof" json:"until_unix_ms,omitempty"`
+	// Ends the ban at the next midnight in the room's time zone; overrides until_unix_ms.
+	UntilRoomMidnight bool `protobuf:"varint,3,opt,name=until_room_midnight,json=untilRoomMidnight,proto3" json:"until_room_midnight,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Ban) Reset() {
@@ -1303,6 +1305,13 @@ func (x *Ban) GetUntilUnixMs() int64 {
 		return *x.UntilUnixMs
 	}
 	return 0
+}
+
+func (x *Ban) GetUntilRoomMidnight() bool {
+	if x != nil {
+		return x.UntilRoomMidnight
+	}
+	return false
 }
 
 type Unban struct {
@@ -2639,10 +2648,11 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\fSetTransport\x12\x16\n" +
 	"\x06paused\x18\x01 \x01(\bR\x06paused\"#\n" +
 	"\tSetVolume\x12\x16\n" +
-	"\x06volume\x18\x01 \x01(\rR\x06volume\"o\n" +
+	"\x06volume\x18\x01 \x01(\rR\x06volume\"\x9f\x01\n" +
 	"\x03Ban\x12-\n" +
 	"\x06target\x18\x01 \x01(\v2\x15.kookbox.v1.BanTargetR\x06target\x12'\n" +
-	"\runtil_unix_ms\x18\x02 \x01(\x03H\x00R\vuntilUnixMs\x88\x01\x01B\x10\n" +
+	"\runtil_unix_ms\x18\x02 \x01(\x03H\x00R\vuntilUnixMs\x88\x01\x01\x12.\n" +
+	"\x13until_room_midnight\x18\x03 \x01(\bR\x11untilRoomMidnightB\x10\n" +
 	"\x0e_until_unix_ms\"6\n" +
 	"\x05Unban\x12-\n" +
 	"\x06target\x18\x01 \x01(\v2\x15.kookbox.v1.BanTargetR\x06target\"\xf4\x01\n" +

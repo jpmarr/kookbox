@@ -38,6 +38,7 @@ type listenerAccess struct{}
 
 func (listenerAccess) ForRoom(int64) rules.Permissions { return rules.Listener{} }
 func (listenerAccess) Name(string) string              { return "" }
+func (listenerAccess) Avatar(string) string            { return "" }
 
 func TestCrossfadeFromEnv(t *testing.T) {
 	for v, ok := range map[string]bool{"": true, "1s": true, "soon": false, "-1s": false, "1h": false} {

@@ -12,6 +12,7 @@ import 'controls.dart';
 import 'hero.dart';
 import 'library_row.dart';
 import 'materials.dart';
+import 'member_row.dart';
 import 'notices.dart';
 import 'poll_pie.dart';
 import 'tiles.dart';
@@ -184,6 +185,9 @@ class NeoGelSkin extends Skin {
 
   @override
   Widget chartRow(BuildContext context, ChartRowData d) => NeoGelChartRow(d);
+
+  @override
+  Widget memberRow(BuildContext context, MemberRowData d) => NeoGelMemberRow(d);
 
   @override
   Widget libraryRow(BuildContext context, LibraryRowData d) =>

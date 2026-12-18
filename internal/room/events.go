@@ -95,7 +95,7 @@ func (r *Room) snapshot() *kookboxv1.Event {
 	}
 	vol := uint32(r.volume)
 	s := &kookboxv1.Snapshot{Epoch: r.epoch, NowPlaying: r.render(now), Queue: make([]*kookboxv1.QueueEntry, 0, len(r.upcoming)),
-		Paused: r.paused, Volume: &vol, Stalled: r.stalled, Bans: r.activeBans(), Theme: r.theme.out}
+		Paused: r.paused, Volume: &vol, Stalled: r.stalled, Bans: r.activeBans(), Theme: r.theme.out, Present: r.presentUsers()}
 	if now != nil {
 		s.NowPlayingStartsAtStreamPosMs = pos
 		if r.progress != nil && now.key() == r.progressOf {
@@ -142,6 +142,7 @@ func (r *Room) join(sub gateway.Subscription, epoch string, lastSeq uint64) {
 		}
 	}
 	r.subs[sub] = struct{}{}
+	r.connected(sub)
 	if resumed {
 		r.sendProgress(sub, r.progressEvent())
 	}

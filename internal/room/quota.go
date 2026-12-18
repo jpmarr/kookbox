@@ -394,9 +394,13 @@ func (r *Room) refreshWindows() {
 }
 
 func (r *Room) dropSub(sub gateway.Subscription) {
+	_, joined := r.subs[sub]
 	delete(r.subs, sub)
 	delete(r.q.sent, sub)
 	delete(r.q.due, sub)
+	if joined {
+		r.disconnected(sub)
+	}
 }
 
 func (r *Room) armPolicyTimer() {
@@ -431,6 +435,7 @@ func (r *Room) policyTick(ctx context.Context, m msgPolicyTick) {
 }
 
 func (r *Room) memberChanged(ctx context.Context, m msgMemberChanged) {
+	r.broadcastMemberChanged(m.user)
 	pols, err := r.cfg.Store.MemberPolicies(ctx, r.cfg.ID, m.user)
 	if err != nil && pols == nil {
 		r.log.Error("reloading member policies", "user", m.user, "err", err)

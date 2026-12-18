@@ -33,4 +33,11 @@ void main() {
       'name': 'B',
     });
   });
+
+  test('the users tab round-trips and gives way to the music tab', () {
+    const loc = LibraryLocation(users: true);
+    expect(loc.toQuery(), {'tab': 'users'});
+    expect(LibraryLocation.fromQuery(loc.toQuery()), loc);
+    expect(loc.copyWith(music: true).users, isFalse);
+  });
 }

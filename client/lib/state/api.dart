@@ -245,11 +245,84 @@ class SpotifyDevice {
 }
 
 class RoomMember {
-  const RoomMember({required this.userId, required this.name, this.avatar});
+  const RoomMember({
+    required this.userId,
+    required this.name,
+    this.avatar,
+    this.description = '',
+    this.role = '',
+    this.permissions = const [],
+    this.overrides = const {},
+    this.display = false,
+    this.former = false,
+    this.manage,
+  });
+
+  factory RoomMember.fromJson(Map<Object?, Object?> m) {
+    final overrides = m['overrides'];
+    final manage = m['manage'];
+    return RoomMember(
+      userId: m['userId'] as String? ?? '',
+      name: m['name'] as String? ?? '',
+      avatar: m['avatar'] as String?,
+      description: m['description'] as String? ?? '',
+      role: m['role'] as String? ?? '',
+      permissions: [
+        for (final p in m['permissions'] as List? ?? const []) p as String,
+      ],
+      overrides: {
+        if (overrides is Map)
+          for (final e in overrides.entries)
+            if (e.value is bool) e.key as String: e.value as bool,
+      },
+      display: m['display'] == true,
+      former: m['former'] == true,
+      manage: manage is Map ? MemberManage.fromJson(manage) : null,
+    );
+  }
 
   final String userId;
   final String name;
   final String? avatar;
+  final String description;
+
+  final String role;
+  final List<String> permissions;
+
+  /// Per-permission allow (true) or deny (false) on top of the role.
+  final Map<String, bool> overrides;
+  final bool display;
+
+  /// No longer a member, but still banned from the room.
+  final bool former;
+
+  final MemberManage? manage;
+}
+
+class MemberManage {
+  const MemberManage({
+    this.ban = false,
+    this.edit = false,
+    this.roles = const [],
+    this.grantable = const [],
+  });
+
+  factory MemberManage.fromJson(Map<Object?, Object?> m) => MemberManage(
+    ban: m['ban'] == true,
+    edit: m['edit'] == true,
+    roles: [for (final r in m['roles'] as List? ?? const []) r as String],
+    grantable: [
+      for (final p in m['grantable'] as List? ?? const []) p as String,
+    ],
+  );
+
+  final bool ban;
+  final bool edit;
+
+  final List<String> roles;
+
+  /// Permissions the caller may allow as overrides.
+  final List<String> grantable;
 }
 
 class KookboxApi {
@@ -356,14 +429,33 @@ class KookboxApi {
     final b = (await _call('GET', '${_room(room)}/members')).body;
     return [
       for (final m in b['members'] as List? ?? const [])
-        if (m is Map)
-          RoomMember(
-            userId: m['userId'] as String? ?? '',
-            name: m['name'] as String? ?? '',
-            avatar: m['avatar'] as String?,
-          ),
+        if (m is Map) RoomMember.fromJson(m),
     ];
   }
+
+  /// A null override value clears that override.
+  Future<void> setMember(
+    String room,
+    String user, {
+    String? role,
+    Map<String, bool?>? overrides,
+  }) => _call(
+    'PUT',
+    '${_room(room)}/members/${Uri.encodeComponent(user)}',
+    {'role': ?role, 'overrides': ?overrides},
+    const {200, 204},
+  );
+
+  /// Null fields are left alone; an empty avatar clears it.
+  Future<void> updateProfile({
+    String? name,
+    String? avatar,
+    String? description,
+  }) => _call('PUT', '/api/me/profile', {
+    'name': ?name,
+    'avatar': ?avatar,
+    'description': ?description,
+  });
 
   Future<void> decideJoinRequest(
     String room,
@@ -578,11 +670,15 @@ final roomSpotifyProvider = FutureProvider.autoDispose
     });
 
 final roomMembersProvider = FutureProvider.autoDispose
-    .family<Map<String, RoomMember>, String>((ref, room) async {
+    .family<Map<String, RoomMember>, String>(retry: _noRetryWhenForbidden, (
+      ref,
+      room,
+    ) async {
       try {
         final members = await ref.read(apiProvider).members(room);
         return {for (final m in members) m.userId: m};
-      } on ApiError {
+      } on ApiError catch (e) {
+        if (e.status == 403) rethrow;
         return const {};
       }
     });
@@ -590,3 +686,8 @@ final roomMembersProvider = FutureProvider.autoDispose
 final apiProvider = Provider<KookboxApi>(
   (ref) => KookboxApi(ref.read(browserProvider)),
 );
+
+Duration? _noRetryWhenForbidden(int count, Object error) =>
+    error is ApiError && error.status == 403
+    ? null
+    : ProviderContainer.defaultRetry(count, error);

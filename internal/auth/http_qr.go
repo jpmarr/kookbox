@@ -14,6 +14,7 @@ type Me struct {
 	UserID       string       `json:"userId"`
 	Name         string       `json:"name"`
 	Avatar       *string      `json:"avatar"`
+	Description  string       `json:"description"`
 	DeviceID     string       `json:"deviceId"`
 	ServerOwner  bool         `json:"serverOwner"`
 	DevAuth      bool         `json:"devAuth"`
@@ -47,7 +48,7 @@ func (s *Service) Me(ctx context.Context, p Principal) (Me, error) {
 		return Me{}, err
 	}
 	me := Me{
-		UserID: p.UserID, Name: p.Name, Avatar: avatarJSON(u.Avatar), DeviceID: p.DeviceID, ServerOwner: s.access.serverOwner(p.UserID),
+		UserID: p.UserID, Name: u.Name, Avatar: avatarJSON(u.Avatar), Description: u.Description, DeviceID: p.DeviceID, ServerOwner: s.access.serverOwner(p.UserID),
 		DevAuth: s.cfg.DevAuth, Rooms: rooms, Pending: pending,
 	}
 	if me.Rooms == nil {

@@ -494,12 +494,22 @@ type subscriber struct {
 	progress bool
 	windows  []*kookboxv1.PolicyWindow
 	theme    *kookboxv1.ResolvedTheme
+	user     string
+	display  int64
+	present  map[string]*kookboxv1.PresentUser
+	members  []string
 }
 
-func (s *subscriber) Principal() auth.Principal { return auth.Principal{UserID: "dev:test"} }
-func (s *subscriber) ReplayBudget() int         { return s.budget }
-func (s *subscriber) PolicyWindows() bool       { return s.policy }
-func (s *subscriber) Progress() bool            { return s.progress }
+func (s *subscriber) Principal() auth.Principal {
+	if s.user == "" {
+		return auth.Principal{UserID: "dev:test", Display: s.display}
+	}
+	return auth.Principal{UserID: s.user, Display: s.display}
+}
+
+func (s *subscriber) ReplayBudget() int   { return s.budget }
+func (s *subscriber) PolicyWindows() bool { return s.policy }
+func (s *subscriber) Progress() bool      { return s.progress }
 
 func (s *subscriber) Joined(ok *kookboxv1.JoinRoomResult, err *kookboxv1.Error) bool {
 	s.mu.Lock()
@@ -519,6 +529,13 @@ func (s *subscriber) Deliver(ev *kookboxv1.Event) bool {
 			s.fail("policy window with seq %d", ev.GetSeq())
 		}
 		s.windows = append(s.windows, pw)
+		return true
+	}
+	if mc := ev.GetMemberChanged(); mc != nil {
+		if ev.GetSeq() != 0 {
+			s.fail("member changed with seq %d", ev.GetSeq())
+		}
+		s.members = append(s.members, mc.GetUserId())
 		return true
 	}
 	if ev.GetProgressChanged() != nil {
@@ -544,6 +561,10 @@ func (s *subscriber) apply(ev *kookboxv1.Event) {
 		s.lastSeq = ev.GetSeq()
 		s.nowID = snap.GetNowPlaying().GetId()
 		s.theme = snap.GetTheme()
+		s.present = map[string]*kookboxv1.PresentUser{}
+		for _, p := range snap.GetPresent() {
+			s.present[p.GetUserId()] = p
+		}
 		s.queue = s.queue[:0]
 		for _, e := range snap.GetQueue() {
 			s.queue = append(s.queue, e.GetId())
@@ -559,6 +580,13 @@ func (s *subscriber) apply(ev *kookboxv1.Event) {
 	}
 	if th := ev.GetThemeChanged(); th != nil {
 		s.theme = th.GetTheme()
+	}
+	if pc := ev.GetPresenceChanged(); pc != nil {
+		if pc.GetOnline() {
+			s.present[pc.GetUser().GetUserId()] = pc.GetUser()
+		} else {
+			delete(s.present, pc.GetUser().GetUserId())
+		}
 	}
 	for _, op := range ev.GetQueueChanged().GetOps() {
 		switch {

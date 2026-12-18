@@ -21,6 +21,7 @@ import 'status_strip.dart';
 import 'room_shell.dart';
 import 'spotify_settings.dart';
 import 'theme_settings.dart';
+import 'users_view.dart';
 import '../../ui/room_theme_sync.dart';
 import '../../skin/skin.dart';
 import '../../skin/skin_scope.dart';
@@ -117,6 +118,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
   static const _tabs = [
     (Icons.queue_music, 'Playlist'),
     (Icons.library_music, 'Music'),
+    (Icons.people_outline, 'Users'),
   ];
 
   @override
@@ -140,7 +142,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
     });
     final manage = session.may(roomId, 'manage_room') || session.serverOwner;
     final location = _location;
-    final tab = location.music ? 1 : 0;
+    final tab = location.music ? 1 : (location.users ? 2 : 0);
     final nowPlaying = view.room.nowPlaying;
     return RoomThemeSync(
       roomId: roomId,
@@ -307,6 +309,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                           padding: const EdgeInsets.only(bottom: 110),
                         ),
                       ),
+                      UsersView(roomId: roomId, send: room.send),
                     ],
                   ),
                 ),
@@ -316,7 +319,8 @@ class _RoomViewState extends ConsumerState<_RoomView> {
           bottomNavigationBar: RoomNavBar(
             tabs: _tabs,
             selected: tab,
-            onSelect: (i) => _navigate(location.copyWith(music: i == 1)),
+            onSelect: (i) =>
+                _navigate(location.copyWith(music: i == 1, users: i == 2)),
             onRequest: () => _navigate(location.copyWith(music: true)),
           ),
           extendBody: true,

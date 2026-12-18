@@ -531,6 +531,54 @@ class MinimalSkin extends Skin {
   }
 
   @override
+  Widget memberRow(BuildContext context, MemberRowData d) {
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    final detail = d.banLine ?? d.detail;
+    return InkWell(
+      onTap: d.onTap,
+      onLongPress: d.onMore,
+      onSecondaryTap: d.onMore,
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: u * 2, vertical: u),
+        decoration: BoxDecoration(border: Border(bottom: _side(t))),
+        child: Opacity(
+          opacity: d.online ? 1 : .5,
+          child: Row(
+            children: [
+              d.avatar,
+              SizedBox(width: u * 1.5),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      [d.name, if (d.self) '(you)'].join(' '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (detail.isNotEmpty)
+                      Text(
+                        detail,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _label(t).copyWith(
+                          color: d.banLine != null ? t.color(Tk.danger) : null,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (d.role.isNotEmpty)
+                Text(d.role.toUpperCase(), style: _label(t)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
   double get libraryRowExtent => 48;
 
   @override

@@ -26,9 +26,10 @@ type (
 		reply  chan *kookboxv1.Error
 	}
 	msgBan struct {
-		ctx   context.Context
-		ban   Ban
-		reply chan *kookboxv1.Error
+		ctx      context.Context
+		ban      Ban
+		midnight bool
+		reply    chan *kookboxv1.Error
 	}
 	msgUnban struct {
 		ctx    context.Context
@@ -79,13 +80,13 @@ func (r *Room) Ban(ctx context.Context, p auth.Principal, req *kookboxv1.Ban) (*
 		return nil, e
 	}
 	b.By = p.UserID
-	if req.UntilUnixMs != nil {
+	if req.UntilUnixMs != nil && !req.GetUntilRoomMidnight() {
 		b.Until = time.UnixMilli(req.GetUntilUnixMs())
 		if !b.Until.After(time.Now()) {
 			return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "that time has passed")
 		}
 	}
-	if e := r.ask(ctx, msgBan{ctx: ctx, ban: b, reply: make(chan *kookboxv1.Error, 1)}); e != nil {
+	if e := r.ask(ctx, msgBan{ctx: ctx, ban: b, midnight: req.GetUntilRoomMidnight(), reply: make(chan *kookboxv1.Error, 1)}); e != nil {
 		return nil, e
 	}
 	return &kookboxv1.BanResult{}, nil
@@ -289,6 +290,9 @@ func (r *Room) ban(ctx context.Context, m msgBan) error {
 		return nil
 	}
 	b := m.ban
+	if m.midnight {
+		b.Until = nextMidnight(time.Now(), r.q.loc)
+	}
 	if !b.Active(time.Now()) {
 		m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "that time has passed")
 		return nil
@@ -585,4 +589,11 @@ func (r *Room) activeBans() []*kookboxv1.BanInfo {
 		out[i] = banInfo(r.bans[t])
 	}
 	return out
+}
+
+func nextMidnight(now time.Time, loc *time.Location) time.Time {
+	if loc == nil {
+		loc = time.Local
+	}
+	return rules.NextMidnight(now, loc)
 }

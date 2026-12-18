@@ -39,6 +39,8 @@ enum Event_Body {
   policyWindow,
   progressChanged,
   themeChanged,
+  presenceChanged,
+  memberChanged,
   notSet
 }
 
@@ -63,6 +65,8 @@ class Event extends $pb.GeneratedMessage {
     PolicyWindow? policyWindow,
     ProgressChanged? progressChanged,
     ThemeChanged? themeChanged,
+    PresenceChanged? presenceChanged,
+    MemberChanged? memberChanged,
   }) {
     final result = Event._();
     if (roomId != null) result.roomId = roomId;
@@ -84,6 +88,8 @@ class Event extends $pb.GeneratedMessage {
     if (policyWindow != null) result.policyWindow = policyWindow;
     if (progressChanged != null) result.progressChanged = progressChanged;
     if (themeChanged != null) result.themeChanged = themeChanged;
+    if (presenceChanged != null) result.presenceChanged = presenceChanged;
+    if (memberChanged != null) result.memberChanged = memberChanged;
     return result;
   }
 
@@ -113,13 +119,34 @@ class Event extends $pb.GeneratedMessage {
     23: Event_Body.policyWindow,
     24: Event_Body.progressChanged,
     25: Event_Body.themeChanged,
+    26: Event_Body.presenceChanged,
+    27: Event_Body.memberChanged,
     0: Event_Body.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Event',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
       createEmptyInstance: Event.$_createMessage)
-    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25])
+    ..oo(0, [
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27
+    ])
     ..aOS(1, _omitFieldNames ? '' : 'roomId')
     ..a<$fixnum.Int64>(2, _omitFieldNames ? '' : 'seq', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
@@ -156,6 +183,10 @@ class Event extends $pb.GeneratedMessage {
         subBuilder: ProgressChanged.$_createMessage)
     ..aOM<ThemeChanged>(25, _omitFieldNames ? '' : 'themeChanged',
         subBuilder: ThemeChanged.$_createMessage)
+    ..aOM<PresenceChanged>(26, _omitFieldNames ? '' : 'presenceChanged',
+        subBuilder: PresenceChanged.$_createMessage)
+    ..aOM<MemberChanged>(27, _omitFieldNames ? '' : 'memberChanged',
+        subBuilder: MemberChanged.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -194,6 +225,8 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(23)
   @$pb.TagNumber(24)
   @$pb.TagNumber(25)
+  @$pb.TagNumber(26)
+  @$pb.TagNumber(27)
   Event_Body whichBody() => _Event_BodyByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -211,6 +244,8 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(23)
   @$pb.TagNumber(24)
   @$pb.TagNumber(25)
+  @$pb.TagNumber(26)
+  @$pb.TagNumber(27)
   void clearBody() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -418,6 +453,29 @@ class Event extends $pb.GeneratedMessage {
   void clearThemeChanged() => $_clearField(25);
   @$pb.TagNumber(25)
   ThemeChanged ensureThemeChanged() => $_ensure(18);
+
+  @$pb.TagNumber(26)
+  PresenceChanged get presenceChanged => $_getN(19);
+  @$pb.TagNumber(26)
+  set presenceChanged(PresenceChanged value) => $_setField(26, value);
+  @$pb.TagNumber(26)
+  $core.bool hasPresenceChanged() => $_has(19);
+  @$pb.TagNumber(26)
+  void clearPresenceChanged() => $_clearField(26);
+  @$pb.TagNumber(26)
+  PresenceChanged ensurePresenceChanged() => $_ensure(19);
+
+  /// Zero seq, not replayed: refetch the room's members.
+  @$pb.TagNumber(27)
+  MemberChanged get memberChanged => $_getN(20);
+  @$pb.TagNumber(27)
+  set memberChanged(MemberChanged value) => $_setField(27, value);
+  @$pb.TagNumber(27)
+  $core.bool hasMemberChanged() => $_has(20);
+  @$pb.TagNumber(27)
+  void clearMemberChanged() => $_clearField(27);
+  @$pb.TagNumber(27)
+  MemberChanged ensureMemberChanged() => $_ensure(20);
 }
 
 /// The enclosing Event's seq is the boundary: the next event is seq + 1.
@@ -434,6 +492,7 @@ class Snapshot extends $pb.GeneratedMessage {
     $core.Iterable<$0.BanInfo>? bans,
     Progress? nowPlayingProgress,
     $0.ResolvedTheme? theme,
+    $core.Iterable<PresentUser>? present,
   }) {
     final result = Snapshot._();
     if (epoch != null) result.epoch = epoch;
@@ -450,6 +509,7 @@ class Snapshot extends $pb.GeneratedMessage {
     if (nowPlayingProgress != null)
       result.nowPlayingProgress = nowPlayingProgress;
     if (theme != null) result.theme = theme;
+    if (present != null) result.present.addAll(present);
     return result;
   }
 
@@ -487,6 +547,8 @@ class Snapshot extends $pb.GeneratedMessage {
         subBuilder: Progress.$_createMessage)
     ..aOM<$0.ResolvedTheme>(11, _omitFieldNames ? '' : 'theme',
         subBuilder: $0.ResolvedTheme.$_createMessage)
+    ..pPM<PresentUser>(12, _omitFieldNames ? '' : 'present',
+        subBuilder: PresentUser.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -603,6 +665,221 @@ class Snapshot extends $pb.GeneratedMessage {
   void clearTheme() => $_clearField(11);
   @$pb.TagNumber(11)
   $0.ResolvedTheme ensureTheme() => $_ensure(10);
+
+  /// Users with a connection open, or whose last one closed within the reconnect grace.
+  @$pb.TagNumber(12)
+  $pb.PbList<PresentUser> get present => $_getList(11);
+}
+
+class PresentUser extends $pb.GeneratedMessage {
+  factory PresentUser({
+    $core.String? userId,
+    $core.String? name,
+    $core.String? avatar,
+  }) {
+    final result = PresentUser._();
+    if (userId != null) result.userId = userId;
+    if (name != null) result.name = name;
+    if (avatar != null) result.avatar = avatar;
+    return result;
+  }
+
+  PresentUser._();
+
+  factory PresentUser.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PresentUser()..mergeFromBuffer(data, registry);
+  factory PresentUser.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PresentUser()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PresentUser',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: PresentUser.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'userId')
+    ..aOS(2, _omitFieldNames ? '' : 'name')
+    ..aOS(3, _omitFieldNames ? '' : 'avatar')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PresentUser clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PresentUser copyWith(void Function(PresentUser) updates) =>
+      super.copyWith((message) => updates(message as PresentUser))
+          as PresentUser;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use PresentUser() / PresentUser.new instead')
+  static PresentUser create() => PresentUser._();
+  static $pb.GeneratedMessage $_createMessage() => PresentUser._();
+  @$core.override
+  PresentUser createEmptyInstance() => PresentUser._();
+  @$core.pragma('dart2js:noInline')
+  static PresentUser getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<PresentUser>(
+          PresentUser.$_createMessage);
+  static PresentUser? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get userId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set userId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasUserId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearUserId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get name => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set name($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasName() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearName() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get avatar => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set avatar($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasAvatar() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearAvatar() => $_clearField(3);
+}
+
+/// online with a user already present updates their name or avatar.
+class PresenceChanged extends $pb.GeneratedMessage {
+  factory PresenceChanged({
+    PresentUser? user,
+    $core.bool? online,
+  }) {
+    final result = PresenceChanged._();
+    if (user != null) result.user = user;
+    if (online != null) result.online = online;
+    return result;
+  }
+
+  PresenceChanged._();
+
+  factory PresenceChanged.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PresenceChanged()..mergeFromBuffer(data, registry);
+  factory PresenceChanged.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PresenceChanged()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PresenceChanged',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: PresenceChanged.$_createMessage)
+    ..aOM<PresentUser>(1, _omitFieldNames ? '' : 'user',
+        subBuilder: PresentUser.$_createMessage)
+    ..aOB(2, _omitFieldNames ? '' : 'online')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PresenceChanged clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PresenceChanged copyWith(void Function(PresenceChanged) updates) =>
+      super.copyWith((message) => updates(message as PresenceChanged))
+          as PresenceChanged;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use PresenceChanged() / PresenceChanged.new instead')
+  static PresenceChanged create() => PresenceChanged._();
+  static $pb.GeneratedMessage $_createMessage() => PresenceChanged._();
+  @$core.override
+  PresenceChanged createEmptyInstance() => PresenceChanged._();
+  @$core.pragma('dart2js:noInline')
+  static PresenceChanged getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<PresenceChanged>(
+          PresenceChanged.$_createMessage);
+  static PresenceChanged? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  PresentUser get user => $_getN(0);
+  @$pb.TagNumber(1)
+  set user(PresentUser value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasUser() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearUser() => $_clearField(1);
+  @$pb.TagNumber(1)
+  PresentUser ensureUser() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  $core.bool get online => $_getBF(1);
+  @$pb.TagNumber(2)
+  set online($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasOnline() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearOnline() => $_clearField(2);
+}
+
+class MemberChanged extends $pb.GeneratedMessage {
+  factory MemberChanged({
+    $core.String? userId,
+  }) {
+    final result = MemberChanged._();
+    if (userId != null) result.userId = userId;
+    return result;
+  }
+
+  MemberChanged._();
+
+  factory MemberChanged.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      MemberChanged()..mergeFromBuffer(data, registry);
+  factory MemberChanged.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      MemberChanged()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'MemberChanged',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: MemberChanged.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'userId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MemberChanged clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MemberChanged copyWith(void Function(MemberChanged) updates) =>
+      super.copyWith((message) => updates(message as MemberChanged))
+          as MemberChanged;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use MemberChanged() / MemberChanged.new instead')
+  static MemberChanged create() => MemberChanged._();
+  static $pb.GeneratedMessage $_createMessage() => MemberChanged._();
+  @$core.override
+  MemberChanged createEmptyInstance() => MemberChanged._();
+  @$core.pragma('dart2js:noInline')
+  static MemberChanged getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<MemberChanged>(
+          MemberChanged.$_createMessage);
+  static MemberChanged? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get userId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set userId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasUserId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearUserId() => $_clearField(1);
 }
 
 class ThemeChanged extends $pb.GeneratedMessage {
