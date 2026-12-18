@@ -649,13 +649,13 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 		var err error
 		if e == nil {
 			r.compileEvents()
-			err = r.applyEvents(ctx, false)
+			err = r.applyEvents(ctx, resyncChanged)
 		}
 		m.reply <- e
 		return err
 	case msgSetTimeZone:
 		m.reply <- r.setTimeZone(m)
-		return r.applyEvents(ctx, false)
+		return r.applyEvents(ctx, resyncChanged)
 	case msgEventTick:
 		return r.eventTick(ctx, m)
 	case msgPutEvent:

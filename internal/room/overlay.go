@@ -30,6 +30,15 @@ const (
 	eventRecheck = 24 * time.Hour
 )
 
+type resync int
+
+const (
+	resyncChanged resync = iota
+	resyncAlways
+	// resyncLoad leaves refilling and cueing to the load that follows.
+	resyncLoad
+)
+
 type (
 	msgEventTick struct{ gen int }
 	msgPutEvent  struct {
@@ -264,7 +273,7 @@ func (r *Room) loadEvents(ctx context.Context) error {
 	}
 	r.ov.stored, r.ov.windows = stored, windows
 	r.compileEvents()
-	return r.applyEvents(ctx, true)
+	return r.applyEvents(ctx, resyncLoad)
 }
 
 func seasonOf(active []theme.Event) (tags []string, share int) {
@@ -276,14 +285,13 @@ func seasonOf(active []theme.Event) (tags []string, share int) {
 	return slices.Compact(tags), share
 }
 
-// reconcile drops out-of-season filler even when the active events are unchanged.
-func (r *Room) applyEvents(ctx context.Context, reconcile bool) error {
+func (r *Room) applyEvents(ctx context.Context, how resync) error {
 	now := time.Now()
 	active, next := theme.ActiveSet(r.ov.all, now, r.q.loc)
 	tags, share := seasonOf(active)
 	today := theme.Today(now, r.q.loc)
 	gained := slices.ContainsFunc(tags, func(t string) bool { return !slices.Contains(r.ov.tags, t) })
-	changed := reconcile || gained || !slices.Equal(tags, r.ov.tags) || (r.ov.windows && today != r.ov.today)
+	changed := how != resyncChanged || gained || !slices.Equal(tags, r.ov.tags) || (r.ov.windows && today != r.ov.today)
 	r.theme.events = active
 	r.publishTheme()
 	r.ov.tags, r.ov.share, r.ov.today = tags, share, today
@@ -291,7 +299,7 @@ func (r *Room) applyEvents(ctx context.Context, reconcile bool) error {
 	if !changed {
 		return nil
 	}
-	return r.reseason(ctx, gained)
+	return r.reseason(ctx, gained, how != resyncLoad)
 }
 
 func (r *Room) armEventTimer(now, next time.Time) {
@@ -320,7 +328,7 @@ func (r *Room) eventTick(ctx context.Context, m msgEventTick) error {
 	if m.gen != r.ov.gen {
 		return nil
 	}
-	return r.applyEvents(ctx, false)
+	return r.applyEvents(ctx, resyncChanged)
 }
 
 // Each call rolls the boost afresh.
@@ -332,16 +340,19 @@ func (r *Room) season() Season {
 	}
 }
 
-// widen also replaces the filler after the first seasonKeep.
-func (r *Room) reseason(ctx context.Context, widen bool) error {
-	head, replace, err := r.unseasonable(ctx, widen)
+// widen also replaces the filler after the first seasonKeep; settle refills and cues.
+func (r *Room) reseason(ctx context.Context, widen, settle bool) error {
+	head, replace, expired, err := r.unseasonable(ctx, widen)
 	if err != nil {
 		return err
 	}
 	if head != nil || len(replace) > 0 {
-		if err := r.replaceFillers(ctx, head, replace); err != nil {
+		if err := r.replaceFillers(ctx, head, replace, expired); err != nil {
 			return err
 		}
+	}
+	if !settle {
+		return nil
 	}
 	if err := r.refill(ctx); err != nil {
 		return err
@@ -350,8 +361,8 @@ func (r *Room) reseason(ctx context.Context, widen bool) error {
 	return nil
 }
 
-func (r *Room) replaceFillers(ctx context.Context, head *Entry, replace []*Entry) error {
-	up, removed, moved, fresh, err := r.redraw(ctx, replace)
+func (r *Room) replaceFillers(ctx context.Context, head *Entry, replace, expired []*Entry) error {
+	up, removed, moved, fresh, err := r.redraw(ctx, replace, expired)
 	if err != nil {
 		return err
 	}
@@ -377,7 +388,7 @@ func (r *Room) replaceFillers(ctx context.Context, head *Entry, replace []*Entry
 	return nil
 }
 
-func (r *Room) unseasonable(ctx context.Context, widen bool) (head *Entry, replace []*Entry, err error) {
+func (r *Room) unseasonable(ctx context.Context, widen bool) (head *Entry, replace, expired []*Entry, err error) {
 	fillerHead := r.head != nil && !r.headStarted && r.head.Kind == Filler
 	var ids []int64
 	if fillerHead {
@@ -390,7 +401,7 @@ func (r *Room) unseasonable(ctx context.Context, widen bool) (head *Entry, repla
 	}
 	out, err := r.cfg.Store.OutOfSeason(ctx, r.cfg.ID, ids, r.season())
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if fillerHead && slices.Contains(out, r.head.Track.ID) {
 		head = r.head
@@ -400,16 +411,20 @@ func (r *Room) unseasonable(ctx context.Context, widen bool) (head *Entry, repla
 		if e.Kind != Filler {
 			continue
 		}
-		if slices.Contains(out, e.Track.ID) || (widen && fillers >= seasonKeep) {
+		gone := slices.Contains(out, e.Track.ID)
+		if gone {
+			expired = append(expired, e)
+		}
+		if gone || (widen && fillers >= seasonKeep) {
 			replace = append(replace, e)
 		}
 		fillers++
 	}
-	return head, replace, nil
+	return head, replace, expired, nil
 }
 
 // A filler that alone keeps same-artist requests apart gets another artist's track, a spare moved up, or stays.
-func (r *Room) redraw(ctx context.Context, replace []*Entry) (up, removed, moved []*Entry, fresh map[*Entry]bool, err error) {
+func (r *Room) redraw(ctx context.Context, replace, expired []*Entry) (up, removed, moved []*Entry, fresh map[*Entry]bool, err error) {
 	up, fresh = slices.Clone(r.upcoming), map[*Entry]bool{}
 	var exclude []int64
 	for _, e := range up {
@@ -419,6 +434,9 @@ func (r *Room) redraw(ctx context.Context, replace []*Entry) (up, removed, moved
 	}
 	playing := r.playingItem()
 	for _, e := range replace {
+		if slices.Contains(moved, e) {
+			continue
+		}
 		i := slices.Index(up, e)
 		artist, separates := rules.Separates(playing, itemsOf(up), i)
 		separates = separates && !r.cfg.AllowConsecutiveArtists
@@ -437,7 +455,7 @@ func (r *Room) redraw(ctx context.Context, replace []*Entry) (up, removed, moved
 			n = &Entry{Track: t, Kind: Filler, CreatedAt: time.Now()}
 			fresh[n] = true
 		case separates:
-			if n = spareFiller(up, replace, artist); n == nil {
+			if n = spareFiller(up, expired, artist); n == nil {
 				continue
 			}
 			up = without(up, n)
@@ -455,10 +473,10 @@ func (r *Room) redraw(ctx context.Context, replace []*Entry) (up, removed, moved
 	return up, removed, moved, fresh, nil
 }
 
-func spareFiller(up, replace []*Entry, artistID int64) *Entry {
+func spareFiller(up, expired []*Entry, artistID int64) *Entry {
 	tail := rules.RequestIndex(itemsOf(up))
 	for _, e := range up[tail:] {
-		if e.Track.ArtistID != artistID && !slices.Contains(replace, e) {
+		if e.Track.ArtistID != artistID && !slices.Contains(expired, e) {
 			return e
 		}
 	}
@@ -492,7 +510,7 @@ func (r *Room) putEvent(ctx context.Context, m msgPutEvent) error {
 	r.ov.stored = append(slices.DeleteFunc(r.ov.stored, func(e StoredEvent) bool { return e.ID == m.event.ID }), m.event)
 	r.compileEvents()
 	m.reply <- nil
-	return r.applyEvents(ctx, false)
+	return r.applyEvents(ctx, resyncChanged)
 }
 
 func (r *Room) deleteEvent(ctx context.Context, m msgDeleteEvent) error {
@@ -517,7 +535,7 @@ func (r *Room) deleteEvent(ctx context.Context, m msgDeleteEvent) error {
 	r.ov.stored = slices.DeleteFunc(r.ov.stored, func(e StoredEvent) bool { return e.ID == m.id })
 	r.compileEvents()
 	m.reply <- nil
-	return r.applyEvents(ctx, false)
+	return r.applyEvents(ctx, resyncChanged)
 }
 
 func (r *Room) listEvents(m msgListEvents) {
@@ -554,5 +572,5 @@ func (r *Room) setSeasons(ctx context.Context, m msgSetSeasons) error {
 		return err
 	}
 	r.ov.windows = windows
-	return r.applyEvents(ctx, true)
+	return r.applyEvents(ctx, resyncAlways)
 }

@@ -49,6 +49,7 @@ Map<String, Object?> roomOverrides(
   if (t.roomTokensJson.isNotEmpty) {
     return (jsonDecode(t.roomTokensJson) as Map).cast<String, Object?>();
   }
+  if (t.activeEventId.isNotEmpty) return const {};
   final theme = themeFromProto(t, skins);
   return themeOverrides(skins[theme.skinId]!, theme.tokens);
 }

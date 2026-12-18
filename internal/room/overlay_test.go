@@ -385,32 +385,37 @@ func TestSeasonEndKeepsRequestsByOneArtistApart(t *testing.T) {
 	for name, c := range map[string]struct {
 		seasonal []int64
 		between  int64
+		moved    bool
 	}{
-		"a spare filler moves up":          {[]int64{2, 3}, 4},
-		"the old filler stays if none can": {[]int64{2, 3, 4}, 2},
+		"a spare filler moves up":          {[]int64{2, 3}, 4, true},
+		"the old filler stays if none can": {[]int64{2, 3, 4}, 2, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				f := quotaRoom(t, func(m *memStore) {
+				f := quotaRoomN(t, func(m *memStore) {
 					m.remove(7)
 					m.remove(8)
 					m.setArtist(9, 5, 6)
 					seasonal("xmas", c.seasonal...)(m)
 					activeXmas(10 * time.Minute)(m)
-				})
+				}, 5)
 				for _, id := range []string{"5", "6"} {
 					if _, e := f.r.Request(context.Background(), auth.Principal{UserID: "own"},
 						&kookboxv1.Request{Target: &kookboxv1.Request_Track{Track: &kookboxv1.TrackRef{Source: "local", Id: id}}}); e != nil {
 						t.Fatal(e)
 					}
 				}
-				if up := f.upcomingTracks(t); len(up) < 3 || up[0] != 5 || up[2] != 6 {
+				if up := f.upcomingTracks(t); !slices.Equal(up, []int64{5, 2, 6, 3, 4}) {
 					t.Fatalf("before the season ends %v", up)
 				}
+				keyOf4 := stateOf(t, f.r).upcoming[4]
 				after(10 * time.Minute)
 				up := f.upcomingTracks(t)
 				if len(up) < 3 || up[0] != 5 || up[1] != c.between || up[2] != 6 {
 					t.Fatalf("after the season ended %v, want 5, %d, 6", up, c.between)
+				}
+				if c.moved && stateOf(t, f.r).upcoming[1] != keyOf4 {
+					t.Fatal("the spare filler was redrawn instead of moved")
 				}
 				checkModel(t, f.r, f.sub)
 			})
