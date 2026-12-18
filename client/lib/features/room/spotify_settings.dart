@@ -180,42 +180,44 @@ class _SpotifySettingsSheetState extends ConsumerState<SpotifySettingsSheet> {
     final text = Theme.of(context).textTheme;
     final room = _room;
     return SafeArea(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          0,
-          16,
-          16 + MediaQuery.viewInsetsOf(context).bottom,
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Spotify', style: text.titleLarge),
-            const SizedBox(height: 12),
-            if (!_loaded)
-              const Center(child: CircularProgressIndicator())
-            else if (room == null && _error == null)
-              const Text('Spotify is switched off on this server.')
-            else if (_status case final status? when !status.configured)
-              ..._setup(status)
-            else if (room != null) ...[
-              if (_status case final status?) ...[
-                _app(status),
-                ..._account(status),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Spotify', style: text.titleLarge),
+              const SizedBox(height: 12),
+              if (!_loaded)
+                const Center(child: CircularProgressIndicator())
+              else if (room == null && _error == null)
+                const Text('Spotify is switched off on this server.')
+              else if (_status case final status? when !status.configured)
+                ..._setup(status)
+              else if (room != null) ...[
+                if (_status case final status?) ...[
+                  _app(status),
+                  ..._account(status),
+                ],
+                ..._roomSettings(room),
               ],
-              ..._roomSettings(room),
-            ],
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  _error!,
-                  key: const Key('spotify-error'),
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    _error!,
+                    key: const Key('spotify-error'),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
