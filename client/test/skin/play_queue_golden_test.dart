@@ -153,6 +153,7 @@ void main() {
     final state = _state();
     final queue = QueueChoreographer(QueueView.of(state));
     addTearDown(queue.dispose);
+    await loadNeoGelShaders(tester);
     await pumpSkinned(
       tester,
       PlayQueue(

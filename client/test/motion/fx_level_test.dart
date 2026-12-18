@@ -29,9 +29,26 @@ void main() {
       expect(FxGovernor.holds(janky(every: 100), _c), isTrue);
     });
 
-    test('two misses in a row fail', () {
+    test('an isolated stall holds', () {
       final frames = [...smooth(), const FrameSample(_c * 3, 4)];
-      expect(FxGovernor.holds(frames, _c), isFalse);
+      expect(FxGovernor.holds(frames, _c), isTrue);
+    });
+
+    test('more than three stalls in a window fail', () {
+      List<FrameSample> stalled(int n) => [
+        ...smooth(),
+        for (var i = 0; i < n; i++) const FrameSample(_c * 3, 4),
+      ];
+      expect(FxGovernor.holds(stalled(3), _c), isTrue);
+      expect(FxGovernor.holds(stalled(4), _c), isFalse);
+    });
+
+    test('a 25 ms hitch every 3 s holds at 120 Hz', () {
+      const c = 1000 / 120;
+      final frames = [
+        for (var i = 0; i < 600; i++) FrameSample(i % 360 == 0 ? 25 : c, 1),
+      ];
+      expect(FxGovernor.holds(frames, c), isTrue);
     });
   });
 
@@ -104,6 +121,69 @@ void main() {
         expect(g.addWindow(smooth()), FxLevel.full);
       },
     );
+
+    group('at off', () {
+      setUp(() {
+        g.addWindow(janky());
+        g.addWindow(janky());
+      });
+
+      test('windows no longer change the level', () {
+        expect(g.level, FxLevel.off);
+        for (var i = 0; i < 5; i++) {
+          now = now.add(const Duration(minutes: 1));
+          expect(g.addWindow(smooth()), FxLevel.off);
+        }
+      });
+
+      test('retry steps to lite once the back-off has passed', () {
+        expect(g.retryIn, const Duration(minutes: 1));
+        expect(g.retry(), FxLevel.off);
+        now = now.add(const Duration(minutes: 1));
+        expect(g.retryIn, Duration.zero);
+        expect(g.retry(), FxLevel.lite);
+        expect(g.retryIn, isNull);
+      });
+
+      test('a retry is judged like a running level, not a probe', () {
+        now = now.add(const Duration(minutes: 1));
+        g.retry();
+        expect(g.addWindow(janky()), FxLevel.lite);
+        expect(g.addWindow(janky()), FxLevel.off);
+      });
+
+      test('falling back doubles the back-off up to 16 minutes', () {
+        var gap = const Duration(minutes: 1);
+        for (final next in [2, 4, 8, 16, 16]) {
+          now = now.add(gap);
+          g.retry();
+          g.addWindow(janky());
+          g.addWindow(janky());
+          gap = Duration(minutes: next);
+          expect(g.retryIn, gap);
+        }
+      });
+
+      test('reaching full again resets the back-off', () {
+        now = now.add(const Duration(minutes: 1));
+        g.retry();
+        g.addWindow(janky());
+        g.addWindow(janky());
+        expect(g.retryIn, const Duration(minutes: 2));
+        now = now.add(const Duration(minutes: 2));
+        g.retry();
+        for (var i = 0; i < 3; i++) {
+          g.addWindow(smooth());
+        }
+        now = now.add(const Duration(minutes: 1));
+        expect(g.addWindow(smooth()), FxLevel.full);
+        g.addWindow(janky());
+        g.addWindow(janky());
+        g.addWindow(janky());
+        g.addWindow(janky());
+        expect(g.retryIn, const Duration(minutes: 1));
+      });
+    });
 
     test('short windows are ignored', () {
       expect(g.addWindow(janky(n: 5)), FxLevel.full);

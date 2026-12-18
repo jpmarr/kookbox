@@ -85,6 +85,7 @@ void main() {
         ..physicalSize = const Size(390, 600)
         ..devicePixelRatio = 1;
       addTearDown(tester.view.reset);
+      await loadNeoGelShaders(tester);
       await pumpSkinned(tester, const _Roster(), skin: skin);
       await tester.pumpAndSettle();
       await expectLater(

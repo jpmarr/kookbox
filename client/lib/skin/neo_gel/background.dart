@@ -81,7 +81,7 @@ class _NeoGelBackgroundState extends ConsumerState<NeoGelBackground>
         builder: (context, program, _) => CustomPaint(
           key: const Key('neo-gel-background'),
           size: Size.infinite,
-          painter: level == FxLevel.off || program == null
+          painter: program == null
               ? _StaticBackground(widget.tokens, _blend, () => _current)
               : _ShaderBackground(
                   program,
