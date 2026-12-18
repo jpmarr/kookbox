@@ -65,6 +65,8 @@ class DisplayStage extends ConsumerStatefulWidget {
     this.strip,
     this.timeOf,
     this.drift = true,
+    this.cuesOn,
+    this.onCues,
   });
 
   final String roomId;
@@ -82,6 +84,9 @@ class DisplayStage extends ConsumerStatefulWidget {
 
   /// Moves the layout and swaps the QR corner now and then against burn-in.
   final bool drift;
+
+  final ValueListenable<bool>? cuesOn;
+  final ValueChanged<bool>? onCues;
 
   @override
   ConsumerState<DisplayStage> createState() => _DisplayStageState();
@@ -472,6 +477,25 @@ class _DisplayStageState extends ConsumerState<DisplayStage> {
                         valueListenable: widget.speaker,
                         builder: (context, status, _) => _speakerButton(status),
                       ),
+                    if (widget.cuesOn case final cues?) ...[
+                      const SizedBox(width: 8),
+                      ValueListenableBuilder(
+                        valueListenable: cues,
+                        builder: (context, on, _) => OutlinedButton.icon(
+                          key: const Key('toggle-cues'),
+                          onPressed: () {
+                            widget.onCues?.call(!on);
+                            _showBar();
+                          },
+                          icon: Icon(
+                            on
+                                ? Icons.notifications_active
+                                : Icons.notifications_off,
+                          ),
+                          label: Text(on ? 'Sounds on' : 'Sounds off'),
+                        ),
+                      ),
+                    ],
                     const SizedBox(width: 8),
                     OutlinedButton.icon(
                       onPressed: () {

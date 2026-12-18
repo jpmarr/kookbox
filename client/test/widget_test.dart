@@ -323,7 +323,7 @@ void main() {
     await tester.pump();
     await goLive(tester, browser.transports.last);
     expect(find.text('Tap anywhere to start the speaker'), findsOneWidget);
-    expect(browser.gestures, hasLength(1));
+    expect(browser.gestures, hasLength(2), reason: 'speaker and cue primer');
 
     browser.audio.refuse = null;
     browser.gesture();

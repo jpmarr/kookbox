@@ -60,7 +60,10 @@ class VisualBrowser implements Browser {
   Stream<void> get pageHides => const Stream.empty();
 
   @override
-  AudioOutput createAudio() => _SilentAudio();
+  AudioOutput createAudio({String id = speakerAudioId}) => _SilentAudio();
+
+  @override
+  String assetUrl(String key) => key;
 
   @override
   void reload() {}
@@ -96,6 +99,12 @@ class VisualBrowser implements Browser {
 class _SilentAudio implements AudioOutput {
   @override
   Future<void> play(String url) async {}
+
+  @override
+  set volume(double value) {}
+
+  @override
+  void prime(String url) {}
 
   @override
   void stop() {}

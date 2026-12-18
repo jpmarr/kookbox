@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../theme/core_tokens.dart';
 import '../../ui/source_badge.dart';
+import '../common.dart';
 import '../skin.dart';
 import '../skin_scope.dart';
 import '../star_rater.dart';
@@ -96,29 +97,6 @@ class NeoGelLibraryRow extends StatelessWidget {
     }
   }
 
-  double _textWidth(BuildContext context, String text, TextStyle style) =>
-      TextPainter.computeWidth(
-        text: TextSpan(
-          text: text,
-          style: DefaultTextStyle.of(context).style
-              .merge(style)
-              .merge(
-                TextStyle(
-                  fontWeight: MediaQuery.boldTextOf(context)
-                      ? FontWeight.bold
-                      : null,
-                  letterSpacing: MediaQuery.maybeLetterSpacingOverrideOf(
-                    context,
-                  ),
-                  wordSpacing: MediaQuery.maybeWordSpacingOverrideOf(context),
-                ),
-              ),
-        ),
-        textDirection: Directionality.of(context),
-        textScaler: MediaQuery.textScalerOf(context),
-        maxLines: 1,
-      );
-
   double _pillsWidth(
     BuildContext context,
     List<(String, Color, IconData?)> statuses,
@@ -128,7 +106,7 @@ class NeoGelLibraryRow extends StatelessWidget {
         w +
         23 +
         (s.$3 == null ? 0 : 14) +
-        _textWidth(context, s.$1, figtree(10.5, 750, s.$2)),
+        textWidth(context, s.$1, figtree(10.5, 750, s.$2)),
   );
 
   double _titleReserve(BuildContext context) =>
@@ -140,7 +118,7 @@ class NeoGelLibraryRow extends StatelessWidget {
         6 +
         math.max(
           56.0,
-          _textWidth(context, 'Request', figtree(12.5, 750, Colors.white)) + 28,
+          textWidth(context, 'Request', figtree(12.5, 750, Colors.white)) + 28,
         );
     final fixed =
         20.0 +

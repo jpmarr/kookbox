@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:typed_data';
+import 'dart:ui_web' as ui_web;
 
 import 'package:web/web.dart' as web;
 
@@ -157,7 +158,10 @@ class _WebBrowser implements Browser {
       passkeys.getPasskey(options);
 
   @override
-  AudioOutput createAudio() => _WebAudio();
+  AudioOutput createAudio({String id = speakerAudioId}) => _WebAudio(id);
+
+  @override
+  String assetUrl(String key) => ui_web.assetManager.getAssetUrl(key);
 
   @override
   void reload() => web.window.location.reload();
@@ -358,7 +362,8 @@ class _WebTransport implements Transport {
 }
 
 class _WebAudio implements AudioOutput {
-  _WebAudio() {
+  _WebAudio(String id) : _el = web.HTMLAudioElement()..id = id {
+    _el.preload = 'none';
     for (final (name, event) in [
       ('playing', AudioEvent.playing),
       ('waiting', AudioEvent.stalled),
@@ -375,9 +380,7 @@ class _WebAudio implements AudioOutput {
     }
   }
 
-  final _el = web.HTMLAudioElement()
-    ..id = 'kookbox-speaker'
-    ..preload = 'none';
+  final web.HTMLAudioElement _el;
   final _events = StreamController<AudioEvent>.broadcast();
 
   @override
@@ -388,9 +391,35 @@ class _WebAudio implements AudioOutput {
   Stream<AudioEvent> get events => _events.stream;
 
   @override
+  set volume(double value) => _el.volume = value.clamp(0, 1);
+
+  @override
+  void prime(String url) {
+    if (!_el.isConnected) web.document.body?.append(_el);
+    _el
+      ..muted = true
+      ..src = url;
+    unawaited(
+      _el.play().toDart.then(
+        (_) {
+          if (!_el.muted) return;
+          _el
+            ..pause()
+            ..muted = false;
+        },
+        onError: (Object _) {
+          _el.muted = false;
+        },
+      ),
+    );
+  }
+
+  @override
   Future<void> play(String url) async {
     if (!_el.isConnected) web.document.body?.append(_el);
-    _el.src = url;
+    _el
+      ..muted = false
+      ..src = url;
     try {
       await _el.play().toDart;
     } catch (e) {

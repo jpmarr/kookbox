@@ -31,6 +31,8 @@ const christmas = {
       'bg.artTint': false,
       'gel.gloss': 1.0,
       'gel.frost': 1.0,
+      'sound.event': 'sleigh-bell',
+      'sound.request': 'jingle',
     },
     fx: {FxSlot.snow},
   ),
@@ -41,6 +43,8 @@ const christmas = {
       'color.accent': '#1B6B35',
       'color.onAccent': '#FFFFFF',
       'art.accent': false,
+      'sound.event': 'sleigh-bell',
+      'sound.request': 'jingle',
     },
   ),
 };

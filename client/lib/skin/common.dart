@@ -293,3 +293,24 @@ Widget framedPicture(AvatarData d, Widget fallback, {required bool circle}) {
   );
   return circle ? ClipOval(child: picture) : ClipRect(child: picture);
 }
+
+double textWidth(BuildContext context, String text, TextStyle style) =>
+    TextPainter.computeWidth(
+      text: TextSpan(
+        text: text,
+        style: DefaultTextStyle.of(context).style
+            .merge(style)
+            .merge(
+              TextStyle(
+                fontWeight: MediaQuery.boldTextOf(context)
+                    ? FontWeight.bold
+                    : null,
+                letterSpacing: MediaQuery.maybeLetterSpacingOverrideOf(context),
+                wordSpacing: MediaQuery.maybeWordSpacingOverrideOf(context),
+              ),
+            ),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    );

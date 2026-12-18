@@ -58,6 +58,7 @@ class MinimalSkin extends Skin {
       Tk.avatar('indigo'): const Color(0xFF34306E),
       Tk.avatar('pink'): const Color(0xFFC2185B),
       _rule: 1.0,
+      ...soundDefaults,
     },
   );
 
@@ -573,43 +574,68 @@ class MinimalSkin extends Skin {
   Widget _pollRow(BuildContext context, PollData poll) {
     final t = context.tokens;
     final c = poll.controls;
-    return Row(
-      children: [
-        KeyedSubtree(key: poll.anchor, child: pollPie(context, poll, size: 24)),
-        SizedBox(width: t.number(Tk.spaceUnit)),
-        if (c != null) ...[
-          Expanded(
-            child: Text(
-              c.status.toUpperCase(),
-              key: const Key('poll-status'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: _label(t),
-            ),
-          ),
-          if (c.mine != null)
-            Text(
-              c.mine == VoteChoice.VOTE_CHOICE_KEEP
-                  ? 'VOTED KEEP'
-                  : 'VOTED SKIP',
-              key: const Key('poll-mine'),
-              style: _label(t),
-            ),
-          if (c.onKeep case final keep? when c.mine == null)
-            TextButton(
-              key: const Key('vote-keep'),
-              onPressed: keep,
-              child: const Text('Keep'),
-            ),
-          if (c.onSkip case final skip? when c.mine == null)
-            TextButton(
-              key: const Key('vote-skip'),
-              onPressed: skip,
-              child: const Text('Skip'),
-            ),
-        ],
-      ],
+    final pie = KeyedSubtree(
+      key: poll.anchor,
+      child: pollPie(context, poll, size: 24),
     );
+    final gap = SizedBox(width: t.number(Tk.spaceUnit));
+    if (c == null) return Row(children: [pie, gap]);
+    final voting = c.mine == null;
+    final keep = voting ? c.onKeep : null;
+    final skip = voting ? c.onSkip : null;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final room = box.maxWidth - 24 - gap.width!;
+        final statusMin = MediaQuery.textScalerOf(context).scale(56);
+        final compact =
+            (keep != null || skip != null) &&
+            room - _voteButtonsWidth(context) < statusMin;
+        final choice = c.mine == VoteChoice.VOTE_CHOICE_KEEP ? 'KEEP' : 'SKIP';
+        final mine = c.mine == null
+            ? null
+            : room - textWidth(context, 'VOTED $choice', _label(t)) < statusMin
+            ? choice
+            : 'VOTED $choice';
+        Widget vote(String key, String label, IconData icon, VoidCallback on) =>
+            compact
+            ? IconButton(
+                key: Key(key),
+                onPressed: on,
+                tooltip: label,
+                visualDensity: VisualDensity.compact,
+                icon: Icon(icon, size: 20),
+              )
+            : TextButton(key: Key(key), onPressed: on, child: Text(label));
+        return Row(
+          children: [
+            pie,
+            gap,
+            Expanded(
+              child: Text(
+                c.status.toUpperCase(),
+                key: const Key('poll-status'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: _label(t),
+              ),
+            ),
+            if (mine != null)
+              Text(mine, key: const Key('poll-mine'), style: _label(t)),
+            if (keep != null)
+              vote('vote-keep', 'Keep', Icons.thumb_up_outlined, keep),
+            if (skip != null) vote('vote-skip', 'Skip', Icons.skip_next, skip),
+          ],
+        );
+      },
+    );
+  }
+
+  double _voteButtonsWidth(BuildContext context) {
+    final style = Theme.of(context).textTheme.labelLarge ?? const TextStyle();
+    return [
+      'Keep',
+      'Skip',
+    ].fold(0.0, (w, l) => w + math.max(64, textWidth(context, l, style) + 24));
   }
 
   @override

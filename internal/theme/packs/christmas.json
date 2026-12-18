@@ -28,7 +28,9 @@
         "bg.blob3": "#59C8E6FF",
         "bg.artTint": false,
         "gel.gloss": 1.0,
-        "gel.frost": 1.0
+        "gel.frost": 1.0,
+        "sound.event": "sleigh-bell",
+        "sound.request": "jingle"
       },
       "fx": ["snow"]
     },
@@ -36,7 +38,9 @@
       "patch": {
         "color.accent": "#1B6B35",
         "color.onAccent": "#FFFFFF",
-        "art.accent": false
+        "art.accent": false,
+        "sound.event": "sleigh-bell",
+        "sound.request": "jingle"
       },
       "fx": []
     }

@@ -89,6 +89,7 @@ var coreKeys = []string{
 	"color.background", "color.backgroundAlt", "color.surface", "color.surfaceAlt", "color.onSurface",
 	"color.muted", "color.outline", "color.accent", "color.onAccent", "color.danger", "color.balloon", "color.onBalloon",
 	"radius.tile", "radius.panel", "space.unit", "elevation", "art.accent",
+	"sound.request", "sound.pollStart", "sound.pollEnd", "sound.track", "sound.event", "sound.volume",
 }
 
 var hexColor = regexp.MustCompile(`^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$`)
