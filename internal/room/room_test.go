@@ -622,6 +622,104 @@ func TestLibraryUpdateRefreshesQueuedMetadata(t *testing.T) {
 	})
 }
 
+func TestLibraryUpdateRefreshesThePlayingDuration(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := &scriptedPlayer{}
+		store := newMemStore(5, 0)
+		r, _ := startRoom(t, Config{Store: store, Players: p.factory(), Upcoming: 3})
+		sub := &subscriber{}
+		join(t, r, sub, "", 0)
+		head := startCued(t, r, p)
+		var track Track
+		r.do(func() { track = r.head.Track })
+		tracks, cues := len(sub.trackChanges()), len(p.cueLog())
+		track.Duration = 4 * time.Minute
+		store.add(track)
+		r.LibraryChanged()
+
+		var snap *kookboxv1.Snapshot
+		r.do(func() { snap = r.snapshot().GetSnapshot() })
+		if got := snap.GetNowPlaying().GetTrack().GetDurationMs(); got != 240000 {
+			t.Fatalf("snapshot now-playing duration %d", got)
+		}
+		if update := lastUpdate(sub, head); update.GetEntry().GetTrack().GetDurationMs() != 240000 {
+			t.Fatalf("head update %v", update)
+		}
+		if n := len(sub.trackChanges()); n != tracks {
+			t.Fatalf("%d TrackChanged after the refresh, want %d", n, tracks)
+		}
+		if got := p.cueLog()[cues:]; slices.Contains(got, head) {
+			t.Fatalf("re-cued the playing head: %v", got)
+		}
+		checkModel(t, r, sub)
+	})
+}
+
+func TestRescanAwaitingProbeKeepsThePlayingDuration(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, store, sub := scripted(t, 5, 3)
+		head := startCued(t, r, p)
+		var track Track
+		r.do(func() { track = r.head.Track })
+		track.Title, track.Duration = "Retagged", 0
+		store.add(track)
+		r.LibraryChanged()
+		stateOf(t, r)
+
+		update := lastUpdate(sub, head).GetEntry().GetTrack()
+		if update.GetTitle() != "Retagged" || update.GetDurationMs() != uint32(song.Milliseconds()) {
+			t.Fatalf("head update %v", update)
+		}
+	})
+}
+
+func TestLibraryUpdateSkipsADroppedHead(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := newMemStore(4, song)
+		store.add(Track{ID: 2, Source: "remote", SourceRef: "2", Duration: song})
+		order := []*Entry{{Track: store.tracks[2], Kind: Filler}, {Track: store.tracks[3], Kind: Filler}}
+		if err := store.Commit(t.Context(), 1, Change{Order: order}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		remote := &fakeRemote{store: store}
+		p := &scriptedPlayer{}
+		r, _ := startRoom(t, Config{Store: store, Players: p.factory(), Upcoming: 2, Remote: remote})
+		sub := &subscriber{}
+		join(t, r, sub, "", 0)
+		head := stateOf(t, r).head
+		if head == "" || p.lastCue() != head {
+			t.Fatalf("restored head %q cue %q", head, p.lastCue())
+		}
+		retagged := store.tracks[2]
+		retagged.Title = "Retagged"
+		store.add(retagged)
+		remote.blocked = "Spotify is resting"
+		r.LibraryChanged()
+
+		if st := stateOf(t, r); st.head == head {
+			t.Fatalf("unplayable head %s kept", head)
+		}
+		if update := lastUpdate(sub, head); update != nil {
+			t.Fatalf("update for the dropped head: %v", update)
+		}
+		checkModel(t, r, sub)
+	})
+}
+
+func lastUpdate(sub *subscriber, id string) *kookboxv1.QueueUpdate {
+	sub.mu.Lock()
+	defer sub.mu.Unlock()
+	var out *kookboxv1.QueueUpdate
+	for _, ev := range sub.events {
+		for _, op := range ev.GetQueueChanged().GetOps() {
+			if u := op.GetUpdate(); u.GetEntry().GetId() == id {
+				out = u
+			}
+		}
+	}
+	return out
+}
+
 func TestRecoveryKeepsStreamPositionAndCue(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r, p, store, sub := scripted(t, 10, 3)

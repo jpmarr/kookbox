@@ -1183,11 +1183,17 @@ func (r *Room) libraryChanged(ctx context.Context) error {
 	}
 	unplayable := r.unplayableFiller(ctx)
 	refreshed := r.refreshTracks(ctx)
-	ops, err := r.dropUnstarted(ctx, func(e *Entry) bool { return isGone[e.ID] || unplayable(e) })
+	drops, err := r.dropUnstarted(ctx, func(e *Entry) bool { return isGone[e.ID] || unplayable(e) })
 	if err != nil {
 		return err
 	}
-	ops = append(refreshed, ops...)
+	var ops []*kookboxv1.QueueOp
+	for _, e := range withHead(r.head, r.upcoming) {
+		if refreshed[e] {
+			ops = append(ops, updateOp(r.render(e)))
+		}
+	}
+	ops = append(ops, drops...)
 	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UNSPECIFIED, "", ops)
 	if err := r.refill(ctx); err != nil {
 		return err
@@ -1242,22 +1248,29 @@ func (r *Room) unplayable(ctx context.Context) []string {
 	return r.cfg.Remote.Unplayable(ctx, r.cfg.ID)
 }
 
-func (r *Room) refreshTracks(ctx context.Context) []*kookboxv1.QueueOp {
-	var ops []*kookboxv1.QueueOp
-	for _, e := range r.upcoming {
+func (r *Room) refreshTracks(ctx context.Context) map[*Entry]bool {
+	refreshed := map[*Entry]bool{}
+	for _, e := range withHead(r.head, r.upcoming) {
 		t, err := r.cfg.Store.Track(ctx, e.Track.ID)
-		if err != nil || t == e.Track {
+		if err != nil {
+			continue
+		}
+		if e == r.head && r.headStarted && t.Duration == 0 {
+			t.Duration = e.Track.Duration
+		}
+		if t == e.Track {
 			continue
 		}
 		old := e.Track
 		old.ArtID = t.ArtID
 		e.Track = t
-		ops = append(ops, updateOp(r.render(e)))
-		if old != t && e.key() == r.cued {
+		refreshed[e] = true
+		// Re-cueing the head could race its Started event.
+		if old != t && e != r.head && e.key() == r.cued {
 			r.cued = staleCue
 		}
 	}
-	return ops
+	return refreshed
 }
 
 func (r *Room) armGrace(gen int, d time.Duration) {
