@@ -100,10 +100,8 @@ UPDATE tracks SET art_ref = @art_ref
 WHERE source = @source AND source_ref = @source_ref AND art_ref IS NULL AND removed_at IS NULL;
 
 -- name: ListQueuedTracksMissingArt :many
-SELECT t.id, t.source, t.source_ref
+SELECT t.id, t.source, t.source_ref, q.room_id
 FROM tracks t
 JOIN queue_entries q ON q.track_id = t.id
 WHERE t.source != 'local' AND t.art_ref IS NULL AND t.removed_at IS NULL
-GROUP BY t.id
-ORDER BY min(q.position), t.id
-LIMIT @lim;
+ORDER BY q.position, t.id;

@@ -4,12 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/jpmarr/kookbox/internal/source"
+	"github.com/jpmarr/kookbox/internal/source/spotify"
 	"github.com/jpmarr/kookbox/internal/store"
 	"github.com/jpmarr/kookbox/internal/store/db"
 )
@@ -42,6 +44,10 @@ type artFixture struct {
 	filler *artFiller
 	src    *resolver
 	sleeps []time.Duration
+	denied map[int64]bool
+	now    time.Time
+	later  []time.Duration
+	notes  int
 }
 
 func newArtFixture(t *testing.T) *artFixture {
@@ -55,28 +61,38 @@ func newArtFixture(t *testing.T) *artFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fx := &artFixture{st: st, room: room.ID, src: &resolver{id: "spotify", res: map[string]source.Track{}, err: map[string]error{}}}
-	fx.filler = newArtFiller(st, func(id string) source.MusicSource {
-		if id == fx.src.id {
+	fx := &artFixture{st: st, room: room.ID, src: &resolver{id: "spotify", res: map[string]source.Track{}, err: map[string]error{}},
+		denied: map[int64]bool{}, now: time.Now()}
+	fx.filler = newArtFiller(st, func(_ context.Context, roomID int64, id string) source.MusicSource {
+		if id == fx.src.id && !fx.denied[roomID] {
 			return fx.src
 		}
 		return nil
 	}, discard())
+	fx.filler.now = func() time.Time { return fx.now }
 	fx.filler.sleep = func(_ context.Context, d time.Duration) error {
 		fx.sleeps = append(fx.sleeps, d)
+		fx.now = fx.now.Add(d)
 		return nil
 	}
+	fx.filler.later = func(d time.Duration, _ func()) { fx.later = append(fx.later, d) }
+	fx.filler.notify = func() { fx.notes++ }
 	return fx
 }
 
 func (fx *artFixture) track(t *testing.T, src, ref string, queued bool) int64 {
+	t.Helper()
+	return fx.queueIn(t, fx.room, src, ref, queued)
+}
+
+func (fx *artFixture) queueIn(t *testing.T, room int64, src, ref string, queued bool) int64 {
 	t.Helper()
 	id, err := admitPending(t.Context(), fx.st, source.Track{Ref: source.TrackRef{Source: src, ID: ref}, Title: ref})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if queued {
-		if _, err := fx.st.AppendQueueEntry(t.Context(), db.AppendQueueEntryParams{RoomID: fx.room, TrackID: id, Kind: "request", CreatedAt: 1}); err != nil {
+		if _, err := fx.st.AppendQueueEntry(t.Context(), db.AppendQueueEntryParams{RoomID: room, TrackID: id, Kind: "request", CreatedAt: 1}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -108,8 +124,9 @@ func TestArtFillerResolvesQueuedTracksMissingArt(t *testing.T) {
 	fx.src.res["idle"] = withArt("spotify", "idle", "img-idle")
 	fx.src.res["bare"] = source.Track{Ref: source.TrackRef{Source: "spotify", ID: "bare"}}
 
-	if !fx.filler.fill(t.Context()) {
-		t.Fatal("fill reported no change")
+	fx.filler.fill(t.Context())
+	if fx.notes != 1 {
+		t.Fatalf("notified %d times", fx.notes)
 	}
 	if got := fx.art(t, relinked); got != "img-old" {
 		t.Fatalf("relinked track art %q", got)
@@ -126,11 +143,11 @@ func TestArtFillerResolvesQueuedTracksMissingArt(t *testing.T) {
 		t.Fatalf("spacing %v", fx.sleeps)
 	}
 
-	if fx.filler.fill(t.Context()) || len(fx.src.calls) != 3 {
+	fx.filler.fill(t.Context())
+	if len(fx.src.calls) != 3 {
 		t.Fatalf("retried within the window: %v", fx.src.calls)
 	}
-	now := time.Now()
-	fx.filler.now = func() time.Time { return now.Add(artRetry) }
+	fx.now = fx.now.Add(artRetry)
 	fx.filler.fill(t.Context())
 	if want := []string{"old", "gone", "bare", "gone", "bare"}; !slices.Equal(fx.src.calls, want) {
 		t.Fatalf("after the window resolved %v, want %v", fx.src.calls, want)
@@ -143,15 +160,65 @@ func TestArtFillerStopsOnSourceError(t *testing.T) {
 	b := fx.track(t, "spotify", "b", true)
 	fx.src.err["a"] = errors.New("spotify: quota exceeded")
 	fx.src.res["b"] = withArt("spotify", "b", "img-b")
-	if fx.filler.fill(t.Context()) {
-		t.Fatal("fill reported a change")
-	}
+	fx.filler.fill(t.Context())
 	if !slices.Equal(fx.src.calls, []string{"a"}) || fx.art(t, b) != "" {
 		t.Fatalf("kept going after an error: %v", fx.src.calls)
 	}
 	fx.filler.fill(t.Context())
+	fx.filler.fill(t.Context())
+	if len(fx.src.calls) != 1 || !slices.Equal(fx.later, []time.Duration{artBackoff}) {
+		t.Fatalf("looked up again during the backoff: calls %v, timers %v", fx.src.calls, fx.later)
+	}
+	fx.now = fx.now.Add(artBackoff)
+	fx.filler.fill(t.Context())
 	if fx.art(t, b) != "img-b" {
-		t.Fatal("the next wake did not carry on")
+		t.Fatal("did not carry on after the backoff")
+	}
+}
+
+func TestArtFillerHonoursRetryAfter(t *testing.T) {
+	fx := newArtFixture(t)
+	fx.track(t, "spotify", "a", true)
+	fx.src.err["a"] = &spotify.APIError{Status: 429, RetryAfter: time.Hour}
+	fx.filler.fill(t.Context())
+	fx.track(t, "spotify", "b", true)
+	fx.filler.fill(t.Context())
+	if len(fx.src.calls) != 1 || !slices.Equal(fx.later, []time.Duration{time.Hour}) {
+		t.Fatalf("calls %v, timers %v", fx.src.calls, fx.later)
+	}
+}
+
+func TestArtFillerRespectsRoomsAndBudget(t *testing.T) {
+	fx := newArtFixture(t)
+	other, err := fx.st.CreateRoom(t.Context(), db.CreateRoomParams{Slug: "venue", Name: "Venue", CreatedAt: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fx.denied[other.ID] = true
+	blocked := fx.queueIn(t, other.ID, "spotify", "venue-only", true)
+	fx.src.res["venue-only"] = withArt("spotify", "venue-only", "img-v")
+	for i := range artBatch + 2 {
+		fx.track(t, "spotify", fmt.Sprintf("none%02d", i), true)
+	}
+	last := fx.track(t, "spotify", "late", true)
+	fx.src.res["late"] = withArt("spotify", "late", "img-late")
+	fx.filler.fill(t.Context())
+	if len(fx.src.calls) != artBatch {
+		t.Fatalf("one wake made %d lookups", len(fx.src.calls))
+	}
+	fx.filler.fill(t.Context())
+	if fx.art(t, last) != "img-late" {
+		t.Fatal("tracks past the first batch were starved")
+	}
+	if fx.art(t, blocked) != "" || slices.Contains(fx.src.calls, "venue-only") {
+		t.Fatal("looked up a track only queued in a room that may not use the source")
+	}
+	if _, err := fx.st.AppendQueueEntry(t.Context(), db.AppendQueueEntryParams{RoomID: fx.room, TrackID: blocked, Kind: "request", CreatedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	fx.filler.fill(t.Context())
+	if fx.art(t, blocked) != "img-v" {
+		t.Fatal("a track also queued in an allowed room got no art")
 	}
 }
 
@@ -163,6 +230,7 @@ func TestArtFillerHarvestsSearchResults(t *testing.T) {
 		t.Fatal(err)
 	}
 	notified := make(chan struct{}, 1)
+	fx.filler.now = time.Now
 	fx.filler.notify = func() { notified <- struct{}{} }
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()

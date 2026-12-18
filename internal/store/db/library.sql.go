@@ -209,23 +209,22 @@ func (q *Queries) ListAlbumTrackViews(ctx context.Context, arg ListAlbumTrackVie
 }
 
 const listQueuedTracksMissingArt = `-- name: ListQueuedTracksMissingArt :many
-SELECT t.id, t.source, t.source_ref
+SELECT t.id, t.source, t.source_ref, q.room_id
 FROM tracks t
 JOIN queue_entries q ON q.track_id = t.id
 WHERE t.source != 'local' AND t.art_ref IS NULL AND t.removed_at IS NULL
-GROUP BY t.id
-ORDER BY min(q.position), t.id
-LIMIT ?1
+ORDER BY q.position, t.id
 `
 
 type ListQueuedTracksMissingArtRow struct {
 	ID        int64
 	Source    string
 	SourceRef string
+	RoomID    int64
 }
 
-func (q *Queries) ListQueuedTracksMissingArt(ctx context.Context, lim int64) ([]ListQueuedTracksMissingArtRow, error) {
-	rows, err := q.db.QueryContext(ctx, listQueuedTracksMissingArt, lim)
+func (q *Queries) ListQueuedTracksMissingArt(ctx context.Context) ([]ListQueuedTracksMissingArtRow, error) {
+	rows, err := q.db.QueryContext(ctx, listQueuedTracksMissingArt)
 	if err != nil {
 		return nil, err
 	}
@@ -233,7 +232,12 @@ func (q *Queries) ListQueuedTracksMissingArt(ctx context.Context, lim int64) ([]
 	items := []ListQueuedTracksMissingArtRow{}
 	for rows.Next() {
 		var i ListQueuedTracksMissingArtRow
-		if err := rows.Scan(&i.ID, &i.Source, &i.SourceRef); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Source,
+			&i.SourceRef,
+			&i.RoomID,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

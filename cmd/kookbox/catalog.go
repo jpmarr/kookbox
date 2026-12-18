@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
-	"slices"
 	"strings"
 	"time"
 
@@ -65,9 +64,8 @@ func (c *catalog) Configured() []string {
 	return out
 }
 
-// configured returns the source with id if it can play now.
-func (c *catalog) configured(id string) source.MusicSource {
-	if !slices.Contains(c.Configured(), id) {
+func (c *catalog) playableIn(ctx context.Context, roomID int64, id string) source.MusicSource {
+	if id == library.Source || c.Playable(ctx, roomID, id) != nil {
 		return nil
 	}
 	return c.byID[id]
