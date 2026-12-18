@@ -11,6 +11,16 @@ String requester(QueueEntry e) {
   return 'requested by ${i < 0 ? 'someone' : id.substring(i + 1)}';
 }
 
+/// Null when the dedication is for no one in particular.
+String? recipientName(QueueEntry e) {
+  final id = e.dedicatedToUserId;
+  if (id.isEmpty) return null;
+  if (e.hasDedicatedToName() && e.dedicatedToName.trim().isNotEmpty) {
+    return e.dedicatedToName.trim();
+  }
+  return id.substring(id.indexOf(':') + 1);
+}
+
 String formatClock(int ms) {
   final s = ms ~/ 1000;
   return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';

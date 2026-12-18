@@ -119,6 +119,15 @@ void main() {
     expect(s.seq, Int64(6));
   });
 
+  test('an update to the playing entry applies to it', () {
+    final s = applyEvent(
+      seeded(['a']),
+      queueEvent(room, 6, [updateOp(entry('np', title: 'Cleared'))]),
+    );
+    expect(s.nowPlaying!.track.title, 'Cleared');
+    expect(ids(s), ['a']);
+  });
+
   test('stale events are ignored', () {
     final s = seeded(['a']);
     expect(

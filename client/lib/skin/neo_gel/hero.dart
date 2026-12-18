@@ -124,10 +124,11 @@ class NeoGelHero extends StatelessWidget {
         ),
         if (e.dedication.isNotEmpty) ...[
           const SizedBox(height: 12),
-          Bubble(
+          Dedication(
+            e,
             key: const Key('hero-dedication'),
-            text: e.dedication,
             fontSize: 15.8,
+            avatarSize: 40,
             maxLines: 3,
           ),
         ],

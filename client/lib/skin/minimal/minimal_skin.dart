@@ -221,6 +221,10 @@ class MinimalSkin extends Skin {
                       describeTrack(e.track),
                       requester(e),
                       ?d.detail,
+                      if (e.dedication.isNotEmpty && d.role != TileRole.history)
+                        recipientName(e) == null
+                            ? 'dedicated'
+                            : 'for ${recipientName(e)}',
                       if (e.locked) 'locked',
                       if (d.voteFailed) 'vote failed',
                     ].where((s) => s.isNotEmpty).join(' / ').toUpperCase(),
@@ -334,7 +338,9 @@ class MinimalSkin extends Skin {
             ),
             if (e.dedication.isNotEmpty)
               Text(
-                '“${e.dedication}”',
+                recipientName(e) == null
+                    ? '“${e.dedication}”'
+                    : '“${e.dedication}” — for ${recipientName(e)}',
                 maxLines: d.large ? 3 : null,
                 overflow: d.large ? TextOverflow.ellipsis : null,
                 style: const TextStyle(fontStyle: FontStyle.italic),

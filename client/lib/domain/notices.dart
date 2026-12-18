@@ -296,6 +296,22 @@ List<Notice> _queueNotices(
             actorName: name,
           ),
       ];
+    case QueueChangeReason.QUEUE_CHANGE_REASON_DEDICATION_CLEARED:
+      if (q.byUserId == ctx.self) return const [];
+      final name = ctx.nameOf(q.byUserId);
+      return [
+        for (final op in q.ops)
+          if (op.whichOp() == QueueOp_Op.update)
+            ToastNotice(
+              [
+                TextRun(name, strong: true),
+                const TextRun(' removed the dedication on '),
+                _title(op.update.entry),
+              ],
+              actorId: q.byUserId,
+              actorName: name,
+            ),
+      ];
     default:
   }
   final byRequester = <String, List<QueueEntry>>{};
@@ -316,21 +332,23 @@ List<Notice> _queueNotices(
 ToastNotice _request(String user, List<QueueEntry> entries, NoticeContext ctx) {
   final first = entries.first;
   final name = ctx.nameOf(user, first.requestedByName);
-  final head = [TextRun(name, strong: true), const TextRun(' requested ')];
+  final forMe = ctx.self != null && first.dedicatedToUserId == ctx.self;
+  final head = [
+    TextRun(name, strong: true),
+    TextRun(forMe ? ' dedicated ' : ' requested '),
+  ];
+  final tail = forMe ? const [TextRun(' to you')] : const <TextRun>[];
+  final dedication = _dedicationLine(first, ctx);
   if (entries.length == 1) {
-    final dedication = first.dedication.trim();
     return ToastNotice(
-      [...head, _title(first)],
-      detail: dedication.isNotEmpty
-          ? '“$dedication”'
-          : _nonEmpty(first.track.artist),
+      [...head, _title(first), ...tail],
+      detail: dedication ?? _nonEmpty(first.track.artist),
       actorId: user,
       actorName: name,
     );
   }
   final albums = {for (final e in entries) e.track.album};
   final album = albums.length == 1 ? _nonEmpty(albums.single) : null;
-  final dedication = _nonEmpty(first.dedication);
   return ToastNotice(
     [
       ...head,
@@ -339,14 +357,23 @@ ToastNotice _request(String user, List<QueueEntry> entries, NoticeContext ctx) {
         const TextRun(' from '),
         TextRun(album, strong: true),
       ],
+      ...tail,
     ],
-    detail: dedication == null ? null : '“$dedication”',
+    detail: dedication,
     actorId: user,
     actorName: name,
   );
 }
 
 String? _nonEmpty(String s) => s.trim().isEmpty ? null : s.trim();
+
+String? _dedicationLine(QueueEntry e, NoticeContext ctx) {
+  final text = _nonEmpty(e.dedication);
+  if (text == null) return null;
+  final to = e.dedicatedToUserId;
+  if (to.isEmpty || to == ctx.self) return '“$text”';
+  return '“$text” — for ${ctx.nameOf(to, e.dedicatedToName)}';
+}
 
 ToastNotice _ban(
   RoomState before,

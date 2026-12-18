@@ -366,9 +366,18 @@ RoomState applyEvent(RoomState state, Event event) {
               ),
       );
     case Event_Body.queueChanged:
+      final ops = event.queueChanged.ops;
+      final nowId = state.nowPlaying?.id;
+      bool updatesNow(QueueOp op) =>
+          op.whichOp() == QueueOp_Op.update && op.update.entry.id == nowId;
+      final now = ops.where(updatesNow).lastOrNull;
       return state._with(
         seq: event.seq,
-        queue: applyQueueOps(state.queue, event.queueChanged.ops),
+        queue: applyQueueOps(state.queue, [
+          for (final op in ops)
+            if (!updatesNow(op)) op,
+        ]),
+        nowPlaying: now == null ? null : () => now.update.entry,
       );
     case Event_Body.pollStarted:
       final p = event.pollStarted;

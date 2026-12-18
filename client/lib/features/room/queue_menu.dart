@@ -10,18 +10,20 @@ import '../../ui/track_info.dart';
 import '../../domain/poll.dart';
 import 'queue_text.dart';
 
-enum QueueAction { info, find, skip, voteKeep, voteSkip }
+enum QueueAction { info, find, skip, voteKeep, voteSkip, clearDedication }
 
 List<QueueAction> queueActions({
   required bool played,
   required bool canSkip,
   required VoteOptions votes,
+  bool canClearDedication = false,
 }) => [
   QueueAction.info,
   QueueAction.find,
   if (!played && canSkip) QueueAction.skip,
   if (votes.keep) QueueAction.voteKeep,
   if (votes.skip || votes.start) QueueAction.voteSkip,
+  if (!played && canClearDedication) QueueAction.clearDedication,
 ];
 
 String actionLabel(QueueAction a, {required bool polling}) => switch (a) {
@@ -30,6 +32,7 @@ String actionLabel(QueueAction a, {required bool polling}) => switch (a) {
   QueueAction.skip => 'Skip',
   QueueAction.voteKeep => 'Vote to keep',
   QueueAction.voteSkip => polling ? 'Vote to skip' : 'Start a skip vote',
+  QueueAction.clearDedication => 'Remove dedication',
 };
 
 IconData _actionIcon(QueueAction a) => switch (a) {
@@ -38,6 +41,7 @@ IconData _actionIcon(QueueAction a) => switch (a) {
   QueueAction.skip => Icons.skip_next,
   QueueAction.voteKeep => Icons.thumb_up_outlined,
   QueueAction.voteSkip => Icons.how_to_vote_outlined,
+  QueueAction.clearDedication => Icons.speaker_notes_off_outlined,
 };
 
 Future<QueueAction?> showQueueMenu(
@@ -105,6 +109,11 @@ Future<void> showTrackInfo(
             : who(e.requestedByUserId, self: self, entry: e),
       ),
       ('Dedication', e.dedication),
+      if (e.dedicatedToUserId.isNotEmpty)
+        (
+          'Dedicated to',
+          e.dedicatedToUserId == self ? 'you' : recipientName(e) ?? '',
+        ),
       if (e.locked) ('Locked', "Yes: it can't be voted off"),
     ],
   ].where((r) => r.$2.isNotEmpty);

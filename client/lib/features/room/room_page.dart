@@ -13,6 +13,8 @@ import 'handoff_sheet.dart';
 import 'join_requests.dart';
 import '../../domain/choreography.dart';
 import '../../domain/library_location.dart';
+import '../../domain/roster.dart';
+import 'library/library_actions.dart';
 import '../../motion/queue_choreographer.dart';
 import 'join_settings.dart';
 import 'play_queue.dart';
@@ -147,6 +149,14 @@ class _RoomViewState extends ConsumerState<_RoomView> {
     final members = view.room.paused
         ? ref.watch(roomMembersProvider(roomId)).value
         : null;
+    final recipients = dedicationRecipients(
+      buildRoster(
+        members: ref.watch(roomMembersProvider(roomId)).value ?? const {},
+        present: view.room.present,
+        bans: view.room.bans,
+        self: session.userId,
+      ),
+    );
     return RoomThemeSync(
       roomId: roomId,
       child: AmbientArtSync(
@@ -275,6 +285,10 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                         onFind: _find,
                         self: session.userId,
                         canSkip: session.may(roomId, 'skip'),
+                        canModerateDedications: session.may(
+                          roomId,
+                          'moderate_dedications',
+                        ),
                         canVote: session.may(roomId, 'vote'),
                         canTransport: session.may(roomId, 'transport'),
                         canVolume: session.may(roomId, 'volume'),
@@ -292,6 +306,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                           location: location,
                           onNavigate: _navigate,
                           onHistory: ref.read(browserProvider).historyGo,
+                          recipients: recipients,
                           permissions: LibraryPermissions(
                             request: view.room.allows(
                               'request_track',

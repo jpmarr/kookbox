@@ -9,6 +9,7 @@ import '../../../domain/library_location.dart';
 import '../../../domain/library_marks.dart';
 import '../../../domain/library_tree.dart';
 import '../../../domain/queue_timing.dart';
+import '../../../domain/roster.dart';
 import '../../../net/room_connection.dart';
 import '../../../protocol/protocol.dart';
 import '../../../skin/skin.dart';
@@ -55,6 +56,7 @@ class LibraryPanel extends StatefulWidget {
     required this.onHistory,
     this.active = true,
     this.permissions = const LibraryPermissions(),
+    this.recipients = const [],
     this.sources,
     this.finder,
     this.padding = EdgeInsets.zero,
@@ -73,6 +75,7 @@ class LibraryPanel extends StatefulWidget {
   /// Whether the tab is showing; a hidden tab loads nothing.
   final bool active;
   final LibraryPermissions permissions;
+  final List<Person> recipients;
 
   /// Changes when the room's searchable sources may have changed, which reloads the library.
   final Object? sources;
@@ -399,6 +402,9 @@ class _LibraryPanelState extends State<LibraryPanel> {
           dedication: choice == null || choice.dedication.isEmpty
               ? null
               : choice.dedication,
+          dedicatedToUserId: choice == null || choice.dedicatedTo.isEmpty
+              ? null
+              : choice.dedicatedTo,
           locked: choice?.locked == true ? true : null,
           nonAutoplay: (choice?.nonAutoplay ?? _nonAutoplay) ? true : null,
         ),
@@ -420,6 +426,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
       track: t,
       canLock: widget.permissions.lock,
       nonAutoplay: _nonAutoplay,
+      recipients: widget.recipients,
     );
     if (choice != null) await _request(t, choice);
   }

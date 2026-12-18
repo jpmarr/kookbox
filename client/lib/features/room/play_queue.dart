@@ -45,6 +45,7 @@ class PlayQueue extends StatefulWidget {
     required this.onFind,
     this.self,
     this.canSkip = false,
+    this.canModerateDedications = false,
     this.canVote = false,
     this.canTransport = false,
     this.canVolume = false,
@@ -61,7 +62,7 @@ class PlayQueue extends StatefulWidget {
   final Future<Result> Function(Command) send;
   final ValueChanged<String> onFind;
   final String? self;
-  final bool canSkip, canVote, canTransport, canVolume;
+  final bool canSkip, canVote, canTransport, canVolume, canModerateDedications;
 
   final String? Function(String userId)? nameOf;
   final EdgeInsets padding;
@@ -291,6 +292,11 @@ class _PlayQueueState extends State<PlayQueue>
               ? VoteChoice.VOTE_CHOICE_KEEP
               : VoteChoice.VOTE_CHOICE_SKIP,
         );
+      case QueueAction.clearDedication:
+        await _command(
+          Command(clearDedication: ClearDedication(entryId: e.id)),
+          'Could not remove the dedication on ${e.track.title}',
+        );
     }
   }
 
@@ -327,6 +333,10 @@ class _PlayQueueState extends State<PlayQueue>
       played: played,
       canSkip: _allowed('skip', widget.canSkip),
       votes: _votes(e, played: played),
+      canClearDedication:
+          e.dedication.isNotEmpty &&
+          (e.requestedByUserId == widget.self ||
+              _allowed('moderate_dedications', widget.canModerateDedications)),
     );
     final picked = await showQueueMenu(
       context,

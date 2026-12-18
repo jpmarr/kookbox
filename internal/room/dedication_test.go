@@ -78,18 +78,18 @@ func TestClearDedication(t *testing.T) {
 			t.Fatal(e)
 		}
 		id := res.GetEntryIds()[0]
-		clear := func(user, entry string) *kookboxv1.Error {
+		clearAs := func(user, entry string) *kookboxv1.Error {
 			_, e := r.ClearDedication(ctx, auth.Principal{UserID: user}, &kookboxv1.ClearDedication{EntryId: entry})
 			return e
 		}
 
-		if e := clear("bob", id); e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_DENIED {
+		if e := clearAs("bob", id); e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_DENIED {
 			t.Fatalf("listener cleared: %v", e)
 		}
-		if e := clear("mo", "999"); e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_CONFLICT {
+		if e := clearAs("mo", "999"); e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_CONFLICT {
 			t.Fatalf("departed entry: %v", e)
 		}
-		if e := clear("amy", id); e != nil {
+		if e := clearAs("amy", id); e != nil {
 			t.Fatalf("requester: %v", e)
 		}
 		cleared := clearedEvents(sub)
@@ -100,13 +100,13 @@ func TestClearDedication(t *testing.T) {
 		if up.GetId() != id || up.GetDedication() != "" || up.GetDedicatedToUserId() != "" {
 			t.Fatalf("update %v", up)
 		}
-		if e := clear("mo", id); e != nil || len(clearedEvents(sub)) != 1 {
+		if e := clearAs("mo", id); e != nil || len(clearedEvents(sub)) != 1 {
 			t.Fatalf("no-op clear: %v, %d events", e, len(clearedEvents(sub)))
 		}
 
 		var head *Entry
 		r.do(func() { head = r.head; head.Dedication, head.DedicatedTo = "x", "bob" })
-		if e := clear("mo", head.key()); e != nil {
+		if e := clearAs("mo", head.key()); e != nil {
 			t.Fatalf("moderator on head: %v", e)
 		}
 		if n := len(clearedEvents(sub)); n != 2 {
