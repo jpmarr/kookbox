@@ -150,7 +150,6 @@ bool isLoopbackLink(String url) {
   return host == 'localhost' || host == '::1' || host.startsWith('127.');
 }
 
-/// Warns, under a QR code, that its link names this computer, so no other device can open it.
 class LocalOnlyLinkHint extends StatelessWidget {
   const LocalOnlyLinkHint(this.url, {super.key, this.width, this.style});
 

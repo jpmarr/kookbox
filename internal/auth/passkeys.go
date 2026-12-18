@@ -172,7 +172,6 @@ func (s *Service) passkeyUser(ctx context.Context, q *db.Queries, userID string)
 // PasskeysEnabled reports whether the public URL lets browsers use passkeys here.
 func (s *Service) PasskeysEnabled() bool { return s.passkeys != nil }
 
-// passkeysAt reports whether r reached the public URL's host, the only one passkeys are bound to.
 func (s *Service) passkeysAt(r *http.Request) bool {
 	if s.passkeys == nil {
 		return false
