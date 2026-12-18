@@ -97,17 +97,20 @@ func (m *memStore) banned(id int64, now time.Time) bool {
 	return ok && b.Active(now)
 }
 
-func (m *memStore) Load(_ context.Context, _ int64) ([]*Entry, error) {
+func (m *memStore) Load(_ context.Context, _ int64) ([]*Entry, []int64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.fill()
-	m.queue = slices.DeleteFunc(m.queue, func(e *Entry) bool { return !m.live(e.Track.ID) })
+	var gone []int64
 	out := make([]*Entry, len(m.queue))
 	for i, e := range m.queue {
 		c := *e
 		out[i] = &c
+		if !m.live(e.Track.ID) {
+			gone = append(gone, e.ID)
+		}
 	}
-	return out, nil
+	return out, gone, nil
 }
 
 func (m *memStore) Track(_ context.Context, id int64) (Track, error) {

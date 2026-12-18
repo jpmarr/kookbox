@@ -49,7 +49,7 @@ func TestSQLDrawExclusionsNeverRollTheCycle(t *testing.T) {
 	_, _, bs := addAlbum(t, st, "B", "Two", 1)
 	s := NewSQLStore(st)
 	ctx := context.Background()
-	if _, err := s.Load(ctx, roomID); err != nil {
+	if _, _, err := s.Load(ctx, roomID); err != nil {
 		t.Fatal(err)
 	}
 	tr, ok, err := s.Draw(ctx, roomID, DrawOpts{ExcludeArtist: a}, time.Now())
@@ -173,7 +173,7 @@ func TestSQLPromotingARemovedFillerIsGone(t *testing.T) {
 	addTracks(t, st, 2, song)
 	s := NewSQLStore(st)
 	ctx := context.Background()
-	if _, err := s.Load(ctx, roomID); err != nil {
+	if _, _, err := s.Load(ctx, roomID); err != nil {
 		t.Fatal(err)
 	}
 	tr, ok, err := s.Draw(ctx, roomID, DrawOpts{}, time.Now())
@@ -199,7 +199,7 @@ func TestSQLIneligibleLibraryNeverRollsTheCycle(t *testing.T) {
 	ids := addTracks(t, st, 3, time.Second)
 	s := NewSQLStore(st)
 	ctx := context.Background()
-	if _, err := s.Load(ctx, roomID); err != nil {
+	if _, _, err := s.Load(ctx, roomID); err != nil {
 		t.Fatal(err)
 	}
 	tr, ok, err := s.Draw(ctx, roomID, DrawOpts{}, time.Now())
@@ -235,7 +235,7 @@ func TestSQLBannedTracksAreNotDrawnOrMarkedPlayed(t *testing.T) {
 	ids := addTracks(t, st, 3, time.Second)
 	s := NewSQLStore(st)
 	ctx := context.Background()
-	if _, err := s.Load(ctx, roomID); err != nil {
+	if _, _, err := s.Load(ctx, roomID); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now()
@@ -265,7 +265,7 @@ func TestSQLWhollyBannedLibraryNeverRolls(t *testing.T) {
 	ids := addTracks(t, st, 2, time.Second)
 	s := NewSQLStore(st)
 	ctx := context.Background()
-	if _, err := s.Load(ctx, roomID); err != nil {
+	if _, _, err := s.Load(ctx, roomID); err != nil {
 		t.Fatal(err)
 	}
 	var bans []Ban

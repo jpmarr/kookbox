@@ -247,13 +247,14 @@ func (r *Room) removeEntry(ctx context.Context, e *Entry, charged []Charge, even
 		return Change{Removed: []*Entry{e}, Order: withHead(head, up), Drawn: []int64{e.Track.ID}, Charges: charged, Events: events}
 	}
 	if e == r.head {
-		if err := r.commit(ctx, change(nil, r.upcoming)); err != nil {
+		up, ops, err := r.commitDrop(ctx, dropSpec{after: r.boundary(nil), lead: e}, func(up []*Entry) Change { return change(nil, up) })
+		if err != nil {
 			return false, nil, err
 		}
-		r.head, r.headStarted, r.headPos = nil, false, nil
-		return true, nil, nil
+		r.head, r.headStarted, r.headPos, r.upcoming = nil, false, nil, up
+		return true, ops, nil
 	}
-	up, ops, err := r.commitDrop(ctx, r.playingItem(), []*Entry{e}, func(up []*Entry) Change { return change(r.head, up) })
+	up, ops, err := r.commitDrop(ctx, dropSpec{after: r.boundary(r.head), drop: []*Entry{e}}, func(up []*Entry) Change { return change(r.head, up) })
 	if err != nil {
 		return false, nil, err
 	}
@@ -263,10 +264,11 @@ func (r *Room) removeEntry(ctx context.Context, e *Entry, charged []Charge, even
 
 func (r *Room) entryRemoved(ctx context.Context, ops pendingOps, wasHead bool, reason kookboxv1.QueueChangeReason, by string) error {
 	r.sweepPolls()
+	if !wasHead || len(ops) > 0 {
+		r.publishQueue(reason, by, ops.render(r.render))
+	}
 	if wasHead {
 		r.publishTrackRemoved(reason, by)
-	} else {
-		r.publishQueue(reason, by, ops.render(r.render))
 	}
 	if err := r.refill(ctx); err != nil {
 		return err

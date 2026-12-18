@@ -60,6 +60,24 @@ type requestPlan struct {
 	requestedOps pendingOps
 	exclude      []int64
 	doomed       []*Entry
+	gaps         []gap
+}
+
+// gap is the slot just before entry before, which needs a filler not by artist.
+type gap struct {
+	before *Entry
+	artist int64
+}
+
+// cut removes the entry at i, moving any gap anchored on it to the entry that now holds its slot.
+func (p *requestPlan) cut(i int) {
+	e := p.up[i]
+	p.up = slices.Delete(p.up, i, i+1)
+	for k := range p.gaps {
+		if p.gaps[k].before == e && i < len(p.up) {
+			p.gaps[k].before = p.up[i]
+		}
+	}
 }
 
 func itemOf(e *Entry) rules.Item {
@@ -74,7 +92,29 @@ func itemsOf(es []*Entry) []rules.Item {
 	return out
 }
 
-func (r *Room) playingItem() *rules.Item { return itemPtr(r.head) }
+func artistsOf(es []*Entry) []int64 {
+	out := make([]int64, len(es))
+	for i, e := range es {
+		out[i] = e.Track.ArtistID
+	}
+	return out
+}
+
+func gapArtists(gaps []gap) []int64 {
+	out := make([]int64, len(gaps))
+	for i, g := range gaps {
+		out[i] = g.artist
+	}
+	return out
+}
+
+// boundary is what the queue plays after for the artist rule: head, else the last track that started.
+func (r *Room) boundary(head *Entry) *rules.Item {
+	if head == nil {
+		head = r.lastStarted
+	}
+	return itemPtr(head)
+}
 
 func itemPtr(e *Entry) *rules.Item {
 	if e == nil {
@@ -89,7 +129,7 @@ func (r *Room) planRequest(ctx context.Context, entries []*Entry, consecutiveOK 
 	for _, e := range entries {
 		p.exclude = append(p.exclude, e.Track.ID)
 	}
-	playing := r.playingItem()
+	playing, after := itemPtr(r.head), r.boundary(r.head)
 	items := itemsOf(p.up)
 	seen := map[int64]bool{}
 	var accepted []*Entry
@@ -106,15 +146,16 @@ func (r *Room) planRequest(ctx context.Context, entries []*Entry, consecutiveOK 
 		}
 		seen[e.Track.ID] = true
 		e.CreatedAt = time.Now()
-		req, err := r.takeCopy(ctx, p, playing, items, e)
-		if err != nil {
-			return nil, err
-		}
+		req := takeCopy(p, after, items, e)
 		if req != e {
 			items = itemsOf(p.up)
 		}
 		accepted = append(accepted, req)
 	}
+	if err := r.fillGaps(ctx, p); err != nil {
+		return nil, err
+	}
+	items = itemsOf(p.up)
 	if consecutiveOK {
 		idx := rules.RequestIndex(items)
 		p.up = slices.Concat(p.up[:idx], accepted, p.up[idx:])
@@ -124,7 +165,7 @@ func (r *Room) planRequest(ctx context.Context, entries []*Entry, consecutiveOK 
 		p.added = accepted
 	} else {
 		for _, e := range accepted {
-			if err := r.place(ctx, p, playing, e); err != nil {
+			if err := r.place(ctx, p, after, e); err != nil {
 				return nil, err
 			}
 		}
@@ -134,51 +175,88 @@ func (r *Room) planRequest(ctx context.Context, entries []*Entry, consecutiveOK 
 }
 
 // takeCopy turns the track's upcoming filler copy, if any, into the request, keeping its entry id for the player.
-func (r *Room) takeCopy(ctx context.Context, p *requestPlan, playing *rules.Item, items []rules.Item, e *Entry) (*Entry, error) {
+func takeCopy(p *requestPlan, after *rules.Item, items []rules.Item, e *Entry) *Entry {
 	i := rules.FillerCopy(items, e.Track.ID)
 	if i < 0 {
-		return e, nil
+		return e
 	}
-	artist, separates := rules.Separates(playing, items, i)
+	artist, separates := rules.Separates(after, items, i)
 	c := p.up[i]
 	req := *e
 	req.ID = c.ID
-	p.up = without(p.up, c)
+	p.cut(i)
 	p.requested = append(p.requested, &req)
 	p.replacedOps.remove(c)
 	if separates {
-		return &req, r.reseparate(ctx, p, i, artist)
+		p.gaps = append(p.gaps, gap{before: p.up[i], artist: artist})
 	}
-	return &req, nil
+	return &req
 }
 
-// reseparate fills gap i between two requests by artistID with another artist's filler: a fresh draw, else a trailing filler moved up.
-func (r *Room) reseparate(ctx context.Context, p *requestPlan, i int, artistID int64) error {
-	sep, err := r.separator(ctx, p, artistID)
-	if err != nil {
-		return err
-	}
-	if sep != nil {
-		p.up = inserted(p.up, i, sep)
-		p.replacedOps.insert(i, sep)
+// fillGaps fills each open gap with a fresh draw or a trailing filler moved up, filling as many as it can.
+func (r *Room) fillGaps(ctx context.Context, p *requestPlan) error {
+	gaps := p.gaps
+	p.gaps = nil
+	if len(gaps) == 0 {
 		return nil
 	}
+	var cands []*Entry
+	for _, g := range gaps {
+		sep, err := r.separator(ctx, p, g.artist)
+		if err != nil {
+			return err
+		}
+		if sep != nil {
+			cands = append(cands, sep)
+		}
+	}
+	drawn := len(cands)
 	tail := rules.RequestIndex(itemsOf(p.up))
-	j := slices.IndexFunc(p.up[tail:], func(e *Entry) bool {
-		return e.Track.ArtistID != artistID && !slices.Contains(p.doomed, e)
-	})
-	if j < 0 {
-		return nil
+	for _, e := range p.up[tail:] {
+		if !slices.Contains(p.doomed, e) {
+			cands = append(cands, e)
+		}
 	}
-	sep = p.up[tail+j]
-	p.up = inserted(without(p.up, sep), i, sep)
-	p.replacedOps.move(i, sep)
+	for k, c := range rules.AssignSpares(gapArtists(gaps), artistsOf(cands)) {
+		if c < 0 {
+			continue
+		}
+		sep := cands[c]
+		if c >= drawn {
+			p.up = without(p.up, sep)
+		}
+		i := slices.Index(p.up, gaps[k].before)
+		p.up = inserted(p.up, i, sep)
+		if c >= drawn {
+			p.replacedOps.move(i, sep)
+		} else {
+			p.replacedOps.insert(i, sep)
+		}
+	}
 	return nil
 }
 
-// dropPlan removes drop from the upcoming queue, refilling the slot of any filler that alone kept same-artist requests apart.
-func (r *Room) dropPlan(ctx context.Context, playing *rules.Item, drop []*Entry, separate bool) (*requestPlan, error) {
-	p := &requestPlan{up: slices.Clone(r.upcoming), doomed: drop}
+// dropSpec is what to drop: lead is an unstarted head going with drop, checked as a separator but removed without a queue op;
+// front also separates after from the queue's first request.
+type dropSpec struct {
+	after *rules.Item
+	lead  *Entry
+	drop  []*Entry
+	front bool
+}
+
+// dropPlan removes the dropped entries from the upcoming queue, refilling the slot of any filler that alone kept same-artist requests apart.
+func (r *Room) dropPlan(ctx context.Context, d dropSpec, separate bool) (*requestPlan, error) {
+	drop := d.drop
+	if d.lead != nil {
+		drop = append([]*Entry{d.lead}, drop...)
+	}
+	p := &requestPlan{up: withHead(d.lead, r.upcoming), doomed: drop}
+	for _, g := range r.pendingGaps {
+		if slices.Contains(p.up, g.before) {
+			p.gaps = append(p.gaps, g)
+		}
+	}
 	isRequest := func(e *Entry) bool { return e.Kind == Request }
 	requestsFirst := slices.Concat(
 		slices.DeleteFunc(slices.Clone(drop), func(e *Entry) bool { return !isRequest(e) }),
@@ -189,30 +267,37 @@ func (r *Room) dropPlan(ctx context.Context, playing *rules.Item, drop []*Entry,
 		if i < 0 {
 			continue
 		}
-		artist, separates := rules.Separates(playing, itemsOf(p.up), i)
-		p.up = slices.Delete(p.up, i, i+1)
-		p.replacedOps.remove(e)
-		if separates && separate && !r.cfg.AllowConsecutiveArtists {
-			if err := r.reseparate(ctx, p, i, artist); err != nil {
-				return nil, err
-			}
+		artist, separates := rules.Separates(d.after, itemsOf(p.up), i)
+		p.cut(i)
+		if e != d.lead {
+			p.replacedOps.remove(e)
+		}
+		if separates {
+			p.gaps = append(p.gaps, gap{before: p.up[i], artist: artist})
 		}
 	}
-	return p, nil
+	if artist, ok := rules.FrontGap(d.after, itemsOf(p.up)); d.front && ok {
+		p.gaps = append(p.gaps, gap{before: p.up[0], artist: artist})
+	}
+	if !separate || r.cfg.AllowConsecutiveArtists {
+		p.gaps = nil
+	}
+	return p, r.fillGaps(ctx, p)
 }
 
 const separatorAttempts = 3
 
-// commitDrop commits dropping entries; when a drawn separator vanishes before the commit it redraws, then drops without one.
-func (r *Room) commitDrop(ctx context.Context, playing *rules.Item, drop []*Entry, change func(up []*Entry) Change) ([]*Entry, pendingOps, error) {
+// commitDrop commits a drop; when a drawn separator vanishes before the commit it redraws, then drops without one.
+func (r *Room) commitDrop(ctx context.Context, d dropSpec, change func(up []*Entry) Change) ([]*Entry, pendingOps, error) {
 	for attempt := 0; ; attempt++ {
 		separate := attempt < separatorAttempts
-		p, err := r.dropPlan(ctx, playing, drop, separate)
+		p, err := r.dropPlan(ctx, d, separate)
 		if err != nil {
 			return nil, nil, err
 		}
 		err = r.commit(ctx, change(p.up))
 		if err == nil {
+			r.pendingGaps = nil
 			return p.up, p.replacedOps, nil
 		}
 		if !errors.Is(err, ErrGone) || !separate {
@@ -221,8 +306,8 @@ func (r *Room) commitDrop(ctx context.Context, playing *rules.Item, drop []*Entr
 	}
 }
 
-func (r *Room) place(ctx context.Context, p *requestPlan, playing *rules.Item, e *Entry) error {
-	pl := rules.Place(playing, itemsOf(p.up), e.Track.ArtistID)
+func (r *Room) place(ctx context.Context, p *requestPlan, after *rules.Item, e *Entry) error {
+	pl := rules.Place(after, itemsOf(p.up), e.Track.ArtistID)
 	idx := pl.Index
 	if pl.NeedSeparator {
 		sep, err := r.separator(ctx, p, e.Track.ArtistID)

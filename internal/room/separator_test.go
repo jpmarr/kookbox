@@ -204,3 +204,149 @@ func TestLibraryDropsTwoSeparators(t *testing.T) {
 		}
 	})
 }
+
+func headOf(t *testing.T, r *Room) string {
+	t.Helper()
+	return stateOf(t, r).head
+}
+
+func TestSeparatorFailingAfterTheRequestEndedIsReplaced(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, p, sub := separatedRoom(t, "XBCAADE", Config{})
+		p.send(PlayerEvent{Kind: Ended, EntryID: headOf(t, r)})
+		p.send(PlayerEvent{Kind: Started, EntryID: entryOf(t, r, 4)})
+		wantQueue(t, r, sub, "fB2 rA5 fC3 fD6")
+		p.send(PlayerEvent{Kind: Ended, EntryID: headOf(t, r)})
+		p.send(PlayerEvent{Kind: Failed, EntryID: entryOf(t, r, 2)})
+		time.Sleep(2 * DefaultEndGrace)
+		synctest.Wait()
+		wantQueue(t, r, sub, "fE7 rA5 fC3 fD6")
+		wantOps(t, sub, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_ERRORED, "remove insert")
+	})
+}
+
+func TestRequestAfterTheRequestEndedIsSeparated(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, p, sub := separatedRoom(t, "XBCAADEA", Config{})
+		p.send(PlayerEvent{Kind: Ended, EntryID: headOf(t, r)})
+		p.send(PlayerEvent{Kind: Started, EntryID: entryOf(t, r, 4)})
+		if _, e := r.Skip(context.Background(), auth.Principal{UserID: "amy"}, &kookboxv1.Skip{EntryId: entryOf(t, r, 5)}); e != nil {
+			t.Fatal(e)
+		}
+		p.send(PlayerEvent{Kind: Ended, EntryID: headOf(t, r)})
+		mustAsk(t, r, trackReq(8))
+		if got := queueOf(t, r); !strings.HasPrefix(got, "fB2 rA8 ") {
+			t.Fatalf("queue %q, want the A request after a filler", got)
+		}
+		mustAsk(t, r, trackReq(4))
+		if got := queueOf(t, r); !strings.HasPrefix(got, "fB2 rA8 fC3 rA4") {
+			t.Fatalf("queue %q, want the just-ended track requested again", got)
+		}
+		time.Sleep(2 * DefaultEndGrace)
+		synctest.Wait()
+		checkModel(t, r, sub)
+	})
+}
+
+func TestStaleCuePromotionOfASeparatorIsReplaced(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, p, sub := separatedRoom(t, "XBCAADE", Config{})
+		p.send(PlayerEvent{Kind: Ended, EntryID: headOf(t, r)})
+		p.send(PlayerEvent{Kind: Started, EntryID: entryOf(t, r, 2)})
+		wantQueue(t, r, sub, "rA4 fD6 rA5 fC3")
+		wantOps(t, sub, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_PLAYING_CHANGED, "remove insert")
+	})
+}
+
+func TestStaleCuePromotionOfARequestSeparatesTheQueueFront(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, p, sub := separatedRoom(t, "XBCAADE", Config{})
+		p.send(PlayerEvent{Kind: Ended, EntryID: headOf(t, r)})
+		p.send(PlayerEvent{Kind: Started, EntryID: entryOf(t, r, 5)})
+		wantQueue(t, r, sub, "fD6 rA4 fB2 fC3")
+	})
+}
+
+func TestRecoveryPromotionOfASeparatorIsReplaced(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, store, p, sub := separatedRoom(t, "XBCAADE", Config{})
+		p.send(PlayerEvent{Kind: Ended, EntryID: headOf(t, r)})
+		stateOf(t, r)
+		failNextCommit(store)
+		p.send(PlayerEvent{Kind: Started, EntryID: entryOf(t, r, 2)})
+		stateOf(t, r)
+		if got := queueOf(t, r); !strings.HasPrefix(got, "rA4 f") || strings.HasPrefix(got, "rA4 rA5") {
+			t.Fatalf("queue %q after recovery, want rA4 separated from rA5", got)
+		}
+		checkModel(t, r, sub)
+	})
+}
+
+// storedRoom starts a room on a stored queue "fX1 rA4 fB2 rA5 fC3", track i+1 by artists[i].
+func storedRoom(t *testing.T, artists string, prep func(*memStore)) (*Room, *subscriber) {
+	t.Helper()
+	store := newMemStore(len(artists), song)
+	for i, a := range artists {
+		store.setArtist(int64(a-'A')+1, int64(i+1))
+	}
+	var order []*Entry
+	for _, s := range strings.Fields("f1 r4 f2 r5 f3") {
+		e := &Entry{Track: store.tracks[int64(s[1]-'0')], Kind: Filler}
+		if s[0] == 'r' {
+			e.Kind, e.RequestedBy = Request, "dev:amy"
+		}
+		order = append(order, e)
+	}
+	if err := store.Commit(t.Context(), 1, Change{Order: order}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	prep(store)
+	p := &scriptedPlayer{}
+	r, _ := startRoom(t, Config{Store: store, Players: p.factory(), Upcoming: 4})
+	sub := &subscriber{}
+	join(t, r, sub, "", 0)
+	return r, sub
+}
+
+func TestLoadReplacesAGoneSeparator(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, sub := storedRoom(t, "XBCAADE", func(s *memStore) { s.remove(2) })
+		wantQueue(t, r, sub, "rA4 fD6 rA5 fC3")
+	})
+}
+
+func TestLoadReplacesABannedSeparator(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, sub := storedRoom(t, "XBCAADE", func(s *memStore) { s.bans[BanTarget{TrackID: 2}] = Ban{Target: BanTarget{TrackID: 2}} })
+		wantQueue(t, r, sub, "rA4 fD6 rA5 fC3")
+	})
+}
+
+func TestDroppedSeparatorsShareTheSparesWithoutStranding(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := newMemStore(9, song)
+		for artist, ids := range map[int64][]int64{1: {2, 3}, 2: {4, 5, 9}, 3: {8}, 4: {6}, 5: {7}, 6: {1}} {
+			store.setArtist(artist, ids...)
+		}
+		var order []*Entry
+		for _, s := range strings.Fields("f1 r2 f6 r3 r4 f7 r5 f8 f9") {
+			e := &Entry{Track: store.tracks[int64(s[1]-'0')], Kind: Filler}
+			if s[0] == 'r' {
+				e.Kind, e.RequestedBy = Request, "dev:amy"
+			}
+			order = append(order, e)
+		}
+		if err := store.Commit(t.Context(), 1, Change{Order: order}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		p := &scriptedPlayer{}
+		r, _ := startRoom(t, Config{Store: store, Players: p.factory(), Upcoming: 8})
+		sub := &subscriber{}
+		join(t, r, sub, "", 0)
+		wantQueue(t, r, sub, "rA2 fD6 rA3 rB4 fE7 rB5 fC8 fB9")
+		store.remove(6)
+		store.remove(7)
+		r.LibraryChanged()
+		wantQueue(t, r, sub, "rA2 fB9 rA3 rB4 fC8 rB5")
+	})
+}

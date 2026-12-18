@@ -157,6 +157,9 @@ type Room struct {
 	streamPaused bool
 	unsaved      int64
 	lastHead     *Entry
+	lastStarted  *Entry
+	pendingGaps  []gap
+	loadGone     []int64
 	endedEntry   string
 	endedElapsed *uint32
 	endedErr     bool
@@ -619,15 +622,15 @@ func (r *Room) restore(ctx context.Context) error {
 	if err := r.loadQuotas(ctx); err != nil {
 		return err
 	}
+	if err := r.dropLoaded(ctx); err != nil {
+		return err
+	}
 	if err := r.loadEvents(ctx); err != nil {
 		return err
 	}
 	r.sweepPolls()
 	r.resync()
 	r.cued = staleCue
-	if err := r.dropUnplayable(ctx); err != nil {
-		return err
-	}
 	if err := r.refill(ctx); err != nil {
 		return err
 	}
@@ -772,10 +775,10 @@ func (r *Room) load(ctx context.Context) error {
 	if err := r.loadQuotas(ctx); err != nil {
 		return err
 	}
-	if err := r.loadEvents(ctx); err != nil {
+	if err := r.dropLoaded(ctx); err != nil {
 		return err
 	}
-	if err := r.dropUnplayable(ctx); err != nil {
+	if err := r.loadEvents(ctx); err != nil {
 		return err
 	}
 	if err := r.refill(ctx); err != nil {
@@ -786,14 +789,19 @@ func (r *Room) load(ctx context.Context) error {
 }
 
 func (r *Room) reload(ctx context.Context) error {
-	entries, err := r.cfg.Store.Load(ctx, r.cfg.ID)
+	entries, gone, err := r.cfg.Store.Load(ctx, r.cfg.ID)
 	if err != nil {
 		return err
 	}
 	r.head, r.headStarted, r.headPos, r.upcoming = nil, false, nil, nil
+	r.loadGone, r.pendingGaps = gone, nil
 	moved := false
 	if i := indexOf(entries, r.playing); i > 0 {
-		entries, moved = withHead(entries[i], without(entries, entries[i])), true
+		e := entries[i]
+		if artist, ok := rules.Separates(itemPtr(e), itemsOf(entries), i); ok {
+			r.pendingGaps = []gap{{before: entries[i+1], artist: artist}}
+		}
+		entries, moved = withHead(e, without(entries, e)), true
 	}
 	if len(entries) > 0 {
 		r.head, entries = entries[0], entries[1:]
@@ -1049,7 +1057,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 			return err
 		}
 		r.unsaved = 0
-		r.headStarted, r.headPos = true, r.playingPos
+		r.headStarted, r.headPos, r.lastStarted = true, r.playingPos, r.head
 		r.publishTrack()
 		r.broadcastProgress()
 		r.recue()
@@ -1063,18 +1071,20 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 	}
 	r.beginProgress(ev)
 	e := r.upcoming[idx]
-	up := without(r.upcoming, e)
 	var removed []*Entry
 	if r.head != nil {
 		removed = []*Entry{r.head}
 	}
 	r.unsaved = e.Track.ID
 	events := append(r.removalEvents(r.head), playedEvent(e))
-	if err := r.commit(ctx, Change{Removed: removed, Order: withHead(e, up), Drawn: []int64{e.Track.ID}, Events: events}); err != nil {
+	up, ops, err := r.commitDrop(ctx, dropSpec{after: itemPtr(e), drop: []*Entry{e}, front: true}, func(up []*Entry) Change {
+		return Change{Removed: removed, Order: withHead(e, up), Drawn: []int64{e.Track.ID}, Events: events}
+	})
+	if err != nil {
 		return err
 	}
 	r.unsaved = 0
-	r.head, r.headStarted, r.headPos, r.upcoming = e, true, r.playingPos, up
+	r.head, r.headStarted, r.headPos, r.upcoming, r.lastStarted = e, true, r.playingPos, up, e
 	reason, by := kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_PLAYING_CHANGED, ""
 	ending := r.ending()
 	if r.skipping {
@@ -1084,7 +1094,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 	r.sweepPolls()
 	r.publishTrackEnding(ending)
 	r.broadcastProgress()
-	r.publishQueue(reason, by, []*kookboxv1.QueueOp{removeOp(e)})
+	r.publishQueue(reason, by, ops.render(r.render))
 	if err := r.refill(ctx); err != nil {
 		return err
 	}
@@ -1117,7 +1127,7 @@ func (r *Room) ended(ctx context.Context, ev PlayerEvent) error {
 	if err := r.commit(ctx, Change{Removed: []*Entry{r.head}, Order: r.upcoming, Events: r.removalEvents(r.head)}); err != nil {
 		return err
 	}
-	r.lastHead, r.lastPos, r.endedPos = r.head, r.headPos, position(ev)
+	r.lastHead, r.lastPos, r.endedPos, r.lastStarted = r.head, r.headPos, position(ev), r.head
 	r.head, r.headStarted, r.headPos = nil, false, nil
 	r.graceGen++
 	r.graceUntil = time.Now().Add(r.cfg.EndGrace + r.cfg.CueGrace)
@@ -1149,10 +1159,11 @@ func (r *Room) failed(ctx context.Context, ev PlayerEvent) error {
 			return err
 		}
 		r.sweepPolls()
+		if !wasHead || len(ops) > 0 {
+			r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_ERRORED, "", ops.render(r.render))
+		}
 		if wasHead {
 			r.publishTrackRemoved(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_ERRORED, "")
-		} else {
-			r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_ERRORED, "", ops.render(r.render))
 		}
 		if err := r.refill(ctx); err != nil {
 			return err
@@ -1210,15 +1221,18 @@ func (r *Room) dropUnstarted(ctx context.Context, drop func(*Entry) bool) ([]*ko
 		}
 	}
 	head, removed := r.head, queued
-	headGone := head != nil && !r.headStarted && drop(head)
-	if headGone {
+	var lead *Entry
+	if head != nil && !r.headStarted && drop(head) {
 		removed = append(slices.Clone(queued), head)
-		head = nil
+		lead, head = head, nil
 	}
-	if len(removed) == 0 {
+	headGone := lead != nil
+	if len(removed) == 0 && len(r.pendingGaps) == 0 {
 		return nil, nil
 	}
-	up, ops, err := r.commitDrop(ctx, itemPtr(head), queued, func(up []*Entry) Change { return Change{Removed: removed, Order: withHead(head, up)} })
+	up, ops, err := r.commitDrop(ctx, dropSpec{after: r.boundary(head), lead: lead, drop: queued}, func(up []*Entry) Change {
+		return Change{Removed: removed, Order: withHead(head, up)}
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -1235,9 +1249,15 @@ func (r *Room) unplayableFiller(ctx context.Context) func(*Entry) bool {
 	return func(e *Entry) bool { return e.Kind == Filler && slices.Contains(skip, e.Track.Source) }
 }
 
-func (r *Room) dropUnplayable(ctx context.Context) error {
-	ops, err := r.dropUnstarted(ctx, r.unplayableFiller(ctx))
-	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_FILLER, "", ops)
+// dropLoaded drops entries a load found gone, banned or unplayable, once the room can draw seasonal separators.
+func (r *Room) dropLoaded(ctx context.Context) error {
+	gone, now, unplayable := r.loadGone, time.Now(), r.unplayableFiller(ctx)
+	r.loadGone = nil
+	ops, err := r.dropUnstarted(ctx, func(e *Entry) bool {
+		b, banned := r.bans[BanTarget{TrackID: e.Track.ID}]
+		return slices.Contains(gone, e.ID) || (banned && b.Active(now)) || unplayable(e)
+	})
+	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UNSPECIFIED, "", ops)
 	return err
 }
 

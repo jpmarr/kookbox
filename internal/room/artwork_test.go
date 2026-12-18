@@ -34,7 +34,7 @@ func TestRemoteTrackArtSurvivesRequestFillerAndReload(t *testing.T) {
 	if err := s.Commit(ctx, room, c, time.UnixMilli(3)); err != nil {
 		t.Fatal(err)
 	}
-	q, err := s.Load(ctx, room)
+	q, _, err := s.Load(ctx, room)
 	if err != nil || len(q) != 1 || q[0].Track.ArtID != "al-1" {
 		t.Fatalf("reloaded queue = %v %v", q, err)
 	}

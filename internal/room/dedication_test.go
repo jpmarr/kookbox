@@ -117,7 +117,7 @@ func TestClearDedication(t *testing.T) {
 			t.Fatalf("%d cleared events after clearing the head", n)
 		}
 
-		loaded, _ := store.Load(ctx, 0)
+		loaded, _, _ := store.Load(ctx, 0)
 		for _, e := range loaded {
 			if e.Dedication != "" || e.DedicatedTo != "" {
 				t.Fatalf("stored entry %d keeps %q for %q", e.ID, e.Dedication, e.DedicatedTo)

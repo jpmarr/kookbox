@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -144,6 +145,96 @@ func TestSeparates(t *testing.T) {
 			t.Errorf("%s: Separates = %d, %v; want %d, %v", tc.name, a, ok, tc.artist, tc.ok)
 		}
 	}
+}
+
+func TestFrontGap(t *testing.T) {
+	for _, tc := range []struct {
+		name, playing, queue string
+		artist               int64
+		ok                   bool
+	}{
+		{"request next", "rA9", "rA1 fB2", 1, true},
+		{"same-artist fillers first", "rA9", "fA2 rA1", 1, true},
+		{"separator first", "rA9", "fB2 rA1", 0, false},
+		{"other artist next", "rA9", "rB1", 0, false},
+		{"playing filler", "fA9", "rA1", 0, false},
+		{"unknown artist", "r-9", "r-1", 0, false},
+		{"no request", "rA9", "fA1", 0, false},
+		{"nothing playing", "", "rA1", 0, false},
+	} {
+		a, ok := FrontGap(playing(tc.playing), items(tc.queue))
+		if ok != tc.ok || (ok && a != tc.artist) {
+			t.Errorf("%s: FrontGap = %d, %v; want %d, %v", tc.name, a, ok, tc.artist, tc.ok)
+		}
+	}
+}
+
+func TestAssignSpares(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		gaps, candidates []int64
+		want             []int
+	}{
+		{"first fit", []int64{1, 2}, []int64{3, 4}, []int{0, 1}},
+		{"skips same artist", []int64{1}, []int64{1, 2}, []int{1}},
+		{"swap frees a candidate", []int64{1, 2, 3}, []int64{2, 3, 3}, []int{2, 1, 0}},
+		{"nothing fits", []int64{1}, []int64{1}, []int{-1}},
+	} {
+		if got := AssignSpares(tc.gaps, tc.candidates); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: AssignSpares = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestAssignSparesIsMaximal(t *testing.T) {
+	var seqs [][]int64
+	var grow func(s []int64)
+	grow = func(s []int64) {
+		if len(s) > 0 {
+			seqs = append(seqs, s)
+		}
+		if len(s) == 4 {
+			return
+		}
+		for a := int64(1); a <= 3; a++ {
+			grow(append(slices.Clone(s), a))
+		}
+	}
+	grow(nil)
+	for _, gaps := range seqs {
+		for _, cands := range seqs {
+			pick := AssignSpares(gaps, cands)
+			filled, seen := 0, map[int]bool{}
+			for g, c := range pick {
+				if c < 0 {
+					continue
+				}
+				if seen[c] || cands[c] == gaps[g] {
+					t.Fatalf("gaps %v candidates %v: invalid pick %v", gaps, cands, pick)
+				}
+				seen[c] = true
+				filled++
+			}
+			if best := bestFill(gaps, cands, make([]bool, len(cands))); filled != best {
+				t.Fatalf("gaps %v candidates %v: filled %d, best %d", gaps, cands, filled, best)
+			}
+		}
+	}
+}
+
+func bestFill(gaps, cands []int64, used []bool) int {
+	if len(gaps) == 0 {
+		return 0
+	}
+	best := bestFill(gaps[1:], cands, used)
+	for c := range cands {
+		if !used[c] && cands[c] != gaps[0] {
+			used[c] = true
+			best = max(best, 1+bestFill(gaps[1:], cands, used))
+			used[c] = false
+		}
+	}
+	return best
 }
 
 func TestListener(t *testing.T) {

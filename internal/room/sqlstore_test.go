@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -86,7 +87,7 @@ func TestBagNoRepeatsWithinCycle(t *testing.T) {
 			addTracks(t, st, n, time.Second)
 			s := NewSQLStore(st)
 			ctx := context.Background()
-			if _, err := s.Load(ctx, roomID); err != nil {
+			if _, _, err := s.Load(ctx, roomID); err != nil {
 				t.Fatal(err)
 			}
 			for cycle := int64(1); cycle <= 3; cycle++ {
@@ -116,7 +117,7 @@ func TestBagSmallLibraryDoesNotBurnCycles(t *testing.T) {
 	addTracks(t, st, 2, time.Second)
 	s := NewSQLStore(st)
 	ctx := context.Background()
-	if _, err := s.Load(ctx, roomID); err != nil {
+	if _, _, err := s.Load(ctx, roomID); err != nil {
 		t.Fatal(err)
 	}
 	var queue []*Entry
@@ -177,7 +178,7 @@ func TestBagEligibleHook(t *testing.T) {
 	ids := addTracks(t, st, 3, time.Second)
 	s := NewSQLStore(st)
 	ctx := context.Background()
-	if _, err := s.Load(ctx, roomID); err != nil {
+	if _, _, err := s.Load(ctx, roomID); err != nil {
 		t.Fatal(err)
 	}
 	banned := ids[1]
@@ -200,7 +201,7 @@ func TestBagNewTracksJoinCurrentCycle(t *testing.T) {
 	addTracks(t, st, 1, time.Second)
 	s := NewSQLStore(st)
 	ctx := context.Background()
-	if _, err := s.Load(ctx, roomID); err != nil {
+	if _, _, err := s.Load(ctx, roomID); err != nil {
 		t.Fatal(err)
 	}
 	first, _, _ := s.Draw(ctx, roomID, DrawOpts{}, time.Now())
@@ -224,7 +225,7 @@ func TestTrimmedFillerReturnsToBag(t *testing.T) {
 	addTracks(t, st, 1, time.Second)
 	s := NewSQLStore(st)
 	ctx := context.Background()
-	if _, err := s.Load(ctx, roomID); err != nil {
+	if _, _, err := s.Load(ctx, roomID); err != nil {
 		t.Fatal(err)
 	}
 	tr, _, _ := s.Draw(ctx, roomID, DrawOpts{}, time.Now())
@@ -247,7 +248,7 @@ func TestTrimmedFillerReturnsToBag(t *testing.T) {
 	}
 }
 
-func TestCommitOrdersAndLoadPrunes(t *testing.T) {
+func TestCommitOrdersAndLoadReportsGone(t *testing.T) {
 	st := openStore(t)
 	roomID := createRoom(t, st, "r")
 	ids := addTracks(t, st, 4, time.Second)
@@ -273,7 +274,11 @@ func TestCommitOrdersAndLoadPrunes(t *testing.T) {
 		t.Fatal(err)
 	}
 	removeTrack(t, st, ids[3])
-	if _, err := s.Load(ctx, roomID); err != nil {
+	loaded, gone, err := s.Load(ctx, roomID)
+	if err != nil || len(loaded) != 4 || !slices.Equal(gone, []int64{es[3].ID}) {
+		t.Fatalf("load = %d entries, gone %v, %v; want 4 entries, gone [%d]", len(loaded), gone, err, es[3].ID)
+	}
+	if err := s.Commit(ctx, roomID, Change{Removed: []*Entry{es[3]}, Order: []*Entry{es[0], es[2], es[1]}}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	row, err := st.GetTrack(ctx, ids[3])
@@ -283,7 +288,7 @@ func TestCommitOrdersAndLoadPrunes(t *testing.T) {
 	if _, err := st.UpsertTrack(ctx, db.UpsertTrackParams{Source: "local", SourceRef: row.SourceRef, Title: "back", Now: 3}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.Load(ctx, roomID)
+	got, _, err := s.Load(ctx, roomID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,11 +305,11 @@ func TestCommitOrdersAndLoadPrunes(t *testing.T) {
 	if _, err := s.Track(ctx, ids[3]); !errors.Is(err, ErrGone) {
 		t.Fatalf("removed track: %v", err)
 	}
-	gone := &Entry{Track: Track{ID: ids[3]}, Kind: Request, CreatedAt: time.Now()}
-	if err := s.Commit(ctx, roomID, Change{Order: append(got, gone)}, time.Now()); !errors.Is(err, ErrGone) {
+	removed := &Entry{Track: Track{ID: ids[3]}, Kind: Request, CreatedAt: time.Now()}
+	if err := s.Commit(ctx, roomID, Change{Order: append(got, removed)}, time.Now()); !errors.Is(err, ErrGone) {
 		t.Fatalf("queueing a removed track: %v", err)
 	}
-	if gone.ID != 0 {
+	if removed.ID != 0 {
 		t.Fatal("failed commit assigned an id")
 	}
 }
@@ -332,7 +337,7 @@ func TestDedicationPersists(t *testing.T) {
 	if found, err := s.ClearDedication(ctx, roomID+1, es[0].ID); err != nil || found {
 		t.Fatalf("clear in another room: %v, found %v", err, found)
 	}
-	got, err := s.Load(ctx, roomID)
+	got, _, err := s.Load(ctx, roomID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -357,7 +362,7 @@ func TestDrawPanicReleasesTransaction(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := s.Load(ctx, roomID)
+		_, _, err := s.Load(ctx, roomID)
 		done <- err
 	}()
 	select {
@@ -376,7 +381,7 @@ func TestDrawSkipsManyIneligibleTracks(t *testing.T) {
 	ids := addTracks(t, st, 100, time.Second)
 	s := NewSQLStore(st)
 	ctx := context.Background()
-	if _, err := s.Load(ctx, roomID); err != nil {
+	if _, _, err := s.Load(ctx, roomID); err != nil {
 		t.Fatal(err)
 	}
 	only := ids[57]

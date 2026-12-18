@@ -1,6 +1,8 @@
 // Package rules holds the jukebox request rules as pure functions over a queue view.
 package rules
 
+import "slices"
+
 // Permission is one action a user may be allowed to take.
 type Permission int
 
@@ -154,6 +156,54 @@ func Separates(playing *Item, upcoming []Item, i int) (int64, bool) {
 		}
 	}
 	return artist, true
+}
+
+// FrontGap reports whether the first upcoming request follows the playing request's artist with no filler by another artist between them.
+func FrontGap(playing *Item, upcoming []Item) (int64, bool) {
+	if playing == nil {
+		return 0, false
+	}
+	for _, it := range upcoming {
+		if it.Request {
+			return playing.ArtistID, sameArtistRequest(playing, it.ArtistID)
+		}
+		if it.ArtistID != playing.ArtistID {
+			return 0, false
+		}
+	}
+	return 0, false
+}
+
+// AssignSpares gives each gap a candidate whose artist differs from the gap's, filling as many gaps as possible; -1 marks a gap left open.
+func AssignSpares(gaps, candidates []int64) []int {
+	pick := make([]int, len(gaps))
+	used := make([]bool, len(candidates))
+	for g, artist := range gaps {
+		pick[g] = -1
+		for c, ca := range candidates {
+			if !used[c] && ca != artist {
+				pick[g], used[c] = c, true
+				break
+			}
+		}
+	}
+	// First-fit leaves a gap open only when every free candidate shares its artist; trade one with a pair that shares neither.
+	for g, artist := range gaps {
+		if pick[g] >= 0 {
+			continue
+		}
+		free := slices.Index(used, false)
+		if free < 0 {
+			break
+		}
+		for h, c := range pick {
+			if c >= 0 && gaps[h] != artist && candidates[c] != artist {
+				pick[g], pick[h], used[free] = c, free, true
+				break
+			}
+		}
+	}
+	return pick
 }
 
 func sameArtistRequest(prev *Item, artistID int64) bool {

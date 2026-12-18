@@ -37,7 +37,7 @@ func TestSQLSeasonalTracksDrawOnlyInSeason(t *testing.T) {
 	s := NewSQLStore(st)
 	ctx := context.Background()
 	for _, r := range []int64{roomID, other} {
-		if _, err := s.Load(ctx, r); err != nil {
+		if _, _, err := s.Load(ctx, r); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -94,7 +94,7 @@ func TestSQLBoostPrefersActiveSeasonalTracks(t *testing.T) {
 	ids := addTracks(t, st, 6, time.Second)
 	s := NewSQLStore(st)
 	ctx := context.Background()
-	if _, err := s.Load(ctx, roomID); err != nil {
+	if _, _, err := s.Load(ctx, roomID); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SetTrackSeasons(ctx, roomID, ids[5], []TrackSeason{{Tag: "xmas"}}); err != nil {
@@ -114,7 +114,7 @@ func TestSQLOutOfSeasonTracksDoNotHoldTheCycle(t *testing.T) {
 	ids := addTracks(t, st, 2, time.Second)
 	s := NewSQLStore(st)
 	ctx := context.Background()
-	if _, err := s.Load(ctx, roomID); err != nil {
+	if _, _, err := s.Load(ctx, roomID); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SetTrackSeasons(ctx, roomID, ids[0], []TrackSeason{{Tag: "xmas"}}); err != nil {
@@ -188,7 +188,7 @@ func TestSQLBoostSurvivesACycleRoll(t *testing.T) {
 	ids := addTracks(t, st, 4, time.Second)
 	s := NewSQLStore(st)
 	ctx := context.Background()
-	if _, err := s.Load(ctx, roomID); err != nil {
+	if _, _, err := s.Load(ctx, roomID); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SetTrackSeasons(ctx, roomID, ids[3], []TrackSeason{{Tag: "xmas"}}); err != nil {

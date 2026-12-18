@@ -117,8 +117,8 @@ var ErrNotMember = errors.New("room: not a member")
 
 // Store persists a room's queue and shuffle bag.
 type Store interface {
-	// Load prunes entries whose tracks are gone and returns the queue, head first.
-	Load(ctx context.Context, roomID int64) ([]*Entry, error)
+	// Load returns the queue, head first, and the ids of its entries whose tracks are gone.
+	Load(ctx context.Context, roomID int64) (entries []*Entry, gone []int64, err error)
 	Track(ctx context.Context, trackID int64) (Track, error)
 	// TrackID finds a track, removed or not, by its source's own id, or returns ErrGone.
 	TrackID(ctx context.Context, source, ref string) (int64, error)

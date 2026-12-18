@@ -472,7 +472,11 @@ func (r *Room) reseason(ctx context.Context, widen, settle bool) error {
 }
 
 func (r *Room) replaceFillers(ctx context.Context, head *Entry, replace, expired []*Entry) error {
-	up, removed, moved, fresh, err := r.redraw(ctx, replace, expired)
+	after := r.boundary(r.head)
+	if head != nil {
+		after = r.boundary(nil)
+	}
+	up, removed, moved, fresh, err := r.redraw(ctx, after, replace, expired)
 	if err != nil {
 		return err
 	}
@@ -534,7 +538,7 @@ func (r *Room) unseasonable(ctx context.Context, widen bool) (head *Entry, repla
 }
 
 // A filler that alone keeps same-artist requests apart gets another artist's track, a spare moved up, or stays.
-func (r *Room) redraw(ctx context.Context, replace, expired []*Entry) (up, removed, moved []*Entry, fresh map[*Entry]bool, err error) {
+func (r *Room) redraw(ctx context.Context, after *rules.Item, replace, expired []*Entry) (up, removed, moved []*Entry, fresh map[*Entry]bool, err error) {
 	up, fresh = slices.Clone(r.upcoming), map[*Entry]bool{}
 	var exclude []int64
 	for _, e := range up {
@@ -542,13 +546,12 @@ func (r *Room) redraw(ctx context.Context, replace, expired []*Entry) (up, remov
 			exclude = append(exclude, e.Track.ID)
 		}
 	}
-	playing, skip := r.playingItem(), r.unplayable(ctx)
+	skip := r.unplayable(ctx)
+	var gaps []gap
+	var undrawn []*Entry
 	for _, e := range replace {
-		if slices.Contains(moved, e) {
-			continue
-		}
 		i := slices.Index(up, e)
-		artist, separates := rules.Separates(playing, itemsOf(up), i)
+		artist, separates := rules.Separates(after, itemsOf(up), i)
 		separates = separates && !r.cfg.AllowConsecutiveArtists
 		opts := DrawOpts{Eligible: r.cfg.Eligible, ExcludeTracks: exclude, SkipSources: skip, Season: r.season()}
 		if separates {
@@ -558,39 +561,50 @@ func (r *Room) redraw(ctx context.Context, replace, expired []*Entry) (up, remov
 		if err != nil {
 			return nil, nil, nil, nil, err
 		}
-		var n *Entry
 		switch {
 		case ok:
 			exclude = append(exclude, t.ID)
-			n = &Entry{Track: t, Kind: Filler, CreatedAt: time.Now()}
+			n := &Entry{Track: t, Kind: Filler, CreatedAt: time.Now()}
 			fresh[n] = true
+			up[i] = n
+			removed = append(removed, e)
 		case separates:
-			if n = spareFiller(up, expired, artist); n == nil {
-				continue
-			}
-			up = without(up, n)
-			i = slices.Index(up, e)
-			moved = append(moved, n)
-			fresh[n] = true
+			gaps = append(gaps, gap{before: e, artist: artist})
 		default:
+			undrawn = append(undrawn, e)
+		}
+	}
+	up, removed, moved = respace(up, gaps, expired, removed, fresh)
+	for _, e := range undrawn {
+		if !slices.Contains(moved, e) {
 			up = without(up, e)
 			removed = append(removed, e)
-			continue
 		}
-		up[i] = n
-		removed = append(removed, e)
 	}
 	return up, removed, moved, fresh, nil
 }
 
-func spareFiller(up, expired []*Entry, artistID int64) *Entry {
+// respace swaps each gap's filler for a trailing spare by another artist, filling as many gaps as it can.
+func respace(up []*Entry, gaps []gap, expired, removed []*Entry, fresh map[*Entry]bool) (_, _, moved []*Entry) {
+	if len(gaps) == 0 {
+		return up, removed, nil
+	}
 	tail := rules.RequestIndex(itemsOf(up))
-	for _, e := range up[tail:] {
-		if e.Track.ArtistID != artistID && !slices.Contains(expired, e) {
-			return e
+	spares := slices.DeleteFunc(slices.Clone(up[tail:]), func(e *Entry) bool { return slices.Contains(expired, e) })
+	for k, c := range rules.AssignSpares(gapArtists(gaps), artistsOf(spares)) {
+		if c < 0 {
+			continue
+		}
+		n, e := spares[c], gaps[k].before
+		up = without(up, n)
+		up[slices.Index(up, e)] = n
+		removed = append(removed, e)
+		if !fresh[n] {
+			moved = append(moved, n)
+			fresh[n] = true
 		}
 	}
-	return nil
+	return up, removed, moved
 }
 
 func (r *Room) putEvent(ctx context.Context, m msgPutEvent) error {

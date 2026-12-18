@@ -70,8 +70,9 @@ func (s *SQLStore) txExec(ctx context.Context, fn func(tx *sql.Tx, q *db.Queries
 }
 
 // Load implements Store.
-func (s *SQLStore) Load(ctx context.Context, roomID int64) ([]*Entry, error) {
+func (s *SQLStore) Load(ctx context.Context, roomID int64) ([]*Entry, []int64, error) {
 	var out []*Entry
+	var gone []int64
 	err := s.tx(ctx, func(q *db.Queries) error {
 		cycle, err := q.GetRoomCycle(ctx, roomID)
 		if err != nil {
@@ -80,14 +81,8 @@ func (s *SQLStore) Load(ctx context.Context, roomID int64) ([]*Entry, error) {
 		if err := q.FillBag(ctx, db.FillBagParams{RoomID: roomID, Cycle: cycle, Sources: s.sources()}); err != nil {
 			return err
 		}
-		gone, err := q.ListGoneQueueEntries(ctx, db.ListGoneQueueEntriesParams{RoomID: roomID, Sources: s.sources()})
-		if err != nil {
+		if gone, err = q.ListGoneQueueEntries(ctx, db.ListGoneQueueEntriesParams{RoomID: roomID, Sources: s.sources()}); err != nil {
 			return err
-		}
-		for _, id := range gone {
-			if err := q.DeleteQueueEntry(ctx, id); err != nil {
-				return err
-			}
 		}
 		if err := q.ReleaseOrphanReservations(ctx, roomID); err != nil {
 			return err
@@ -117,7 +112,7 @@ func (s *SQLStore) Load(ctx context.Context, roomID int64) ([]*Entry, error) {
 		}
 		return nil
 	})
-	return out, err
+	return out, gone, err
 }
 
 // Track implements Store.

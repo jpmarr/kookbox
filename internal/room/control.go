@@ -361,7 +361,7 @@ func (r *Room) ban(ctx context.Context, m msgBan) error {
 	if head != nil {
 		keep = nil
 	}
-	up, ops, err := r.commitDrop(m.ctx, itemPtr(keep), queued, func(up []*Entry) Change {
+	up, ops, err := r.commitDrop(m.ctx, dropSpec{after: r.boundary(keep), lead: head, drop: queued}, func(up []*Entry) Change {
 		c := r.dropChange(head, queued, up)
 		c.Bans = []Ban{b}
 		c.Events = append(c.Events, banEvent(b))
@@ -524,22 +524,15 @@ func (r *Room) loadControls(ctx context.Context) error {
 	if r.paused {
 		r.player.Pause()
 	}
-	now := time.Now()
-	head, queued := r.entriesOf(func(t int64) bool {
-		b, ok := r.bans[BanTarget{TrackID: t}]
-		return ok && b.Active(now)
-	})
-	c := r.dropChange(head, queued, without(r.upcoming, queued...))
-	c.Unbans = r.expiredBans()
-	if len(c.Removed) > 0 || len(c.Unbans) > 0 {
-		if err := r.commit(ctx, c); err != nil {
+	unbans := r.expiredBans()
+	if len(unbans) > 0 {
+		if err := r.commit(ctx, Change{Order: withHead(r.head, r.upcoming), Unbans: unbans}); err != nil {
 			return err
 		}
 	}
-	for _, t := range c.Unbans {
+	for _, t := range unbans {
 		delete(r.bans, t)
 	}
-	r.dropped(head, queued)
 	r.armBanTimer()
 	return nil
 }

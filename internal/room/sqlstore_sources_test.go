@@ -3,6 +3,7 @@ package room
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"testing"
 	"time"
 
@@ -26,7 +27,7 @@ func TestUnconfiguredSourcesNeverFill(t *testing.T) {
 	room := createRoom(t, st, "r")
 	local := addTracks(t, st, 1, time.Second)[0]
 	gone := addRemote(t, st, "subsonic:old", "x1")
-	if _, err := NewSQLStore(st).Load(ctx, room); err != nil {
+	if _, _, err := NewSQLStore(st).Load(ctx, room); err != nil {
 		t.Fatal(err)
 	}
 	s := NewSQLStore(st).WithSources([]string{"local"})
@@ -45,7 +46,7 @@ func TestUnconfiguredSourcesNeverFill(t *testing.T) {
 	}
 }
 
-func TestLoadDropsEntriesFromUnconfiguredSources(t *testing.T) {
+func TestLoadReportsEntriesFromUnconfiguredSources(t *testing.T) {
 	st := openStore(t)
 	ctx := t.Context()
 	room := createRoom(t, st, "r")
@@ -59,12 +60,12 @@ func TestLoadDropsEntriesFromUnconfiguredSources(t *testing.T) {
 	if err := all.Commit(ctx, room, Change{Order: order}, time.UnixMilli(1)); err != nil {
 		t.Fatal(err)
 	}
-	q, err := all.WithSources([]string{"local"}).Load(ctx, room)
-	if err != nil || len(q) != 1 || q[0].Track.ID != local {
-		t.Fatalf("load = %v %v", q, err)
+	q, dropped, err := all.WithSources([]string{"local"}).Load(ctx, room)
+	if err != nil || len(q) != 2 || !slices.Equal(dropped, []int64{order[1].ID}) {
+		t.Fatalf("load = %v, gone %v, %v; want the subsonic entry reported gone", q, dropped, err)
 	}
-	if q, _ := all.Load(ctx, room); len(q) != 1 {
-		t.Fatalf("dropped entry came back: %d entries", len(q))
+	if _, dropped, _ := all.Load(ctx, room); len(dropped) != 0 {
+		t.Fatalf("gone %v with every source configured", dropped)
 	}
 }
 
@@ -128,7 +129,7 @@ func TestSkippedSourcesStayInTheCycle(t *testing.T) {
 	local := addTracks(t, st, 1, time.Second)[0]
 	spot := addRemote(t, st, "spotify", "sp1")
 	s := NewSQLStore(st).WithSources([]string{"local", "spotify"})
-	if _, err := s.Load(ctx, room); err != nil {
+	if _, _, err := s.Load(ctx, room); err != nil {
 		t.Fatal(err)
 	}
 	skip := DrawOpts{SkipSources: []string{"spotify"}}
@@ -151,7 +152,7 @@ func TestOnlySkippedSourcesDrawNothing(t *testing.T) {
 	room := createRoom(t, st, "r")
 	addRemote(t, st, "spotify", "sp1")
 	s := NewSQLStore(st).WithSources([]string{"local", "spotify"})
-	if _, err := s.Load(ctx, room); err != nil {
+	if _, _, err := s.Load(ctx, room); err != nil {
 		t.Fatal(err)
 	}
 	before := cycleOf(t, st, room)
