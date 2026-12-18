@@ -124,7 +124,33 @@ It is the 2008 feel in a 2026 form: dark, lit by the album, with gel kept for th
 ## 6. Shaders and Flame: what goes where
 
 - **Fragment shaders** (`CustomPainter` + `FragmentShader`): backgrounds, gel, glow and bloom, the poll pie's countdown sweep, album-art colour washes, transition wipes between themes.
-- **Flame** (`GameWidget` embedded as a layer, **not** the whole app): particle-heavy or simulation-heavy FX such as event weather (snow, petals, fireworks), confetti and poll-win bursts, "new request" comets flying to the queue, and dedication hearts. The FX layer subscribes to the same choreography operations as the UI, so it reacts to real events. Flutter widgets stay in charge of layout, text, input and accessibility.
+- **Flame** (`GameWidget` embedded as a layer, **not** the whole app): particle-heavy or simulation-heavy FX. Flutter widgets stay in charge of layout, text, input and accessibility. The code is in `lib/fx/`.
+  - **Layers.** `FxHost`, mounted by `SkinScope`, owns two transparent games. Both sit inside `IgnorePointer`, `ExcludeFocus` and `ExcludeSemantics`, with `autofocus: false`.
+    - The **under** game draws event weather between the background and the UI: snow, petals and fireworks.
+      - These are the `FxSlot`s `snow`, `petals` and `fireworks`. Each is one packed-array component.
+      - When effects are off, the skin's still fallback is drawn instead.
+    - The **over** game plays one-shot cues above the UI. It is created on the first cue and unmounted 2 s after its last effect ends, so an idle room runs no Flame loop.
+    - Both games read the motion clock's time scale, so `/motion`'s slow motion slows them too.
+  - **Cues** (`fx_cue.dart`), all in global coordinates with an on-screen `scale`:
+    - `WinBurst`: a voted-off poll. It replaces `Skin.pollBurst` when Flame FX are on.
+    - `Confetti`: a kept poll.
+    - `Comet`: a new live request. It flies from the request button (`FxAnchor('request')`) to the new tile's avatar (`QueueTileData.avatarAnchor`) and re-reads the target every frame, so it follows the tile as it opens. If the tile goes away, it fades.
+    - `Hearts`: played where a comet carrying a dedication lands.
+    - `Tears`: the Narky Chart gag. Call it with the numeral's rect; the Charts view does this.
+  - **Who emits what.**
+    - `PollSlot` reports each witnessed win or keep once, as it already did for wins.
+    - The `QueueFx` mixin (`features/room/queue_fx.dart`, used by `PlayQueue` and `DisplayQueue`) launches comets. Only these get one:
+      - live `InsertOp`s;
+      - for entries with a requester;
+      - that were never shown before;
+      - at most 3 per push, staggered.
+    - Nothing plays on a catch-up push, or while the queue's tab is hidden (`PlayQueue.active`). `FxScope.busOf(context)` returns null when Flame FX are off or the skin doesn't use them (`Skin.flameFx`), and callers then use the widget fallbacks.
+  - **Budget.** `FxCounts` sets per-effect counts for lite and full. One `FxBudget` caps live particles across both layers (400 at lite, 1200 at full); weather claims its share first and the one-shots get what is left.
+  - **Demo.** `/fx` (debug, or `KOOKBOX_DEMOS=true`) fires every cue: tap to fire, plus weather, level, stress and slow-mo switches, and a frame HUD that logs `fx-perf …` every 5 s using the auto-detect criteria.
+    - `?autoplay=1` cycles through the cues.
+    - `?stress=1` starts the stress loop.
+    - `?weather=snow|petals|fireworks` sets the weather.
+  - **Measured** (Mac Chrome at 120 Hz, `/fx?fx=full&stress=1&weather=snow`, 1200 live particles): 120 fps, 0 % missed refreshes, raster p95 1.4–1.7 ms.
 - **Spike** ([roadmap](roadmap.md)): a Flame layer over and under Flutter widgets on skwasm (Chromium) and CanvasKit (WebKit), plus one fragment shader background. Measure frame time on a mid-range Android phone, an iPhone and the Mac `/display` (a Pi later), and confirm that pointer events pass through the FX layers.
 
 ## 7. `/display`: kiosk, speaker and join QR

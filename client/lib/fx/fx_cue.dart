@@ -2,7 +2,6 @@ import 'dart:ui';
 
 import '../motion/fx_level.dart';
 
-/// Colours the FX draw with, taken from the active skin's tokens.
 class FxPalette {
   const FxPalette({
     required this.ink,
@@ -18,8 +17,7 @@ class FxPalette {
   List<Color> get confetti => [keep, accent, accentAlt, balloon, ink];
 }
 
-/// A one-shot effect. Positions are global (screen) coordinates; [scale] is
-/// the emitter's on-screen scale, so a scaled-up `/display` gets bigger bits.
+/// Positions are global; [scale] is the emitter's on-screen scale.
 sealed class FxCue {
   const FxCue({this.scale = 1});
 
@@ -49,8 +47,7 @@ class Comet extends FxCue {
 
   final Offset from;
 
-  /// Asked every frame, so the comet follows a tile that is still moving.
-  /// Null means the target has gone and the comet fades where it is.
+  /// Re-read every frame; null fades the comet out where it is.
   final Offset? Function() target;
   final void Function(Offset at)? onArrive;
 }
@@ -67,7 +64,6 @@ class Tears extends FxCue {
   final Rect rect;
 }
 
-/// Particle counts per effect at each level; off draws nothing.
 abstract final class FxCounts {
   static int _pick(FxLevel l, int lite, int full) => switch (l) {
     FxLevel.off => 0,
@@ -85,11 +81,9 @@ abstract final class FxCounts {
   static int rockets(FxLevel l) => _pick(l, 1, 3);
   static int sparks(FxLevel l) => _pick(l, 40, 90);
 
-  /// Live particles across both layers, weather included.
   static int cap(FxLevel l) => _pick(l, 400, 1200);
 }
 
-/// Shares one particle allowance between the weather and the one-shots.
 class FxBudget {
   FxBudget(this.cap);
 
@@ -98,7 +92,6 @@ class FxBudget {
 
   int get live => _live;
 
-  /// Grants up to [want], fewer when the room is already busy.
   int take(int want) {
     final granted = want.clamp(0, (cap - _live).clamp(0, cap));
     _live += granted;

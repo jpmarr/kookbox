@@ -11,8 +11,7 @@ import '../../motion/queue_choreographer.dart';
 import '../../protocol/protocol.dart';
 import '../../skin/skin_scope.dart';
 
-/// Requests that arrived live in [c] and were never shown before; fillers,
-/// catch-ups and entries coming back into view get no comet.
+/// Live requests never shown before; fillers and catch-ups get no comet.
 List<QueueEntry> freshRequests(
   Choreography c,
   Set<String> seen, {
@@ -46,20 +45,15 @@ Rect? visibleRect(BuildContext? context) {
   return rect;
 }
 
-/// Plays a queue's live moments on the FX layer: poll bursts, keeps and
-/// comets that fly each new request to its tile.
 mixin QueueFx<T extends StatefulWidget> on State<T> {
   static const _stagger = Duration(milliseconds: 140);
 
   QueueChoreographer get fxChoreographer;
 
-  /// False while the queue is hidden (another tab), so nothing plays.
   bool get fxActive => true;
 
-  /// Where comets start when no request button is on screen.
   FxPoint? get fxCometSource;
 
-  /// The visible queue, in global coordinates; landings stay inside it.
   Rect? get fxViewport;
 
   final _seen = <String>{};
@@ -79,7 +73,6 @@ mixin QueueFx<T extends StatefulWidget> on State<T> {
     _cancel();
   }
 
-  /// The avatar key for a queued tile, so its comet can find it.
   GlobalKey fxAvatar(String id) =>
       _avatars[id] ??= GlobalKey(debugLabel: 'avatar-$id');
 

@@ -9,7 +9,6 @@ import 'package:material_ui/material_ui.dart' show Colors;
 import '../motion/fx_level.dart';
 import 'fx_cue.dart';
 
-/// A transparent Flame game drawn as a layer over or under the UI.
 class FxGame extends FlameGame {
   FxGame({
     required this.level,
@@ -26,7 +25,6 @@ class FxGame extends FlameGame {
   final double Function() _timeScale;
   final math.Random rng;
 
-  /// Effects still running; the host unmounts an idle over-layer.
   final active = ValueNotifier<int>(0);
 
   @override
@@ -58,7 +56,6 @@ mixin FxEffect on Component, HasGameReference<FxGame> {
 
 enum ParticleShape { dot, quad, shard, heart }
 
-/// Up to a few hundred particles in packed arrays, drawn in a handful of calls.
 class ParticleBatch extends Component with HasGameReference<FxGame>, FxEffect {
   ParticleBatch({
     required this.want,
@@ -115,7 +112,6 @@ class ParticleBatch extends Component with HasGameReference<FxGame>, FxEffect {
   }
 }
 
-/// Struct-of-arrays particle state.
 class Particles {
   Particles(this.count)
     : x = Float32List(count),
@@ -164,7 +160,6 @@ class Particles {
     return t < .7 ? 1 : 1 - (t - .7) / .3;
   }
 
-  /// Round dots, one draw per colour and fade step.
   void renderDots(Canvas canvas, List<Color> colours) {
     const steps = 3;
     for (var c = 0; c < colours.length; c++) {
@@ -192,7 +187,6 @@ class Particles {
     }
   }
 
-  /// Rotated rectangles (or thin shards) in one vertices call.
   void renderQuads(
     Canvas canvas,
     List<Color> colours, {

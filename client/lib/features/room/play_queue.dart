@@ -60,7 +60,6 @@ class PlayQueue extends StatefulWidget {
   final EdgeInsets padding;
   final LocalClock clock;
 
-  /// False while another tab covers the queue.
   final bool active;
 
   @override

@@ -39,7 +39,6 @@ QueueEntry _entry(int i) => QueueEntry(
   requestedByName: const ['Ana', 'Ben', 'Cat', 'Dev'][i % 4],
 );
 
-/// Fires every FX cue on demand, with weather, a stress loop and a frame HUD.
 class FxDemoPage extends ConsumerStatefulWidget {
   const FxDemoPage({super.key});
 
@@ -82,7 +81,6 @@ class _FxDemoPageState extends ConsumerState<FxDemoPage> {
 
   Timer? _auto;
 
-  /// Plays every cue in turn, for recordings.
   void _autoplay() {
     var step = 0;
     _auto = Timer.periodic(const Duration(milliseconds: 1800), (_) {
@@ -333,7 +331,6 @@ class _FxDemoPageState extends ConsumerState<FxDemoPage> {
   );
 }
 
-/// Frame stats in 5 s windows, judged as the fx auto-detect judges them.
 class _PerfHud extends StatefulWidget {
   const _PerfHud();
 

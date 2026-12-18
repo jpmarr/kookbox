@@ -12,7 +12,6 @@ import 'fx_cue.dart';
 import 'fx_game.dart';
 import 'weather.dart';
 
-/// Where an effect starts, in global coordinates, and how scaled it looks there.
 class FxPoint {
   const FxPoint(this.at, [this.scale = 1]);
 
@@ -37,7 +36,6 @@ abstract interface class FxBus {
   void emit(FxCue cue);
 }
 
-/// Owns the Flame layers: weather under the UI, one-shot cues over it.
 class FxHost extends StatefulWidget {
   const FxHost({
     super.key,
@@ -76,7 +74,6 @@ class FxHostState extends State<FxHost> implements FxBus {
 
   bool get on => widget.enabled && widget.level != FxLevel.off;
 
-  /// The over-layer's game while it is mounted; for tests and the demo HUD.
   FxGame? get overGame => _over;
   FxGame? get underGame => _under;
 
@@ -146,7 +143,6 @@ class FxHostState extends State<FxHost> implements FxBus {
     });
   }
 
-  /// The latest cues played, newest last.
   @visibleForTesting
   final emitted = <FxCue>[];
 
@@ -250,7 +246,6 @@ class FxScope extends InheritedWidget {
   bool updateShouldNotify(FxScope old) => old.enabled != enabled;
 }
 
-/// Names a widget so effects can start from it (for example, the request button).
 class FxAnchor extends StatefulWidget {
   const FxAnchor({super.key, required this.id, required this.child});
 

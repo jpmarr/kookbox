@@ -17,7 +17,6 @@ Component? weatherFor(FxSlot slot) => switch (slot) {
   _ => null,
 };
 
-/// Fades a field in over its first second.
 mixin _FadeIn on Component {
   double _shown = 0;
 
@@ -26,7 +25,6 @@ mixin _FadeIn on Component {
   void fadeStep(double dt) => _shown = math.min(1, _shown + dt);
 }
 
-/// A field that wraps vertically and survives resizes.
 abstract class _Field extends Component
     with HasGameReference<FxGame>, FxEffect, _FadeIn {
   late Particles p;
@@ -152,7 +150,6 @@ class PetalField extends _Field {
   }
 }
 
-/// Rockets that climb and burst into sparks every few seconds.
 class Fireworks extends Component
     with HasGameReference<FxGame>, FxEffect, _FadeIn {
   final _rockets = <_Rocket>[];

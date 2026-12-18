@@ -48,7 +48,6 @@ class FxGovernor {
     return !doubleMiss && missed <= refreshes * .02 && p95 <= cadence * .5;
   }
 
-  /// The refresh interval the median frame interval snaps to.
   static double cadenceOf(List<FrameSample> frames) {
     final intervals = frames.map((f) => f.intervalMs).toList()..sort();
     final median = intervals[intervals.length ~/ 2];

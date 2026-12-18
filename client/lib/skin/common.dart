@@ -177,7 +177,6 @@ class _SnowPainter extends CustomPainter {
   bool shouldRepaint(_SnowPainter old) => old.color != color;
 }
 
-/// A still scatter of petals, drawn when effects are off.
 class PetalStill extends StatelessWidget {
   const PetalStill({super.key, required this.colors});
 

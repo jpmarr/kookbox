@@ -11,7 +11,6 @@ import 'fx_game.dart';
 
 typedef ToLocal = Offset Function(Offset global);
 
-/// The components that play [cue], mapping its global points with [toLocal].
 List<Component> cueComponents(
   FxCue cue,
   FxGame g,
@@ -175,7 +174,6 @@ class _Ring extends Component with HasGameReference<FxGame>, FxEffect {
   }
 }
 
-/// A glowing head with a tapering trail that flies to a moving target.
 class CometTrail extends Component with HasGameReference<FxGame>, FxEffect {
   CometTrail({
     required this.from,
@@ -284,7 +282,6 @@ class CometTrail extends Component with HasGameReference<FxGame>, FxEffect {
   }
 }
 
-/// Drops bead on the bottom edge of a rect, swell, fall and splash.
 class TearDrops extends Component with HasGameReference<FxGame>, FxEffect {
   TearDrops(this.rect, {required this.colour, required this.scale});
 
