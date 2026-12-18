@@ -200,6 +200,11 @@ func TestOptionsFromEnv(t *testing.T) {
 	if opts, _ := optionsFromEnv(":9090"); opts.publicURL != "http://localhost:9090" || opts.joinURL != "https://box.example.ts.net" {
 		t.Errorf("public url %q join url %q", opts.publicURL, opts.joinURL)
 	}
+	t.Setenv("KOOKBOX_JOIN_URL", "https://box.example/?source=qr")
+	if _, err := optionsFromEnv(":9090"); err == nil {
+		t.Error("join URL with a query accepted")
+	}
+	t.Setenv("KOOKBOX_JOIN_URL", "")
 	for key, bad := range map[string]string{
 		"KOOKBOX_DEV_PROXY":       "localhost:5050",
 		"KOOKBOX_ALLOWED_ORIGINS": "not an origin",
@@ -259,5 +264,34 @@ func TestIsLocalhost(t *testing.T) {
 		if got := isLocalhost(raw); got != want {
 			t.Errorf("isLocalhost(%q) = %v", raw, got)
 		}
+	}
+}
+
+func TestIsOrigin(t *testing.T) {
+	for raw, want := range map[string]bool{
+		"https://box.example": true, "https://box.example/": true, "http://localhost:8080": true,
+		"https://box.example/kook": false, "https://box.example/?a=1": false, "https://box.example/?": false,
+		"https://box.example/#x": false, "https://box.example#": false, "https://u@box.example": false,
+		"ftp://box.example": false, "https://:443": false, "box.example": false,
+	} {
+		if got := isOrigin(raw); got != want {
+			t.Errorf("isOrigin(%q) = %v", raw, got)
+		}
+	}
+}
+
+func TestOwnerLinks(t *testing.T) {
+	split := options{publicURL: "http://localhost:8080", joinURL: "https://box.example.ts.net/"}
+	if scan, here := ownerLinks(split, "/join#t=a"); scan != "https://box.example.ts.net/join#t=a" || here != "http://localhost:8080/join#t=a" {
+		t.Errorf("split hosts: %q %q", scan, here)
+	}
+	same := options{publicURL: "https://box.example.ts.net", joinURL: "https://box.example.ts.net"}
+	if scan, here := ownerLinks(same, "/join#t=a"); scan != "https://box.example.ts.net/join#t=a" || here != "" {
+		t.Errorf("one host: %q %q", scan, here)
+	}
+	var out strings.Builder
+	printLink(&out, split, "/join#t=a")
+	if !strings.Contains(out.String(), "or on this computer: http://localhost:8080/join#t=a") {
+		t.Errorf("printed %q", out.String())
 	}
 }

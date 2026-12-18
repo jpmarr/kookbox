@@ -595,5 +595,11 @@ func TestJoinURLLinksAndPasskeyHost(t *testing.T) {
 		if rec := f.do(http.MethodGet, "/api/me", "", ""); strings.Contains(rec.Body.String(), `"passkeys":true`) != want {
 			t.Errorf("signed-out me on %s: %s", host, rec.Body)
 		}
+		if rec := f.do(http.MethodPost, "/api/passkey/begin", "", "{}"); (rec.Code == http.StatusOK) != want {
+			t.Errorf("sign-in begin on %s: %d %s", host, rec.Code, rec.Body)
+		}
+		if rec := f.do(http.MethodPost, "/api/me/passkeys/register/begin", cookie, "{}"); (rec.Code == http.StatusOK) != want {
+			t.Errorf("register begin on %s: %d %s", host, rec.Code, rec.Body)
+		}
 	}
 }

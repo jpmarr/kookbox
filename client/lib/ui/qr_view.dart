@@ -147,7 +147,11 @@ class QrPainter extends CustomPainter {
 
 bool isLoopbackLink(String url) {
   final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
-  return host == 'localhost' || host == '::1' || host.startsWith('127.');
+  if (host == 'localhost' || host == '::1') return true;
+  final octets = host.split('.').map(int.tryParse).toList();
+  return octets.length == 4 &&
+      octets.every((o) => o != null && o >= 0 && o <= 255) &&
+      octets.first == 127;
 }
 
 class LocalOnlyLinkHint extends StatelessWidget {
@@ -166,7 +170,7 @@ class LocalOnlyLinkHint extends StatelessWidget {
       child: SizedBox(
         width: width,
         child: Text(
-          'Only this computer can open this code. Set KOOKBOX_JOIN_URL so phones can.',
+          "Phones can't open this code. Set KOOKBOX_JOIN_URL.",
           key: const Key('qr-local-only'),
           textAlign: TextAlign.center,
           style: base?.copyWith(color: Theme.of(context).colorScheme.error),

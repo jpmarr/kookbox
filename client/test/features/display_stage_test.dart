@@ -34,6 +34,7 @@ Future<FakeBrowser> pumpDisplay(
   QueueEntry? now,
   List<QueueEntry> queue = const [],
   String joinMode = 'rotating',
+  String joinUrl = 'https://kookbox.test/join#t=abc',
 }) async {
   tester.view
     ..physicalSize = size
@@ -50,7 +51,7 @@ Future<FakeBrowser> pumpDisplay(
       (_) => ApiResponse(200, {
         'mode': joinMode,
         'approval': true,
-        'url': 'https://kookbox.test/join#t=abc',
+        'url': joinUrl,
         'rotatesAt': DateTime.now()
             .add(const Duration(minutes: 2))
             .toIso8601String(),
@@ -125,6 +126,23 @@ void main() {
         expect(find.byKey(const Key('stage-poll')), findsOneWidget);
         expect(find.text('Scan to join'), findsOneWidget);
         expect(find.textContaining('third floor'), findsOneWidget);
+        await settle(tester);
+      });
+    }
+
+    for (final name in ['1080p', 'portrait tablet']) {
+      testWidgets('$skin: the local-only QR hint fits at $name', (
+        tester,
+      ) async {
+        await pumpDisplay(
+          tester,
+          size: sizes[name]!,
+          skin: skin,
+          now: song('np')..poll = runningPoll(),
+          joinUrl: 'http://localhost:8080/join#t=abc',
+        );
+        expect(tester.takeException(), isNull);
+        expect(find.byKey(const Key('qr-local-only')), findsOneWidget);
         await settle(tester);
       });
     }

@@ -153,15 +153,18 @@ class _JoinQrPanelState extends ConsumerState<JoinQrPanel> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 QrView(url, size: widget.qrSize, semanticLabel: 'Scan to join'),
-                LocalOnlyLinkHint(url, width: widget.qrSize, style: small),
                 SizedBox(height: widget.large ? 14 : 8),
                 Text(
                   'Scan to join',
                   style: title?.copyWith(fontWeight: FontWeight.w800),
                 ),
-                if (code.approval)
+                if (isLoopbackLink(url))
+                  LocalOnlyLinkHint(url, width: widget.qrSize)
+                else if (code.approval)
                   Text('A moderator lets you in', style: small),
-                if (code.mode == JoinMode.rotating && code.rotatesAt != null)
+                if (!isLoopbackLink(url) &&
+                    code.mode == JoinMode.rotating &&
+                    code.rotatesAt != null)
                   Countdown(
                     until: code.rotatesAt!,
                     builder: (left) => Text(

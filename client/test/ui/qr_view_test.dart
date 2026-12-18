@@ -134,6 +134,7 @@ void main() {
       ('http://[::1]:8080/x', true),
       ('https://box.example.ts.net/join#t=a', false),
       ('http://192.168.1.156:8080/join#t=a', false),
+      ('http://127.example.org/join#t=a', false),
       ('', false),
     ]) {
       expect(isLoopbackLink(url), want, reason: url);
