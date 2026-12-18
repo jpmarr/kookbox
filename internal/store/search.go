@@ -21,6 +21,7 @@ type SearchHit struct {
 	DurationMs int64
 	HasArt     bool
 	ArtRef     string
+	ArtRev     string
 	ISRC       string
 	AddedAt    int64
 	Rating     int
@@ -40,7 +41,7 @@ type SearchOpts struct {
 }
 
 const searchColumns = `SELECT t.id, t.source, t.source_ref, t.title, t.artist_id, t.album_id, ar.name, al.title, t.duration_ms,
-    al.art_path IS NOT NULL, ifnull(t.isrc, ''), t.added_at, ` + ratingColumn + `, ifnull(t.art_ref, '')`
+    al.art_path IS NOT NULL, ifnull(t.isrc, ''), t.added_at, ` + ratingColumn + `, ifnull(t.art_ref, ''), ifnull(al.art_rev, '')`
 
 // SearchTracks finds tracks whose title, artist or album contain every word of the query as a prefix.
 func (s *Store) SearchTracks(ctx context.Context, opts SearchOpts) ([]SearchHit, error) {
@@ -96,7 +97,7 @@ func scanHits(rows *sql.Rows) ([]SearchHit, error) {
 	for rows.Next() {
 		var h SearchHit
 		if err := rows.Scan(&h.ID, &h.Source, &h.SourceRef, &h.Title, &h.ArtistID, &h.AlbumID, &h.ArtistName, &h.AlbumTitle,
-			&h.DurationMs, &h.HasArt, &h.ISRC, &h.AddedAt, &h.Rating, &h.ArtRef); err != nil {
+			&h.DurationMs, &h.HasArt, &h.ISRC, &h.AddedAt, &h.Rating, &h.ArtRef, &h.ArtRev); err != nil {
 			return nil, err
 		}
 		hits = append(hits, h)

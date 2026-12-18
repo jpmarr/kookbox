@@ -118,6 +118,77 @@
       "type": "color"
     },
     {
+      "key": "sound.request",
+      "type": "choice",
+      "choices": [
+        "off",
+        "chime",
+        "ding",
+        "pop",
+        "whoosh",
+        "jingle",
+        "sleigh-bell"
+      ]
+    },
+    {
+      "key": "sound.pollStart",
+      "type": "choice",
+      "choices": [
+        "off",
+        "chime",
+        "ding",
+        "pop",
+        "whoosh",
+        "jingle",
+        "sleigh-bell"
+      ]
+    },
+    {
+      "key": "sound.pollEnd",
+      "type": "choice",
+      "choices": [
+        "off",
+        "chime",
+        "ding",
+        "pop",
+        "whoosh",
+        "jingle",
+        "sleigh-bell"
+      ]
+    },
+    {
+      "key": "sound.track",
+      "type": "choice",
+      "choices": [
+        "off",
+        "chime",
+        "ding",
+        "pop",
+        "whoosh",
+        "jingle",
+        "sleigh-bell"
+      ]
+    },
+    {
+      "key": "sound.event",
+      "type": "choice",
+      "choices": [
+        "off",
+        "chime",
+        "ding",
+        "pop",
+        "whoosh",
+        "jingle",
+        "sleigh-bell"
+      ]
+    },
+    {
+      "key": "sound.volume",
+      "type": "number",
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
       "key": "rule.width",
       "type": "number",
       "min": 0.5,
@@ -151,7 +222,13 @@
     "avatar.blue": "#FF1F4FB8",
     "avatar.indigo": "#FF34306E",
     "avatar.pink": "#FFC2185B",
-    "rule.width": 1.0
+    "rule.width": 1.0,
+    "sound.request": "off",
+    "sound.pollStart": "off",
+    "sound.pollEnd": "off",
+    "sound.track": "off",
+    "sound.event": "off",
+    "sound.volume": 0.6
   },
   "fx": [],
   "contrast": [

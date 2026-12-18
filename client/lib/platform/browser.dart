@@ -16,12 +16,18 @@ enum AudioEvent { playing, stalled, ended, error }
 
 class PlaybackBlocked implements Exception {}
 
+const speakerAudioId = 'kookbox-speaker';
+
 const sessionRequestTimeout = Duration(seconds: 10);
 
 abstract interface class AudioOutput {
   /// Throws [PlaybackBlocked] when the autoplay policy refuses playback.
   Future<void> play(String url);
   void stop();
+  set volume(double value);
+
+  /// Starts and stops [url] silently; call inside a user gesture.
+  void prime(String url);
 
   /// Seconds of the current stream played out, or null without one.
   double? get positionSeconds;
@@ -95,7 +101,10 @@ abstract interface class Browser {
 
   Stream<void> get wakeups;
   Stream<void> get pageHides;
-  AudioOutput createAudio();
+  AudioOutput createAudio({String id = speakerAudioId});
+
+  /// The URL a bundled asset is served from, such as `assets/sounds/pop.wav`.
+  String assetUrl(String key);
   void reload();
 
   /// Leaves the app for [url] in this tab.

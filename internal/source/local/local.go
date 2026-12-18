@@ -66,8 +66,8 @@ func (s *Source) trackRef(id int64) source.TrackRef {
 	return source.TrackRef{Source: library.Source, ID: strconv.FormatInt(id, 10)}
 }
 
-func (s *Source) artRef(albumID int64) *source.ArtRef {
-	return &source.ArtRef{Source: library.Source, ID: strconv.FormatInt(albumID, 10)}
+func (s *Source) artRef(albumID int64, rev string) *source.ArtRef {
+	return &source.ArtRef{Source: library.Source, ID: strconv.FormatInt(albumID, 10), Rev: rev}
 }
 
 // Search finds local tracks whose title, artist or album match every word of q as a prefix.
@@ -84,7 +84,7 @@ func (s *Source) Search(ctx context.Context, q source.Query, page source.Page) (
 			Duration: time.Duration(h.DurationMs) * time.Millisecond,
 		}
 		if h.HasArt {
-			t.Art = s.artRef(h.AlbumID.Int64)
+			t.Art = s.artRef(h.AlbumID.Int64, h.ArtRev)
 		}
 		res.Tracks = append(res.Tracks, t)
 	}
@@ -128,7 +128,7 @@ func (s *Source) libraryTrack(h store.SearchHit) source.Track {
 	case h.Source == library.Source:
 		t.Ref = s.trackRef(h.ID)
 		if h.HasArt {
-			t.Art = s.artRef(h.AlbumID.Int64)
+			t.Art = s.artRef(h.AlbumID.Int64, h.ArtRev)
 		}
 	case h.ArtRef != "":
 		t.Art = &source.ArtRef{Source: h.Source, ID: h.ArtRef}
@@ -261,8 +261,8 @@ func (s *Source) browseAlbum(ctx context.Context, albumID int64, page source.Pag
 			Ref: s.trackRef(r.ID), Title: r.Title, Artist: r.ArtistName.String,
 			DiscNo: int(r.DiscNo.Int64), TrackNo: int(r.TrackNo.Int64), Duration: time.Duration(r.DurationMs) * time.Millisecond,
 		}
-		if album.Valid {
-			t.Art = s.artRef(albumID)
+		if album.ArtPath.Valid {
+			t.Art = s.artRef(albumID, album.ArtRev)
 		}
 		res.Tracks = append(res.Tracks, t)
 	}
@@ -313,7 +313,7 @@ func (s *Source) Resolve(ctx context.Context, ref source.TrackRef) (source.Track
 		ISRC: v.Isrc.String,
 	}
 	if v.AlbumArtPath.Valid {
-		t.Art = s.artRef(v.AlbumID.Int64)
+		t.Art = s.artRef(v.AlbumID.Int64, v.AlbumArtRev.String)
 	}
 	return t, nil
 }
@@ -327,7 +327,8 @@ func (s *Source) Art(ctx context.Context, ref source.ArtRef) (io.ReadCloser, str
 	if err != nil {
 		return nil, "", err
 	}
-	path, err := s.st.GetAlbumArt(ctx, id)
+	album, err := s.st.GetAlbumArt(ctx, id)
+	path := album.ArtPath
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && !path.Valid) {
 		return nil, "", source.ErrNotFound
 	}

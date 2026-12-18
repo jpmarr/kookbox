@@ -15,6 +15,7 @@ type Album struct {
 	Year     sql.NullInt64
 	TitleKey string
 	ArtPath  sql.NullString
+	ArtRev   string
 }
 
 type Artist struct {

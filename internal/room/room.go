@@ -1262,7 +1262,7 @@ func (r *Room) refreshTracks(ctx context.Context) map[*Entry]bool {
 			continue
 		}
 		old := e.Track
-		old.ArtID = t.ArtID
+		old.ArtID, old.ArtRev = t.ArtID, t.ArtRev
 		e.Track = t
 		refreshed[e] = true
 		// Re-cueing the head could race its Started event.

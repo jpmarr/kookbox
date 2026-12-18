@@ -339,6 +339,63 @@ func TestFullScanRefreshesSidecarArt(t *testing.T) {
 	}
 }
 
+func revOf(t *testing.T, st *store.Store, path string) string {
+	t.Helper()
+	return liveTracks(t, st)[path].AlbumArtRev.String
+}
+
+func TestInPlaceArtReplacementChangesRev(t *testing.T) {
+	root := t.TempDir()
+	st := openStore(t)
+	s := NewScanner(st, []string{root}, quiet)
+	pic := []byte{0xff, 0xd8, 0xff, 0xe0}
+	track := write(t, root, fixture.Track{Path: "A/B/01.mp3", Title: "1", Artist: "A", Album: "B", Picture: pic})
+	bare := write(t, root, fixture.Track{Path: "C/D/01.mp3", Title: "2", Artist: "C", Album: "D"})
+	scan(t, s, root)
+	embedded := revOf(t, st, track)
+	if embedded == "" || revOf(t, st, bare) != "" {
+		t.Fatalf("revs: embedded %q, bare %q", embedded, revOf(t, st, bare))
+	}
+
+	later := time.Now().Add(time.Hour)
+	write(t, root, fixture.Track{Path: "A/B/01.mp3", Title: "1", Artist: "A", Album: "B", Picture: append(pic, 0)})
+	if err := os.Chtimes(track, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if r := scan(t, s, track); r.ArtChanged != 1 {
+		t.Fatalf("re-tagged embedded art: %+v", r)
+	}
+	if got := revOf(t, st, track); got == "" || got == embedded || artOf(t, st, track) != track {
+		t.Fatalf("embedded rev %q after re-tag, was %q", got, embedded)
+	}
+
+	cover := filepath.Join(root, "A", "B", "cover.jpg")
+	if err := os.WriteFile(cover, pic, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	scan(t, s, cover)
+	first := revOf(t, st, track)
+	if artOf(t, st, track) != cover || first == "" {
+		t.Fatalf("sidecar art %q rev %q", artOf(t, st, track), first)
+	}
+	if r := scan(t, s, root); r.ArtChanged != 0 || revOf(t, st, track) != first {
+		t.Fatalf("unchanged rescan: %+v, rev %q", r, revOf(t, st, track))
+	}
+
+	if err := os.WriteFile(cover, append(pic, 1, 2), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(cover, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if r := scan(t, s, cover); r.ArtChanged != 1 || !r.Changed() {
+		t.Fatalf("in-place cover replacement: %+v", r)
+	}
+	if got := revOf(t, st, track); got == first || got == "" {
+		t.Fatalf("rev %q after replacement, was %q", got, first)
+	}
+}
+
 func TestAlbumYearFromAnyTrack(t *testing.T) {
 	root := t.TempDir()
 	st := openStore(t)

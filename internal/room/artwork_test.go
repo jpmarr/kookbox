@@ -84,10 +84,10 @@ func TestLocalTrackArtComesFromItsAlbum(t *testing.T) {
 	if got := artURL(ids[0]); got != "" {
 		t.Fatalf("album without art gave art %q", got)
 	}
-	if _, err := st.SetAlbumArt(ctx, db.SetAlbumArtParams{ArtPath: sql.NullString{String: "/music/cover.jpg", Valid: true}, ID: album}); err != nil {
+	if _, err := st.SetAlbumArt(ctx, db.SetAlbumArtParams{ArtPath: sql.NullString{String: "/music/cover.jpg", Valid: true}, ArtRev: "r1", ID: album}); err != nil {
 		t.Fatal(err)
 	}
-	want := "/art/local/" + entryKey(album)
+	want := "/art/local/" + entryKey(album) + "?v=r1"
 	if got := artURL(ids[0]); got != want {
 		t.Fatalf("art url %q, want %q", got, want)
 	}
@@ -95,7 +95,7 @@ func TestLocalTrackArtComesFromItsAlbum(t *testing.T) {
 		t.Fatalf("track without an album has art %q", got)
 	}
 	tracks, err := s.AlbumTracks(ctx, "local", album)
-	if err != nil || len(tracks) != 1 || tracks[0].ArtID != entryKey(album) {
+	if err != nil || len(tracks) != 1 || tracks[0].ArtID != entryKey(album) || tracks[0].ArtRev != "r1" {
 		t.Fatalf("album tracks = %+v %v", tracks, err)
 	}
 }
@@ -103,6 +103,13 @@ func TestLocalTrackArtComesFromItsAlbum(t *testing.T) {
 func TestArtURLEscapesIDs(t *testing.T) {
 	e := &Entry{ID: 1, Track: Track{Source: "subsonic:home", SourceRef: "s1", ArtID: "al 1/x"}}
 	if got := e.proto().GetTrack().GetArtUrl(); got != "/art/subsonic:home/al%201%2Fx" {
+		t.Fatalf("art url %q", got)
+	}
+}
+
+func TestArtURLCarriesRev(t *testing.T) {
+	e := &Entry{ID: 1, Track: Track{Source: "local", ArtID: "7", ArtRev: "a b"}}
+	if got := e.proto().GetTrack().GetArtUrl(); got != "/art/local/7?v=a+b" {
 		t.Fatalf("art url %q", got)
 	}
 }
@@ -142,6 +149,50 @@ func TestArtOnlyRefreshKeepsCue(t *testing.T) {
 		}
 		if art == "" {
 			t.Fatal("no queue update carried the new art")
+		}
+		checkModel(t, r, sub)
+	})
+}
+
+func TestArtRevChangeUpdatesEntryWithoutRecue(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, store, sub := scripted(t, 5, 3)
+		startCued(t, r, p)
+		cued := p.lastCue()
+		var e *Entry
+		r.do(func() {
+			for _, u := range r.upcoming {
+				if u.key() == cued {
+					e = u
+				}
+			}
+		})
+		if e == nil {
+			t.Fatal("nothing cued in the upcoming queue")
+		}
+		tr := e.Track
+		tr.ArtID = "cover"
+		store.add(tr)
+		r.LibraryChanged()
+		stateOf(t, r)
+		cues := len(p.cues)
+		tr.ArtRev = "r2"
+		store.add(tr)
+		r.LibraryChanged()
+		stateOf(t, r)
+		if len(p.cues) != cues {
+			t.Fatalf("an art revision re-cued %v", p.cues[cues:])
+		}
+		var art string
+		for _, ev := range sub.events {
+			for _, op := range ev.GetQueueChanged().GetOps() {
+				if u := op.GetUpdate(); u.GetEntry().GetId() == e.key() {
+					art = u.GetEntry().GetTrack().GetArtUrl()
+				}
+			}
+		}
+		if !strings.HasSuffix(art, "?v=r2") {
+			t.Fatalf("queue update art %q", art)
 		}
 		checkModel(t, r, sub)
 	})

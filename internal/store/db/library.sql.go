@@ -33,14 +33,19 @@ func (q *Queries) AdmitTrack(ctx context.Context, arg AdmitTrackParams) error {
 }
 
 const getAlbumArt = `-- name: GetAlbumArt :one
-SELECT art_path FROM albums WHERE id = ?
+SELECT art_path, art_rev FROM albums WHERE id = ?
 `
 
-func (q *Queries) GetAlbumArt(ctx context.Context, id int64) (sql.NullString, error) {
+type GetAlbumArtRow struct {
+	ArtPath sql.NullString
+	ArtRev  string
+}
+
+func (q *Queries) GetAlbumArt(ctx context.Context, id int64) (GetAlbumArtRow, error) {
 	row := q.db.QueryRowContext(ctx, getAlbumArt, id)
-	var art_path sql.NullString
-	err := row.Scan(&art_path)
-	return art_path, err
+	var i GetAlbumArtRow
+	err := row.Scan(&i.ArtPath, &i.ArtRev)
+	return i, err
 }
 
 const getTrack = `-- name: GetTrack :one
@@ -92,7 +97,7 @@ func (q *Queries) GetTrackIDBySourceRef(ctx context.Context, arg GetTrackIDBySou
 const getTrackView = `-- name: GetTrackView :one
 SELECT t.id, t.source, t.source_ref, t.title, t.artist_id, t.album_id, t.disc_no, t.track_no, t.duration_ms, t.year,
     t.isrc, t.removed_at, t.admitted, t.art_ref,
-    ar.name AS artist_name, al.title AS album_title, al.art_path AS album_art_path
+    ar.name AS artist_name, al.title AS album_title, al.art_path AS album_art_path, al.art_rev AS album_art_rev
 FROM tracks t
 LEFT JOIN artists ar ON ar.id = t.artist_id
 LEFT JOIN albums al ON al.id = t.album_id
@@ -117,6 +122,7 @@ type GetTrackViewRow struct {
 	ArtistName   sql.NullString
 	AlbumTitle   sql.NullString
 	AlbumArtPath sql.NullString
+	AlbumArtRev  sql.NullString
 }
 
 func (q *Queries) GetTrackView(ctx context.Context, id int64) (GetTrackViewRow, error) {
@@ -140,13 +146,14 @@ func (q *Queries) GetTrackView(ctx context.Context, id int64) (GetTrackViewRow, 
 		&i.ArtistName,
 		&i.AlbumTitle,
 		&i.AlbumArtPath,
+		&i.AlbumArtRev,
 	)
 	return i, err
 }
 
 const listAlbumTrackViews = `-- name: ListAlbumTrackViews :many
 SELECT t.id, t.source, t.source_ref, t.title, t.artist_id, t.album_id, t.duration_ms, t.art_ref,
-    ar.name AS artist_name, al.title AS album_title, al.art_path AS album_art_path
+    ar.name AS artist_name, al.title AS album_title, al.art_path AS album_art_path, al.art_rev AS album_art_rev
 FROM tracks t
 LEFT JOIN artists ar ON ar.id = t.artist_id
 LEFT JOIN albums al ON al.id = t.album_id
@@ -171,6 +178,7 @@ type ListAlbumTrackViewsRow struct {
 	ArtistName   sql.NullString
 	AlbumTitle   sql.NullString
 	AlbumArtPath sql.NullString
+	AlbumArtRev  sql.NullString
 }
 
 func (q *Queries) ListAlbumTrackViews(ctx context.Context, arg ListAlbumTrackViewsParams) ([]ListAlbumTrackViewsRow, error) {
@@ -194,6 +202,7 @@ func (q *Queries) ListAlbumTrackViews(ctx context.Context, arg ListAlbumTrackVie
 			&i.ArtistName,
 			&i.AlbumTitle,
 			&i.AlbumArtPath,
+			&i.AlbumArtRev,
 		); err != nil {
 			return nil, err
 		}
@@ -296,16 +305,18 @@ func (q *Queries) RenameArtist(ctx context.Context, arg RenameArtistParams) erro
 }
 
 const setAlbumArt = `-- name: SetAlbumArt :execrows
-UPDATE albums SET art_path = ?1 WHERE id = ?2 AND art_path IS NOT ?1
+UPDATE albums SET art_path = ?1, art_rev = ?2
+WHERE id = ?3 AND (art_path IS NOT ?1 OR art_rev IS NOT ?2)
 `
 
 type SetAlbumArtParams struct {
 	ArtPath sql.NullString
+	ArtRev  string
 	ID      int64
 }
 
 func (q *Queries) SetAlbumArt(ctx context.Context, arg SetAlbumArtParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, setAlbumArt, arg.ArtPath, arg.ID)
+	result, err := q.db.ExecContext(ctx, setAlbumArt, arg.ArtPath, arg.ArtRev, arg.ID)
 	if err != nil {
 		return 0, err
 	}

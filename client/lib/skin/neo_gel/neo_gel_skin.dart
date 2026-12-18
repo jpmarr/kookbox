@@ -78,6 +78,7 @@ class NeoGelSkin extends Skin {
       NgTk.grain: 1.0,
       NgTk.scanline: 1.0,
       NgTk.artTint: true,
+      ...soundDefaults,
     },
   );
 

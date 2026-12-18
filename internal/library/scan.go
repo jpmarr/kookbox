@@ -3,7 +3,9 @@ package library
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"io/fs"
 	"log/slog"
@@ -634,8 +636,8 @@ func (s *Scanner) refreshArt(ctx context.Context, touched map[int64]bool) (int, 
 		ids = append(ids, id)
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
-	dirs := sidecarCache{covers: map[string]string{}, unreadable: map[string]bool{}}
-	art := make(map[int64]sql.NullString, len(ids))
+	dirs := sidecarCache{covers: map[string]string{}, revs: map[string]string{}, unreadable: map[string]bool{}}
+	art := make(map[int64]albumArt, len(ids))
 	for _, id := range ids {
 		files, err := s.st.ListAlbumFiles(ctx, sql.NullInt64{Int64: id, Valid: true})
 		if err != nil {
@@ -645,10 +647,14 @@ func (s *Scanner) refreshArt(ctx context.Context, touched map[int64]bool) (int, 
 		if err != nil {
 			return 0, err
 		}
-		if dirs.keep(cur, files) {
+		if dirs.keep(cur.ArtPath, files) {
 			continue
 		}
-		art[id] = dirs.choose(files)
+		a := dirs.choose(files)
+		if a.rev == "" && a.path == cur.ArtPath {
+			a.rev = cur.ArtRev
+		}
+		art[id] = a
 	}
 	changed := 0
 	err := s.st.InTx(ctx, func(q *db.Queries) error {
@@ -657,7 +663,7 @@ func (s *Scanner) refreshArt(ctx context.Context, touched map[int64]bool) (int, 
 			if !ok {
 				continue
 			}
-			n, err := q.SetAlbumArt(ctx, db.SetAlbumArtParams{ArtPath: a, ID: id})
+			n, err := q.SetAlbumArt(ctx, db.SetAlbumArtParams{ArtPath: a.path, ArtRev: a.rev, ID: id})
 			if err != nil {
 				return err
 			}
@@ -668,8 +674,19 @@ func (s *Scanner) refreshArt(ctx context.Context, touched map[int64]bool) (int, 
 	return changed, err
 }
 
+type albumArt struct {
+	path sql.NullString
+	rev  string
+}
+
+func artRev(path string, size, mtimeNs int64) string {
+	sum := sha256.Sum256([]byte(path + "\x00" + strconv.FormatInt(size, 10) + "\x00" + strconv.FormatInt(mtimeNs, 10)))
+	return hex.EncodeToString(sum[:6])
+}
+
 type sidecarCache struct {
 	covers     map[string]string
+	revs       map[string]string
 	unreadable map[string]bool
 }
 
@@ -683,6 +700,11 @@ func (c sidecarCache) cover(dir string) string {
 		return ""
 	}
 	c.covers[dir] = cover
+	if cover != "" {
+		if fi, err := os.Stat(cover); err == nil {
+			c.revs[dir] = artRev(cover, fi.Size(), fi.ModTime().UnixNano())
+		}
+	}
 	return cover
 }
 
@@ -705,18 +727,19 @@ func (c sidecarCache) keep(cur sql.NullString, files []db.ListAlbumFilesRow) boo
 	return c.unreadable[dir]
 }
 
-func (c sidecarCache) choose(files []db.ListAlbumFilesRow) sql.NullString {
+func (c sidecarCache) choose(files []db.ListAlbumFilesRow) albumArt {
 	for _, f := range files {
-		if cover := c.cover(filepath.Dir(f.Path)); cover != "" {
-			return sql.NullString{String: cover, Valid: true}
+		dir := filepath.Dir(f.Path)
+		if cover := c.cover(dir); cover != "" {
+			return albumArt{path: sql.NullString{String: cover, Valid: true}, rev: c.revs[dir]}
 		}
 	}
 	for _, f := range files {
 		if f.HasPicture != 0 && !c.unreadable[filepath.Dir(f.Path)] {
-			return sql.NullString{String: f.Path, Valid: true}
+			return albumArt{path: sql.NullString{String: f.Path, Valid: true}, rev: artRev(f.Path, f.Size, f.MtimeNs)}
 		}
 	}
-	return sql.NullString{}
+	return albumArt{}
 }
 
 func findSidecar(dir string) (string, error) {

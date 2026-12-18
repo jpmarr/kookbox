@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../fx/sound_cues.dart';
 import '../../net/backoff.dart';
 import '../../net/room_connection.dart';
 import '../../platform/browser.dart';
 import '../../protocol/protocol.dart';
+import '../../skin/registry.dart';
 import '../../state/room_state.dart';
 import '../../state/providers.dart';
 import '../../ui/room_theme_sync.dart';
@@ -15,6 +17,7 @@ import '../../motion/queue_choreographer.dart';
 import '../room/notice_feed.dart';
 import '../room/play_queue.dart';
 import '../room/status_strip.dart';
+import 'display_cues.dart';
 import 'display_stage.dart';
 import 'heard.dart';
 import 'heard_now_playing.dart';
@@ -103,9 +106,13 @@ class DisplayRoomView extends ConsumerStatefulWidget {
 }
 
 const speakerSetting = 'kookbox.speaker';
+const cuesSetting = 'kookbox.cues';
 
 class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
   late final Speaker _speaker;
+  late final SoundCuePlayer _cuePlayer;
+  late final DisplayCues _cues;
+  final _cuesOn = ValueNotifier(true);
   late final StreamSubscription<void> _wakeups;
   void Function()? _cancelGesture;
   late final bool _syncDebug;
@@ -128,7 +135,27 @@ class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
       fetch: (path) => browser.api('GET', path),
     )..addListener(_speakerChanged);
     _wakeups = browser.wakeups.listen((_) => _speaker.wake());
-    if (_readSetting(browser) != 'off') unawaited(_speaker.start());
+    if (_readSetting(browser, speakerSetting) != 'off') {
+      unawaited(_speaker.start());
+    }
+    final query = browser.base.queryParameters;
+    _cuePlayer = SoundCuePlayer(
+      browser,
+      debug: query['cuedebug'] == '1',
+      primeOnGesture: true,
+    );
+    _cues = DisplayCues(_cuePlayer, ref.read(skinRegistryProvider))
+      ..seed(ref.read(roomProvider(widget.roomId)));
+    _cuesOn
+      ..value =
+          query['cues'] != 'off' && _readSetting(browser, cuesSetting) != 'off'
+      ..addListener(() => _cuePlayer.muted = !_cuesOn.value);
+    _cuePlayer.muted = !_cuesOn.value;
+  }
+
+  void _setCues(bool on) {
+    _cuesOn.value = on;
+    _saveSetting(cuesSetting, on ? null : 'off');
   }
 
   void _speakerChanged() {
@@ -143,28 +170,28 @@ class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
     }
   }
 
-  String? _readSetting(Browser browser) {
+  String? _readSetting(Browser browser, String key) {
     try {
-      return browser.readSetting(speakerSetting);
+      return browser.readSetting(key);
     } catch (_) {
       return null;
     }
   }
 
-  void _saveSetting(String? value) {
+  void _saveSetting(String key, String? value) {
     try {
-      ref.read(browserProvider).writeSetting(speakerSetting, value);
+      ref.read(browserProvider).writeSetting(key, value);
     } catch (_) {}
   }
 
   void _startSpeaker() {
     _speaker.startFromGesture();
-    _saveSetting(null);
+    _saveSetting(speakerSetting, null);
   }
 
   void _stopSpeaker() {
     _speaker.stop();
-    _saveSetting('off');
+    _saveSetting(speakerSetting, 'off');
   }
 
   void _logShown(String? entryId) {
@@ -180,12 +207,15 @@ class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
     _cancelGesture?.call();
     unawaited(_wakeups.cancel());
     _speaker.dispose();
+    _cuePlayer.dispose();
+    _cuesOn.dispose();
     _queue.dispose();
     _perf?.dispose();
     super.dispose();
   }
 
   void _roomChanged(RoomView? prev, RoomView next) {
+    _cues.onView(next);
     if (prev == null || identical(prev.room, next.room) || !_heardSeen) return;
     final heard = _heard == null ? null : _latest(next.room, _heard!);
     _heard = heard;
@@ -193,6 +223,11 @@ class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
   }
 
   void _heardChanged(RoomView view, Heard heard) {
+    if (_speaker.value == SpeakerStatus.off ||
+        _speaker.value == SpeakerStatus.blocked ||
+        _speaker.anchored.value) {
+      _cues.onHeard(heard.entry?.id, view.room.theme);
+    }
     final first = !_heardSeen;
     if (!first && heard.entry?.id == _heard?.id) return;
     _heardSeen = true;
@@ -262,6 +297,8 @@ class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
                     onFullscreen: ref.read(browserProvider).toggleFullscreen,
                     serverNow: _serverNow,
                     timeOf: _clockText,
+                    cuesOn: _cuesOn,
+                    onCues: _setCues,
                     strip: RoomStatusStrip(
                       view: view,
                       personal: false,
