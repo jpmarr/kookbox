@@ -13,8 +13,7 @@ const _buttons = ContrastPair(
   base: Tk.accent,
 );
 
-/// [t] with the most saturated [art] colour as its accent, at the nearest lightness that passes
-/// every pair in [pairs] touching the accent; [t] itself when the flag is off or none passes.
+/// [t] itself when the flag is off or no lightness of the art passes every accent pair.
 ThemeTokens artAccented(
   ThemeTokens t,
   List<Color> art,
@@ -52,7 +51,6 @@ ThemeTokens artAccented(
   return t;
 }
 
-/// [frame] with its accent shifted in lightness until onAccent on it reads at 4.5:1.
 ThemeTokens readableAccent(ThemeTokens frame) {
   if (_buttons.ratio(frame) >= textContrast) return frame;
   final fixed = suggestPassing(_buttons, frame, Tk.accent);
