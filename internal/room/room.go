@@ -1252,7 +1252,13 @@ func (r *Room) refreshTracks(ctx context.Context) map[*Entry]bool {
 	refreshed := map[*Entry]bool{}
 	for _, e := range withHead(r.head, r.upcoming) {
 		t, err := r.cfg.Store.Track(ctx, e.Track.ID)
-		if err != nil || t == e.Track {
+		if err != nil {
+			continue
+		}
+		if e == r.head && r.headStarted && t.Duration == 0 {
+			t.Duration = e.Track.Duration
+		}
+		if t == e.Track {
 			continue
 		}
 		old := e.Track

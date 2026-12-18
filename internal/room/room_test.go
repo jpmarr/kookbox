@@ -655,6 +655,24 @@ func TestLibraryUpdateRefreshesThePlayingDuration(t *testing.T) {
 	})
 }
 
+func TestRescanAwaitingProbeKeepsThePlayingDuration(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, store, sub := scripted(t, 5, 3)
+		head := startCued(t, r, p)
+		var track Track
+		r.do(func() { track = r.head.Track })
+		track.Title, track.Duration = "Retagged", 0
+		store.add(track)
+		r.LibraryChanged()
+		stateOf(t, r)
+
+		update := lastUpdate(sub, head).GetEntry().GetTrack()
+		if update.GetTitle() != "Retagged" || update.GetDurationMs() != uint32(song.Milliseconds()) {
+			t.Fatalf("head update %v", update)
+		}
+	})
+}
+
 func TestLibraryUpdateSkipsADroppedHead(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store := newMemStore(4, song)
