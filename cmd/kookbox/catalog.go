@@ -30,6 +30,7 @@ type catalog struct {
 	spotify spotifyRemote
 	spot    *spotifyService
 	log     *slog.Logger
+	art     *artFiller
 }
 
 var _ room.RemoteTracks = (*catalog)(nil)
@@ -61,6 +62,13 @@ func (c *catalog) Configured() []string {
 		out = append(out, s.ID())
 	}
 	return out
+}
+
+func (c *catalog) playableIn(ctx context.Context, roomID int64, id string) source.MusicSource {
+	if id == library.Source || c.Playable(ctx, roomID, id) != nil {
+		return nil
+	}
+	return c.byID[id]
 }
 
 func (c *catalog) Remote() []source.MusicSource {

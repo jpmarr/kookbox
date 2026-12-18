@@ -39,6 +39,7 @@ type RegistryConfig struct {
 	PollDuration            time.Duration
 	UserBanned              func(roomID int64, userID string)
 	Remote                  RemoteTracks
+	MissingArt              func()
 	Packs                   []theme.Pack
 }
 
@@ -86,7 +87,7 @@ func (g *Registry) start(ctx context.Context, row db.Room) {
 		Upcoming: g.cfg.Upcoming, Logger: g.cfg.Logger,
 		Permissions: g.permissions(row.ID), Names: g.cfg.Names, Avatars: g.cfg.Avatars, AllowConsecutiveArtists: g.cfg.AllowConsecutiveArtists,
 		PollDuration: g.cfg.PollDuration, UserBanned: g.cfg.UserBanned, Remote: g.cfg.Remote, LibraryChanged: g.LibraryChanged,
-		Packs: g.cfg.Packs,
+		MissingArt: g.cfg.MissingArt, Packs: g.cfg.Packs,
 	})
 	g.mu.Lock()
 	g.rooms[row.Slug] = r
@@ -157,3 +158,12 @@ func (g *Registry) ProfileChanged(userID string) {
 
 // Wait blocks until every room has stopped.
 func (g *Registry) Wait() { g.wg.Wait() }
+
+// ArtChanged tells every room that artwork was stored for some tracks.
+func (g *Registry) ArtChanged() {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	for _, r := range g.rooms {
+		r.ArtChanged()
+	}
+}

@@ -36,13 +36,21 @@ import (
 var version = "dev"
 
 func main() {
-	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	logger, err := newLogger(osEnv, os.Stderr)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+	slog.SetDefault(logger)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	var err error
-	if len(os.Args) > 1 && os.Args[1] == "admin" {
-		err = admin(ctx, os.Args[2:], os.Stdout, envOr("KOOKBOX_ADDR", ":8080"), envOr("KOOKBOX_DATA", "data"))
-	} else {
-		err = run(ctx, logger, envOr("KOOKBOX_ADDR", ":8080"), envOr("KOOKBOX_DATA", "data"))
+	addr, dataDir := envOr("KOOKBOX_ADDR", ":8080"), envOr("KOOKBOX_DATA", "data")
+	switch {
+	case len(os.Args) > 1 && os.Args[1] == "admin":
+		err = admin(ctx, os.Args[2:], os.Stdout, addr, dataDir)
+	case len(os.Args) > 1 && os.Args[1] == "healthcheck":
+		err = healthcheck(ctx, addr)
+	default:
+		err = run(ctx, logger, addr, dataDir)
 	}
 	stop()
 	if err != nil {
@@ -64,6 +72,17 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	if err != nil {
 		return err
 	}
+	backups, err := backupFromEnv(osEnv, dataDir)
+	if err != nil {
+		return err
+	}
+	if metricsAddr := osEnv.get("KOOKBOX_METRICS_ADDR"); metricsAddr != "" {
+		stopMetrics, err := serveMetrics(ctx, logger, metricsAddr)
+		if err != nil {
+			return err
+		}
+		defer stopMetrics()
+	}
 	if pprofAddr := osEnv.get("KOOKBOX_PPROF_ADDR"); pprofAddr != "" {
 		stopPprof, err := servePprof(ctx, logger, pprofAddr)
 		if err != nil {
@@ -80,6 +99,15 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	}
 	defer func() { err = errors.Join(err, st.Close()) }()
 	logger.Info("database ready", "dir", dataDir, "schema", st.SchemaVersion)
+	opts.ping = st.DB.PingContext
+	if backups.enabled {
+		b := &backupScheduler{cfg: backups, st: st, log: logger.With("component", "backup"), now: time.Now, after: time.After}
+		backupCtx, cancel := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() { defer close(done); b.run(backupCtx) }()
+		defer func() { cancel(); <-done }()
+		logger.Info("nightly backups on", "dir", backups.dir, "at", fmt.Sprintf("%02d:%02d", backups.hour, backups.minute), "keep", backups.keep)
+	}
 
 	files := web.Dist()
 	if opts.devProxy == nil && !web.HasClient(files) {
@@ -115,7 +143,9 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	} else if ok {
 		link := strings.TrimSuffix(opts.publicURL, "/") + auth.JoinPath(token)
 		logger.Warn("open this single-use link within 30 minutes to become the owner", "url", link)
-		printLink(os.Stderr, link)
+		if !strings.EqualFold(osEnv.get("KOOKBOX_LOG_FORMAT"), "json") {
+			printLink(os.Stderr, link)
+		}
 	}
 	opts.auth = authn
 
@@ -154,6 +184,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 		logger.Info("spotify not set up; the server owner can enter a client ID in the room menu under Spotify", "redirect_uri", spotifyCfg.redirect.String())
 	}
 	cat := newCatalog(st, logger, local.New(st, ""), remoteSources, spot)
+	cat.art = newArtFiller(st, cat.playableIn, logger.With("component", "artwork"))
 	reg, stopRooms, err := startRooms(ctx, logger, st, streams, authn.Access(), authn.UserBanned, cat, spot)
 	if err != nil {
 		return err
@@ -163,6 +194,11 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	defer authn.OnProfileChange(reg.ProfileChanged)()
 	rooms.Store(reg)
 	reg.LibraryChanged()
+	cat.art.notify = reg.ArtChanged
+	artCtx, stopArt := context.WithCancel(ctx)
+	artDone := make(chan struct{})
+	go func() { defer close(artDone); cat.art.run(artCtx) }()
+	defer func() { stopArt(); <-artDone }()
 	opts.hub = reg
 	searcher := &sourceSearcher{lib: local.New(st, ""), cat: cat, access: authn.Access(), roomID: authn.RoomID, users: st, cache: newSearchCache()}
 	opts.searcher, opts.browser = searcher, searcher
@@ -217,6 +253,7 @@ type options struct {
 	art             http.Handler
 	spotify         http.Handler
 	auth            *auth.Service
+	ping            func(context.Context) error
 	devAuth         bool
 	devProxy        *url.URL
 	allowedOrigins  []string
@@ -294,11 +331,7 @@ func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway
 			mux.Handle(pattern, opts.spotify)
 		}
 	}
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok", "version": version})
-	})
+	mux.Handle("GET /healthz", healthz(version, opts.ping))
 	var pages http.Handler
 	if opts.devProxy != nil {
 		pages = web.NewDevProxy(opts.devProxy)
@@ -332,6 +365,24 @@ func toLocalhost(publicURL string, signedOut func(http.ResponseWriter, *http.Req
 		}
 		h.ServeHTTP(w, r)
 	})
+}
+
+func healthz(version string, ping func(context.Context) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		if ping != nil {
+			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			defer cancel()
+			if err := ping(ctx); err != nil {
+				slog.Default().Warn("health check: database unreachable", "err", err)
+				w.WriteHeader(http.StatusServiceUnavailable)
+				_ = json.NewEncoder(w).Encode(map[string]string{"status": "unavailable", "version": version})
+				return
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok", "version": version})
+	}
 }
 
 func navigation(r *http.Request) bool {

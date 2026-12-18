@@ -220,6 +220,9 @@ func (s *sourceSearcher) search(ctx context.Context, src, text string, filter ko
 		size = clampSize(size, remoteSearchPage, maxRemotePage)
 		g.offset = page * size
 		res, err = s.cache.search(ctx, s.cat.byID[src], text, source.Page{Offset: g.offset, Limit: size})
+		if err == nil && s.cat.art != nil {
+			s.cat.art.harvest(res.Tracks)
+		}
 	}
 	switch {
 	case err == nil:

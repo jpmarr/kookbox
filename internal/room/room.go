@@ -58,6 +58,8 @@ type Config struct {
 	UserBanned func(roomID int64, userID string)
 	// LibraryChanged, if set, runs on its own goroutine after a request adds autoplay tracks to the library.
 	LibraryChanged func()
+	// MissingArt, if set, is called when queued tracks from remote sources still have no artwork stored.
+	MissingArt func()
 	// Remote, if set, admits tracks from live-searched sources and says whether their sources can play.
 	Remote RemoteTracks
 	// Themes defaults to the skins built into the client.
@@ -204,6 +206,7 @@ type (
 	}
 	msgPlayer  struct{ ev PlayerEvent }
 	msgLibrary struct{}
+	msgArt     struct{}
 	msgGrace   struct{ gen int }
 	msgBackoff struct{}
 	msgFunc    struct {
@@ -504,6 +507,9 @@ func (r *Room) Next(ctx context.Context, by string) error {
 // LibraryChanged tells the room the library changed.
 func (r *Room) LibraryChanged() { r.mb.post(msgLibrary{}) }
 
+// ArtChanged tells the room that artwork was stored for some tracks.
+func (r *Room) ArtChanged() { r.mb.post(msgArt{}) }
+
 func rpcError(code kookboxv1.ErrorCode, detail string) *kookboxv1.Error {
 	return &kookboxv1.Error{Code: code, Detail: detail}
 }
@@ -708,6 +714,8 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 		}
 	case msgLibrary:
 		return r.libraryChanged(ctx)
+	case msgArt:
+		r.refreshArt(ctx)
 	case msgGrace:
 		if m.gen == r.graceGen && r.head == nil {
 			if r.announced != "" {
@@ -931,6 +939,9 @@ func (r *Room) refill(ctx context.Context) error {
 	var ops []*kookboxv1.QueueOp
 	defer func() {
 		r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_FILLER, "", ops)
+		if r.refreshArt(ctx) && r.cfg.MissingArt != nil {
+			r.cfg.MissingArt()
+		}
 	}()
 	for len(r.upcoming) < r.cfg.Upcoming {
 		t, ok, err := r.cfg.Store.Draw(ctx, r.cfg.ID, DrawOpts{Eligible: r.cfg.Eligible, Season: r.season()}, time.Now())
@@ -1191,6 +1202,28 @@ func (r *Room) refreshTracks(ctx context.Context) []*kookboxv1.QueueOp {
 		}
 	}
 	return ops
+}
+
+// refreshArt publishes artwork stored since remote entries were queued and reports whether any still lack it.
+func (r *Room) refreshArt(ctx context.Context) (missing bool) {
+	var ops []*kookboxv1.QueueOp
+	for _, e := range withHead(r.head, r.upcoming) {
+		if e.Track.ArtID != "" || e.Track.Source == library.Source {
+			continue
+		}
+		t, err := r.cfg.Store.Track(ctx, e.Track.ID)
+		switch {
+		case err != nil:
+			continue
+		case t.ArtID == "":
+			missing = true
+			continue
+		}
+		e.Track.ArtID = t.ArtID
+		ops = append(ops, updateOp(r.render(e)))
+	}
+	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UNSPECIFIED, "", ops)
+	return missing
 }
 
 func (r *Room) clearSkip() {

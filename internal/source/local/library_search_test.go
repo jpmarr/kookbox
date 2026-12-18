@@ -42,6 +42,20 @@ func TestSearchLibraryAcrossSources(t *testing.T) {
 	if res.Tracks[0].ISRC != "GBABC1200001" {
 		t.Errorf("isrc %q", res.Tracks[0].ISRC)
 	}
+	if res.Tracks[0].Art != nil {
+		t.Errorf("art %+v before any was stored", res.Tracks[0].Art)
+	}
+	n1, err := st.GetTrackIDBySourceRef(ctx, db.GetTrackIDBySourceRefParams{Source: "subsonic:home", SourceRef: "n1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SetTrackArt(ctx, db.SetTrackArtParams{ArtRef: sql.NullString{String: "al-1", Valid: true}, ID: n1}); err != nil {
+		t.Fatal(err)
+	}
+	res, err = s.SearchLibrary(ctx, LibraryQuery{Text: "blue", Sources: []string{"subsonic:home"}}, source.Page{Limit: 10})
+	if err != nil || len(res.Tracks) != 1 || res.Tracks[0].Art.Path() != "/art/subsonic:home/al-1" {
+		t.Fatalf("stored remote art: %+v %v", res.Tracks, err)
+	}
 
 	res, err = s.SearchLibrary(ctx, LibraryQuery{Sources: []string{"subsonic:home", "spotify", "subsonic:old"}, AddedSince: time.UnixMilli(150)}, source.Page{Limit: 10})
 	if err != nil || len(res.Tracks) != 2 || res.Tracks[0].Ref.ID != "o1" || res.Tracks[1].Ref.ID != "sp1" {
