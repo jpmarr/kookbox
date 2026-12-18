@@ -58,6 +58,8 @@ class PlayingData {
     this.poll,
     this.voteFailed = false,
     this.transport,
+    this.rating,
+    this.onRate,
   });
 
   final QueueEntry? entry;
@@ -69,6 +71,10 @@ class PlayingData {
   final int? elapsedMs;
   final ValueListenable<double>? progress;
   final TransportData? transport;
+
+  /// The listener's stars for the entry; null hides the rater.
+  final int? rating;
+  final ValueChanged<int>? onRate;
 }
 
 class TransportData {
@@ -396,6 +402,7 @@ class LibraryRowData {
     this.requestHint,
     this.sourceBadge,
     this.menu = false,
+    this.othersRating = false,
   });
 
   final LibraryRowKind kind;
@@ -421,6 +428,11 @@ class LibraryRowData {
 
   /// The row has a menu, so the end keeps room for its hover button.
   final bool menu;
+
+  /// The track's stars are another listener's, not the viewer's.
+  final bool othersRating;
+
+  int get stars => track != null && track!.hasRating() ? track!.rating : 0;
 }
 
 abstract class Skin {

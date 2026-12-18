@@ -255,6 +255,7 @@ class RoomMember {
     this.overrides = const {},
     this.display = false,
     this.former = false,
+    this.publicRatings = false,
     this.manage,
   });
 
@@ -277,6 +278,7 @@ class RoomMember {
       },
       display: m['display'] == true,
       former: m['former'] == true,
+      publicRatings: m['publicRatings'] == true,
       manage: manage is Map ? MemberManage.fromJson(manage) : null,
     );
   }
@@ -285,6 +287,9 @@ class RoomMember {
   final String name;
   final String? avatar;
   final String description;
+
+  /// Other listeners may filter the library by this member's ratings.
+  final bool publicRatings;
 
   final String role;
   final List<String> permissions;
@@ -451,10 +456,12 @@ class KookboxApi {
     String? name,
     String? avatar,
     String? description,
+    bool? publicRatings,
   }) => _call('PUT', '/api/me/profile', {
     'name': ?name,
     'avatar': ?avatar,
     'description': ?description,
+    'publicRatings': ?publicRatings,
   });
 
   Future<void> decideJoinRequest(

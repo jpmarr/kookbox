@@ -523,6 +523,7 @@ class _ProfileSheetState extends ConsumerState<ProfileSheet> {
   late final Avatar? _wasAvatar = Avatar.parse(_session.avatar);
   late Avatar? _avatar = _wasAvatar;
   late final Avatar _shown = _wasAvatar ?? Avatar.random();
+  late var _publicRatings = _session.publicRatings;
   String? _error;
   bool _busy = false;
 
@@ -544,7 +545,8 @@ class _ProfileSheetState extends ConsumerState<ProfileSheet> {
       final unchanged =
           name == (_session.name ?? '') &&
           _avatar == _wasAvatar &&
-          description == _session.description;
+          description == _session.description &&
+          _publicRatings == _session.publicRatings;
       if (unchanged) {
         if (mounted) Navigator.pop(context);
         return;
@@ -557,6 +559,9 @@ class _ProfileSheetState extends ConsumerState<ProfileSheet> {
             description: description == _session.description
                 ? null
                 : description,
+            publicRatings: _publicRatings == _session.publicRatings
+                ? null
+                : _publicRatings,
           );
       await ref.read(sessionProvider.notifier).refresh();
       if (mounted) Navigator.pop(context);
@@ -604,6 +609,16 @@ class _ProfileSheetState extends ConsumerState<ProfileSheet> {
               labelText: 'About you',
               hintText: 'What should the room know about your music?',
             ),
+          ),
+          SwitchListTile(
+            key: const Key('profile-public-ratings'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Show my ratings to others'),
+            subtitle: const Text(
+              'Other listeners can filter the library by your stars',
+            ),
+            value: _publicRatings,
+            onChanged: (v) => setState(() => _publicRatings = v),
           ),
           if (_error != null)
             Text(

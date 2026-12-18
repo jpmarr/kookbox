@@ -359,6 +359,16 @@ class RoomConnection {
     if (_retry?.isActive ?? false) start();
   }
 
+  /// Records the caller's rating of [entryId] while it is still the one playing.
+  void setMyRating(String entryId, int stars) {
+    final room = _view.room;
+    if (room.nowPlaying?.id != entryId || room.myRating == stars) return;
+    _set(_view.status, room.withMyRating(stars));
+  }
+
+  /// The next join asks for a snapshot instead of resuming, as after a change of user.
+  void forgetSnapshot() => _resync = true;
+
   // A socket can look open after the device sleeps; rejoining on it proves it.
   void _wake() {
     final t = _transport;

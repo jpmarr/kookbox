@@ -6,13 +6,46 @@ void main() {
     for (final loc in [
       const LibraryLocation(),
       const LibraryLocation(music: true),
-      const LibraryLocation(music: true, query: 'blue', recent: true),
+      const LibraryLocation(
+        music: true,
+        query: 'blue',
+        filter: LibraryFilter.recent,
+      ),
+      const LibraryLocation(music: true, filter: LibraryFilter.two),
+      const LibraryLocation(
+        music: true,
+        filter: LibraryFilter.rated,
+        ratedBy: 'u-9',
+      ),
       const LibraryLocation(music: true, artistId: '12', artistName: 'Björk'),
       const LibraryLocation(music: true, artistId: ''),
       const LibraryLocation(query: 'kept while on the playlist'),
     ]) {
       expect(LibraryLocation.fromQuery(loc.toQuery()), loc);
     }
+  });
+
+  test('rating filters spell f and by; by needs a rating filter', () {
+    expect(
+      const LibraryLocation(
+        music: true,
+        filter: LibraryFilter.three,
+        ratedBy: 'u1',
+      ).toQuery(),
+      {'tab': 'music', 'f': '3', 'by': 'u1'},
+    );
+    expect(
+      LibraryLocation.fromQuery({'f': 'recent', 'by': 'u1'}).ratedBy,
+      isEmpty,
+    );
+    expect(
+      LibraryLocation.fromQuery({'f': 'nonsense'}).filter,
+      LibraryFilter.all,
+    );
+    expect(
+      LibraryLocation.fromQuery({'f': '1', 'by': 'u1'}).listing,
+      const ListingFilter(LibraryFilter.one, 'u1'),
+    );
   });
 
   test('the playlist tab is the default and spells nothing', () {

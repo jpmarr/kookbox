@@ -144,9 +144,13 @@ class _RoomViewState extends ConsumerState<_RoomView> {
     final location = _location;
     final tab = location.music ? 1 : (location.users ? 2 : 0);
     final nowPlaying = view.room.nowPlaying;
-    final members = view.room.paused
+    final members = view.room.paused || tab == 1
         ? ref.watch(roomMembersProvider(roomId)).value
         : null;
+    final raters = [
+      for (final m in members?.values ?? const <RoomMember>[])
+        if (m.publicRatings && m.userId != session.userId) (m.userId, m.name),
+    ]..sort((a, b) => a.$2.toLowerCase().compareTo(b.$2.toLowerCase()));
     return RoomThemeSync(
       roomId: roomId,
       child: AmbientArtSync(
@@ -278,6 +282,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                         canVote: session.may(roomId, 'vote'),
                         canTransport: session.may(roomId, 'transport'),
                         canVolume: session.may(roomId, 'volume'),
+                        onRated: session.userId == null ? null : room.rated,
                         nameOf: (id) =>
                             members?[id]?.name ?? view.room.present[id]?.name,
                         padding: const EdgeInsets.only(bottom: 110),
@@ -286,7 +291,10 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                       TickerMode(
                         enabled: tab == 1,
                         child: LibraryPanel(
+                          key: ValueKey('library-${session.userId}'),
                           active: tab == 1,
+                          raters: raters,
+                          onRated: session.userId == null ? null : room.rated,
                           send: room.send,
                           view: view,
                           location: location,

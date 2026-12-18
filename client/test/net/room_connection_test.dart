@@ -665,4 +665,30 @@ void main() {
       expect(h.conn.view.serverOffsetMs, 2000);
     });
   });
+
+  test('a rating sticks only to the entry still playing', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.openAndJoin();
+      h.joined(epoch: 'e1', seq: 5);
+      h.event(snapshotEvent(room, 5, now: entry('np')));
+      h.conn.setMyRating('other', 3);
+      expect(h.conn.view.room.myRating, isNull);
+      h.conn.setMyRating('np', 2);
+      expect(h.conn.view.room.myRating, 2);
+      expect(h.conn.view.status, LinkStatus.live);
+    });
+  });
+
+  test('forgetting the snapshot rejoins with an empty cursor', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.live(seq: 5);
+      h.conn.forgetSnapshot();
+      h.t.serverClose(1001);
+      async.elapse(const Duration(seconds: 1));
+      final join = h.openAndJoin();
+      expect((join.epoch, join.lastSeq), ('', Int64.ZERO));
+    });
+  });
 }

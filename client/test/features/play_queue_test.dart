@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/features/motion_demo/kookbot_simulator.dart';
@@ -34,10 +36,11 @@ class Host extends StatefulWidget {
     this.canVote = true,
     this.canTransport = false,
     this.canVolume = false,
+    this.canRate = false,
   });
 
   final RoomState initial;
-  final bool canSkip, canVote, canTransport, canVolume;
+  final bool canSkip, canVote, canTransport, canVolume, canRate;
 
   @override
   State<Host> createState() => HostState();
@@ -52,6 +55,8 @@ class HostState extends State<Host> {
   late final choreographer = QueueChoreographer(QueueView.of(widget.initial));
   final sent = <Command>[];
   final found = <String>[];
+  final rated = <(String, int)>[];
+  Completer<void>? rateGate;
   Error? fail;
   int seq = 1;
   int now = 100000;
@@ -73,6 +78,12 @@ class HostState extends State<Host> {
   Future<Result> send(Command c) async {
     sent.add(c);
     if (fail case final f?) throw CommandError(f);
+    if (c.hasRate()) {
+      await rateGate?.future;
+      return Result(
+        rate: RateResult(tracks: 1, nowPlayingRating: c.rate.stars),
+      );
+    }
     return Result();
   }
 
@@ -87,6 +98,7 @@ class HostState extends State<Host> {
     canVote: widget.canVote,
     canTransport: widget.canTransport,
     canVolume: widget.canVolume,
+    onRated: widget.canRate ? (id, stars) => rated.add((id, stars)) : null,
     nameOf: (id) => id == 'u:amy' ? 'Amy' : null,
     clock: () => now,
   );
@@ -119,6 +131,7 @@ Future<HostState> pumpQueue(
   bool canVote = true,
   bool canTransport = false,
   bool canVolume = false,
+  bool canRate = false,
   String skin = 'neo-gel',
 }) async {
   final key = GlobalKey<HostState>();
@@ -131,6 +144,7 @@ Future<HostState> pumpQueue(
       canVote: canVote,
       canTransport: canTransport,
       canVolume: canVolume,
+      canRate: canRate,
     ),
     skin: skin,
   );
@@ -798,6 +812,100 @@ void main() {
         canVolume: true,
       );
       expect(find.byKey(const Key('transport-bar')), findsNothing);
+    });
+  });
+
+  group('rating', () {
+    Finder filled() => find.descendant(
+      of: find.byKey(const Key('star-rater')),
+      matching: find.byIcon(Icons.star_rounded),
+    );
+
+    for (final skin in ['neo-gel', 'minimal']) {
+      testWidgets('$skin: a drag across the stars rates without voting', (
+        tester,
+      ) async {
+        final h = await pumpQueue(
+          tester,
+          seeded([song('q1')]),
+          skin: skin,
+          canRate: true,
+        );
+        await settle(tester);
+        final box = tester.getRect(find.byKey(const Key('star-rater')));
+        await tester.dragFrom(
+          box.centerLeft + const Offset(4, 0),
+          Offset(box.width + 30, 0),
+        );
+        await settle(tester);
+        expect(h.sent.where((c) => c.hasVote()), isEmpty);
+        final rate = h.sent.singleWhere((c) => c.hasRate()).rate;
+        expect(rate.stars, 3);
+        expect(rate.track, h.view.room.nowPlaying!.track.ref);
+        expect(rate.nowPlaying, rate.track);
+        expect(h.rated, [('np', 3)]);
+      });
+    }
+
+    testWidgets('a tap sets that star; a drag off the left clears', (
+      tester,
+    ) async {
+      final h = await pumpQueue(tester, seeded([]), canRate: true);
+      await settle(tester);
+      expect(filled(), findsNothing);
+      await tester.tap(find.byKey(const Key('star-1')));
+      await settle(tester);
+      expect(h.sent.last.rate.stars, 1);
+      h.show(h.view.room.withMyRating(1));
+      await settle(tester);
+      expect(filled(), findsOneWidget);
+      final star = tester.getCenter(find.byKey(const Key('star-1')));
+      await tester.dragFrom(star, const Offset(-500, 0));
+      await settle(tester);
+      expect(h.sent.last.rate.stars, 0);
+      expect(h.sent.where((c) => c.hasVote()), isEmpty);
+    });
+
+    testWidgets('without rating the stars are hidden', (tester) async {
+      await pumpQueue(tester, seeded([]));
+      await settle(tester);
+      expect(find.byKey(const Key('star-rater')), findsNothing);
+    });
+
+    testWidgets('a late reply never shows on the next track', (tester) async {
+      final h = await pumpQueue(tester, seeded([song('q1')]), canRate: true);
+      await settle(tester);
+      h.rateGate = Completer();
+      await tester.tap(find.byKey(const Key('star-3')));
+      await tester.pump();
+      expect(filled(), findsNWidgets(3), reason: 'shown while it is sent');
+      h.apply(
+        Event(
+          roomId: room,
+          seq: Int64(2),
+          trackChanged: TrackChanged(entry: song('q1')),
+        ),
+      );
+      await settle(tester);
+      expect(filled(), findsNothing);
+      h.rateGate!.complete();
+      await settle(tester);
+      expect(h.rated, [('np', 3)]);
+      expect(filled(), findsNothing);
+    });
+
+    testWidgets('a failed rating falls back and says why', (tester) async {
+      final h = await pumpQueue(tester, seeded([]), canRate: true);
+      await settle(tester);
+      h.fail = Error(
+        code: ErrorCode.ERROR_CODE_INVALID,
+        detail: 'unknown track',
+      );
+      await tester.tap(find.byKey(const Key('star-2')));
+      await settle(tester);
+      expect(filled(), findsNothing);
+      expect(find.textContaining('unknown track'), findsOneWidget);
+      expect(h.rated, isEmpty);
     });
   });
 }

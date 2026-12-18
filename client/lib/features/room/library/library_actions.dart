@@ -178,3 +178,42 @@ Future<BanLength?> showBanDialog(BuildContext context, Track track) =>
         ],
       ),
     );
+
+/// Asks for 0–3 stars for [title]; [cascade] says how many tracks the rating covers.
+Future<int?> showRateDialog(
+  BuildContext context, {
+  required String title,
+  int? current,
+  String? cascade,
+}) => showDialog<int>(
+  context: context,
+  builder: (context) => SimpleDialog(
+    title: Text('Rate $title'),
+    children: [
+      if (cascade != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+          child: Text(cascade),
+        ),
+      for (var stars = 3; stars >= 0; stars--)
+        SimpleDialogOption(
+          key: Key('rate-$stars'),
+          onPressed: () => Navigator.of(context).pop(stars),
+          child: Row(
+            children: [
+              Text(
+                stars == 0 ? 'Clear rating' : '★' * stars,
+                style: TextStyle(
+                  fontWeight: stars == current ? FontWeight.w700 : null,
+                ),
+              ),
+              if (stars == current) ...[
+                const SizedBox(width: 8),
+                const Icon(Icons.check, size: 16),
+              ],
+            ],
+          ),
+        ),
+    ],
+  ),
+);

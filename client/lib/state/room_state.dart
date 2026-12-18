@@ -122,6 +122,8 @@ class RoomState {
 
   bool get hasSnapshot => epoch.isNotEmpty;
 
+  RoomState withMyRating(int stars) => _with(myRating: () => stars);
+
   RoomState _with({
     Int64? seq,
     List<QueueEntry>? queue,

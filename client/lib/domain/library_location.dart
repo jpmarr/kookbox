@@ -1,3 +1,46 @@
+import '../protocol/protocol.dart';
+
+/// The Music tab's filter chips; the code is the room URL's `f`.
+enum LibraryFilter {
+  all(null, SearchFilter.SEARCH_FILTER_UNSPECIFIED),
+  recent('recent', SearchFilter.SEARCH_FILTER_RECENTLY_ADDED),
+  rated('rated', SearchFilter.SEARCH_FILTER_RATED),
+  one('1', SearchFilter.SEARCH_FILTER_ONE_STAR),
+  two('2', SearchFilter.SEARCH_FILTER_TWO_STARS),
+  three('3', SearchFilter.SEARCH_FILTER_THREE_STARS);
+
+  const LibraryFilter(this.code, this.proto);
+
+  final String? code;
+  final SearchFilter proto;
+
+  bool get byRating => index >= rated.index;
+
+  static LibraryFilter parse(String? code) =>
+      values.where((f) => f.code != null && f.code == code).firstOrNull ?? all;
+}
+
+/// A filter and whose ratings it reads; an empty [ratedBy] is the listener's own.
+class ListingFilter {
+  const ListingFilter([this.filter = LibraryFilter.all, this.ratedBy = '']);
+
+  final LibraryFilter filter;
+  final String ratedBy;
+
+  SearchFilter? get proto => filter == LibraryFilter.all ? null : filter.proto;
+
+  String? get ratedByOrNull => ratedBy.isEmpty ? null : ratedBy;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ListingFilter &&
+      other.filter == filter &&
+      other.ratedBy == ratedBy;
+
+  @override
+  int get hashCode => Object.hash(filter, ratedBy);
+}
+
 /// Where the room page is: the tab, and the Music tab's search, filter and the artist last opened.
 /// It lives in the room URL's query so the browser's history steps through it.
 class LibraryLocation {
@@ -5,7 +48,8 @@ class LibraryLocation {
     this.music = false,
     this.users = false,
     this.query = '',
-    this.recent = false,
+    this.filter = LibraryFilter.all,
+    this.ratedBy = '',
     this.artistId,
     this.artistName = '',
   });
@@ -16,7 +60,8 @@ class LibraryLocation {
       music: q['tab'] == 'music',
       users: q['tab'] == 'users',
       query: q['q'] ?? '',
-      recent: q['f'] == 'recent',
+      filter: LibraryFilter.parse(q['f']),
+      ratedBy: LibraryFilter.parse(q['f']).byRating ? q['by'] ?? '' : '',
       artistId: artist == null ? null : (artist == _unknown ? '' : artist),
       artistName: artist == null ? '' : q['name'] ?? '',
     );
@@ -27,7 +72,14 @@ class LibraryLocation {
   final bool music;
   final bool users;
   final String query;
-  final bool recent;
+  final LibraryFilter filter;
+
+  /// Whose ratings a rating filter reads; '' is the listener's own.
+  final String ratedBy;
+
+  bool get recent => filter == LibraryFilter.recent;
+
+  ListingFilter get listing => ListingFilter(filter, ratedBy);
 
   /// The artist last opened in the tree; '' is the unknown artist.
   final String? artistId;
@@ -37,7 +89,8 @@ class LibraryLocation {
     if (music) 'tab': 'music',
     if (users && !music) 'tab': 'users',
     if (query.isNotEmpty) 'q': query,
-    if (recent) 'f': 'recent',
+    'f': ?filter.code,
+    if (ratedBy.isNotEmpty) 'by': ratedBy,
     if (artistId case final id?) 'artist': id.isEmpty ? _unknown : id,
     if (artistId != null && artistName.isNotEmpty) 'name': artistName,
   };
@@ -46,14 +99,16 @@ class LibraryLocation {
     bool? music,
     bool? users,
     String? query,
-    bool? recent,
+    LibraryFilter? filter,
+    String? ratedBy,
     String? Function()? artist,
     String? artistName,
   }) => LibraryLocation(
     music: music ?? this.music,
     users: users ?? (music == true ? false : this.users),
     query: query ?? this.query,
-    recent: recent ?? this.recent,
+    filter: filter ?? this.filter,
+    ratedBy: ratedBy ?? this.ratedBy,
     artistId: artist == null ? artistId : artist(),
     artistName: artistName ?? (artist == null ? this.artistName : ''),
   );
@@ -64,11 +119,12 @@ class LibraryLocation {
       other.music == music &&
       other.users == users &&
       other.query == query &&
-      other.recent == recent &&
+      other.filter == filter &&
+      other.ratedBy == ratedBy &&
       other.artistId == artistId &&
       other.artistName == artistName;
 
   @override
   int get hashCode =>
-      Object.hash(music, users, query, recent, artistId, artistName);
+      Object.hash(music, users, query, filter, ratedBy, artistId, artistName);
 }

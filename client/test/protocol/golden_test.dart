@@ -247,10 +247,7 @@ Map<String, Envelope> goldens() => {
     ),
   ),
   'result_ok_rate': result(
-    Result(
-      commandId: 'c13',
-      rate: RateResult(tracks: 12, nowPlayingRating: 0),
-    ),
+    Result(commandId: 'c13', rate: RateResult(tracks: 12, nowPlayingRating: 0)),
   ),
   'command_search_rated_by': command(
     Command(
@@ -283,7 +280,10 @@ Map<String, Envelope> goldens() => {
                 title: 'Jóga',
                 rating: 3,
               ),
-              Track(ref: TrackRef(source: 'local', id: '2'), title: 'Hunter'),
+              Track(
+                ref: TrackRef(source: 'local', id: '2'),
+                title: 'Hunter',
+              ),
             ],
           ),
         ],

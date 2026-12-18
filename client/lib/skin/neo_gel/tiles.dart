@@ -11,6 +11,7 @@ import '../../ui/track_info.dart';
 import '../common.dart';
 import '../skin.dart';
 import '../skin_scope.dart';
+import '../star_rater.dart';
 import 'controls.dart';
 import 'materials.dart';
 import 'poll_pie.dart';
@@ -422,7 +423,11 @@ class NeoGelPlayingTile extends StatelessWidget {
                       key: const Key('elapsed'),
                       style: times,
                     ),
-                    const Spacer(),
+                    Expanded(
+                      child: Center(
+                        child: _rater(context, scale) ?? const SizedBox(),
+                      ),
+                    ),
                     Text(
                       '−${formatClock(math.max(duration - elapsed, 0))}',
                       key: const Key('remaining'),
@@ -431,6 +436,12 @@ class NeoGelPlayingTile extends StatelessWidget {
                   ],
                 ),
               ],
+              if (bar == null)
+                if (_rater(context, scale) case final rater?)
+                  Padding(
+                    padding: EdgeInsets.only(top: 8 * scale),
+                    child: Center(child: rater),
+                  ),
               if (d.transport case final tr? when tr.hasControls) ...[
                 SizedBox(height: 8 * scale),
                 NeoGelTransportBar(tr, scale: scale),
@@ -439,6 +450,19 @@ class NeoGelPlayingTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+
+  Widget? _rater(BuildContext context, double scale) {
+    final rating = d.rating;
+    if (rating == null) return null;
+    final t = context.tokens;
+    return StarRater(
+      value: rating,
+      onRate: d.onRate,
+      size: 18 * scale,
+      colour: t.color(Tk.balloon),
+      emptyColour: glassWhite(t, .4),
     );
   }
 

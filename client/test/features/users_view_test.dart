@@ -348,4 +348,17 @@ void main() {
       expect(find.byKey(Key('member-$a')), findsNothing);
     }
   });
+
+  testWidgets('you can share your ratings from your profile', (tester) async {
+    final (browser, _) = await openUsers(tester);
+    await openMember(tester, 'u_jo');
+    await tester.tap(find.byKey(const Key('member-editProfile')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('profile-public-ratings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('profile-save')));
+    await tester.pumpAndSettle();
+    final body = browser.bodies['PUT /api/me/profile']!.single!;
+    expect(body, {'publicRatings': true});
+  });
 }
