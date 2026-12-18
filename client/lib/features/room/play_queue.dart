@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/poll.dart';
 import '../../domain/queue_timing.dart';
+import '../../fx/fx_host.dart';
 import '../../motion/choreographed_queue.dart';
 import '../../motion/motion_scope.dart';
 import '../../motion/queue_choreographer.dart';
@@ -15,6 +16,7 @@ import '../../skin/skin_scope.dart';
 import '../../state/room_state.dart';
 import '../../ui/size_reporter.dart';
 import 'poll_slot.dart';
+import 'queue_fx.dart';
 import 'queue_menu.dart';
 import 'queue_text.dart';
 import 'queue_view.dart';
@@ -44,6 +46,7 @@ class PlayQueue extends StatefulWidget {
     this.canVote = false,
     this.padding = EdgeInsets.zero,
     this.clock = _wallClock,
+    this.active = true,
   });
 
   final RoomView view;
@@ -57,12 +60,15 @@ class PlayQueue extends StatefulWidget {
   final EdgeInsets padding;
   final LocalClock clock;
 
+  /// False while another tab covers the queue.
+  final bool active;
+
   @override
   State<PlayQueue> createState() => _PlayQueueState();
 }
 
 class _PlayQueueState extends State<PlayQueue>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, QueueFx {
   late final Ticker _ticker;
   final _scroll = ScrollController();
   final _slot = ValueNotifier<(double, double)?>(null);
@@ -79,17 +85,32 @@ class _PlayQueueState extends State<PlayQueue>
 
   RoomState get _room => widget.view.room;
 
+  @override
+  QueueChoreographer get fxChoreographer => widget.choreographer;
+
+  @override
+  bool get fxActive => widget.active;
+
+  @override
+  FxPoint? get fxCometSource =>
+      FxPoint.of(_stackKey.currentContext, alignment: Alignment.topRight);
+
+  @override
+  Rect? get fxViewport => visibleRect(_stackKey.currentContext);
+
   int? get _serverNow => widget.view.serverNow(widget.clock());
 
   @override
   void initState() {
     super.initState();
     _ticker = createTicker((_) => _tick())..start();
+    fxListen();
   }
 
   @override
   void didUpdateWidget(PlayQueue old) {
     super.didUpdateWidget(old);
+    fxListen();
     final next = widget.view;
     if (!identical(old.view.room, next.room) ||
         old.view.status != next.status) {
@@ -118,6 +139,7 @@ class _PlayQueueState extends State<PlayQueue>
 
   @override
   void dispose() {
+    fxDispose();
     _deadline?.cancel();
     _ticker.dispose();
     _scroll.dispose();
@@ -204,7 +226,9 @@ class _PlayQueueState extends State<PlayQueue>
     }
   }
 
-  void _burst(Offset globalCentre) {
+  void _burst(FxPoint at) => fxBurst(at, _widgetBurst);
+
+  void _widgetBurst(Offset globalCentre) {
     final stack = _stackKey.currentContext?.findRenderObject() as RenderBox?;
     if (stack == null || !mounted) return;
     final centre = stack.globalToLocal(globalCentre);
@@ -312,6 +336,7 @@ class _PlayQueueState extends State<PlayQueue>
     pending: _pending[e.id]?.$2,
     onVote: (choice) => _vote(e, choice),
     onWin: effects ? _burst : null,
+    onKept: effects ? fxKept : null,
     builder: builder,
   );
 
@@ -405,6 +430,7 @@ class _PlayQueueState extends State<PlayQueue>
               skipping: _skipping.contains(e.id),
               poll: poll,
               voteFailed: failed,
+              avatarAnchor: fxAvatar(e.id),
             ),
           ),
         );

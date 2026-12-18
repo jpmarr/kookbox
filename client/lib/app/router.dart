@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../features/display/display_page.dart';
 import '../features/handoff/handoff_page.dart';
+import '../features/fx_demo/fx_demo_page.dart';
 import '../features/motion_demo/motion_demo_page.dart';
 import '../features/skins_demo/skins_demo_page.dart';
 import '../features/pair/pair_page.dart';
@@ -23,6 +24,7 @@ const _openRoutes = {
   '/handoff',
   '/motion',
   '/skins',
+  '/fx',
 };
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -68,6 +70,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (demosEnabled) ...[
         GoRoute(path: '/motion', builder: (_, _) => const MotionDemoPage()),
         GoRoute(path: '/skins', builder: (_, _) => const SkinsDemoPage()),
+        GoRoute(path: '/fx', builder: (_, _) => const FxDemoPage()),
       ],
       GoRoute(path: '/pair', builder: (_, _) => const PairPage()),
       GoRoute(

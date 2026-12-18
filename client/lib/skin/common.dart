@@ -177,6 +177,50 @@ class _SnowPainter extends CustomPainter {
   bool shouldRepaint(_SnowPainter old) => old.color != color;
 }
 
+/// A still scatter of petals, drawn when effects are off.
+class PetalStill extends StatelessWidget {
+  const PetalStill({super.key, required this.colors});
+
+  final List<Color> colors;
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(
+      key: const Key('fx-petals'),
+      painter: _PetalPainter(colors),
+    ),
+  );
+}
+
+class _PetalPainter extends CustomPainter {
+  _PetalPainter(this.colors);
+
+  final List<Color> colors;
+
+  static final _petals = List.generate(36, (i) {
+    final r = math.Random(i + 101);
+    return (r.nextDouble(), r.nextDouble(), r.nextDouble() * math.pi);
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final (i, (x, y, a)) in _petals.indexed) {
+      canvas
+        ..save()
+        ..translate(x * size.width, y * size.height)
+        ..rotate(a);
+      canvas.drawOval(
+        const Rect.fromLTWH(-5, -2.5, 10, 5),
+        Paint()..color = colors[i % colors.length].withValues(alpha: .55),
+      );
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PetalPainter old) => !listEquals(old.colors, colors);
+}
+
 class HeroProgress extends StatelessWidget {
   const HeroProgress({super.key, required this.data, required this.bar});
 

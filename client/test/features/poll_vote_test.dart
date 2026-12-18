@@ -1,6 +1,8 @@
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/features/room/play_queue.dart';
+import 'package:kookbox_client/fx/fx_cue.dart';
+import 'package:kookbox_client/fx/fx_host.dart';
 import 'package:kookbox_client/motion/fx_level.dart';
 import 'package:kookbox_client/motion/queue_choreographer.dart';
 import 'package:kookbox_client/net/room_connection.dart';
@@ -16,10 +18,15 @@ import 'play_queue_test.dart' show frame, room, seeded, self, settle, song;
 
 /// Feeds every reduced state, like the room page, and rebuilds once per call.
 class FeedHost extends StatefulWidget {
-  const FeedHost({super.key, required this.initial, this.canVote = true});
+  const FeedHost({
+    super.key,
+    required this.initial,
+    this.canVote = true,
+    this.active = true,
+  });
 
   final RoomState initial;
-  final bool canVote;
+  final bool canVote, active;
 
   @override
   State<FeedHost> createState() => FeedHostState();
@@ -70,6 +77,7 @@ class FeedHostState extends State<FeedHost> {
     canSkip: true,
     canVote: widget.canVote,
     clock: () => now,
+    active: widget.active,
   );
 }
 
@@ -78,11 +86,12 @@ Future<FeedHostState> pumpFeed(
   RoomState state, {
   FxLevel fx = FxLevel.full,
   bool reduced = false,
+  bool active = true,
 }) async {
   final key = GlobalKey<FeedHostState>();
   await pumpSkinned(
     tester,
-    FeedHost(key: key, initial: state),
+    FeedHost(key: key, initial: state, active: active),
     fx: fx,
     reduced: reduced,
   );
@@ -132,6 +141,11 @@ final bursts = find.byWidgetPredicate(
 );
 
 final pie = find.byKey(const Key('poll-pie'));
+
+List<FxCue> cues(WidgetTester tester) =>
+    tester.state<FxHostState>(find.byType(FxHost)).emitted;
+
+int winBursts(WidgetTester tester) => cues(tester).whereType<WinBurst>().length;
 
 void main() {
   testWidgets('a live poll grows in with buttons that vote', (tester) async {
@@ -194,7 +208,8 @@ void main() {
     await settle(tester);
     expect(pie, findsNothing);
     expect(find.byKey(const Key('tile-vote-failed')), findsOneWidget);
-    expect(bursts, findsNothing);
+    expect(winBursts(tester), 0);
+    expect(cues(tester).whereType<Confetti>(), hasLength(1));
   });
 
   testWidgets('a cancelled poll shrinks away without a badge', (tester) async {
@@ -239,10 +254,9 @@ void main() {
       ]);
       await tester.pump(frame);
       await tester.pump(frame);
-      expect(bursts, findsOneWidget);
-      expect(find.byType(NeoGelPollBurst), findsOneWidget);
+      expect(winBursts(tester), 1);
       await settle(tester);
-      expect(bursts, findsNothing);
+      expect(winBursts(tester), 1);
       expect(find.text('Song a'), findsNothing);
     },
   );
@@ -263,7 +277,7 @@ void main() {
     ]);
     await tester.pump(frame);
     await tester.pump(frame);
-    expect(bursts, findsOneWidget);
+    expect(winBursts(tester), 1);
   });
 
   testWidgets('reduced motion and fx off never burst', (tester) async {
@@ -398,7 +412,7 @@ void main() {
     ]);
     await tester.pump(frame);
     await tester.pump(frame);
-    expect(bursts, findsOneWidget);
+    expect(winBursts(tester), 1);
   });
 
   testWidgets('replayed poll endings never burst', (tester) async {
@@ -415,6 +429,7 @@ void main() {
     ], replayed: true);
     await tester.pump(frame);
     await tester.pump(frame);
+    expect(winBursts(tester), 0);
     expect(bursts, findsNothing);
   });
 
