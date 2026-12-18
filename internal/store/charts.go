@@ -35,7 +35,7 @@ type Chart struct {
 	run     func(ctx context.Context, s *Store, q chartQuery) ([]ChartEntry, error)
 }
 
-// ChartEntry is one ranked row. Tracks carry their source and public ref.
+// ChartEntry is one ranked row; tracks carry their source and public ref.
 type ChartEntry struct {
 	Rank    int
 	ID      string
@@ -79,10 +79,10 @@ var charts = []Chart{
 		run: narky},
 }
 
-// Charts lists every chart, top-level ones first in display order.
+// Charts lists every chart in display order.
 func Charts() []Chart { return slices.Clone(charts) }
 
-// Chart ranks a room's events for chartID, drilling into parentID when the chart has a parent, in the room's zone.
+// Chart ranks a room's play events for chartID, drilling into parentID.
 func (s *Store) Chart(ctx context.Context, roomID int64, chartID, parentID string, loc *time.Location) (Chart, string, []ChartEntry, error) {
 	i := slices.IndexFunc(charts, func(c Chart) bool { return c.ID == chartID })
 	if i < 0 {

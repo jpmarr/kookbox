@@ -48,7 +48,6 @@ func (f *chartFixture) played(t *testing.T, track int64, subject string, ms int6
 	f.log(t, f.room, "played", track, "", subject, f.day1, map[string]any{"duration_ms": ms})
 }
 
-// newChartFixture scripts a room's log over two days in New York, plus a second room that must never leak in.
 func newChartFixture(t *testing.T) *chartFixture {
 	t.Helper()
 	s := openTemp(t)

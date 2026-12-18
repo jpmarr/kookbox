@@ -10,6 +10,7 @@ import (
 	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
 	"github.com/jpmarr/kookbox/internal/auth"
 	"github.com/jpmarr/kookbox/internal/gateway"
+	"github.com/jpmarr/kookbox/internal/room"
 	"github.com/jpmarr/kookbox/internal/rules"
 	"github.com/jpmarr/kookbox/internal/store"
 	"github.com/jpmarr/kookbox/internal/store/db"
@@ -39,28 +40,27 @@ func chartInfo(c store.Chart) *kookboxv1.ChartInfo {
 	return &kookboxv1.ChartInfo{Id: c.ID, Name: c.Name, Entity: chartEntities[c.Entity], Parent: chartEntities[c.Parent], DrillTo: c.DrillTo}
 }
 
-// room resolves the joined room, refusing callers who can't join it.
-func (c *charter) room(ctx context.Context, p auth.Principal, slug string) (db.Room, *kookboxv1.Error) {
+func (c *charter) joined(ctx context.Context, p auth.Principal, slug string) (db.Room, *kookboxv1.Error) {
 	if slug == "" {
 		return db.Room{}, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "join a room to see charts")
 	}
-	room, err := c.st.GetRoomBySlug(ctx, slug)
+	r, err := c.st.GetRoomBySlug(ctx, slug)
 	if errors.Is(err, sql.ErrNoRows) {
-		return room, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown room")
+		return r, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown room")
 	}
 	if err != nil {
 		c.log.Error("chart room lookup failed", "room", slug, "err", err)
-		return room, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")
+		return r, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")
 	}
-	if c.access != nil && !c.access.ForRoom(room.ID).Allows(p.UserID, rules.Join) {
-		return room, searchErr(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "you aren't in this room")
+	if c.access != nil && !c.access.ForRoom(r.ID).Allows(p.UserID, rules.Join) {
+		return r, searchErr(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "you aren't in this room")
 	}
-	return room, nil
+	return r, nil
 }
 
-// ListCharts lists every chart; drill-down charts are opened from an entry of a chart that names them.
+// ListCharts lists every chart.
 func (c *charter) ListCharts(ctx context.Context, p auth.Principal, slug string, _ *kookboxv1.ListCharts) (*kookboxv1.ListChartsResult, *kookboxv1.Error) {
-	if _, e := c.room(ctx, p, slug); e != nil {
+	if _, e := c.joined(ctx, p, slug); e != nil {
 		return nil, e
 	}
 	out := &kookboxv1.ListChartsResult{}
@@ -70,13 +70,13 @@ func (c *charter) ListCharts(ctx context.Context, p auth.Principal, slug string,
 	return out, nil
 }
 
-// GetChart ranks the joined room's play log, with days counted in the room's time zone.
+// GetChart ranks the joined room's play log.
 func (c *charter) GetChart(ctx context.Context, p auth.Principal, slug string, q *kookboxv1.GetChart) (*kookboxv1.GetChartResult, *kookboxv1.Error) {
-	room, e := c.room(ctx, p, slug)
+	r, e := c.joined(ctx, p, slug)
 	if e != nil {
 		return nil, e
 	}
-	ch, title, entries, err := c.st.Chart(ctx, room.ID, q.GetChartId(), q.GetParentId(), c.zone(room.TimeZone))
+	ch, title, entries, err := c.st.Chart(ctx, r.ID, q.GetChartId(), q.GetParentId(), room.Zone(r.TimeZone, c.log))
 	switch {
 	case errors.Is(err, store.ErrNoChart):
 		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown chart")
@@ -95,16 +95,4 @@ func (c *charter) GetChart(ctx context.Context, p auth.Principal, slug string, q
 		out.Entries = append(out.Entries, pe)
 	}
 	return out, nil
-}
-
-func (c *charter) zone(name string) *time.Location {
-	if name == "" {
-		return time.Local
-	}
-	loc, err := time.LoadLocation(name)
-	if err != nil {
-		c.log.Error("room time zone unavailable; using the server's", "zone", name, "err", err)
-		return time.Local
-	}
-	return loc
 }

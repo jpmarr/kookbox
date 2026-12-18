@@ -525,7 +525,6 @@ func (s *session) unavailable(id string, missing bool, detail string) bool {
 	return missing
 }
 
-// serviceCommand runs a command answered outside the room actor, passing the joined room's slug or "".
 func serviceCommand[Req, Res any](s *session, id string, req *Req,
 	call func(context.Context, auth.Principal, string, *Req) (*Res, *kookboxv1.Error),
 	result func(*Res) *kookboxv1.Result) {

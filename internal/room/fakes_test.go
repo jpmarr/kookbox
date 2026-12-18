@@ -308,7 +308,6 @@ func (m *memStore) Commit(_ context.Context, _ int64, c Change, _ time.Time) err
 	return nil
 }
 
-// logLine renders a play event as "kind track entry by subject", with "-" for blanks.
 func logLine(ev PlayEvent) string {
 	track, entry := ev.TrackID, int64(0)
 	if ev.Entry != nil {
