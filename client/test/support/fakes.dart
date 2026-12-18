@@ -61,7 +61,9 @@ class FakeTransport implements Transport {
 class FakeAudio implements AudioOutput {
   final _events = StreamController<AudioEvent>.broadcast(sync: true);
   final played = <String>[];
+  final volumes = <double>[];
   int stops = 0;
+  bool disposed = false;
   Object? refuse;
   @override
   double? positionSeconds;
@@ -78,10 +80,13 @@ class FakeAudio implements AudioOutput {
   @override
   void stop() => stops++;
 
+  @override
+  set volume(double value) => volumes.add(value);
+
   void emit(AudioEvent e) => _events.add(e);
 
   @override
-  void dispose() {}
+  void dispose() => disposed = true;
 }
 
 class FakeBrowser implements Browser {
@@ -110,6 +115,7 @@ class FakeBrowser implements Browser {
   final settings = <String, String>{};
   final transports = <FakeTransport>[];
   final audio = FakeAudio();
+  final otherAudio = <String, FakeAudio>{};
   final wakeupController = StreamController<void>.broadcast();
   final posted = <String>[];
   int reloads = 0;
@@ -280,7 +286,11 @@ class FakeBrowser implements Browser {
   }
 
   @override
-  AudioOutput createAudio() => audio;
+  AudioOutput createAudio({String id = speakerAudioId}) =>
+      id == speakerAudioId ? audio : otherAudio[id] = FakeAudio();
+
+  @override
+  String assetUrl(String key) => 'assets/$key';
 
   @override
   void reload() => reloads++;

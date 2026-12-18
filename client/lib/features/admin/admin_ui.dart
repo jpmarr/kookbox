@@ -105,8 +105,18 @@ class StatusChip extends StatelessWidget {
   }
 }
 
+final _soundLabels = {
+  Tk.sound(SoundSlot.request): 'Request added',
+  Tk.sound(SoundSlot.pollStart): 'Poll starts',
+  Tk.sound(SoundSlot.pollEnd): 'Poll ends',
+  Tk.sound(SoundSlot.track): 'Track changes',
+  Tk.sound(SoundSlot.event): 'Event starts',
+  Tk.soundVolume: 'Cue volume',
+};
+
 String tokenLabel(String key) {
   if (key == Tk.artAccent) return 'Accent from album art';
+  if (_soundLabels[key] case final label?) return label;
   final last = key.split('.').last;
   final words = last
       .replaceAllMapped(RegExp(r'([a-z])([A-Z0-9])'), (m) => '${m[1]} ${m[2]}')

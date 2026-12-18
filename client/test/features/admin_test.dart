@@ -223,6 +223,38 @@ void main() {
     expect(find.byKey(const Key('room-menu')), findsOneWidget);
   });
 
+  testWidgets('sound cues pick from a list and preview the pick', (
+    tester,
+  ) async {
+    wide(tester);
+    final browser = await openAdmin(tester);
+    final choice = find.byKey(const Key('choice-sound.event'));
+    await tester.dragUntilVisible(
+      choice,
+      find.byType(Scrollable).first,
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Event starts'), findsOneWidget);
+    expect(
+      tester
+          .widget<IconButton>(find.byKey(const Key('preview-sound.event')))
+          .onPressed,
+      isNull,
+    );
+    await tester.tap(choice);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sleigh bell').last);
+    await tester.pumpAndSettle();
+    final preview = browser.otherAudio['kookbox-cue-preview']!;
+    expect(preview.played, ['assets/assets/sounds/sleigh-bell.wav']);
+    expect(preview.volumes, [.6]);
+    expect(save(tester, 'theme-apply').onPressed, isNotNull);
+
+    await tester.tap(find.byKey(const Key('preview-sound.event')));
+    await tester.pump();
+    expect(preview.played, hasLength(2));
+  });
   group('events', () {
     pb.RoomEvent christmas() => pb.RoomEvent(
       id: 'christmas',

@@ -19,9 +19,22 @@ abstract final class Tk {
   static const spaceUnit = 'space.unit';
   static const elevation = 'elevation';
   static const artAccent = 'art.accent';
+  static const soundVolume = 'sound.volume';
 
   static String avatar(String name) => 'avatar.$name';
+  static String sound(SoundSlot slot) => 'sound.${slot.name}';
 }
+
+enum SoundSlot { request, pollStart, pollEnd, track, event }
+
+const cueSounds = ['chime', 'ding', 'pop', 'whoosh', 'jingle', 'sleigh-bell'];
+
+const soundOff = 'off';
+
+final soundDefaults = <String, Object>{
+  for (final slot in SoundSlot.values) Tk.sound(slot): soundOff,
+  Tk.soundVolume: .6,
+};
 
 const avatarColourNames = [
   'red',
@@ -73,4 +86,7 @@ final coreTokenSpecs = <TokenSpec>[
   const TokenSpec.number(Tk.elevation, min: 0, max: 24),
   const TokenSpec.flag(Tk.artAccent),
   for (final name in avatarColourNames) TokenSpec.color(Tk.avatar(name)),
+  for (final slot in SoundSlot.values)
+    TokenSpec.choice(Tk.sound(slot), const [soundOff, ...cueSounds]),
+  const TokenSpec.number(Tk.soundVolume, min: 0, max: 1),
 ];

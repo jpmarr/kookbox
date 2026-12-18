@@ -7,6 +7,7 @@ import '../../theme/core_tokens.dart';
 import '../../theme/tokens.dart';
 import 'admin_ui.dart';
 import 'color_picker.dart';
+import 'sound_choice.dart';
 
 const _swatchRim = Color(
   0x66FFFFFF,
@@ -24,6 +25,7 @@ const _groups = [
   ('Shape & gel', ['radius.', 'space.', 'elevation', 'rule.', 'gel.']),
   ('Background shader', ['bg.']),
   ('Avatars', ['avatar.']),
+  ('Sound', ['sound.']),
 ];
 
 String tokenGroup(String key) {
@@ -301,6 +303,9 @@ class TokenRow extends StatelessWidget {
         ),
       );
     }
+    if (spec.key.startsWith('sound.')) {
+      return const Icon(Icons.notifications_active_outlined, size: 18);
+    }
     return Icon(switch (spec.type) {
       TokenType.number => Icons.tune,
       TokenType.flag => Icons.toggle_on_outlined,
@@ -351,6 +356,15 @@ class TokenRow extends StatelessWidget {
     final bool b => Switch(
       key: Key('switch-${spec.key}'),
       value: b,
+      onChanged: enabled ? onChanged : null,
+    ),
+    final String s when spec.choices.contains(soundOff) => SoundChoice(
+      key: Key('choice-${spec.key}'),
+      tokenKey: spec.key,
+      value: s,
+      choices: spec.choices,
+      volume: tokens[Tk.soundVolume] as double? ?? 1,
+      fill: fill,
       onChanged: enabled ? onChanged : null,
     ),
     final String s => SegmentedButton<String>(

@@ -58,6 +58,7 @@ class MinimalSkin extends Skin {
       Tk.avatar('indigo'): const Color(0xFF34306E),
       Tk.avatar('pink'): const Color(0xFFC2185B),
       _rule: 1.0,
+      ...soundDefaults,
     },
   );
 

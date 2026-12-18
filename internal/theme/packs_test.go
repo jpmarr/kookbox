@@ -29,6 +29,13 @@ func TestBuiltinChristmasPack(t *testing.T) {
 	if len(errs) > 0 || patch["gel.frost"].Number != 1 || patch["bg.artTint"].Flag || patch["color.accent"].Str != "#FFFF4058" {
 		t.Fatalf("neo-gel patch %v %v", patch, errs)
 	}
+	for _, skin := range []string{"neo-gel", "minimal"} {
+		s, _ := Builtin().Skin(skin)
+		patch, errs := s.Validate(p.Variants[skin].Patch)
+		if len(errs) > 0 || patch["sound.event"].Str != "sleigh-bell" || patch["sound.request"].Str != "jingle" {
+			t.Fatalf("%s sound cues %v %v", skin, patch, errs)
+		}
+	}
 	loc := time.UTC
 	for day, active := range map[string]bool{"2026-11-30T23:59:59Z": false, "2026-12-01T00:00:00Z": true, "2026-12-18T12:00:00Z": true,
 		"2027-01-01T23:59:59Z": true, "2027-01-02T00:00:00Z": false} {

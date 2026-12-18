@@ -108,5 +108,19 @@
     ],
     "want": {"tokens": {"color.accent": "#FFFF4058"}, "fx": [], "activeEventId": "christmas"},
     "roomErrors": []
+  },
+  {
+    "name": "sound cues: an event's cue overrides the room's, invalid sounds are dropped",
+    "skin": "minimal",
+    "room": "{\"sound.event\": \"chime\", \"sound.track\": \"pop\", \"sound.volume\": 0.3, \"sound.request\": \"kazoo\"}",
+    "events": [
+      {"id": "christmas", "priority": 10, "patch": {"sound.event": "sleigh-bell", "sound.request": "jingle"}, "fx": []}
+    ],
+    "want": {
+      "tokens": {"sound.event": "sleigh-bell", "sound.track": "pop", "sound.volume": 0.3, "sound.request": "jingle"},
+      "fx": [],
+      "activeEventId": "christmas"
+    },
+    "roomErrors": ["sound.request"]
   }
 ]
