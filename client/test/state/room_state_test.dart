@@ -353,47 +353,41 @@ void main() {
       expect(s.pausedBy, 'amy');
     });
 
-    test(
-      'pausedBy follows the live pause and survives a same-epoch resync',
-      () {
-        Event ev(int seq, Event e) => e
-          ..roomId = room
-          ..seq = Int64(seq);
-        Event snap(int seq, String epoch, {bool paused = true}) => ev(
-          seq,
+    test('pausedBy follows the live pause and a snapshot clears it', () {
+      Event ev(int seq, Event e) => e
+        ..roomId = room
+        ..seq = Int64(seq);
+      Event snap(int seq, String epoch, {bool paused = true}) => ev(
+        seq,
+        Event(
+          snapshot: Snapshot(epoch: epoch, paused: paused),
+        ),
+      );
+      var s = applyEvent(
+        seeded([]),
+        ev(
+          6,
           Event(
-            snapshot: Snapshot(epoch: epoch, paused: paused),
+            transportChanged: TransportChanged(paused: true, byUserId: 'amy'),
           ),
-        );
-        var s = applyEvent(
-          seeded([]),
-          ev(
-            6,
-            Event(
-              transportChanged: TransportChanged(paused: true, byUserId: 'amy'),
-            ),
+        ),
+      );
+      expect(s.pausedBy, 'amy');
+      final resynced = applyEvent(s, snap(7, 'e1'));
+      expect(resynced.paused, isTrue);
+      expect(resynced.pausedBy, isNull);
+      s = applyEvent(
+        s,
+        ev(
+          7,
+          Event(
+            transportChanged: TransportChanged(paused: false, byUserId: 'bob'),
           ),
-        );
-        expect(s.pausedBy, 'amy');
-        expect(applyEvent(s, snap(7, 'e1')).pausedBy, 'amy');
-        expect(applyEvent(s, snap(7, 'e2')).pausedBy, isNull);
-        expect(applyEvent(s, snap(7, 'e1', paused: false)).pausedBy, isNull);
-        s = applyEvent(
-          s,
-          ev(
-            7,
-            Event(
-              transportChanged: TransportChanged(
-                paused: false,
-                byUserId: 'bob',
-              ),
-            ),
-          ),
-        );
-        expect(s.paused, isFalse);
-        expect(s.pausedBy, isNull);
-      },
-    );
+        ),
+      );
+      expect(s.paused, isFalse);
+      expect(s.pausedBy, isNull);
+    });
   });
 
   group('policy windows', () {

@@ -327,12 +327,6 @@ class MinimalSkin extends Skin {
             ?SourceLink.of(e.track),
             if (d.poll case final poll?) _pollRow(context, poll),
             if (d.voteFailed) Text('VOTE FAILED', style: _label(t)),
-            if (d.transport?.status case final status?)
-              Text(
-                status.toUpperCase(),
-                key: const Key('paused-by'),
-                style: _label(t).copyWith(color: t.color(Tk.onSurface)),
-              ),
             if (d.progress case final progress? when d.elapsedMs != null)
               Padding(
                 padding: EdgeInsets.only(top: u, right: u * 2),
@@ -349,12 +343,18 @@ class MinimalSkin extends Skin {
                   ),
                 ),
               ),
-            if (d.transport case final tr? when tr.hasControls)
-              Padding(
-                padding: EdgeInsets.only(top: u, right: u * 2),
-                child: _transportBar(context, tr),
-              ),
           ],
+          if (d.transport?.status case final status?)
+            Text(
+              status.toUpperCase(),
+              key: const Key('paused-by'),
+              style: _label(t).copyWith(color: t.color(Tk.onSurface)),
+            ),
+          if (d.transport case final tr? when tr.hasControls)
+            Padding(
+              padding: EdgeInsets.only(top: u, right: u * 2),
+              child: _transportBar(context, tr),
+            ),
         ],
       ),
     );
@@ -399,6 +399,7 @@ class MinimalSkin extends Skin {
                       child: VolumeSlider(
                         d: d,
                         value: v,
+                        inset: 2,
                         theme: SliderTheme.of(context).copyWith(
                           trackHeight: 2,
                           trackShape: const RectangularSliderTrackShape(),

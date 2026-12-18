@@ -60,6 +60,7 @@ class NeoGelTransportBar extends StatelessWidget {
                         d: d,
                         value: v,
                         height: 32 * scale,
+                        inset: 13 * scale,
                         theme: _sliderTheme(context, t),
                       ),
                     ),

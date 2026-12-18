@@ -88,6 +88,7 @@ class _PlayQueueState extends State<PlayQueue>
     (v) => _command(
       Command(setVolume: SetVolume(volume: v)),
       'Could not change the volume',
+      tag: 'volume-error',
     ),
   );
   var _toggling = false;
@@ -300,7 +301,7 @@ class _PlayQueueState extends State<PlayQueue>
   bool _allowed(String permission, bool fallback) =>
       _room.allows(permission, fallback: fallback);
 
-  Future<bool> _command(Command cmd, String failure) async {
+  Future<bool> _command(Command cmd, String failure, {String? tag}) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
     String? error;
     try {
@@ -311,7 +312,10 @@ class _PlayQueueState extends State<PlayQueue>
       error = '$e';
     }
     if (error != null && messenger != null && mounted) {
-      toastVia(messenger, ToastData('$failure: $error', kind: ToastKind.error));
+      toastVia(
+        messenger,
+        ToastData('$failure: $error', kind: ToastKind.error, tag: tag),
+      );
     }
     return error == null;
   }
@@ -412,10 +416,12 @@ class _PlayQueueState extends State<PlayQueue>
           : widget.nameOf?.call(by),
       stalled: _room.stalled,
       busy: _toggling,
+      live: widget.view.status == LinkStatus.live,
       onToggle: widget.canTransport && !banned ? _toggle : null,
       volume: widget.canVolume && !banned ? _volume.shown : null,
       onVolume: _volume.drag,
       onVolumeEnd: (v) => unawaited(_volume.end(v)),
+      onVolumeCancel: _volume.cancel,
     );
   }
 
@@ -527,7 +533,11 @@ class _PlayQueueState extends State<PlayQueue>
           controller: _scroll,
           padding: widget.padding,
           children: [
-            if (nowPlaying == null) const NowPlaying(entry: null),
+            if (nowPlaying == null)
+              NowPlaying(
+                entry: null,
+                transport: _room.paused ? _transport() : null,
+              ),
             ChoreographedQueue(
               choreographer: widget.choreographer,
               historyLimit: playedLimit,
@@ -576,15 +586,17 @@ class _PlayQueueState extends State<PlayQueue>
     left: 0,
     right: 0,
     child: Offstage(
-      child: TickerMode(
-        enabled: false,
-        child: SizeReporter(
-          onHeight: (h) {
-            if (_playingExtent == null || (h - _playingExtent!).abs() > .5) {
-              setState(() => _playingExtent = h);
-            }
-          },
-          child: _playing(e, effects: false),
+      child: ExcludeFocus(
+        child: TickerMode(
+          enabled: false,
+          child: SizeReporter(
+            onHeight: (h) {
+              if (_playingExtent == null || (h - _playingExtent!).abs() > .5) {
+                setState(() => _playingExtent = h);
+              }
+            },
+            child: _playing(e, effects: false),
+          ),
         ),
       ),
     ),

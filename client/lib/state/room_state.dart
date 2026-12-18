@@ -88,7 +88,7 @@ class RoomState {
   final List<QueueEntry> queue;
   final bool paused;
 
-  /// Who paused the room, when the pause was seen live this epoch.
+  /// Who paused the room, when that pause was seen live; a snapshot clears it.
   final String? pausedBy;
   final int? volume;
   final bool stalled;
@@ -319,7 +319,6 @@ RoomState applyEvent(RoomState state, Event event) {
           : null,
       queue: s.queue,
       paused: s.paused,
-      pausedBy: s.paused && state.epoch == s.epoch ? state.pausedBy : null,
       volume: s.hasVolume() ? s.volume : null,
       stalled: s.stalled,
       bans: s.bans,

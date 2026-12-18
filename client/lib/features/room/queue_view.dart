@@ -7,15 +7,21 @@ import '../../skin/skin_scope.dart';
 export '../../ui/track_info.dart';
 
 class NowPlaying extends StatelessWidget {
-  const NowPlaying({super.key, required this.entry, this.large = false});
+  const NowPlaying({
+    super.key,
+    required this.entry,
+    this.large = false,
+    this.transport,
+  });
 
   final QueueEntry? entry;
   final bool large;
+  final TransportData? transport;
 
   @override
   Widget build(BuildContext context) => context.skin.playingTile(
     context,
-    PlayingData(entry: entry, large: large),
+    PlayingData(entry: entry, large: large, transport: transport),
   );
 }
 

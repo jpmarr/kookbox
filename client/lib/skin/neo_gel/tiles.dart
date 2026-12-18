@@ -250,16 +250,29 @@ class NeoGelPlayingTile extends StatelessWidget {
         child: GlassPanel(
           radius: radius,
           padding: const EdgeInsets.all(18),
-          child: Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Icon(Icons.music_off, color: glassWhite(t, .5)),
-              const SizedBox(width: 12),
-              Flexible(
-                child: Text(
-                  'Nothing playing',
-                  style: figtree(16 * scale, 600, glassWhite(t, .7)),
-                ),
+              Row(
+                children: [
+                  Icon(Icons.music_off, color: glassWhite(t, .5)),
+                  const SizedBox(width: 12),
+                  Flexible(
+                    child: Text(
+                      d.transport?.status ?? 'Nothing playing',
+                      key: d.transport?.status == null
+                          ? null
+                          : const Key('paused-by'),
+                      style: figtree(16 * scale, 600, glassWhite(t, .7)),
+                    ),
+                  ),
+                ],
               ),
+              if (d.transport case final tr? when tr.hasControls) ...[
+                SizedBox(height: 12 * scale),
+                NeoGelTransportBar(tr, scale: scale),
+              ],
             ],
           ),
         ),

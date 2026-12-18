@@ -71,12 +71,25 @@ void main() {
       v.end(80);
       async.flushMicrotasks();
       expect(v.shown.value, 80);
-      v.sync(80);
       answerAll();
       async.flushMicrotasks();
+      expect(v.shown.value, 80, reason: 'the reply can beat the room update');
+      v.sync(80);
       expect(v.shown.value, 80);
       v.sync(40);
-      expect(v.shown.value, 40);
+      expect(v.shown.value, 40, reason: 'released once the room caught up');
+    });
+  });
+
+  test('releases a confirmed value if the room update never comes', () {
+    fakeAsync((async) {
+      final v = control()..sync(50);
+      v.end(70);
+      answerAll();
+      async.flushMicrotasks();
+      expect(v.shown.value, 70);
+      async.elapse(const Duration(seconds: 2));
+      expect(v.shown.value, 50);
     });
   });
 
@@ -88,6 +101,34 @@ void main() {
       replies.single.complete(false);
       async.flushMicrotasks();
       expect(v.shown.value, 50);
+    });
+  });
+
+  test('an older release never ends a newer drag at the same value', () {
+    fakeAsync((async) {
+      final v = control()..sync(50);
+      v.drag(70);
+      v.end(70);
+      async.elapse(const Duration(milliseconds: 200));
+      v.drag(80);
+      v.drag(70);
+      answerAll();
+      async.flushMicrotasks();
+      v.sync(20);
+      expect(v.shown.value, 70, reason: 'the second drag is still held');
+    });
+  });
+
+  test('a cancelled drag shows the room again', () {
+    fakeAsync((async) {
+      final v = control()..sync(50);
+      v.drag(75);
+      v.cancel();
+      expect(v.shown.value, 50);
+      v.sync(60);
+      expect(v.shown.value, 60);
+      async.elapse(const Duration(milliseconds: 300));
+      expect(sent, [75]);
     });
   });
 }
