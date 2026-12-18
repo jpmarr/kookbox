@@ -112,6 +112,7 @@ class RoomConnection {
   StreamSubscription<void>? _wakeups;
   StreamSubscription<void>? _hides;
   bool _hidden = false;
+  int _attempt = 0;
   Timer? _retry;
   int? _retryAt;
   Timer? _joinTimer;
@@ -162,16 +163,19 @@ class RoomConnection {
     _retry = null;
     _opening = true;
     _hidden = false;
+    final attempt = _attempt;
     if (_view.retryAtLocalMs != null) _set(_view.status);
-    final AuthCheck auth;
+    AuthCheck? auth;
     try {
       auth = await authenticate().timeout(timeout);
-    } catch (_) {
-      _opening = false;
-      return _scheduleRetry();
-    }
+    } catch (_) {}
     _opening = false;
     if (_disposed) return;
+    if (attempt != _attempt) {
+      if (!_hidden) start();
+      return;
+    }
+    if (auth == null) return _scheduleRetry();
     switch (auth) {
       case AuthCheck.rejected:
         return _set(LinkStatus.unauthorized);
@@ -354,7 +358,10 @@ class RoomConnection {
   void _wake() {
     final t = _transport;
     if (t == null) {
-      if (_retry != null || _hidden) start();
+      if (_retry != null || _hidden) {
+        _hidden = false;
+        start();
+      }
     } else if (_view.status == LinkStatus.live && !_syncing) {
       _join(t);
     }
@@ -366,6 +373,7 @@ class RoomConnection {
     _retry?.cancel();
     _retry = null;
     _hidden = true;
+    _attempt++;
     final t = _transport;
     if (t != null) {
       _teardown(t);

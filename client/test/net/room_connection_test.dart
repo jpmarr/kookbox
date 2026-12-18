@@ -465,6 +465,30 @@ void main() {
     });
   });
 
+  test('leaving the page during sign-in check does not connect', () {
+    fakeAsync((async) {
+      final h = Harness(async, authDelay: const Duration(seconds: 1))
+        ..conn.start();
+      h.hides.add(null);
+      async.elapse(const Duration(minutes: 1));
+      expect(h.transports, isEmpty);
+      h.wakeups.add(null);
+      async.elapse(const Duration(seconds: 2));
+      expect(h.transports, hasLength(1));
+    });
+  });
+
+  test('showing the page again while a stale sign-in check runs connects', () {
+    fakeAsync((async) {
+      final h = Harness(async, authDelay: const Duration(seconds: 1))
+        ..conn.start();
+      h.hides.add(null);
+      h.wakeups.add(null);
+      async.elapse(const Duration(seconds: 3));
+      expect(h.transports, hasLength(1));
+    });
+  });
+
   test('events replayed on a wakeup rejoin are marked replayed', () {
     fakeAsync((async) {
       final h = Harness(async)..conn.start();
