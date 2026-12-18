@@ -112,12 +112,15 @@ final artPaletteProvider = FutureProvider.autoDispose
     .family<List<Color>, String>((ref, url) => _load(url));
 
 /// Null while the art is still loading, so callers can keep what they show.
-final ambientPaletteProvider = Provider<List<Color>?>((ref) {
-  final url = ref.watch(ambientArtProvider);
+final ambientPaletteProvider = Provider<List<Color>?>(
+  (ref) => watchPalette(ref, ref.watch(ambientArtProvider)),
+);
+
+List<Color>? watchPalette(Ref ref, String? url) {
   if (url == null) return const [];
   return switch (ref.watch(artPaletteProvider(url))) {
     AsyncData(:final value) => value,
     AsyncError() => const [],
     _ => null,
   };
-});
+}

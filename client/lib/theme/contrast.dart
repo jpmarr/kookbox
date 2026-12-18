@@ -131,7 +131,7 @@ List<ContrastResult> checkContrast(List<ContrastPair> pairs, ThemeTokens t) => [
 /// The nearest lightness of [fg] that passes [pair] under [t], or null when none does.
 Color? suggestPassing(ContrastPair pair, ThemeTokens t, String key) {
   final current = t.color(key);
-  final hsl = _Hsl.from(current);
+  final hsl = Hsl.from(current);
   Color? best;
   var bestDistance = double.infinity;
   for (var i = 0; i <= 100; i++) {
@@ -149,14 +149,14 @@ Color? suggestPassing(ContrastPair pair, ThemeTokens t, String key) {
   return best;
 }
 
-class _Hsl {
-  const _Hsl(this.h, this.s, this.l);
+class Hsl {
+  const Hsl(this.h, this.s, this.l);
 
-  factory _Hsl.from(Color c) {
+  factory Hsl.from(Color c) {
     final r = c.r, g = c.g, b = c.b;
     final mx = math.max(r, math.max(g, b)), mn = math.min(r, math.min(g, b));
     final l = (mx + mn) / 2;
-    if (mx == mn) return _Hsl(0, 0, l);
+    if (mx == mn) return Hsl(0, 0, l);
     final d = mx - mn;
     final s = l > .5 ? d / (2 - mx - mn) : d / (mx + mn);
     final h = mx == r
@@ -164,12 +164,12 @@ class _Hsl {
         : mx == g
         ? (b - r) / d + 2
         : (r - g) / d + 4;
-    return _Hsl(h / 6, s, l);
+    return Hsl(h / 6, s, l);
   }
 
   final double h, s, l;
 
-  _Hsl withLightness(double v) => _Hsl(h, s, v);
+  Hsl withLightness(double v) => Hsl(h, s, v);
 
   Color toColor(double alpha) {
     if (s == 0) return Color.from(alpha: alpha, red: l, green: l, blue: l);

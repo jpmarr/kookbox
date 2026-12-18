@@ -58,6 +58,7 @@ class NeoGelSkin extends Skin {
       Tk.radiusPanel: 22.0,
       Tk.spaceUnit: 8.0,
       Tk.elevation: 8.0,
+      Tk.artAccent: false,
       Tk.avatar('red'): const Color(0xFFE5484D),
       Tk.avatar('orange'): const Color(0xFFEF7C22),
       Tk.avatar('amber'): const Color(0xFFE9A800),

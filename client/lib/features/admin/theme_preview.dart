@@ -6,6 +6,7 @@ import '../../domain/room_strip.dart';
 import '../../skin/registry.dart';
 import '../../skin/skin.dart';
 import '../../skin/skin_scope.dart';
+import '../../theme/art_palette.dart';
 import '../../theme/core_tokens.dart';
 import '../../theme/resolver.dart';
 import '../room/queue_view.dart';
@@ -55,6 +56,13 @@ class ThemePreview extends StatelessWidget {
                 overrides: [
                   activeSkinProvider.overrideWithValue(skin),
                   resolvedThemeProvider.overrideWithValue(theme),
+                  ambientPaletteProvider.overrideWith(
+                    (ref) =>
+                        ref.watch(resolvedThemeProvider).tokens[Tk.artAccent] ==
+                            true
+                        ? watchPalette(ref, samplePlaying.track.artUrl)
+                        : const [],
+                  ),
                 ],
                 child: SkinScope(
                   child: Material(

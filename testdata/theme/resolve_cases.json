@@ -82,5 +82,31 @@
     ],
     "want": {"tokens": {}, "fx": [], "activeEventId": "christmas"},
     "roomErrors": []
+    },
+  {
+    "name": "art accent flag set by the room",
+    "skin": "minimal",
+    "room": "{\"art.accent\": true}",
+    "events": [],
+    "want": {"tokens": {"art.accent": true}, "fx": [], "activeEventId": null},
+    "roomErrors": []
+  },
+  {
+    "name": "art accent rejects a non-boolean",
+    "skin": "neo-gel",
+    "room": "{\"art.accent\": \"yes\"}",
+    "events": [],
+    "want": {"tokens": {}, "fx": [], "activeEventId": null},
+    "roomErrors": ["art.accent"]
+  },
+  {
+    "name": "an event turns the art accent off",
+    "skin": "neo-gel",
+    "room": "{\"art.accent\": true}",
+    "events": [
+      {"id": "christmas", "priority": 10, "patch": {"color.accent": "#FF4058", "art.accent": false}, "fx": []}
+    ],
+    "want": {"tokens": {"color.accent": "#FFFF4058"}, "fx": [], "activeEventId": "christmas"},
+    "roomErrors": []
   }
 ]

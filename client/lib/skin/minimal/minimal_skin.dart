@@ -48,6 +48,7 @@ class MinimalSkin extends Skin {
       Tk.radiusPanel: 0.0,
       Tk.spaceUnit: 6.0,
       Tk.elevation: 0.0,
+      Tk.artAccent: false,
       Tk.avatar('red'): const Color(0xFFD7261E),
       Tk.avatar('orange'): const Color(0xFFE2711D),
       Tk.avatar('amber'): const Color(0xFFE8B10E),

@@ -6,6 +6,9 @@ import '../fx/fx_host.dart';
 import '../fx/weather.dart';
 import '../motion/fx_level.dart';
 import '../motion/motion_scope.dart';
+import '../theme/art_accent.dart';
+import '../theme/art_palette.dart';
+import '../theme/core_tokens.dart';
 import '../theme/resolver.dart';
 import '../theme/token_tween.dart';
 import '../theme/tokens.dart';
@@ -59,6 +62,29 @@ extension SkinContext on BuildContext {
 
 class _SkinScopeState extends ConsumerState<SkinScope> {
   TokenTween? _tween;
+  List<Color> _art = const [];
+  ({ThemeTokens tokens, List<Color> art, Skin skin})? _accentKey;
+  ThemeTokens? _accented;
+  bool _artTarget = false, _guard = false;
+
+  ThemeTokens _target(ResolvedTheme theme, Skin skin) {
+    if (theme.tokens[Tk.artAccent] != true ||
+        ref.watch(a11yPrefsProvider).highContrast) {
+      _art = const [];
+      return theme.tokens;
+    }
+    final palette = ref.watch(ambientPaletteProvider);
+    if (palette != null) _art = palette;
+    final key = _accentKey;
+    if (key == null ||
+        key.tokens != theme.tokens ||
+        !listEquals(key.art, _art) ||
+        !identical(key.skin, skin)) {
+      _accentKey = (tokens: theme.tokens, art: _art, skin: skin);
+      _accented = artAccented(theme.tokens, _art, skin.contrastPairs);
+    }
+    return _accented!;
+  }
 
   @override
   void didChangeDependencies() {
@@ -81,22 +107,32 @@ class _SkinScopeState extends ConsumerState<SkinScope> {
     final skin = ref.watch(activeSkinProvider);
     final motion = MotionScope.of(context).profile;
     final level = motion.reduced ? FxLevel.off : ref.watch(fxLevelProvider);
-    final tween = _tween!..retarget(theme.tokens, motion);
+    final target = _target(theme, skin);
+    final art = target != theme.tokens;
+    final tween = _tween!;
+    if (target != tween.target) _guard = art || _artTarget;
+    _artTarget = art;
+    tween.retarget(target, motion);
     return ValueListenableBuilder(
       valueListenable: tween,
       child: widget.child,
-      builder: (context, tokens, child) => _SkinInherited(
-        data: SkinData(skin, tokens, theme.fx, level),
-        child: Theme(
-          data: skin.material(tokens),
-          child: _Layers(
-            skin: skin,
-            theme: theme,
-            tokens: tokens,
-            child: child!,
+      builder: (context, frame, child) {
+        final tokens = _guard && frame != tween.target
+            ? readableAccent(frame)
+            : frame;
+        return _SkinInherited(
+          data: SkinData(skin, tokens, theme.fx, level),
+          child: Theme(
+            data: skin.material(tokens),
+            child: _Layers(
+              skin: skin,
+              theme: theme,
+              tokens: tokens,
+              child: child!,
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
