@@ -13,6 +13,7 @@ import '../../../net/room_connection.dart';
 import '../../../protocol/protocol.dart';
 import '../../../skin/skin.dart';
 import '../../../skin/skin_scope.dart';
+import '../../../ui/source_badge.dart';
 import '../../../ui/track_info.dart';
 import '../../../ui/wall_clock.dart';
 import '../queue_menu.dart';
@@ -42,7 +43,7 @@ class LibraryPermissions {
   final bool request, requestAlbum, lock, ban;
 }
 
-enum _Action { request, requestAlbum, ban, unban }
+enum _Action { request, requestAlbum, ban, unban, info }
 
 class LibraryPanel extends StatefulWidget {
   const LibraryPanel({
@@ -476,6 +477,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
     if (_requestHint(t, marks) == null) _Action.request,
     if (widget.permissions.ban && _live && t.hasAddedUnixMs())
       marks.ban(t) == null ? _Action.ban : _Action.unban,
+    _Action.info,
   ];
 
   Future<void> _menu(
@@ -516,12 +518,14 @@ class _LibraryPanelState extends State<LibraryPanel> {
                 _Action.requestAlbum => Icons.library_add,
                 _Action.ban => Icons.block,
                 _Action.unban => Icons.lock_open,
+                _Action.info => Icons.info_outline,
               }),
               title: Text(switch (a) {
                 _Action.request => 'Request…',
                 _Action.requestAlbum => 'Request whole album',
                 _Action.ban => 'Ban track…',
                 _Action.unban => 'Lift ban',
+                _Action.info => 'Information',
               }),
             ),
           ),
@@ -537,6 +541,8 @@ class _LibraryPanelState extends State<LibraryPanel> {
         await _ban(track);
       case _Action.unban when track != null:
         await _unban(track);
+      case _Action.info when track != null:
+        await showTrackInfo(context, track);
       default:
     }
   }
@@ -575,7 +581,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
         requestable: true,
         onRequest: hint == null ? () => _request(t) : null,
         requestHint: hint,
-        attribution: SourceLink.of(t),
+        sourceBadge: SourceBadge(t),
         menu: true,
         onTap: () => _treeFocus.requestFocus(),
       ),
@@ -649,10 +655,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
         return _trackRow(
           track,
           depth: r.depth,
-          subtitle: [
-            if (track.durationMs > 0) formatMinutes(track.durationMs),
-            if (track.ref.source != 'local') track.ref.source.split(':').first,
-          ].join(' · '),
+          subtitle: track.durationMs > 0 ? formatMinutes(track.durationMs) : '',
           marks: marks,
           key: ValueKey('track-${trackKey(track)}'),
         );

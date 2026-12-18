@@ -195,8 +195,6 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
 
   double _contentExtent(_Tile t) => math.max(t.floor, t.height.value);
 
-  double _opacityOf(TileRole role) => role == TileRole.history ? .5 : 1;
-
   /// The gap scales with height, so it opens and closes with the tile.
   double _span(_Tile t) {
     final h = math.max(0.0, t.height.value);
@@ -432,13 +430,12 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
   }
 
   void _enter(_Tile t, {required bool initial, required bool historical}) {
-    final target = _opacityOf(t.role);
     if (initial) {
-      t.opacity.jumpTo(target);
+      t.opacity.jumpTo(1);
       return;
     }
     t.opacity.animateTo(
-      target,
+      1,
       duration: _p.reduced ? _p.fade : _p.standard,
       curve: _p.fadeCurve,
       keepVelocity: false,
@@ -450,14 +447,14 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
 
   void _settle(_Tile t, {required bool promoted, required bool historical}) {
     final p = _p;
-    final h = _extent(t.role, t.entry), o = _opacityOf(t.role);
+    final h = _extent(t.role, t.entry);
     t.floor = math.min(t.floor, h);
     if (p.reduced) {
       t.height.jumpTo(h);
       t.scale.jumpTo(1);
-      if (t.opacity.target != o) {
+      if (t.opacity.target != 1) {
         t.opacity.animateTo(
-          o,
+          1,
           duration: p.fade,
           curve: p.fadeCurve,
           keepVelocity: false,
@@ -465,8 +462,8 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
       }
       return;
     }
-    if (t.opacity.target != o) {
-      t.opacity.animateTo(o, duration: p.standard, curve: p.fadeCurve);
+    if (t.opacity.target != 1) {
+      t.opacity.animateTo(1, duration: p.standard, curve: p.fadeCurve);
     }
     if (t.height.target == h) return;
     final grows = t.role == TileRole.playing;

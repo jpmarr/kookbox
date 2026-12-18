@@ -15,6 +15,7 @@ import 'package:kookbox_client/skin/skin.dart';
 import 'package:kookbox_client/skin/skin_scope.dart';
 import 'package:kookbox_client/theme/core_tokens.dart';
 import 'package:kookbox_client/theme/resolver.dart';
+import 'package:kookbox_client/ui/source_badge.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/skinned.dart';
@@ -92,11 +93,13 @@ void main() {
   });
 
   for (final id in skinIds) {
-    testWidgets('$id keeps Spotify attribution on playing and queue tiles', (
+    testWidgets('$id badges Spotify tracks on playing and queue tiles', (
       tester,
     ) async {
       await pumpSkinned(tester, const _Probe(), skin: id);
-      expect(find.byKey(const Key('source-link')), findsNWidgets(2));
+      expect(find.byKey(const Key('source-badge')), findsNWidgets(2));
+      expect(find.byType(SpotifyMark), findsNWidgets(2));
+      expect(find.byKey(const Key('source-link')), findsNothing);
       expect(find.byKey(const Key('now-playing')), findsOneWidget);
       expect(find.byKey(const Key('entry-e1')), findsOneWidget);
     });

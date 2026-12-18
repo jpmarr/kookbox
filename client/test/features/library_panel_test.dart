@@ -9,7 +9,7 @@ import 'package:kookbox_client/features/room/queue_menu.dart';
 import 'package:kookbox_client/net/room_connection.dart';
 import 'package:kookbox_client/skin/skin.dart';
 import 'package:kookbox_client/skin/skin_scope.dart';
-import 'package:kookbox_client/ui/track_info.dart';
+import 'package:kookbox_client/ui/source_badge.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
 import 'package:kookbox_client/state/room_state.dart';
 import 'package:material_ui/material_ui.dart';
@@ -1142,7 +1142,7 @@ void main() {
                 LibraryRowData(
                   kind: LibraryRowKind.track,
                   title: 'A rather long track title that goes on',
-                  subtitle: '3m · spotify',
+                  subtitle: '3m',
                   depth: 2,
                   track: t,
                   queued: 'Requested',
@@ -1150,7 +1150,7 @@ void main() {
                   banned: 'Banned until Mon 8:00 AM',
                   requestable: true,
                   onRequest: () {},
-                  attribution: SourceLink.of(t),
+                  sourceBadge: SourceBadge(t),
                   menu: true,
                 ),
               ),

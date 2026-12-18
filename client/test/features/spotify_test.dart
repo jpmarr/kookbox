@@ -10,57 +10,69 @@ const _link = 'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT';
 
 void main() {
   group('Spotify', () {
-    testWidgets('shows a Spotify group with attribution', (tester) async {
-      final browser = await pumpApp(
-        tester,
-        setUp: (b) => b.on(
-          'GET /api/rooms/main/spotify',
-          (_) => const ApiResponse(200, {'available': true}),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final t = browser.transports.single;
-      await goLive(tester, t);
-      await openMusic(tester, t);
-      await tester.enterText(find.byKey(const Key('search')), 'never');
-      await tester.pump(const Duration(milliseconds: 300));
-      final search = t.sent.last;
-      expect(search.search.merged, isTrue);
-      t.pushResult(
-        Result(
-          commandId: search.id,
-          search: SearchResult(
-            groups: [
-              SearchGroup(
-                source: 'library',
-                label: 'Library',
-                status: SearchGroupStatus.SEARCH_GROUP_STATUS_OK,
-              ),
-              SearchGroup(
-                source: 'spotify',
-                label: 'Spotify',
-                status: SearchGroupStatus.SEARCH_GROUP_STATUS_OK,
-                tracks: [
-                  Track(
-                    ref: TrackRef(
-                      source: 'spotify',
-                      id: '4cOdK2wGLETKBW3PvgPWqT',
-                    ),
-                    title: 'Never',
-                    link: _link,
-                  ),
-                ],
-              ),
-            ],
+    testWidgets(
+      'shows a Spotify group with a badge and the link in the info popup',
+      (tester) async {
+        final browser = await pumpApp(
+          tester,
+          setUp: (b) => b.on(
+            'GET /api/rooms/main/spotify',
+            (_) => const ApiResponse(200, {'available': true}),
           ),
-        ),
-      );
-      await tester.pump();
-      await tester.pump();
-      expect(find.byKey(const Key('group-spotify')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('source-link')));
-      expect(browser.opened, [_link]);
-    });
+        );
+        await tester.pumpAndSettle();
+        final t = browser.transports.single;
+        await goLive(tester, t);
+        await openMusic(tester, t);
+        await tester.enterText(find.byKey(const Key('search')), 'never');
+        await tester.pump(const Duration(milliseconds: 300));
+        final search = t.sent.last;
+        expect(search.search.merged, isTrue);
+        t.pushResult(
+          Result(
+            commandId: search.id,
+            search: SearchResult(
+              groups: [
+                SearchGroup(
+                  source: 'library',
+                  label: 'Library',
+                  status: SearchGroupStatus.SEARCH_GROUP_STATUS_OK,
+                ),
+                SearchGroup(
+                  source: 'spotify',
+                  label: 'Spotify',
+                  status: SearchGroupStatus.SEARCH_GROUP_STATUS_OK,
+                  tracks: [
+                    Track(
+                      ref: TrackRef(
+                        source: 'spotify',
+                        id: '4cOdK2wGLETKBW3PvgPWqT',
+                      ),
+                      title: 'Never',
+                      link: _link,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        expect(find.byKey(const Key('group-spotify')), findsOneWidget);
+        expect(find.byKey(const Key('source-link')), findsNothing);
+        await tester.tap(find.byKey(const Key('source-badge')));
+        expect(browser.opened, [_link]);
+        await tester.longPress(find.text('Never'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('library-action-info')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('track-info')), findsOneWidget);
+        expect(find.text('Open Spotify'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('source-link')));
+        expect(browser.opened, [_link, _link]);
+      },
+    );
 
     testWidgets('hides the Spotify search where it cannot play', (
       tester,

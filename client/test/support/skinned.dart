@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/motion/frame_clock.dart';
 import 'package:kookbox_client/motion/fx_level.dart';
@@ -17,8 +18,9 @@ Future<ProviderContainer> pumpSkinned(
   FrameClock? clock,
   bool reduced = false,
   FxLevel fx = FxLevel.off,
+  List<Override> overrides = const [],
 }) async {
-  final container = ProviderContainer();
+  final container = ProviderContainer(overrides: overrides);
   addTearDown(container.dispose);
   container.read(skinOverrideProvider.notifier).set(skin);
   container.read(fxOverrideProvider.notifier).set(fx);

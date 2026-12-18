@@ -274,6 +274,21 @@
       "min": 4.5
     },
     {
+      "label": "Source badges",
+      "fg": {
+        "key": "color.muted",
+        "alpha": 1.0
+      },
+      "layers": [
+        {
+          "key": "color.onSurface",
+          "alpha": 0.12
+        }
+      ],
+      "base": "color.background",
+      "min": 3.0
+    },
+    {
       "label": "Accent highlights",
       "fg": {
         "key": "color.accent",
