@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../../domain/choreography.dart';
 import '../../protocol/protocol.dart';
 import '../../state/room_state.dart';
 
@@ -41,4 +42,20 @@ Heard heardAt(RoomState state, int? heardPosMs) {
   if (duration > 0) elapsed = min(elapsed, duration);
   final advancing = p.running && duration > 0 && elapsed < duration;
   return Heard(shown, elapsedMs: elapsed, moving: advancing || pending);
+}
+
+/// The room as the speaker's listeners hear it: [heard] plays, and anything
+/// the server has already started is still to come.
+QueueView heardView(RoomState state, QueueEntry? heard) {
+  final server = state.nowPlaying;
+  final ahead = server != null && server.id != heard?.id;
+  return QueueView(
+    state.epoch,
+    heard,
+    [if (ahead) server, ...state.queue],
+    history: [
+      for (final p in state.played)
+        if (p.entry.id != heard?.id) p.entry,
+    ],
+  );
 }

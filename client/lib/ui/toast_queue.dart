@@ -173,13 +173,35 @@ class ToastInset extends Notifier<double> {
   double build() => 0;
 
   void claim(Object owner, double inset) {
+    if (!ref.mounted) return;
     _claims[owner] = inset;
     state = _claims.values.fold(0, max);
   }
 
   void release(Object owner) {
+    if (!ref.mounted) return;
     _claims.remove(owner);
     state = _claims.values.fold(0, max);
+  }
+}
+
+/// Whether a page draws the toasts itself, in its own [ToastLane].
+final toastLaneClaimProvider = NotifierProvider<ToastLaneClaim, bool>(
+  ToastLaneClaim.new,
+);
+
+class ToastLaneClaim extends Notifier<bool> {
+  final _owners = <Object>{};
+
+  @override
+  bool build() => false;
+
+  void claim(Object owner) {
+    if (ref.mounted) state = (_owners..add(owner)).isNotEmpty;
+  }
+
+  void release(Object owner) {
+    if (ref.mounted) state = (_owners..remove(owner)).isNotEmpty;
   }
 }
 

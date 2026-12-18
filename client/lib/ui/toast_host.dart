@@ -25,14 +25,12 @@ class ToastHost extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final queue = ref.watch(toastQueueProvider);
     final media = MediaQuery.of(context);
     final bottom =
         ref.watch(toastInsetProvider) +
         media.viewInsets.bottom +
         media.viewPadding.bottom +
         12;
-    final motion = MotionScope.of(context).profile;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -45,59 +43,78 @@ class ToastHost extends ConsumerWidget {
             ),
           ),
         ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: bottom,
-          child: ListenableBuilder(
-            listenable: queue,
-            builder: (context, _) {
-              final shown = queue.current;
-              return AnimatedSwitcher(
-                key: ValueKey('toasts-${context.skin.id}'),
-                duration: motion.standard,
-                reverseDuration: motion.fade,
-                switchInCurve: motion.enter,
-                switchOutCurve: motion.fadeCurve,
-                transitionBuilder: (child, animation) => motion.reduced
-                    ? FadeTransition(opacity: animation, child: child)
-                    : FadeTransition(
-                        opacity: animation,
-                        child: SlideTransition(
-                          position: Tween(
-                            begin: const Offset(0, .35),
-                            end: Offset.zero,
-                          ).animate(animation),
-                          child: ScaleTransition(
-                            scale: Tween(
-                              begin: .94,
-                              end: 1.0,
-                            ).animate(animation),
-                            child: child,
-                          ),
-                        ),
-                      ),
-                child: shown == null
-                    ? const SizedBox.shrink(key: ValueKey('no-toast'))
-                    : _Toast(
-                        key: ValueKey('toast-${shown.id}'),
-                        shown: shown,
-                        queue: queue,
-                      ),
-              );
-            },
+        if (!ref.watch(toastLaneClaimProvider))
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: bottom,
+            child: const ToastLane(),
           ),
-        ),
       ],
     );
   }
 }
 
+/// Shows the current toast, centred in the space it is given.
+class ToastLane extends ConsumerWidget {
+  const ToastLane({super.key, this.maxWidth = 460});
+
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final queue = ref.watch(toastQueueProvider);
+    final motion = MotionScope.of(context).profile;
+    return ListenableBuilder(
+      listenable: queue,
+      builder: (context, _) {
+        final shown = queue.current;
+        return AnimatedSwitcher(
+          key: ValueKey('toasts-${context.skin.id}'),
+          duration: motion.standard,
+          reverseDuration: motion.fade,
+          switchInCurve: motion.enter,
+          switchOutCurve: motion.fadeCurve,
+          transitionBuilder: (child, animation) => motion.reduced
+              ? FadeTransition(opacity: animation, child: child)
+              : FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position: Tween(
+                      begin: const Offset(0, .35),
+                      end: Offset.zero,
+                    ).animate(animation),
+                    child: ScaleTransition(
+                      scale: Tween(begin: .94, end: 1.0).animate(animation),
+                      child: child,
+                    ),
+                  ),
+                ),
+          child: shown == null
+              ? const SizedBox.shrink(key: ValueKey('no-toast'))
+              : _Toast(
+                  key: ValueKey('toast-${shown.id}'),
+                  shown: shown,
+                  queue: queue,
+                  maxWidth: maxWidth,
+                ),
+        );
+      },
+    );
+  }
+}
+
 class _Toast extends StatelessWidget {
-  const _Toast({super.key, required this.shown, required this.queue});
+  const _Toast({
+    super.key,
+    required this.shown,
+    required this.queue,
+    required this.maxWidth,
+  });
 
   final ShownToast shown;
   final ToastQueue queue;
+  final double maxWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -107,7 +124,7 @@ class _Toast extends StatelessWidget {
           IgnorePointer(ignoring: queue.current?.id != shown.id, child: child),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
+          constraints: BoxConstraints(maxWidth: maxWidth),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: MouseRegion(

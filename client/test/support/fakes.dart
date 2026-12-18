@@ -310,6 +310,11 @@ class FakeBrowser implements Browser {
 
   @override
   double monotonicMs = 0;
+
+  int fullscreenToggles = 0;
+
+  @override
+  void toggleFullscreen() => fullscreenToggles++;
 }
 
 QueueEntry entry(String id, {String title = '', String by = ''}) => QueueEntry(

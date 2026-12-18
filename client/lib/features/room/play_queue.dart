@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -14,6 +13,7 @@ import '../../protocol/protocol.dart';
 import '../../skin/skin.dart';
 import '../../skin/skin_scope.dart';
 import '../../state/room_state.dart';
+import '../../ui/size_reporter.dart';
 import 'poll_slot.dart';
 import 'queue_menu.dart';
 import 'queue_text.dart';
@@ -503,7 +503,7 @@ class _PlayQueueState extends State<PlayQueue>
     child: Offstage(
       child: TickerMode(
         enabled: false,
-        child: _SizeReporter(
+        child: SizeReporter(
           onHeight: (h) {
             if (_playingExtent == null || (h - _playingExtent!).abs() > .5) {
               setState(() => _playingExtent = h);
@@ -564,34 +564,4 @@ class _UpNext extends StatelessWidget {
       if (empty) const ListTile(dense: true, title: Text('The queue is empty')),
     ],
   );
-}
-
-class _SizeReporter extends SingleChildRenderObjectWidget {
-  const _SizeReporter({required this.onHeight, super.child});
-
-  final ValueChanged<double> onHeight;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderSizeReporter(onHeight);
-
-  @override
-  void updateRenderObject(BuildContext context, _RenderSizeReporter r) =>
-      r.onHeight = onHeight;
-}
-
-class _RenderSizeReporter extends RenderProxyBox {
-  _RenderSizeReporter(this.onHeight);
-
-  ValueChanged<double> onHeight;
-  double? _reported;
-
-  @override
-  void performLayout() {
-    super.performLayout();
-    final h = size.height;
-    if (h == _reported) return;
-    _reported = h;
-    SchedulerBinding.instance.addPostFrameCallback((_) => onHeight(h));
-  }
 }

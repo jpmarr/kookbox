@@ -264,12 +264,16 @@ class HeroData {
     this.elapsedMs,
     this.durationMs = 0,
     this.progress,
+    this.poll,
+    this.voteFailed = false,
   });
 
   final QueueEntry? entry;
   final int? elapsedMs;
   final int durationMs;
   final ValueListenable<double>? progress;
+  final PollData? poll;
+  final bool voteFailed;
 }
 
 class ActionData {

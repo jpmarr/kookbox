@@ -23,12 +23,16 @@ class RoomNoticeFeed extends ConsumerStatefulWidget {
     required this.roomId,
     required this.send,
     this.bottomInset = 0,
+    this.spectator = false,
   });
 
   final String roomId;
   final Future<Result> Function(Command) send;
 
   final double bottomInset;
+
+  /// Announces everything and offers no votes.
+  final bool spectator;
 
   @override
   ConsumerState<RoomNoticeFeed> createState() => _RoomNoticeFeedState();
@@ -74,7 +78,7 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
   NoticeContext _context(RoomView view) {
     final local = clock.now().millisecondsSinceEpoch;
     return NoticeContext(
-      self: ref.read(sessionProvider).userId,
+      self: widget.spectator ? null : ref.read(sessionProvider).userId,
       serverNowMs: view.serverNow(local) ?? local,
       names: {..._heard, for (final m in _members.values) m.userId: m.name},
     );

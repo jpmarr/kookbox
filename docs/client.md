@@ -137,6 +137,20 @@ It is the 2008 feel in a 2026 form: dark, lit by the album, with gel kept for th
   - Chrome's media engagement index can also allow autoplay on a profile that has played media on the site before, so test the kiosk setup with a clean profile.
   - It recovers on its own from stalls, dropped connections, drift of more than 4 s behind live and encoder restarts.
 - It works out which position of the room stream it is playing out (see the stream anchor in [architecture.md](architecture.md)). Now playing and the progress bar follow what people hear, not what the server has just started. Add `?syncdebug=1` to log `display-now-playing <entryId> <performance.now()>` to the console on each change.
+  - The queue follows the same position. While the speaker is still playing out the previous track, the server's new now-playing is shown first in Up next (`heardView`).
+- **Layout** (`DisplayStage`, the "gel tile" design). The stage is drawn on a fixed 1920×1080 canvas, or 1080×1920 when the screen is taller than it is wide, and scaled to fit, so every TV size looks the same.
+  - On the left are the header (wordmark, room, status strip, speaker state), then the hero, then Up next.
+  - The hero and queue are the phone's skin tiles (`Skin.displayHero`, `Skin.queueTile`), drawn at 1/1.9 size and scaled up. The phone's queue choreography, poll pies and win bursts therefore run unchanged.
+  - The right rail holds the featured poll (the playing track's first, then the first queued one) and the join QR.
+  - The display claims the toast lane (`toastLaneClaimProvider`) and draws toasts itself at TV scale over the header. Its notice feed runs as a spectator: it announces votes but offers no buttons.
+  - The display reads its own room's member list (`GET /api/rooms/{room}/members`) to name requesters. For a display principal the server returns names and avatars only, without roles, permissions or devices, and refuses other rooms.
+- **Burn-in**:
+  - The whole stage drifts up to 10 px along a slow figure of eight, a step every 10 s. With reduced motion or effects off it moves once a minute, in whole pixels.
+  - The poll card and the QR swap places every 10 minutes.
+- **Touch and keys**:
+  - The pointer hides after 3 s.
+  - A tap, Space or Enter shows a control bar for 8 s, with Stop/Start speaker, Full screen, and Show join QR (a full-screen QR for a minute; tap or Escape closes it).
+- **Frame budget**: add `?perf=1` to log `display-perf frames=… build p50/p95 raster p50/p95 total p95 max over=…` once a minute. The target is a total p95 under 16.7 ms at 1080p, held all evening.
 
 ## 8. How the web build is served
 

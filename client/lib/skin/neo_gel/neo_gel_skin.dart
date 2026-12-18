@@ -9,6 +9,7 @@ import '../skin.dart';
 import '../skin_scope.dart';
 import 'background.dart';
 import 'controls.dart';
+import 'hero.dart';
 import 'library_row.dart';
 import 'materials.dart';
 import 'notices.dart';

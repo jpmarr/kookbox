@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,10 +8,15 @@ import '../../net/room_connection.dart';
 import '../../platform/browser.dart';
 import '../../state/providers.dart';
 import '../../ui/room_theme_sync.dart';
-import '../room/queue_view.dart';
+import '../../domain/choreography.dart';
+import '../../motion/queue_choreographer.dart';
+import '../room/notice_feed.dart';
+import '../room/play_queue.dart';
 import '../room/status_strip.dart';
+import 'display_stage.dart';
+import 'heard.dart';
 import 'heard_now_playing.dart';
-import 'join_qr_panel.dart';
+import 'perf_log.dart';
 import 'pairing_screen.dart';
 import 'speaker.dart';
 
@@ -103,12 +107,19 @@ class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
   late final StreamSubscription<void> _wakeups;
   void Function()? _cancelGesture;
   late final bool _syncDebug;
+  late final QueueChoreographer _queue = QueueChoreographer(
+    QueueView.of(ref.read(roomProvider(widget.roomId)).room),
+  );
+  PerfLog? _perf;
+  RoomView? _lastView;
+  String? _lastHeard;
 
   @override
   void initState() {
     super.initState();
     final browser = ref.read(browserProvider);
     _syncDebug = browser.base.queryParameters['syncdebug'] == '1';
+    if (browser.base.queryParameters['perf'] == '1') _perf = PerfLog();
     _speaker = Speaker(
       roomId: widget.roomId,
       audio: browser.createAudio(),
@@ -167,8 +178,41 @@ class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
     _cancelGesture?.call();
     unawaited(_wakeups.cancel());
     _speaker.dispose();
+    _queue.dispose();
+    _perf?.dispose();
     super.dispose();
   }
+
+  void _follow(RoomView view, Heard heard) {
+    final prev = _lastView;
+    final roomChanged = prev == null || !identical(prev.room, view.room);
+    final heardChanged = heard.entry?.id != _lastHeard;
+    _lastView = view;
+    _lastHeard = heard.entry?.id;
+    if (!roomChanged && !heardChanged) return;
+    final next = heardView(view.room, heard.entry);
+    if (prev == null) {
+      _queue.push(next, live: false);
+      return;
+    }
+    _queue.push(
+      next,
+      live: roomChanged ? liveStep(prev, view) : view.status == LinkStatus.live,
+    );
+  }
+
+  String _clockText(int serverMs) {
+    final view = ref.read(roomProvider(widget.roomId));
+    final local = serverMs - (view.serverOffsetMs ?? 0);
+    return MaterialLocalizations.of(context).formatTimeOfDay(
+      TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(local)),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+  }
+
+  int? _serverNow() => ref
+      .read(roomProvider(widget.roomId))
+      .serverNow(DateTime.now().millisecondsSinceEpoch);
 
   @override
   Widget build(BuildContext context) {
@@ -181,109 +225,53 @@ class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
         ref.read(sessionProvider.notifier).signedOutByServer();
       }
     });
-    final content = [
-      RoomStatusStrip(
-        view: view,
-        personal: false,
-        onRetry: ref.read(roomProvider(widget.roomId).notifier).retryNow,
-        onReload: () => ref.read(browserProvider).reload(),
-      ),
-      if (view.status != LinkStatus.roomNotFound &&
-          view.status != LinkStatus.notMember)
-        ValueListenableBuilder(
-          valueListenable: _speaker,
-          builder: (context, status, _) => SpeakerControl(
-            status: status,
-            onStart: _startSpeaker,
-            onStop: _stopSpeaker,
-          ),
-        ),
-      HeardNowPlaying(
-        room: view.room,
-        speaker: _speaker,
-        onShown: _syncDebug ? _logShown : null,
-      ),
-      const Divider(),
-      QueueList(queue: view.room.queue, large: true),
-    ];
+    final room = ref.read(roomProvider(widget.roomId).notifier);
     return RoomThemeSync(
       roomId: widget.roomId,
       child: Scaffold(
-        body: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final side = box.maxWidth >= 720 || box.maxWidth > box.maxHeight;
-              if (!side) {
-                return ListView(
-                  padding: const EdgeInsets.all(24),
-                  children: [
-                    Center(child: JoinQrPanel(roomId: widget.roomId)),
-                    ...content,
-                  ],
-                );
-              }
-              final qr = min(
-                200.0,
-                min(box.maxWidth * 0.3, box.maxHeight * 0.5),
-              );
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: ListView(
-                      padding: const EdgeInsets.all(24),
-                      children: content,
+        backgroundColor: Colors.transparent,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            RoomNoticeFeed(
+              key: ValueKey('display-notices-${widget.roomId}'),
+              roomId: widget.roomId,
+              send: room.send,
+              spectator: true,
+            ),
+            Positioned.fill(
+              child: HeardNowPlaying(
+                room: view.room,
+                speaker: _speaker,
+                serverNow: _serverNow,
+                onShown: _syncDebug ? _logShown : null,
+                builder: (context, heard, progress) {
+                  _follow(view, heard);
+                  return DisplayStage(
+                    roomId: widget.roomId,
+                    view: view,
+                    heard: heard,
+                    progress: progress,
+                    choreographer: _queue,
+                    speaker: _speaker,
+                    onStartSpeaker: _startSpeaker,
+                    onStopSpeaker: _stopSpeaker,
+                    onFullscreen: ref.read(browserProvider).toggleFullscreen,
+                    serverNow: _serverNow,
+                    timeOf: _clockText,
+                    strip: RoomStatusStrip(
+                      view: view,
+                      personal: false,
+                      onRetry: room.retryNow,
+                      onReload: () => ref.read(browserProvider).reload(),
                     ),
-                  ),
-                  SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(0, 16, 16, 16),
-                    child: JoinQrPanel(roomId: widget.roomId, qrSize: qr),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class SpeakerControl extends StatelessWidget {
-  const SpeakerControl({
-    super.key,
-    required this.status,
-    required this.onStart,
-    required this.onStop,
-  });
-
-  final SpeakerStatus status;
-  final VoidCallback onStart;
-  final VoidCallback onStop;
-
-  @override
-  Widget build(BuildContext context) {
-    final (label, running) = switch (status) {
-      SpeakerStatus.off => ('Speaker off', false),
-      SpeakerStatus.blocked => ('Tap anywhere to start the speaker', false),
-      SpeakerStatus.connecting => ('Connecting to the stream…', true),
-      SpeakerStatus.playing => ('Speaker on', true),
-      SpeakerStatus.retrying => ('Stream lost, reconnecting…', true),
-    };
-    return ListTile(
-      leading: Icon(running ? Icons.volume_up : Icons.volume_off),
-      title: Text(label),
-      trailing: running
-          ? OutlinedButton(onPressed: onStop, child: const Text('Stop speaker'))
-          : FilledButton(
-              key: const Key('start-speaker'),
-              onPressed: onStart,
-              child: Text(
-                status == SpeakerStatus.blocked
-                    ? 'Tap to start'
-                    : 'Start speaker',
+                  );
+                },
               ),
             ),
+          ],
+        ),
+      ),
     );
   }
 }

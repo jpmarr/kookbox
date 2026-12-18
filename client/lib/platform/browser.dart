@@ -98,6 +98,9 @@ abstract interface class Browser {
 
   /// A monotonic clock in milliseconds, comparable with page timestamps.
   double get monotonicMs;
+
+  /// Enters full screen, or leaves it; only from a user gesture.
+  void toggleFullscreen();
 }
 
 Browser createBrowser() => createPlatformBrowser();

@@ -446,15 +446,13 @@ class ArtThumb extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final (from, to) = placeholderColours(track);
     final fallback = DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            t.color(Tk.accent),
-            t.color(NgTk.blob3).withValues(alpha: 1),
-          ],
+          colors: [t.color(Tk.avatar(from)), t.color(Tk.avatar(to))],
         ),
       ),
       child: Icon(
@@ -494,4 +492,17 @@ class ArtThumb extends StatelessWidget {
             ),
     );
   }
+}
+
+/// Two avatar colour names for a track without art, stable per album.
+(String, String) placeholderColours(Track track) {
+  final key =
+      '${track.artist}\u0000${track.album.isEmpty ? track.title : track.album}';
+  final h = key.codeUnits.fold(17, (h, c) => (h * 31 + c) & 0x3fffffff);
+  final n = avatarColourNames.length;
+  final from = h % n;
+  return (
+    avatarColourNames[from],
+    avatarColourNames[(from + 2 + (h ~/ n) % (n - 3)) % n],
+  );
 }

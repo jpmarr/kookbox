@@ -84,10 +84,18 @@ class JoinCodePoller extends ValueNotifier<JoinCode?> {
 }
 
 class JoinQrPanel extends ConsumerStatefulWidget {
-  const JoinQrPanel({super.key, required this.roomId, this.qrSize = 200});
+  const JoinQrPanel({
+    super.key,
+    required this.roomId,
+    this.qrSize = 200,
+    this.large = false,
+  });
 
   final String roomId;
   final double qrSize;
+
+  /// Sized to be read across a room.
+  final bool large;
 
   @override
   ConsumerState<JoinQrPanel> createState() => _JoinQrPanelState();
@@ -128,30 +136,39 @@ class _JoinQrPanelState extends ConsumerState<JoinQrPanel> {
           return const SizedBox.shrink();
         }
         final text = Theme.of(context).textTheme;
-        return Card(
+        final title = widget.large ? text.headlineMedium : text.titleMedium;
+        final small = widget.large ? text.titleLarge : text.bodySmall;
+        final card = Card(
           key: const Key('join-qr'),
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: EdgeInsets.all(widget.large ? 22 : 12),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 QrView(url, size: widget.qrSize, semanticLabel: 'Scan to join'),
-                const SizedBox(height: 8),
-                Text('Scan to join', style: text.titleMedium),
+                SizedBox(height: widget.large ? 14 : 8),
+                Text(
+                  'Scan to join',
+                  style: title?.copyWith(fontWeight: FontWeight.w800),
+                ),
                 if (code.approval)
-                  Text('A moderator lets you in', style: text.bodySmall),
+                  Text('A moderator lets you in', style: small),
                 if (code.mode == JoinMode.rotating && code.rotatesAt != null)
                   Countdown(
                     until: code.rotatesAt!,
                     builder: (left) => Text(
                       'New code in ${formatCountdown(left)}',
-                      style: text.bodySmall,
+                      style: small,
                     ),
                   ),
               ],
             ),
           ),
         );
+        // On the stage the panel fills its rail like the poll card does.
+        return widget.large
+            ? SizedBox(width: double.infinity, child: card)
+            : card;
       },
     );
   }

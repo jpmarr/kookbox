@@ -174,6 +174,16 @@ class _WebBrowser implements Browser {
 
   @override
   double get monotonicMs => web.window.performance.now();
+
+  @override
+  void toggleFullscreen() {
+    final doc = web.document;
+    if (doc.fullscreenElement != null) {
+      doc.exitFullscreen();
+    } else {
+      doc.documentElement?.requestFullscreen();
+    }
+  }
 }
 
 class _WebTransport implements Transport {

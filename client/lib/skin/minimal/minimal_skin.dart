@@ -775,7 +775,15 @@ class MinimalSkin extends Skin {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        playingTile(context, PlayingData(entry: d.entry, large: true)),
+        playingTile(
+          context,
+          PlayingData(
+            entry: d.entry,
+            large: true,
+            poll: d.poll,
+            voteFailed: d.voteFailed,
+          ),
+        ),
         if (d.elapsedMs != null && d.durationMs > 0)
           Padding(
             padding: EdgeInsets.fromLTRB(u * 3, u, u * 3, u * 2),
