@@ -1,0 +1,180 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Charts row mockups</title>
+<style>
+@font-face { font-family: Figtree; src: url("../../../client/assets/fonts/Figtree-Variable.ttf"); font-weight: 300 900; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1260px; background: #050409; }
+body { font-family: Figtree, system-ui, sans-serif; -webkit-font-smoothing: antialiased; color: #f3eefa; padding: 24px; }
+.grid { display: grid; grid-template-columns: repeat(3, 390px); gap: 24px; }
+.cell { display: flex; flex-direction: column; gap: 10px; }
+.cap { font: 800 19px Figtree; color: #fff; }
+.cap small { display: block; font-weight: 500; font-size: 13px; color: rgba(255,255,255,.6); margin-top: 2px; }
+
+.screen { position: relative; overflow: hidden; height: 560px; border-radius: 26px; background: #0d0a1a; box-shadow: 0 0 0 1px rgba(255,255,255,.08); }
+.bg, .bg > * { position: absolute; }
+.bg { inset: 0; overflow: hidden; }
+.blob { border-radius: 50%; filter: blur(20px); }
+.b1 { width: 620px; height: 620px; left: -300px; top: -300px; background: radial-gradient(circle, rgba(194,24,91,.6), transparent 62%); }
+.b2 { width: 520px; height: 520px; right: -300px; top: 160px; background: radial-gradient(circle, rgba(255,112,67,.38), transparent 62%); }
+.b3 { width: 620px; height: 620px; left: -120px; bottom: -420px; background: radial-gradient(circle, rgba(94,53,177,.55), transparent 62%); }
+
+.ui { position: absolute; inset: 0; padding: 14px 14px; display: flex; flex-direction: column; gap: 7px; }
+.head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.nav { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.08); color: rgba(255,255,255,.8); font-size: 15px; font-weight: 700; }
+.nav.off { opacity: .35; }
+.picker { flex: 1; padding: 7px 12px; border-radius: 12px; background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); font-weight: 800; font-size: 14px; display: flex; justify-content: space-between; }
+.picker i { font-style: normal; opacity: .6; }
+.section { font-size: 10.5px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: rgba(255,255,255,.5); margin: 8px 2px 1px; }
+
+.row { position: relative; display: flex; align-items: center; gap: 10px; }
+.num { flex: none; position: relative; }
+.num svg { display: block; overflow: visible; }
+.av { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; font-size: 15px; color: #fff; border: 2.5px solid #fff; box-shadow: 0 3px 8px rgba(0,0,0,.5); }
+.c-orange { background: linear-gradient(#ffad5c, #ef7c22); }
+.c-pink { background: linear-gradient(#f590c2, #d9468f); }
+.c-teal { background: linear-gradient(#59d0c8, #1f9a92); }
+.c-green { background: linear-gradient(#8fd66a, #4ea533); }
+.c-me { background: linear-gradient(#8b7cf6, #5b45d6); }
+.txt { min-width: 0; flex: 1; }
+.name { font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sub { font-weight: 600; font-size: 11.5px; color: rgba(255,255,255,.6); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chev { color: rgba(255,255,255,.35); font-weight: 800; }
+.tear { position: absolute; width: 7px; height: 10px; }
+
+/* 1 legacy faithful */
+.v1 .screen { background: #ece9d8; color: #000; }
+.v1 .bg { display: none; }
+.v1 .ui { gap: 2px; padding: 8px 6px; font-family: Arial, sans-serif; }
+.v1 .head { background: linear-gradient(#fdfdfb, #dcd8c8); border: 1px solid #a7a59a; border-radius: 3px; padding: 3px; margin-bottom: 6px; }
+.v1 .nav { background: none; color: #555; border-radius: 2px; font-size: 12px; width: 20px; height: 20px; }
+.v1 .picker { background: none; box-shadow: none; font: bold 12px Tahoma, sans-serif; color: #000; padding: 3px 6px; }
+.v1 .section { color: #444; letter-spacing: 0; text-transform: none; font: bold 11px Tahoma, sans-serif; }
+.v1 .row { height: 35px; gap: 0; }
+.v1 .plate { position: absolute; left: 0; top: 0; width: 60px; height: 35px; border-radius: 5px; background: linear-gradient(90deg, rgba(128,128,128,.02), rgba(128,128,128,.35)); }
+.v1 .num { width: 55px; margin-left: -8px; }
+.v1 .av { width: 32px; height: 32px; border-radius: 7px; border: 2px solid rgba(255,255,255,.5); box-shadow: 2px 2px 0 rgba(192,192,192,.2); font-size: 13px; margin-left: 2px; }
+.v1 .txt { margin-left: 8px; }
+.v1 .name { font: 12px Arial, sans-serif; color: #000; }
+.v1 .sub { font: 11px Tahoma, sans-serif; color: #0000ff; }
+.v1 .chev { display: none; }
+.v1 .sel { background: #316ac5; border-radius: 3px; }
+.v1 .sel .name, .v1 .sel .sub { color: #fff; }
+
+/* 2 legacy modernised */
+.v2 .row { height: 50px; border-radius: 14px; background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); padding-right: 12px; }
+.v2 .plate { position: absolute; left: 0; top: 0; bottom: 0; width: 70px; border-radius: 14px 0 0 14px; background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.16)); box-shadow: inset -1px 0 0 rgba(255,255,255,.14); }
+.v2 .num { width: 62px; }
+.v2 .sub { background: linear-gradient(90deg, #ff6d95, #ffb04a); -webkit-background-clip: text; color: transparent; }
+
+/* 3 hollow numerals */
+.v3 .row { height: 54px; padding-right: 12px; border-bottom: 1px solid rgba(255,255,255,.07); }
+.v3 .num { width: 64px; margin-left: -4px; }
+
+/* 4 podium */
+.v4 .row { height: 46px; border-radius: 14px; background: rgba(255,255,255,.05); padding-right: 12px; }
+.v4 .row.top { height: 62px; background: linear-gradient(90deg, rgba(255,255,255,.12), rgba(255,255,255,.04)); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+.v4 .num { width: 58px; }
+.v4 .row.top .num { width: 66px; }
+
+/* 5 poster */
+.v5 .row { height: 56px; border-radius: 16px; background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); padding: 0 12px 0 74px; overflow: hidden; backdrop-filter: blur(6px); }
+.v5 .num { position: absolute; left: -6px; top: -16px; }
+.v5 .row .av, .v5 .row .txt, .v5 .row .chev { position: relative; }
+
+/* 6 current skin slot */
+.v6 .row { height: 54px; border-radius: 14px; background: linear-gradient(180deg, rgba(255,255,255,.12), rgba(255,255,255,.05)); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); padding-right: 12px; }
+.v6 .num { width: 52px; }
+</style>
+</head>
+<body>
+<div class="grid" id="grid"></div>
+<script>
+const users = [
+  [1, 'Amy', 'c-orange', '142 requests'],
+  [2, 'Bob', 'c-pink', '97 requests'],
+  [2, 'Cat', 'c-teal', '97 requests'],
+  [4, 'Dan', 'c-green', '61 requests'],
+  [5, 'Eve (you)', 'c-me', '40 requests'],
+  [6, 'Fay', 'c-teal', '22 requests'],
+];
+const narky = [
+  [1, 'Bob', 'c-pink', 'Bob is shedding, on average, 0.42 tears per second'],
+  [2, 'Amy', 'c-orange', 'Amy is shedding, on average, 0.07 tears per second'],
+];
+const variants = [
+  ['v1', '1 · Legacy, faithful', 'Arial 30 bold italic, white fill, slate outline, grey plate, blue caption'],
+  ['v2', '2 · Legacy, modernised (recommended)', 'Same numeral and plate, in glass; framed avatar, accent caption'],
+  ['v3', '3 · Hollow numerals', 'Big outline-only numerals, accent-gradient stroke, no plate'],
+  ['v4', '4 · Podium', 'Gold/silver/bronze gel numerals for 1–3, compact outlines below'],
+  ['v5', '5 · Poster', 'Huge outlined numerals as a watermark behind glass rows'],
+  ['v6', '6 · Current skin slot', 'Today\'s NeoGelChartRow (Figtree 34, accent stroke) + avatar'],
+];
+const tearPath = 'M3.5 0 C3.5 0 7 5 7 6.6 A3.5 3.5 0 0 1 0 6.6 C0 5 3.5 0 3.5 0Z';
+
+function numeral(v, rank, top, i) {
+  const s = String(rank);
+  const defs = `<defs>
+    <linearGradient id="acc${v}${i}" x1="0" x2="1"><stop offset="0" stop-color="#ff4d7a"/><stop offset="1" stop-color="#ffb04a"/></linearGradient>
+    <linearGradient id="gold${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".5" stop-color="#ffcc33"/><stop offset=".52" stop-color="#e0a100"/><stop offset="1" stop-color="#ffd54a"/></linearGradient>
+    <linearGradient id="silv${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#d4dbe6"/><stop offset=".52" stop-color="#9aa6b8"/><stop offset="1" stop-color="#e2e8f0"/></linearGradient>
+    <linearGradient id="brz${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd2a8"/><stop offset=".5" stop-color="#e3925a"/><stop offset=".52" stop-color="#b8662e"/><stop offset="1" stop-color="#eca06a"/></linearGradient>
+  </defs>`;
+  const t = (attrs, w, h, x, y, size) =>
+    `<svg width="${w}" height="${h}">${defs}<text x="${x}" y="${y}" text-anchor="end" font-size="${size}" ${attrs} style="paint-order:${attrs.includes('paint-order') ? '' : 'normal'}">${s}</text></svg>`;
+  switch (v) {
+    case 'v1': return t('font-family="Arial" font-weight="bold" font-style="italic" fill="#fff" stroke="slategray" stroke-width="1.5"', 55, 35, 52, 30, 30);
+    case 'v2': return t('font-family="Figtree" font-weight="900" font-style="italic" fill="#fff" stroke="#7a8aa6" stroke-width="1.5"', 62, 50, 56, 40, 34);
+    case 'v3': return t(`font-family="Figtree" font-weight="900" fill="none" stroke="url(#acc${v}${i})" stroke-width="2"`, 64, 54, 60, 46, 50);
+    case 'v4':
+      if (top) {
+        const g = rank === 1 ? `gold${i}` : rank === 2 ? `silv${i}` : `brz${i}`;
+        return t(`font-family="Figtree" font-weight="900" fill="url(#${g})" stroke="#fff" stroke-opacity=".85" stroke-width="1.5"`, 66, 62, 60, 52, 52);
+      }
+      return t('font-family="Figtree" font-weight="900" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="1.5"', 58, 46, 52, 37, 32);
+    case 'v5': return t(`font-family="Figtree" font-weight="900" fill="rgba(255,255,255,.05)" stroke="url(#acc${v}${i})" stroke-opacity=".75" stroke-width="2"`, 96, 96, 90, 86, 96);
+    case 'v6': return t('font-family="Figtree" font-weight="850" fill="rgba(13,10,26,.6)" stroke="#ff4d7a" stroke-width="2"', 52, 54, 48, 40, 34);
+  }
+}
+
+function tears(v, k) {
+  const x0 = { v1: 30, v2: 38, v3: 22, v4: 34, v5: 30, v6: 28 }[v];
+  const y0 = { v1: 22, v2: 34, v3: 40, v4: 44, v5: 36, v6: 36 }[v];
+  const spots = [[0, 0], [10, 8], [-8, 12]];
+  const ink = v === 'v1' ? '#3a7bd5' : 'rgba(170,215,255,.95)';
+  return spots.slice(0, k).map(([x, y], j) =>
+    `<svg class="tear" style="left:${x0 + x}px;top:${y0 + y}px;transform:scale(${1.1 - j * .15})" viewBox="0 0 7 10"><path d="${tearPath}" fill="${ink}"/></svg>`).join('');
+}
+
+function row(v, [rank, name, col, sub], i, opts = {}) {
+  const top = v === 'v4' && rank <= 3;
+  const plate = (v === 'v1' || v === 'v2') ? '<div class="plate"></div>' : '';
+  return `<div class="row${top ? ' top' : ''}${opts.sel ? ' sel' : ''}">${plate}
+    <div class="num">${numeral(v, rank, top, i)}</div>
+    <div class="av ${col}">${name[0]}</div>
+    <div class="txt"><div class="name">${name}</div><div class="sub">${sub}</div></div>
+    <div class="chev">›</div>
+    ${opts.tears ? tears(v, opts.tears) : ''}
+  </div>`;
+}
+
+const grid = document.getElementById('grid');
+for (const [v, title, note] of variants) {
+  const n = v === 'v5' || v === 'v4' ? 4 : 5;
+  const rows = users.slice(0, n).map((u, i) => row(v, u, i, { sel: v === 'v1' && i === 0 })).join('');
+  const nrows = narky.map((u, i) => row(v, u, 100 + i, { tears: i === 0 ? 3 : 1 })).join('');
+  grid.insertAdjacentHTML('beforeend', `<div class="cell ${v}">
+    <div class="cap">${title}<small>${note}</small></div>
+    <div class="screen"><div class="bg"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+      <div class="ui">
+        <div class="head"><div class="nav">‹</div><div class="nav off">›</div><div class="picker">All Time Highest Requesters <i>▾</i></div></div>
+        ${rows}
+        <div class="section">Narky Chart</div>
+        ${nrows}
+      </div></div></div>`);
+}
+</script>
+</body>
+</html>

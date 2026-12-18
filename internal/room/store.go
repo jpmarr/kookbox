@@ -126,6 +126,8 @@ type Store interface {
 	// AlbumTracks returns an album's live tracks in disc and track order.
 	AlbumTracks(ctx context.Context, source string, albumID int64) ([]Track, error)
 	Commit(ctx context.Context, roomID int64, c Change, now time.Time) error
+	// ClearDedication reports whether the entry was still queued.
+	ClearDedication(ctx context.Context, roomID, entryID int64) (bool, error)
 	// Refresh adds new library tracks to the current cycle and returns entries whose tracks are gone.
 	Refresh(ctx context.Context, roomID int64) (gone []int64, err error)
 	Bans(ctx context.Context, roomID int64) ([]Ban, error)

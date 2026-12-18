@@ -17,11 +17,15 @@ var permissionNames = [...]string{
 	Invite:                         "invite",
 	ManageMembers:                  "manage_members",
 	ManageRoom:                     "manage_room",
+	ModerateDedications:            "moderate_dedications",
 }
+
+// Valid reports whether p names a known permission.
+func (p Permission) Valid() bool { return p >= 1 && p <= lastPermission }
 
 // String returns the permission's stable name.
 func (p Permission) String() string {
-	if p < 1 || p > lastPermission {
+	if !p.Valid() {
 		return fmt.Sprintf("permission(%d)", int(p))
 	}
 	return permissionNames[p]
@@ -112,7 +116,7 @@ func ParseRole(s string) (Role, bool) {
 var (
 	listenerSet  = SetOf(Join, RequestTrack, RequestAlbum, Vote)
 	djSet        = listenerSet | SetOf(Skip, RequestLocked, RequestConsecutiveArtistTracks, Transport, Volume)
-	moderatorSet = djSet | SetOf(BanUser, BanTrack, Invite, ManageMembers)
+	moderatorSet = djSet | SetOf(BanUser, BanTrack, Invite, ManageMembers, ModerateDedications)
 	ownerSet     = moderatorSet | SetOf(ManageRoom)
 )
 

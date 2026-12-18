@@ -4,6 +4,7 @@ import 'package:fixnum/fixnum.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/domain/library_location.dart';
+import 'package:kookbox_client/domain/roster.dart';
 import 'package:kookbox_client/features/room/library/library_panel.dart';
 import 'package:kookbox_client/features/room/queue_menu.dart';
 import 'package:kookbox_client/net/room_connection.dart';
@@ -49,6 +50,7 @@ class _Host extends StatefulWidget {
     required this.server,
     required this.room,
     this.permissions = const LibraryPermissions(request: true),
+    this.recipients = const [],
     this.location = const LibraryLocation(music: true),
     this.finder,
     this.active = true,
@@ -62,6 +64,7 @@ class _Host extends StatefulWidget {
   final bool active;
   final RoomState room;
   final LibraryPermissions permissions;
+  final List<Person> recipients;
   final LibraryLocation location;
   final LibraryFinder? finder;
 
@@ -99,6 +102,7 @@ class _HostState extends State<_Host> {
     },
     onHistory: history.add,
     permissions: widget.permissions,
+    recipients: widget.recipients,
     sources: sources,
     finder: widget.finder,
     raters: raters,
@@ -156,6 +160,7 @@ Future<_Server> _pump(
   LibraryFinder? finder,
   String skin = 'neo-gel',
   bool active = true,
+  List<Person> recipients = const [],
   List<(String, String)> raters = const [],
   bool canRate = false,
 }) async {
@@ -167,6 +172,7 @@ Future<_Server> _pump(
       server: server,
       room: room ?? _room(),
       permissions: permissions,
+      recipients: recipients,
       location: location,
       finder: finder,
       active: active,
@@ -524,6 +530,36 @@ void main() {
       expect(req.dedication, 'For Sam');
       expect(req.locked, isTrue);
       expect(req.hasNonAutoplay(), isFalse);
+    });
+
+    testWidgets('dedicating to someone sends the recipient', (tester) async {
+      final server = await _pump(
+        tester,
+        recipients: const [Person(userId: 'u_sam', name: 'Sam', online: true)],
+      );
+      await _type(tester, 'x');
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('library', [_t('local', '1')]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      await tester.longPress(find.text('local 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('library-action-request')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('request-recipient')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sam').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Dedication'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('request-confirm')));
+      await tester.pumpAndSettle();
+      final req = server.sent.last.request;
+      expect(req.dedicatedToUserId, 'u_sam');
+      expect(req.hasDedication(), isFalse);
     });
 
     testWidgets('no lock without the permission, and no ban either', (

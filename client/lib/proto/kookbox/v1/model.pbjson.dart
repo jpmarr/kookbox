@@ -188,9 +188,26 @@ const QueueEntry$json = {
       '10': 'requestedByName',
       '17': true
     },
+    {
+      '1': 'dedicated_to_user_id',
+      '3': 9,
+      '4': 1,
+      '5': 9,
+      '10': 'dedicatedToUserId'
+    },
+    {
+      '1': 'dedicated_to_name',
+      '3': 10,
+      '4': 1,
+      '5': 9,
+      '9': 1,
+      '10': 'dedicatedToName',
+      '17': true
+    },
   ],
   '8': [
     {'1': '_requested_by_name'},
+    {'1': '_dedicated_to_name'},
   ],
 };
 
@@ -201,7 +218,9 @@ final $typed_data.Uint8List queueEntryDescriptor = $convert.base64Decode(
     'eVVzZXJJZBIeCgpkZWRpY2F0aW9uGAQgASgJUgpkZWRpY2F0aW9uEhYKBmxvY2tlZBgFIAEoCF'
     'IGbG9ja2VkEiEKDG5vbl9hdXRvcGxheRgGIAEoCFILbm9uQXV0b3BsYXkSJAoEcG9sbBgHIAEo'
     'CzIQLmtvb2tib3gudjEuUG9sbFIEcG9sbBIvChFyZXF1ZXN0ZWRfYnlfbmFtZRgIIAEoCUgAUg'
-    '9yZXF1ZXN0ZWRCeU5hbWWIAQFCFAoSX3JlcXVlc3RlZF9ieV9uYW1l');
+    '9yZXF1ZXN0ZWRCeU5hbWWIAQESLwoUZGVkaWNhdGVkX3RvX3VzZXJfaWQYCSABKAlSEWRlZGlj'
+    'YXRlZFRvVXNlcklkEi8KEWRlZGljYXRlZF90b19uYW1lGAogASgJSAFSD2RlZGljYXRlZFRvTm'
+    'FtZYgBAUIUChJfcmVxdWVzdGVkX2J5X25hbWVCFAoSX2RlZGljYXRlZF90b19uYW1l');
 
 @$core.Deprecated('Use pollDescriptor instead')
 const Poll$json = {

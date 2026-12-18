@@ -421,6 +421,8 @@ type QueueEntry struct {
 	NonAutoplay       bool    `protobuf:"varint,6,opt,name=non_autoplay,json=nonAutoplay,proto3" json:"non_autoplay,omitempty"`
 	Poll              *Poll   `protobuf:"bytes,7,opt,name=poll,proto3" json:"poll,omitempty"`
 	RequestedByName   *string `protobuf:"bytes,8,opt,name=requested_by_name,json=requestedByName,proto3,oneof" json:"requested_by_name,omitempty"`
+	DedicatedToUserId string  `protobuf:"bytes,9,opt,name=dedicated_to_user_id,json=dedicatedToUserId,proto3" json:"dedicated_to_user_id,omitempty"`
+	DedicatedToName   *string `protobuf:"bytes,10,opt,name=dedicated_to_name,json=dedicatedToName,proto3,oneof" json:"dedicated_to_name,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -507,6 +509,20 @@ func (x *QueueEntry) GetPoll() *Poll {
 func (x *QueueEntry) GetRequestedByName() string {
 	if x != nil && x.RequestedByName != nil {
 		return *x.RequestedByName
+	}
+	return ""
+}
+
+func (x *QueueEntry) GetDedicatedToUserId() string {
+	if x != nil {
+		return x.DedicatedToUserId
+	}
+	return ""
+}
+
+func (x *QueueEntry) GetDedicatedToName() string {
+	if x != nil && x.DedicatedToName != nil {
+		return *x.DedicatedToName
 	}
 	return ""
 }
@@ -1466,7 +1482,7 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"\x06rating\x18\n" +
 	" \x01(\rH\x01R\x06rating\x88\x01\x01B\x10\n" +
 	"\x0e_added_unix_msB\t\n" +
-	"\a_rating\"\xbe\x02\n" +
+	"\a_rating\"\xb6\x03\n" +
 	"\n" +
 	"QueueEntry\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12'\n" +
@@ -1478,8 +1494,12 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"\x06locked\x18\x05 \x01(\bR\x06locked\x12!\n" +
 	"\fnon_autoplay\x18\x06 \x01(\bR\vnonAutoplay\x12$\n" +
 	"\x04poll\x18\a \x01(\v2\x10.kookbox.v1.PollR\x04poll\x12/\n" +
-	"\x11requested_by_name\x18\b \x01(\tH\x00R\x0frequestedByName\x88\x01\x01B\x14\n" +
-	"\x12_requested_by_name\"\xf6\x01\n" +
+	"\x11requested_by_name\x18\b \x01(\tH\x00R\x0frequestedByName\x88\x01\x01\x12/\n" +
+	"\x14dedicated_to_user_id\x18\t \x01(\tR\x11dedicatedToUserId\x12/\n" +
+	"\x11dedicated_to_name\x18\n" +
+	" \x01(\tH\x01R\x0fdedicatedToName\x88\x01\x01B\x14\n" +
+	"\x12_requested_by_nameB\x14\n" +
+	"\x12_dedicated_to_name\"\xf6\x01\n" +
 	"\x04Poll\x12+\n" +
 	"\x12started_by_user_id\x18\x01 \x01(\tR\x0fstartedByUserId\x12%\n" +
 	"\x0fends_at_unix_ms\x18\x02 \x01(\x03R\fendsAtUnixMs\x12\x1f\n" +

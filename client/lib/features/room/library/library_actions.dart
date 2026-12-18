@@ -1,17 +1,27 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/roster.dart';
 import '../../../protocol/protocol.dart';
+import '../../../ui/avatar.dart';
 
 const maxDedication = 280;
+const defaultDedication = "This one's for you…";
+
+List<Person> dedicationRecipients(Roster roster) => [
+  for (final p in [...roster.connected, ...roster.offline])
+    if (!p.self && p.ban == null && p.member?.former != true) p,
+];
 
 class RequestChoice {
   const RequestChoice({
     this.dedication = '',
+    this.dedicatedTo = '',
     this.locked = false,
     this.nonAutoplay = false,
   });
 
   final String dedication;
+  final String dedicatedTo;
   final bool locked, nonAutoplay;
 }
 
@@ -20,12 +30,17 @@ Future<RequestChoice?> showRequestSheet(
   required Track track,
   required bool canLock,
   required bool nonAutoplay,
+  List<Person> recipients = const [],
 }) => showModalBottomSheet<RequestChoice>(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
-  builder: (_) =>
-      _RequestSheet(track: track, canLock: canLock, nonAutoplay: nonAutoplay),
+  builder: (_) => _RequestSheet(
+    track: track,
+    canLock: canLock,
+    nonAutoplay: nonAutoplay,
+    recipients: recipients,
+  ),
 );
 
 class _RequestSheet extends StatefulWidget {
@@ -33,10 +48,12 @@ class _RequestSheet extends StatefulWidget {
     required this.track,
     required this.canLock,
     required this.nonAutoplay,
+    required this.recipients,
   });
 
   final Track track;
   final bool canLock, nonAutoplay;
+  final List<Person> recipients;
 
   @override
   State<_RequestSheet> createState() => _RequestSheetState();
@@ -45,6 +62,7 @@ class _RequestSheet extends StatefulWidget {
 class _RequestSheetState extends State<_RequestSheet> {
   final _dedication = TextEditingController();
   var _locked = false;
+  String? _to;
   late var _nonAutoplay = widget.nonAutoplay;
 
   /// Counted in code points, as the server counts them.
@@ -68,6 +86,7 @@ class _RequestSheetState extends State<_RequestSheet> {
     Navigator.of(context).pop(
       RequestChoice(
         dedication: _dedication.text.trim(),
+        dedicatedTo: _to ?? '',
         locked: _locked,
         nonAutoplay: _nonAutoplay,
       ),
@@ -92,6 +111,42 @@ class _RequestSheetState extends State<_RequestSheet> {
           Text('Request ${t.title}', style: text.titleLarge),
           if (t.artist.isNotEmpty) Text(t.artist, style: text.bodyMedium),
           const SizedBox(height: 16),
+          if (widget.recipients.isNotEmpty) ...[
+            DropdownButtonFormField<String?>(
+              key: const Key('request-recipient'),
+              initialValue: _to,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'For'),
+              items: [
+                const DropdownMenuItem(value: null, child: Text('Everyone')),
+                for (final p in widget.recipients)
+                  DropdownMenuItem(
+                    value: p.userId,
+                    child: Row(
+                      children: [
+                        AvatarBadge(
+                          avatar: p.avatar,
+                          name: displayName(p),
+                          size: 24,
+                        ),
+                        const SizedBox(width: 10),
+                        Flexible(
+                          child: Text(
+                            p.online
+                                ? displayName(p)
+                                : '${displayName(p)} · away',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+              onChanged: (v) => setState(() => _to = v),
+            ),
+            const SizedBox(height: 8),
+          ],
           TextField(
             key: const Key('request-dedication'),
             controller: _dedication,
@@ -100,8 +155,11 @@ class _RequestSheetState extends State<_RequestSheet> {
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _submit(),
             decoration: InputDecoration(
-              labelText: 'Dedication (optional)',
-              hintText: "This one's for you…",
+              labelText: _to == null ? 'Dedication (optional)' : 'Dedication',
+              hintText: defaultDedication,
+              floatingLabelBehavior: _to == null
+                  ? null
+                  : FloatingLabelBehavior.always,
               counterText: '$_length/$maxDedication',
               errorText: _tooLong ? 'Too long' : null,
             ),

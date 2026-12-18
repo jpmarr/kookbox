@@ -29,6 +29,7 @@ message Command {
     Rate rate = 27;
     ListCharts list_charts = 29;
     GetChart get_chart = 30;
+    ClearDedication clear_dedication = 31;
   }
 }
 
@@ -49,6 +50,8 @@ message Request {
   string dedication = 1;
   bool locked = 2;
   bool non_autoplay = 3;
+  // A room member other than the requester; with no dedication the server writes a default one.
+  string dedicated_to_user_id = 4;
   oneof target {
     TrackRef track = 10;
     AlbumRef album = 11;
@@ -155,10 +158,12 @@ message ListChartsResult {
   repeated ChartInfo charts = 1;
 }
 
-// Drill-down charts (those with a parent) need parent_id: a user id, or a track's library id.
+// Drill-down charts (those with a parent) need parent_id (a user id, or a track's library id) or parent_track.
 message GetChart {
   string chart_id = 1;
   string parent_id = 2;
+  // A track parent by its public ref, for callers that only have a queue entry; it overrides parent_id.
+  TrackRef parent_track = 3;
 }
 
 message GetChartResult {
@@ -268,6 +273,7 @@ message Result {
     RateResult rate = 28;
     ListChartsResult list_charts = 30;
     GetChartResult get_chart = 31;
+    ClearDedicationResult clear_dedication = 32;
   }
 }
 
@@ -283,6 +289,13 @@ message RequestResult {
 }
 
 message SkipResult {}
+
+// Allowed to the entry's requester and to moderate_dedications. A departed entry is CONFLICT.
+message ClearDedication {
+  string entry_id = 1;
+}
+
+message ClearDedicationResult {}
 
 message VoteResult {
   bool started = 1;

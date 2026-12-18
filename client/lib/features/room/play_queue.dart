@@ -43,8 +43,10 @@ class PlayQueue extends StatefulWidget {
     required this.choreographer,
     required this.send,
     required this.onFind,
+    this.onChart,
     this.self,
     this.canSkip = false,
+    this.canModerateDedications = false,
     this.canVote = false,
     this.canTransport = false,
     this.canVolume = false,
@@ -61,8 +63,9 @@ class PlayQueue extends StatefulWidget {
   final QueueChoreographer choreographer;
   final Future<Result> Function(Command) send;
   final ValueChanged<String> onFind;
+  final ValueChanged<TrackRef>? onChart;
   final String? self;
-  final bool canSkip, canVote, canTransport, canVolume;
+  final bool canSkip, canVote, canTransport, canVolume, canModerateDedications;
 
   /// Records the listener's rating of the playing entry; null hides the stars.
   final void Function(String entryId, int stars)? onRated;
@@ -275,6 +278,9 @@ class _PlayQueueState extends State<PlayQueue>
           [e.track.artist, e.track.title].where((s) => s.isNotEmpty).join(' '),
         );
         return;
+      case QueueAction.chart:
+        widget.onChart?.call(e.track.ref);
+        return;
       case QueueAction.skip:
         setState(() => _skipping.add(e.id));
         final ok = await _command(
@@ -296,6 +302,11 @@ class _PlayQueueState extends State<PlayQueue>
           action == QueueAction.voteKeep
               ? VoteChoice.VOTE_CHOICE_KEEP
               : VoteChoice.VOTE_CHOICE_SKIP,
+        );
+      case QueueAction.clearDedication:
+        await _command(
+          Command(clearDedication: ClearDedication(entryId: e.id)),
+          'Could not remove the dedication on ${e.track.title}',
         );
     }
   }
@@ -333,6 +344,11 @@ class _PlayQueueState extends State<PlayQueue>
       played: played,
       canSkip: _allowed('skip', widget.canSkip),
       votes: _votes(e, played: played),
+      canClearDedication:
+          e.dedication.isNotEmpty &&
+          (e.requestedByUserId == widget.self ||
+              _allowed('moderate_dedications', widget.canModerateDedications)),
+      chart: widget.onChart != null && e.track.ref.id.isNotEmpty,
     );
     final picked = await showQueueMenu(
       context,

@@ -217,7 +217,7 @@ func (s *Service) SetMember(ctx context.Context, actor Principal, roomID int64, 
 		next.allow, next.deny = 0, 0
 	}
 	for p, v := range ch.Overrides {
-		if p < 1 || p > rules.ManageRoom {
+		if !p.Valid() {
 			return ErrInvalid
 		}
 		granting := (v != nil && *v) || (v == nil && next.deny.Has(p))

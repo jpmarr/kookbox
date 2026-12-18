@@ -329,6 +329,8 @@ class QueueEntry extends $pb.GeneratedMessage {
     $core.bool? nonAutoplay,
     Poll? poll,
     $core.String? requestedByName,
+    $core.String? dedicatedToUserId,
+    $core.String? dedicatedToName,
   }) {
     final result = QueueEntry._();
     if (id != null) result.id = id;
@@ -339,6 +341,8 @@ class QueueEntry extends $pb.GeneratedMessage {
     if (nonAutoplay != null) result.nonAutoplay = nonAutoplay;
     if (poll != null) result.poll = poll;
     if (requestedByName != null) result.requestedByName = requestedByName;
+    if (dedicatedToUserId != null) result.dedicatedToUserId = dedicatedToUserId;
+    if (dedicatedToName != null) result.dedicatedToName = dedicatedToName;
     return result;
   }
 
@@ -365,6 +369,8 @@ class QueueEntry extends $pb.GeneratedMessage {
     ..aOM<Poll>(7, _omitFieldNames ? '' : 'poll',
         subBuilder: Poll.$_createMessage)
     ..aOS(8, _omitFieldNames ? '' : 'requestedByName')
+    ..aOS(9, _omitFieldNames ? '' : 'dedicatedToUserId')
+    ..aOS(10, _omitFieldNames ? '' : 'dedicatedToName')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -463,6 +469,24 @@ class QueueEntry extends $pb.GeneratedMessage {
   $core.bool hasRequestedByName() => $_has(7);
   @$pb.TagNumber(8)
   void clearRequestedByName() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $core.String get dedicatedToUserId => $_getSZ(8);
+  @$pb.TagNumber(9)
+  set dedicatedToUserId($core.String value) => $_setString(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasDedicatedToUserId() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearDedicatedToUserId() => $_clearField(9);
+
+  @$pb.TagNumber(10)
+  $core.String get dedicatedToName => $_getSZ(9);
+  @$pb.TagNumber(10)
+  set dedicatedToName($core.String value) => $_setString(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasDedicatedToName() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearDedicatedToName() => $_clearField(10);
 }
 
 /// Clients count down to ends_at_unix_ms; there are no tick events.

@@ -5,11 +5,13 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"strconv"
 	"time"
 
 	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
 	"github.com/jpmarr/kookbox/internal/auth"
 	"github.com/jpmarr/kookbox/internal/gateway"
+	"github.com/jpmarr/kookbox/internal/library"
 	"github.com/jpmarr/kookbox/internal/room"
 	"github.com/jpmarr/kookbox/internal/rules"
 	"github.com/jpmarr/kookbox/internal/store"
@@ -19,6 +21,8 @@ import (
 type chartStore interface {
 	GetRoomBySlug(ctx context.Context, slug string) (db.Room, error)
 	Chart(ctx context.Context, roomID int64, chartID, parentID string, loc *time.Location) (store.Chart, string, []store.ChartEntry, error)
+	GetTrackIDBySourceRef(ctx context.Context, arg db.GetTrackIDBySourceRefParams) (int64, error)
+	GetTrack(ctx context.Context, id int64) (db.Track, error)
 }
 
 type charter struct {
@@ -76,7 +80,16 @@ func (c *charter) GetChart(ctx context.Context, p auth.Principal, slug string, q
 	if e != nil {
 		return nil, e
 	}
-	ch, title, entries, err := c.st.Chart(ctx, r.ID, q.GetChartId(), q.GetParentId(), room.Zone(r.TimeZone, c.log))
+	parent := q.GetParentId()
+	if ref := q.GetParentTrack(); ref != nil {
+		if !takesTrackParent(q.GetChartId()) {
+			return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown chart parent")
+		}
+		if parent, e = c.trackParent(ctx, ref); e != nil {
+			return nil, e
+		}
+	}
+	ch, title, entries, err := c.st.Chart(ctx, r.ID, q.GetChartId(), parent, room.Zone(r.TimeZone, c.log))
 	switch {
 	case errors.Is(err, store.ErrNoChart):
 		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown chart")
@@ -96,4 +109,40 @@ func (c *charter) GetChart(ctx context.Context, p auth.Principal, slug string, q
 		out.Entries = append(out.Entries, pe)
 	}
 	return out, nil
+}
+
+func takesTrackParent(chartID string) bool {
+	for _, ch := range store.Charts() {
+		if ch.ID == chartID {
+			return ch.Parent == store.EntityTrack
+		}
+	}
+	return false
+}
+
+func (c *charter) trackID(ctx context.Context, ref *kookboxv1.TrackRef) (int64, error) {
+	if ref.GetSource() != library.Source {
+		return c.st.GetTrackIDBySourceRef(ctx, db.GetTrackIDBySourceRefParams{Source: ref.GetSource(), SourceRef: ref.GetId()})
+	}
+	id, err := strconv.ParseInt(ref.GetId(), 10, 64)
+	if err != nil {
+		return 0, sql.ErrNoRows
+	}
+	t, err := c.st.GetTrack(ctx, id)
+	if err == nil && t.Source != library.Source {
+		return 0, sql.ErrNoRows
+	}
+	return id, err
+}
+
+func (c *charter) trackParent(ctx context.Context, ref *kookboxv1.TrackRef) (string, *kookboxv1.Error) {
+	id, err := c.trackID(ctx, ref)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return "", searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown chart parent")
+	case err != nil:
+		c.log.Error("chart parent lookup failed", "err", err)
+		return "", searchErr(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")
+	}
+	return strconv.FormatInt(id, 10), nil
 }

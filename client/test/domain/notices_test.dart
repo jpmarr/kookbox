@@ -159,6 +159,48 @@ void main() {
     });
   });
 
+  group('dedications', () {
+    Event requested(QueueEntry e) => queueChanged(
+      QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_REQUESTED,
+      [insertOp(0, e)],
+    );
+
+    test('others see who it is for', () {
+      final e = entry('a', title: 'Dreams', by: 'u_ali')
+        ..dedication = 'happy birthday'
+        ..dedicatedToUserId = 'u_sam';
+      final t = notices(room(), requested(e)).single as ToastNotice;
+      expect(text(t), '**Ali** requested **Dreams**');
+      expect(t.tag, dedicationTag('a'));
+      expect(t.detail, '“happy birthday” — for Sam');
+    });
+
+    test('the recipient gets one toast saying it is for them', () {
+      final e = entry('a', title: 'Dreams', by: 'u_ali')
+        ..dedication = 'happy birthday'
+        ..dedicatedToUserId = me;
+      final ns = notices(room(), requested(e));
+      expect(texts(ns), ['**Ali** dedicated **Dreams** to you']);
+      expect((ns.single as ToastNotice).detail, '“happy birthday”');
+    });
+
+    test('a removed dedication names who removed it, except to them', () {
+      final e = entry('a', title: 'Dreams', by: 'u_ali');
+      Event cleared(String by) => queueChanged(
+        QueueChangeReason.QUEUE_CHANGE_REASON_DEDICATION_CLEARED,
+        [QueueOp(update: QueueUpdate(entry: e))],
+        by: by,
+      );
+      expect(texts(notices(room(queue: [e]), cleared('u_sam'))), [
+        'retract dedication:a',
+        '**Sam** removed the dedication on **Dreams**',
+      ]);
+      expect(texts(notices(room(queue: [e]), cleared(me))), [
+        'retract dedication:a',
+      ]);
+    });
+  });
+
   group('skips and failures', () {
     test('skipping an upcoming track names who did it', () {
       final ns = notices(

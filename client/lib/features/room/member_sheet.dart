@@ -15,9 +15,14 @@ import '../../theme/core_tokens.dart';
 import '../../ui/avatar.dart';
 import 'devices_sheet.dart';
 
-enum MemberAction { editProfile, devices, roles, ban, unban }
+enum MemberAction { chart, editProfile, devices, roles, ban, unban }
 
-List<MemberAction> memberActions(Person p, {required bool canHandoff}) => [
+List<MemberAction> memberActions(
+  Person p, {
+  required bool canHandoff,
+  bool chart = false,
+}) => [
+  if (chart) MemberAction.chart,
   if (p.self) MemberAction.editProfile,
   if (p.self && canHandoff) MemberAction.devices,
   if (p.manage?.edit ?? false) MemberAction.roles,
@@ -31,17 +36,23 @@ Future<void> showMemberSheet(
   required Person person,
   required Future<Result> Function(Command) send,
   required int Function() serverOffsetMs,
+  ValueChanged<String>? onChart,
 }) async {
   final picked = await showModalBottomSheet<MemberAction>(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
-    builder: (_) =>
-        MemberSheet(person: person, serverOffsetMs: serverOffsetMs()),
+    builder: (_) => MemberSheet(
+      person: person,
+      serverOffsetMs: serverOffsetMs(),
+      chart: onChart != null,
+    ),
   );
   if (picked == null || !context.mounted) return;
   final target = BanTarget(userId: person.userId);
   switch (picked) {
+    case MemberAction.chart:
+      onChart?.call(person.userId);
     case MemberAction.editProfile:
       await showModalBottomSheet<void>(
         context: context,
@@ -105,10 +116,16 @@ Future<void> _command(
 }
 
 class MemberSheet extends ConsumerWidget {
-  const MemberSheet({super.key, required this.person, this.serverOffsetMs = 0});
+  const MemberSheet({
+    super.key,
+    required this.person,
+    this.serverOffsetMs = 0,
+    this.chart = false,
+  });
 
   final Person person;
   final int serverOffsetMs;
+  final bool chart;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -118,6 +135,7 @@ class MemberSheet extends ConsumerWidget {
     final actions = memberActions(
       p,
       canHandoff: ref.watch(sessionProvider).canHandoff,
+      chart: chart,
     );
     return SafeArea(
       child: SingleChildScrollView(
@@ -186,6 +204,7 @@ class MemberSheet extends ConsumerWidget {
 }
 
 String _label(MemberAction a) => switch (a) {
+  MemberAction.chart => 'Requests chart',
   MemberAction.editProfile => 'Edit profile…',
   MemberAction.devices => 'My devices & passkeys',
   MemberAction.roles => 'Role & permissions…',
@@ -194,6 +213,7 @@ String _label(MemberAction a) => switch (a) {
 };
 
 IconData _icon(MemberAction a) => switch (a) {
+  MemberAction.chart => Icons.leaderboard_outlined,
   MemberAction.editProfile => Icons.edit_outlined,
   MemberAction.devices => Icons.devices,
   MemberAction.roles => Icons.shield_outlined,

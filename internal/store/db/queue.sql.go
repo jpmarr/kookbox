@@ -11,14 +11,14 @@ import (
 )
 
 const appendQueueEntry = `-- name: AppendQueueEntry :one
-INSERT INTO queue_entries (room_id, position, track_id, kind, requested_by, dedication, locked, created_at)
+INSERT INTO queue_entries (room_id, position, track_id, kind, requested_by, dedication, dedicated_to, locked, created_at)
 SELECT
     ?1,
     (SELECT ifnull(max(position), 0) + 1 FROM queue_entries WHERE room_id = ?1),
-    t.id, ?2, ?3, ?4, ?5, ?6
+    t.id, ?2, ?3, ?4, ?5, ?6, ?7
 FROM tracks t
-WHERE t.id = ?7 AND t.removed_at IS NULL
-RETURNING id, room_id, position, track_id, kind, requested_by, dedication, locked, non_autoplay, created_at
+WHERE t.id = ?8 AND t.removed_at IS NULL
+RETURNING id, room_id, position, track_id, kind, requested_by, dedication, locked, non_autoplay, created_at, dedicated_to
 `
 
 type AppendQueueEntryParams struct {
@@ -26,6 +26,7 @@ type AppendQueueEntryParams struct {
 	Kind        string
 	RequestedBy sql.NullString
 	Dedication  sql.NullString
+	DedicatedTo sql.NullString
 	Locked      int64
 	CreatedAt   int64
 	TrackID     int64
@@ -37,6 +38,7 @@ func (q *Queries) AppendQueueEntry(ctx context.Context, arg AppendQueueEntryPara
 		arg.Kind,
 		arg.RequestedBy,
 		arg.Dedication,
+		arg.DedicatedTo,
 		arg.Locked,
 		arg.CreatedAt,
 		arg.TrackID,
@@ -53,8 +55,26 @@ func (q *Queries) AppendQueueEntry(ctx context.Context, arg AppendQueueEntryPara
 		&i.Locked,
 		&i.NonAutoplay,
 		&i.CreatedAt,
+		&i.DedicatedTo,
 	)
 	return i, err
+}
+
+const clearDedication = `-- name: ClearDedication :execrows
+UPDATE queue_entries SET dedication = NULL, dedicated_to = NULL WHERE room_id = ?1 AND id = ?2
+`
+
+type ClearDedicationParams struct {
+	RoomID int64
+	ID     int64
+}
+
+func (q *Queries) ClearDedication(ctx context.Context, arg ClearDedicationParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, clearDedication, arg.RoomID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const deleteQueueEntry = `-- name: DeleteQueueEntry :exec
@@ -67,10 +87,10 @@ func (q *Queries) DeleteQueueEntry(ctx context.Context, id int64) error {
 }
 
 const insertQueueEntry = `-- name: InsertQueueEntry :one
-INSERT INTO queue_entries (room_id, position, track_id, kind, requested_by, dedication, locked, non_autoplay, created_at)
-SELECT ?1, ?2, t.id, ?3, ?4, ?5, ?6, ?7, ?8
+INSERT INTO queue_entries (room_id, position, track_id, kind, requested_by, dedication, dedicated_to, locked, non_autoplay, created_at)
+SELECT ?1, ?2, t.id, ?3, ?4, ?5, ?6, ?7, ?8, ?9
 FROM tracks t
-WHERE t.id = ?9 AND t.removed_at IS NULL
+WHERE t.id = ?10 AND t.removed_at IS NULL
 RETURNING id
 `
 
@@ -80,6 +100,7 @@ type InsertQueueEntryParams struct {
 	Kind        string
 	RequestedBy sql.NullString
 	Dedication  sql.NullString
+	DedicatedTo sql.NullString
 	Locked      int64
 	NonAutoplay int64
 	CreatedAt   int64
@@ -93,6 +114,7 @@ func (q *Queries) InsertQueueEntry(ctx context.Context, arg InsertQueueEntryPara
 		arg.Kind,
 		arg.RequestedBy,
 		arg.Dedication,
+		arg.DedicatedTo,
 		arg.Locked,
 		arg.NonAutoplay,
 		arg.CreatedAt,
@@ -139,7 +161,7 @@ func (q *Queries) ListGoneQueueEntries(ctx context.Context, arg ListGoneQueueEnt
 }
 
 const listQueue = `-- name: ListQueue :many
-SELECT q.id, q.room_id, q.position, q.track_id, q.kind, q.requested_by, q.dedication, q.locked, q.non_autoplay, q.created_at FROM queue_entries q
+SELECT q.id, q.room_id, q.position, q.track_id, q.kind, q.requested_by, q.dedication, q.locked, q.non_autoplay, q.created_at, q.dedicated_to FROM queue_entries q
 JOIN tracks t ON t.id = q.track_id
 WHERE q.room_id = ? AND t.removed_at IS NULL
 ORDER BY q.position
@@ -165,6 +187,7 @@ func (q *Queries) ListQueue(ctx context.Context, roomID int64) ([]QueueEntry, er
 			&i.Locked,
 			&i.NonAutoplay,
 			&i.CreatedAt,
+			&i.DedicatedTo,
 		); err != nil {
 			return nil, err
 		}
@@ -180,7 +203,7 @@ func (q *Queries) ListQueue(ctx context.Context, roomID int64) ([]QueueEntry, er
 }
 
 const listQueueView = `-- name: ListQueueView :many
-SELECT q.id, q.track_id, q.kind, q.requested_by, q.dedication, q.locked, q.non_autoplay, q.created_at,
+SELECT q.id, q.track_id, q.kind, q.requested_by, q.dedication, q.dedicated_to, q.locked, q.non_autoplay, q.created_at,
     t.source, t.source_ref, t.title, t.artist_id, t.album_id, t.duration_ms, t.removed_at, t.art_ref,
     ar.name AS artist_name, al.title AS album_title, al.art_path AS album_art_path
 FROM queue_entries q
@@ -197,6 +220,7 @@ type ListQueueViewRow struct {
 	Kind         string
 	RequestedBy  sql.NullString
 	Dedication   sql.NullString
+	DedicatedTo  sql.NullString
 	Locked       int64
 	NonAutoplay  int64
 	CreatedAt    int64
@@ -228,6 +252,7 @@ func (q *Queries) ListQueueView(ctx context.Context, roomID int64) ([]ListQueueV
 			&i.Kind,
 			&i.RequestedBy,
 			&i.Dedication,
+			&i.DedicatedTo,
 			&i.Locked,
 			&i.NonAutoplay,
 			&i.CreatedAt,
@@ -258,14 +283,15 @@ func (q *Queries) ListQueueView(ctx context.Context, roomID int64) ([]ListQueueV
 
 const makeRequest = `-- name: MakeRequest :execrows
 UPDATE queue_entries
-SET kind = 'request', requested_by = ?1, dedication = ?2, locked = ?3,
-    non_autoplay = ?4, created_at = ?5
-WHERE queue_entries.id = ?6 AND EXISTS (SELECT 1 FROM tracks t WHERE t.id = queue_entries.track_id AND t.removed_at IS NULL)
+SET kind = 'request', requested_by = ?1, dedication = ?2, dedicated_to = ?3, locked = ?4,
+    non_autoplay = ?5, created_at = ?6
+WHERE queue_entries.id = ?7 AND EXISTS (SELECT 1 FROM tracks t WHERE t.id = queue_entries.track_id AND t.removed_at IS NULL)
 `
 
 type MakeRequestParams struct {
 	RequestedBy sql.NullString
 	Dedication  sql.NullString
+	DedicatedTo sql.NullString
 	Locked      int64
 	NonAutoplay int64
 	CreatedAt   int64
@@ -276,6 +302,7 @@ func (q *Queries) MakeRequest(ctx context.Context, arg MakeRequestParams) (int64
 	result, err := q.db.ExecContext(ctx, makeRequest,
 		arg.RequestedBy,
 		arg.Dedication,
+		arg.DedicatedTo,
 		arg.Locked,
 		arg.NonAutoplay,
 		arg.CreatedAt,

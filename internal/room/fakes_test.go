@@ -473,6 +473,18 @@ func (m *memStore) SetVolume(_ context.Context, _ int64, v int) error {
 	return nil
 }
 
+func (m *memStore) ClearDedication(_ context.Context, _ int64, id int64) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, e := range m.queue {
+		if e.ID == id {
+			e.Dedication, e.DedicatedTo = "", ""
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (m *memStore) Refresh(_ context.Context, _ int64) ([]int64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

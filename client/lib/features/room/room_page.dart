@@ -13,11 +13,14 @@ import 'handoff_sheet.dart';
 import 'join_requests.dart';
 import '../../domain/choreography.dart';
 import '../../domain/library_location.dart';
+import '../../domain/roster.dart';
+import 'library/library_actions.dart';
 import '../../motion/queue_choreographer.dart';
 import 'join_settings.dart';
 import 'play_queue.dart';
 import 'notice_feed.dart';
 import 'library/library_panel.dart';
+import 'charts/charts_panel.dart';
 import 'status_strip.dart';
 import 'room_shell.dart';
 import 'spotify_settings.dart';
@@ -111,6 +114,9 @@ class _RoomViewState extends ConsumerState<_RoomView> {
     }
   }
 
+  void _chart(ChartPlace place) =>
+      _navigate(_location.copyWith(charts: true, chart: place));
+
   void _find(String query) {
     _navigate(LibraryLocation(music: true, query: query));
     _finder.find(query);
@@ -120,6 +126,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
     (Icons.queue_music, 'Playlist'),
     (Icons.library_music, 'Music'),
     (Icons.people_outline, 'Users'),
+    (Icons.leaderboard_outlined, 'Charts'),
   ];
 
   @override
@@ -143,11 +150,24 @@ class _RoomViewState extends ConsumerState<_RoomView> {
     });
     final manage = session.may(roomId, 'manage_room') || session.serverOwner;
     final location = _location;
-    final tab = location.music ? 1 : (location.users ? 2 : 0);
+    final tab = location.tab;
     final nowPlaying = view.room.nowPlaying;
     final members = view.room.paused || tab == 1
         ? ref.watch(roomMembersProvider(roomId)).value
         : null;
+    final banned = view.room.bans.any(
+      (b) => b.target.hasUserId() && b.target.userId == session.userId,
+    );
+    final recipients = banned
+        ? const <Person>[]
+        : dedicationRecipients(
+            buildRoster(
+              members: ref.watch(roomMembersProvider(roomId)).value ?? const {},
+              present: view.room.present,
+              bans: view.room.bans,
+              self: session.userId,
+            ),
+          );
     final raters = members == null
         ? null
         : ([
@@ -281,8 +301,13 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                         choreographer: _queue,
                         send: room.send,
                         onFind: _find,
+                        onChart: (t) => _chart(requestersOf(t)),
                         self: session.userId,
                         canSkip: session.may(roomId, 'skip'),
+                        canModerateDedications: session.may(
+                          roomId,
+                          'moderate_dedications',
+                        ),
                         canVote: session.may(roomId, 'vote'),
                         canTransport: session.may(roomId, 'transport'),
                         canVolume: session.may(roomId, 'volume'),
@@ -310,6 +335,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                           location: location,
                           onNavigate: _navigate,
                           onHistory: ref.read(browserProvider).historyGo,
+                          recipients: recipients,
                           permissions: LibraryPermissions(
                             request: view.room.allows(
                               'request_track',
@@ -335,7 +361,32 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                           padding: const EdgeInsets.only(bottom: 110),
                         ),
                       ),
-                      UsersView(roomId: roomId, send: room.send),
+                      UsersView(
+                        roomId: roomId,
+                        send: room.send,
+                        onChart: (userId) => _chart(requestsOf(userId)),
+                      ),
+                      TickerMode(
+                        enabled: tab == 3,
+                        child: ChartsPanel(
+                          key: ValueKey('charts-$roomId'),
+                          roomId: roomId,
+                          send: room.send,
+                          location: location,
+                          onNavigate: _navigate,
+                          onHistory: ref.read(browserProvider).historyGo,
+                          onFind: _find,
+                          live: view.status == LinkStatus.live,
+                          active: tab == 3,
+                          canRequest: view.room.allows(
+                            'request_track',
+                            fallback:
+                                !session.isMember(roomId) ||
+                                session.may(roomId, 'request_track'),
+                          ),
+                          padding: const EdgeInsets.only(bottom: 110),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -345,8 +396,9 @@ class _RoomViewState extends ConsumerState<_RoomView> {
           bottomNavigationBar: RoomNavBar(
             tabs: _tabs,
             selected: tab,
-            onSelect: (i) =>
-                _navigate(location.copyWith(music: i == 1, users: i == 2)),
+            onSelect: (i) => _navigate(
+              location.copyWith(music: i == 1, users: i == 2, charts: i == 3),
+            ),
             onRequest: () => _navigate(location.copyWith(music: true)),
           ),
           extendBody: true,

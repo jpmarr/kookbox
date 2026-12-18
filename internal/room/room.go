@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -29,6 +30,7 @@ const (
 	DefaultPollDuration   = 30 * time.Second
 	DefaultExternalSettle = 2 * time.Second
 	maxDedication         = 280
+	defaultDedication     = "This one's for you…"
 	maxPanics             = 5
 	staleCue              = "?"
 	panicWindow           = time.Minute
@@ -313,8 +315,12 @@ func (r *Room) Request(ctx context.Context, p auth.Principal, req *kookboxv1.Req
 	if p.UserID == "" {
 		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "sign in to request")
 	}
-	if utf8.RuneCountInString(req.GetDedication()) > maxDedication {
+	dedication, to := strings.TrimSpace(req.GetDedication()), req.GetDedicatedToUserId()
+	if utf8.RuneCountInString(dedication) > maxDedication {
 		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "dedication is too long")
+	}
+	if to != "" && dedication == "" {
+		dedication = defaultDedication
 	}
 	if req.GetLocked() && !r.cfg.Permissions.Allows(p.UserID, rules.RequestLocked) {
 		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "you can't lock requests")
@@ -330,7 +336,7 @@ func (r *Room) Request(ctx context.Context, p auth.Principal, req *kookboxv1.Req
 	}
 	for _, t := range tracks {
 		m.entries = append(m.entries, &Entry{
-			Track: t, Kind: Request, RequestedBy: p.UserID, Dedication: req.GetDedication(),
+			Track: t, Kind: Request, RequestedBy: p.UserID, Dedication: dedication, DedicatedTo: to,
 			Locked: req.GetLocked(), NonAutoplay: req.GetNonAutoplay(),
 		})
 	}
@@ -642,6 +648,8 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 		return r.ban(ctx, m)
 	case msgUnban:
 		return r.unban(ctx, m)
+	case msgClearDedication:
+		return r.clearDedication(m)
 	case msgBanExpiry:
 		return r.banExpired(ctx, m)
 	case msgPolicyTick:
@@ -843,6 +851,20 @@ func (r *Room) requestAllowed(by string, m msgRequest) *kookboxv1.Error {
 		return rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, what)
 	case m.entries[0].Locked && !r.cfg.Permissions.Allows(by, rules.RequestLocked):
 		return rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "you can't lock requests")
+	}
+	return r.recipientAllowed(by, m.entries[0].DedicatedTo)
+}
+
+func (r *Room) recipientAllowed(by, to string) *kookboxv1.Error {
+	if to == "" {
+		return nil
+	}
+	if to == by {
+		return rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "you can't dedicate to yourself")
+	}
+	_, member := r.cfg.Permissions.Role(to)
+	if _, banned := r.activeBan(BanTarget{UserID: to}); !member || banned || r.cfg.Permissions.Spectator(to) {
+		return rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "dedicate to someone in the room")
 	}
 	return nil
 }

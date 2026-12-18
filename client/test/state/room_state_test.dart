@@ -119,6 +119,31 @@ void main() {
     expect(s.seq, Int64(6));
   });
 
+  test('an update to the playing entry applies to it and its timeline', () {
+    final before = applyEvent(
+      RoomState(roomId: room),
+      Event(
+        roomId: room,
+        seq: Int64(5),
+        snapshot: Snapshot(
+          epoch: 'e1',
+          nowPlaying: entry('np'),
+          nowPlayingStartsAtStreamPosMs: Int64(1000),
+          queue: [entry('a')],
+        ),
+      ),
+    );
+    expect(before.timeline.single.entry!.id, 'np');
+    final s = applyEvent(
+      before,
+      queueEvent(room, 6, [updateOp(entry('np', title: 'Cleared'))]),
+    );
+    expect(s.nowPlaying!.track.title, 'Cleared');
+    expect(ids(s), ['a']);
+    expect(s.timeline.single.entry!.track.title, 'Cleared');
+    expect(s.timeline.single.atStreamPosMs, 1000);
+  });
+
   test('stale events are ignored', () {
     final s = seeded(['a']);
     expect(

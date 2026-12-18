@@ -76,9 +76,35 @@ Widget requesterAvatar(BuildContext context, QueueEntry e, double size) {
   final name = e.hasRequestedByName() && e.requestedByName.trim().isNotEmpty
       ? e.requestedByName.trim()
       : id.substring(id.indexOf(':') + 1);
+  return _userAvatar(context, id, name, size, requester(e));
+}
+
+Widget? recipientAvatar(BuildContext context, QueueEntry e, double size) {
+  final name = recipientName(e);
+  if (name == null) return null;
+  return KeyedSubtree(
+    key: const Key('dedication-recipient'),
+    child: _userAvatar(
+      context,
+      e.dedicatedToUserId,
+      name,
+      size,
+      'Dedicated to $name',
+    ),
+  );
+}
+
+Widget _userAvatar(
+  BuildContext context,
+  String id,
+  String name,
+  double size,
+  String tooltip,
+) {
+  final t = context.tokens;
   final colour = avatarColourNames[_stableHash(id) % avatarColourNames.length];
   return Tooltip(
-    message: requester(e),
+    message: tooltip,
     child: context.skin.avatarFrame(
       context,
       AvatarData(
@@ -139,6 +165,39 @@ Widget voteFailedBadge(BuildContext context, double scale) {
 
 int _stableHash(String s) =>
     s.codeUnits.fold(0, (h, c) => (h * 31 + c) & 0x3fffffff);
+
+class Dedication extends StatelessWidget {
+  const Dedication(
+    this.e, {
+    super.key,
+    required this.fontSize,
+    required this.avatarSize,
+    this.maxLines,
+  });
+
+  final QueueEntry e;
+  final double fontSize, avatarSize;
+  final int? maxLines;
+
+  @override
+  Widget build(BuildContext context) {
+    final to = recipientAvatar(context, e, avatarSize);
+    final bubble = Bubble(
+      text: e.dedication,
+      fontSize: fontSize,
+      maxLines: maxLines,
+    );
+    if (to == null) return bubble;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Flexible(child: bubble),
+        SizedBox(width: avatarSize / 4),
+        to,
+      ],
+    );
+  }
+}
 
 class Bubble extends StatelessWidget {
   const Bubble({
@@ -555,7 +614,7 @@ Widget _requesterRow(
       SizedBox(width: 8 * scale),
       Flexible(
         child: e.dedication.isNotEmpty
-            ? Bubble(text: e.dedication, fontSize: 12 * scale)
+            ? Dedication(e, fontSize: 12 * scale, avatarSize: 32 * scale)
             : Padding(
                 padding: EdgeInsets.only(top: 8 * scale),
                 child: Text(
@@ -664,6 +723,20 @@ class NeoGelQueueTile extends StatelessWidget {
                                     ),
                                     voteFailedBadge(context, scale),
                                   ],
+                                  if (e.dedication.isNotEmpty && !played) ...[
+                                    Text(
+                                      ' · ',
+                                      style: figtree(11.5 * scale, 500, muted),
+                                    ),
+                                    Flexible(
+                                      child: _dedicationMark(
+                                        context,
+                                        e,
+                                        scale,
+                                        muted,
+                                      ),
+                                    ),
+                                  ],
                                   if (e.locked) ...[
                                     Text(
                                       ' · ',
@@ -718,6 +791,35 @@ class NeoGelQueueTile extends StatelessWidget {
       ),
     );
   }
+}
+
+Widget _dedicationMark(
+  BuildContext context,
+  QueueEntry e,
+  double scale,
+  Color muted,
+) {
+  final t = context.tokens;
+  final to = recipientName(e);
+  return Tooltip(
+    key: const Key('tile-dedication'),
+    message: to == null ? '“${e.dedication}”' : '“${e.dedication}” for $to',
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.chat_bubble, size: 11 * scale, color: t.color(Tk.balloon)),
+        if (to != null)
+          Flexible(
+            child: Text(
+              ' for $to',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: figtree(11.5 * scale, 500, muted),
+            ),
+          ),
+      ],
+    ),
+  );
 }
 
 Widget _withControls(

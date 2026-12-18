@@ -374,9 +374,19 @@ RoomState applyEvent(RoomState state, Event event) {
               ),
       );
     case Event_Body.queueChanged:
+      final ops = event.queueChanged.ops;
+      final nowId = state.nowPlaying?.id;
+      bool updatesNow(QueueOp op) =>
+          op.whichOp() == QueueOp_Op.update && op.update.entry.id == nowId;
+      final now = ops.where(updatesNow).lastOrNull;
       return state._with(
         seq: event.seq,
-        queue: applyQueueOps(state.queue, event.queueChanged.ops),
+        queue: applyQueueOps(state.queue, [
+          for (final op in ops)
+            if (!updatesNow(op)) op,
+        ]),
+        nowPlaying: now == null ? null : () => now.update.entry,
+        timeline: _updateTimeline(state.timeline, ops),
       );
     case Event_Body.pollStarted:
       final p = event.pollStarted;
@@ -475,6 +485,31 @@ RoomState _withPoll(
   final queue = List.of(state.queue);
   queue[i] = patch(queue[i]);
   return state._with(seq: seq, queue: queue);
+}
+
+List<ProgressPoint> _updateTimeline(
+  List<ProgressPoint> timeline,
+  List<QueueOp> ops,
+) {
+  final updated = {
+    for (final op in ops)
+      if (op.whichOp() == QueueOp_Op.update)
+        op.update.entry.id: op.update.entry,
+  };
+  if (!timeline.any((p) => updated.containsKey(p.entry?.id))) return timeline;
+  return [
+    for (final p in timeline)
+      if (updated[p.entry?.id] case final e?)
+        ProgressPoint(
+          entry: e,
+          atStreamPosMs: p.atStreamPosMs,
+          elapsedMs: p.elapsedMs,
+          running: p.running,
+          atUnixMs: p.atUnixMs,
+        )
+      else
+        p,
+  ];
 }
 
 List<QueueEntry> applyQueueOps(List<QueueEntry> queue, List<QueueOp> ops) {

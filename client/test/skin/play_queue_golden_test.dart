@@ -24,6 +24,7 @@ QueueEntry _e(
   String artist, {
   String? by,
   String dedication = '',
+  String? to,
   bool locked = false,
   Poll? poll,
 }) {
@@ -39,6 +40,8 @@ QueueEntry _e(
     requestedByUserId: by == null ? null : 'u:${by.toLowerCase()}',
     requestedByName: by,
     dedication: dedication,
+    dedicatedToUserId: to == null ? null : 'u:${to.toLowerCase()}',
+    dedicatedToName: to,
     locked: locked,
   );
   if (poll != null) e.poll = poll;
@@ -53,6 +56,7 @@ RoomState _state() {
     'Kate Bush',
     by: 'Dee',
     dedication: "This one's for the whole of accounts!",
+    to: 'Kim',
   );
   var s = applyEvent(
     RoomState(roomId: _room),
@@ -70,7 +74,14 @@ RoomState _state() {
         ),
         queue: [
           hill,
-          _e('a', 'Dreams', 'Fleetwood Mac', by: 'Ali'),
+          _e(
+            'a',
+            'Dreams',
+            'Fleetwood Mac',
+            by: 'Ali',
+            dedication: 'Happy birthday!',
+            to: 'Sam',
+          ),
           _e(
             'b',
             'Everybody Wants to Rule the World',

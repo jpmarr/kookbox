@@ -10,6 +10,7 @@ import '../common.dart';
 import '../skin.dart';
 import '../skin_scope.dart';
 import 'background.dart';
+import 'chart_row.dart';
 import 'controls.dart';
 import 'hero.dart';
 import 'library_row.dart';

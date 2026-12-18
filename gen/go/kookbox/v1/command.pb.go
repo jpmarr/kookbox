@@ -333,6 +333,7 @@ type Command struct {
 	//	*Command_Rate
 	//	*Command_ListCharts
 	//	*Command_GetChart
+	//	*Command_ClearDedication
 	Kind          isCommand_Kind `protobuf_oneof:"kind"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -562,6 +563,15 @@ func (x *Command) GetGetChart() *GetChart {
 	return nil
 }
 
+func (x *Command) GetClearDedication() *ClearDedication {
+	if x != nil {
+		if x, ok := x.Kind.(*Command_ClearDedication); ok {
+			return x.ClearDedication
+		}
+	}
+	return nil
+}
+
 type isCommand_Kind interface {
 	isCommand_Kind()
 }
@@ -646,6 +656,10 @@ type Command_GetChart struct {
 	GetChart *GetChart `protobuf:"bytes,30,opt,name=get_chart,json=getChart,proto3,oneof"`
 }
 
+type Command_ClearDedication struct {
+	ClearDedication *ClearDedication `protobuf:"bytes,31,opt,name=clear_dedication,json=clearDedication,proto3,oneof"`
+}
+
 func (*Command_JoinRoom) isCommand_Kind() {}
 
 func (*Command_Request) isCommand_Kind() {}
@@ -685,6 +699,8 @@ func (*Command_Rate) isCommand_Kind() {}
 func (*Command_ListCharts) isCommand_Kind() {}
 
 func (*Command_GetChart) isCommand_Kind() {}
+
+func (*Command_ClearDedication) isCommand_Kind() {}
 
 // An empty epoch or a zero last_seq asks for a Snapshot.
 // policy_windows: the client understands PolicyWindow events.
@@ -779,6 +795,8 @@ type Request struct {
 	Dedication  string                 `protobuf:"bytes,1,opt,name=dedication,proto3" json:"dedication,omitempty"`
 	Locked      bool                   `protobuf:"varint,2,opt,name=locked,proto3" json:"locked,omitempty"`
 	NonAutoplay bool                   `protobuf:"varint,3,opt,name=non_autoplay,json=nonAutoplay,proto3" json:"non_autoplay,omitempty"`
+	// A room member other than the requester; with no dedication the server writes a default one.
+	DedicatedToUserId string `protobuf:"bytes,4,opt,name=dedicated_to_user_id,json=dedicatedToUserId,proto3" json:"dedicated_to_user_id,omitempty"`
 	// Types that are valid to be assigned to Target:
 	//
 	//	*Request_Track
@@ -837,6 +855,13 @@ func (x *Request) GetNonAutoplay() bool {
 		return x.NonAutoplay
 	}
 	return false
+}
+
+func (x *Request) GetDedicatedToUserId() string {
+	if x != nil {
+		return x.DedicatedToUserId
+	}
+	return ""
 }
 
 func (x *Request) GetTarget() isRequest_Target {
@@ -1551,11 +1576,13 @@ func (x *ListChartsResult) GetCharts() []*ChartInfo {
 	return nil
 }
 
-// Drill-down charts (those with a parent) need parent_id: a user id, or a track's library id.
+// Drill-down charts (those with a parent) need parent_id (a user id, or a track's library id) or parent_track.
 type GetChart struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ChartId       string                 `protobuf:"bytes,1,opt,name=chart_id,json=chartId,proto3" json:"chart_id,omitempty"`
-	ParentId      string                 `protobuf:"bytes,2,opt,name=parent_id,json=parentId,proto3" json:"parent_id,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	ChartId  string                 `protobuf:"bytes,1,opt,name=chart_id,json=chartId,proto3" json:"chart_id,omitempty"`
+	ParentId string                 `protobuf:"bytes,2,opt,name=parent_id,json=parentId,proto3" json:"parent_id,omitempty"`
+	// A track parent by its public ref, for callers that only have a queue entry; it overrides parent_id.
+	ParentTrack   *TrackRef `protobuf:"bytes,3,opt,name=parent_track,json=parentTrack,proto3" json:"parent_track,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1602,6 +1629,13 @@ func (x *GetChart) GetParentId() string {
 		return x.ParentId
 	}
 	return ""
+}
+
+func (x *GetChart) GetParentTrack() *TrackRef {
+	if x != nil {
+		return x.ParentTrack
+	}
+	return nil
 }
 
 type GetChartResult struct {
@@ -2324,6 +2358,7 @@ type Result struct {
 	//	*Result_Rate
 	//	*Result_ListCharts
 	//	*Result_GetChart
+	//	*Result_ClearDedication
 	Outcome       isResult_Outcome `protobuf_oneof:"outcome"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2562,6 +2597,15 @@ func (x *Result) GetGetChart() *GetChartResult {
 	return nil
 }
 
+func (x *Result) GetClearDedication() *ClearDedicationResult {
+	if x != nil {
+		if x, ok := x.Outcome.(*Result_ClearDedication); ok {
+			return x.ClearDedication
+		}
+	}
+	return nil
+}
+
 type isResult_Outcome interface {
 	isResult_Outcome()
 }
@@ -2650,6 +2694,10 @@ type Result_GetChart struct {
 	GetChart *GetChartResult `protobuf:"bytes,31,opt,name=get_chart,json=getChart,proto3,oneof"`
 }
 
+type Result_ClearDedication struct {
+	ClearDedication *ClearDedicationResult `protobuf:"bytes,32,opt,name=clear_dedication,json=clearDedication,proto3,oneof"`
+}
+
 func (*Result_Error) isResult_Outcome() {}
 
 func (*Result_JoinRoom) isResult_Outcome() {}
@@ -2691,6 +2739,8 @@ func (*Result_Rate) isResult_Outcome() {}
 func (*Result_ListCharts) isResult_Outcome() {}
 
 func (*Result_GetChart) isResult_Outcome() {}
+
+func (*Result_ClearDedication) isResult_Outcome() {}
 
 // resumed: missed events follow; otherwise a Snapshot follows.
 type JoinRoomResult struct {
@@ -2833,6 +2883,87 @@ func (*SkipResult) Descriptor() ([]byte, []int) {
 	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{27}
 }
 
+// Allowed to the entry's requester and to moderate_dedications. A departed entry is CONFLICT.
+type ClearDedication struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EntryId       string                 `protobuf:"bytes,1,opt,name=entry_id,json=entryId,proto3" json:"entry_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClearDedication) Reset() {
+	*x = ClearDedication{}
+	mi := &file_kookbox_v1_command_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClearDedication) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClearDedication) ProtoMessage() {}
+
+func (x *ClearDedication) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_command_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClearDedication.ProtoReflect.Descriptor instead.
+func (*ClearDedication) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *ClearDedication) GetEntryId() string {
+	if x != nil {
+		return x.EntryId
+	}
+	return ""
+}
+
+type ClearDedicationResult struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClearDedicationResult) Reset() {
+	*x = ClearDedicationResult{}
+	mi := &file_kookbox_v1_command_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClearDedicationResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClearDedicationResult) ProtoMessage() {}
+
+func (x *ClearDedicationResult) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_command_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClearDedicationResult.ProtoReflect.Descriptor instead.
+func (*ClearDedicationResult) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{29}
+}
+
 type VoteResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Started       bool                   `protobuf:"varint,1,opt,name=started,proto3" json:"started,omitempty"`
@@ -2842,7 +2973,7 @@ type VoteResult struct {
 
 func (x *VoteResult) Reset() {
 	*x = VoteResult{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[28]
+	mi := &file_kookbox_v1_command_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2854,7 +2985,7 @@ func (x *VoteResult) String() string {
 func (*VoteResult) ProtoMessage() {}
 
 func (x *VoteResult) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[28]
+	mi := &file_kookbox_v1_command_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2867,7 +2998,7 @@ func (x *VoteResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VoteResult.ProtoReflect.Descriptor instead.
 func (*VoteResult) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{28}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *VoteResult) GetStarted() bool {
@@ -2885,7 +3016,7 @@ type SetTransportResult struct {
 
 func (x *SetTransportResult) Reset() {
 	*x = SetTransportResult{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[29]
+	mi := &file_kookbox_v1_command_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2897,7 +3028,7 @@ func (x *SetTransportResult) String() string {
 func (*SetTransportResult) ProtoMessage() {}
 
 func (x *SetTransportResult) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[29]
+	mi := &file_kookbox_v1_command_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2910,7 +3041,7 @@ func (x *SetTransportResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetTransportResult.ProtoReflect.Descriptor instead.
 func (*SetTransportResult) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{29}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{31}
 }
 
 type SetVolumeResult struct {
@@ -2921,7 +3052,7 @@ type SetVolumeResult struct {
 
 func (x *SetVolumeResult) Reset() {
 	*x = SetVolumeResult{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[30]
+	mi := &file_kookbox_v1_command_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2933,7 +3064,7 @@ func (x *SetVolumeResult) String() string {
 func (*SetVolumeResult) ProtoMessage() {}
 
 func (x *SetVolumeResult) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[30]
+	mi := &file_kookbox_v1_command_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2946,7 +3077,7 @@ func (x *SetVolumeResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetVolumeResult.ProtoReflect.Descriptor instead.
 func (*SetVolumeResult) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{30}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{32}
 }
 
 type BanResult struct {
@@ -2957,7 +3088,7 @@ type BanResult struct {
 
 func (x *BanResult) Reset() {
 	*x = BanResult{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[31]
+	mi := &file_kookbox_v1_command_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2969,7 +3100,7 @@ func (x *BanResult) String() string {
 func (*BanResult) ProtoMessage() {}
 
 func (x *BanResult) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[31]
+	mi := &file_kookbox_v1_command_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2982,7 +3113,7 @@ func (x *BanResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BanResult.ProtoReflect.Descriptor instead.
 func (*BanResult) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{31}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{33}
 }
 
 type UnbanResult struct {
@@ -2993,7 +3124,7 @@ type UnbanResult struct {
 
 func (x *UnbanResult) Reset() {
 	*x = UnbanResult{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[32]
+	mi := &file_kookbox_v1_command_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3005,7 +3136,7 @@ func (x *UnbanResult) String() string {
 func (*UnbanResult) ProtoMessage() {}
 
 func (x *UnbanResult) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[32]
+	mi := &file_kookbox_v1_command_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3018,7 +3149,7 @@ func (x *UnbanResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnbanResult.ProtoReflect.Descriptor instead.
 func (*UnbanResult) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{32}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{34}
 }
 
 type SetPolicyResult struct {
@@ -3029,7 +3160,7 @@ type SetPolicyResult struct {
 
 func (x *SetPolicyResult) Reset() {
 	*x = SetPolicyResult{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[33]
+	mi := &file_kookbox_v1_command_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3041,7 +3172,7 @@ func (x *SetPolicyResult) String() string {
 func (*SetPolicyResult) ProtoMessage() {}
 
 func (x *SetPolicyResult) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[33]
+	mi := &file_kookbox_v1_command_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3054,7 +3185,7 @@ func (x *SetPolicyResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetPolicyResult.ProtoReflect.Descriptor instead.
 func (*SetPolicyResult) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{33}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{35}
 }
 
 type SetRoomTimeZoneResult struct {
@@ -3065,7 +3196,7 @@ type SetRoomTimeZoneResult struct {
 
 func (x *SetRoomTimeZoneResult) Reset() {
 	*x = SetRoomTimeZoneResult{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[34]
+	mi := &file_kookbox_v1_command_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3077,7 +3208,7 @@ func (x *SetRoomTimeZoneResult) String() string {
 func (*SetRoomTimeZoneResult) ProtoMessage() {}
 
 func (x *SetRoomTimeZoneResult) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[34]
+	mi := &file_kookbox_v1_command_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3090,7 +3221,7 @@ func (x *SetRoomTimeZoneResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetRoomTimeZoneResult.ProtoReflect.Descriptor instead.
 func (*SetRoomTimeZoneResult) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{34}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{36}
 }
 
 // Empty skin_id: the default skin. tokens_json: a JSON object of token overrides, validated strictly.
@@ -3104,7 +3235,7 @@ type UpdateRoomTheme struct {
 
 func (x *UpdateRoomTheme) Reset() {
 	*x = UpdateRoomTheme{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[35]
+	mi := &file_kookbox_v1_command_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3116,7 +3247,7 @@ func (x *UpdateRoomTheme) String() string {
 func (*UpdateRoomTheme) ProtoMessage() {}
 
 func (x *UpdateRoomTheme) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[35]
+	mi := &file_kookbox_v1_command_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3129,7 +3260,7 @@ func (x *UpdateRoomTheme) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateRoomTheme.ProtoReflect.Descriptor instead.
 func (*UpdateRoomTheme) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{35}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *UpdateRoomTheme) GetSkinId() string {
@@ -3154,7 +3285,7 @@ type UpdateRoomThemeResult struct {
 
 func (x *UpdateRoomThemeResult) Reset() {
 	*x = UpdateRoomThemeResult{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[36]
+	mi := &file_kookbox_v1_command_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3166,7 +3297,7 @@ func (x *UpdateRoomThemeResult) String() string {
 func (*UpdateRoomThemeResult) ProtoMessage() {}
 
 func (x *UpdateRoomThemeResult) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[36]
+	mi := &file_kookbox_v1_command_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3179,7 +3310,7 @@ func (x *UpdateRoomThemeResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateRoomThemeResult.ProtoReflect.Descriptor instead.
 func (*UpdateRoomThemeResult) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{36}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{38}
 }
 
 // Creates or replaces the event with the same id; patch_json is validated strictly against the room's skin.
@@ -3194,7 +3325,7 @@ type PutRoomEvent struct {
 
 func (x *PutRoomEvent) Reset() {
 	*x = PutRoomEvent{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[37]
+	mi := &file_kookbox_v1_command_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3206,7 +3337,7 @@ func (x *PutRoomEvent) String() string {
 func (*PutRoomEvent) ProtoMessage() {}
 
 func (x *PutRoomEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[37]
+	mi := &file_kookbox_v1_command_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3219,7 +3350,7 @@ func (x *PutRoomEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutRoomEvent.ProtoReflect.Descriptor instead.
 func (*PutRoomEvent) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{37}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *PutRoomEvent) GetEvent() *RoomEvent {
@@ -3244,7 +3375,7 @@ type PutRoomEventResult struct {
 
 func (x *PutRoomEventResult) Reset() {
 	*x = PutRoomEventResult{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[38]
+	mi := &file_kookbox_v1_command_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3256,7 +3387,7 @@ func (x *PutRoomEventResult) String() string {
 func (*PutRoomEventResult) ProtoMessage() {}
 
 func (x *PutRoomEventResult) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[38]
+	mi := &file_kookbox_v1_command_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3269,7 +3400,7 @@ func (x *PutRoomEventResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutRoomEventResult.ProtoReflect.Descriptor instead.
 func (*PutRoomEventResult) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{38}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{40}
 }
 
 type DeleteRoomEvent struct {
@@ -3281,7 +3412,7 @@ type DeleteRoomEvent struct {
 
 func (x *DeleteRoomEvent) Reset() {
 	*x = DeleteRoomEvent{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[39]
+	mi := &file_kookbox_v1_command_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3293,7 +3424,7 @@ func (x *DeleteRoomEvent) String() string {
 func (*DeleteRoomEvent) ProtoMessage() {}
 
 func (x *DeleteRoomEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[39]
+	mi := &file_kookbox_v1_command_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3306,7 +3437,7 @@ func (x *DeleteRoomEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteRoomEvent.ProtoReflect.Descriptor instead.
 func (*DeleteRoomEvent) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{39}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *DeleteRoomEvent) GetId() string {
@@ -3324,7 +3455,7 @@ type DeleteRoomEventResult struct {
 
 func (x *DeleteRoomEventResult) Reset() {
 	*x = DeleteRoomEventResult{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[40]
+	mi := &file_kookbox_v1_command_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3336,7 +3467,7 @@ func (x *DeleteRoomEventResult) String() string {
 func (*DeleteRoomEventResult) ProtoMessage() {}
 
 func (x *DeleteRoomEventResult) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[40]
+	mi := &file_kookbox_v1_command_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3349,7 +3480,7 @@ func (x *DeleteRoomEventResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteRoomEventResult.ProtoReflect.Descriptor instead.
 func (*DeleteRoomEventResult) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{40}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{42}
 }
 
 type ListRoomEvents struct {
@@ -3360,7 +3491,7 @@ type ListRoomEvents struct {
 
 func (x *ListRoomEvents) Reset() {
 	*x = ListRoomEvents{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[41]
+	mi := &file_kookbox_v1_command_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3372,7 +3503,7 @@ func (x *ListRoomEvents) String() string {
 func (*ListRoomEvents) ProtoMessage() {}
 
 func (x *ListRoomEvents) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[41]
+	mi := &file_kookbox_v1_command_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3385,7 +3516,7 @@ func (x *ListRoomEvents) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRoomEvents.ProtoReflect.Descriptor instead.
 func (*ListRoomEvents) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{41}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{43}
 }
 
 // time_zone names the zone the local times use: an IANA name, or a description of the server's own zone.
@@ -3402,7 +3533,7 @@ type ListRoomEventsResult struct {
 
 func (x *ListRoomEventsResult) Reset() {
 	*x = ListRoomEventsResult{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[42]
+	mi := &file_kookbox_v1_command_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3414,7 +3545,7 @@ func (x *ListRoomEventsResult) String() string {
 func (*ListRoomEventsResult) ProtoMessage() {}
 
 func (x *ListRoomEventsResult) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[42]
+	mi := &file_kookbox_v1_command_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3427,7 +3558,7 @@ func (x *ListRoomEventsResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRoomEventsResult.ProtoReflect.Descriptor instead.
 func (*ListRoomEventsResult) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{42}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *ListRoomEventsResult) GetEvents() []*RoomEvent {
@@ -3469,7 +3600,7 @@ type SetTrackSeasons struct {
 
 func (x *SetTrackSeasons) Reset() {
 	*x = SetTrackSeasons{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[43]
+	mi := &file_kookbox_v1_command_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3481,7 +3612,7 @@ func (x *SetTrackSeasons) String() string {
 func (*SetTrackSeasons) ProtoMessage() {}
 
 func (x *SetTrackSeasons) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[43]
+	mi := &file_kookbox_v1_command_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3494,7 +3625,7 @@ func (x *SetTrackSeasons) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetTrackSeasons.ProtoReflect.Descriptor instead.
 func (*SetTrackSeasons) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{43}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *SetTrackSeasons) GetTrack() *TrackRef {
@@ -3519,7 +3650,7 @@ type SetTrackSeasonsResult struct {
 
 func (x *SetTrackSeasonsResult) Reset() {
 	*x = SetTrackSeasonsResult{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[44]
+	mi := &file_kookbox_v1_command_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3531,7 +3662,7 @@ func (x *SetTrackSeasonsResult) String() string {
 func (*SetTrackSeasonsResult) ProtoMessage() {}
 
 func (x *SetTrackSeasonsResult) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[44]
+	mi := &file_kookbox_v1_command_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3544,7 +3675,7 @@ func (x *SetTrackSeasonsResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetTrackSeasonsResult.ProtoReflect.Descriptor instead.
 func (*SetTrackSeasonsResult) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{44}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{46}
 }
 
 // Non-merged searches also fill tracks, total and page from their single group.
@@ -3560,7 +3691,7 @@ type SearchResult struct {
 
 func (x *SearchResult) Reset() {
 	*x = SearchResult{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[45]
+	mi := &file_kookbox_v1_command_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3572,7 +3703,7 @@ func (x *SearchResult) String() string {
 func (*SearchResult) ProtoMessage() {}
 
 func (x *SearchResult) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[45]
+	mi := &file_kookbox_v1_command_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3585,7 +3716,7 @@ func (x *SearchResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchResult.ProtoReflect.Descriptor instead.
 func (*SearchResult) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{45}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *SearchResult) GetTracks() []*Track {
@@ -3632,7 +3763,7 @@ type SearchGroup struct {
 
 func (x *SearchGroup) Reset() {
 	*x = SearchGroup{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[46]
+	mi := &file_kookbox_v1_command_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3644,7 +3775,7 @@ func (x *SearchGroup) String() string {
 func (*SearchGroup) ProtoMessage() {}
 
 func (x *SearchGroup) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[46]
+	mi := &file_kookbox_v1_command_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3657,7 +3788,7 @@ func (x *SearchGroup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchGroup.ProtoReflect.Descriptor instead.
 func (*SearchGroup) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{46}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *SearchGroup) GetSource() string {
@@ -3716,7 +3847,7 @@ type Error struct {
 
 func (x *Error) Reset() {
 	*x = Error{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[47]
+	mi := &file_kookbox_v1_command_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3728,7 +3859,7 @@ func (x *Error) String() string {
 func (*Error) ProtoMessage() {}
 
 func (x *Error) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[47]
+	mi := &file_kookbox_v1_command_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3741,7 +3872,7 @@ func (x *Error) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Error.ProtoReflect.Descriptor instead.
 func (*Error) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{47}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *Error) GetCode() ErrorCode {
@@ -3777,7 +3908,7 @@ var File_kookbox_v1_command_proto protoreflect.FileDescriptor
 const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\n" +
 	"\x18kookbox/v1/command.proto\x12\n" +
-	"kookbox.v1\x1a\x16kookbox/v1/model.proto\"\x83\t\n" +
+	"kookbox.v1\x1a\x16kookbox/v1/model.proto\"\xcd\t\n" +
 	"\aCommand\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x123\n" +
 	"\tjoin_room\x18\n" +
@@ -3803,7 +3934,8 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\x04rate\x18\x1b \x01(\v2\x10.kookbox.v1.RateH\x00R\x04rate\x129\n" +
 	"\vlist_charts\x18\x1d \x01(\v2\x16.kookbox.v1.ListChartsH\x00R\n" +
 	"listCharts\x123\n" +
-	"\tget_chart\x18\x1e \x01(\v2\x14.kookbox.v1.GetChartH\x00R\bgetChartB\x06\n" +
+	"\tget_chart\x18\x1e \x01(\v2\x14.kookbox.v1.GetChartH\x00R\bgetChart\x12H\n" +
+	"\x10clear_dedication\x18\x1f \x01(\v2\x1b.kookbox.v1.ClearDedicationH\x00R\x0fclearDedicationB\x06\n" +
 	"\x04kind\"\xb8\x01\n" +
 	"\bJoinRoom\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x14\n" +
@@ -3812,13 +3944,14 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\x0epolicy_windows\x18\x04 \x01(\bR\rpolicyWindows\x12\x1a\n" +
 	"\bprogress\x18\x05 \x01(\bR\bprogress\x12\x1f\n" +
 	"\vroom_events\x18\x06 \x01(\bR\n" +
-	"roomEvents\"\xca\x01\n" +
+	"roomEvents\"\xfb\x01\n" +
 	"\aRequest\x12\x1e\n" +
 	"\n" +
 	"dedication\x18\x01 \x01(\tR\n" +
 	"dedication\x12\x16\n" +
 	"\x06locked\x18\x02 \x01(\bR\x06locked\x12!\n" +
-	"\fnon_autoplay\x18\x03 \x01(\bR\vnonAutoplay\x12,\n" +
+	"\fnon_autoplay\x18\x03 \x01(\bR\vnonAutoplay\x12/\n" +
+	"\x14dedicated_to_user_id\x18\x04 \x01(\tR\x11dedicatedToUserId\x12,\n" +
 	"\x05track\x18\n" +
 	" \x01(\v2\x14.kookbox.v1.TrackRefH\x00R\x05track\x12,\n" +
 	"\x05album\x18\v \x01(\v2\x14.kookbox.v1.AlbumRefH\x00R\x05albumB\b\n" +
@@ -3872,10 +4005,11 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\n" +
 	"ListCharts\"A\n" +
 	"\x10ListChartsResult\x12-\n" +
-	"\x06charts\x18\x01 \x03(\v2\x15.kookbox.v1.ChartInfoR\x06charts\"B\n" +
+	"\x06charts\x18\x01 \x03(\v2\x15.kookbox.v1.ChartInfoR\x06charts\"{\n" +
 	"\bGetChart\x12\x19\n" +
 	"\bchart_id\x18\x01 \x01(\tR\achartId\x12\x1b\n" +
-	"\tparent_id\x18\x02 \x01(\tR\bparentId\"\x85\x01\n" +
+	"\tparent_id\x18\x02 \x01(\tR\bparentId\x127\n" +
+	"\fparent_track\x18\x03 \x01(\v2\x14.kookbox.v1.TrackRefR\vparentTrack\"\x85\x01\n" +
 	"\x0eGetChartResult\x12+\n" +
 	"\x05chart\x18\x01 \x01(\v2\x15.kookbox.v1.ChartInfoR\x05chart\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x120\n" +
@@ -3923,8 +4057,7 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\x05scopeB\b\n" +
 	"\x06change\".\n" +
 	"\x0fSetRoomTimeZone\x12\x1b\n" +
-	"\ttime_zone\x18\x01 \x01(\tR\btimeZone\"\xb7\n" +
-	"\n" +
+	"\ttime_zone\x18\x01 \x01(\tR\btimeZone\"\x87\v\n" +
 	"\x06Result\x12\x1d\n" +
 	"\n" +
 	"command_id\x18\x01 \x01(\tR\tcommandId\x12)\n" +
@@ -3952,7 +4085,8 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\x04rate\x18\x1c \x01(\v2\x16.kookbox.v1.RateResultH\x00R\x04rate\x12?\n" +
 	"\vlist_charts\x18\x1e \x01(\v2\x1c.kookbox.v1.ListChartsResultH\x00R\n" +
 	"listCharts\x129\n" +
-	"\tget_chart\x18\x1f \x01(\v2\x1a.kookbox.v1.GetChartResultH\x00R\bgetChartB\t\n" +
+	"\tget_chart\x18\x1f \x01(\v2\x1a.kookbox.v1.GetChartResultH\x00R\bgetChart\x12N\n" +
+	"\x10clear_dedication\x18  \x01(\v2!.kookbox.v1.ClearDedicationResultH\x00R\x0fclearDedicationB\t\n" +
 	"\aoutcome\"R\n" +
 	"\x0eJoinRoomResult\x12\x14\n" +
 	"\x05epoch\x18\x01 \x01(\tR\x05epoch\x12\x10\n" +
@@ -3961,7 +4095,10 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\rRequestResult\x12\x1b\n" +
 	"\tentry_ids\x18\x01 \x03(\tR\bentryIds\"\f\n" +
 	"\n" +
-	"SkipResult\"&\n" +
+	"SkipResult\",\n" +
+	"\x0fClearDedication\x12\x19\n" +
+	"\bentry_id\x18\x01 \x01(\tR\aentryId\"\x17\n" +
+	"\x15ClearDedicationResult\"&\n" +
 	"\n" +
 	"VoteResult\x12\x18\n" +
 	"\astarted\x18\x01 \x01(\bR\astarted\"\x14\n" +
@@ -4061,7 +4198,7 @@ func file_kookbox_v1_command_proto_rawDescGZIP() []byte {
 }
 
 var file_kookbox_v1_command_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_kookbox_v1_command_proto_msgTypes = make([]protoimpl.MessageInfo, 48)
+var file_kookbox_v1_command_proto_msgTypes = make([]protoimpl.MessageInfo, 50)
 var file_kookbox_v1_command_proto_goTypes = []any{
 	(BrowseKind)(0),               // 0: kookbox.v1.BrowseKind
 	(SearchFilter)(0),             // 1: kookbox.v1.SearchFilter
@@ -4096,34 +4233,36 @@ var file_kookbox_v1_command_proto_goTypes = []any{
 	(*JoinRoomResult)(nil),        // 30: kookbox.v1.JoinRoomResult
 	(*RequestResult)(nil),         // 31: kookbox.v1.RequestResult
 	(*SkipResult)(nil),            // 32: kookbox.v1.SkipResult
-	(*VoteResult)(nil),            // 33: kookbox.v1.VoteResult
-	(*SetTransportResult)(nil),    // 34: kookbox.v1.SetTransportResult
-	(*SetVolumeResult)(nil),       // 35: kookbox.v1.SetVolumeResult
-	(*BanResult)(nil),             // 36: kookbox.v1.BanResult
-	(*UnbanResult)(nil),           // 37: kookbox.v1.UnbanResult
-	(*SetPolicyResult)(nil),       // 38: kookbox.v1.SetPolicyResult
-	(*SetRoomTimeZoneResult)(nil), // 39: kookbox.v1.SetRoomTimeZoneResult
-	(*UpdateRoomTheme)(nil),       // 40: kookbox.v1.UpdateRoomTheme
-	(*UpdateRoomThemeResult)(nil), // 41: kookbox.v1.UpdateRoomThemeResult
-	(*PutRoomEvent)(nil),          // 42: kookbox.v1.PutRoomEvent
-	(*PutRoomEventResult)(nil),    // 43: kookbox.v1.PutRoomEventResult
-	(*DeleteRoomEvent)(nil),       // 44: kookbox.v1.DeleteRoomEvent
-	(*DeleteRoomEventResult)(nil), // 45: kookbox.v1.DeleteRoomEventResult
-	(*ListRoomEvents)(nil),        // 46: kookbox.v1.ListRoomEvents
-	(*ListRoomEventsResult)(nil),  // 47: kookbox.v1.ListRoomEventsResult
-	(*SetTrackSeasons)(nil),       // 48: kookbox.v1.SetTrackSeasons
-	(*SetTrackSeasonsResult)(nil), // 49: kookbox.v1.SetTrackSeasonsResult
-	(*SearchResult)(nil),          // 50: kookbox.v1.SearchResult
-	(*SearchGroup)(nil),           // 51: kookbox.v1.SearchGroup
-	(*Error)(nil),                 // 52: kookbox.v1.Error
-	(*TrackRef)(nil),              // 53: kookbox.v1.TrackRef
-	(*AlbumRef)(nil),              // 54: kookbox.v1.AlbumRef
-	(*Track)(nil),                 // 55: kookbox.v1.Track
-	(VoteChoice)(0),               // 56: kookbox.v1.VoteChoice
-	(*BanTarget)(nil),             // 57: kookbox.v1.BanTarget
-	(*PolicySpec)(nil),            // 58: kookbox.v1.PolicySpec
-	(*RoomEvent)(nil),             // 59: kookbox.v1.RoomEvent
-	(*TrackSeason)(nil),           // 60: kookbox.v1.TrackSeason
+	(*ClearDedication)(nil),       // 33: kookbox.v1.ClearDedication
+	(*ClearDedicationResult)(nil), // 34: kookbox.v1.ClearDedicationResult
+	(*VoteResult)(nil),            // 35: kookbox.v1.VoteResult
+	(*SetTransportResult)(nil),    // 36: kookbox.v1.SetTransportResult
+	(*SetVolumeResult)(nil),       // 37: kookbox.v1.SetVolumeResult
+	(*BanResult)(nil),             // 38: kookbox.v1.BanResult
+	(*UnbanResult)(nil),           // 39: kookbox.v1.UnbanResult
+	(*SetPolicyResult)(nil),       // 40: kookbox.v1.SetPolicyResult
+	(*SetRoomTimeZoneResult)(nil), // 41: kookbox.v1.SetRoomTimeZoneResult
+	(*UpdateRoomTheme)(nil),       // 42: kookbox.v1.UpdateRoomTheme
+	(*UpdateRoomThemeResult)(nil), // 43: kookbox.v1.UpdateRoomThemeResult
+	(*PutRoomEvent)(nil),          // 44: kookbox.v1.PutRoomEvent
+	(*PutRoomEventResult)(nil),    // 45: kookbox.v1.PutRoomEventResult
+	(*DeleteRoomEvent)(nil),       // 46: kookbox.v1.DeleteRoomEvent
+	(*DeleteRoomEventResult)(nil), // 47: kookbox.v1.DeleteRoomEventResult
+	(*ListRoomEvents)(nil),        // 48: kookbox.v1.ListRoomEvents
+	(*ListRoomEventsResult)(nil),  // 49: kookbox.v1.ListRoomEventsResult
+	(*SetTrackSeasons)(nil),       // 50: kookbox.v1.SetTrackSeasons
+	(*SetTrackSeasonsResult)(nil), // 51: kookbox.v1.SetTrackSeasonsResult
+	(*SearchResult)(nil),          // 52: kookbox.v1.SearchResult
+	(*SearchGroup)(nil),           // 53: kookbox.v1.SearchGroup
+	(*Error)(nil),                 // 54: kookbox.v1.Error
+	(*TrackRef)(nil),              // 55: kookbox.v1.TrackRef
+	(*AlbumRef)(nil),              // 56: kookbox.v1.AlbumRef
+	(*Track)(nil),                 // 57: kookbox.v1.Track
+	(VoteChoice)(0),               // 58: kookbox.v1.VoteChoice
+	(*BanTarget)(nil),             // 59: kookbox.v1.BanTarget
+	(*PolicySpec)(nil),            // 60: kookbox.v1.PolicySpec
+	(*RoomEvent)(nil),             // 61: kookbox.v1.RoomEvent
+	(*TrackSeason)(nil),           // 62: kookbox.v1.TrackSeason
 }
 var file_kookbox_v1_command_proto_depIdxs = []int32{
 	6,  // 0: kookbox.v1.Command.join_room:type_name -> kookbox.v1.JoinRoom
@@ -4137,73 +4276,76 @@ var file_kookbox_v1_command_proto_depIdxs = []int32{
 	26, // 8: kookbox.v1.Command.unban:type_name -> kookbox.v1.Unban
 	27, // 9: kookbox.v1.Command.set_policy:type_name -> kookbox.v1.SetPolicy
 	28, // 10: kookbox.v1.Command.set_room_time_zone:type_name -> kookbox.v1.SetRoomTimeZone
-	40, // 11: kookbox.v1.Command.update_room_theme:type_name -> kookbox.v1.UpdateRoomTheme
+	42, // 11: kookbox.v1.Command.update_room_theme:type_name -> kookbox.v1.UpdateRoomTheme
 	9,  // 12: kookbox.v1.Command.browse:type_name -> kookbox.v1.Browse
-	42, // 13: kookbox.v1.Command.put_room_event:type_name -> kookbox.v1.PutRoomEvent
-	44, // 14: kookbox.v1.Command.delete_room_event:type_name -> kookbox.v1.DeleteRoomEvent
-	46, // 15: kookbox.v1.Command.list_room_events:type_name -> kookbox.v1.ListRoomEvents
-	48, // 16: kookbox.v1.Command.set_track_seasons:type_name -> kookbox.v1.SetTrackSeasons
+	44, // 13: kookbox.v1.Command.put_room_event:type_name -> kookbox.v1.PutRoomEvent
+	46, // 14: kookbox.v1.Command.delete_room_event:type_name -> kookbox.v1.DeleteRoomEvent
+	48, // 15: kookbox.v1.Command.list_room_events:type_name -> kookbox.v1.ListRoomEvents
+	50, // 16: kookbox.v1.Command.set_track_seasons:type_name -> kookbox.v1.SetTrackSeasons
 	13, // 17: kookbox.v1.Command.rate:type_name -> kookbox.v1.Rate
 	16, // 18: kookbox.v1.Command.list_charts:type_name -> kookbox.v1.ListCharts
 	18, // 19: kookbox.v1.Command.get_chart:type_name -> kookbox.v1.GetChart
-	53, // 20: kookbox.v1.Request.track:type_name -> kookbox.v1.TrackRef
-	54, // 21: kookbox.v1.Request.album:type_name -> kookbox.v1.AlbumRef
-	1,  // 22: kookbox.v1.Search.filter:type_name -> kookbox.v1.SearchFilter
-	10, // 23: kookbox.v1.Browse.node:type_name -> kookbox.v1.BrowseNode
-	1,  // 24: kookbox.v1.Browse.filter:type_name -> kookbox.v1.SearchFilter
-	0,  // 25: kookbox.v1.BrowseNode.kind:type_name -> kookbox.v1.BrowseKind
-	12, // 26: kookbox.v1.BrowseResult.nodes:type_name -> kookbox.v1.LibraryNode
-	55, // 27: kookbox.v1.BrowseResult.tracks:type_name -> kookbox.v1.Track
-	10, // 28: kookbox.v1.LibraryNode.ref:type_name -> kookbox.v1.BrowseNode
-	54, // 29: kookbox.v1.LibraryNode.album:type_name -> kookbox.v1.AlbumRef
-	53, // 30: kookbox.v1.Rate.now_playing:type_name -> kookbox.v1.TrackRef
-	53, // 31: kookbox.v1.Rate.track:type_name -> kookbox.v1.TrackRef
-	10, // 32: kookbox.v1.Rate.node:type_name -> kookbox.v1.BrowseNode
-	20, // 33: kookbox.v1.ListChartsResult.charts:type_name -> kookbox.v1.ChartInfo
-	20, // 34: kookbox.v1.GetChartResult.chart:type_name -> kookbox.v1.ChartInfo
-	21, // 35: kookbox.v1.GetChartResult.entries:type_name -> kookbox.v1.ChartEntry
-	2,  // 36: kookbox.v1.ChartInfo.entity:type_name -> kookbox.v1.ChartEntity
-	2,  // 37: kookbox.v1.ChartInfo.parent:type_name -> kookbox.v1.ChartEntity
-	53, // 38: kookbox.v1.ChartEntry.track:type_name -> kookbox.v1.TrackRef
-	56, // 39: kookbox.v1.Vote.choice:type_name -> kookbox.v1.VoteChoice
-	57, // 40: kookbox.v1.Ban.target:type_name -> kookbox.v1.BanTarget
-	57, // 41: kookbox.v1.Unban.target:type_name -> kookbox.v1.BanTarget
-	58, // 42: kookbox.v1.SetPolicy.spec:type_name -> kookbox.v1.PolicySpec
-	52, // 43: kookbox.v1.Result.error:type_name -> kookbox.v1.Error
-	30, // 44: kookbox.v1.Result.join_room:type_name -> kookbox.v1.JoinRoomResult
-	31, // 45: kookbox.v1.Result.request:type_name -> kookbox.v1.RequestResult
-	50, // 46: kookbox.v1.Result.search:type_name -> kookbox.v1.SearchResult
-	32, // 47: kookbox.v1.Result.skip:type_name -> kookbox.v1.SkipResult
-	33, // 48: kookbox.v1.Result.vote:type_name -> kookbox.v1.VoteResult
-	34, // 49: kookbox.v1.Result.set_transport:type_name -> kookbox.v1.SetTransportResult
-	35, // 50: kookbox.v1.Result.set_volume:type_name -> kookbox.v1.SetVolumeResult
-	36, // 51: kookbox.v1.Result.ban:type_name -> kookbox.v1.BanResult
-	37, // 52: kookbox.v1.Result.unban:type_name -> kookbox.v1.UnbanResult
-	38, // 53: kookbox.v1.Result.set_policy:type_name -> kookbox.v1.SetPolicyResult
-	39, // 54: kookbox.v1.Result.set_room_time_zone:type_name -> kookbox.v1.SetRoomTimeZoneResult
-	41, // 55: kookbox.v1.Result.update_room_theme:type_name -> kookbox.v1.UpdateRoomThemeResult
-	11, // 56: kookbox.v1.Result.browse:type_name -> kookbox.v1.BrowseResult
-	43, // 57: kookbox.v1.Result.put_room_event:type_name -> kookbox.v1.PutRoomEventResult
-	45, // 58: kookbox.v1.Result.delete_room_event:type_name -> kookbox.v1.DeleteRoomEventResult
-	47, // 59: kookbox.v1.Result.list_room_events:type_name -> kookbox.v1.ListRoomEventsResult
-	49, // 60: kookbox.v1.Result.set_track_seasons:type_name -> kookbox.v1.SetTrackSeasonsResult
-	14, // 61: kookbox.v1.Result.rate:type_name -> kookbox.v1.RateResult
-	17, // 62: kookbox.v1.Result.list_charts:type_name -> kookbox.v1.ListChartsResult
-	19, // 63: kookbox.v1.Result.get_chart:type_name -> kookbox.v1.GetChartResult
-	59, // 64: kookbox.v1.PutRoomEvent.event:type_name -> kookbox.v1.RoomEvent
-	59, // 65: kookbox.v1.ListRoomEventsResult.events:type_name -> kookbox.v1.RoomEvent
-	53, // 66: kookbox.v1.SetTrackSeasons.track:type_name -> kookbox.v1.TrackRef
-	60, // 67: kookbox.v1.SetTrackSeasons.seasons:type_name -> kookbox.v1.TrackSeason
-	55, // 68: kookbox.v1.SearchResult.tracks:type_name -> kookbox.v1.Track
-	51, // 69: kookbox.v1.SearchResult.groups:type_name -> kookbox.v1.SearchGroup
-	55, // 70: kookbox.v1.SearchGroup.tracks:type_name -> kookbox.v1.Track
-	3,  // 71: kookbox.v1.SearchGroup.status:type_name -> kookbox.v1.SearchGroupStatus
-	4,  // 72: kookbox.v1.Error.code:type_name -> kookbox.v1.ErrorCode
-	73, // [73:73] is the sub-list for method output_type
-	73, // [73:73] is the sub-list for method input_type
-	73, // [73:73] is the sub-list for extension type_name
-	73, // [73:73] is the sub-list for extension extendee
-	0,  // [0:73] is the sub-list for field type_name
+	33, // 20: kookbox.v1.Command.clear_dedication:type_name -> kookbox.v1.ClearDedication
+	55, // 21: kookbox.v1.Request.track:type_name -> kookbox.v1.TrackRef
+	56, // 22: kookbox.v1.Request.album:type_name -> kookbox.v1.AlbumRef
+	1,  // 23: kookbox.v1.Search.filter:type_name -> kookbox.v1.SearchFilter
+	10, // 24: kookbox.v1.Browse.node:type_name -> kookbox.v1.BrowseNode
+	1,  // 25: kookbox.v1.Browse.filter:type_name -> kookbox.v1.SearchFilter
+	0,  // 26: kookbox.v1.BrowseNode.kind:type_name -> kookbox.v1.BrowseKind
+	12, // 27: kookbox.v1.BrowseResult.nodes:type_name -> kookbox.v1.LibraryNode
+	57, // 28: kookbox.v1.BrowseResult.tracks:type_name -> kookbox.v1.Track
+	10, // 29: kookbox.v1.LibraryNode.ref:type_name -> kookbox.v1.BrowseNode
+	56, // 30: kookbox.v1.LibraryNode.album:type_name -> kookbox.v1.AlbumRef
+	55, // 31: kookbox.v1.Rate.now_playing:type_name -> kookbox.v1.TrackRef
+	55, // 32: kookbox.v1.Rate.track:type_name -> kookbox.v1.TrackRef
+	10, // 33: kookbox.v1.Rate.node:type_name -> kookbox.v1.BrowseNode
+	20, // 34: kookbox.v1.ListChartsResult.charts:type_name -> kookbox.v1.ChartInfo
+	55, // 35: kookbox.v1.GetChart.parent_track:type_name -> kookbox.v1.TrackRef
+	20, // 36: kookbox.v1.GetChartResult.chart:type_name -> kookbox.v1.ChartInfo
+	21, // 37: kookbox.v1.GetChartResult.entries:type_name -> kookbox.v1.ChartEntry
+	2,  // 38: kookbox.v1.ChartInfo.entity:type_name -> kookbox.v1.ChartEntity
+	2,  // 39: kookbox.v1.ChartInfo.parent:type_name -> kookbox.v1.ChartEntity
+	55, // 40: kookbox.v1.ChartEntry.track:type_name -> kookbox.v1.TrackRef
+	58, // 41: kookbox.v1.Vote.choice:type_name -> kookbox.v1.VoteChoice
+	59, // 42: kookbox.v1.Ban.target:type_name -> kookbox.v1.BanTarget
+	59, // 43: kookbox.v1.Unban.target:type_name -> kookbox.v1.BanTarget
+	60, // 44: kookbox.v1.SetPolicy.spec:type_name -> kookbox.v1.PolicySpec
+	54, // 45: kookbox.v1.Result.error:type_name -> kookbox.v1.Error
+	30, // 46: kookbox.v1.Result.join_room:type_name -> kookbox.v1.JoinRoomResult
+	31, // 47: kookbox.v1.Result.request:type_name -> kookbox.v1.RequestResult
+	52, // 48: kookbox.v1.Result.search:type_name -> kookbox.v1.SearchResult
+	32, // 49: kookbox.v1.Result.skip:type_name -> kookbox.v1.SkipResult
+	35, // 50: kookbox.v1.Result.vote:type_name -> kookbox.v1.VoteResult
+	36, // 51: kookbox.v1.Result.set_transport:type_name -> kookbox.v1.SetTransportResult
+	37, // 52: kookbox.v1.Result.set_volume:type_name -> kookbox.v1.SetVolumeResult
+	38, // 53: kookbox.v1.Result.ban:type_name -> kookbox.v1.BanResult
+	39, // 54: kookbox.v1.Result.unban:type_name -> kookbox.v1.UnbanResult
+	40, // 55: kookbox.v1.Result.set_policy:type_name -> kookbox.v1.SetPolicyResult
+	41, // 56: kookbox.v1.Result.set_room_time_zone:type_name -> kookbox.v1.SetRoomTimeZoneResult
+	43, // 57: kookbox.v1.Result.update_room_theme:type_name -> kookbox.v1.UpdateRoomThemeResult
+	11, // 58: kookbox.v1.Result.browse:type_name -> kookbox.v1.BrowseResult
+	45, // 59: kookbox.v1.Result.put_room_event:type_name -> kookbox.v1.PutRoomEventResult
+	47, // 60: kookbox.v1.Result.delete_room_event:type_name -> kookbox.v1.DeleteRoomEventResult
+	49, // 61: kookbox.v1.Result.list_room_events:type_name -> kookbox.v1.ListRoomEventsResult
+	51, // 62: kookbox.v1.Result.set_track_seasons:type_name -> kookbox.v1.SetTrackSeasonsResult
+	14, // 63: kookbox.v1.Result.rate:type_name -> kookbox.v1.RateResult
+	17, // 64: kookbox.v1.Result.list_charts:type_name -> kookbox.v1.ListChartsResult
+	19, // 65: kookbox.v1.Result.get_chart:type_name -> kookbox.v1.GetChartResult
+	34, // 66: kookbox.v1.Result.clear_dedication:type_name -> kookbox.v1.ClearDedicationResult
+	61, // 67: kookbox.v1.PutRoomEvent.event:type_name -> kookbox.v1.RoomEvent
+	61, // 68: kookbox.v1.ListRoomEventsResult.events:type_name -> kookbox.v1.RoomEvent
+	55, // 69: kookbox.v1.SetTrackSeasons.track:type_name -> kookbox.v1.TrackRef
+	62, // 70: kookbox.v1.SetTrackSeasons.seasons:type_name -> kookbox.v1.TrackSeason
+	57, // 71: kookbox.v1.SearchResult.tracks:type_name -> kookbox.v1.Track
+	53, // 72: kookbox.v1.SearchResult.groups:type_name -> kookbox.v1.SearchGroup
+	57, // 73: kookbox.v1.SearchGroup.tracks:type_name -> kookbox.v1.Track
+	3,  // 74: kookbox.v1.SearchGroup.status:type_name -> kookbox.v1.SearchGroupStatus
+	4,  // 75: kookbox.v1.Error.code:type_name -> kookbox.v1.ErrorCode
+	76, // [76:76] is the sub-list for method output_type
+	76, // [76:76] is the sub-list for method input_type
+	76, // [76:76] is the sub-list for extension type_name
+	76, // [76:76] is the sub-list for extension extendee
+	0,  // [0:76] is the sub-list for field type_name
 }
 
 func init() { file_kookbox_v1_command_proto_init() }
@@ -4233,6 +4375,7 @@ func file_kookbox_v1_command_proto_init() {
 		(*Command_Rate)(nil),
 		(*Command_ListCharts)(nil),
 		(*Command_GetChart)(nil),
+		(*Command_ClearDedication)(nil),
 	}
 	file_kookbox_v1_command_proto_msgTypes[2].OneofWrappers = []any{
 		(*Request_Track)(nil),
@@ -4274,15 +4417,16 @@ func file_kookbox_v1_command_proto_init() {
 		(*Result_Rate)(nil),
 		(*Result_ListCharts)(nil),
 		(*Result_GetChart)(nil),
+		(*Result_ClearDedication)(nil),
 	}
-	file_kookbox_v1_command_proto_msgTypes[47].OneofWrappers = []any{}
+	file_kookbox_v1_command_proto_msgTypes[49].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kookbox_v1_command_proto_rawDesc), len(file_kookbox_v1_command_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   48,
+			NumMessages:   50,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

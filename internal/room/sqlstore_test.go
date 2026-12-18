@@ -309,6 +309,38 @@ func TestCommitOrdersAndLoadPrunes(t *testing.T) {
 	}
 }
 
+func TestDedicationPersists(t *testing.T) {
+	st := openStore(t)
+	roomID := createRoom(t, st, "r")
+	ids := addTracks(t, st, 2, time.Second)
+	s := NewSQLStore(st)
+	ctx := context.Background()
+	var es []*Entry
+	for _, id := range ids {
+		tr, err := s.Track(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		es = append(es, &Entry{Track: tr, Kind: Request, RequestedBy: "amy", Dedication: "hi", DedicatedTo: "bob", CreatedAt: time.UnixMilli(5)})
+	}
+	if err := s.Commit(ctx, roomID, Change{Order: es}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := s.ClearDedication(ctx, roomID, es[1].ID); err != nil || !found {
+		t.Fatalf("clear: %v, found %v", err, found)
+	}
+	if found, err := s.ClearDedication(ctx, roomID+1, es[0].ID); err != nil || found {
+		t.Fatalf("clear in another room: %v, found %v", err, found)
+	}
+	got, err := s.Load(ctx, roomID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[0].Dedication != "hi" || got[0].DedicatedTo != "bob" || got[1].Dedication != "" || got[1].DedicatedTo != "" {
+		t.Fatalf("loaded %+v, %+v", got[0], got[1])
+	}
+}
+
 func TestDrawPanicReleasesTransaction(t *testing.T) {
 	st := openStore(t)
 	roomID := createRoom(t, st, "r")

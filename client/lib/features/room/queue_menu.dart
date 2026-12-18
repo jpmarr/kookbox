@@ -10,34 +10,50 @@ import '../../ui/track_info.dart';
 import '../../domain/poll.dart';
 import 'queue_text.dart';
 
-enum QueueAction { info, find, skip, voteKeep, voteSkip }
+enum QueueAction {
+  info,
+  find,
+  chart,
+  skip,
+  voteKeep,
+  voteSkip,
+  clearDedication,
+}
 
 List<QueueAction> queueActions({
   required bool played,
   required bool canSkip,
   required VoteOptions votes,
+  bool canClearDedication = false,
+  bool chart = false,
 }) => [
   QueueAction.info,
   QueueAction.find,
+  if (chart) QueueAction.chart,
   if (!played && canSkip) QueueAction.skip,
   if (votes.keep) QueueAction.voteKeep,
   if (votes.skip || votes.start) QueueAction.voteSkip,
+  if (!played && canClearDedication) QueueAction.clearDedication,
 ];
 
 String actionLabel(QueueAction a, {required bool polling}) => switch (a) {
   QueueAction.info => 'Information',
   QueueAction.find => 'Find in Library',
+  QueueAction.chart => 'Requests chart',
   QueueAction.skip => 'Skip',
   QueueAction.voteKeep => 'Vote to keep',
   QueueAction.voteSkip => polling ? 'Vote to skip' : 'Start a skip vote',
+  QueueAction.clearDedication => 'Remove dedication',
 };
 
 IconData _actionIcon(QueueAction a) => switch (a) {
   QueueAction.info => Icons.info_outline,
   QueueAction.find => Icons.manage_search,
+  QueueAction.chart => Icons.leaderboard_outlined,
   QueueAction.skip => Icons.skip_next,
   QueueAction.voteKeep => Icons.thumb_up_outlined,
   QueueAction.voteSkip => Icons.how_to_vote_outlined,
+  QueueAction.clearDedication => Icons.speaker_notes_off_outlined,
 };
 
 Future<QueueAction?> showQueueMenu(
@@ -105,6 +121,11 @@ Future<void> showTrackInfo(
             : who(e.requestedByUserId, self: self, entry: e),
       ),
       ('Dedication', e.dedication),
+      if (e.dedicatedToUserId.isNotEmpty)
+        (
+          'Dedicated to',
+          e.dedicatedToUserId == self ? 'you' : recipientName(e) ?? '',
+        ),
       if (e.locked) ('Locked', "Yes: it can't be voted off"),
     ],
   ].where((r) => r.$2.isNotEmpty);
@@ -167,9 +188,54 @@ class QueueTileChrome extends StatefulWidget {
   State<QueueTileChrome> createState() => _QueueTileChromeState();
 }
 
-class _QueueTileChromeState extends State<QueueTileChrome> {
-  static var _inside = 0;
+var _suppressors = 0;
 
+void suppressBrowserMenu() {
+  if (kIsWeb && _suppressors++ == 0) {
+    unawaited(BrowserContextMenu.disableContextMenu());
+  }
+}
+
+void restoreBrowserMenu() {
+  if (kIsWeb && --_suppressors == 0) {
+    unawaited(BrowserContextMenu.enableContextMenu());
+  }
+}
+
+/// Keeps the browser's own context menu away while the pointer is over [child].
+class NoBrowserMenu extends StatefulWidget {
+  const NoBrowserMenu({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<NoBrowserMenu> createState() => _NoBrowserMenuState();
+}
+
+class _NoBrowserMenuState extends State<NoBrowserMenu> {
+  var _inside = false;
+
+  void _set(bool inside) {
+    if (inside == _inside) return;
+    _inside = inside;
+    inside ? suppressBrowserMenu() : restoreBrowserMenu();
+  }
+
+  @override
+  void dispose() {
+    _set(false);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) => _set(true),
+    onExit: (_) => _set(false),
+    child: widget.child,
+  );
+}
+
+class _QueueTileChromeState extends State<QueueTileChrome> {
   final _moreKey = GlobalKey();
   final _moreFocus = FocusNode(skipTraversal: true);
   var _hover = false, _focused = false;
@@ -181,17 +247,9 @@ class _QueueTileChromeState extends State<QueueTileChrome> {
     super.dispose();
   }
 
-  void _enter() {
-    if (kIsWeb && _inside++ == 0) {
-      unawaited(BrowserContextMenu.disableContextMenu());
-    }
-  }
+  void _enter() => suppressBrowserMenu();
 
-  void _leave() {
-    if (kIsWeb && --_inside == 0) {
-      unawaited(BrowserContextMenu.enableContextMenu());
-    }
-  }
+  void _leave() => restoreBrowserMenu();
 
   void _openAt(GlobalKey? key) {
     final ctx = key?.currentContext ?? context;

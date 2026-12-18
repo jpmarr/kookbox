@@ -73,4 +73,29 @@ void main() {
     expect(LibraryLocation.fromQuery(loc.toQuery()), loc);
     expect(loc.copyWith(music: true).users, isFalse);
   });
+
+  test('the charts tab carries the chart and its parent', () {
+    const loc = LibraryLocation(
+      charts: true,
+      chart: ChartPlace('track-requesters', of: 'sp1', source: 'spotify'),
+    );
+    expect(loc.toQuery(), {
+      'tab': 'charts',
+      'chart': 'track-requesters',
+      'of': 'sp1',
+      'src': 'spotify',
+    });
+    expect(LibraryLocation.fromQuery(loc.toQuery()), loc);
+    expect(LibraryLocation.fromQuery({'tab': 'charts'}).chart, isNull);
+    expect(loc.tab, 3);
+  });
+
+  test('picking a tab turns the others off and keeps the chart', () {
+    const loc = LibraryLocation(charts: true, chart: ChartPlace('narky'));
+    final music = loc.copyWith(music: true);
+    expect((music.music, music.charts, music.tab), (true, false, 1));
+    expect(music.chart, const ChartPlace('narky'));
+    expect(music.copyWith(charts: true).tab, 3);
+    expect(loc.copyWith(music: false, users: false).tab, 3);
+  });
 }

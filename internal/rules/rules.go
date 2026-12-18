@@ -20,7 +20,8 @@ const (
 	Invite
 	ManageMembers
 	ManageRoom
-	lastPermission = ManageRoom
+	ModerateDedications
+	lastPermission = ModerateDedications
 )
 
 // Permissions decides what a user may do in one room.
