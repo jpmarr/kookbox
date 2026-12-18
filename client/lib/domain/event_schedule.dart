@@ -86,7 +86,6 @@ String scheduleSummary(pb.RoomEvent e) {
   return 'Once · ${describeLocal(span.$1)} → ${describeLocal(span.$2)}';
 }
 
-/// Whether the two events can be on at the same time.
 bool overlaps(pb.RoomEvent a, pb.RoomEvent b, DateTime now) {
   for (final (s1, e1) in occurrences(a, now)) {
     for (final (s2, e2) in occurrences(b, now)) {

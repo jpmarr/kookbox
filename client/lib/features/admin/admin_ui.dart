@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../skin/skin_scope.dart';
 import '../../theme/core_tokens.dart';
 
-/// Success green for admin status; core tokens have no success colour.
 const adminGood = Color(0xFF3DDC84); // style-guard: no core success token
 
 class AdminPanel extends StatelessWidget {
@@ -106,7 +105,6 @@ class StatusChip extends StatelessWidget {
   }
 }
 
-/// "color.onBalloon" → "On balloon", "bg.blob1" → "Blob 1".
 String tokenLabel(String key) {
   final last = key.split('.').last;
   final words = last

@@ -31,7 +31,6 @@ final roomEventsProvider = FutureProvider.autoDispose
           .then((r) => r.listRoomEvents);
     });
 
-/// What the editor and previews need about the room's own theme.
 class RoomThemeBase {
   RoomThemeBase(this.skin, this.room);
 

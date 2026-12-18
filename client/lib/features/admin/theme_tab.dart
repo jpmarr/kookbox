@@ -28,7 +28,6 @@ class ThemeTab extends ConsumerStatefulWidget {
 
   final String roomId;
 
-  /// Whether the draft differs from what the room has saved.
   final ValueNotifier<bool> dirty;
 
   @override

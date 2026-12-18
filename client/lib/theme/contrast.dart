@@ -34,7 +34,6 @@ class ContrastPair {
 
   Iterable<String> get keys => [fg.key, base, for (final l in layers) l.key];
 
-  /// The foreground and background colours as painted, for showing a sample.
   (Color, Color) painted(ThemeTokens t) {
     var under = _over(t.color(base), 1, (0, 0, 0));
     for (final l in layers) {
