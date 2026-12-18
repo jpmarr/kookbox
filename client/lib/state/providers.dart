@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../net/room_connection.dart';
@@ -38,6 +40,7 @@ class SessionState {
     this.userId,
     this.name,
     this.avatar,
+    this.description = '',
     this.devAuth = false,
     this.unreachable = false,
     this.serverOwner = false,
@@ -54,6 +57,7 @@ class SessionState {
   final String? userId;
   final String? name;
   final String? avatar;
+  final String description;
   final bool devAuth;
   final bool unreachable;
   final bool serverOwner;
@@ -134,6 +138,7 @@ class Session extends Notifier<SessionState> {
         userId: b['userId'] as String?,
         name: b['name'] as String?,
         avatar: b['avatar'] as String?,
+        description: b['description'] as String? ?? '',
         devAuth: devAuth,
         passkeys: passkeys,
         serverOwner: b['serverOwner'] == true,
@@ -360,13 +365,28 @@ class Room extends Notifier<RoomView> {
       roomId: roomId,
       connect: () => browser.connect(wsUrl),
       authenticate: _authenticate,
-      onChange: (v) => state = v,
+      onChange: _onChange,
+      onJoined: _refreshMembers,
       wakeups: browser.wakeups,
     );
     ref.onDispose(_conn.dispose);
     _conn.start();
     return _conn.view;
   }
+
+  void _onChange(RoomView v) {
+    state = v;
+    final ev = v.event;
+    if (ev == null || ev.whichBody() != Event_Body.memberChanged) return;
+    _refreshMembers();
+    if (ev.memberChanged.userId == ref.read(sessionProvider).userId) {
+      unawaited(
+        ref.read(sessionProvider.notifier).refresh().catchError((_) => 0),
+      );
+    }
+  }
+
+  void _refreshMembers() => ref.invalidate(roomMembersProvider(roomId));
 
   // The WebSocket handshake hides a 401, so check the session before each connect.
   Future<AuthCheck> _authenticate() async {

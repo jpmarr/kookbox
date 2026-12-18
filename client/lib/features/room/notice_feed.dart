@@ -81,12 +81,6 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
   }
 
   void _onView(RoomView? prev, RoomView next) {
-    if (prev != null &&
-        next.status == LinkStatus.live &&
-        prev.status != LinkStatus.live) {
-      ref.invalidate(roomMembersProvider(widget.roomId));
-      _membersAt = clock.now();
-    }
     _reconcileOffers(next);
     _learnNames(next.room);
     final event = next.event;
@@ -207,11 +201,13 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
       return ActorData(name: session.name ?? 'You', avatar: session.avatar);
     }
     final m = _members[userId];
-    if (m == null) _refreshMembers();
-    final known = m?.name ?? _heard[userId] ?? name;
+    final present = ref.read(roomProvider(widget.roomId)).room.present[userId];
+    if (m == null && present == null) _refreshMembers();
+    final known = m?.name ?? present?.name ?? _heard[userId] ?? name;
+    final avatar = m?.avatar ?? present?.avatar;
     return ActorData(
       name: known == null || known.isEmpty ? 'Someone' : known,
-      avatar: m?.avatar,
+      avatar: avatar == null || avatar.isEmpty ? null : avatar,
     );
   }
 

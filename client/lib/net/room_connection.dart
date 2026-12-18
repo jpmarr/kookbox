@@ -81,6 +81,7 @@ class RoomConnection {
     required this.connect,
     required this.authenticate,
     required this.onChange,
+    this.onJoined,
     Stream<void>? wakeups,
     Backoff? backoff,
     this.timeout = const Duration(seconds: 10),
@@ -95,6 +96,9 @@ class RoomConnection {
   final Transport Function() connect;
   final Future<AuthCheck> Function() authenticate;
   final void Function(RoomView) onChange;
+
+  /// Called after every successful join, including silent rejoins on wake.
+  final void Function()? onJoined;
   final Duration timeout;
   final Backoff _backoff;
   final int Function() _localNow;
@@ -239,6 +243,7 @@ class RoomConnection {
       case Result_Outcome.joinRoom:
         final j = res.joinRoom;
         _joinTarget = j.seq;
+        onJoined?.call();
         final resumed = j.resumed && j.epoch == _view.room.epoch;
         _awaitingSnapshot = !resumed;
         if (resumed && _view.room.seq >= j.seq) _goLive();

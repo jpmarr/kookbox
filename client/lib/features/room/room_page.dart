@@ -20,6 +20,7 @@ import 'status_strip.dart';
 import 'room_shell.dart';
 import 'spotify_settings.dart';
 import 'theme_settings.dart';
+import 'users_view.dart';
 import '../../ui/room_theme_sync.dart';
 import '../../skin/skin.dart';
 import '../../skin/skin_scope.dart';
@@ -92,6 +93,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
   static const _tabs = [
     (Icons.queue_music, 'Playlist'),
     (Icons.library_music, 'Music'),
+    (Icons.people_outline, 'Users'),
   ];
 
   @override
@@ -254,6 +256,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                           ),
                         ],
                       ),
+                      UsersView(roomId: roomId, send: room.send),
                     ],
                   ),
                 ),
