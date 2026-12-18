@@ -120,13 +120,18 @@ class NeoGelLibraryRow extends StatelessWidget {
     final subtitle = compact && statuses.isNotEmpty
         ? Text.rich(
             TextSpan(
-              children: [
-                for (final (label, colour, _) in statuses) ...[
-                  TextSpan(text: label, style: figtree(11.5, 750, colour)),
-                  const TextSpan(text: ' · '),
-                ],
-                TextSpan(text: d.subtitle),
-              ],
+              children:
+                  [
+                        for (final (label, colour, _) in statuses)
+                          TextSpan(
+                            text: label,
+                            style: figtree(11.5, 750, colour),
+                          ),
+                        if (d.subtitle.isNotEmpty) TextSpan(text: d.subtitle),
+                      ]
+                      .expand((s) => [const TextSpan(text: ' · '), s])
+                      .skip(1)
+                      .toList(),
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,

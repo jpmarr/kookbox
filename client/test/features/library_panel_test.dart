@@ -1167,4 +1167,29 @@ void main() {
       );
     });
   }
+
+  testWidgets('a compact artist row without a subtitle has no stray dot', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpSkinned(
+      tester,
+      Builder(
+        builder: (context) => SizedBox(
+          height: 52,
+          child: context.skin.libraryRow(
+            context,
+            const LibraryRowData(
+              kind: LibraryRowKind.artist,
+              title: 'Abba',
+              isNew: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('New'), findsOneWidget);
+  });
 }
