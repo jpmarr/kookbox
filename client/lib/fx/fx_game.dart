@@ -130,8 +130,8 @@ class Particles {
       sway = Float32List(count),
       colour = Uint8List(count),
       _points = Float32List(count * 2),
-      _verts = Float32List(count * 12),
-      _vcolours = Int32List(count * 6);
+      _verts = Float32List(count * 24),
+      _vcolours = Int32List(count * 12);
 
   final int count;
   final Float32List x, y, vx, vy, age, life, size, angle, spin, sway;
@@ -193,36 +193,39 @@ class Particles {
   }
 
   /// Rotated rectangles (or thin shards) in one vertices call.
-  void renderQuads(Canvas canvas, List<Color> colours, {bool shard = false}) {
+  void renderQuads(
+    Canvas canvas,
+    List<Color> colours, {
+    bool shard = false,
+    bool petal = false,
+  }) {
     var v = 0, k = 0;
     for (var i = 0; i < count; i++) {
       final a = alpha(i);
       if (a <= 0) continue;
-      final w = size[i] * (shard ? .35 : 1);
-      final h = size[i] * (shard ? 1.6 : .6);
+      final w = size[i] * (shard ? .35 : (petal ? .55 : 1));
+      final h = size[i] * (shard ? 1.6 : (petal ? 1.1 : .6));
       final flip = shard ? 1.0 : math.cos(angle[i] * 1.7).abs() * .8 + .2;
       final c = math.cos(angle[i]), s = math.sin(angle[i]);
       final ax = c * w * .5, ay = s * w * .5;
       final bx = -s * h * .5 * flip, by = c * h * .5 * flip;
-      final corners = [
-        x[i] - ax - bx,
-        y[i] - ay - by,
-        x[i] + ax - bx,
-        y[i] + ay - by,
-        x[i] + ax + bx,
-        y[i] + ay + by,
-        x[i] - ax + bx,
-        y[i] - ay + by,
-      ];
-      for (final j in const [0, 1, 2, 0, 2, 3]) {
-        _verts[v++] = corners[j * 2];
-        _verts[v++] = corners[j * 2 + 1];
-      }
+      final corners = petal
+          ? _lens(x[i], y[i], ax, ay, bx, by)
+          : [
+              Offset(x[i] - ax - bx, y[i] - ay - by),
+              Offset(x[i] + ax - bx, y[i] + ay - by),
+              Offset(x[i] + ax + bx, y[i] + ay + by),
+              Offset(x[i] - ax + bx, y[i] - ay + by),
+            ];
       final argb = colours[colour[i] % colours.length]
           .withValues(alpha: a)
           .toARGB32();
-      for (var j = 0; j < 6; j++) {
-        _vcolours[k++] = argb;
+      for (var t = 1; t + 1 < corners.length; t++) {
+        for (final p in [corners[0], corners[t], corners[t + 1]]) {
+          _verts[v++] = p.dx;
+          _verts[v++] = p.dy;
+          _vcolours[k++] = argb;
+        }
       }
     }
     if (v == 0) return;
@@ -234,6 +237,22 @@ class Particles {
     canvas.drawVertices(vertices, BlendMode.dst, Paint());
     vertices.dispose();
   }
+
+  static List<Offset> _lens(
+    double x,
+    double y,
+    double ax,
+    double ay,
+    double bx,
+    double by,
+  ) => [
+    Offset(x - bx, y - by),
+    Offset(x + ax * .8 - bx * .35, y + ay * .8 - by * .35),
+    Offset(x + ax * .8 + bx * .35, y + ay * .8 + by * .35),
+    Offset(x + bx, y + by),
+    Offset(x - ax * .8 + bx * .35, y - ay * .8 + by * .35),
+    Offset(x - ax * .8 - bx * .35, y - ay * .8 - by * .35),
+  ];
 
   void renderHearts(Canvas canvas, List<Color> colours) {
     for (var i = 0; i < count; i++) {

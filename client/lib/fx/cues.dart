@@ -95,7 +95,7 @@ List<Component> cueComponents(
     Tears(:final rect) => [
       TearDrops(
         Rect.fromPoints(toLocal(rect.topLeft), toLocal(rect.bottomRight)),
-        colour: Color.lerp(c.accentAlt, c.ink, .5)!,
+        colour: c.ink,
         scale: s,
       ),
     ],

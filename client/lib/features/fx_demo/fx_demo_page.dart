@@ -77,6 +77,31 @@ class _FxDemoPageState extends ConsumerState<FxDemoPage> {
     if (q['stress'] == '1') {
       WidgetsBinding.instance.addPostFrameCallback((_) => _toggleStress(true));
     }
+    if (q['autoplay'] == '1') _autoplay();
+  }
+
+  Timer? _auto;
+
+  /// Plays every cue in turn, for recordings.
+  void _autoplay() {
+    var step = 0;
+    _auto = Timer.periodic(const Duration(milliseconds: 1800), (_) {
+      if (!mounted) return;
+      final size = MediaQuery.sizeOf(context);
+      final at = Offset(size.width * .35, size.height * .55);
+      switch (step++ % 5) {
+        case 0:
+          _fire(_Cue.burst, at);
+        case 1:
+          _fire(_Cue.confetti, at);
+        case 2:
+          _comet(step % _tiles, hearts: true);
+        case 3:
+          _fire(_Cue.hearts, at);
+        case 4:
+          _fire(_Cue.tears, at);
+      }
+    });
   }
 
   @override
@@ -88,6 +113,7 @@ class _FxDemoPageState extends ConsumerState<FxDemoPage> {
   @override
   void dispose() {
     _stress?.cancel();
+    _auto?.cancel();
     _clock?.timeScale = 1;
     final theme = _theme, before = _themeBefore;
     WidgetsBinding.instance.addPostFrameCallback((_) => theme.set(before));

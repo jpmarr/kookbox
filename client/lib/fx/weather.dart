@@ -133,7 +133,7 @@ class PetalField extends _Field {
       ..vx[i] = 6 + rng.nextDouble() * 14
       ..vy[i] = 22 + rng.nextDouble() * 30
       ..sway[i] = 14 + rng.nextDouble() * 18
-      ..size[i] = 7 + rng.nextDouble() * 6
+      ..size[i] = 10 + rng.nextDouble() * 7
       ..angle[i] = rng.nextDouble() * math.pi * 2
       ..spin[i] = (rng.nextDouble() - .5) * 3
       ..life[i] = double.infinity
@@ -148,7 +148,7 @@ class PetalField extends _Field {
       Color.lerp(c.accentAlt, c.ink, .55)!,
       c.ink,
     ].map((k) => k.withValues(alpha: .85 * fade)).toList();
-    p.renderQuads(canvas, colours);
+    p.renderQuads(canvas, colours, petal: true);
   }
 }
 
