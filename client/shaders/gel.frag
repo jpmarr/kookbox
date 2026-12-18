@@ -32,16 +32,16 @@ float vnoise(vec2 p) {
 // Rime thickest on the top edge, icicles hanging from it, a crystalline haze and twinkling grains.
 float frostCover(vec2 p, float d) {
   float n = vnoise(p * 0.22) * 0.65 + vnoise(p * 0.9) * 0.35;
-  float rim = exp(-max(-d, 0.0) / (2.0 + 5.0 * n));
-  float cap = exp(-max(p.y, 0.0) / (3.0 + 7.0 * n));
-  float k = p.x / 26.0;
+  float rim = exp(-max(-d, 0.0) / (1.2 + 2.5 * n));
+  float cap = exp(-max(p.y, 0.0) / (1.5 + 3.5 * n));
+  float k = p.x / 17.0;
   float h = hash(vec2(floor(k), 7.0));
   float w = 1.0 - abs(fract(k) - 0.5) * 2.0;
-  float len = (5.0 + 14.0 * h) * step(0.35, h) * w * w;
-  float icicle = 1.0 - smoothstep(len - 1.0, len + 1.0, p.y);
-  vec2 g = floor(p * 0.5);
-  float grain = step(0.985, hash(g)) * (0.5 + 0.5 * sin(uTime * 2.5 + hash(g + 3.1) * 6.2832));
-  return clamp(max(rim * 0.9, max(cap, icicle) * 0.85) + n * 0.14 + grain * 0.6, 0.0, 1.0);
+  float len = (3.0 + 10.0 * h) * step(0.5, h) * min(1.0, uSize.y / 140.0) * w * w * w;
+  float icicle = (1.0 - smoothstep(len - 0.8, len + 0.8, p.y)) * step(0.15, w);
+  vec2 g = floor(p / 3.0);
+  float grain = step(0.994, hash(g)) * (0.5 + 0.5 * sin(uTime * 2.5 + hash(g + 3.1) * 6.2832));
+  return clamp(max(rim * 0.7, max(cap * 0.9, icicle * 0.75)) + n * 0.05 + grain * 0.45, 0.0, 1.0);
 }
 
 void main() {
