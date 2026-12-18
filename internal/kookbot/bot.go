@@ -91,7 +91,6 @@ func (b *Bot) connect(ctx context.Context) error {
 	return nil
 }
 
-// awaitReady waits for the join's snapshot or full replay, as the web client does before showing the room.
 func (b *Bot) awaitReady() bool {
 	deadline := time.Now().Add(b.cfg.CommandTimeout)
 	for !b.model.Ready() {
