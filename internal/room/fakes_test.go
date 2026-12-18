@@ -799,6 +799,12 @@ func (s *subscriber) snapshotCount() int {
 	return n
 }
 
+func (s *subscriber) firstSnapshot() *kookboxv1.Snapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.events[0].GetSnapshot()
+}
+
 type roomState struct {
 	head     string
 	upcoming []string

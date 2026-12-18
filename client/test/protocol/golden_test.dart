@@ -480,6 +480,28 @@ Map<String, Envelope> goldens() => {
         queue: [entry('e2', 'u-2', 2), entry('e3', '', 3)],
       ),
   ),
+  'event_snapshot_idle': event(
+    roomEvent(Int64(11))
+      ..snapshot = Snapshot(
+        epoch: 'ep-ä',
+        idle: IdleBoundary(
+          atStreamPosMs: bigInt,
+          ending: TrackEnding(
+            entryId: 'e1',
+            reason: QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_SKIPPED,
+            byUserId: 'u-1',
+            byName: 'Amy',
+            elapsedMs: 12000,
+          ),
+          entry: entry('e1', 'u-1', 1),
+          progress: Progress(
+            atStreamPosMs: Int64(183000),
+            elapsedMs: 5000,
+            atUnixMs: bigInt,
+          ),
+        ),
+      ),
+  ),
   'event_track_changed': event(
     roomEvent(Int64(7))
       ..trackChanged = TrackChanged(

@@ -20,6 +20,7 @@ const christmas = {
       'color.muted': '#A7B3CC',
       'color.accent': '#FF4058',
       'color.onAccent': '#1A0006',
+      'art.accent': false,
       'color.accentAlt': '#FFD36B',
       'color.balloon': '#FFD36B',
       'color.onBalloon': '#332400',
@@ -36,7 +37,11 @@ const christmas = {
   'minimal': EventInput(
     id: 'christmas',
     priority: 10,
-    patch: {'color.accent': '#1B6B35', 'color.onAccent': '#FFFFFF'},
+    patch: {
+      'color.accent': '#1B6B35',
+      'color.onAccent': '#FFFFFF',
+      'art.accent': false,
+    },
   ),
 };
 

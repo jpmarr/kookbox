@@ -84,7 +84,7 @@ func newSpotifyService(ctx context.Context, cfg *spotifyEnv, st *store.Store, au
 	s.stored.Store(&row.ClientID)
 	s.acct = spotify.NewAccount(spotify.Config{
 		ClientID: s.clientID, RedirectURI: cfg.redirect.String(), Key: cfg.key, Queries: st.Queries, Logger: logger,
-		AccountsURL: cfg.accountsURL, APIURL: cfg.apiURL, ImageURL: cfg.imageURL, LinkGuard: s.withPlaybackStopped,
+		AccountsURL: cfg.accountsURL, APIURL: cfg.apiURL, ImageURL: cfg.imageURL, Transport: cfg.transport, LinkGuard: s.withPlaybackStopped,
 		OnChange: s.accountChanged,
 	})
 	s.Source = spotify.NewSource(s.acct)

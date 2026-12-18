@@ -106,6 +106,7 @@ class StatusChip extends StatelessWidget {
 }
 
 String tokenLabel(String key) {
+  if (key == Tk.artAccent) return 'Accent from album art';
   final last = key.split('.').last;
   final words = last
       .replaceAllMapped(RegExp(r'([a-z])([A-Z0-9])'), (m) => '${m[1]} ${m[2]}')

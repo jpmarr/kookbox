@@ -363,4 +363,112 @@ void main() {
     expect(s.at(49000), ('a', 49000));
     expect(s.at(50000), (null, null));
   });
+
+  Event idleSnap({
+    int at = 0,
+    String after = '',
+    Progress? last,
+    QueueEntry? entry,
+    TrackEnding? ending,
+  }) => Event(
+    roomId: room,
+    seq: Int64(80),
+    snapshot: Snapshot(
+      epoch: 'e1',
+      idle: after.isEmpty && ending == null
+          ? null
+          : IdleBoundary(
+              atStreamPosMs: Int64(at),
+              ending: ending ?? TrackEnding(entryId: after),
+              entry: entry,
+              progress: last,
+            ),
+    ),
+  );
+
+  test('an idle resync that missed going idle keeps the heard track', () {
+    final s = Script(snap(now: song('a'), startsAt: 0));
+    s.state = applyEvent(s.state, idleSnap(at: 50000, after: 'a'));
+    expect(s.at(49000), ('a', 49000));
+    expect(s.at(50000), (null, null));
+  });
+
+  test('an idle resync that missed a whole track goes idle at once', () {
+    final s = Script(snap(now: song('a'), startsAt: 0));
+    s.state = applyEvent(s.state, idleSnap(at: 50000, after: 'b'));
+    expect(s.at(49000), (null, null));
+  });
+
+  test('an idle resync without a position goes idle at once', () {
+    final s = Script(snap(now: song('a'), startsAt: 0));
+    s.state = applyEvent(s.state, idleSnap(at: 50000));
+    expect(s.at(49000), (null, null));
+  });
+
+  test('progress replayed on a resume lands before the next track', () {
+    final s = Script(snap(now: song('a'), startsAt: 0));
+    s
+      ..progress('a', 5000, 5000, running: false)
+      ..progress('a', 8000, 5000)
+      ..track(song('b'), 20000)
+      ..progress('b', 20000, 0);
+    expect(s.at(7000), ('a', 5000));
+    expect(s.at(10000), ('a', 7000));
+    expect(s.at(21000), ('b', 1000));
+  });
+
+  test('an idle resync keeps the last progress of the heard track', () {
+    final s = Script(snap(now: song('a'), startsAt: 0));
+    s.state = applyEvent(
+      s.state,
+      idleSnap(
+        at: 20000,
+        after: 'a',
+        last: Progress(
+          atStreamPosMs: Int64(20000),
+          elapsedMs: 5000,
+          running: false,
+        ),
+      ),
+    );
+    expect(s.at(19000), ('a', 5000));
+  });
+
+  test('an idle resync keeps earlier tracks behind the heard one', () {
+    final s = Script(snap(now: song('x'), startsAt: 0));
+    s._apply(
+      TrackChanged(
+        entry: song('a'),
+        startsAtStreamPosMs: Int64(30000),
+        previous: TrackEnding(entryId: 'x'),
+      ),
+    );
+    s.state = applyEvent(s.state, idleSnap(at: 50000, after: 'a'));
+    final view = heardView(s.state, heardAt(s.state, 40000).entry);
+    expect(view.nowPlaying?.id, 'a');
+    expect(view.history.map((e) => e.id), ['x']);
+    expect(view.queue, isEmpty);
+  });
+
+  test('an idle resync retires the track as the server says it left', () {
+    final s = Script(snap(now: song('a'), startsAt: 0));
+    final cleared = song('a')..track.title = 'final';
+    s.state = applyEvent(
+      s.state,
+      idleSnap(
+        at: 50000,
+        entry: cleared,
+        ending: TrackEnding(
+          entryId: 'a',
+          reason: QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_SKIPPED,
+          byName: 'Sam',
+          elapsedMs: 12000,
+        ),
+      ),
+    );
+    final p = s.state.played.single;
+    expect(p.entry.track.title, 'final');
+    expect((p.ending, p.byName, p.elapsedMs), (Ending.skipped, 'Sam', 12000));
+    expect(heardAt(s.state, 40000).entry?.track.title, 'final');
+  });
 }

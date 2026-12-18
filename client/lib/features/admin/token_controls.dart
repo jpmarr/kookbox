@@ -20,7 +20,7 @@ typedef TokenChanged = void Function(String key, Object? json);
 
 const _groups = [
   ('Mode', ['brightness']),
-  ('Palette', ['color.']),
+  ('Palette', ['color.', 'art.']),
   ('Shape & gel', ['radius.', 'space.', 'elevation', 'rule.', 'gel.']),
   ('Background shader', ['bg.']),
   ('Avatars', ['avatar.']),

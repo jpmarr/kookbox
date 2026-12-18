@@ -18,6 +18,7 @@ abstract final class Tk {
   static const radiusPanel = 'radius.panel';
   static const spaceUnit = 'space.unit';
   static const elevation = 'elevation';
+  static const artAccent = 'art.accent';
 
   static String avatar(String name) => 'avatar.$name';
 }
@@ -70,5 +71,6 @@ final coreTokenSpecs = <TokenSpec>[
   const TokenSpec.number(Tk.radiusPanel, min: 0, max: 48),
   const TokenSpec.number(Tk.spaceUnit, min: 2, max: 16),
   const TokenSpec.number(Tk.elevation, min: 0, max: 24),
+  const TokenSpec.flag(Tk.artAccent),
   for (final name in avatarColourNames) TokenSpec.color(Tk.avatar(name)),
 ];

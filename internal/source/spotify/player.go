@@ -29,6 +29,9 @@ type Remote interface {
 	SetVolume(ctx context.Context, deviceID string, volume int) error
 }
 
+// DefaultStartTimeout is how long a device gets to start a track.
+const DefaultStartTimeout = 10 * time.Second
+
 // Timings controls polling. The zero value uses the spike's figures.
 type Timings struct {
 	StartPoll    time.Duration
@@ -57,7 +60,7 @@ func (t Timings) withDefaults() Timings {
 		}
 	}
 	def(&t.StartPoll, 150*time.Millisecond)
-	def(&t.StartTimeout, 10*time.Second)
+	def(&t.StartTimeout, DefaultStartTimeout)
 	def(&t.MidPoll, 3*time.Second)
 	def(&t.NearPoll, 2*time.Second)
 	def(&t.NearWindow, 20*time.Second)
@@ -135,6 +138,8 @@ type ConnectPlayer struct {
 	pend       *room.PlayerEvent
 	stopTries  int
 	waiters    []func()
+	late       *abandonedStart
+	abandoned  bool
 	pausedAt   time.Time
 	// anchor, anchorAt and anchorRunning model the progress the room is showing.
 	anchor        time.Duration
@@ -143,6 +148,26 @@ type ConnectPlayer struct {
 	volumeSetAt   time.Time
 	observed      *int
 	quietUntil    time.Time
+}
+
+// abandonedStart is a start we gave up on. Spotify may still act on its Play, possibly with a relinked URI.
+type abandonedStart struct {
+	uri, before string
+	dur         time.Duration
+	kicked      time.Time
+	until       time.Time
+}
+
+func (a *abandonedStart) matches(st *PlayerState, device string) bool {
+	if st == nil || !st.IsPlaying || st.Item == nil || st.Device.ID != device {
+		return false
+	}
+	if st.Item.URI == a.uri {
+		return true
+	}
+	d := time.Duration(st.Item.DurationMS)*time.Millisecond - a.dur
+	return st.Item.URI != a.before && a.dur > 0 && d.Abs() <= 2*time.Second &&
+		time.Duration(st.ProgressMS)*time.Millisecond <= time.Since(a.kicked)
 }
 
 var _ room.Player = (*ConnectPlayer)(nil)
@@ -195,6 +220,7 @@ func (p *ConnectPlayer) Recheck() <-chan struct{} {
 			close(done)
 			return
 		}
+		p.late = nil
 		if p.cue != nil {
 			p.cfg.Emit(room.PlayerEvent{Kind: room.Failed, EntryID: p.cue.EntryID, Err: err})
 			p.cue = nil
@@ -375,6 +401,8 @@ func (p *ConnectPlayer) cadence() (time.Duration, bool) {
 	switch {
 	case p.ph == starting:
 		return p.t.StartPoll, true
+	case p.ph == idle && p.late != nil:
+		return p.t.StartPoll, true
 	case p.ph == stopping:
 		return min(p.t.NearPoll, p.t.StartPoll<<min(p.stopTries, 8)), true
 	case p.ph == playing && (p.paused || p.mutePaused) && !p.pauseSure:
@@ -453,6 +481,9 @@ func (p *ConnectPlayer) poll(ctx context.Context) {
 		return err
 	})
 	switch p.ph {
+	case idle:
+		p.guardLate(st, err)
+		return
 	case starting:
 		p.pollStart(ctx, st, err)
 		return
@@ -711,10 +742,24 @@ func (p *ConnectPlayer) pollStop(ctx context.Context, st *PlayerState, err error
 	}
 }
 
+func (p *ConnectPlayer) guardLate(st *PlayerState, err error) {
+	if !time.Now().Before(p.late.until) {
+		p.late = nil
+		return
+	}
+	if err == nil && p.late.matches(st, p.cfg.DeviceID) {
+		p.log.Warn("spotify started a track after it was abandoned; pausing it", "uri", st.Item.URI)
+		p.pause(context.Background())
+	}
+}
+
 // fresh reports whether the device is now playing a track started by our play call. The URI may be a
 // relinked one, so it is not compared with what we asked for.
 func (p *ConnectPlayer) fresh(st *PlayerState) bool {
 	if st == nil || !st.IsPlaying || st.Item == nil || st.Device.ID != p.cfg.DeviceID {
+		return false
+	}
+	if p.late != nil && p.late.uri != p.uri && st.Item.URI == p.late.uri && time.Now().Before(p.late.until) {
 		return false
 	}
 	if !p.baseline {
@@ -744,6 +789,7 @@ func (p *ConnectPlayer) halt(ev *room.PlayerEvent) {
 	if p.cur == nil || p.ph == stopping {
 		return
 	}
+	p.abandoned = p.ph == starting && p.uri != ""
 	p.ph, p.pend, p.stopTries, p.resumeBy = stopping, ev, 0, time.Time{}
 	p.pause(context.Background())
 }
@@ -752,7 +798,13 @@ func (p *ConnectPlayer) finish(ev *room.PlayerEvent) {
 	if ev != nil {
 		p.cfg.Emit(*ev)
 	}
-	p.cur, p.ph, p.uri, p.before, p.stalled, p.pend, p.resumeBy = nil, idle, "", nil, false, nil, time.Time{}
+	if p.abandoned {
+		p.late = &abandonedStart{uri: p.uri, dur: p.cur.Track.Duration, kicked: p.kickedAt, until: time.Now().Add(p.t.StartTimeout)}
+		if p.before != nil && p.before.Item != nil {
+			p.late.before = p.before.Item.URI
+		}
+	}
+	p.cur, p.ph, p.uri, p.before, p.stalled, p.pend, p.resumeBy, p.abandoned = nil, idle, "", nil, false, nil, time.Time{}, false
 	p.settled()
 }
 
