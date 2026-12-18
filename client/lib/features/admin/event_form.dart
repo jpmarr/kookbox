@@ -42,6 +42,48 @@ List<ContrastResult> newFailures(
   ];
 }
 
+/// The worst ratio per pair across [event] alone and with each overlapping event, the failures saving would add,
+/// and the first event those failures come from.
+({
+  Map<String, ContrastResult> worst,
+  Map<String, ContrastResult> failing,
+  String? clash,
+})
+eventContrast(
+  RoomThemeBase base,
+  pb.RoomEvent event,
+  List<pb.RoomEvent> overlapping,
+) {
+  final pairs = base.skin.contrastPairs;
+  final baseline = checkContrast(
+    pairs,
+    resolveTheme(base.skin, room: base.room).tokens,
+  );
+  final worst = <String, ContrastResult>{};
+  final failing = <String, ContrastResult>{};
+  String? clash;
+  for (final (who, with_) in [
+    (null, const <pb.RoomEvent>[]),
+    for (final o in overlapping) (o.name.isEmpty ? o.id : o.name, [o]),
+  ]) {
+    final results = checkContrast(
+      pairs,
+      previewTheme(base, event, with_).tokens,
+    );
+    for (final r in results) {
+      if (worst[r.pair.label] case final w? when w.ratio <= r.ratio) continue;
+      worst[r.pair.label] = r;
+    }
+    if (!event.enabled) continue;
+    for (final f in newFailures(baseline, results)) {
+      if (failing[f.pair.label] case final w? when w.ratio <= f.ratio) continue;
+      failing[f.pair.label] = f;
+      if (who != null) clash ??= who;
+    }
+  }
+  return (worst: worst, failing: failing, clash: clash);
+}
+
 class EventFormPage extends ConsumerStatefulWidget {
   const EventFormPage({
     super.key,
@@ -352,39 +394,11 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
     final theme = previewTheme(_base, event, stackWith);
     final validation = _base.skin.schema.validate(_patch);
     final errors = {for (final e in validation.errors) e.key ?? '': e.message};
-    final pairs = _base.skin.contrastPairs;
-    final baseline = checkContrast(
-      pairs,
-      resolveTheme(_base.skin, room: _base.room).tokens,
-    );
     final alone = previewTheme(_base, event, const []).tokens;
-    final combos = [
-      (null, alone),
+    final (:worst, :failing, :clash) = eventContrast(_base, event, [
       for (final o in others)
-        if (o.enabled && overlaps(event, o, now))
-          (
-            o.name.isEmpty ? o.id : o.name,
-            previewTheme(_base, event, [o]).tokens,
-          ),
-    ];
-    final worst = <String, ContrastResult>{};
-    final failing = <String, ContrastResult>{};
-    String? clash;
-    for (final (who, tokens) in combos) {
-      final results = checkContrast(pairs, tokens);
-      for (final r in results) {
-        if (worst[r.pair.label] case final w? when w.ratio <= r.ratio) continue;
-        worst[r.pair.label] = r;
-      }
-      if (!_enabled) continue;
-      for (final f in newFailures(baseline, results)) {
-        if (failing[f.pair.label] case final w? when w.ratio <= f.ratio) {
-          continue;
-        }
-        failing[f.pair.label] = f;
-        if (who != null) clash ??= who;
-      }
-    }
+        if (o.enabled && overlaps(event, o, now)) o,
+    ]);
     final issues =
         '${failing.length} contrast ${failing.length == 1 ? 'issue' : 'issues'}';
     final problem =
