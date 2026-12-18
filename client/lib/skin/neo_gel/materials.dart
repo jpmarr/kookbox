@@ -75,8 +75,7 @@ class NeoGelShaders {
   }
 }
 
-/// Holds one shader for its owner's lifetime: on CanvasKit a recorded picture
-/// reads the shader's uniform buffer at raster time, so it must outlive paint().
+/// CanvasKit reads a shader's uniforms at raster time, so it must outlive paint().
 class OwnedShader {
   ui.FragmentProgram? _program;
   ui.FragmentShader? _shader;
