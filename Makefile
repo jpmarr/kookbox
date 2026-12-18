@@ -20,6 +20,7 @@ PROTOS   := $(shell find proto -name '*.proto' 2>/dev/null)
 FLUTTER_BUILD_FLAGS := --wasm --web-content-hash --no-web-resources-cdn --release
 
 .PHONY: all doctor tools gen check-gen golden gen-sql check-sql skin-schemas client embed build build-go cross run smoke \
+	docker docker-multi docker-smoke \
 	test test-go test-timing test-navidrome soak test-client lint lint-go lint-proto lint-client lint-ci secrets clean
 
 .NOTPARALLEL:
@@ -87,6 +88,21 @@ cross:
 	@test -f $(DIST)/index.html || { echo "client not embedded: run make client embed"; exit 1; }
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/kookbox-linux-amd64 ./cmd/kookbox
 	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/kookbox-linux-arm64 ./cmd/kookbox
+	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/kookbox-darwin-arm64 ./cmd/kookbox
+	CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/kookbox-darwin-amd64 ./cmd/kookbox
+
+IMAGE ?= kookbox:local
+DOCKER_BUILD_ARGS := --build-arg GO_VERSION=$(GO_VERSION) --build-arg FLUTTER_VERSION=$(FLUTTER_VERSION) \
+	--build-arg VERSION=$(VERSION) --build-arg REVISION=$(shell git rev-parse HEAD 2>/dev/null)
+
+docker:
+	docker buildx build --load -t $(IMAGE) $(DOCKER_BUILD_ARGS) .
+
+docker-multi:
+	docker buildx build --platform linux/amd64,linux/arm64 $(DOCKER_BUILD_ARGS) .
+
+docker-smoke: docker
+	scripts/docker-smoke.sh $(IMAGE)
 
 run: build
 	$(BIN)/kookbox

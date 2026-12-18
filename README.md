@@ -23,7 +23,9 @@ bin/kookbox     # serves http://localhost:8080 (set KOOKBOX_ADDR to change)
 | `make test` | Go tests (with `-race`) and Flutter tests |
 | `make lint` | go vet, golangci-lint, buf lint/format, flutter analyze, dart format, actionlint |
 | `make gen` / `make check-gen` | Regenerate the protobuf code for Go and Dart / fail if it is stale |
-| `make cross` | Static linux/amd64 and linux/arm64 binaries (needs `make client embed` first) |
+| `make cross` | Static linux/amd64, linux/arm64, darwin/arm64 and darwin/amd64 binaries (needs `make client embed` first) |
+| `make docker` / `make docker-smoke` | Build the image for this machine as `kookbox:local` / and check it runs (health, uid, ffmpeg, backup) |
+| `make docker-multi` | Build the linux/amd64 + linux/arm64 image without loading it |
 | `make smoke` | Build, start the binary and check it serves the client |
 | `make secrets` | Scan the history and working tree with gitleaks |
 
@@ -50,10 +52,50 @@ Configuration (environment):
 | `KOOKBOX_SECRET_KEY` | `<data>/secret.key` | Optional: 32 random bytes, base64 (`kookbox admin genkey`), that seal the Spotify token in the database. Or `KOOKBOX_SECRET_KEY_FILE`. Without either, Kookbox creates `secret.key` (mode 600) in the data directory on first start. Removed from the environment at startup. Changing it means linking Spotify again |
 | `KOOKBOX_SPOTIFY_REDIRECT_URI` | `http://127.0.0.1:<port>/api/spotify/callback` | Where Spotify sends the host back after consent. Spotify accepts only `https://…` or a loopback IP, so behind HTTPS use `https://<host>/api/spotify/callback` |
 | `KOOKBOX_SPOTIFY_HANDOVER` | `1.5s` | Silence held after a streamed track before Spotify starts, so buffered audio never overlaps Spotify (0s–10s) |
+| `KOOKBOX_BACKUP` | on | `0` turns nightly database backups off. See [Backups](#backups) |
+| `KOOKBOX_BACKUP_DIR` | `<data>/backups` | Where backups go |
+| `KOOKBOX_BACKUP_AT` | `03:30` | Local time (`TZ`) of the nightly backup, `HH:MM` |
+| `KOOKBOX_BACKUP_KEEP` | `7` | Backups kept; older `kookbox-*.db` files in the backup directory are deleted |
+| `KOOKBOX_LOG_FORMAT` | `text` | `json` for structured logs |
+| `KOOKBOX_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
+| `KOOKBOX_METRICS_ADDR` | – | Serve Prometheus `/metrics` on this separate address (e.g. `127.0.0.1:9090`). It has no authentication, so keep it off the internet |
 
 The Spotify settings are checked at every start, even before Spotify is set up: a malformed `KOOKBOX_SPOTIFY_REDIRECT_URI`, `KOOKBOX_SPOTIFY_HANDOVER` or secret key stops the server with an error.
 
 Signing in: on first boot the server prints a single-use link and its QR code (valid 30 minutes) that makes you the owner. `kookbox admin link [--room main]` prints a fresh one against the existing database, even while the server runs (`docker exec <container> kookbox admin link`); it adds an owner without removing the others, so use it for recovery only. Owners and moderators create invite links with `POST /api/rooms/{room}/invites` `{"role":"listener|dj|moderator|owner","ttlSeconds":3600,"maxUses":10}`; the link is `<public URL>/join#t=<token>`. Each device gets a 180-day sliding session; `GET /api/me/devices` and `DELETE /api/me/devices/{id}` manage them, and a revoked device's sockets close with 4003. Room streams need a member's cookie or the room's stream key (`POST /api/rooms/{room}/stream-key`, then `/rooms/{room}/stream.mp3?k=<key>`).
+
+## Docker
+
+The image (`ghcr.io/jpmarr/kookbox`, linux/amd64 and linux/arm64) is Debian slim with ffmpeg. It runs as uid/gid 10001 with the database in `/data` and the music library read-only at `/music`. `kookbox healthcheck` backs the container health check, and `docker exec <container> kookbox admin …` runs the admin commands.
+
+```sh
+cp deploy/.env.example deploy/.env          # set KOOKBOX_MUSIC_DIR (and TZ)
+docker compose -f deploy/docker-compose.yml up -d --build
+docker compose -f deploy/docker-compose.yml logs kookbox    # the first-boot owner link and QR code
+```
+
+Then open http://localhost:8080. The compose file builds the image from this checkout. To use a release instead, set `KOOKBOX_IMAGE=ghcr.io/jpmarr/kookbox:<version>` and `KOOKBOX_PULL_POLICY=always` in `deploy/.env`. Every line of `deploy/.env` is also passed to kookbox, so any setting from the table above can go there.
+
+- The database lives in the named volume `kookbox-data`. To bind a host directory instead, make it writable by uid 10001 (`sudo chown 10001:10001 ./data`). To move an existing `./data` directory into the volume, stop kookbox, then run `docker run --rm -v kookbox_kookbox-data:/data -v "$PWD/data":/old alpine sh -c 'cp -a /old/. /data/ && chown -R 10001:10001 /data'`.
+- `--profile snapcast` adds a snapserver. Set `KOOKBOX_SINKS=main=snapcast://snapserver`, then point each speaker's snapclient at this host on port 1704. Its control ports stay inside the compose network.
+- `--profile navidrome` adds Navidrome on port 4533 over the same music folder. Create its admin user and an API key under **Players & API keys**, then set `KOOKBOX_SUBSONIC=navidrome=http://navidrome:4533` and `KOOKBOX_SUBSONIC_NAVIDROME_API_KEY`.
+- The sound-card sink works on Linux only: uncomment `devices: [/dev/snd]`. The image's user is already in the `audio` group.
+- On Docker Desktop, file-change events from the Mac's music folder may not reach the container. kookbox also rescans hourly.
+- For HTTPS (needed for passkeys anywhere but localhost), put Tailscale Serve or Caddy in front and set `KOOKBOX_PUBLIC_URL` to the https address.
+
+Releases: pushing a tag `vX.Y.Z` (or `vX.Y.Z-rc.N` for a prerelease) builds the client, embeds it, and attaches static linux/darwin binaries with `SHA256SUMS` to a GitHub release. It also pushes the multi-arch image to GHCR, tagged `X.Y.Z`, `X.Y` and `latest`; prereleases get only `X.Y.Z-rc.N`. Running the workflow by hand builds everything without publishing. The first push creates the GHCR package as private, and the repository owner makes it public in the package settings.
+
+## Backups
+
+Every night at `KOOKBOX_BACKUP_AT`, kookbox writes a consistent snapshot of the live database (`VACUUM INTO`) to `<data>/backups/kookbox-YYYYMMDD-HHMMSS.db`, mode 600, and keeps the newest `KOOKBOX_BACKUP_KEEP`. `kookbox admin backup [dest]` takes one immediately, even while the server runs. It never overwrites an existing file.
+
+The backups sit on the same disk as the database, so copy them somewhere else too (for example `docker cp`, or a bind-mounted `KOOKBOX_BACKUP_DIR`). Also keep a copy of `<data>/secret.key` (or your `KOOKBOX_SECRET_KEY`). Without it, a restored database cannot unseal the Spotify link, and Spotify has to be linked again.
+
+To restore, while kookbox is stopped:
+
+1. Move `kookbox.db`, `kookbox.db-wal` and `kookbox.db-shm` aside together.
+2. Copy the backup to `<data>/kookbox.db`, owned by the server's user (uid 10001 in Docker) with mode 600.
+3. Start kookbox. Restoring a backup from an older version is fine, because migrations run at startup.
 
 ## Spotify
 
@@ -82,7 +124,7 @@ snapclient --host <server>                              # on each speaker; Snapd
 - Each room needs its own `source` line (its own port and `name`) in `snapserver.conf`.
 - kookbox logs the stream's status and connected client count from snapserver's JSON-RPC port (1705). Set `?control=off` to skip this.
 - Snapclients play about 1 s (snapserver's `buffer`) behind the stream clock.
-- `deploy/docker-compose.yml` runs kookbox with a snapserver built from Debian's package.
+- In Docker, `--profile snapcast` runs a snapserver next to kookbox. See [Docker](#docker).
 - `soundcard:` plays the room on the server's own audio output through ffmpeg. In Docker it needs `/dev/snd` and the `audio` group. On Linux, use `plughw:` or `default` rather than `hw:`, which only accepts the card's native format.
 
 Client development against a live server: run the Flutter web server, then point kookbox at it, so `/ws` and the client share an origin and stay cross-origin isolated.

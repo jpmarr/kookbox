@@ -44,7 +44,7 @@ func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, strea
 		set := newSourceSet(st, append([]source.MusicSource{local.New(st, ffmpeg)}, cat.Remote()...)...)
 		players = mixerPlayers(ctx, logger, streams, set.open, ffmpeg, crossfade, sinks)
 	} else {
-		logger.Warn("ffmpeg not found; rooms advance on a timer without a stream")
+		logger.Warn("ffmpeg not found on PATH (set KOOKBOX_FFMPEG to its path): rooms advance on a timer with no audio stream or sinks")
 		if len(sinks) > 0 {
 			logger.Warn("KOOKBOX_SINKS ignored: sinks need ffmpeg")
 		}
