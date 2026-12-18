@@ -91,3 +91,19 @@ UPDATE albums SET art_path = @art_path WHERE id = @id AND art_path IS NOT @art_p
 
 -- name: GetAlbumArt :one
 SELECT art_path FROM albums WHERE id = ?;
+
+-- name: SetTrackArt :execrows
+UPDATE tracks SET art_ref = @art_ref WHERE id = @id AND art_ref IS NULL AND removed_at IS NULL;
+
+-- name: SetTrackArtByRef :execrows
+UPDATE tracks SET art_ref = @art_ref
+WHERE source = @source AND source_ref = @source_ref AND art_ref IS NULL AND removed_at IS NULL;
+
+-- name: ListQueuedTracksMissingArt :many
+SELECT t.id, t.source, t.source_ref
+FROM tracks t
+JOIN queue_entries q ON q.track_id = t.id
+WHERE t.source != 'local' AND t.art_ref IS NULL AND t.removed_at IS NULL
+GROUP BY t.id
+ORDER BY min(q.position), t.id
+LIMIT @lim;

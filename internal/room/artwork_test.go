@@ -2,6 +2,9 @@ package room
 
 import (
 	"database/sql"
+	"fmt"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -141,5 +144,73 @@ func TestArtOnlyRefreshKeepsCue(t *testing.T) {
 			t.Fatal("no queue update carried the new art")
 		}
 		checkModel(t, r, sub)
+	})
+}
+
+func TestStoredArtReachesHeadAndQueue(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := &scriptedPlayer{}
+		store := newMemStore(0, song)
+		for i := range 4 {
+			store.add(Track{ID: int64(i + 1), Source: "spotify", SourceRef: fmt.Sprintf("s%d", i+1), Title: "T", Duration: song})
+		}
+		var wakes atomic.Int32
+		r, _ := startRoom(t, Config{Store: store, Players: p.factory(), Upcoming: 3, MissingArt: func() { wakes.Add(1) }})
+		sub := &subscriber{}
+		join(t, r, sub, "", 0)
+		head := startCued(t, r, p)
+		if wakes.Load() == 0 {
+			t.Fatal("queued tracks without art did not ask for artwork")
+		}
+		st := stateOf(t, r)
+		for i := range 4 {
+			tr, _ := store.Track(t.Context(), int64(i+1))
+			tr.ArtID = fmt.Sprintf("img%d", i+1)
+			store.add(tr)
+		}
+		cues := len(p.cues)
+		r.ArtChanged()
+		stateOf(t, r)
+		if len(p.cues) != cues {
+			t.Fatalf("an art change re-cued %v", p.cues[cues:])
+		}
+		updated := map[string]string{}
+		for _, ev := range sub.events {
+			for _, op := range ev.GetQueueChanged().GetOps() {
+				if u := op.GetUpdate(); u != nil {
+					updated[u.GetEntry().GetId()] = u.GetEntry().GetTrack().GetArtUrl()
+				}
+			}
+		}
+		for _, id := range append([]string{head}, st.upcoming...) {
+			if !strings.HasPrefix(updated[id], "/art/spotify/img") {
+				t.Fatalf("entry %s art update %q; updates %v", id, updated[id], updated)
+			}
+		}
+		var nowArt string
+		r.do(func() { nowArt = r.render(r.head).GetTrack().GetArtUrl() })
+		if nowArt == "" {
+			t.Fatal("head kept no art")
+		}
+		before := wakes.Load()
+		r.ArtChanged()
+		r.LibraryChanged()
+		stateOf(t, r)
+		if wakes.Load() != before {
+			t.Fatal("asked for artwork with none missing")
+		}
+		checkModel(t, r, sub)
+	})
+}
+
+func TestLocalTracksNeverAskForArt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var wakes atomic.Int32
+		r, _ := startRoom(t, Config{Store: newMemStore(5, song), Players: (&scriptedPlayer{}).factory(), Upcoming: 3,
+			MissingArt: func() { wakes.Add(1) }})
+		stateOf(t, r)
+		if wakes.Load() != 0 {
+			t.Fatal("local tracks asked for artwork")
+		}
 	})
 }

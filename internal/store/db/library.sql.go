@@ -208,6 +208,45 @@ func (q *Queries) ListAlbumTrackViews(ctx context.Context, arg ListAlbumTrackVie
 	return items, nil
 }
 
+const listQueuedTracksMissingArt = `-- name: ListQueuedTracksMissingArt :many
+SELECT t.id, t.source, t.source_ref
+FROM tracks t
+JOIN queue_entries q ON q.track_id = t.id
+WHERE t.source != 'local' AND t.art_ref IS NULL AND t.removed_at IS NULL
+GROUP BY t.id
+ORDER BY min(q.position), t.id
+LIMIT ?1
+`
+
+type ListQueuedTracksMissingArtRow struct {
+	ID        int64
+	Source    string
+	SourceRef string
+}
+
+func (q *Queries) ListQueuedTracksMissingArt(ctx context.Context, lim int64) ([]ListQueuedTracksMissingArtRow, error) {
+	rows, err := q.db.QueryContext(ctx, listQueuedTracksMissingArt, lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListQueuedTracksMissingArtRow{}
+	for rows.Next() {
+		var i ListQueuedTracksMissingArtRow
+		if err := rows.Scan(&i.ID, &i.Source, &i.SourceRef); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const removeTrack = `-- name: RemoveTrack :exec
 UPDATE tracks SET updated_at = ?1, removed_at = ?1 WHERE id = ?2 AND removed_at IS NULL
 `
@@ -263,6 +302,42 @@ type SetAlbumArtParams struct {
 
 func (q *Queries) SetAlbumArt(ctx context.Context, arg SetAlbumArtParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setAlbumArt, arg.ArtPath, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setTrackArt = `-- name: SetTrackArt :execrows
+UPDATE tracks SET art_ref = ?1 WHERE id = ?2 AND art_ref IS NULL AND removed_at IS NULL
+`
+
+type SetTrackArtParams struct {
+	ArtRef sql.NullString
+	ID     int64
+}
+
+func (q *Queries) SetTrackArt(ctx context.Context, arg SetTrackArtParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setTrackArt, arg.ArtRef, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setTrackArtByRef = `-- name: SetTrackArtByRef :execrows
+UPDATE tracks SET art_ref = ?1
+WHERE source = ?2 AND source_ref = ?3 AND art_ref IS NULL AND removed_at IS NULL
+`
+
+type SetTrackArtByRefParams struct {
+	ArtRef    sql.NullString
+	Source    string
+	SourceRef string
+}
+
+func (q *Queries) SetTrackArtByRef(ctx context.Context, arg SetTrackArtByRefParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setTrackArtByRef, arg.ArtRef, arg.Source, arg.SourceRef)
 	if err != nil {
 		return 0, err
 	}

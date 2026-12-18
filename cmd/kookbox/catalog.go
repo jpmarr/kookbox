@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,6 +31,7 @@ type catalog struct {
 	spotify spotifyRemote
 	spot    *spotifyService
 	log     *slog.Logger
+	art     *artFiller
 }
 
 var _ room.RemoteTracks = (*catalog)(nil)
@@ -61,6 +63,14 @@ func (c *catalog) Configured() []string {
 		out = append(out, s.ID())
 	}
 	return out
+}
+
+// configured returns the source with id if it can play now.
+func (c *catalog) configured(id string) source.MusicSource {
+	if !slices.Contains(c.Configured(), id) {
+		return nil
+	}
+	return c.byID[id]
 }
 
 func (c *catalog) Remote() []source.MusicSource {

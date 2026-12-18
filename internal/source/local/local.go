@@ -124,11 +124,14 @@ func (s *Source) libraryTrack(h store.SearchHit) source.Track {
 		Album: h.AlbumTitle.String, Duration: time.Duration(h.DurationMs) * time.Millisecond, ISRC: h.ISRC,
 		AddedAt: time.UnixMilli(h.AddedAt), Rating: h.Rating,
 	}
-	if h.Source == library.Source {
+	switch {
+	case h.Source == library.Source:
 		t.Ref = s.trackRef(h.ID)
 		if h.HasArt {
 			t.Art = s.artRef(h.AlbumID.Int64)
 		}
+	case h.ArtRef != "":
+		t.Art = &source.ArtRef{Source: h.Source, ID: h.ArtRef}
 	}
 	return t
 }

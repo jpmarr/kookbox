@@ -177,6 +177,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 		logger.Info("spotify not set up; the server owner can enter a client ID in the room menu under Spotify", "redirect_uri", spotifyCfg.redirect.String())
 	}
 	cat := newCatalog(st, logger, local.New(st, ""), remoteSources, spot)
+	cat.art = newArtFiller(st, cat.configured, logger.With("component", "artwork"))
 	reg, stopRooms, err := startRooms(ctx, logger, st, streams, authn.Access(), authn.UserBanned, cat, spot)
 	if err != nil {
 		return err
@@ -186,6 +187,8 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	defer authn.OnProfileChange(reg.ProfileChanged)()
 	rooms.Store(reg)
 	reg.LibraryChanged()
+	cat.art.notify = reg.ArtChanged
+	go cat.art.run(ctx)
 	opts.hub = reg
 	searcher := &sourceSearcher{lib: local.New(st, ""), cat: cat, access: authn.Access(), roomID: authn.RoomID, users: st, cache: newSearchCache()}
 	opts.searcher, opts.browser = searcher, searcher
