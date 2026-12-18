@@ -607,6 +607,9 @@ func (r *Room) restore(ctx context.Context) error {
 	r.sweepPolls()
 	r.resync()
 	r.cued = staleCue
+	if err := r.dropUnplayable(ctx); err != nil {
+		return err
+	}
 	if err := r.refill(ctx); err != nil {
 		return err
 	}
@@ -746,6 +749,9 @@ func (r *Room) load(ctx context.Context) error {
 	if err := r.loadEvents(ctx); err != nil {
 		return err
 	}
+	if err := r.dropUnplayable(ctx); err != nil {
+		return err
+	}
 	if err := r.refill(ctx); err != nil {
 		return err
 	}
@@ -881,8 +887,7 @@ func (r *Room) admissions(added []*Entry) []Admission {
 	var out []Admission
 	for _, e := range added {
 		if e.Track.Pending {
-			autoplay := !e.NonAutoplay && (r.cfg.Remote == nil || r.cfg.Remote.Autoplay(e.Track.Source))
-			out = append(out, Admission{TrackID: e.Track.ID, By: e.RequestedBy, Autoplay: autoplay})
+			out = append(out, Admission{TrackID: e.Track.ID, By: e.RequestedBy, Autoplay: !e.NonAutoplay})
 		}
 	}
 	return out
@@ -943,8 +948,9 @@ func (r *Room) refill(ctx context.Context) error {
 			r.cfg.MissingArt()
 		}
 	}()
+	skip := r.unplayable(ctx)
 	for len(r.upcoming) < r.cfg.Upcoming {
-		t, ok, err := r.cfg.Store.Draw(ctx, r.cfg.ID, DrawOpts{Eligible: r.cfg.Eligible, Season: r.season()}, time.Now())
+		t, ok, err := r.cfg.Store.Draw(ctx, r.cfg.ID, DrawOpts{Eligible: r.cfg.Eligible, SkipSources: skip, Season: r.season()}, time.Now())
 		if err != nil || !ok {
 			return err
 		}
@@ -1154,28 +1160,10 @@ func (r *Room) libraryChanged(ctx context.Context) error {
 	for _, id := range gone {
 		isGone[id] = true
 	}
-	var queued []*Entry
-	for _, e := range r.upcoming {
-		if isGone[e.ID] {
-			queued = append(queued, e)
-		}
-	}
-	head, removed := r.head, queued
-	headGone := head != nil && !r.headStarted && isGone[head.ID]
-	if headGone {
-		removed = append(slices.Clone(queued), head)
-		head = nil
-	}
-	if len(removed) > 0 {
-		up := without(r.upcoming, queued...)
-		if err := r.commit(ctx, Change{Removed: removed, Order: withHead(head, up)}); err != nil {
-			return err
-		}
-		r.head, r.upcoming = head, up
-		r.sweepPolls()
-		if headGone {
-			r.publishTrack()
-		}
+	unplayable := r.unplayableFiller(ctx)
+	queued, err := r.dropUnstarted(ctx, func(e *Entry) bool { return isGone[e.ID] || unplayable(e) })
+	if err != nil {
+		return err
 	}
 	ops := append(removeOps(queued), r.refreshTracks(ctx)...)
 	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UNSPECIFIED, "", ops)
@@ -1184,6 +1172,52 @@ func (r *Room) libraryChanged(ctx context.Context) error {
 	}
 	r.recue()
 	return nil
+}
+
+func (r *Room) dropUnstarted(ctx context.Context, drop func(*Entry) bool) ([]*Entry, error) {
+	var queued []*Entry
+	for _, e := range r.upcoming {
+		if drop(e) {
+			queued = append(queued, e)
+		}
+	}
+	head, removed := r.head, queued
+	headGone := head != nil && !r.headStarted && drop(head)
+	if headGone {
+		removed = append(slices.Clone(queued), head)
+		head = nil
+	}
+	if len(removed) == 0 {
+		return nil, nil
+	}
+	up := without(r.upcoming, queued...)
+	if err := r.commit(ctx, Change{Removed: removed, Order: withHead(head, up)}); err != nil {
+		return nil, err
+	}
+	r.head, r.upcoming = head, up
+	r.sweepPolls()
+	if headGone {
+		r.publishTrack()
+	}
+	return queued, nil
+}
+
+func (r *Room) unplayableFiller(ctx context.Context) func(*Entry) bool {
+	skip := r.unplayable(ctx)
+	return func(e *Entry) bool { return e.Kind == Filler && slices.Contains(skip, e.Track.Source) }
+}
+
+func (r *Room) dropUnplayable(ctx context.Context) error {
+	queued, err := r.dropUnstarted(ctx, r.unplayableFiller(ctx))
+	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_FILLER, "", removeOps(queued))
+	return err
+}
+
+func (r *Room) unplayable(ctx context.Context) []string {
+	if r.cfg.Remote == nil {
+		return nil
+	}
+	return r.cfg.Remote.Unplayable(ctx, r.cfg.ID)
 }
 
 func (r *Room) refreshTracks(ctx context.Context) []*kookboxv1.QueueOp {

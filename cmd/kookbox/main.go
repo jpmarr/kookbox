@@ -83,6 +83,13 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 		}
 		defer stopMetrics()
 	}
+	if pprofAddr := osEnv.get("KOOKBOX_PPROF_ADDR"); pprofAddr != "" {
+		stopPprof, err := servePprof(ctx, logger, pprofAddr)
+		if err != nil {
+			return err
+		}
+		defer stopPprof()
+	}
 	st, err := store.Open(ctx, filepath.Join(dataDir, "kookbox.db"))
 	if err != nil {
 		if ctx.Err() != nil {
@@ -176,7 +183,11 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 		}
 	}
 	spotifyCfg.public, _ = url.Parse(opts.publicURL)
-	spot, err := newSpotifyService(ctx, spotifyCfg, st, authn, authn.Access().ForRoom, logger.With("source", "spotify"))
+	spot, err := newSpotifyService(ctx, spotifyCfg, st, authn, authn.Access().ForRoom, logger.With("source", "spotify"), func() {
+		if r := rooms.Load(); r != nil {
+			r.LibraryChanged()
+		}
+	})
 	if err != nil {
 		return err
 	}

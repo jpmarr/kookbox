@@ -7,8 +7,8 @@ type RemoteTracks interface {
 	// Admit fetches a source's track into the library as pending and returns its library id.
 	// A pending track becomes visible only when a request for it is committed.
 	Admit(ctx context.Context, roomID int64, source, id string) (int64, error)
-	// Autoplay reports whether tracks from source may be drawn as filler once admitted.
-	Autoplay(source string) bool
+	// Unplayable lists the configured sources that can't play in the room now; their tracks aren't drawn as filler.
+	Unplayable(ctx context.Context, roomID int64) []string
 	// Playable returns nil if tracks from source can play in the room now, or an *UnavailableError.
 	Playable(ctx context.Context, roomID int64, source string) error
 }
