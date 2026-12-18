@@ -156,7 +156,6 @@ func canonicalRef(source, ref string) string {
 	return ref
 }
 
-// artID is the track's artwork id within its source: the album id for local files, else the stored ref.
 func artID(source string, ref sql.NullString, albumID sql.NullInt64, albumArt sql.NullString) string {
 	if source == library.Source {
 		if albumID.Valid && albumArt.Valid {
