@@ -584,9 +584,17 @@ class MinimalSkin extends Skin {
     final skip = voting ? c.onSkip : null;
     return LayoutBuilder(
       builder: (context, box) {
+        final room = box.maxWidth - 24 - gap.width!;
+        final statusMin = MediaQuery.textScalerOf(context).scale(56);
         final compact =
             (keep != null || skip != null) &&
-            !_voteLabelsFit(context, box.maxWidth - 24 - gap.width!);
+            room - _voteButtonsWidth(context) < statusMin;
+        final choice = c.mine == VoteChoice.VOTE_CHOICE_KEEP ? 'KEEP' : 'SKIP';
+        final mine = c.mine == null
+            ? null
+            : room - textWidth(context, 'VOTED $choice', _label(t)) < statusMin
+            ? choice
+            : 'VOTED $choice';
         Widget vote(String key, String label, IconData icon, VoidCallback on) =>
             compact
             ? IconButton(
@@ -610,18 +618,8 @@ class MinimalSkin extends Skin {
                 style: _label(t),
               ),
             ),
-            if (c.mine != null)
-              Flexible(
-                child: Text(
-                  c.mine == VoteChoice.VOTE_CHOICE_KEEP
-                      ? 'VOTED KEEP'
-                      : 'VOTED SKIP',
-                  key: const Key('poll-mine'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: _label(t),
-                ),
-              ),
+            if (mine != null)
+              Text(mine, key: const Key('poll-mine'), style: _label(t)),
             if (keep != null)
               vote('vote-keep', 'Keep', Icons.thumb_up_outlined, keep),
             if (skip != null) vote('vote-skip', 'Skip', Icons.skip_next, skip),
@@ -631,21 +629,12 @@ class MinimalSkin extends Skin {
     );
   }
 
-  bool _voteLabelsFit(BuildContext context, double width) {
-    final style = Theme.of(context).textTheme.labelLarge;
-    final scaler = MediaQuery.textScalerOf(context);
-    var buttons = 0.0;
-    for (final label in ['Keep', 'Skip']) {
-      final p = TextPainter(
-        text: TextSpan(text: label, style: style),
-        textDirection: TextDirection.ltr,
-        textScaler: scaler,
-        maxLines: 1,
-      )..layout();
-      buttons += math.max(64, p.width + 24);
-      p.dispose();
-    }
-    return width - buttons >= scaler.scale(56);
+  double _voteButtonsWidth(BuildContext context) {
+    final style = Theme.of(context).textTheme.labelLarge ?? const TextStyle();
+    return [
+      'Keep',
+      'Skip',
+    ].fold(0.0, (w, l) => w + math.max(64, textWidth(context, l, style) + 24));
   }
 
   @override

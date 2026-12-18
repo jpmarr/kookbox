@@ -620,17 +620,6 @@ class NeoGelQueueTile extends StatelessWidget {
     final glow = d.flash.clamp(0.0, 1.0);
     final muted = glassWhite(t, .55);
     final dim = played ? .5 : 1.0;
-    final sub = [
-      if (e.track.artist.isNotEmpty) e.track.artist,
-      if (d.detail case final detail?)
-        detail
-      else if (played)
-        'played'
-      else if (d.position != null)
-        '#${d.position}',
-    ].join(' · ');
-    final subStyle = figtree((played ? 10 : 11.5) * scale, 500, muted);
-    final sepStyle = figtree(11.5 * scale, 500, muted);
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 3, 14, 3),
       child: DecoratedBox(
@@ -682,55 +671,7 @@ class NeoGelQueueTile extends StatelessWidget {
                                           : null,
                                     ),
                               ),
-                              LayoutBuilder(
-                                builder: (context, box) => Row(
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        sub,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: subStyle,
-                                      ),
-                                    ),
-                                    if (d.voteFailed && !played) ...[
-                                      Text(' · ', style: sepStyle),
-                                      voteFailedBadge(context, scale),
-                                    ],
-                                    if (e.dedication.isNotEmpty && !played) ...[
-                                      Text(' · ', style: sepStyle),
-                                      Flexible(
-                                        child: _dedicationMark(
-                                          context,
-                                          e,
-                                          scale,
-                                          muted,
-                                        ),
-                                      ),
-                                    ],
-                                    if (e.locked) ...[
-                                      Text(' · ', style: sepStyle),
-                                      Icon(
-                                        Icons.lock,
-                                        key: const Key('tile-locked'),
-                                        size: 11 * scale,
-                                        color: t.color(Tk.balloon),
-                                      ),
-                                      if (_lockLabelFits(
-                                        context,
-                                        box.maxWidth,
-                                        sub: (sub, subStyle),
-                                        tail: sepStyle,
-                                        scale: scale,
-                                        voteFailed: d.voteFailed && !played,
-                                        dedicated:
-                                            e.dedication.isNotEmpty && !played,
-                                      ))
-                                        Text(' locked', style: sepStyle),
-                                    ],
-                                  ],
-                                ),
-                              ),
+                              _subtitle(context, scale, muted),
                             ],
                           ),
                         ),
@@ -767,6 +708,71 @@ class NeoGelQueueTile extends StatelessWidget {
       ),
     );
   }
+
+  Widget _subtitle(BuildContext context, double scale, Color muted) {
+    final t = context.tokens;
+    final e = d.entry;
+    final played = d.role == TileRole.history;
+    final voteFailed = d.voteFailed && !played;
+    final dedicated = e.dedication.isNotEmpty && !played;
+    final sub = [
+      if (e.track.artist.isNotEmpty) e.track.artist,
+      if (d.detail case final detail?)
+        detail
+      else if (played)
+        'played'
+      else if (d.position != null)
+        '#${d.position}',
+    ].join(' · ');
+    final subStyle = figtree((played ? 10 : 11.5) * scale, 500, muted);
+    final sepStyle = figtree(11.5 * scale, 500, muted);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final labelled =
+            e.locked &&
+            _lockLabelFits(
+              context,
+              box.maxWidth,
+              sub: (sub, subStyle),
+              tail: sepStyle,
+              scale: scale,
+              voteFailed: voteFailed,
+              dedicated: dedicated,
+            );
+        return Row(
+          children: [
+            Flexible(
+              child: Text(
+                sub,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: subStyle,
+              ),
+            ),
+            if (voteFailed) ...[
+              Text(' · ', style: sepStyle),
+              voteFailedBadge(context, scale),
+            ],
+            if (dedicated) ...[
+              Text(' · ', style: sepStyle),
+              Flexible(child: _dedicationMark(context, e, scale, muted)),
+            ],
+            if (e.locked) ...[
+              Text(' · ', style: sepStyle),
+              Icon(
+                Icons.lock,
+                key: const Key('tile-locked'),
+                size: 11 * scale,
+                color: t.color(Tk.balloon),
+                semanticLabel: labelled ? null : 'locked',
+              ),
+              if (labelled) Text(' locked', style: sepStyle),
+            ],
+          ],
+        );
+      },
+    );
+  }
 }
 
 bool _lockLabelFits(
@@ -778,30 +784,20 @@ bool _lockLabelFits(
   required bool voteFailed,
   required bool dedicated,
 }) {
-  final scaler = MediaQuery.textScalerOf(context);
-  double width(String text, TextStyle style) {
-    final p = TextPainter(
-      text: TextSpan(text: text, style: style),
-      textDirection: TextDirection.ltr,
-      textScaler: scaler,
-      maxLines: 1,
-    )..layout();
-    final w = p.width;
-    p.dispose();
-    return w;
-  }
-
   final separators = 1 + (voteFailed ? 1 : 0) + (dedicated ? 1 : 0);
-  final icons = 1 + (voteFailed ? 1 : 0) + (dedicated ? 1 : 0);
-  final needed =
-      width(sub.$1, sub.$2) +
-      separators * width(' · ', tail) +
-      icons * 11 * scale +
+  final fixed =
+      separators * textWidth(context, ' · ', tail) +
+      (voteFailed ? 2 : 1) * 11 * scale +
       (voteFailed
-          ? width(' kept', tail.copyWith(fontWeight: FontWeight.w600))
+          ? textWidth(
+              context,
+              ' kept',
+              tail.copyWith(fontWeight: FontWeight.w600),
+            )
           : 0) +
-      width(' locked', tail);
-  return needed <= maxWidth;
+      textWidth(context, ' locked', tail);
+  final share = (maxWidth - fixed) / (dedicated ? 2 : 1);
+  return textWidth(context, sub.$1, sub.$2) <= share;
 }
 
 Widget _dedicationMark(

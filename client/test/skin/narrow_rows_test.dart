@@ -42,9 +42,14 @@ Poll _poll({List<String> keep = const []}) => Poll(
 
 void main() {
   for (final skin in ['neo-gel', 'minimal']) {
-    for (final (width, text) in [(360.0, 1.0), (320.0, 1.0), (320.0, 1.3)]) {
-      testWidgets('$skin: badged rows fit ${width.toInt()} px at ${text}x '
-          'text', (tester) async {
+    for (final (width, text, spaced) in [
+      (360.0, 1.0, false),
+      (320.0, 1.0, false),
+      (320.0, 1.3, false),
+      (320.0, 1.0, true),
+    ]) {
+      testWidgets('$skin: badged rows fit ${width.toInt()} px at ${text}x text'
+          '${spaced ? ' with spacing overrides' : ''}', (tester) async {
         tester.view
           ..physicalSize = Size(width, 1400)
           ..devicePixelRatio = 1;
@@ -73,8 +78,12 @@ void main() {
           tester,
           Builder(
             builder: (context) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: TextScaler.linear(text)),
+              data: MediaQueryData(
+                size: MediaQuery.sizeOf(context),
+                textScaler: TextScaler.linear(text),
+                letterSpacingOverride: spaced ? 4 : null,
+                wordSpacingOverride: spaced ? 6 : null,
+              ),
               child: PlayQueue(
                 view: RoomView(LinkStatus.live, state, serverOffsetMs: 0),
                 choreographer: queue,
@@ -93,7 +102,12 @@ void main() {
         }
         expect(tester.takeException(), isNull);
         if (skin == 'neo-gel') {
-          expect(find.byKey(const Key('tile-locked')), findsOneWidget);
+          final lock = tester.widget<Icon>(
+            find.byKey(const Key('tile-locked')),
+          );
+          final labelled = find.text(' locked').evaluate().isNotEmpty;
+          expect(lock.semanticLabel, labelled ? isNull : 'locked');
+          if (width == 320 && text == 1.3) expect(labelled, isFalse);
           return;
         }
         final top = tester.getTopLeft(find.byKey(const ValueKey('chrome-b')));
@@ -108,7 +122,10 @@ void main() {
             reason: '$key $r must sit inside its own tile',
           );
         }
-        expect(find.byKey(const Key('poll-mine')), findsOneWidget);
+        expect(
+          tester.widget<Text>(find.byKey(const Key('poll-mine'))).data,
+          contains('KEEP'),
+        );
       });
     }
   }
