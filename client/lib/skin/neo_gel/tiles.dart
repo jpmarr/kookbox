@@ -782,18 +782,25 @@ Widget _dedicationMark(
       mainAxisSize: MainAxisSize.min,
       children: [
         Icon(Icons.chat_bubble, size: 11 * scale, color: t.color(Tk.balloon)),
-        if (to != null) ...[
-          Text(' for ', style: figtree(11.5 * scale, 500, muted)),
-          ?recipientBadge(e, 14 * scale),
+        if (to != null)
           Flexible(
-            child: Text(
-              ' $to',
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  const TextSpan(text: ' for '),
+                  if (recipientBadge(e, 14 * scale) case final badge?)
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: badge,
+                    ),
+                  TextSpan(text: ' $to'),
+                ],
+              ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: figtree(11.5 * scale, 500, muted),
             ),
           ),
-        ],
       ],
     ),
   );

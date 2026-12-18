@@ -171,6 +171,8 @@ message GetChartResult {
   // The chart's name with the parent's name filled in.
   string title = 2;
   repeated ChartEntry entries = 3;
+  // User parents only.
+  string parent_avatar = 4;
 }
 
 enum ChartEntity {

@@ -323,6 +323,7 @@ Map<String, Envelope> goldens() => {
           parent: ChartEntity.CHART_ENTITY_USER,
         ),
         title: "Zoë's Requests",
+        parentAvatar: 'mic:indigo',
         entries: [
           ChartEntry(
             rank: 1,

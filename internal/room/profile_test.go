@@ -63,6 +63,10 @@ func (f *profileFixture) profileUpdates(t *testing.T, from int) []*kookboxv1.Que
 	return out
 }
 
+func (f *profileFixture) setAvatar(user, avatar string) {
+	f.r.do(func() { f.avatars[user] = avatar })
+}
+
 func (f *profileFixture) seen() int {
 	f.sub.mu.Lock()
 	defer f.sub.mu.Unlock()
@@ -86,7 +90,7 @@ func TestRenderCarriesAvatars(t *testing.T) {
 		if got.GetRequestedByAvatar() != "star:teal" || got.GetDedicatedToAvatar() != "bolt:amber" {
 			t.Fatalf("entry %v, want both avatars", got)
 		}
-		f.avatars["amy"] = ""
+		f.setAvatar("amy", "")
 		f.r.do(func() { got = f.r.render(f.r.entry(id)) })
 		if got.RequestedByAvatar != nil {
 			t.Fatalf("cleared avatar still sent: %v", got)
@@ -102,7 +106,7 @@ func TestProfileChangeRefreshesTheUsersEntries(t *testing.T) {
 		forAmy := f.request(t, "bob", "6", "amy")
 		from := f.seen()
 
-		f.avatars["amy"] = "mic:pink"
+		f.setAvatar("amy", "mic:pink")
 		f.r.ProfileChanged("amy")
 		got := f.profileUpdates(t, from)
 		if !slices.Equal(ids(got), []string{mine, forAmy}) {
@@ -129,7 +133,7 @@ func TestProfileChangeReachesExMembersEntries(t *testing.T) {
 		delete(f.perms.u, "amy")
 		f.perms.mu.Unlock()
 		from := f.seen()
-		f.avatars["amy"] = "mic:pink"
+		f.setAvatar("amy", "mic:pink")
 		f.r.ProfileChanged("amy")
 		if got := f.profileUpdates(t, from); !slices.Equal(ids(got), []string{mine}) {
 			t.Fatalf("updated %v, want %s", ids(got), mine)
@@ -149,7 +153,7 @@ func TestProfileChangeRefreshesTheEndedTrackDuringGrace(t *testing.T) {
 		}
 		f.p.send(PlayerEvent{Kind: Ended, EntryID: mine})
 		from := f.seen()
-		f.avatars["amy"] = "mic:pink"
+		f.setAvatar("amy", "mic:pink")
 		f.r.ProfileChanged("amy")
 		if got := f.profileUpdates(t, from); !slices.Equal(ids(got), []string{mine}) {
 			t.Fatalf("updated %v, want the ended %s", ids(got), mine)

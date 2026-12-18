@@ -217,33 +217,42 @@ class MinimalSkin extends Skin {
                               : null,
                         ),
                   ),
-                  Text(
-                    [
-                      describeTrack(e.track),
-                      requester(e),
-                      ?d.detail,
-                      if (e.dedication.isNotEmpty && d.role != TileRole.history)
-                        recipientName(e) == null
-                            ? 'dedicated'
-                            : 'for ${recipientName(e)}',
-                      if (e.locked) 'locked',
-                      if (d.voteFailed) 'vote failed',
-                    ].where((s) => s.isNotEmpty).join(' / ').toUpperCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: _label(t),
+                  Row(
+                    children: [
+                      ..._entryBadges(
+                        e,
+                        u * 3,
+                        recipient: d.role != TileRole.history,
+                      ),
+                      Flexible(
+                        child: Text(
+                          [
+                                describeTrack(e.track),
+                                requester(e),
+                                ?d.detail,
+                                if (e.dedication.isNotEmpty &&
+                                    d.role != TileRole.history)
+                                  recipientName(e) == null
+                                      ? 'dedicated'
+                                      : 'for ${recipientName(e)}',
+                                if (e.locked) 'locked',
+                                if (d.voteFailed) 'vote failed',
+                              ]
+                              .where((s) => s.isNotEmpty)
+                              .join(' / ')
+                              .toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: _label(t),
+                        ),
+                      ),
+                    ],
                   ),
                   if (d.poll case final poll? when d.role != TileRole.history)
                     _pollRow(context, poll),
                 ],
               ),
             ),
-          ),
-          ..._entryBadges(
-            e,
-            u * 4,
-            recipient: d.role != TileRole.history,
-            opacity: dim,
           ),
           SourceBadge(e.track),
           const SizedBox(width: 48),
@@ -256,27 +265,20 @@ class MinimalSkin extends Skin {
     QueueEntry e,
     double size, {
     bool recipient = true,
-    double opacity = 1,
   }) {
     if (e.requestedByUserId.isEmpty) return const [];
     final to = recipient && e.dedication.isNotEmpty
         ? recipientBadge(e, size * .75)
         : null;
     return [
-      Opacity(
-        opacity: opacity,
-        child: Tooltip(message: requester(e), child: requesterBadge(e, size)),
-      ),
+      Tooltip(message: requester(e), child: requesterBadge(e, size)),
       if (to != null)
-        Opacity(
-          opacity: opacity,
-          child: Tooltip(
-            key: const Key('minimal-recipient'),
-            message: 'Dedicated to ${to.name}',
-            child: Padding(
-              padding: EdgeInsets.only(left: size / 6),
-              child: to,
-            ),
+        Tooltip(
+          key: const Key('minimal-recipient'),
+          message: 'Dedicated to ${to.name}',
+          child: Padding(
+            padding: EdgeInsets.only(left: size / 6),
+            child: to,
           ),
         ),
       SizedBox(width: size / 3),

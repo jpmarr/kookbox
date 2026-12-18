@@ -459,12 +459,6 @@ class _PlayQueueState extends State<PlayQueue>
     if (_rating?.$2 == gen) setState(() => _rating = null);
   }
 
-  ActorData? _pausedBy(String by, String? self) {
-    final a = widget.actorOf?.call(by);
-    if (by != self) return a;
-    return ActorData(name: 'you', avatar: a?.avatar, userId: by);
-  }
-
   TransportData _transport() {
     final self = widget.self;
     final now = _serverNow;
@@ -472,7 +466,11 @@ class _PlayQueueState extends State<PlayQueue>
     final by = _room.pausedBy;
     return TransportData(
       paused: _room.paused,
-      pausedBy: by == null ? null : _pausedBy(by, self),
+      pausedBy: by == null
+          ? null
+          : widget.actorOf?.call(by) ??
+                (by == self ? ActorData(name: 'you', userId: by) : null),
+      pausedBySelf: by != null && by == self,
       stalled: _room.stalled,
       busy: _toggling,
       live: widget.view.status == LinkStatus.live,

@@ -1642,8 +1642,10 @@ type GetChartResult struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Chart *ChartInfo             `protobuf:"bytes,1,opt,name=chart,proto3" json:"chart,omitempty"`
 	// The chart's name with the parent's name filled in.
-	Title         string        `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
-	Entries       []*ChartEntry `protobuf:"bytes,3,rep,name=entries,proto3" json:"entries,omitempty"`
+	Title   string        `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
+	Entries []*ChartEntry `protobuf:"bytes,3,rep,name=entries,proto3" json:"entries,omitempty"`
+	// User parents only.
+	ParentAvatar  string `protobuf:"bytes,4,opt,name=parent_avatar,json=parentAvatar,proto3" json:"parent_avatar,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1697,6 +1699,13 @@ func (x *GetChartResult) GetEntries() []*ChartEntry {
 		return x.Entries
 	}
 	return nil
+}
+
+func (x *GetChartResult) GetParentAvatar() string {
+	if x != nil {
+		return x.ParentAvatar
+	}
+	return ""
 }
 
 // An unspecified parent marks a top-level chart. An entry opens each drill_to chart with itself as the parent.
@@ -4018,11 +4027,12 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\bGetChart\x12\x19\n" +
 	"\bchart_id\x18\x01 \x01(\tR\achartId\x12\x1b\n" +
 	"\tparent_id\x18\x02 \x01(\tR\bparentId\x127\n" +
-	"\fparent_track\x18\x03 \x01(\v2\x14.kookbox.v1.TrackRefR\vparentTrack\"\x85\x01\n" +
+	"\fparent_track\x18\x03 \x01(\v2\x14.kookbox.v1.TrackRefR\vparentTrack\"\xaa\x01\n" +
 	"\x0eGetChartResult\x12+\n" +
 	"\x05chart\x18\x01 \x01(\v2\x15.kookbox.v1.ChartInfoR\x05chart\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x120\n" +
-	"\aentries\x18\x03 \x03(\v2\x16.kookbox.v1.ChartEntryR\aentries\"\xac\x01\n" +
+	"\aentries\x18\x03 \x03(\v2\x16.kookbox.v1.ChartEntryR\aentries\x12#\n" +
+	"\rparent_avatar\x18\x04 \x01(\tR\fparentAvatar\"\xac\x01\n" +
 	"\tChartInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12/\n" +

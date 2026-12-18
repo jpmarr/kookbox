@@ -100,6 +100,9 @@ func (c *charter) GetChart(ctx context.Context, p auth.Principal, slug string, q
 		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")
 	}
 	out := &kookboxv1.GetChartResult{Chart: chartInfo(ch), Title: validUTF8(title), Entries: make([]*kookboxv1.ChartEntry, 0, len(entries))}
+	if ch.Parent == store.EntityUser {
+		out.ParentAvatar = c.access.Avatar(parent)
+	}
 	for _, en := range entries {
 		pe := &kookboxv1.ChartEntry{Rank: uint32(en.Rank), Id: validUTF8(en.ID), Name: validUTF8(en.Name), Detail: validUTF8(en.Detail),
 			Caption: validUTF8(en.Caption), Value: en.Value}

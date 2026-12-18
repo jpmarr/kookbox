@@ -1722,11 +1722,13 @@ class GetChartResult extends $pb.GeneratedMessage {
     ChartInfo? chart,
     $core.String? title,
     $core.Iterable<ChartEntry>? entries,
+    $core.String? parentAvatar,
   }) {
     final result = GetChartResult._();
     if (chart != null) result.chart = chart;
     if (title != null) result.title = title;
     if (entries != null) result.entries.addAll(entries);
+    if (parentAvatar != null) result.parentAvatar = parentAvatar;
     return result;
   }
 
@@ -1748,6 +1750,7 @@ class GetChartResult extends $pb.GeneratedMessage {
     ..aOS(2, _omitFieldNames ? '' : 'title')
     ..pPM<ChartEntry>(3, _omitFieldNames ? '' : 'entries',
         subBuilder: ChartEntry.$_createMessage)
+    ..aOS(4, _omitFieldNames ? '' : 'parentAvatar')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1795,6 +1798,16 @@ class GetChartResult extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(3)
   $pb.PbList<ChartEntry> get entries => $_getList(2);
+
+  /// User parents only.
+  @$pb.TagNumber(4)
+  $core.String get parentAvatar => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set parentAvatar($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasParentAvatar() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearParentAvatar() => $_clearField(4);
 }
 
 /// An unspecified parent marks a top-level chart. An entry opens each drill_to chart with itself as the parent.

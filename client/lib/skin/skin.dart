@@ -81,6 +81,7 @@ class TransportData {
   const TransportData({
     required this.paused,
     this.pausedBy,
+    this.pausedBySelf = false,
     this.stalled = false,
     this.busy = false,
     this.live = true,
@@ -94,7 +95,7 @@ class TransportData {
   final bool paused;
 
   final ActorData? pausedBy;
-  final bool stalled, busy, live;
+  final bool pausedBySelf, stalled, busy, live;
 
   /// Null hides the play/pause button.
   final VoidCallback? onToggle;
@@ -114,6 +115,8 @@ class TransportData {
       ? null
       : pausedBy == null
       ? 'Paused'
+      : pausedBySelf
+      ? 'Paused by you'
       : 'Paused by ${pausedBy!.name}';
 }
 

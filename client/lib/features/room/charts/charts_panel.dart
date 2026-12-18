@@ -273,39 +273,37 @@ class _ChartsPanelState extends ConsumerState<ChartsPanel> {
     toastVia(messenger, toast);
   }
 
-  final _users = <String, ChartEntry>{};
+  final _names = <String, String>{};
 
   AvatarBadge _userBadge(
     String id,
     String name,
+    String avatar,
     Map<String, RoomMember> who,
     double size,
-  ) {
-    final avatar = _users[id]?.avatar ?? '';
-    return AvatarBadge(
-      userId: id,
-      avatar: avatar.isNotEmpty ? avatar : who[id]?.avatar,
-      name: name,
-      size: size,
-    );
-  }
+  ) => AvatarBadge(
+    userId: id,
+    avatar: who.containsKey(id) ? who[id]!.avatar : avatar,
+    name: name,
+    size: size,
+  );
 
   Widget? _titleBadge(
     ChartPlace place,
-    ChartInfo chart,
+    GetChartResult res,
     Map<String, RoomMember> who,
   ) {
-    if (chart.parent != ChartEntity.CHART_ENTITY_USER || place.of.isEmpty) {
+    if (res.chart.parent != ChartEntity.CHART_ENTITY_USER || place.of.isEmpty) {
       return null;
     }
-    final name = _users[place.of]?.name ?? who[place.of]?.name ?? '';
-    return _userBadge(place.of, name, who, 26);
+    final name = who[place.of]?.name ?? _names[place.of] ?? '';
+    return _userBadge(place.of, name, res.parentAvatar, who, 26);
   }
 
   Widget _leading(ChartInfo chart, ChartEntry e, Map<String, RoomMember> who) {
     if (chart.entity == ChartEntity.CHART_ENTITY_USER) {
-      _users[e.id] = e;
-      return _userBadge(e.id, e.name, who, 36);
+      _names[e.id] = e.name;
+      return _userBadge(e.id, e.name, e.avatar, who, 36);
     }
     final t = context.tokens;
     return context.skin.avatarFrame(
@@ -395,9 +393,7 @@ class _ChartsPanelState extends ConsumerState<ChartsPanel> {
       children: [
         _Header(
           title: shown?.$2.title ?? '',
-          badge: shown == null
-              ? null
-              : _titleBadge(shown.$1, shown.$2.chart, who),
+          badge: shown == null ? null : _titleBadge(shown.$1, shown.$2, who),
           charts: _topLevel.toList(),
           current: shown?.$1.id,
           onPick: (id) => _go(ChartPlace(id)),

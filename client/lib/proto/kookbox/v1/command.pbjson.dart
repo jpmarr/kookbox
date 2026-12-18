@@ -711,6 +711,7 @@ const GetChartResult$json = {
       '6': '.kookbox.v1.ChartEntry',
       '10': 'entries'
     },
+    {'1': 'parent_avatar', '3': 4, '4': 1, '5': 9, '10': 'parentAvatar'},
   ],
 };
 
@@ -718,7 +719,8 @@ const GetChartResult$json = {
 final $typed_data.Uint8List getChartResultDescriptor = $convert.base64Decode(
     'Cg5HZXRDaGFydFJlc3VsdBIrCgVjaGFydBgBIAEoCzIVLmtvb2tib3gudjEuQ2hhcnRJbmZvUg'
     'VjaGFydBIUCgV0aXRsZRgCIAEoCVIFdGl0bGUSMAoHZW50cmllcxgDIAMoCzIWLmtvb2tib3gu'
-    'djEuQ2hhcnRFbnRyeVIHZW50cmllcw==');
+    'djEuQ2hhcnRFbnRyeVIHZW50cmllcxIjCg1wYXJlbnRfYXZhdGFyGAQgASgJUgxwYXJlbnRBdm'
+    'F0YXI=');
 
 @$core.Deprecated('Use chartInfoDescriptor instead')
 const ChartInfo$json = {

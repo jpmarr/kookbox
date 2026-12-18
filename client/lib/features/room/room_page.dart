@@ -190,6 +190,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                   roomId: roomId,
                   name: name,
                   avatar: session.avatar,
+                  userId: session.userId,
                   actions: [
                     if (session.may(roomId, 'invite'))
                       JoinRequestsButton(roomId: roomId),

@@ -77,6 +77,10 @@ func TestCharter(t *testing.T) {
 	if e != nil || len(users.GetEntries()) != 1 || users.GetEntries()[0].GetTrack() != nil || users.GetEntries()[0].GetAvatar() != "star:teal" {
 		t.Errorf("user chart %v, %v", users, e)
 	}
+	drill, e := c.GetChart(ctx, amy, "main", &kookboxv1.GetChart{ChartId: "user-requests", ParentId: "dev:amy"})
+	if e != nil || drill.GetParentAvatar() != "star:teal" {
+		t.Errorf("drill-down parent avatar %v, %v", drill, e)
+	}
 	if res.GetEntries()[0].GetAvatar() != "" {
 		t.Errorf("track chart entry carries an avatar: %v", res.GetEntries()[0])
 	}

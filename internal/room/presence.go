@@ -117,7 +117,7 @@ func (r *Room) profileChanged(m msgProfileChanged) {
 
 func (r *Room) refreshProfile(user string) {
 	shown := withHead(r.head, r.upcoming)
-	if r.lastHead != nil && r.lastHead != r.head {
+	if r.head == nil && r.lastHead != nil {
 		shown = append([]*Entry{r.lastHead}, shown...)
 	}
 	var ops []*kookboxv1.QueueOp

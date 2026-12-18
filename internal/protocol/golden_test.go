@@ -248,8 +248,9 @@ func goldens() map[string]*kookboxv1.Envelope {
 			GetChart: &kookboxv1.GetChart{ChartId: "user-requests", ParentId: "u-ä"},
 		}}),
 		"result_ok_get_chart": result(&kookboxv1.Result{CommandId: "c18", Outcome: &kookboxv1.Result_GetChart{GetChart: &kookboxv1.GetChartResult{
-			Chart: &kookboxv1.ChartInfo{Id: "user-requests", Name: "{0}'s Requests", Entity: kookboxv1.ChartEntity_CHART_ENTITY_TRACK, Parent: kookboxv1.ChartEntity_CHART_ENTITY_USER},
-			Title: "Zoë's Requests",
+			Chart:        &kookboxv1.ChartInfo{Id: "user-requests", Name: "{0}'s Requests", Entity: kookboxv1.ChartEntity_CHART_ENTITY_TRACK, Parent: kookboxv1.ChartEntity_CHART_ENTITY_USER},
+			Title:        "Zoë's Requests",
+			ParentAvatar: "mic:indigo",
 			Entries: []*kookboxv1.ChartEntry{
 				{Rank: 1, Id: "1", Name: "Jóga", Detail: "Björk — Homogenic", Caption: "3 requests", Value: 3, Track: &kookboxv1.TrackRef{Source: "local", Id: "1"}},
 				{Rank: 1, Id: "2", Name: "Hunter", Caption: "3 requests", Value: 3, Track: &kookboxv1.TrackRef{Source: "spotify", Id: "spotify:track:x"}},
