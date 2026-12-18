@@ -48,7 +48,7 @@ func (s *Service) Handler() http.Handler {
 	mux.Handle("GET /api/rooms/{room}/invites", s.inRoom(s.serveListInvites))
 	mux.Handle("POST /api/rooms/{room}/invites", s.inRoom(s.serveCreateInvite))
 	mux.Handle("DELETE /api/rooms/{room}/invites/{invite}", s.inRoom(s.serveRevokeInvite))
-	mux.Handle("GET /api/rooms/{room}/members", s.inRoom(s.serveListMembers))
+	mux.Handle("GET /api/rooms/{room}/members", s.roomRoute(true, s.serveListMembers))
 	mux.Handle("PUT /api/rooms/{room}/members/{user}", s.inRoom(s.serveSetMember))
 	mux.Handle("DELETE /api/rooms/{room}/members/{user}", s.inRoom(s.serveRemoveMember))
 	mux.Handle("POST /api/rooms/{room}/stream-key", s.inRoom(s.serveRotateStreamKey))

@@ -151,7 +151,9 @@ func TestDisplayRestrictedOverHTTP(t *testing.T) {
 		{http.MethodPost, "/api/display/pair/approve", `{"code":"x","room":"main"}`},
 		{http.MethodGet, "/api/rooms/main/invites", ""},
 		{http.MethodPost, "/api/rooms/main/invites", `{"role":"listener","ttlSeconds":600}`},
-		{http.MethodGet, "/api/rooms/main/members", ""},
+		{http.MethodGet, "/api/rooms/other/members", ""},
+		{http.MethodPut, "/api/rooms/main/members/x", `{"role":"listener"}`},
+		{http.MethodDelete, "/api/rooms/main/members/x", ""},
 		{http.MethodGet, "/api/rooms/main/join-settings", ""},
 		{http.MethodPut, "/api/rooms/main/join-settings", `{"mode":"hidden"}`},
 		{http.MethodGet, "/api/rooms/main/join-requests", ""},
@@ -170,6 +172,16 @@ func TestDisplayRestrictedOverHTTP(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &me); err != nil || rec.Code != http.StatusOK || me.Display == nil || me.Display.Room != "main" ||
 		len(me.Rooms) != 1 || !slices.Equal(me.Rooms[0].Permissions, []string{"join"}) {
 		t.Fatalf("me %d %s", rec.Code, rec.Body)
+	}
+	rec = f.do(http.MethodGet, "/api/rooms/main/members", cookie, "")
+	var list struct{ Members []map[string]any }
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || rec.Code != http.StatusOK || len(list.Members) == 0 {
+		t.Fatalf("members %d %s", rec.Code, rec.Body)
+	}
+	for _, m := range list.Members {
+		if m["name"] == "" || m["role"] != "" || m["permissions"] != nil || m["overrides"] != nil || m["devices"] != nil {
+			t.Errorf("display sees %v", m)
+		}
 	}
 	if rec := f.do(http.MethodPost, "/api/rooms/main/join-code", cookie, "{}"); rec.Code != http.StatusOK {
 		t.Errorf("join code: %d %s", rec.Code, rec.Body)
