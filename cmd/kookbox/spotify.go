@@ -51,7 +51,6 @@ type spotifyService struct {
 	// faults holds playback failures by device id until the host chooses the device again or it plays.
 	faults map[string]string
 	quota  *time.Timer
-	// onChange runs whenever a room's ability to play Spotify may have changed.
 	onChange func()
 }
 
@@ -108,7 +107,6 @@ func (s *spotifyService) accountChanged() {
 	s.changed()
 }
 
-// wakeAt tells rooms when a quota rest ends.
 func (s *spotifyService) wakeAt(until time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -1174,7 +1174,6 @@ func (r *Room) libraryChanged(ctx context.Context) error {
 	return nil
 }
 
-// dropUnstarted removes the matching upcoming entries, and the head unless it has started; it returns the upcoming ones.
 func (r *Room) dropUnstarted(ctx context.Context, drop func(*Entry) bool) ([]*Entry, error) {
 	var queued []*Entry
 	for _, e := range r.upcoming {
