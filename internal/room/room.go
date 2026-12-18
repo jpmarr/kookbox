@@ -806,8 +806,9 @@ func (r *Room) reload(ctx context.Context) error {
 	moved := false
 	if i := indexOf(entries, r.playing); i > 0 {
 		e := entries[i]
-		if artist, ok := rules.Separates(itemPtr(e), itemsOf(entries), i); ok {
-			r.pendingGaps = []gap{{before: entries[i+1], artist: artist}}
+		if g, ok := apart(itemPtr(e), entries, i); ok {
+			g.before = entries[i+1]
+			r.pendingGaps = []gap{g}
 		}
 		rest := without(entries, e)
 		if artist, ok := rules.FrontGap(itemPtr(e), itemsOf(rest)); ok {
@@ -1089,7 +1090,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 	}
 	r.unsaved = e.Track.ID
 	events := append(r.removalEvents(r.head), playedEvent(e))
-	up, ops, err := r.commitDrop(ctx, dropSpec{after: itemPtr(e), drop: []*Entry{e}, front: idx > 0}, func(up []*Entry) Change {
+	up, ops, err := r.commitDrop(ctx, dropSpec{after: e, drop: []*Entry{e}, front: idx > 0}, func(up []*Entry) Change {
 		return Change{Removed: removed, Order: withHead(e, up), Drawn: []int64{e.Track.ID}, Events: events}
 	})
 	if err != nil {

@@ -2,6 +2,7 @@ package room
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -387,6 +388,155 @@ func TestRecoveryDropsAGapWhoseRequestIsGone(t *testing.T) {
 		stateOf(t, r)
 		if got := queueOf(t, r); !strings.HasPrefix(got, "rA4 fC3") {
 			t.Fatalf("queue %q, want rA4 followed by the remaining fillers", got)
+		}
+		checkModel(t, r, sub)
+	})
+}
+
+// joinedRoom queues "rA4 rB6 rA5 fB2": the B request alone keeps the two A requests apart.
+func joinedRoom(t *testing.T, cfg Config) (*Room, *memStore, *scriptedPlayer, *subscriber) {
+	t.Helper()
+	store := newMemStore(9, song)
+	for i, a := range "XBCAABDEF" {
+		store.setArtist(int64(a-'A')+1, int64(i+1))
+	}
+	p := &scriptedPlayer{}
+	cfg.Store, cfg.Players, cfg.Upcoming = store, p.factory(), 4
+	if cfg.Permissions == nil {
+		cfg.Permissions = dropPerms
+	}
+	r, _ := startRoom(t, cfg)
+	sub := &subscriber{}
+	join(t, r, sub, "", 0)
+	startCued(t, r, p)
+	mustAsk(t, r, trackReq(4))
+	mustAsk(t, r, trackReq(6))
+	mustAsk(t, r, trackReq(5))
+	wantQueue(t, r, sub, "rA4 rB6 rA5 fB2")
+	return r, store, p, sub
+}
+
+func TestSkippedRequestBetweenSameArtistRequestsIsReplaced(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, _, sub := joinedRoom(t, Config{})
+		if _, e := r.Skip(context.Background(), auth.Principal{UserID: "amy"}, &kookboxv1.Skip{EntryId: entryOf(t, r, 6)}); e != nil {
+			t.Fatal(e)
+		}
+		wantQueue(t, r, sub, "rA4 fC3 rA5 fB2")
+		wantOps(t, sub, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_TRACK_SKIPPED, "remove insert")
+	})
+}
+
+func TestVotedOffRequestBetweenSameArtistRequestsIsReplaced(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, _, sub := joinedRoom(t, Config{})
+		for _, u := range []string{"cat", "dan"} {
+			if _, e := r.Vote(context.Background(), auth.Principal{UserID: u}, &kookboxv1.Vote{EntryId: entryOf(t, r, 6), Choice: skip}); e != nil {
+				t.Fatal(e)
+			}
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		wantQueue(t, r, sub, "rA4 fC3 rA5 fB2")
+	})
+}
+
+func TestFailedRequestBetweenSameArtistRequestsIsReplaced(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, p, sub := joinedRoom(t, Config{})
+		p.send(PlayerEvent{Kind: Failed, EntryID: entryOf(t, r, 6)})
+		wantQueue(t, r, sub, "rA4 fC3 rA5 fB2")
+	})
+}
+
+func TestBannedRequestBetweenSameArtistRequestsIsReplaced(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, _, sub := joinedRoom(t, Config{})
+		if _, e := r.Ban(context.Background(), auth.Principal{UserID: "amy"}, &kookboxv1.Ban{Target: trackTarget(6)}); e != nil {
+			t.Fatal(e)
+		}
+		wantQueue(t, r, sub, "rA4 fC3 rA5 fB2")
+	})
+}
+
+func TestTwoRequestsRemovedFromBetweenSameArtistRequestsOpenOneGap(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := newMemStore(9, song)
+		for i, a := range "XBCAABDEF" {
+			store.setArtist(int64(a-'A')+1, int64(i+1))
+		}
+		p := &scriptedPlayer{}
+		r, _ := startRoom(t, Config{Store: store, Players: p.factory(), Upcoming: 5, Permissions: dropPerms})
+		sub := &subscriber{}
+		join(t, r, sub, "", 0)
+		startCued(t, r, p)
+		for _, id := range []int64{4, 6, 3, 5} {
+			mustAsk(t, r, trackReq(id))
+		}
+		wantQueue(t, r, sub, "rA4 rB6 rC3 rA5 fB2")
+		store.remove(6)
+		store.remove(3)
+		r.LibraryChanged()
+		wantQueue(t, r, sub, "rA4 fD7 rA5 fB2 fE8")
+	})
+}
+
+func TestRequestBetweenSameArtistRequestsOfAConsecutiveRequesterIsNotReplaced(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		consecutive := maps.Clone(dropPerms)
+		consecutive[rules.RequestConsecutiveArtistTracks] = true
+		r, _, _, sub := joinedRoom(t, Config{Permissions: consecutive})
+		if _, e := r.Skip(context.Background(), auth.Principal{UserID: "amy"}, &kookboxv1.Skip{EntryId: entryOf(t, r, 6)}); e != nil {
+			t.Fatal(e)
+		}
+		wantQueue(t, r, sub, "rA4 rA5 fB2 fC3")
+	})
+}
+
+func TestRequestBetweenSameArtistRequestsWithConsecutiveArtistsAllowedIsNotReplaced(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, _, sub := joinedRoom(t, Config{})
+		r.do(func() { r.cfg.AllowConsecutiveArtists = true })
+		if _, e := r.Skip(context.Background(), auth.Principal{UserID: "amy"}, &kookboxv1.Skip{EntryId: entryOf(t, r, 6)}); e != nil {
+			t.Fatal(e)
+		}
+		wantQueue(t, r, sub, "rA4 rA5 fB2 fC3")
+	})
+}
+
+func TestTrackDroppedFromTheMiddleOfAnAlbumRequestIsNotReplaced(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := newMemStore(9, song)
+		for i, a := range "XBCABADEF" {
+			store.setArtist(int64(a-'A')+1, int64(i+1))
+		}
+		store.setAlbum(20, 4, 5, 6)
+		p := &scriptedPlayer{}
+		perms := maps.Clone(dropPerms)
+		perms[rules.RequestAlbum] = true
+		r, _ := startRoom(t, Config{Store: store, Players: p.factory(), Upcoming: 4, Permissions: perms})
+		sub := &subscriber{}
+		join(t, r, sub, "", 0)
+		startCued(t, r, p)
+		mustAsk(t, r, albumReq(20))
+		wantQueue(t, r, sub, "rA4 rB5 rA6 fB2")
+		if _, e := r.Skip(context.Background(), auth.Principal{UserID: "amy"}, &kookboxv1.Skip{EntryId: entryOf(t, r, 5)}); e != nil {
+			t.Fatal(e)
+		}
+		wantQueue(t, r, sub, "rA4 rA6 fB2 fC3")
+	})
+}
+
+func TestRecoveryPromotionOfARequestBetweenSameArtistRequestsSeparatesThem(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, store, p, sub := joinedRoom(t, Config{})
+		p.send(PlayerEvent{Kind: Ended, EntryID: headOf(t, r)})
+		stateOf(t, r)
+		failNextCommit(store)
+		p.send(PlayerEvent{Kind: Started, EntryID: entryOf(t, r, 6)})
+		stateOf(t, r)
+		if got := queueOf(t, r); !strings.HasPrefix(got, "rA4 f") || strings.HasPrefix(got, "rA4 fA") {
+			t.Fatalf("queue %q after recovery, want rA4 separated from rA5", got)
 		}
 		checkModel(t, r, sub)
 	})

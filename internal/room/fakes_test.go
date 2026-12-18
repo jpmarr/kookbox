@@ -152,6 +152,9 @@ func (m *memStore) setAlbum(album int64, ids ...int64) {
 	defer m.mu.Unlock()
 	for _, id := range ids {
 		m.albums[id] = album
+		t := m.tracks[id]
+		t.Album = fmt.Sprint("album ", album)
+		m.tracks[id] = t
 	}
 }
 

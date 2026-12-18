@@ -63,10 +63,11 @@ type requestPlan struct {
 	gaps         []gap
 }
 
-// gap is the slot just before entry before, which needs a filler not by artist.
+// gap is the slot just before entry before, which needs a filler not by artist; joined is the dropped request that held it, if any.
 type gap struct {
 	before *Entry
 	artist int64
+	joined *Entry
 }
 
 // cut removes the entry at i, moving any gap anchored on it to the entry that now holds its slot.
@@ -109,11 +110,11 @@ func gapArtists(gaps []gap) []int64 {
 }
 
 // boundary is what the queue plays after for the artist rule: head, else the last track that started.
-func (r *Room) boundary(head *Entry) *rules.Item {
+func (r *Room) boundary(head *Entry) *Entry {
 	if head == nil {
-		head = r.lastStarted
+		return r.lastStarted
 	}
-	return itemPtr(head)
+	return head
 }
 
 func itemPtr(e *Entry) *rules.Item {
@@ -129,7 +130,7 @@ func (r *Room) planRequest(ctx context.Context, entries []*Entry, consecutiveOK 
 	for _, e := range entries {
 		p.exclude = append(p.exclude, e.Track.ID)
 	}
-	playing, after := itemPtr(r.head), r.boundary(r.head)
+	playing, after := itemPtr(r.head), itemPtr(r.boundary(r.head))
 	items := itemsOf(p.up)
 	seen := map[int64]bool{}
 	var accepted []*Entry
@@ -253,7 +254,7 @@ func openGaps(up []*Entry, gaps []gap, after *rules.Item) []gap {
 // dropSpec is what to drop: lead is an unstarted head going with drop, checked as a separator but removed without a queue op;
 // front also separates after from the queue's first request.
 type dropSpec struct {
-	after *rules.Item
+	after *Entry
 	lead  *Entry
 	drop  []*Entry
 	front bool
@@ -272,27 +273,68 @@ func (r *Room) dropPlan(ctx context.Context, d dropSpec, separate bool) (*reques
 		slices.DeleteFunc(slices.Clone(drop), func(e *Entry) bool { return !isRequest(e) }),
 		slices.DeleteFunc(slices.Clone(drop), isRequest),
 	)
+	after := itemPtr(d.after)
 	for _, e := range requestsFirst {
 		i := slices.Index(p.up, e)
 		if i < 0 {
 			continue
 		}
-		artist, separates := rules.Separates(d.after, itemsOf(p.up), i)
+		g, ok := apart(after, p.up, i)
 		p.cut(i)
 		if e != d.lead {
 			p.replacedOps.remove(e)
 		}
-		if separates {
-			p.gaps = append(p.gaps, gap{before: p.up[i], artist: artist})
+		if ok {
+			g.before = p.up[i]
+			p.gaps = append(p.gaps, g)
 		}
 	}
-	if artist, ok := rules.FrontGap(d.after, itemsOf(p.up)); d.front && ok {
+	if artist, ok := rules.FrontGap(after, itemsOf(p.up)); d.front && ok {
 		p.gaps = append(p.gaps, gap{before: p.up[0], artist: artist})
 	}
 	if !separate || r.cfg.AllowConsecutiveArtists {
 		p.gaps = nil
 	}
-	return p, r.fillGaps(ctx, p, d.after)
+	p.gaps = slices.DeleteFunc(p.gaps, func(g gap) bool { return r.joinAllowed(p.up, d.after, g) })
+	return p, r.fillGaps(ctx, p, after)
+}
+
+// apart reports the gap removing the entry at i would open between two requests by one artist; the gap's before is left for the caller.
+func apart(after *rules.Item, up []*Entry, i int) (gap, bool) {
+	items := itemsOf(up)
+	if artist, ok := rules.Separates(after, items, i); ok {
+		return gap{artist: artist}, true
+	}
+	if artist, ok := rules.Joins(after, items, i); ok {
+		return gap{artist: artist, joined: up[i]}, true
+	}
+	return gap{}, false
+}
+
+// joinAllowed reports whether the requests a joined gap would separate may sit together: by the later requester's permission, or as one album request.
+func (r *Room) joinAllowed(up []*Entry, after *Entry, g gap) bool {
+	if g.joined == nil {
+		return false
+	}
+	hi, ok := rules.Unseparated(itemPtr(after), itemsOf(up), slices.Index(up, g.before), g.artist)
+	if !ok {
+		return true
+	}
+	right, left := up[hi], after
+	for _, e := range slices.Backward(up[:hi]) {
+		if e.Kind == Request {
+			left = e
+			break
+		}
+	}
+	if r.cfg.Permissions.Allows(right.RequestedBy, rules.RequestConsecutiveArtistTracks) {
+		return true
+	}
+	return sameAlbumRequest(left, g.joined) && sameAlbumRequest(g.joined, right)
+}
+
+func sameAlbumRequest(a, b *Entry) bool {
+	return a != nil && a.Track.Album != "" && a.Track.Album == b.Track.Album && a.RequestedBy == b.RequestedBy
 }
 
 const separatorAttempts = 3

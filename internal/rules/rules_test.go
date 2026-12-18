@@ -147,6 +147,32 @@ func TestSeparates(t *testing.T) {
 	}
 }
 
+func TestJoins(t *testing.T) {
+	for _, tc := range []struct {
+		name, playing, queue string
+		i                    int
+		artist               int64
+		ok                   bool
+	}{
+		{"request between", "", "rA1 rB2 rA3", 1, 1, true},
+		{"request after playing request", "rA9", "rB2 rA3", 0, 1, true},
+		{"same-artist fillers either side", "", "rA1 fA4 rB2 fA5 rA3", 2, 1, true},
+		{"different artists", "", "rA1 rB2 rC3", 1, 0, false},
+		{"no later request", "", "rA1 rB2 fC3", 1, 0, false},
+		{"another filler remains", "", "rA1 rB2 fC4 rA3", 1, 0, false},
+		{"same artist as both", "", "rA1 rA2 rA3", 1, 0, false},
+		{"not a request", "", "rA1 fB2 rA3", 1, 0, false},
+		{"playing filler", "fA9", "rB2 rA3", 0, 0, false},
+		{"unknown artist", "", "r-1 rB2 r-3", 1, 0, false},
+		{"out of range", "", "rA1", 5, 0, false},
+	} {
+		a, ok := Joins(playing(tc.playing), items(tc.queue), tc.i)
+		if a != tc.artist || ok != tc.ok {
+			t.Errorf("%s: Joins = %d, %v; want %d, %v", tc.name, a, ok, tc.artist, tc.ok)
+		}
+	}
+}
+
 func TestFrontGap(t *testing.T) {
 	for _, tc := range []struct {
 		name, playing, queue string

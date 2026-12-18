@@ -479,9 +479,9 @@ func (r *Room) reseason(ctx context.Context, widen, settle bool) error {
 }
 
 func (r *Room) replaceFillers(ctx context.Context, head *Entry, replace, expired []*Entry) error {
-	after := r.boundary(r.head)
+	after := itemPtr(r.boundary(r.head))
 	if head != nil {
-		after = r.boundary(nil)
+		after = itemPtr(r.boundary(nil))
 	}
 	up, removed, moved, fresh, err := r.redraw(ctx, after, replace, expired)
 	if err != nil {

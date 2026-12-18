@@ -132,6 +132,18 @@ func Separates(playing *Item, upcoming []Item, i int) (int64, bool) {
 	if i < 0 || i >= len(upcoming) || upcoming[i].Request {
 		return 0, false
 	}
+	return keepsApart(playing, upcoming, i)
+}
+
+// Joins reports whether the request at i is the only track by another artist between two requests by one artist, and that artist.
+func Joins(playing *Item, upcoming []Item, i int) (int64, bool) {
+	if i < 0 || i >= len(upcoming) || !upcoming[i].Request {
+		return 0, false
+	}
+	return keepsApart(playing, upcoming, i)
+}
+
+func keepsApart(playing *Item, upcoming []Item, i int) (int64, bool) {
 	lo, hi := i, i+1
 	for lo > 0 && !upcoming[lo-1].Request {
 		lo--
