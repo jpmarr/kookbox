@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -118,17 +119,17 @@ func TestScopeChecks(t *testing.T) {
 func TestRefresh(t *testing.T) {
 	fx := newFixture(t)
 	fx.link(t)
-	tok, err := fx.a.token(context.Background())
+	tok, _, err := fx.a.token(context.Background())
 	if err != nil || fx.f.refreshes != 0 {
 		t.Fatalf("cached token: %q %v, refreshes %d", tok, err, fx.f.refreshes)
 	}
 	*fx.now = fx.now.Add(time.Hour)
 	fx.f.rotate = true
-	if _, err := fx.a.token(context.Background()); err != nil || fx.f.refreshes != 1 {
+	if _, _, err := fx.a.token(context.Background()); err != nil || fx.f.refreshes != 1 {
 		t.Fatalf("refresh: %v, refreshes %d", err, fx.f.refreshes)
 	}
 	*fx.now = fx.now.Add(time.Hour)
-	if _, err := fx.a.token(context.Background()); err != nil || fx.f.refreshes != 2 {
+	if _, _, err := fx.a.token(context.Background()); err != nil || fx.f.refreshes != 2 {
 		t.Fatalf("refresh with rotated token: %v, refreshes %d", err, fx.f.refreshes)
 	}
 }
@@ -138,7 +139,7 @@ func TestRefreshKeepsTokenWhenOmitted(t *testing.T) {
 	fx.link(t)
 	before := bytes.Clone(fx.q.acct.RefreshToken)
 	*fx.now = fx.now.Add(time.Hour)
-	if _, err := fx.a.token(context.Background()); err != nil {
+	if _, _, err := fx.a.token(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(before, fx.q.acct.RefreshToken) {
@@ -151,7 +152,7 @@ func TestInvalidGrantNeedsRelink(t *testing.T) {
 	fx.link(t)
 	*fx.now = fx.now.Add(time.Hour)
 	fx.f.grantError = "invalid_grant"
-	if _, err := fx.a.token(context.Background()); !errors.Is(err, ErrRelink) {
+	if _, _, err := fx.a.token(context.Background()); !errors.Is(err, ErrRelink) {
 		t.Fatalf("err = %v", err)
 	}
 	st, _ := fx.a.Status(context.Background())
@@ -166,7 +167,7 @@ func TestUnlinkStopsTokens(t *testing.T) {
 	if err := fx.a.Unlink(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := fx.a.token(context.Background()); !errors.Is(err, ErrNotLinked) {
+	if _, _, err := fx.a.token(context.Background()); !errors.Is(err, ErrNotLinked) {
 		t.Fatalf("err = %v", err)
 	}
 	if fx.q.acct.RefreshToken != nil || fx.q.acct.LinkedBy.Valid {
@@ -214,6 +215,44 @@ func TestAPIErrors(t *testing.T) {
 	}
 }
 
+func TestQuotaFromReplacedLinkIgnored(t *testing.T) {
+	fx := newFixture(t)
+	fx.link(t)
+	var changes atomic.Int32
+	fx.a.cfg.OnChange = func() { changes.Add(1) }
+	arrived, release := make(chan struct{}), make(chan struct{})
+	var calls atomic.Int32
+	fx.f.handle("GET /me/player", func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1) == 1 {
+			close(arrived)
+			<-release
+			writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": map[string]any{"status": 429, "reason": "QUOTA_EXCEEDED"}})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"is_playing": false})
+	})
+	done := make(chan error, 1)
+	go func() {
+		_, err := fx.a.State(context.Background())
+		done <- err
+	}()
+	<-arrived
+	fx.link(t)
+	close(release)
+	if err := <-done; !errors.Is(err, ErrQuota) {
+		t.Fatalf("stale call: err = %v", err)
+	}
+	if st, _ := fx.a.Status(context.Background()); !st.QuotaUntil.IsZero() {
+		t.Fatalf("stale quota answer rested the new link until %v", st.QuotaUntil)
+	}
+	if n := changes.Load(); n != 0 {
+		t.Fatalf("%d change notifications for a stale quota answer", n)
+	}
+	if _, err := fx.a.State(context.Background()); err != nil {
+		t.Fatalf("new link blocked: %v", err)
+	}
+}
+
 func TestUnauthorizedRefreshesOnce(t *testing.T) {
 	fx := newFixture(t)
 	fx.link(t)
@@ -236,7 +275,7 @@ func TestUnreadableTokenNeedsRelink(t *testing.T) {
 	fx.link(t)
 	fx.q.acct.RefreshToken = []byte("not sealed with this key")
 	*fx.now = fx.now.Add(time.Hour)
-	if _, err := fx.a.token(context.Background()); !errors.Is(err, ErrRelink) {
+	if _, _, err := fx.a.token(context.Background()); !errors.Is(err, ErrRelink) {
 		t.Fatalf("token err = %v", err)
 	}
 	if st, _ := fx.a.Status(context.Background()); !st.RelinkNeeded {
@@ -252,7 +291,7 @@ func TestRotatedTokenIsStoredWhenTheCallerGivesUp(t *testing.T) {
 	fx.f.rotate = true
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := fx.a.token(ctx); err != nil {
+	if _, _, err := fx.a.token(ctx); err != nil {
 		t.Fatalf("token err = %v", err)
 	}
 	if string(fx.q.acct.RefreshToken) == before {
@@ -265,7 +304,7 @@ func TestLostScopesNeedRelink(t *testing.T) {
 	fx.link(t)
 	*fx.now = fx.now.Add(time.Hour)
 	fx.f.scope = "user-read-playback-state"
-	if _, err := fx.a.token(context.Background()); !errors.Is(err, ErrScope) {
+	if _, _, err := fx.a.token(context.Background()); !errors.Is(err, ErrScope) {
 		t.Fatalf("token err = %v", err)
 	}
 	if st, _ := fx.a.Status(context.Background()); !st.RelinkNeeded {

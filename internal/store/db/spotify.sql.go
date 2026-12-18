@@ -212,13 +212,21 @@ func (q *Queries) SetSpotifyClientID(ctx context.Context, clientID string) error
 	return err
 }
 
-const setSpotifyQuotaUntil = `-- name: SetSpotifyQuotaUntil :exec
-UPDATE spotify_account SET quota_until = ?1 WHERE id = 1
+const setSpotifyQuotaUntil = `-- name: SetSpotifyQuotaUntil :execrows
+UPDATE spotify_account SET quota_until = ?1 WHERE id = 1 AND generation = ?2
 `
 
-func (q *Queries) SetSpotifyQuotaUntil(ctx context.Context, quotaUntil int64) error {
-	_, err := q.db.ExecContext(ctx, setSpotifyQuotaUntil, quotaUntil)
-	return err
+type SetSpotifyQuotaUntilParams struct {
+	QuotaUntil int64
+	Generation int64
+}
+
+func (q *Queries) SetSpotifyQuotaUntil(ctx context.Context, arg SetSpotifyQuotaUntilParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setSpotifyQuotaUntil, arg.QuotaUntil, arg.Generation)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const storeSpotifyRefresh = `-- name: StoreSpotifyRefresh :execrows

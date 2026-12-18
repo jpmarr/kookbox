@@ -819,8 +819,18 @@ func TestSpotifyFillerFollowsWhetherTheRoomCanPlay(t *testing.T) {
 	}
 	before := changes.Load()
 	until := time.Now().Add(50 * time.Millisecond)
-	if err := f.st.SetSpotifyQuotaUntil(t.Context(), until.UnixMilli()); err != nil {
+	acct, err := f.st.GetSpotifyAccount(t.Context())
+	if err != nil {
 		t.Fatal(err)
+	}
+	if n, err := f.st.SetSpotifyQuotaUntil(t.Context(), db.SetSpotifyQuotaUntilParams{QuotaUntil: until.UnixMilli(), Generation: acct.Generation - 1}); err != nil || n != 0 {
+		t.Fatalf("stale generation wrote the quota stop: %d %v", n, err)
+	}
+	if got, _ := f.st.GetSpotifyAccount(t.Context()); got.QuotaUntil != acct.QuotaUntil {
+		t.Fatalf("stale generation changed quota_until to %d", got.QuotaUntil)
+	}
+	if n, err := f.st.SetSpotifyQuotaUntil(t.Context(), db.SetSpotifyQuotaUntilParams{QuotaUntil: until.UnixMilli(), Generation: acct.Generation}); err != nil || n != 1 {
+		t.Fatalf("current generation: %d %v", n, err)
 	}
 	f.svc.accountChanged()
 	if got := cat.Unplayable(t.Context(), f.room); !slices.Equal(got, []string{"spotify"}) {

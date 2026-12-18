@@ -14,8 +14,8 @@ WHERE id = 1 AND generation = @generation AND refresh_token IS NOT NULL;
 -- name: MarkSpotifyRelink :exec
 UPDATE spotify_account SET relink_needed = 1 WHERE id = 1 AND generation = @generation;
 
--- name: SetSpotifyQuotaUntil :exec
-UPDATE spotify_account SET quota_until = @quota_until WHERE id = 1;
+-- name: SetSpotifyQuotaUntil :execrows
+UPDATE spotify_account SET quota_until = @quota_until WHERE id = 1 AND generation = @generation;
 
 -- name: UnlinkSpotifyAccount :one
 UPDATE spotify_account
