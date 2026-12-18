@@ -158,9 +158,17 @@ class _JoinQrPanelState extends ConsumerState<JoinQrPanel> {
                   'Scan to join',
                   style: title?.copyWith(fontWeight: FontWeight.w800),
                 ),
-                if (code.approval)
+                if (isLoopbackLink(url))
+                  LocalOnlyLinkHint(
+                    url,
+                    width: widget.qrSize,
+                    style: widget.large ? text.bodyMedium : null,
+                  )
+                else if (code.approval)
                   Text('A moderator lets you in', style: small),
-                if (code.mode == JoinMode.rotating && code.rotatesAt != null)
+                if (!isLoopbackLink(url) &&
+                    code.mode == JoinMode.rotating &&
+                    code.rotatesAt != null)
                   Countdown(
                     until: code.rotatesAt!,
                     builder: (left) => Text(

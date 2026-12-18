@@ -44,11 +44,11 @@ func admin(ctx context.Context, args []string, out io.Writer, addr, dataDir stri
 	if err != nil {
 		return err
 	}
-	link, err := adminLink(ctx, filepath.Join(dataDir, "kookbox.db"), *slug, opts.publicURL)
+	path, err := adminLink(ctx, filepath.Join(dataDir, "kookbox.db"), *slug)
 	if err != nil {
 		return err
 	}
-	printLink(out, link)
+	printLink(out, opts, path)
 	return nil
 }
 
@@ -73,8 +73,8 @@ func adminBackup(ctx context.Context, out io.Writer, path, dataDir string, args 
 	return err
 }
 
-// adminLink issues a forced owner link on an existing database, which may be in use by a running server.
-func adminLink(ctx context.Context, path, slug, publicURL string) (link string, err error) {
+// adminLink issues a forced owner link path on an existing database, which may be in use by a running server.
+func adminLink(ctx context.Context, path, slug string) (link string, err error) {
 	st, err := store.OpenExisting(ctx, path)
 	if err != nil {
 		return "", err
@@ -91,13 +91,27 @@ func adminLink(ctx context.Context, path, slug, publicURL string) (link string, 
 	if err != nil {
 		return "", err
 	}
-	return strings.TrimSuffix(publicURL, "/") + auth.JoinPath(token), nil
+	return auth.JoinPath(token), nil
 }
 
-func printLink(w io.Writer, link string) {
+// ownerLinks returns the owner link for other devices and, when its host differs, the same link on this computer.
+func ownerLinks(opts options, path string) (scan, here string) {
+	scan = strings.TrimSuffix(opts.joinURL, "/") + path
+	if here = strings.TrimSuffix(opts.publicURL, "/") + path; here == scan {
+		here = ""
+	}
+	return scan, here
+}
+
+func printLink(w io.Writer, opts options, path string) {
+	scan, here := ownerLinks(opts, path)
 	_, _ = fmt.Fprintln(w, "\nScan within 30 minutes to become an owner (single use):")
-	if err := qrterm.Render(w, link); err != nil {
+	if err := qrterm.Render(w, scan); err != nil {
 		_, _ = fmt.Fprintln(w, "(no QR code:", err, ")")
 	}
-	_, _ = fmt.Fprintf(w, "%s\n\n", link)
+	_, _ = fmt.Fprintf(w, "%s\n", scan)
+	if here != "" {
+		_, _ = fmt.Fprintf(w, "or on this computer: %s\n", here)
+	}
+	_, _ = fmt.Fprintln(w)
 }

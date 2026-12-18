@@ -573,3 +573,33 @@ func TestPasskeyEdgeCases(t *testing.T) {
 		t.Errorf("remove from a revoked device: %v", err)
 	}
 }
+
+func TestJoinURLLinksAndPasskeyHost(t *testing.T) {
+	f := newFixture(t, func(c *Config) { c.PublicURL = "http://localhost:8080"; c.JoinURL = "https://kook.example.ts.net/" })
+	owner, cookie := f.owner()
+	if p, err := f.svc.StartPairing(t.Context()); err != nil || p.URL != "https://kook.example.ts.net/pair#c="+p.Code {
+		t.Fatalf("pairing %+v %v", p, err)
+	}
+	if h, err := f.svc.CreateHandoff(t.Context(), owner); err != nil || !strings.HasPrefix(h.URL, "https://kook.example.ts.net/handoff#t=") {
+		t.Fatalf("handoff %+v %v", h, err)
+	}
+	if !f.svc.PasskeysEnabled() {
+		t.Fatal("passkeys off for an http://localhost public URL")
+	}
+	for host, want := range map[string]bool{"localhost:8080": true, "LOCALHOST:8080": true, "kook.example.ts.net": false, "127.0.0.1:8080": false} {
+		f.host = host
+		var me Me
+		if rec := f.do(http.MethodGet, "/api/me", cookie, ""); json.Unmarshal(rec.Body.Bytes(), &me) != nil || me.Passkeys != want {
+			t.Errorf("me on %s: %s", host, rec.Body)
+		}
+		if rec := f.do(http.MethodGet, "/api/me", "", ""); strings.Contains(rec.Body.String(), `"passkeys":true`) != want {
+			t.Errorf("signed-out me on %s: %s", host, rec.Body)
+		}
+		if rec := f.do(http.MethodPost, "/api/passkey/begin", "", "{}"); (rec.Code == http.StatusOK) != want {
+			t.Errorf("sign-in begin on %s: %d %s", host, rec.Code, rec.Body)
+		}
+		if rec := f.do(http.MethodPost, "/api/me/passkeys/register/begin", cookie, "{}"); (rec.Code == http.StatusOK) != want {
+			t.Errorf("register begin on %s: %d %s", host, rec.Code, rec.Body)
+		}
+	}
+}

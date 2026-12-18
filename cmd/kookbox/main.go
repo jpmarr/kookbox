@@ -83,6 +83,13 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 		}
 		defer stopMetrics()
 	}
+	if pprofAddr := osEnv.get("KOOKBOX_PPROF_ADDR"); pprofAddr != "" {
+		stopPprof, err := servePprof(ctx, logger, pprofAddr)
+		if err != nil {
+			return err
+		}
+		defer stopPprof()
+	}
 	st, err := store.Open(ctx, filepath.Join(dataDir, "kookbox.db"))
 	if err != nil {
 		if ctx.Err() != nil {
@@ -118,9 +125,14 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	} else if !strings.HasPrefix(opts.publicURL, "https://") && !isLocalhost(opts.publicURL) {
 		logger.Warn("session cookies are Secure but KOOKBOX_PUBLIC_URL is not https; browsers will not keep them", "url", opts.publicURL)
 	}
+	if isLocalhost(opts.joinURL) {
+		logger.Warn("QR codes and device links point at this computer, so phones can't open them; set KOOKBOX_JOIN_URL to an https address they can reach", "url", opts.joinURL)
+	} else if !opts.insecureCookies && !strings.HasPrefix(opts.joinURL, "https://") {
+		logger.Warn("KOOKBOX_JOIN_URL is not https; devices that open it will not keep their session cookie", "url", opts.joinURL)
+	}
 	authn, err := auth.New(ctx, auth.Config{
 		Store: st, InsecureCookies: opts.insecureCookies, DevAuth: opts.devAuth, TrustedProxies: opts.trustedProxies, Logger: logger,
-		PublicURL: opts.publicURL, DisablePasskeys: opts.disablePasskeys,
+		PublicURL: opts.publicURL, JoinURL: opts.joinURL, DisablePasskeys: opts.disablePasskeys,
 	})
 	if err != nil {
 		return err
@@ -134,10 +146,15 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	if token, ok, err := authn.Bootstrap(ctx, defaultRoom.ID, opts.forceBootstrap); err != nil {
 		return err
 	} else if ok {
-		link := strings.TrimSuffix(opts.publicURL, "/") + auth.JoinPath(token)
-		logger.Warn("open this single-use link within 30 minutes to become the owner", "url", link)
+		path := auth.JoinPath(token)
+		scan, here := ownerLinks(opts, path)
+		args := []any{"url", scan}
+		if here != "" {
+			args = append(args, "on_this_computer", here)
+		}
+		logger.Warn("open this single-use link within 30 minutes to become the owner", args...)
 		if !strings.EqualFold(osEnv.get("KOOKBOX_LOG_FORMAT"), "json") {
-			printLink(os.Stderr, link)
+			printLink(os.Stderr, opts, path)
 		}
 	}
 	opts.auth = authn
@@ -258,6 +275,7 @@ type options struct {
 	forceBootstrap  bool
 	disablePasskeys bool
 	publicURL       string
+	joinURL         string
 	trustedProxies  []netip.Prefix
 }
 
@@ -268,13 +286,17 @@ func optionsFromEnv(addr string) (options, error) {
 		forceBootstrap:  os.Getenv("KOOKBOX_BOOTSTRAP") == "1",
 		disablePasskeys: os.Getenv("KOOKBOX_PASSKEYS") == "0",
 		publicURL:       os.Getenv("KOOKBOX_PUBLIC_URL"),
+		joinURL:         os.Getenv("KOOKBOX_JOIN_URL"),
 	}
 	if opts.publicURL == "" {
 		_, port, _ := net.SplitHostPort(addr)
 		opts.publicURL = "http://localhost:" + cmp.Or(port, "8080")
 	}
-	if u, err := url.Parse(opts.publicURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return opts, fmt.Errorf("KOOKBOX_PUBLIC_URL: want http(s)://host[:port], got %q", opts.publicURL)
+	opts.joinURL = cmp.Or(opts.joinURL, opts.publicURL)
+	for _, kv := range [][2]string{{"KOOKBOX_PUBLIC_URL", opts.publicURL}, {"KOOKBOX_JOIN_URL", opts.joinURL}} {
+		if !isOrigin(kv[1]) {
+			return opts, fmt.Errorf("%s: want http(s)://host[:port], got %q", kv[0], kv[1])
+		}
 	}
 	proxies, err := auth.ParseProxies(os.Getenv("KOOKBOX_TRUSTED_PROXIES"))
 	if err != nil {
@@ -392,9 +414,15 @@ func navigation(r *http.Request) bool {
 	return strings.Contains(r.Header.Get("Accept"), "text/html")
 }
 
+func isOrigin(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && u.User == nil &&
+		(u.Path == "" || u.Path == "/") && u.RawQuery == "" && !u.ForceQuery && u.Fragment == "" && !strings.Contains(raw, "#")
+}
+
 func isLocalhost(raw string) bool {
 	u, err := url.Parse(raw)
-	return err == nil && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1")
+	return err == nil && (strings.EqualFold(u.Hostname(), "localhost") || isLoopbackIP(u.Hostname()))
 }
 
 func envOr(key, fallback string) string {

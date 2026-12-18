@@ -1,0 +1,45 @@
+name: Nightly soak
+
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: How long the bots run (Go duration)
+        default: 1h
+      mix:
+        description: Bots per personality
+        default: lemming=30,voter=10,flapper=7,skipper=2,auditor=1
+
+permissions:
+  contents: read
+
+concurrency:
+  group: soak-nightly
+  cancel-in-progress: false
+
+env:
+  GO_VERSION: "1.27.5"
+
+jobs:
+  soak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: make soak-bots-long
+        env:
+          SOAK_LONG_DURATION: ${{ inputs.duration || '1h' }}
+          SOAK_MIX: ${{ inputs.mix || 'lemming=30,voter=10,flapper=7,skipper=2,auditor=1' }}
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: soak-nightly
+          path: soak-out
+          if-no-files-found: warn
+          retention-days: 14

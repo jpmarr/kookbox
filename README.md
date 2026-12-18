@@ -27,6 +27,7 @@ bin/kookbox     # serves http://localhost:8080 (set KOOKBOX_ADDR to change)
 | `make docker` / `make docker-smoke` | Build the image for this machine as `kookbox:local` / and check it runs (health, uid, ffmpeg, backup) |
 | `make docker-multi` | Build the linux/amd64 + linux/arm64 image without loading it |
 | `make smoke` | Build, start the binary and check it serves the client |
+| `make soak-bots` / `make soak-bots-long` | Soak-test the room actor and gateway with kookbot bots: 10 min on a `-race` build / 1 h with memory bounds (see [Soak testing](#soak-testing)) |
 | `make secrets` | Scan the history and working tree with gitleaks |
 
 Configuration (environment):
@@ -36,13 +37,15 @@ Configuration (environment):
 | `KOOKBOX_ADDR` | `:8080` | Listen address |
 | `KOOKBOX_DATA` | `data` | Data directory (SQLite database) |
 | `KOOKBOX_ALLOWED_ORIGINS` | – | Extra origins allowed to open `/ws`, comma-separated (e.g. `https://kookbox.example.ts.net`). Same-host origins are always allowed |
-| `KOOKBOX_PUBLIC_URL` | `http://localhost:<port>` | The address people use, put in owner links and in the join, pairing and handoff QR codes. Its host is also the passkey relying party ID: passkeys work only when it is `https://<hostname>` or `http://localhost`, and changing the host orphans existing passkeys |
+| `KOOKBOX_PUBLIC_URL` | `http://localhost:<port>` | The address people use on this computer. Its host is the passkey relying party ID: passkeys work only when it is `https://<hostname>` or `http://localhost`, and changing the host orphans existing passkeys |
+| `KOOKBOX_JOIN_URL` | `KOOKBOX_PUBLIC_URL` | The address other devices open from the owner link and the join, pairing and handoff QR codes. Set it to an `https://` address phones can reach (e.g. Tailscale Serve) when the public URL is `localhost`, which only this computer can open. Passkeys stay on the public URL's host, so devices signed in here use links and handoffs instead |
 | `KOOKBOX_PASSKEYS` | on | `0` turns passkey sign-in off |
 | `KOOKBOX_INSECURE_COOKIES` | – | `1` drops `Secure` from the session cookie, for plain-http LAN testing only. Browsers keep `Secure` cookies on `https://` and on `http://localhost` |
 | `KOOKBOX_TRUSTED_PROXIES` | – | Comma-separated proxy addresses or CIDRs (e.g. `127.0.0.1`) whose `X-Forwarded-For` is trusted for rate limiting |
 | `KOOKBOX_BOOTSTRAP` | – | `1` issues a new single-use owner link at startup even when an owner exists (recovery) |
 | `KOOKBOX_DEV_AUTH` | – | `1` enables name-only sign-in (`POST /api/dev/session`, or `/ws?dev_name=` for scripts); dev users own every room. Their sessions stop working when it is off. Development only |
 | `KOOKBOX_DEV_PROXY` | – | Serve the client from a `flutter run` web server instead of the embedded build |
+| `KOOKBOX_PPROF_ADDR` | – | Serve the goroutine and heap profiles (`/debug/pprof/goroutine`, `/debug/pprof/heap`) on this separate address, e.g. `127.0.0.1:6060`. No authentication: keep it on loopback |
 | `KOOKBOX_SINKS` | – | Extra outputs for room streams, `;`-separated `<room>=<sink>`: `snapcast://host[:4953][?control=host:1705\|off&stream=kookbox]` or `soundcard:[device]` (ALSA name on Linux, e.g. `plughw:1,0`; AudioToolbox device index on macOS). See [Snapcast](#snapcast) |
 | `KOOKBOX_SUBSONIC` | – | Navidrome/OpenSubsonic servers, comma-separated `<name>=<base URL>` (e.g. `home=http://nas.lan:4533`). Each becomes the source `subsonic:<name>` |
 | `KOOKBOX_SUBSONIC_<NAME>_API_KEY` | – | Required per server: an API key from Navidrome's **Players & API keys** menu. Or `…_API_KEY_FILE` to read it from a file. It is removed from the environment at startup and never sent to browsers |
@@ -135,6 +138,26 @@ cd client && flutter run -d web-server --web-port 5050 --no-web-resources-cdn --
 KOOKBOX_DEV_AUTH=1 KOOKBOX_DEV_PROXY=http://localhost:5050 go run ./cmd/kookbox         # open http://localhost:8080
 ```
 
-Layout: `cmd/kookbox` (server), `internal/` (server packages), `proto/` (schema), `gen/go` and `client/lib/proto` (generated), `client/` (Flutter web app), `tools/` (pinned dev tools).
+## Soak testing
+
+`cmd/kookbot` connects bots to a server running with `KOOKBOX_DEV_AUTH=1` over the real protocol:
+
+- `skipper` skips the current track every 750 ms.
+- `lemming` requests a random track up to once a second, sometimes searching instead.
+- `voter` starts skip polls and votes in open ones.
+- `flapper` drops and rejoins, resuming from its cursor or starting fresh.
+- `auditor` compares a fresh snapshot with the queue it built from events.
+
+`scripts/soak-bots.sh` generates a sine-tone library with ffmpeg, starts a throwaway server on loopback and runs kookbot against it; `make soak-bots` (`SOAK_DURATION`, `SOAK_MIX`) is what CI runs. A run fails on:
+
+- a seq gap, a bad resume, a queue op the client would reject, a live resync, or an audit mismatch;
+- an `INTERNAL` or `UNAVAILABLE` answer, a command timeout, or a connection the server closed;
+- a command p99 over `-p99`, or no successful activity for a personality in the mix;
+- goroutines not returning to the baseline after the bots leave (`goroutines.txt` is saved), or heap over its bounds (advisory on the `-race` run);
+- the server dying, failing `/healthz`, or logging a data race, panic or room handler failure.
+
+`soak-out/report.json` holds the outcome counts, latencies and resource samples. `bin/kookbot -h` lists every flag.
+
+Layout: `cmd/kookbox` (server), `cmd/kookbot` (soak tester), `internal/` (server packages), `proto/` (schema), `gen/go` and `client/lib/proto` (generated), `client/` (Flutter web app), `tools/` (pinned dev tools).
 
 Never commit secrets: configuration comes from the environment and `/data`, and `.gitignore` blocks the usual credential files.
