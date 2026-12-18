@@ -2,6 +2,7 @@ package room
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -654,4 +655,85 @@ func TestEndGraceSnapshotKeepsTheOutcome(t *testing.T) {
 			t.Fatalf("during end grace: snapshot poll %v, live poll %v", snap, live)
 		}
 	})
+}
+
+func lastEnding(t *testing.T, sub *subscriber) *kookboxv1.TrackEnding {
+	t.Helper()
+	tcs := sub.trackChanges()
+	if len(tcs) == 0 {
+		t.Fatal("no TrackChanged")
+	}
+	return tcs[len(tcs)-1].GetTrackChanged().GetPrevious()
+}
+
+func TestTrackEndingSaysHowTheLastTrackLeft(t *testing.T) {
+	names := func(id string) string { return map[string]string{"amy": "Amy"}[id] }
+	synctest.Test(t, func(t *testing.T) {
+		f := pollRoom(t, Config{Names: names})
+		first := f.head
+		f.p.send(PlayerEvent{Kind: Ended, EntryID: first, Elapsed: 3 * time.Minute, OnStream: true, Pos: 4 * time.Minute})
+		second := f.startCue(t)
+		end := lastEnding(t, f.sub)
+		if end.GetEntryId() != first || end.GetReason() != kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_PLAYING_CHANGED ||
+			end.GetByUserId() != "" || end.GetElapsedMs() != 180000 {
+			t.Fatalf("played out: %v", end)
+		}
+
+		if e := f.skip("amy", second); e != nil {
+			t.Fatal(e)
+		}
+		f.p.send(PlayerEvent{Kind: Ended, EntryID: second, Elapsed: 42 * time.Second, OnStream: true, Pos: 5 * time.Minute})
+		f.startCue(t)
+		end = lastEnding(t, f.sub)
+		if end.GetEntryId() != second || end.GetReason() != kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_SKIPPED ||
+			end.GetByUserId() != "amy" || end.GetByName() != "Amy" || end.GetElapsedMs() != 42000 {
+			t.Fatalf("skipped: %v", end)
+		}
+		checkModel(t, f.r, f.sub)
+	})
+}
+
+func TestTrackEndingSurvivesGoingIdle(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := pollRoom(t, Config{})
+		if e := f.skip("amy", f.head); e != nil {
+			t.Fatal(e)
+		}
+		f.p.send(PlayerEvent{Kind: Ended, EntryID: f.head})
+		f.settle(t, 2*DefaultEndGrace)
+		end := lastEnding(t, f.sub)
+		tcs := f.sub.trackChanges()
+		if tcs[len(tcs)-1].GetTrackChanged().GetEntry() != nil {
+			t.Fatal("expected an empty TrackChanged")
+		}
+		if end.GetEntryId() != f.head || end.GetReason() != kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_SKIPPED ||
+			end.GetByUserId() != "amy" || end.ElapsedMs != nil {
+			t.Fatalf("idle after a skip: %v", end)
+		}
+	})
+}
+
+func TestTrackEndingReportsAFailedTrack(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := pollRoom(t, Config{})
+		first := f.head
+		f.p.send(PlayerEvent{Kind: Ended, EntryID: first, Elapsed: 10 * time.Second, OnStream: true, Pos: time.Minute, Err: errors.New("decode")})
+		f.startCue(t)
+		end := lastEnding(t, f.sub)
+		if end.GetEntryId() != first || end.GetReason() != kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_ERRORED || end.GetElapsedMs() != 10000 {
+			t.Fatalf("failed: %v", end)
+		}
+	})
+}
+
+func TestHeadReasonNamesThePlayingSlot(t *testing.T) {
+	for in, want := range map[kookboxv1.QueueChangeReason]kookboxv1.QueueChangeReason{
+		kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_TRACK_SKIPPED: kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_SKIPPED,
+		kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_TRACK_VOTED:   kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_VOTED,
+		kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_BANNED:           kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_BANNED,
+	} {
+		if got := headReason(in); got != want {
+			t.Errorf("headReason(%v) = %v, want %v", in, got, want)
+		}
+	}
 }

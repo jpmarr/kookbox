@@ -1,9 +1,9 @@
 -- name: AppendQueueEntry :one
-INSERT INTO queue_entries (room_id, position, track_id, kind, requested_by, dedication, locked, created_at)
+INSERT INTO queue_entries (room_id, position, track_id, kind, requested_by, dedication, dedicated_to, locked, created_at)
 SELECT
     @room_id,
     (SELECT ifnull(max(position), 0) + 1 FROM queue_entries WHERE room_id = @room_id),
-    t.id, @kind, @requested_by, @dedication, @locked, @created_at
+    t.id, @kind, @requested_by, @dedication, @dedicated_to, @locked, @created_at
 FROM tracks t
 WHERE t.id = @track_id AND t.removed_at IS NULL
 RETURNING *;
@@ -18,9 +18,9 @@ ORDER BY q.position;
 DELETE FROM queue_entries WHERE id = ?;
 
 -- name: ListQueueView :many
-SELECT q.id, q.track_id, q.kind, q.requested_by, q.dedication, q.locked, q.non_autoplay, q.created_at,
-    t.source, t.source_ref, t.title, t.artist_id, t.duration_ms, t.removed_at,
-    ar.name AS artist_name, al.title AS album_title
+SELECT q.id, q.track_id, q.kind, q.requested_by, q.dedication, q.dedicated_to, q.locked, q.non_autoplay, q.created_at,
+    t.source, t.source_ref, t.title, t.artist_id, t.album_id, t.duration_ms, t.removed_at, t.art_ref,
+    ar.name AS artist_name, al.title AS album_title, al.art_path AS album_art_path
 FROM queue_entries q
 JOIN tracks t ON t.id = q.track_id
 LEFT JOIN artists ar ON ar.id = t.artist_id
@@ -29,8 +29,8 @@ WHERE q.room_id = ?
 ORDER BY q.position;
 
 -- name: InsertQueueEntry :one
-INSERT INTO queue_entries (room_id, position, track_id, kind, requested_by, dedication, locked, non_autoplay, created_at)
-SELECT @room_id, @position, t.id, @kind, @requested_by, @dedication, @locked, @non_autoplay, @created_at
+INSERT INTO queue_entries (room_id, position, track_id, kind, requested_by, dedication, dedicated_to, locked, non_autoplay, created_at)
+SELECT @room_id, @position, t.id, @kind, @requested_by, @dedication, @dedicated_to, @locked, @non_autoplay, @created_at
 FROM tracks t
 WHERE t.id = @track_id AND t.removed_at IS NULL
 RETURNING id;
@@ -49,6 +49,9 @@ WHERE q.room_id = @room_id AND (t.removed_at IS NOT NULL
 
 -- name: MakeRequest :execrows
 UPDATE queue_entries
-SET kind = 'request', requested_by = @requested_by, dedication = @dedication, locked = @locked,
+SET kind = 'request', requested_by = @requested_by, dedication = @dedication, dedicated_to = @dedicated_to, locked = @locked,
     non_autoplay = @non_autoplay, created_at = @created_at
 WHERE queue_entries.id = @id AND EXISTS (SELECT 1 FROM tracks t WHERE t.id = queue_entries.track_id AND t.removed_at IS NULL);
+
+-- name: ClearDedication :execrows
+UPDATE queue_entries SET dedication = NULL, dedicated_to = NULL WHERE room_id = @room_id AND id = @id;

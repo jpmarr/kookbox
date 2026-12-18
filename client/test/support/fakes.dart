@@ -263,6 +263,11 @@ class FakeBrowser implements Browser {
   @override
   Stream<void> get wakeups => wakeupController.stream;
 
+  final pageHideController = StreamController<void>.broadcast(sync: true);
+
+  @override
+  Stream<void> get pageHides => pageHideController.stream;
+
   final fragmentController = StreamController<void>.broadcast(sync: true);
 
   @override
@@ -286,6 +291,11 @@ class FakeBrowser implements Browser {
   @override
   void navigate(String url) => navigations.add(url);
 
+  final historySteps = <int>[];
+
+  @override
+  void historyGo(int delta) => historySteps.add(delta);
+
   @override
   void openExternal(String url) => opened.add(url);
 
@@ -305,6 +315,11 @@ class FakeBrowser implements Browser {
 
   @override
   double monotonicMs = 0;
+
+  int fullscreenToggles = 0;
+
+  @override
+  void toggleFullscreen() => fullscreenToggles++;
 }
 
 QueueEntry entry(String id, {String title = '', String by = ''}) => QueueEntry(

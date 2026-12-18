@@ -11,8 +11,10 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -30,11 +32,11 @@ import (
 
 func TestSpotifyFromEnv(t *testing.T) {
 	cfg, err := spotifyFromEnv(fakeEnv{}.env(), ":8080")
-	if cfg != nil || err != nil {
-		t.Fatalf("no client id: %v, %v", cfg, err)
+	if err != nil || cfg.clientID != "" || cfg.key.Valid() || cfg.redirect.String() != "http://127.0.0.1:8080/api/spotify/callback" {
+		t.Fatalf("no settings: %+v, %v", cfg, err)
 	}
-	if _, err := spotifyFromEnv(fakeEnv{"KOOKBOX_SPOTIFY_CLIENT_ID": "c"}.env(), ":8080"); err == nil || !strings.Contains(err.Error(), "genkey") {
-		t.Fatalf("missing key: %v", err)
+	if cfg, err := spotifyFromEnv(fakeEnv{"KOOKBOX_SPOTIFY_CLIENT_ID": "c"}.env(), ":8080"); err != nil || cfg.clientID != "c" || cfg.key.Valid() {
+		t.Fatalf("client id without key: %+v, %v", cfg, err)
 	}
 	e := fakeEnv{"KOOKBOX_SPOTIFY_CLIENT_ID": "c", "KOOKBOX_SECRET_KEY": seal.GenerateKey()}
 	cfg, err = spotifyFromEnv(e.env(), ":9090")
@@ -83,6 +85,9 @@ type fakeConnect struct {
 	stuck   bool
 	log     []string
 	onPause func()
+	// progress, if set, replaces the fixed 1 s position; volume is reported when set.
+	progress func() int64
+	volume   *int
 }
 
 func (d *fakeConnect) record(s string) {
@@ -105,8 +110,16 @@ func (d *fakeConnect) routes(mux *http.ServeMux) {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		writeAPI(w, http.StatusOK, map[string]any{"device": map[string]any{"id": "dev-1"}, "is_playing": d.playing,
-			"progress_ms": 1000, "item": map[string]any{"uri": d.uri, "duration_ms": 213560}})
+		progress := int64(1000)
+		if d.progress != nil {
+			progress = d.progress()
+		}
+		device := map[string]any{"id": "dev-1"}
+		if d.volume != nil {
+			device["volume_percent"] = *d.volume
+		}
+		writeAPI(w, http.StatusOK, map[string]any{"device": device, "is_playing": d.playing,
+			"progress_ms": progress, "item": map[string]any{"uri": d.uri, "duration_ms": 213560}})
 	})
 	mux.HandleFunc("PUT /v1/me/player/play", func(w http.ResponseWriter, r *http.Request) {
 		d.record("play")
@@ -181,6 +194,8 @@ func (headerAuth) Authenticate(_ http.ResponseWriter, r *http.Request) (auth.Pri
 		return auth.Principal{}, auth.ErrUnauthenticated
 	case "owner":
 		return auth.Principal{UserID: "owner", DeviceID: "owner-dev", ServerOwner: true}, nil
+	case "display":
+		return auth.Principal{UserID: "owner", DeviceID: "owner-dev", ServerOwner: true, Display: 1}, nil
 	default:
 		return auth.Principal{UserID: u, DeviceID: u + "-dev"}, nil
 	}
@@ -246,7 +261,10 @@ func newSpotifyFixture(t *testing.T) *spotifyFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := newSpotifyService(cfg, st, headerAuth{rooms: map[string]int64{"main": r.ID, "other": other.ID}}, func(int64) rules.Permissions { return testPerms{} }, discard())
+	svc, err := newSpotifyService(t.Context(), cfg, st, headerAuth{rooms: map[string]int64{"main": r.ID, "other": other.ID}}, func(int64) rules.Permissions { return testPerms{} }, discard(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	svc.timings = spotify.Timings{StartPoll: 5 * time.Millisecond, StartTimeout: time.Second, MidPoll: 50 * time.Millisecond,
 		StopSettle: 10 * time.Millisecond}
 	svc.stopWithin = 500 * time.Millisecond
@@ -780,5 +798,42 @@ func TestSpotifyTransferKeepsTheRoomWhilePlaybackWontStop(t *testing.T) {
 	code, out, _ := f.call("host", "PUT", "/api/rooms/main/spotify", map[string]any{"venueUse": true})
 	if code != http.StatusServiceUnavailable || !strings.Contains(fmt.Sprint(out["error"]), "Saved") {
 		t.Fatalf("venue while stuck: %d %v", code, out)
+	}
+}
+
+func TestSpotifyFillerFollowsWhetherTheRoomCanPlay(t *testing.T) {
+	f := newSpotifyFixture(t)
+	var changes atomic.Int32
+	f.svc.onChange = func() { changes.Add(1) }
+	cat := newCatalog(f.st, discard(), local.New(f.st, ""), nil, f.svc)
+	if got := cat.Unplayable(t.Context(), f.room); !slices.Equal(got, []string{"spotify"}) {
+		t.Fatalf("before setup: %v", got)
+	}
+	f.link()
+	f.enable()
+	if got := cat.Unplayable(t.Context(), f.room); len(got) != 0 {
+		t.Fatalf("linked and enabled: %v", got)
+	}
+	if changes.Load() < 2 {
+		t.Fatalf("%d change notifications for link and enable", changes.Load())
+	}
+	before := changes.Load()
+	until := time.Now().Add(50 * time.Millisecond)
+	if err := f.st.SetSpotifyQuotaUntil(t.Context(), until.UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.accountChanged()
+	if got := cat.Unplayable(t.Context(), f.room); !slices.Equal(got, []string{"spotify"}) {
+		t.Fatalf("resting: %v", got)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for changes.Load() < before+2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if changes.Load() < before+2 {
+		t.Fatal("rooms weren't told when the quota ended")
+	}
+	if got := cat.Unplayable(t.Context(), f.room); len(got) != 0 {
+		t.Fatalf("after the quota: %v", got)
 	}
 }

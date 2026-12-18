@@ -1,0 +1,226 @@
+{
+  "id": "minimal",
+  "specs": [
+    {
+      "key": "brightness",
+      "type": "choice",
+      "choices": [
+        "light",
+        "dark"
+      ]
+    },
+    {
+      "key": "color.background",
+      "type": "color"
+    },
+    {
+      "key": "color.backgroundAlt",
+      "type": "color"
+    },
+    {
+      "key": "color.surface",
+      "type": "color"
+    },
+    {
+      "key": "color.surfaceAlt",
+      "type": "color"
+    },
+    {
+      "key": "color.onSurface",
+      "type": "color"
+    },
+    {
+      "key": "color.muted",
+      "type": "color"
+    },
+    {
+      "key": "color.outline",
+      "type": "color"
+    },
+    {
+      "key": "color.accent",
+      "type": "color"
+    },
+    {
+      "key": "color.onAccent",
+      "type": "color"
+    },
+    {
+      "key": "color.danger",
+      "type": "color"
+    },
+    {
+      "key": "color.balloon",
+      "type": "color"
+    },
+    {
+      "key": "color.onBalloon",
+      "type": "color"
+    },
+    {
+      "key": "radius.tile",
+      "type": "number",
+      "min": 0.0,
+      "max": 48.0
+    },
+    {
+      "key": "radius.panel",
+      "type": "number",
+      "min": 0.0,
+      "max": 48.0
+    },
+    {
+      "key": "space.unit",
+      "type": "number",
+      "min": 2.0,
+      "max": 16.0
+    },
+    {
+      "key": "elevation",
+      "type": "number",
+      "min": 0.0,
+      "max": 24.0
+    },
+    {
+      "key": "avatar.red",
+      "type": "color"
+    },
+    {
+      "key": "avatar.orange",
+      "type": "color"
+    },
+    {
+      "key": "avatar.amber",
+      "type": "color"
+    },
+    {
+      "key": "avatar.green",
+      "type": "color"
+    },
+    {
+      "key": "avatar.teal",
+      "type": "color"
+    },
+    {
+      "key": "avatar.blue",
+      "type": "color"
+    },
+    {
+      "key": "avatar.indigo",
+      "type": "color"
+    },
+    {
+      "key": "avatar.pink",
+      "type": "color"
+    },
+    {
+      "key": "rule.width",
+      "type": "number",
+      "min": 0.5,
+      "max": 4.0
+    }
+  ],
+  "defaults": {
+    "brightness": "light",
+    "color.background": "#FFF6F4EF",
+    "color.backgroundAlt": "#FFF6F4EF",
+    "color.surface": "#FFFFFFFF",
+    "color.surfaceAlt": "#FFECE9E1",
+    "color.onSurface": "#FF151515",
+    "color.muted": "#FF5E5E5E",
+    "color.outline": "#FF151515",
+    "color.accent": "#FFD7261E",
+    "color.onAccent": "#FFFFFFFF",
+    "color.danger": "#FFB3141B",
+    "color.balloon": "#FF151515",
+    "color.onBalloon": "#FF151515",
+    "radius.tile": 0.0,
+    "radius.panel": 0.0,
+    "space.unit": 6.0,
+    "elevation": 0.0,
+    "avatar.red": "#FFD7261E",
+    "avatar.orange": "#FFE2711D",
+    "avatar.amber": "#FFE8B10E",
+    "avatar.green": "#FF2E7D32",
+    "avatar.teal": "#FF00796B",
+    "avatar.blue": "#FF1F4FB8",
+    "avatar.indigo": "#FF34306E",
+    "avatar.pink": "#FFC2185B",
+    "rule.width": 1.0
+  },
+  "fx": [],
+  "contrast": [
+    {
+      "label": "Text on surfaces",
+      "fg": {
+        "key": "color.onSurface",
+        "alpha": 1.0
+      },
+      "base": "color.surface",
+      "min": 4.5
+    },
+    {
+      "label": "Text on the background",
+      "fg": {
+        "key": "color.onSurface",
+        "alpha": 1.0
+      },
+      "base": "color.background",
+      "min": 4.5
+    },
+    {
+      "label": "Secondary text",
+      "fg": {
+        "key": "color.muted",
+        "alpha": 1.0
+      },
+      "base": "color.surface",
+      "min": 4.5
+    },
+    {
+      "label": "Secondary text on the background",
+      "fg": {
+        "key": "color.muted",
+        "alpha": 1.0
+      },
+      "base": "color.background",
+      "min": 4.5
+    },
+    {
+      "label": "Dedications",
+      "fg": {
+        "key": "color.onBalloon",
+        "alpha": 1.0
+      },
+      "base": "color.background",
+      "min": 4.5
+    },
+    {
+      "label": "Buttons",
+      "fg": {
+        "key": "color.onAccent",
+        "alpha": 1.0
+      },
+      "base": "color.accent",
+      "min": 4.5
+    },
+    {
+      "label": "Accent highlights",
+      "fg": {
+        "key": "color.accent",
+        "alpha": 1.0
+      },
+      "base": "color.background",
+      "min": 3.0
+    },
+    {
+      "label": "Skip votes",
+      "fg": {
+        "key": "color.danger",
+        "alpha": 1.0
+      },
+      "base": "color.surface",
+      "min": 3.0
+    }
+  ]
+}

@@ -109,7 +109,7 @@ func (s *Source) Resolve(ctx context.Context, ref source.TrackRef) (source.Track
 
 // Art fetches cover art from Spotify's image CDN. Only image ids are accepted, never URLs.
 func (s *Source) Art(ctx context.Context, ref source.ArtRef) (io.ReadCloser, string, error) {
-	if ref.Source != ID || !imageID.MatchString(ref.ID) {
+	if ref.Source != ID || !imageID.MatchString(ref.ID) || s.a.cfg.ClientID() == "" {
 		return nil, "", source.ErrNotFound
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.a.cfg.ImageURL+"/"+ref.ID, nil)

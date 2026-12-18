@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -187,13 +188,14 @@ func ruleFromProto(pr *kookboxv1.PolicyRule) (rules.Rule, error) {
 	return r, nil
 }
 
-func (r *Room) zone(name string) *time.Location {
+// Zone loads a room's IANA time zone; empty or unloadable names fall back to the server's.
+func Zone(name string, log *slog.Logger) *time.Location {
 	if name == "" {
 		return time.Local
 	}
 	loc, err := time.LoadLocation(name)
 	if err != nil {
-		r.log.Error("room time zone unavailable; using the server's", "zone", name, "err", err)
+		log.Error("room time zone unavailable; using the server's", "zone", name, "err", err)
 		return time.Local
 	}
 	return loc
@@ -218,7 +220,7 @@ func (r *Room) loadQuotas(ctx context.Context) error {
 	if set.Members == nil {
 		set.Members = map[string]map[rules.Permission]rules.Policy{}
 	}
-	r.q.set, r.q.loc = set, r.zone(set.TimeZone)
+	r.q.set, r.q.loc = set, Zone(set.TimeZone, r.log)
 	r.q.uses = map[quotaKey][]time.Time{}
 	for _, c := range charges {
 		k := quotaKey{c.UserID, c.Permission}
@@ -394,9 +396,13 @@ func (r *Room) refreshWindows() {
 }
 
 func (r *Room) dropSub(sub gateway.Subscription) {
+	_, joined := r.subs[sub]
 	delete(r.subs, sub)
 	delete(r.q.sent, sub)
 	delete(r.q.due, sub)
+	if joined {
+		r.disconnected(sub)
+	}
 }
 
 func (r *Room) armPolicyTimer() {
@@ -431,6 +437,7 @@ func (r *Room) policyTick(ctx context.Context, m msgPolicyTick) {
 }
 
 func (r *Room) memberChanged(ctx context.Context, m msgMemberChanged) {
+	r.broadcastMemberChanged(m.user)
 	pols, err := r.cfg.Store.MemberPolicies(ctx, r.cfg.ID, m.user)
 	if err != nil && pols == nil {
 		r.log.Error("reloading member policies", "user", m.user, "err", err)
@@ -502,6 +509,7 @@ func (r *Room) setTimeZone(m msgSetTimeZone) *kookboxv1.Error {
 		return rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
 	}
 	r.q.set.TimeZone, r.q.loc = m.zone, m.loc
+	r.ov.changed = true
 	r.pushWindows("")
 	r.armPolicyTimer()
 	return nil

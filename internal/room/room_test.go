@@ -1,6 +1,7 @@
 package room
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -266,6 +267,9 @@ func TestJoinSnapshotAndResume(t *testing.T) {
 		if !resume.result.GetResumed() || resume.snapshotCount() != 0 {
 			t.Fatalf("resume: %v", resume.result)
 		}
+		if len(resume.myRatings) != 1 || resume.myRatings[0].GetEntryId() != now.head || resume.myRatings[0].GetTrack() == nil {
+			t.Fatalf("resume rating: %v, playing %s", resume.myRatings, now.head)
+		}
 		var seqs []uint64
 		for _, ev := range resume.events {
 			seqs = append(seqs, ev.GetSeq())
@@ -435,6 +439,36 @@ func TestPanicLoopClosesRoom(t *testing.T) {
 		r.Join(s, "", 0)
 		if s.err.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE {
 			t.Fatalf("join on a closed room: %v", s.err)
+		}
+	})
+}
+
+func TestStoppingRoomDoesNotRecoverFromCancelledWork(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var logs bytes.Buffer
+		store := newMemStore(10, song)
+		p := &scriptedPlayer{}
+		r, cancel := startRoom(t, Config{Store: store, Players: p.factory(), Upcoming: 3,
+			Logger: slog.New(slog.NewTextHandler(&logs, nil))})
+		sub := &subscriber{}
+		join(t, r, sub, "", 0)
+		store.mu.Lock()
+		store.onCommit = func() error {
+			cancel()
+			return context.Canceled
+		}
+		store.mu.Unlock()
+		_, e := r.Request(context.Background(), auth.Principal{UserID: "dev:amy"},
+			&kookboxv1.Request{Target: &kookboxv1.Request_Track{Track: &kookboxv1.TrackRef{Source: "local", Id: "9"}}})
+		if e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE {
+			t.Fatalf("got %v, want UNAVAILABLE", e)
+		}
+		<-r.Done()
+		if strings.Contains(logs.String(), "level=ERROR") {
+			t.Fatalf("stopping room logged an error:\n%s", logs.String())
+		}
+		if n := sub.snapshotCount(); n != 1 {
+			t.Fatalf("%d snapshots, want no resync while stopping", n)
 		}
 	})
 }
@@ -803,6 +837,9 @@ func TestProgressFollowsTheStream(t *testing.T) {
 		if g := snap.GetNowPlayingProgress(); g.GetAtStreamPosMs() != 52000 || g.GetElapsedMs() != 18500 || !g.GetRunning() {
 			t.Fatalf("snapshot progress %v", g)
 		}
+		if at, now := snap.GetNowPlayingProgress().GetAtUnixMs(), time.Now().UnixMilli(); at <= 0 || at > now {
+			t.Fatalf("snapshot progress taken at %d, now %d", at, now)
+		}
 		checkModel(t, r, sub)
 	})
 }
@@ -826,19 +863,42 @@ func TestProgressAfterPausedStart(t *testing.T) {
 	})
 }
 
-func TestTimerPlayerHasNoProgress(t *testing.T) {
+func TestProgressOffTheStreamFollowsTheClock(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r, p, _, sub := scripted(t, 5, 2)
 		sub.progress = true
 		stateOf(t, r)
 		id := p.lastCue()
-		p.send(PlayerEvent{Kind: Started, EntryID: id})
-		p.send(PlayerEvent{Kind: Paused, EntryID: id})
+		p.send(PlayerEvent{Kind: Started, EntryID: id, Elapsed: 2 * time.Second})
+		time.Sleep(3 * time.Second)
+		p.send(PlayerEvent{Kind: HeldExternally, EntryID: id, Elapsed: 5 * time.Second})
+		time.Sleep(10 * time.Second)
+		p.send(PlayerEvent{Kind: Paused, Pos: 60 * time.Second, OnStream: true})
+		p.send(PlayerEvent{Kind: ReleasedExternally, EntryID: id, Elapsed: 5 * time.Second})
+		time.Sleep(4 * time.Second)
+		p.send(PlayerEvent{Kind: Stalled, EntryID: id})
+		p.send(PlayerEvent{Kind: Unstalled, EntryID: "other", Elapsed: time.Minute})
+		time.Sleep(5 * time.Second)
+		p.send(PlayerEvent{Kind: Unstalled, EntryID: id, Elapsed: 8 * time.Second})
+		time.Sleep(time.Second)
+		p.send(PlayerEvent{Kind: Stalled, EntryID: id})
 		stateOf(t, r)
+
+		want := []string{
+			id + "@0:2000:true",
+			id + "@0:5000:false",
+			id + "@0:5000:true",
+			id + "@0:9000:false",
+			id + "@0:8000:true",
+			id + "@0:9000:false",
+		}
+		if got := progressEvents(sub); !slices.Equal(got, want) {
+			t.Fatalf("progress events %v, want %v", got, want)
+		}
 		late := &subscriber{}
 		join(t, r, late, "", 0)
-		if late.events[0].GetSnapshot().NowPlayingProgress != nil || progressEvents(sub) != nil {
-			t.Fatal("progress without a stream")
+		if g := late.events[0].GetSnapshot().GetNowPlayingProgress(); g.GetElapsedMs() != 9000 || g.GetRunning() || g.GetAtUnixMs() != time.Now().UnixMilli() {
+			t.Fatalf("snapshot progress %v", g)
 		}
 	})
 }
@@ -936,6 +996,35 @@ func TestGraceKeepsTheEndedTrackState(t *testing.T) {
 		tcs := sub.trackChanges()
 		if last := tcs[len(tcs)-1].GetTrackChanged(); last.Entry != nil || last.GetStartsAtStreamPosMs() != 6000 {
 			t.Fatalf("idle TrackChanged %v", last)
+		}
+		if end := lastEnding(t, sub); end.GetEntryId() != id || end.GetElapsedMs() != 3500 {
+			t.Fatalf("ending %v, want %s after 3500 ms", end, id)
+		}
+	})
+}
+
+func TestOffStreamProgressFollowsSeeksAndTheRoomsTransport(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := &scriptedPlayer{}
+		r, _ := startRoom(t, Config{Store: newMemStore(5, song), Players: p.factory(), Upcoming: 2, Permissions: ctrlPerms})
+		sub := &subscriber{progress: true}
+		join(t, r, sub, "", 0)
+		stateOf(t, r)
+		id := p.lastCue()
+		p.send(PlayerEvent{Kind: Started, EntryID: id, Elapsed: 2 * time.Second})
+		time.Sleep(3 * time.Second)
+		p.send(PlayerEvent{Kind: Seeked, EntryID: id})
+		time.Sleep(4 * time.Second)
+		if _, e := r.SetTransport(context.Background(), auth.Principal{UserID: "amy"}, &kookboxv1.SetTransport{Paused: true}); e != nil {
+			t.Fatal(e)
+		}
+		time.Sleep(5 * time.Second)
+		p.send(PlayerEvent{Kind: Seeked, EntryID: id, Elapsed: 30 * time.Second})
+		stateOf(t, r)
+
+		want := []string{id + "@0:2000:true", id + "@0:0:true", id + "@0:4000:false", id + "@0:30000:false"}
+		if got := progressEvents(sub); !slices.Equal(got, want) {
+			t.Fatalf("progress events %v, want %v", got, want)
 		}
 	})
 }

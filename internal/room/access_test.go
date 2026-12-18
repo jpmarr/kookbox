@@ -76,7 +76,7 @@ func TestJoinNeedsMembership(t *testing.T) {
 
 func TestPermissionLostInTheMailboxIsDenied(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		perms := &mutablePerms{u: userPerms{"amy": {rules.Volume: true, rules.Transport: true, rules.Skip: true, rules.RequestTrack: true}}}
+		perms := &mutablePerms{u: userPerms{"amy": {rules.Volume: true, rules.Transport: true, rules.Skip: true, rules.RequestTrack: true, rules.ManageRoom: true}}}
 		f := &pollFixture{store: newMemStore(8, song), p: &scriptedPlayer{}, sub: &subscriber{}}
 		f.r, f.cancel = startRoom(t, Config{Store: f.store, Players: f.p.factory(), Upcoming: 3, Permissions: perms})
 		join(t, f.r, f.sub, "", 0)
@@ -86,7 +86,7 @@ func TestPermissionLostInTheMailboxIsDenied(t *testing.T) {
 		release := make(chan struct{})
 		go f.r.do(func() { <-release })
 		synctest.Wait()
-		results := make(chan *kookboxv1.Error, 4)
+		results := make(chan *kookboxv1.Error, 5)
 		go func() {
 			_, e := f.r.SetVolume(context.Background(), amy, &kookboxv1.SetVolume{Volume: 10})
 			results <- e
@@ -97,12 +97,16 @@ func TestPermissionLostInTheMailboxIsDenied(t *testing.T) {
 		}()
 		go func() { results <- f.skip("amy", f.head) }()
 		go func() { results <- f.requestAs("amy", 7) }()
+		go func() {
+			_, e := f.r.ListRoomEvents(context.Background(), amy, &kookboxv1.ListRoomEvents{})
+			results <- e
+		}()
 		synctest.Wait()
-		for _, p := range []rules.Permission{rules.Volume, rules.Transport, rules.Skip, rules.RequestTrack} {
+		for _, p := range []rules.Permission{rules.Volume, rules.Transport, rules.Skip, rules.RequestTrack, rules.ManageRoom} {
 			perms.set("amy", p, false)
 		}
 		close(release)
-		for range 4 {
+		for range 5 {
 			if e := <-results; code(e) != denied {
 				t.Errorf("queued command after demotion: %v", e)
 			}

@@ -108,6 +108,10 @@ func (f *fakeRoom) Skip(_ context.Context, _ auth.Principal, req *kookboxv1.Skip
 	return &kookboxv1.SkipResult{}, nil
 }
 
+func (f *fakeRoom) ClearDedication(_ context.Context, _ auth.Principal, _ *kookboxv1.ClearDedication) (*kookboxv1.ClearDedicationResult, *kookboxv1.Error) {
+	return &kookboxv1.ClearDedicationResult{}, nil
+}
+
 func (f *fakeRoom) Vote(_ context.Context, _ auth.Principal, req *kookboxv1.Vote) (*kookboxv1.VoteResult, *kookboxv1.Error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -150,6 +154,26 @@ func (f *fakeRoom) SetPolicy(_ context.Context, _ auth.Principal, req *kookboxv1
 
 func (f *fakeRoom) SetRoomTimeZone(_ context.Context, _ auth.Principal, req *kookboxv1.SetRoomTimeZone) (*kookboxv1.SetRoomTimeZoneResult, *kookboxv1.Error) {
 	return control(f, req, &kookboxv1.SetRoomTimeZoneResult{})
+}
+
+func (f *fakeRoom) UpdateRoomTheme(_ context.Context, _ auth.Principal, req *kookboxv1.UpdateRoomTheme) (*kookboxv1.UpdateRoomThemeResult, *kookboxv1.Error) {
+	return control(f, req, &kookboxv1.UpdateRoomThemeResult{})
+}
+
+func (f *fakeRoom) PutRoomEvent(_ context.Context, _ auth.Principal, req *kookboxv1.PutRoomEvent) (*kookboxv1.PutRoomEventResult, *kookboxv1.Error) {
+	return control(f, req, &kookboxv1.PutRoomEventResult{})
+}
+
+func (f *fakeRoom) DeleteRoomEvent(_ context.Context, _ auth.Principal, req *kookboxv1.DeleteRoomEvent) (*kookboxv1.DeleteRoomEventResult, *kookboxv1.Error) {
+	return control(f, req, &kookboxv1.DeleteRoomEventResult{})
+}
+
+func (f *fakeRoom) ListRoomEvents(_ context.Context, _ auth.Principal, req *kookboxv1.ListRoomEvents) (*kookboxv1.ListRoomEventsResult, *kookboxv1.Error) {
+	return control(f, req, &kookboxv1.ListRoomEventsResult{})
+}
+
+func (f *fakeRoom) SetTrackSeasons(_ context.Context, _ auth.Principal, req *kookboxv1.SetTrackSeasons) (*kookboxv1.SetTrackSeasonsResult, *kookboxv1.Error) {
+	return control(f, req, &kookboxv1.SetTrackSeasonsResult{})
 }
 
 func (f *fakeRoom) publish(body func(*kookboxv1.Event)) *kookboxv1.Event {

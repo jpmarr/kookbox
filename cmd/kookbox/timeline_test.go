@@ -405,7 +405,7 @@ type timeline struct {
 }
 
 type cueTap struct {
-	room.Player
+	*segmentPlayer
 	tl *timeline
 }
 
@@ -420,7 +420,7 @@ func (c cueTap) Cue(it *room.Item) {
 		c.tl.sides[it.EntryID] = side
 		c.tl.mu.Unlock()
 	}
-	c.Player.Cue(it)
+	c.segmentPlayer.Cue(it)
 }
 
 type timelineOpts struct {
@@ -500,7 +500,7 @@ func newTimeline(t *testing.T, o timelineOpts) *timeline {
 			return nil, nil, err
 		}
 		tl.seg = p
-		return cueTap{Player: p, tl: tl}, stop, nil
+		return cueTap{segmentPlayer: p.(*segmentPlayer), tl: tl}, stop, nil
 	}
 	tl.room = room.New(room.Config{ID: rm.ID, Slug: "main", Store: &soakStore{SQLStore: room.NewSQLStore(st), next: patternDraws(o.order, localIDs, spotIDs)}, Players: players,
 		Permissions: simRouterPerms{}, Logger: discard(), Upcoming: 3, PollDuration: 150 * time.Millisecond,
@@ -610,6 +610,18 @@ func (tl *timeline) transport(paused bool) {
 	if _, e := tl.room.SetTransport(tl.ctx(), tl.principal(), &kookboxv1.SetTransport{Paused: paused}); e != nil {
 		tl.t.Fatalf("transport: %v", e)
 	}
+}
+
+func (tl *timeline) resumeAfterPausedSkip(cur string, asked time.Time) {
+	tl.t.Helper()
+	tl.waitFor(2*time.Second, "end of "+cur, func() bool { return tl.seen(cur, room.Ended) })
+	time.Sleep(150 * time.Millisecond)
+	resumed := time.Now()
+	if starts := tl.log.startsBetween(asked, resumed); len(starts) > 0 {
+		tl.t.Fatalf("%s started while the room was paused", starts[0].key)
+	}
+	tl.pauseWindow(asked, resumed)
+	tl.transport(false)
 }
 
 func (tl *timeline) pauseWindow(from, to time.Time) {
@@ -734,24 +746,22 @@ func TestTimelineSkipPaths(t *testing.T) {
 		case 1:
 			tl.voteOff(cur)
 		case 2:
+			held := room.Stalled
 			if side == deviceSideName {
 				tl.dev.hostPause()
+				held = room.HeldExternally
 			} else {
 				tl.stream.stall(true)
 			}
-			tl.waitFor(2*time.Second, "stall of "+cur, func() bool { return tl.seen(cur, room.Stalled) })
+			tl.waitFor(2*time.Second, "hold of "+cur, func() bool { return tl.seen(cur, held) })
 			tl.skip()
+			if held == room.HeldExternally {
+				tl.resumeAfterPausedSkip(cur, asked)
+			}
 		case 3:
 			tl.transport(true)
 			tl.skip()
-			tl.waitFor(2*time.Second, "end of "+cur, func() bool { return tl.seen(cur, room.Ended) })
-			time.Sleep(150 * time.Millisecond)
-			resumed := time.Now()
-			if starts := tl.log.startsBetween(asked, resumed); len(starts) > 0 {
-				t.Fatalf("%s started while the room was paused", starts[0].key)
-			}
-			tl.pauseWindow(asked, resumed)
-			tl.transport(false)
+			tl.resumeAfterPausedSkip(cur, asked)
 		}
 		tl.waitFor(2*time.Second, "end of "+cur, func() bool { return tl.seen(cur, room.Ended) })
 		if i%4 != 1 && i%4 != 3 {

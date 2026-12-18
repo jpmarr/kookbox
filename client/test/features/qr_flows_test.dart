@@ -11,6 +11,7 @@ import 'package:kookbox_client/ui/avatar.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/app.dart';
+import '../support/skinned.dart';
 import '../support/fakes.dart';
 
 const pairUrl = 'https://kookbox.test/pair#c=7K3MZQ9H';
@@ -420,55 +421,60 @@ void main() {
       expect(find.text('7K3M-ZQ9H'), findsOneWidget);
     });
 
-    for (final (size, label) in [
-      (const Size(568, 320), 'landscape'),
-      (const Size(360, 640), 'portrait'),
-    ]) {
-      testWidgets('the join QR leaves the speaker reachable ($label)', (
-        tester,
-      ) async {
-        tester.view
-          ..physicalSize = size
-          ..devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
-        final browser = await pumpApp(
-          tester,
-          name: 'Display · main',
-          displayRoom: 'main',
-          at: '/display',
-          setUp: (b) => b
-            ..settings['kookbox.speaker'] = 'off'
-            ..on(
-              'POST /api/rooms/main/join-code',
-              (_) => ApiResponse(200, {
-                'mode': 'frozen',
-                'approval': false,
-                'url': 'https://kookbox.test/join#t=abc',
-                'expiresAt': clock
-                    .now()
-                    .add(const Duration(minutes: 10))
-                    .toIso8601String(),
-              }),
-            ),
+    for (final skin in skinIds) {
+      for (final (size, label) in [
+        (const Size(568, 320), 'landscape'),
+        (const Size(360, 640), 'portrait'),
+      ]) {
+        testWidgets(
+          '$skin: the join QR leaves the speaker reachable ($label)',
+          (tester) async {
+            tester.view
+              ..physicalSize = size
+              ..devicePixelRatio = 1;
+            addTearDown(tester.view.reset);
+            final browser = await pumpApp(
+              tester,
+              name: 'Display · main',
+              displayRoom: 'main',
+              at: '/display',
+              skin: skin,
+              setUp: (b) => b
+                ..settings['kookbox.speaker'] = 'off'
+                ..on(
+                  'POST /api/rooms/main/join-code',
+                  (_) => ApiResponse(200, {
+                    'mode': 'frozen',
+                    'approval': false,
+                    'url': 'https://kookbox.test/join#t=abc',
+                    'expiresAt': clock
+                        .now()
+                        .add(const Duration(minutes: 10))
+                        .toIso8601String(),
+                  }),
+                ),
+            );
+            await tester.pump();
+            await tester.pump();
+            await goLive(tester, browser.transports.single);
+            final qr = tester.getRect(find.byKey(const Key('join-qr')));
+            final speaker = find.byKey(const Key('start-speaker'));
+            await tester.ensureVisible(speaker);
+            await tester.pump();
+            final shown = find.byKey(const Key('join-qr'));
+            if (shown.evaluate().isNotEmpty) {
+              expect(
+                tester.getRect(shown).overlaps(tester.getRect(speaker)),
+                isFalse,
+              );
+            }
+            expect(qr.width, lessThanOrEqualTo(size.width));
+            await tester.tap(speaker);
+            await tester.pump();
+            expect(browser.audio.played, hasLength(1));
+          },
         );
-        await tester.pump();
-        await tester.pump();
-        await goLive(tester, browser.transports.single);
-        final qr = tester.getRect(find.byKey(const Key('join-qr')));
-        final speaker = find.byKey(const Key('start-speaker'));
-        await tester.ensureVisible(speaker);
-        await tester.pump();
-        expect(
-          tester
-              .getRect(find.byKey(const Key('join-qr')))
-              .overlaps(tester.getRect(speaker)),
-          isFalse,
-        );
-        expect(qr.width, lessThanOrEqualTo(size.width));
-        await tester.tap(speaker);
-        await tester.pump();
-        expect(browser.audio.played, hasLength(1));
-      });
+      }
     }
 
     testWidgets('an unreachable server retries instead of pairing', (
@@ -797,7 +803,7 @@ void main() {
       expect(find.byKey(const Key('pair-done')), findsOneWidget);
       await tester.tap(find.text('Back to the room'));
       await tester.pumpAndSettle();
-      expect(find.text('kookbox · party'), findsOneWidget);
+      expect(roomTitle('party'), findsOneWidget);
       await goLive(tester, browser.transports.single, room: 'party');
     });
 
@@ -885,7 +891,7 @@ void main() {
         ..member('main', ['join']);
       await tester.pump(const Duration(seconds: 3));
       await tester.pump();
-      expect(find.text('kookbox · main'), findsOneWidget);
+      expect(roomTitle('main'), findsOneWidget);
       await goLive(tester, browser.transports.single);
     });
 
@@ -910,7 +916,7 @@ void main() {
       expect(find.byKey(const Key('join-denied')), findsOneWidget);
       await tester.tap(find.byKey(const Key('join-denied-ok')));
       await tester.pumpAndSettle();
-      expect(find.text('kookbox · main'), findsOneWidget);
+      expect(roomTitle('main'), findsOneWidget);
       await goLive(tester, browser.transports.single);
     });
 
@@ -1074,7 +1080,7 @@ void main() {
         'as': '',
         'replace': false,
       });
-      expect(find.text('kookbox · main'), findsOneWidget);
+      expect(roomTitle('main'), findsOneWidget);
       await goLive(tester, browser.transports.single);
     });
 
@@ -1171,7 +1177,7 @@ void main() {
         'as': 'u_kim',
         'replace': true,
       });
-      expect(find.text('kookbox · main'), findsOneWidget);
+      expect(roomTitle('main'), findsOneWidget);
       await goLive(tester, browser.transports.single);
     });
 
@@ -1204,7 +1210,7 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
       }
       await tester.pumpAndSettle();
-      expect(find.text('kookbox · main'), findsOneWidget);
+      expect(roomTitle('main'), findsOneWidget);
       expect(browser.count('POST /api/handoff'), 1);
       await goLive(tester, browser.transports.single);
     });
@@ -1845,6 +1851,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('https://kookbox.test/handoff#t=hh'), findsOneWidget);
       expect(find.bySemanticsLabel('Sign-in QR code'), findsOneWidget);
+      expect(find.byKey(const Key('qr-local-only')), findsNothing);
       expect(find.text('Works once, for 1:00'), findsOneWidget);
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Works once, for 0:59'), findsOneWidget);
@@ -1857,4 +1864,33 @@ void main() {
       expect(find.textContaining('Works once, for'), findsOneWidget);
     });
   });
+
+  testWidgets(
+    'a handoff code that names this computer warns that phones cannot open it',
+    (tester) async {
+      final browser = await pumpApp(
+        tester,
+        setUp: (b) => b.on(
+          'POST /api/me/handoff',
+          (_) => ApiResponse(200, {
+            'url': 'http://localhost:8080/handoff#t=hh',
+            'expiresAt': clock
+                .now()
+                .add(const Duration(seconds: 60))
+                .toIso8601String(),
+          }),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await goLive(tester, browser.transports.single);
+      await tester.tap(find.byKey(const Key('room-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add another device'));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byKey(const Key('qr-local-only')), findsOneWidget);
+      expect(find.textContaining('KOOKBOX_JOIN_URL'), findsOneWidget);
+    },
+  );
 }

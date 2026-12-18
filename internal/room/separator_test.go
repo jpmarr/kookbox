@@ -1,0 +1,206 @@
+package room
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
+	"github.com/jpmarr/kookbox/internal/auth"
+	"github.com/jpmarr/kookbox/internal/rules"
+)
+
+var dropPerms = perms{rules.RequestTrack: true, rules.Skip: true, rules.Vote: true, rules.BanTrack: true}
+
+// separatedRoom queues "rA4 fB2 rA5 fC3": fB2 alone keeps the two A requests apart.
+func separatedRoom(t *testing.T, artists string, cfg Config) (*Room, *memStore, *scriptedPlayer, *subscriber) {
+	t.Helper()
+	store := newMemStore(len(artists), song)
+	for i, a := range artists {
+		store.setArtist(int64(a-'A')+1, int64(i+1))
+	}
+	p := &scriptedPlayer{}
+	cfg.Store, cfg.Players, cfg.Upcoming, cfg.Permissions = store, p.factory(), 4, dropPerms
+	r, _ := startRoom(t, cfg)
+	sub := &subscriber{}
+	join(t, r, sub, "", 0)
+	startCued(t, r, p)
+	mustAsk(t, r, trackReq(4))
+	mustAsk(t, r, trackReq(5))
+	wantQueue(t, r, sub, "rA4 fB2 rA5 fC3")
+	return r, store, p, sub
+}
+
+func entryOf(t *testing.T, r *Room, trackID int64) string {
+	t.Helper()
+	var key string
+	r.do(func() {
+		for _, e := range r.upcoming {
+			if e.Track.ID == trackID {
+				key = e.key()
+			}
+		}
+	})
+	if key == "" {
+		t.Fatalf("track %d not queued", trackID)
+	}
+	return key
+}
+
+func lastQueueOps(sub *subscriber, reason kookboxv1.QueueChangeReason) []*kookboxv1.QueueOp {
+	sub.mu.Lock()
+	defer sub.mu.Unlock()
+	for _, ev := range slices.Backward(sub.events) {
+		if q := ev.GetQueueChanged(); q != nil && q.GetReason() == reason {
+			return q.GetOps()
+		}
+	}
+	return nil
+}
+
+func wantOps(t *testing.T, sub *subscriber, reason kookboxv1.QueueChangeReason, want string) {
+	t.Helper()
+	var got []string
+	for _, op := range lastQueueOps(sub, reason) {
+		switch {
+		case op.GetInsert() != nil:
+			got = append(got, "insert")
+		case op.GetRemove() != nil:
+			got = append(got, "remove")
+		case op.GetMove() != nil:
+			got = append(got, "move")
+		case op.GetUpdate() != nil:
+			got = append(got, "update")
+		}
+	}
+	if s := strings.Join(got, " "); s != want {
+		t.Fatalf("%v ops %q, want %q", reason, s, want)
+	}
+}
+
+func TestSkippedSeparatorIsReplaced(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, _, sub := separatedRoom(t, "XBCAADE", Config{})
+		if _, e := r.Skip(context.Background(), auth.Principal{UserID: "amy"}, &kookboxv1.Skip{EntryId: entryOf(t, r, 2)}); e != nil {
+			t.Fatal(e)
+		}
+		wantQueue(t, r, sub, "rA4 fD6 rA5 fC3")
+		wantOps(t, sub, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_TRACK_SKIPPED, "remove insert")
+	})
+}
+
+func TestVotedOffSeparatorIsReplaced(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, _, sub := separatedRoom(t, "XBCAADE", Config{})
+		if _, e := r.Vote(context.Background(), auth.Principal{UserID: "cat"}, &kookboxv1.Vote{EntryId: entryOf(t, r, 2), Choice: skip}); e != nil {
+			t.Fatal(e)
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		wantQueue(t, r, sub, "rA4 fD6 rA5 fC3")
+		wantOps(t, sub, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_TRACK_VOTED, "remove insert")
+	})
+}
+
+func TestFailedSeparatorIsReplaced(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, p, sub := separatedRoom(t, "XBCAADE", Config{})
+		p.send(PlayerEvent{Kind: Failed, EntryID: entryOf(t, r, 2)})
+		wantQueue(t, r, sub, "rA4 fD6 rA5 fC3")
+		wantOps(t, sub, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_ERRORED, "remove insert")
+	})
+}
+
+func TestSeparatorRemovedFromLibraryIsReplaced(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, store, _, sub := separatedRoom(t, "XBCAADE", Config{})
+		store.remove(2)
+		r.LibraryChanged()
+		wantQueue(t, r, sub, "rA4 fD6 rA5 fC3")
+		wantOps(t, sub, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UNSPECIFIED, "remove insert")
+	})
+}
+
+func TestBannedSeparatorIsReplaced(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, _, sub := separatedRoom(t, "XBCAADE", Config{})
+		if _, e := r.Ban(context.Background(), auth.Principal{UserID: "amy"}, &kookboxv1.Ban{Target: trackTarget(2)}); e != nil {
+			t.Fatal(e)
+		}
+		wantQueue(t, r, sub, "rA4 fD6 rA5 fC3")
+		wantOps(t, sub, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_BANNED, "remove insert")
+	})
+}
+
+func TestSkippedSeparatorWithNothingToDrawMovesATrailingFiller(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, _, sub := separatedRoom(t, "XBCAA", Config{})
+		if _, e := r.Skip(context.Background(), auth.Principal{UserID: "amy"}, &kookboxv1.Skip{EntryId: entryOf(t, r, 2)}); e != nil {
+			t.Fatal(e)
+		}
+		if got := queueOf(t, r); got[:11] != "rA4 fC3 rA5" {
+			t.Fatalf("queue %q, want the trailing fC3 moved between the A requests", got)
+		}
+		checkModel(t, r, sub)
+		wantOps(t, sub, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_TRACK_SKIPPED, "remove move")
+	})
+}
+
+func TestSkippedSeparatorWithConsecutiveArtistsAllowed(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, _, sub := separatedRoom(t, "XBCAADE", Config{})
+		r.do(func() { r.cfg.AllowConsecutiveArtists = true })
+		if _, e := r.Skip(context.Background(), auth.Principal{UserID: "amy"}, &kookboxv1.Skip{EntryId: entryOf(t, r, 2)}); e != nil {
+			t.Fatal(e)
+		}
+		wantQueue(t, r, sub, "rA4 rA5 fC3 fD6")
+		wantOps(t, sub, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_TRACK_SKIPPED, "remove")
+	})
+}
+
+func TestSkippedPlainFillerIsNotReplacedInPlace(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, _, sub := separatedRoom(t, "XBCAADE", Config{})
+		if _, e := r.Skip(context.Background(), auth.Principal{UserID: "amy"}, &kookboxv1.Skip{EntryId: entryOf(t, r, 3)}); e != nil {
+			t.Fatal(e)
+		}
+		wantQueue(t, r, sub, "rA4 fB2 rA5 fD6")
+		wantOps(t, sub, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_TRACK_SKIPPED, "remove")
+	})
+}
+
+func TestSeparatorDroppedWithTheRequestAfterItIsNotReplaced(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, store, _, sub := separatedRoom(t, "XBCAADE", Config{})
+		store.remove(2)
+		store.remove(5)
+		r.LibraryChanged()
+		wantQueue(t, r, sub, "rA4 fC3 fD6 fE7")
+		wantOps(t, sub, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UNSPECIFIED, "remove remove")
+	})
+}
+
+func TestLibraryDropsTwoSeparators(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, store, _, sub := separatedRoom(t, "XBCAADDEFG", Config{})
+		r.do(func() { r.cfg.Upcoming = 9 })
+		mustAsk(t, r, trackReq(6))
+		mustAsk(t, r, trackReq(7))
+		before := queueOf(t, r)
+		store.remove(2)
+		store.remove(3)
+		r.LibraryChanged()
+		checkModel(t, r, sub)
+		var up []*Entry
+		r.do(func() { up = slices.Clone(r.upcoming) })
+		for i := 1; i < len(up); i++ {
+			a, b := up[i-1], up[i]
+			if a.Kind == Request && b.Kind == Request && a.Track.ArtistID == b.Track.ArtistID {
+				t.Fatalf("queue %q (was %q): same-artist requests adjacent", queueOf(t, r), before)
+			}
+		}
+	})
+}

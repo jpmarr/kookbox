@@ -20,6 +20,7 @@ dependencies:
   protobuf: ^6.1.0
   qr: ^4.0.1
   web: ^1.1.2
+  flame: ^1.38.2
 
 dev_dependencies:
   flutter_test:
@@ -29,3 +30,13 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/demo/
+    - assets/fonts/Figtree-OFL.txt
+  shaders:
+    - shaders/neo_gel_bg.frag
+    - shaders/gel.frag
+  fonts:
+    - family: Figtree
+      fonts:
+        - asset: assets/fonts/Figtree-Variable.ttf

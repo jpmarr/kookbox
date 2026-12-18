@@ -318,7 +318,7 @@ func (q *Queries) GetMembership(ctx context.Context, arg GetMembershipParams) (M
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, name, server_owner, created_at, avatar FROM users WHERE id = ?
+SELECT id, name, server_owner, created_at, avatar, description, public_ratings FROM users WHERE id = ?
 `
 
 func (q *Queries) GetUser(ctx context.Context, id string) (User, error) {
@@ -330,6 +330,8 @@ func (q *Queries) GetUser(ctx context.Context, id string) (User, error) {
 		&i.ServerOwner,
 		&i.CreatedAt,
 		&i.Avatar,
+		&i.Description,
+		&i.PublicRatings,
 	)
 	return i, err
 }
@@ -642,7 +644,7 @@ func (q *Queries) ListUserDevices(ctx context.Context, arg ListUserDevicesParams
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, name, server_owner, created_at, avatar FROM users ORDER BY id
+SELECT id, name, server_owner, created_at, avatar, description, public_ratings FROM users ORDER BY id
 `
 
 func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
@@ -660,6 +662,8 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 			&i.ServerOwner,
 			&i.CreatedAt,
 			&i.Avatar,
+			&i.Description,
+			&i.PublicRatings,
 		); err != nil {
 			return nil, err
 		}
@@ -812,6 +816,20 @@ func (q *Queries) SetOverride(ctx context.Context, arg SetOverrideParams) error 
 	return err
 }
 
+const setPublicRatings = `-- name: SetPublicRatings :exec
+UPDATE users SET public_ratings = ?1 WHERE id = ?2
+`
+
+type SetPublicRatingsParams struct {
+	PublicRatings int64
+	ID            string
+}
+
+func (q *Queries) SetPublicRatings(ctx context.Context, arg SetPublicRatingsParams) error {
+	_, err := q.db.ExecContext(ctx, setPublicRatings, arg.PublicRatings, arg.ID)
+	return err
+}
+
 const setStreamKey = `-- name: SetStreamKey :exec
 INSERT INTO room_stream_keys (room_id, key_hash, rotated_at) VALUES (?1, ?2, ?3)
 ON CONFLICT (room_id) DO UPDATE SET key_hash = excluded.key_hash, rotated_at = excluded.rotated_at
@@ -845,6 +863,27 @@ func (q *Queries) TouchDevice(ctx context.Context, arg TouchDeviceParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const updateProfile = `-- name: UpdateProfile :exec
+UPDATE users SET name = ?1, avatar = ?2, description = ?3 WHERE id = ?4
+`
+
+type UpdateProfileParams struct {
+	Name        string
+	Avatar      sql.NullString
+	Description string
+	ID          string
+}
+
+func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) error {
+	_, err := q.db.ExecContext(ctx, updateProfile,
+		arg.Name,
+		arg.Avatar,
+		arg.Description,
+		arg.ID,
+	)
+	return err
 }
 
 const upsertMembership = `-- name: UpsertMembership :exec

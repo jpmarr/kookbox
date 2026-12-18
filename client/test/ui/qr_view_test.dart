@@ -85,4 +85,74 @@ void main() {
     await pumpQr(tester, 'https://kookbox.test/join#t=x');
     expect(find.bySemanticsLabel('Join'), findsOneWidget);
   });
+
+  test(
+    'theme colours that would hide the code fall back to black on white',
+    () {
+      for (final (surface, onSurface, primary) in [
+        (
+          const Color(0x00000000),
+          const Color(0xFFFFFFFF),
+          const Color(0xFF2244FF),
+        ),
+        (
+          const Color(0xFF777777),
+          const Color(0xFF888888),
+          const Color(0xFF808080),
+        ),
+      ]) {
+        final (light, dark, finder) = qrColours(
+          ColorScheme.fromSeed(
+            seedColor: primary,
+          ).copyWith(surface: surface, onSurface: onSurface, primary: primary),
+        );
+        expect(light.a, 1);
+        expect(dark.a, 1);
+        expect(contrastRatio(light, dark), greaterThanOrEqualTo(qrMinContrast));
+        expect(
+          contrastRatio(light, finder),
+          greaterThanOrEqualTo(qrMinContrast),
+        );
+      }
+    },
+  );
+
+  test('a readable theme keeps its own colours', () {
+    const surface = Color(0xFFFFF8E7), ink = Color(0xFF101010);
+    final (light, dark, _) = qrColours(
+      ColorScheme.fromSeed(seedColor: ink)
+          .copyWith(surface: surface, onSurface: ink),
+    );
+    expect((light, dark), (surface, ink));
+  });
+
+  test('loopback links are recognised', () {
+    for (final (url, want) in [
+      ('http://localhost:8080/join#t=a', true),
+      ('http://LOCALHOST/pair#c=a', true),
+      ('http://127.0.0.1:8080/x', true),
+      ('http://[::1]:8080/x', true),
+      ('https://box.example.ts.net/join#t=a', false),
+      ('http://192.168.1.156:8080/join#t=a', false),
+      ('http://127.example.org/join#t=a', false),
+      ('', false),
+    ]) {
+      expect(isLoopbackLink(url), want, reason: url);
+    }
+  });
+
+  testWidgets('the local-only hint shows only for loopback links', (
+    tester,
+  ) async {
+    Future<void> pump(String url) => tester.pumpWidget(
+      MaterialApp(
+        theme: theme,
+        home: Scaffold(body: LocalOnlyLinkHint(url)),
+      ),
+    );
+    await pump('https://box.example.ts.net/join#t=a');
+    expect(find.byKey(const Key('qr-local-only')), findsNothing);
+    await pump('http://localhost:8080/join#t=a');
+    expect(find.byKey(const Key('qr-local-only')), findsOneWidget);
+  });
 }

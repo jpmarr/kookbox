@@ -92,12 +92,20 @@ type Sink interface { Name() string; Run(ctx, subscribe Subscribe) error }
   The 10-result search cap is documented but not yet enforced.
 - **Implementation (2026-12-17):**
   - The server owner links through the web, with a callback at `/api/spotify/callback` (`KOOKBOX_SPOTIFY_REDIRECT_URI`; Spotify accepts only HTTPS or a loopback IP).
-  - The refresh token is sealed with AES-256-GCM using `KOOKBOX_SECRET_KEY`.
+  - The refresh token is sealed with AES-256-GCM using `KOOKBOX_SECRET_KEY`, or else `<data>/secret.key`, which is generated on first start (mode 600, written to a temp file and linked into place so racing starts agree).
+  - The server owner enters the client ID in the Spotify sheet (`PUT /api/spotify/client`). It is stored in `spotify_account.client_id` and used at once. `KOOKBOX_SPOTIFY_CLIENT_ID` overrides it and makes it read-only. Changing it unlinks in the same transaction as the update, bumping the generation so a consent already under way for the old app can't be installed. Each link records the client ID it was issued to (`linked_client_id`). A token issued to a different app than the current one needs linking again.
   - One room at a time drives the account's Connect device.
   - Search fetches limit=10 pages.
   - Search and track lookups send no `market`: `market=from_token` needs the `user-read-private` scope, which Kookbox does not request. Spotify still applies the account's country. A track unavailable there can appear in search and then fail at play, and the room skips it.
-  - Requested tracks are added to the library with `autoplay = 0`, so they never fill background play.
+  - Requested tracks fill background play like any other source's (board decision, 2026-12-18). A room draws them only while it can play Spotify: it needs a device, a linked account that doesn't need relinking, no quota rest, and no venue flag. Otherwise the draw falls through to other sources, and Spotify fillers not yet started are taken out of the queue. Rooms are told when any of these change, including when a quota rest ends. Migration 0022 turned autoplay on for Spotify tracks admitted earlier, including any requested with `non_autoplay`, which can't be told apart.
   - Each track carries a link to open.spotify.com for attribution (Policy II.4).
+  - **Attribution in the client (checked against the [design guidelines](https://developer.spotify.com/documentation/design) and [policy](https://developer.spotify.com/policy) on 2026-12-18):**
+    - Every track row (library, search, queue, history, now playing, the display hero) shows a badge for its source. Spotify tracks get Spotify's own icon, drawn from the path in Spotify's official icon download.
+    - The guidelines allow the icon alone "if you do not have enough room for the full logo", and browsing and playing views may use "the Spotify logo or icon".
+    - The icon is never smaller than 21 px (the digital minimum). It is pure white on dark themes and pure black on light ones. The green version is allowed only on pure black or white, which no skin background is. It is never recoloured, faded or placed over artwork. History rows dim their own content, but the mark stays at full strength.
+    - The mark has half its height of clear space on each side. Rows are shorter than icon plus clear space vertically, so above and below it there is only the row's own background.
+    - Link-back: metadata "must always link back to the Spotify Service". The link must be "accessible", and must point to the specific item. Neither page requires the link on the row. The track info popup (from any row's menu) has an "Open Spotify" button that opens the track's open.spotify.com page. That page opens the app if it is installed and the web player otherwise, so "GET SPOTIFY FREE" isn't needed. To be safe, the row badge itself is also a link (tooltip "From Spotify · Open Spotify", keyboard-activatable).
+    - The policy page says "Effective as of 7 January, 2027"; re-read it with the risks below.
   - The router holds Spotify back for `KOOKBOX_SPOTIFY_HANDOVER` after streamed audio ends. It starts streamed audio only after Spotify confirms the device has stopped, including when a Spotify start is withdrawn. While Spotify can't be reached the handover stays blocked. If Spotify refuses to answer (quota, lost link), it stays blocked until the track would have ended.
   - A Play that Spotify accepted but that lands after the player gave up on it (start timeout, or the start was withdrawn) is paused if it appears within one more start timeout. Before that, it could play over the next streamed track.
   - A Spotify start after streamed audio takes the handover plus the device's start latency, longer than the room's 2 s end grace. While the next item is cued but not yet started, the room keeps the ended track and any skip credit for up to handover + the start timeout, so clients don't flash "nothing playing".
@@ -107,7 +115,7 @@ type Sink interface { Name() string; Run(ctx, subscribe Subscribe) error }
   - A device that refuses volume changes is paused while the room is muted. Its first moments can still be heard if a track starts while muted.
   - `NO_ACTIVE_DEVICE` and `PREMIUM_REQUIRED` during playback make Spotify unavailable in the room until the host chooses the device again.
   - Requested Spotify tracks are fetched as pending rows. They join the library only when the request is accepted (see [Merged search](#merged-search-and-adding-to-the-library)).
-  - Without `KOOKBOX_SPOTIFY_CLIENT_ID`, Spotify tracks already in the library can't be requested.
+  - Without a client ID, Spotify tracks already in the library can't be requested, and the room reports "Spotify isn't set up on this server".
 - **Risks the user accepted (2026-12-17); re-check after 7 Jan 2027:**
   - **Policy III.5** ("Do not create any product or service which is integrated with streams or any other content from another service"): rooms still mix Spotify with local and Navidrome tracks, using hard cuts.
   - **Terms IV.3.1.1** (no persistent databases of Spotify Content): requested Spotify tracks stay in the library permanently.
@@ -165,7 +173,7 @@ Real libraries add disk reads that the freshly written fixture doesn't have (it 
 - When the request is accepted, the same transaction:
   - admits the row;
   - records `added_by`;
-  - sets autoplay. Autoplay is off when the request asked for `non_autoplay`, and is always off for Spotify.
+  - sets autoplay. Autoplay is off when the request asked for `non_autoplay`.
 - A request rejected by a ban, quota or rule leaves only an invisible pending row.
 - Bans address tracks by the same refs, and never fetch a track.
 - **Sources no longer configured** (a server removed or renamed in `KOOKBOX_SUBSONIC`, or Spotify without a client id) are left out of:

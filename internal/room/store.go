@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/jpmarr/kookbox/internal/rules"
+	"github.com/jpmarr/kookbox/internal/theme"
 )
 
 // ErrGone means the track is not in the library (or was removed).
@@ -19,6 +20,36 @@ type DrawOpts struct {
 	Eligible      Eligible
 	ExcludeArtist int64
 	ExcludeTracks []int64
+	SkipSources   []string
+	Season        Season
+}
+
+// Season says which seasonal tracks are in play. Boost tries the active tags' tracks before the rest.
+type Season struct {
+	Today theme.MonthDay
+	Tags  []string
+	Boost bool
+}
+
+// TrackSeason limits a track's filler draws to while Tag's event is active or today is in Window.
+type TrackSeason struct {
+	Tag    string
+	Window *theme.Window
+}
+
+// StoredEvent is an event overlay as saved; Patch is token JSON checked against the room's skin on load.
+type StoredEvent struct {
+	ID          string
+	Name        string
+	Priority    int
+	Enabled     bool
+	Patch       []byte
+	Fx          []string
+	SeasonTags  []string
+	SeasonShare int
+	Schedule    theme.Schedule
+	// Managed marks a pack's event the owner hasn't edited, which follows the room's skin.
+	Managed bool
 }
 
 // BanTarget names a banned user or track; exactly one field is set.
@@ -50,6 +81,7 @@ type Change struct {
 	Unbans    []BanTarget
 	Charges   []Charge
 	Admitted  []Admission
+	Events    []PlayEvent
 }
 
 // Admission makes a pending track a visible library track, crediting the first requester whose request was accepted.
@@ -95,6 +127,8 @@ type Store interface {
 	// AlbumTracks returns an album's live tracks in disc and track order.
 	AlbumTracks(ctx context.Context, source string, albumID int64) ([]Track, error)
 	Commit(ctx context.Context, roomID int64, c Change, now time.Time) error
+	// ClearDedication reports whether the entry was still queued.
+	ClearDedication(ctx context.Context, roomID, entryID int64) (bool, error)
 	// Refresh adds new library tracks to the current cycle and returns entries whose tracks are gone.
 	Refresh(ctx context.Context, roomID int64) (gone []int64, err error)
 	Bans(ctx context.Context, roomID int64) ([]Ban, error)
@@ -105,6 +139,24 @@ type Store interface {
 	// SetPolicy stores a policy; nil clears it. A member scope fails with ErrNotMember for non-members.
 	SetPolicy(ctx context.Context, roomID int64, scope PolicyScope, perm rules.Permission, p *rules.Policy) error
 	SetTimeZone(ctx context.Context, roomID int64, zone string) error
+	// Theme returns the stored skin and token JSON; ok is false when the room has none.
+	Theme(ctx context.Context, roomID int64) (skin string, tokens []byte, ok bool, err error)
+	// SetTheme also rewrites the given managed pack events in the same transaction.
+	SetTheme(ctx context.Context, roomID int64, skin string, tokens []byte, by string, now time.Time, packs []StoredEvent) error
+	Events(ctx context.Context, roomID int64) ([]StoredEvent, error)
+	// PutEvent and DeleteEvent end a pack's management of the event.
+	PutEvent(ctx context.Context, roomID int64, e StoredEvent, by string, now time.Time) error
+	// InstallPack adds a built-in, managed event the first time the room sees the pack; an event already using its id is kept.
+	InstallPack(ctx context.Context, roomID int64, e StoredEvent, now time.Time) error
+	// FollowPacks rewrites managed pack events.
+	FollowPacks(ctx context.Context, roomID int64, events []StoredEvent, now time.Time) error
+	// DeleteEvent reports whether the event existed.
+	DeleteEvent(ctx context.Context, roomID int64, id string) (bool, error)
+	// SetTrackSeasons replaces a track's seasons in the room; none makes it play all year.
+	SetTrackSeasons(ctx context.Context, roomID, trackID int64, seasons []TrackSeason) error
+	TrackSeasons(ctx context.Context, roomID, trackID int64) ([]TrackSeason, error)
+	HasSeasonWindows(ctx context.Context, roomID int64) (bool, error)
+	OutOfSeason(ctx context.Context, roomID int64, trackIDs []int64, s Season) ([]int64, error)
 	// QuotaUses returns charges after since, oldest first.
 	QuotaUses(ctx context.Context, roomID int64, since time.Time) ([]Charge, error)
 	Charge(ctx context.Context, roomID int64, c Charge) error

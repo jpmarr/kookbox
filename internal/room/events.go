@@ -33,10 +33,50 @@ func (r *Room) publishQueue(reason kookboxv1.QueueChangeReason, by string, ops [
 	})
 }
 
-func (r *Room) publishTrack() {
+func (r *Room) publishTrack() { r.publishTrackEnding(r.ending()) }
+
+// ending describes how the announced entry is leaving; call it before clearSkip.
+func (r *Room) ending() *kookboxv1.TrackEnding {
+	prev := r.announced
+	if prev == "" || (r.head != nil && r.head.key() == prev) {
+		return nil
+	}
+	end := &kookboxv1.TrackEnding{EntryId: prev, Reason: kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_PLAYING_CHANGED}
+	if r.endedEntry == prev {
+		end.ElapsedMs = r.endedElapsed
+		if r.endedErr {
+			end.Reason = kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_ERRORED
+		}
+	}
+	if r.skipping && r.skipEntry == prev {
+		end.Reason, end.ByUserId, end.ByName = headReason(r.skipReason), r.skipBy, r.cfg.Names(r.skipBy)
+	}
+	return end
+}
+
+// A restored head is removed with UPCOMING_* reasons until the player starts it.
+func headReason(reason kookboxv1.QueueChangeReason) kookboxv1.QueueChangeReason {
+	switch reason {
+	case kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_TRACK_SKIPPED:
+		return kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_SKIPPED
+	case kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_TRACK_VOTED:
+		return kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_VOTED
+	}
+	return reason
+}
+
+func (r *Room) publishTrackRemoved(reason kookboxv1.QueueChangeReason, by string) {
+	end := r.ending()
+	if end != nil {
+		end.Reason, end.ByUserId, end.ByName = headReason(reason), by, r.cfg.Names(by)
+	}
+	r.publishTrackEnding(end)
+}
+
+func (r *Room) publishTrackEnding(ending *kookboxv1.TrackEnding) {
 	r.lastHead, r.lastPos = nil, nil
 	r.announced = ""
-	tc := &kookboxv1.TrackChanged{}
+	tc := &kookboxv1.TrackChanged{Previous: ending}
 	if r.head != nil {
 		r.announced = r.head.key()
 		tc.Entry = r.render(r.head)
@@ -55,7 +95,7 @@ func (r *Room) snapshot() *kookboxv1.Event {
 	}
 	vol := uint32(r.volume)
 	s := &kookboxv1.Snapshot{Epoch: r.epoch, NowPlaying: r.render(now), Queue: make([]*kookboxv1.QueueEntry, 0, len(r.upcoming)),
-		Paused: r.paused, Volume: &vol, Stalled: r.stalled, Bans: r.activeBans()}
+		Paused: r.paused, Volume: &vol, Stalled: r.stalled, Bans: r.activeBans(), Theme: r.theme.out, Present: r.presentUsers()}
 	if now != nil {
 		s.NowPlayingStartsAtStreamPosMs = pos
 		if r.progress != nil && now.key() == r.progressOf {
@@ -102,8 +142,10 @@ func (r *Room) join(sub gateway.Subscription, epoch string, lastSeq uint64) {
 		}
 	}
 	r.subs[sub] = struct{}{}
+	r.connected(sub)
 	if resumed {
 		r.sendProgress(sub, r.progressEvent())
+		r.sendMyRating(sub)
 	}
 	r.sendWindow(sub, true, time.Now())
 	r.armPolicyTimer()
@@ -133,6 +175,22 @@ func (r *Room) broadcastProgress() {
 	pe := r.progressEvent()
 	for sub := range r.subs {
 		r.sendProgress(sub, pe)
+	}
+}
+
+func (r *Room) sendMyRating(sub gateway.Subscription) {
+	now := r.head
+	if now == nil {
+		now = r.lastHead
+	}
+	if p := sub.Principal(); now == nil || p.Display != 0 || p.UserID == "" {
+		return
+	}
+	e := r.render(now)
+	ev := &kookboxv1.Event{RoomId: r.cfg.Slug, AtUnixMs: time.Now().UnixMilli(), Body: &kookboxv1.Event_MyRating{
+		MyRating: &kookboxv1.MyRating{EntryId: e.GetId(), Track: e.GetTrack().GetRef()}}}
+	if !sub.Deliver(ev) {
+		r.dropSub(sub)
 	}
 }
 

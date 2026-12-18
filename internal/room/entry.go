@@ -7,6 +7,7 @@ import (
 	"time"
 
 	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
+	"github.com/jpmarr/kookbox/internal/source"
 )
 
 // Track is a library track as the room sees it.
@@ -20,6 +21,7 @@ type Track struct {
 	Album     string
 	Duration  time.Duration
 	Link      string
+	ArtID     string
 	// Pending tracks were fetched for a request but join the library only when one is accepted.
 	Pending bool
 }
@@ -48,6 +50,7 @@ type Entry struct {
 	Kind        Kind
 	RequestedBy string
 	Dedication  string
+	DedicatedTo string
 	Locked      bool
 	NonAutoplay bool
 	CreatedAt   time.Time
@@ -72,9 +75,11 @@ func (e *Entry) proto() *kookboxv1.QueueEntry {
 			Album:      text(e.Track.Album),
 			DurationMs: uint32(e.Track.Duration.Milliseconds()),
 			Link:       e.Track.Link,
+			ArtUrl:     (&source.ArtRef{Source: e.Track.Source, ID: e.Track.ArtID}).Path(),
 		},
 		RequestedByUserId: e.RequestedBy,
 		Dedication:        text(e.Dedication),
+		DedicatedToUserId: e.DedicatedTo,
 		Locked:            e.Locked,
 		NonAutoplay:       e.NonAutoplay,
 	}

@@ -1,0 +1,960 @@
+import 'package:flutter/gestures.dart';
+
+import 'dart:async';
+
+import 'package:fixnum/fixnum.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kookbox_client/skin/skin.dart';
+import 'package:kookbox_client/features/motion_demo/kookbot_simulator.dart';
+import 'package:kookbox_client/domain/choreography.dart';
+import 'package:kookbox_client/features/room/play_queue.dart';
+import 'package:kookbox_client/motion/queue_choreographer.dart';
+import 'package:kookbox_client/net/room_connection.dart';
+import 'package:kookbox_client/protocol/protocol.dart';
+import 'package:kookbox_client/state/room_state.dart';
+import 'package:flutter/services.dart';
+import 'package:kookbox_client/skin/neo_gel/poll_pie.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../support/fakes.dart';
+import '../support/skinned.dart';
+
+const room = 'main';
+const frame = Duration(milliseconds: 16);
+const self = 'u:me';
+
+QueueEntry song(String id, {String by = '', bool locked = false, Poll? poll}) {
+  final e = entry(id, by: by)
+    ..track.durationMs = 180000
+    ..locked = locked;
+  if (poll != null) e.poll = poll;
+  return e;
+}
+
+class Host extends StatefulWidget {
+  const Host({
+    super.key,
+    required this.initial,
+    this.canSkip = true,
+    this.canVote = true,
+    this.canTransport = false,
+    this.canVolume = false,
+    this.canRate = false,
+  });
+
+  final RoomState initial;
+  final bool canSkip, canVote, canTransport, canVolume, canRate;
+
+  @override
+  State<Host> createState() => HostState();
+}
+
+class HostState extends State<Host> {
+  late RoomView view = RoomView(
+    LinkStatus.live,
+    widget.initial,
+    serverOffsetMs: 0,
+  );
+  late final choreographer = QueueChoreographer(QueueView.of(widget.initial));
+  final sent = <Command>[];
+  final found = <String>[];
+  final rated = <(String, int)>[];
+  Completer<void>? rateGate;
+  Error? fail;
+  int seq = 1;
+  int now = 100000;
+
+  @override
+  void dispose() {
+    choreographer.dispose();
+    super.dispose();
+  }
+
+  void show(RoomState state, {LinkStatus status = LinkStatus.live}) {
+    final next = RoomView(status, state, serverOffsetMs: 0);
+    choreographer.push(QueueView.of(state), live: liveStep(view, next));
+    setState(() => view = next);
+  }
+
+  void apply(Event e) => show(applyEvent(view.room, e));
+
+  Future<Result> send(Command c) async {
+    sent.add(c);
+    if (fail case final f?) throw CommandError(f);
+    if (c.hasRate()) {
+      await rateGate?.future;
+      if (fail case final f?) throw CommandError(f);
+      return Result(
+        rate: RateResult(tracks: 1, nowPlayingRating: c.rate.stars),
+      );
+    }
+    return Result();
+  }
+
+  @override
+  Widget build(BuildContext context) => PlayQueue(
+    view: view,
+    choreographer: choreographer,
+    send: send,
+    onFind: found.add,
+    self: self,
+    canSkip: widget.canSkip,
+    canVote: widget.canVote,
+    canTransport: widget.canTransport,
+    canVolume: widget.canVolume,
+    onRated: widget.canRate ? (id, stars) => rated.add((id, stars)) : null,
+    actorOf: (id) =>
+        id == 'u:amy' ? const ActorData(name: 'Amy', userId: 'u:amy') : null,
+    clock: () => now,
+  );
+}
+
+RoomState seeded(List<QueueEntry> queue, {QueueEntry? now}) => applyEvent(
+  RoomState(roomId: room),
+  Event(
+    roomId: room,
+    seq: Int64(1),
+    snapshot: Snapshot(
+      epoch: 'e1',
+      nowPlaying: now ?? song('np'),
+      nowPlayingStartsAtStreamPosMs: Int64(0),
+      nowPlayingProgress: Progress(
+        atStreamPosMs: Int64(0),
+        elapsedMs: 0,
+        running: true,
+        atUnixMs: Int64(40000),
+      ),
+      queue: queue,
+    ),
+  ),
+);
+
+Future<HostState> pumpQueue(
+  WidgetTester tester,
+  RoomState state, {
+  bool canSkip = true,
+  bool canVote = true,
+  bool canTransport = false,
+  bool canVolume = false,
+  bool canRate = false,
+  String skin = 'neo-gel',
+}) async {
+  final key = GlobalKey<HostState>();
+  await pumpSkinned(
+    tester,
+    Host(
+      key: key,
+      initial: state,
+      canSkip: canSkip,
+      canVote: canVote,
+      canTransport: canTransport,
+      canVolume: canVolume,
+      canRate: canRate,
+    ),
+    skin: skin,
+  );
+  await tester.pump(frame);
+  await tester.pump(frame);
+  return key.currentState!;
+}
+
+Future<void> settle(WidgetTester tester) async {
+  for (var i = 0; i < 60; i++) {
+    await tester.pump(frame);
+  }
+}
+
+Future<void> openMenu(WidgetTester tester, String title) async {
+  await tester.longPress(find.text(title).first);
+  await settle(tester);
+}
+
+List<String> menuItems(WidgetTester tester) => [
+  for (final k in ['info', 'find', 'skip', 'voteKeep', 'voteSkip'])
+    if (find.byKey(Key('menu-$k')).evaluate().isNotEmpty) k,
+];
+
+void main() {
+  testWidgets('queued tiles show when they are due and the playing progress', (
+    tester,
+  ) async {
+    await pumpQueue(tester, seeded([song('a'), song('b')]));
+    expect(find.text('Song np'), findsOneWidget);
+    expect(find.byKey(const Key('track-progress')), findsWidgets);
+    expect(find.text('1:00'), findsOneWidget, reason: '60 s in');
+    expect(find.text('−2:00'), findsOneWidget);
+    expect(find.textContaining('~'), findsNWidgets(2));
+    expect(find.text('UP NEXT'), findsOneWidget);
+  });
+
+  testWidgets('a track off the room stream shows its progress', (tester) async {
+    final h = await pumpQueue(tester, seeded([song('sp'), song('b')]));
+    h.apply(
+      Event(
+        roomId: room,
+        seq: Int64(2),
+        trackChanged: TrackChanged(entry: song('sp')),
+      ),
+    );
+    h.apply(
+      Event(
+        roomId: room,
+        progressChanged: ProgressChanged(
+          entryId: 'sp',
+          progress: Progress(
+            elapsedMs: 5000,
+            running: true,
+            atUnixMs: Int64(h.now),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(frame);
+    expect(find.text('Song sp'), findsOneWidget);
+    expect(find.byKey(const Key('track-progress')), findsWidgets);
+    expect(find.text('0:05'), findsOneWidget);
+    expect(find.textContaining('~'), findsOneWidget);
+
+    h.now += 10000;
+    await tester.pump(frame);
+    expect(find.text('0:15'), findsOneWidget);
+
+    h.apply(
+      Event(
+        roomId: room,
+        progressChanged: ProgressChanged(
+          entryId: 'sp',
+          progress: Progress(
+            elapsedMs: 15000,
+            running: false,
+            atUnixMs: Int64(h.now),
+          ),
+        ),
+      ),
+    );
+    h.now += 10000;
+    await tester.pump(frame);
+    expect(find.text('0:15'), findsOneWidget, reason: 'paused');
+  });
+
+  testWidgets('a played track says how it ended', (tester) async {
+    final h = await pumpQueue(tester, seeded([song('a'), song('b')]));
+    h.apply(
+      Event(
+        roomId: room,
+        seq: Int64(2),
+        atUnixMs: Int64(160000),
+        trackChanged: TrackChanged(
+          entry: song('a'),
+          previous: TrackEnding(
+            entryId: 'np',
+            reason: QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_SKIPPED,
+            byUserId: 'u_7f3',
+            byName: 'Sam',
+            elapsedMs: 120000,
+          ),
+        ),
+      ),
+    );
+    h.apply(queueEvent(room, 3, [removeOp('a')]));
+    await settle(tester);
+    expect(find.textContaining('skipped'), findsOneWidget);
+    await openMenu(tester, 'Song np');
+    expect(find.text('Skipped after 2m by Sam'), findsOneWidget);
+    expect(menuItems(tester), ['info', 'find']);
+  });
+
+  testWidgets('the menu follows permissions and sends commands', (
+    tester,
+  ) async {
+    final h = await pumpQueue(tester, seeded([song('a'), song('b')]));
+    await openMenu(tester, 'Song a');
+    expect(menuItems(tester), ['info', 'find', 'skip', 'voteSkip']);
+    expect(find.text('Start a skip vote'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('menu-skip')));
+    await tester.pump();
+    expect(h.sent.single.skip.entryId, 'a');
+    expect(find.byKey(const Key('tile-skipping')), findsOneWidget);
+
+    h.apply(queueEvent(room, 2, [removeOp('a')]));
+    await settle(tester);
+    expect(find.byKey(const Key('tile-skipping')), findsNothing);
+  });
+
+  testWidgets('a failed skip clears its overlay and says why', (tester) async {
+    final h = await pumpQueue(tester, seeded([song('a')]));
+    h.fail = Error(code: ErrorCode.ERROR_CODE_DENIED, detail: 'not allowed');
+    await openMenu(tester, 'Song a');
+    await tester.tap(find.byKey(const Key('menu-skip')));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const Key('tile-skipping')), findsNothing);
+    expect(find.textContaining('not allowed'), findsOneWidget);
+  });
+
+  testWidgets('listeners without permissions can still join a vote', (
+    tester,
+  ) async {
+    final running = Poll(
+      skipUserIds: ['u:sam'],
+      endsAtUnixMs: Int64(120000),
+      durationMs: 30000,
+    );
+    final h = await pumpQueue(
+      tester,
+      seeded([song('a', poll: running), song('b', locked: true)]),
+      canSkip: false,
+      canVote: false,
+    );
+    await openMenu(tester, 'Song a');
+    expect(menuItems(tester), ['info', 'find', 'voteKeep', 'voteSkip']);
+    expect(
+      find.textContaining('Going: 1 skip, 0 keep. 1 more keep vote saves it'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('menu-voteKeep')));
+    await settle(tester);
+    expect(h.sent.single.vote.choice, VoteChoice.VOTE_CHOICE_KEEP);
+
+    await openMenu(tester, 'Song b');
+    expect(menuItems(tester), ['info', 'find']);
+    expect(find.text("Locked: it can't be voted off"), findsOneWidget);
+  });
+
+  testWidgets('a listener who voted is not offered another vote', (
+    tester,
+  ) async {
+    final voted = Poll(skipUserIds: [self], endsAtUnixMs: Int64(120000));
+    await pumpQueue(tester, seeded([song('a', poll: voted)]));
+    await openMenu(tester, 'Song a');
+    expect(menuItems(tester), ['info', 'find', 'skip']);
+  });
+
+  testWidgets('find in library and information', (tester) async {
+    final h = await pumpQueue(tester, seeded([song('a', by: 'u:kim')]));
+    await openMenu(tester, 'Song a');
+    await tester.tap(find.byKey(const Key('menu-find')));
+    await settle(tester);
+    expect(h.found, ['Artist Song a']);
+
+    await openMenu(tester, 'Song a');
+    await tester.tap(find.byKey(const Key('menu-info')));
+    await settle(tester);
+    expect(find.byKey(const Key('track-info')), findsOneWidget);
+    expect(find.text('kim'), findsOneWidget);
+    expect(find.text('3:00'), findsOneWidget);
+  });
+
+  for (final skin in skinIds) {
+    testWidgets('$skin: the playing tile pins once scrolled past', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(400, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final h = await pumpQueue(
+        tester,
+        seeded([for (var i = 0; i < 20; i++) song('q$i')]),
+        skin: skin,
+      );
+      final pinned = find.byKey(const Key('now-playing-pinned'));
+      expect(pinned, findsNothing);
+      await tester.drag(find.byType(ListView), const Offset(0, -500));
+      await settle(tester);
+      expect(pinned, findsOneWidget);
+      expect(tester.getTopLeft(pinned).dy, lessThan(20));
+      final backing = [
+        for (final b in tester.widgetList<DecoratedBox>(
+          find.ancestor(of: pinned, matching: find.byType(DecoratedBox)),
+        ))
+          if (b.decoration case BoxDecoration(:final color?)) color,
+        for (final b in tester.widgetList<ColoredBox>(
+          find.descendant(of: pinned, matching: find.byType(ColoredBox)),
+        ))
+          b.color,
+      ];
+      expect(
+        backing.any((c) => c.a == 1),
+        isTrue,
+        reason: 'the list must not show through the pinned tile',
+      );
+
+      h.apply(
+        Event(
+          roomId: room,
+          seq: Int64(2),
+          trackChanged: TrackChanged(entry: song('q0')),
+        ),
+      );
+      h.apply(queueEvent(room, 3, [removeOp('q0')]));
+      await settle(tester);
+      expect(
+        find.descendant(of: pinned, matching: find.textContaining('Song q0')),
+        findsOneWidget,
+      );
+
+      await tester.drag(find.byType(ListView), const Offset(0, 800));
+      await settle(tester);
+      expect(pinned, findsNothing);
+    });
+  }
+
+  testWidgets('back-to-back live events keep their promotion', (tester) async {
+    final h = await pumpQueue(tester, seeded([song('a'), song('b')]));
+    final promotions = <bool>[];
+    h.choreographer.addListener(() {
+      for (final op in h.choreographer.current.ops) {
+        if (op is PromoteOp) promotions.add(op.historical);
+      }
+    });
+    h.apply(
+      Event(
+        roomId: room,
+        seq: Int64(2),
+        trackChanged: TrackChanged(
+          entry: song('a'),
+          previous: TrackEnding(entryId: 'np'),
+        ),
+      ),
+    );
+    h.apply(queueEvent(room, 3, [removeOp('a')]));
+    await tester.pump(frame);
+    expect(promotions, [false]);
+  });
+
+  testWidgets('a vote chosen after the poll changed is not sent', (
+    tester,
+  ) async {
+    final h = await pumpQueue(tester, seeded([song('a')]));
+    await openMenu(tester, 'Song a');
+    expect(find.text('Start a skip vote'), findsOneWidget);
+    h.apply(
+      Event(
+        roomId: room,
+        seq: Int64(2),
+        pollStarted: PollStarted(
+          entryId: 'a',
+          poll: Poll(skipUserIds: ['u:sam'], endsAtUnixMs: Int64(130000)),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('menu-voteSkip')));
+    await settle(tester);
+    expect(h.sent, isEmpty);
+    expect(find.textContaining('changed'), findsOneWidget);
+  });
+
+  testWidgets('poll countdowns run while the room is paused', (tester) async {
+    final running = Poll(
+      skipUserIds: ['u:sam'],
+      endsAtUnixMs: Int64(120000),
+      durationMs: 30000,
+    );
+    final h = await pumpQueue(tester, seeded([song('a', poll: running)]));
+    h.apply(
+      Event(
+        roomId: room,
+        seq: Int64(2),
+        transportChanged: TransportChanged(paused: true),
+      ),
+    );
+    await tester.pump(frame);
+    double remaining() => tester
+        .widget<NeoGelPollPie>(find.byType(NeoGelPollPie))
+        .d
+        .remaining
+        .value;
+    final before = remaining();
+    h.now += 6000;
+    await settle(tester);
+    expect(remaining(), lessThan(before - .15));
+
+    h.now = 130000;
+    await settle(tester);
+    expect(
+      tester.binding.hasScheduledFrame,
+      isFalse,
+      reason: 'a lapsed poll stops the ticker',
+    );
+  });
+
+  test('replayed and batched steps are not live', () {
+    final a = seeded([song('a')]);
+    final b = applyEvent(a, queueEvent(room, 2, [removeOp('a')]));
+    RoomView v(RoomState s, {bool replayed = false}) =>
+        RoomView(LinkStatus.live, s, replayed: replayed);
+    expect(liveStep(v(a), v(b)), isTrue);
+    expect(liveStep(v(a), v(b, replayed: true)), isFalse);
+    expect(liveStep(RoomView(LinkStatus.reconnecting, a), v(b)), isFalse);
+  });
+
+  testWidgets('live permission windows decide skip and vote', (tester) async {
+    final h = await pumpQueue(tester, seeded([song('a')]));
+    h.apply(
+      Event(
+        roomId: room,
+        policyWindow: PolicyWindow(
+          windows: [
+            PermissionWindow(permission: 'skip'),
+            PermissionWindow(
+              permission: 'vote',
+              allowed: true,
+              limited: true,
+              remaining: 0,
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+    await openMenu(tester, 'Song a');
+    expect(menuItems(tester), ['info', 'find']);
+  });
+
+  testWidgets('the menu opens from the keyboard', (tester) async {
+    await pumpQueue(tester, seeded([song('a')]));
+    Focus.of(tester.element(find.text('Song a'))).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(tester);
+    expect(menuItems(tester), ['info', 'find', 'skip', 'voteSkip']);
+  });
+
+  for (final skin in skinIds) {
+    testWidgets('$skin: survives a kookbot burst without overlaps', (
+      tester,
+    ) async {
+      final sim = KookbotSimulator(seed: 7, room: room);
+      final key = GlobalKey<HostState>();
+      await pumpSkinned(
+        tester,
+        Host(key: key, initial: sim.state),
+        skin: skin,
+      );
+      for (var f = 0; f < 200; f++) {
+        if (f.isEven && f < 160) {
+          key.currentState!.show(sim.step());
+        }
+        await tester.pump(frame);
+        expect(tester.takeException(), isNull);
+      }
+      for (var i = 0; i < 120; i++) {
+        await tester.pump(frame);
+      }
+      final tops = <String, (double, double)>{
+        for (final p in tester.widgetList<Positioned>(find.byType(Positioned)))
+          if (p.key case ValueKey<String>(:final value)
+              when value.startsWith('tile-'))
+            value.substring(5): (
+              tester.getTopLeft(find.byKey(p.key!)).dy,
+              tester.getSize(find.byKey(p.key!)).height,
+            ),
+      };
+      final s = sim.state;
+      final live = [
+        ...s.played.map((p) => p.entry.id),
+        ?s.nowPlaying?.id,
+        for (final e in s.queue)
+          if (e.id != s.nowPlaying?.id) e.id,
+      ];
+      expect(tops.keys.toSet(), live.toSet());
+      for (var i = 0; i + 1 < live.length; i++) {
+        final (top, height) = tops[live[i]]!;
+        expect(
+          top + height,
+          lessThanOrEqualTo(tops[live[i + 1]]!.$1 + .5),
+          reason: '${live[i]} over ${live[i + 1]}',
+        );
+      }
+    });
+  }
+
+  group('transport and volume', () {
+    Event control(int seq, Event e) => e
+      ..roomId = room
+      ..seq = Int64(seq);
+
+    RoomState withVolume(int volume) => applyEvent(
+      seeded([song('a')]),
+      control(2, Event(volumeChanged: VolumeChanged(volume: volume))),
+    );
+
+    for (final skin in ['neo-gel', 'minimal']) {
+      testWidgets('$skin: listeners see the pause but no controls', (
+        tester,
+      ) async {
+        final h = await pumpQueue(tester, withVolume(50), skin: skin);
+        expect(find.byKey(const Key('transport-bar')), findsNothing);
+        expect(find.byKey(const Key('paused-by')), findsNothing);
+        h.apply(
+          control(
+            3,
+            Event(
+              transportChanged: TransportChanged(
+                paused: true,
+                byUserId: 'u:amy',
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(
+          find.textContaining(RegExp('paused by amy', caseSensitive: false)),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('transport-bar')), findsNothing);
+      });
+
+      testWidgets('$skin: play/pause sends SetTransport and follows state', (
+        tester,
+      ) async {
+        final h = await pumpQueue(
+          tester,
+          withVolume(50),
+          skin: skin,
+          canTransport: true,
+        );
+        await settle(tester);
+        expect(find.byKey(const Key('volume-slider')), findsNothing);
+        await tester.tap(find.byKey(const Key('transport-toggle')));
+        await tester.pump();
+        expect(h.sent.single.setTransport.paused, isTrue);
+        h.apply(
+          control(
+            3,
+            Event(
+              transportChanged: TransportChanged(paused: true, byUserId: self),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(
+          find.textContaining(RegExp('paused by you', caseSensitive: false)),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const Key('transport-toggle')));
+        await tester.pump();
+        expect(h.sent.last.setTransport.paused, isFalse);
+      });
+
+      testWidgets('$skin: dragging the slider sends SetVolume', (tester) async {
+        final h = await pumpQueue(
+          tester,
+          withVolume(50),
+          skin: skin,
+          canVolume: true,
+        );
+        await settle(tester);
+        expect(find.byKey(const Key('transport-toggle')), findsNothing);
+        expect(find.text('50'), findsOneWidget);
+        final slider = find.byKey(const Key('volume-slider'));
+        final box = tester.getRect(slider);
+        await tester.dragFrom(box.center, Offset(box.width / 2 + 20, 0));
+        await tester.pump();
+        final volumes = [for (final c in h.sent) c.setVolume.volume];
+        expect(volumes, isNotEmpty);
+        expect(volumes.last, 100);
+        expect(h.sent.every((c) => c.hasSetVolume()), isTrue);
+        await tester.pump(const Duration(milliseconds: 200));
+      });
+    }
+
+    testWidgets('play/pause is disabled while stalled', (tester) async {
+      final h = await pumpQueue(
+        tester,
+        applyEvent(
+          withVolume(50),
+          control(
+            3,
+            Event(stallChanged: StallChanged(entryId: 'np', stalled: true)),
+          ),
+        ),
+        canTransport: true,
+      );
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('transport-toggle')));
+      await tester.pump();
+      expect(h.sent, isEmpty);
+    });
+
+    testWidgets('a paused room that stalls can still be resumed', (
+      tester,
+    ) async {
+      var state = withVolume(50);
+      for (final (i, e) in [
+        Event(stallChanged: StallChanged(entryId: 'np', stalled: true)),
+        Event(transportChanged: TransportChanged(paused: true)),
+      ].indexed) {
+        state = applyEvent(state, control(3 + i, e));
+      }
+      final h = await pumpQueue(tester, state, canTransport: true);
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('transport-toggle')));
+      await tester.pump();
+      expect(h.sent.single.setTransport.paused, isFalse);
+    });
+
+    for (final skin in ['neo-gel', 'minimal']) {
+      testWidgets('$skin: a paused room with nothing playing offers Resume', (
+        tester,
+      ) async {
+        final idle = applyEvent(
+          RoomState(roomId: room),
+          control(
+            1,
+            Event(snapshot: Snapshot(epoch: 'e1', paused: true, volume: 40)),
+          ),
+        );
+        final h = await pumpQueue(
+          tester,
+          idle,
+          skin: skin,
+          canTransport: true,
+          canVolume: true,
+        );
+        await settle(tester);
+        expect(find.byKey(const Key('paused-by')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('transport-toggle')));
+        await tester.pump();
+        expect(h.sent.single.setTransport.paused, isFalse);
+      });
+    }
+
+    testWidgets('controls are disabled while the link is down', (tester) async {
+      final h = await pumpQueue(
+        tester,
+        withVolume(50),
+        canTransport: true,
+        canVolume: true,
+      );
+      await settle(tester);
+      h.show(h.view.room, status: LinkStatus.reconnecting);
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('transport-toggle')));
+      await tester.drag(
+        find.byKey(const Key('volume-slider')),
+        const Offset(-300, 0),
+        warnIfMissed: false,
+      );
+      await settle(tester);
+      expect(h.sent, isEmpty, reason: 'no volume and no vote swipe');
+      expect(find.byKey(const Key('transport-bar')), findsOneWidget);
+    });
+
+    for (final (volume, dx) in [(100, -1.0), (0, 1.0)]) {
+      testWidgets(
+        'a drag from the outer half of the thumb at $volume moves it',
+        (tester) async {
+          final h = await pumpQueue(
+            tester,
+            withVolume(volume),
+            canVolume: true,
+          );
+          await settle(tester);
+          final box = tester.getRect(find.byKey(const Key('volume-slider')));
+          final edge = dx < 0
+              ? Offset(box.right - 2, box.center.dy)
+              : Offset(box.left + 2, box.center.dy);
+          await tester.dragFrom(edge, Offset(dx * 120, 0));
+          await settle(tester);
+          expect(h.sent, isNotEmpty);
+          expect(h.sent.every((c) => c.hasSetVolume()), isTrue);
+          expect(h.sent.last.setVolume.volume, isNot(volume));
+        },
+      );
+    }
+
+    testWidgets('a drag interrupted by a reconnect sends nothing stale', (
+      tester,
+    ) async {
+      final h = await pumpQueue(tester, withVolume(50), canVolume: true);
+      await settle(tester);
+      final box = tester.getRect(find.byKey(const Key('volume-slider')));
+      final g = await tester.startGesture(box.center);
+      await g.moveBy(const Offset(30, 0));
+      await tester.pump();
+      final before = h.sent.length;
+      expect(before, greaterThan(0));
+      h.show(h.view.room, status: LinkStatus.reconnecting);
+      await tester.pump();
+      expect(find.text('50'), findsOneWidget, reason: 'the room value shows');
+      h.show(h.view.room);
+      await tester.pump();
+      await g.moveBy(const Offset(30, 0));
+      await g.up();
+      await settle(tester);
+      expect(h.sent.length, before);
+    });
+
+    testWidgets('the slider waits for the room volume', (tester) async {
+      final h = await pumpQueue(tester, seeded([song('a')]), canVolume: true);
+      await settle(tester);
+      expect(find.text('–'), findsOneWidget);
+      await tester.drag(
+        find.byKey(const Key('volume-slider')),
+        const Offset(40, 0),
+      );
+      await tester.pump();
+      expect(h.sent, isEmpty);
+    });
+
+    testWidgets('a banned user gets no controls', (tester) async {
+      await pumpQueue(
+        tester,
+        applyEvent(
+          withVolume(50),
+          control(
+            3,
+            Event(
+              banned: Banned(
+                ban: BanInfo(target: BanTarget(userId: self)),
+              ),
+            ),
+          ),
+        ),
+        canTransport: true,
+        canVolume: true,
+      );
+      expect(find.byKey(const Key('transport-bar')), findsNothing);
+    });
+  });
+
+  group('rating', () {
+    Finder filled() => find.descendant(
+      of: find.byKey(const Key('star-rater')),
+      matching: find.byIcon(Icons.star_rounded),
+    );
+
+    for (final skin in ['neo-gel', 'minimal']) {
+      testWidgets('$skin: a drag across the stars rates without voting', (
+        tester,
+      ) async {
+        final h = await pumpQueue(
+          tester,
+          seeded([song('q1')]),
+          skin: skin,
+          canRate: true,
+        );
+        await settle(tester);
+        final box = tester.getRect(find.byKey(const Key('star-rater')));
+        await tester.dragFrom(
+          box.centerLeft + const Offset(4, 0),
+          Offset(box.width + 30, 0),
+        );
+        await settle(tester);
+        expect(h.sent.where((c) => c.hasVote()), isEmpty);
+        final rate = h.sent.singleWhere((c) => c.hasRate()).rate;
+        expect(rate.stars, 3);
+        expect(rate.track, h.view.room.nowPlaying!.track.ref);
+        expect(rate.nowPlaying, rate.track);
+        expect(h.rated, [('np', 3)]);
+      });
+    }
+
+    testWidgets('a tap sets that star; a drag off the left clears', (
+      tester,
+    ) async {
+      final h = await pumpQueue(tester, seeded([]), canRate: true);
+      await settle(tester);
+      expect(filled(), findsNothing);
+      await tester.tap(find.byKey(const Key('star-1')));
+      await settle(tester);
+      expect(h.sent.last.rate.stars, 1);
+      h.show(h.view.room.withMyRating(1));
+      await settle(tester);
+      expect(filled(), findsOneWidget);
+      final star = tester.getCenter(find.byKey(const Key('star-1')));
+      await tester.dragFrom(star, const Offset(-500, 0));
+      await settle(tester);
+      expect(h.sent.last.rate.stars, 0);
+      expect(h.sent.where((c) => c.hasVote()), isEmpty);
+    });
+
+    testWidgets('a right-click on the stars opens the tile menu', (
+      tester,
+    ) async {
+      final h = await pumpQueue(tester, seeded([]), canRate: true);
+      await settle(tester);
+      await tester.tap(
+        find.byKey(const Key('star-3')),
+        buttons: kSecondaryMouseButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await settle(tester);
+      expect(h.sent.where((c) => c.hasRate()), isEmpty);
+      expect(menuItems(tester), contains('info'));
+    });
+
+    testWidgets('a reply after the queue is gone still records the rating', (
+      tester,
+    ) async {
+      final h = await pumpQueue(tester, seeded([]), canRate: true);
+      await settle(tester);
+      h.rateGate = Completer();
+      await tester.tap(find.byKey(const Key('star-2')));
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox());
+      h.rateGate!.complete();
+      await tester.pump();
+      expect(h.rated, [('np', 2)]);
+    });
+
+    testWidgets('a failure after the queue is gone is dropped quietly', (
+      tester,
+    ) async {
+      final h = await pumpQueue(tester, seeded([]), canRate: true);
+      await settle(tester);
+      h.rateGate = Completer();
+      await tester.tap(find.byKey(const Key('star-2')));
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox());
+      h.fail = Error(code: ErrorCode.ERROR_CODE_DENIED, detail: 'no');
+      h.rateGate!.complete();
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('without rating the stars are hidden', (tester) async {
+      await pumpQueue(tester, seeded([]));
+      await settle(tester);
+      expect(find.byKey(const Key('star-rater')), findsNothing);
+    });
+
+    testWidgets('a late reply never shows on the next track', (tester) async {
+      final h = await pumpQueue(tester, seeded([song('q1')]), canRate: true);
+      await settle(tester);
+      h.rateGate = Completer();
+      await tester.tap(find.byKey(const Key('star-3')));
+      await tester.pump();
+      expect(filled(), findsNWidgets(3), reason: 'shown while it is sent');
+      h.apply(
+        Event(
+          roomId: room,
+          seq: Int64(2),
+          trackChanged: TrackChanged(entry: song('q1')),
+        ),
+      );
+      await settle(tester);
+      expect(filled(), findsNothing);
+      h.rateGate!.complete();
+      await settle(tester);
+      expect(h.rated, [('np', 3)]);
+      expect(filled(), findsNothing);
+    });
+
+    testWidgets('a failed rating falls back and says why', (tester) async {
+      final h = await pumpQueue(tester, seeded([]), canRate: true);
+      await settle(tester);
+      h.fail = Error(
+        code: ErrorCode.ERROR_CODE_INVALID,
+        detail: 'unknown track',
+      );
+      await tester.tap(find.byKey(const Key('star-2')));
+      await settle(tester);
+      expect(filled(), findsNothing);
+      expect(find.textContaining('unknown track'), findsOneWidget);
+      expect(h.rated, isEmpty);
+    });
+  });
+}

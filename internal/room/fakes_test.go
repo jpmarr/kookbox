@@ -6,9 +6,12 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"google.golang.org/protobuf/proto"
 
 	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
 	"github.com/jpmarr/kookbox/internal/auth"
@@ -28,20 +31,33 @@ type memStore struct {
 	onAlbum  func()
 	nextID   int64
 	panicOn  string
+	onCommit func() error
 	bans     map[BanTarget]Ban
 	volume   int
 	admitted []Admission
+	logged   []string
 
 	policies  PolicySet
 	members   map[string]bool
 	charges   []Charge
 	chargeErr error
+
+	themeSkin   string
+	themeTokens []byte
+	themeSet    bool
+	themeErr    error
+	themeSaves  int
+
+	events   []StoredEvent
+	eventErr error
+	packs    map[string]bool
+	seasons  map[int64][]TrackSeason
 }
 
 func newMemStore(n int, dur time.Duration) *memStore {
 	m := &memStore{tracks: map[int64]Track{}, removed: map[int64]bool{}, cycle: 1, bag: map[int64]int64{},
 		drawn: map[int64]bool{}, reserve: map[int64]int64{}, albums: map[int64]int64{},
-		bans: map[BanTarget]Ban{}, volume: 50, members: map[string]bool{},
+		bans: map[BanTarget]Ban{}, volume: 50, members: map[string]bool{}, seasons: map[int64][]TrackSeason{},
 		policies: PolicySet{Room: map[rules.Permission]rules.Policy{}, Roles: map[rules.Role]map[rules.Permission]rules.Policy{},
 			Members: map[string]map[rules.Permission]rules.Policy{}}}
 	for _, p := range rules.QuotaPermissions {
@@ -152,11 +168,44 @@ func (m *memStore) AlbumTracks(_ context.Context, source string, albumID int64) 
 	return out, nil
 }
 
+func (m *memStore) inSeason(id int64, s Season) bool {
+	ss := m.seasons[id]
+	if len(ss) == 0 {
+		return true
+	}
+	for _, ts := range ss {
+		if (ts.Tag != "" && slices.Contains(s.Tags, ts.Tag)) || (ts.Window != nil && ts.Window.Contains(s.Today)) {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *memStore) tagged(id int64, tags []string) bool {
+	for _, ts := range m.seasons[id] {
+		if ts.Tag != "" && slices.Contains(tags, ts.Tag) {
+			return true
+		}
+	}
+	return false
+}
+
 func (m *memStore) candidate(opts DrawOpts, now time.Time) (int64, bool) {
+	if opts.Season.Boost && len(opts.Season.Tags) > 0 {
+		if id, ok := m.pick(opts, now, opts.Season.Tags); ok {
+			return id, true
+		}
+	}
+	return m.pick(opts, now, nil)
+}
+
+func (m *memStore) pick(opts DrawOpts, now time.Time, only []string) (int64, bool) {
 	var ids []int64
 	for id, c := range m.bag {
 		if c == m.cycle && !m.drawn[id] && m.reserve[id] == 0 && m.live(id) && !m.queued(id) && !m.banned(id, now) &&
-			(opts.ExcludeArtist == 0 || m.tracks[id].ArtistID != opts.ExcludeArtist) && !slices.Contains(opts.ExcludeTracks, id) {
+			(opts.ExcludeArtist == 0 || m.tracks[id].ArtistID != opts.ExcludeArtist) && !slices.Contains(opts.ExcludeTracks, id) &&
+			!slices.Contains(opts.SkipSources, m.tracks[id].Source) &&
+			m.inSeason(id, opts.Season) && (only == nil || m.tagged(id, only)) {
 			ids = append(ids, id)
 		}
 	}
@@ -182,7 +231,7 @@ func (m *memStore) Draw(_ context.Context, _ int64, opts DrawOpts, now time.Time
 	}
 	live := false
 	for id, c := range m.bag {
-		if c == m.cycle && m.live(id) && !m.banned(id, now) {
+		if c == m.cycle && m.live(id) && !m.banned(id, now) && m.inSeason(id, opts.Season) && !slices.Contains(opts.SkipSources, m.tracks[id].Source) {
 			if !m.drawn[id] {
 				return Track{}, false, nil
 			}
@@ -208,6 +257,11 @@ func (m *memStore) Commit(_ context.Context, _ int64, c Change, _ time.Time) err
 	if m.panicOn == "commit" {
 		m.panicOn = ""
 		panic("injected")
+	}
+	if m.onCommit != nil {
+		if err := m.onCommit(); err != nil {
+			return err
+		}
 	}
 	for _, e := range slices.Concat(c.Order, c.Requested) {
 		if (e.ID == 0 || slices.Contains(c.Requested, e)) && !m.live(e.Track.ID) {
@@ -247,6 +301,9 @@ func (m *memStore) Commit(_ context.Context, _ int64, c Change, _ time.Time) err
 		m.bans[b.Target] = b
 	}
 	m.charges = append(m.charges, c.Charges...)
+	for _, ev := range c.Events {
+		m.logged = append(m.logged, logLine(ev))
+	}
 	for _, a := range c.Admitted {
 		t := m.tracks[a.TrackID]
 		if t.Pending {
@@ -256,6 +313,32 @@ func (m *memStore) Commit(_ context.Context, _ int64, c Change, _ time.Time) err
 		}
 	}
 	return nil
+}
+
+func logLine(ev PlayEvent) string {
+	track, entry := ev.TrackID, int64(0)
+	if ev.Entry != nil {
+		track, entry = ev.Entry.Track.ID, ev.Entry.ID
+	}
+	dash := func(s string) string {
+		if s == "" {
+			return "-"
+		}
+		return s
+	}
+	return fmt.Sprintf("%s %d %d %s %s", ev.Kind, track, entry, dash(ev.UserID), dash(ev.Subject))
+}
+
+func (m *memStore) log(kind EventKind) []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []string
+	for _, l := range m.logged {
+		if strings.HasPrefix(l, string(kind)+" ") {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 func clonePolicies[K comparable](in map[K]map[rules.Permission]rules.Policy) map[K]map[rules.Permission]rules.Policy {
@@ -306,6 +389,42 @@ func (m *memStore) SetTimeZone(_ context.Context, _ int64, zone string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.policies.TimeZone = zone
+	return nil
+}
+
+func (m *memStore) Theme(context.Context, int64) (string, []byte, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.themeSkin, m.themeTokens, m.themeSet, nil
+}
+
+func (m *memStore) SetTheme(_ context.Context, _ int64, skin string, tokens []byte, _ string, _ time.Time, packs []StoredEvent) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.themeErr != nil {
+		return m.themeErr
+	}
+	m.themeSkin, m.themeTokens, m.themeSet = skin, tokens, true
+	m.themeSaves++
+	m.putPackEvents(packs)
+	return nil
+}
+
+func (m *memStore) putPackEvents(events []StoredEvent) {
+	for _, e := range events {
+		if i := slices.IndexFunc(m.events, func(x StoredEvent) bool { return x.ID == e.ID }); i >= 0 {
+			m.events[i] = e
+		}
+	}
+}
+
+func (m *memStore) FollowPacks(_ context.Context, _ int64, events []StoredEvent, _ time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.eventErr != nil {
+		return m.eventErr
+	}
+	m.putPackEvents(events)
 	return nil
 }
 
@@ -361,6 +480,18 @@ func (m *memStore) SetVolume(_ context.Context, _ int64, v int) error {
 	return nil
 }
 
+func (m *memStore) ClearDedication(_ context.Context, _ int64, id int64) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, e := range m.queue {
+		if e.ID == id {
+			e.Dedication, e.DedicatedTo = "", ""
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (m *memStore) Refresh(_ context.Context, _ int64) ([]int64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -384,24 +515,48 @@ type scriptedPlayer struct {
 	paused  bool
 	volume  int
 	emit    func(PlayerEvent)
+	calls   []string
 }
 
 func (p *scriptedPlayer) Pause() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.paused = true
+	p.calls = append(p.calls, "pause")
 }
 
 func (p *scriptedPlayer) Resume() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.paused = false
+	p.calls = append(p.calls, "resume")
 }
 
 func (p *scriptedPlayer) SetVolume(v int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.volume = v
+	p.calls = append(p.calls, fmt.Sprintf("volume %d", v))
+}
+
+func (p *scriptedPlayer) Follow(paused bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.calls = append(p.calls, fmt.Sprintf("follow %v", paused))
+}
+
+func (p *scriptedPlayer) FollowVolume(v int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.calls = append(p.calls, fmt.Sprintf("follow volume %d", v))
+}
+
+func (p *scriptedPlayer) takeCalls() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	c := p.calls
+	p.calls = nil
+	return c
 }
 
 func (p *scriptedPlayer) state() (paused bool, volume int) {
@@ -454,26 +609,41 @@ func (p *scriptedPlayer) send(ev PlayerEvent) {
 }
 
 type subscriber struct {
-	mu       sync.Mutex
-	budget   int
-	refuse   bool
-	dead     bool
-	result   *kookboxv1.JoinRoomResult
-	err      *kookboxv1.Error
-	events   []*kookboxv1.Event
-	nowID    string
-	queue    []string
-	lastSeq  uint64
-	modelErr error
-	policy   bool
-	progress bool
-	windows  []*kookboxv1.PolicyWindow
+	mu            sync.Mutex
+	budget        int
+	refuse        bool
+	dead          bool
+	result        *kookboxv1.JoinRoomResult
+	err           *kookboxv1.Error
+	events        []*kookboxv1.Event
+	nowID         string
+	queue         []string
+	lastSeq       uint64
+	modelErr      error
+	policy        bool
+	progress      bool
+	windows       []*kookboxv1.PolicyWindow
+	eventsChanged int
+	noRoomEvents  bool
+	theme         *kookboxv1.ResolvedTheme
+	user          string
+	display       int64
+	present       map[string]*kookboxv1.PresentUser
+	members       []string
+	myRatings     []*kookboxv1.MyRating
 }
 
-func (s *subscriber) Principal() auth.Principal { return auth.Principal{UserID: "dev:test"} }
-func (s *subscriber) ReplayBudget() int         { return s.budget }
-func (s *subscriber) PolicyWindows() bool       { return s.policy }
-func (s *subscriber) Progress() bool            { return s.progress }
+func (s *subscriber) Principal() auth.Principal {
+	if s.user == "" {
+		return auth.Principal{UserID: "dev:test", Display: s.display}
+	}
+	return auth.Principal{UserID: s.user, Display: s.display}
+}
+
+func (s *subscriber) ReplayBudget() int   { return s.budget }
+func (s *subscriber) PolicyWindows() bool { return s.policy }
+func (s *subscriber) Progress() bool      { return s.progress }
+func (s *subscriber) RoomEvents() bool    { return !s.noRoomEvents }
 
 func (s *subscriber) Joined(ok *kookboxv1.JoinRoomResult, err *kookboxv1.Error) bool {
 	s.mu.Lock()
@@ -493,6 +663,27 @@ func (s *subscriber) Deliver(ev *kookboxv1.Event) bool {
 			s.fail("policy window with seq %d", ev.GetSeq())
 		}
 		s.windows = append(s.windows, pw)
+		return true
+	}
+	if mc := ev.GetMemberChanged(); mc != nil {
+		if ev.GetSeq() != 0 {
+			s.fail("member changed with seq %d", ev.GetSeq())
+		}
+		s.members = append(s.members, mc.GetUserId())
+		return true
+	}
+	if mr := ev.GetMyRating(); mr != nil {
+		if ev.GetSeq() != 0 || s.display != 0 {
+			s.fail("my rating with seq %d to display %d", ev.GetSeq(), s.display)
+		}
+		s.myRatings = append(s.myRatings, mr)
+		return true
+	}
+	if ev.GetRoomEventsChanged() != nil {
+		if ev.GetSeq() != 0 || s.noRoomEvents {
+			s.fail("room events changed with seq %d to a subscriber that wants it: %v", ev.GetSeq(), !s.noRoomEvents)
+		}
+		s.eventsChanged++
 		return true
 	}
 	if ev.GetProgressChanged() != nil {
@@ -517,6 +708,11 @@ func (s *subscriber) apply(ev *kookboxv1.Event) {
 	if snap := ev.GetSnapshot(); snap != nil {
 		s.lastSeq = ev.GetSeq()
 		s.nowID = snap.GetNowPlaying().GetId()
+		s.theme = snap.GetTheme()
+		s.present = map[string]*kookboxv1.PresentUser{}
+		for _, p := range snap.GetPresent() {
+			s.present[p.GetUserId()] = p
+		}
 		s.queue = s.queue[:0]
 		for _, e := range snap.GetQueue() {
 			s.queue = append(s.queue, e.GetId())
@@ -529,6 +725,16 @@ func (s *subscriber) apply(ev *kookboxv1.Event) {
 	s.lastSeq = ev.GetSeq()
 	if tc := ev.GetTrackChanged(); tc != nil {
 		s.nowID = tc.GetEntry().GetId()
+	}
+	if th := ev.GetThemeChanged(); th != nil {
+		s.theme = th.GetTheme()
+	}
+	if pc := ev.GetPresenceChanged(); pc != nil {
+		if pc.GetOnline() {
+			s.present[pc.GetUser().GetUserId()] = pc.GetUser()
+		} else {
+			delete(s.present, pc.GetUser().GetUserId())
+		}
 	}
 	for _, op := range ev.GetQueueChanged().GetOps() {
 		switch {
@@ -546,6 +752,15 @@ func (s *subscriber) apply(ev *kookboxv1.Event) {
 				return
 			}
 			s.queue = slices.Delete(s.queue, i, i+1)
+		case op.GetMove() != nil:
+			i := slices.Index(s.queue, op.GetMove().GetEntryId())
+			to := int(op.GetMove().GetToIndex())
+			if i < 0 || to >= len(s.queue) {
+				s.fail("move %s to %d in %d", op.GetMove().GetEntryId(), to, len(s.queue))
+				return
+			}
+			id := s.queue[i]
+			s.queue = slices.Insert(slices.Delete(s.queue, i, i+1), to, id)
 		}
 	}
 }
@@ -581,6 +796,7 @@ type roomState struct {
 	seq      uint64
 	epoch    string
 	subs     int
+	theme    *kookboxv1.ResolvedTheme
 }
 
 func stateOf(t *testing.T, r *Room) roomState {
@@ -594,7 +810,7 @@ func stateOf(t *testing.T, r *Room) roomState {
 			s.upcoming = append(s.upcoming, e.key())
 			s.kinds = append(s.kinds, e.Kind)
 		}
-		s.seq, s.epoch, s.subs = r.seq, r.epoch, len(r.subs)
+		s.seq, s.epoch, s.subs, s.theme = r.seq, r.epoch, len(r.subs), r.theme.out
 	}) {
 		t.Fatal("room closed")
 	}
@@ -608,6 +824,9 @@ func checkModel(t *testing.T, r *Room, sub *subscriber) {
 	defer sub.mu.Unlock()
 	if sub.modelErr != nil {
 		t.Fatal(sub.modelErr)
+	}
+	if !proto.Equal(sub.theme, st.theme) {
+		t.Fatalf("client theme %v; room theme %v", sub.theme, st.theme)
 	}
 	if sub.nowID != st.head || !slices.Equal(sub.queue, st.upcoming) || sub.lastSeq != st.seq {
 		t.Fatalf("client model now=%s queue=%v seq=%d; room now=%s queue=%v seq=%d",
@@ -664,4 +883,92 @@ func notPlaying(t *testing.T, r *Room, a, b int64) int64 {
 		return b
 	}
 	return a
+}
+
+func (m *memStore) Events(context.Context, int64) ([]StoredEvent, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.events), m.eventErr
+}
+
+func (m *memStore) PutEvent(_ context.Context, _ int64, e StoredEvent, _ string, _ time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.eventErr != nil {
+		return m.eventErr
+	}
+	e.Managed = false
+	m.events = slices.DeleteFunc(m.events, func(x StoredEvent) bool { return x.ID == e.ID })
+	m.events = append(m.events, e)
+	return nil
+}
+
+func (m *memStore) InstallPack(_ context.Context, _ int64, e StoredEvent, _ time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.eventErr != nil {
+		return m.eventErr
+	}
+	if m.packs[e.ID] {
+		return nil
+	}
+	if m.packs == nil {
+		m.packs = map[string]bool{}
+	}
+	m.packs[e.ID] = true
+	if !slices.ContainsFunc(m.events, func(x StoredEvent) bool { return x.ID == e.ID }) {
+		e.Managed = true
+		m.events = append(m.events, e)
+	}
+	return nil
+}
+
+func (m *memStore) DeleteEvent(_ context.Context, _ int64, id string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := len(m.events)
+	m.events = slices.DeleteFunc(m.events, func(x StoredEvent) bool { return x.ID == id })
+	return len(m.events) < n, m.eventErr
+}
+
+func (m *memStore) SetTrackSeasons(_ context.Context, _, trackID int64, seasons []TrackSeason) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(seasons) == 0 {
+		delete(m.seasons, trackID)
+	} else {
+		m.seasons[trackID] = slices.Clone(seasons)
+	}
+	return nil
+}
+
+func (m *memStore) TrackSeasons(_ context.Context, _, trackID int64) ([]TrackSeason, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.seasons[trackID]), nil
+}
+
+func (m *memStore) HasSeasonWindows(context.Context, int64) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, ss := range m.seasons {
+		for _, ts := range ss {
+			if ts.Window != nil {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+func (m *memStore) OutOfSeason(_ context.Context, _ int64, ids []int64, s Season) ([]int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []int64
+	for _, id := range ids {
+		if !m.inSeason(id, s) {
+			out = append(out, id)
+		}
+	}
+	return out, nil
 }

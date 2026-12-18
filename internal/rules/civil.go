@@ -54,3 +54,18 @@ func sameWall(local, wall time.Time) bool {
 	y2, m2, d2 := wall.Date()
 	return y1 == y2 && m1 == m2 && d1 == d2 && local.Hour() == wall.Hour() && local.Minute() == wall.Minute()
 }
+
+// StartOfDay is the instant the civil day y-m-d begins in loc; out-of-range days normalise like time.Date.
+func StartOfDay(y int, m time.Month, d int, loc *time.Location) time.Time {
+	return civilDate{y, m, d}.add(0).at(0, loc)
+}
+
+// NextMidnight is the start of the civil day in loc after the one holding now.
+func NextMidnight(now time.Time, loc *time.Location) time.Time {
+	return dateIn(now, loc).add(1).at(0, loc)
+}
+
+// At is the instant the wall clock in loc reads hour:minute on y-m-d, resolved as civilDate.at does.
+func At(y int, m time.Month, d, hour, minute int, loc *time.Location) time.Time {
+	return civilDate{y, m, d}.add(0).at(hour*60+minute, loc)
+}

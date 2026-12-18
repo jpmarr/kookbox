@@ -165,6 +165,8 @@ class Track extends $pb.GeneratedMessage {
     $core.String? artUrl,
     $core.String? link,
     $core.Iterable<$core.String>? alsoOn,
+    $fixnum.Int64? addedUnixMs,
+    $core.int? rating,
   }) {
     final result = Track._();
     if (ref != null) result.ref = ref;
@@ -175,6 +177,8 @@ class Track extends $pb.GeneratedMessage {
     if (artUrl != null) result.artUrl = artUrl;
     if (link != null) result.link = link;
     if (alsoOn != null) result.alsoOn.addAll(alsoOn);
+    if (addedUnixMs != null) result.addedUnixMs = addedUnixMs;
+    if (rating != null) result.rating = rating;
     return result;
   }
 
@@ -200,6 +204,8 @@ class Track extends $pb.GeneratedMessage {
     ..aOS(6, _omitFieldNames ? '' : 'artUrl')
     ..aOS(7, _omitFieldNames ? '' : 'link')
     ..pPS(8, _omitFieldNames ? '' : 'alsoOn')
+    ..aInt64(9, _omitFieldNames ? '' : 'addedUnixMs')
+    ..aI(10, _omitFieldNames ? '' : 'rating', fieldType: $pb.PbFieldType.OU3)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -291,6 +297,26 @@ class Track extends $pb.GeneratedMessage {
   /// Other sources in the same search with this recording (same ISRC).
   @$pb.TagNumber(8)
   $pb.PbList<$core.String> get alsoOn => $_getList(7);
+
+  /// Library tracks only.
+  @$pb.TagNumber(9)
+  $fixnum.Int64 get addedUnixMs => $_getI64(8);
+  @$pb.TagNumber(9)
+  set addedUnixMs($fixnum.Int64 value) => $_setInt64(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasAddedUnixMs() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearAddedUnixMs() => $_clearField(9);
+
+  /// Library tracks only: the caller's stars, or rated_by's when the listing asked for them; unset when unrated.
+  @$pb.TagNumber(10)
+  $core.int get rating => $_getIZ(9);
+  @$pb.TagNumber(10)
+  set rating($core.int value) => $_setUnsignedInt32(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasRating() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearRating() => $_clearField(10);
 }
 
 class QueueEntry extends $pb.GeneratedMessage {
@@ -303,6 +329,10 @@ class QueueEntry extends $pb.GeneratedMessage {
     $core.bool? nonAutoplay,
     Poll? poll,
     $core.String? requestedByName,
+    $core.String? dedicatedToUserId,
+    $core.String? dedicatedToName,
+    $core.String? requestedByAvatar,
+    $core.String? dedicatedToAvatar,
   }) {
     final result = QueueEntry._();
     if (id != null) result.id = id;
@@ -313,6 +343,10 @@ class QueueEntry extends $pb.GeneratedMessage {
     if (nonAutoplay != null) result.nonAutoplay = nonAutoplay;
     if (poll != null) result.poll = poll;
     if (requestedByName != null) result.requestedByName = requestedByName;
+    if (dedicatedToUserId != null) result.dedicatedToUserId = dedicatedToUserId;
+    if (dedicatedToName != null) result.dedicatedToName = dedicatedToName;
+    if (requestedByAvatar != null) result.requestedByAvatar = requestedByAvatar;
+    if (dedicatedToAvatar != null) result.dedicatedToAvatar = dedicatedToAvatar;
     return result;
   }
 
@@ -339,6 +373,10 @@ class QueueEntry extends $pb.GeneratedMessage {
     ..aOM<Poll>(7, _omitFieldNames ? '' : 'poll',
         subBuilder: Poll.$_createMessage)
     ..aOS(8, _omitFieldNames ? '' : 'requestedByName')
+    ..aOS(9, _omitFieldNames ? '' : 'dedicatedToUserId')
+    ..aOS(10, _omitFieldNames ? '' : 'dedicatedToName')
+    ..aOS(11, _omitFieldNames ? '' : 'requestedByAvatar')
+    ..aOS(12, _omitFieldNames ? '' : 'dedicatedToAvatar')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -437,6 +475,43 @@ class QueueEntry extends $pb.GeneratedMessage {
   $core.bool hasRequestedByName() => $_has(7);
   @$pb.TagNumber(8)
   void clearRequestedByName() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $core.String get dedicatedToUserId => $_getSZ(8);
+  @$pb.TagNumber(9)
+  set dedicatedToUserId($core.String value) => $_setString(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasDedicatedToUserId() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearDedicatedToUserId() => $_clearField(9);
+
+  @$pb.TagNumber(10)
+  $core.String get dedicatedToName => $_getSZ(9);
+  @$pb.TagNumber(10)
+  set dedicatedToName($core.String value) => $_setString(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasDedicatedToName() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearDedicatedToName() => $_clearField(10);
+
+  /// Avatar keys as stored on the user; unset when the user has none.
+  @$pb.TagNumber(11)
+  $core.String get requestedByAvatar => $_getSZ(10);
+  @$pb.TagNumber(11)
+  set requestedByAvatar($core.String value) => $_setString(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasRequestedByAvatar() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearRequestedByAvatar() => $_clearField(11);
+
+  @$pb.TagNumber(12)
+  $core.String get dedicatedToAvatar => $_getSZ(11);
+  @$pb.TagNumber(12)
+  set dedicatedToAvatar($core.String value) => $_setString(11, value);
+  @$pb.TagNumber(12)
+  $core.bool hasDedicatedToAvatar() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearDedicatedToAvatar() => $_clearField(12);
 }
 
 /// Clients count down to ends_at_unix_ms; there are no tick events.
@@ -877,6 +952,707 @@ class PolicyRule extends $pb.GeneratedMessage {
   $core.bool hasQuotaWindowMinutes() => $_has(5);
   @$pb.TagNumber(6)
   void clearQuotaWindowMinutes() => $_clearField(6);
+}
+
+enum TokenValue_Value { color, number, choice, flag, notSet }
+
+/// color: #AARRGGBB.
+class TokenValue extends $pb.GeneratedMessage {
+  factory TokenValue({
+    $core.String? color,
+    $core.double? number,
+    $core.String? choice,
+    $core.bool? flag,
+  }) {
+    final result = TokenValue._();
+    if (color != null) result.color = color;
+    if (number != null) result.number = number;
+    if (choice != null) result.choice = choice;
+    if (flag != null) result.flag = flag;
+    return result;
+  }
+
+  TokenValue._();
+
+  factory TokenValue.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TokenValue()..mergeFromBuffer(data, registry);
+  factory TokenValue.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TokenValue()..mergeFromJson(json, registry);
+
+  static const $core.Map<$core.int, TokenValue_Value> _TokenValue_ValueByTag = {
+    1: TokenValue_Value.color,
+    2: TokenValue_Value.number,
+    3: TokenValue_Value.choice,
+    4: TokenValue_Value.flag,
+    0: TokenValue_Value.notSet
+  };
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'TokenValue',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: TokenValue.$_createMessage)
+    ..oo(0, [1, 2, 3, 4])
+    ..aOS(1, _omitFieldNames ? '' : 'color')
+    ..aD(2, _omitFieldNames ? '' : 'number')
+    ..aOS(3, _omitFieldNames ? '' : 'choice')
+    ..aOB(4, _omitFieldNames ? '' : 'flag')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TokenValue clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TokenValue copyWith(void Function(TokenValue) updates) =>
+      super.copyWith((message) => updates(message as TokenValue)) as TokenValue;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use TokenValue() / TokenValue.new instead')
+  static TokenValue create() => TokenValue._();
+  static $pb.GeneratedMessage $_createMessage() => TokenValue._();
+  @$core.override
+  TokenValue createEmptyInstance() => TokenValue._();
+  @$core.pragma('dart2js:noInline')
+  static TokenValue getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<TokenValue>(TokenValue.$_createMessage);
+  static TokenValue? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
+  @$pb.TagNumber(4)
+  TokenValue_Value whichValue() => _TokenValue_ValueByTag[$_whichOneof(0)]!;
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
+  @$pb.TagNumber(4)
+  void clearValue() => $_clearField($_whichOneof(0));
+
+  @$pb.TagNumber(1)
+  $core.String get color => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set color($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasColor() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearColor() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.double get number => $_getN(1);
+  @$pb.TagNumber(2)
+  set number($core.double value) => $_setDouble(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasNumber() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearNumber() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get choice => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set choice($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasChoice() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearChoice() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.bool get flag => $_getBF(3);
+  @$pb.TagNumber(4)
+  set flag($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasFlag() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearFlag() => $_clearField(4);
+}
+
+/// Skin defaults, then the room theme, then active events by priority. fx is sorted; empty active_event_id: none.
+/// room_tokens_json: the room's own overrides without events, for editing.
+class ResolvedTheme extends $pb.GeneratedMessage {
+  factory ResolvedTheme({
+    $core.String? skinId,
+    $core.Iterable<$core.MapEntry<$core.String, TokenValue>>? tokens,
+    $core.Iterable<$core.String>? fx,
+    $core.String? activeEventId,
+    $core.String? roomTokensJson,
+  }) {
+    final result = ResolvedTheme._();
+    if (skinId != null) result.skinId = skinId;
+    if (tokens != null) result.tokens.addEntries(tokens);
+    if (fx != null) result.fx.addAll(fx);
+    if (activeEventId != null) result.activeEventId = activeEventId;
+    if (roomTokensJson != null) result.roomTokensJson = roomTokensJson;
+    return result;
+  }
+
+  ResolvedTheme._();
+
+  factory ResolvedTheme.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ResolvedTheme()..mergeFromBuffer(data, registry);
+  factory ResolvedTheme.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ResolvedTheme()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ResolvedTheme',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: ResolvedTheme.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'skinId')
+    ..m<$core.String, TokenValue>(2, _omitFieldNames ? '' : 'tokens',
+        entryClassName: 'ResolvedTheme.TokensEntry',
+        keyFieldType: $pb.PbFieldType.OS,
+        valueFieldType: $pb.PbFieldType.OM,
+        valueCreator: TokenValue.$_createMessage,
+        valueDefaultOrMaker: TokenValue.getDefault,
+        packageName: const $pb.PackageName('kookbox.v1'))
+    ..pPS(3, _omitFieldNames ? '' : 'fx')
+    ..aOS(4, _omitFieldNames ? '' : 'activeEventId')
+    ..aOS(5, _omitFieldNames ? '' : 'roomTokensJson')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ResolvedTheme clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ResolvedTheme copyWith(void Function(ResolvedTheme) updates) =>
+      super.copyWith((message) => updates(message as ResolvedTheme))
+          as ResolvedTheme;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ResolvedTheme() / ResolvedTheme.new instead')
+  static ResolvedTheme create() => ResolvedTheme._();
+  static $pb.GeneratedMessage $_createMessage() => ResolvedTheme._();
+  @$core.override
+  ResolvedTheme createEmptyInstance() => ResolvedTheme._();
+  @$core.pragma('dart2js:noInline')
+  static ResolvedTheme getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ResolvedTheme>(
+          ResolvedTheme.$_createMessage);
+  static ResolvedTheme? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get skinId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set skinId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSkinId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSkinId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $pb.PbMap<$core.String, TokenValue> get tokens => $_getMap(1);
+
+  @$pb.TagNumber(3)
+  $pb.PbList<$core.String> get fx => $_getList(2);
+
+  @$pb.TagNumber(4)
+  $core.String get activeEventId => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set activeEventId($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasActiveEventId() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearActiveEventId() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get roomTokensJson => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set roomTokensJson($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasRoomTokensJson() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearRoomTokensJson() => $_clearField(5);
+}
+
+/// A day each year; February 29 is not allowed.
+class MonthDay extends $pb.GeneratedMessage {
+  factory MonthDay({
+    $core.int? month,
+    $core.int? day,
+  }) {
+    final result = MonthDay._();
+    if (month != null) result.month = month;
+    if (day != null) result.day = day;
+    return result;
+  }
+
+  MonthDay._();
+
+  factory MonthDay.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      MonthDay()..mergeFromBuffer(data, registry);
+  factory MonthDay.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      MonthDay()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'MonthDay',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: MonthDay.$_createMessage)
+    ..aI(1, _omitFieldNames ? '' : 'month', fieldType: $pb.PbFieldType.OU3)
+    ..aI(2, _omitFieldNames ? '' : 'day', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MonthDay clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MonthDay copyWith(void Function(MonthDay) updates) =>
+      super.copyWith((message) => updates(message as MonthDay)) as MonthDay;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use MonthDay() / MonthDay.new instead')
+  static MonthDay create() => MonthDay._();
+  static $pb.GeneratedMessage $_createMessage() => MonthDay._();
+  @$core.override
+  MonthDay createEmptyInstance() => MonthDay._();
+  @$core.pragma('dart2js:noInline')
+  static MonthDay getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<MonthDay>(MonthDay.$_createMessage);
+  static MonthDay? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get month => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set month($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasMonth() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearMonth() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get day => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set day($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasDay() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearDay() => $_clearField(2);
+}
+
+/// Inclusive days in the room's time zone; wraps the new year when end comes before start.
+class YearlyWindow extends $pb.GeneratedMessage {
+  factory YearlyWindow({
+    MonthDay? start,
+    MonthDay? end,
+  }) {
+    final result = YearlyWindow._();
+    if (start != null) result.start = start;
+    if (end != null) result.end = end;
+    return result;
+  }
+
+  YearlyWindow._();
+
+  factory YearlyWindow.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      YearlyWindow()..mergeFromBuffer(data, registry);
+  factory YearlyWindow.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      YearlyWindow()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'YearlyWindow',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: YearlyWindow.$_createMessage)
+    ..aOM<MonthDay>(1, _omitFieldNames ? '' : 'start',
+        subBuilder: MonthDay.$_createMessage)
+    ..aOM<MonthDay>(2, _omitFieldNames ? '' : 'end',
+        subBuilder: MonthDay.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  YearlyWindow clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  YearlyWindow copyWith(void Function(YearlyWindow) updates) =>
+      super.copyWith((message) => updates(message as YearlyWindow))
+          as YearlyWindow;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use YearlyWindow() / YearlyWindow.new instead')
+  static YearlyWindow create() => YearlyWindow._();
+  static $pb.GeneratedMessage $_createMessage() => YearlyWindow._();
+  @$core.override
+  YearlyWindow createEmptyInstance() => YearlyWindow._();
+  @$core.pragma('dart2js:noInline')
+  static YearlyWindow getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<YearlyWindow>(
+          YearlyWindow.$_createMessage);
+  static YearlyWindow? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  MonthDay get start => $_getN(0);
+  @$pb.TagNumber(1)
+  set start(MonthDay value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasStart() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearStart() => $_clearField(1);
+  @$pb.TagNumber(1)
+  MonthDay ensureStart() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  MonthDay get end => $_getN(1);
+  @$pb.TagNumber(2)
+  set end(MonthDay value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasEnd() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearEnd() => $_clearField(2);
+  @$pb.TagNumber(2)
+  MonthDay ensureEnd() => $_ensure(1);
+}
+
+/// The local fields are wall-clock YYYY-MM-DDTHH:MM in the room's time zone; when set on a put they win over the
+/// instants. A skipped time resolves to the clock change, a repeated one to its first occurrence. The end is exclusive.
+class EventSpan extends $pb.GeneratedMessage {
+  factory EventSpan({
+    $fixnum.Int64? startsAtUnixMs,
+    $fixnum.Int64? endsAtUnixMs,
+    $core.String? startsLocal,
+    $core.String? endsLocal,
+  }) {
+    final result = EventSpan._();
+    if (startsAtUnixMs != null) result.startsAtUnixMs = startsAtUnixMs;
+    if (endsAtUnixMs != null) result.endsAtUnixMs = endsAtUnixMs;
+    if (startsLocal != null) result.startsLocal = startsLocal;
+    if (endsLocal != null) result.endsLocal = endsLocal;
+    return result;
+  }
+
+  EventSpan._();
+
+  factory EventSpan.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      EventSpan()..mergeFromBuffer(data, registry);
+  factory EventSpan.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      EventSpan()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'EventSpan',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: EventSpan.$_createMessage)
+    ..aInt64(1, _omitFieldNames ? '' : 'startsAtUnixMs')
+    ..aInt64(2, _omitFieldNames ? '' : 'endsAtUnixMs')
+    ..aOS(3, _omitFieldNames ? '' : 'startsLocal')
+    ..aOS(4, _omitFieldNames ? '' : 'endsLocal')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  EventSpan clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  EventSpan copyWith(void Function(EventSpan) updates) =>
+      super.copyWith((message) => updates(message as EventSpan)) as EventSpan;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use EventSpan() / EventSpan.new instead')
+  static EventSpan create() => EventSpan._();
+  static $pb.GeneratedMessage $_createMessage() => EventSpan._();
+  @$core.override
+  EventSpan createEmptyInstance() => EventSpan._();
+  @$core.pragma('dart2js:noInline')
+  static EventSpan getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<EventSpan>(EventSpan.$_createMessage);
+  static EventSpan? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $fixnum.Int64 get startsAtUnixMs => $_getI64(0);
+  @$pb.TagNumber(1)
+  set startsAtUnixMs($fixnum.Int64 value) => $_setInt64(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasStartsAtUnixMs() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearStartsAtUnixMs() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $fixnum.Int64 get endsAtUnixMs => $_getI64(1);
+  @$pb.TagNumber(2)
+  set endsAtUnixMs($fixnum.Int64 value) => $_setInt64(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasEndsAtUnixMs() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearEndsAtUnixMs() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get startsLocal => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set startsLocal($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasStartsLocal() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearStartsLocal() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get endsLocal => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set endsLocal($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasEndsLocal() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearEndsLocal() => $_clearField(4);
+}
+
+enum RoomEvent_Schedule { once, yearly, notSet }
+
+/// An event overlay. While active, patch_json overrides room tokens (higher priority wins), fx are added, and
+/// tracks with one of season_tags join the filler; season_share (0-100) is how often a filler draw prefers them.
+class RoomEvent extends $pb.GeneratedMessage {
+  factory RoomEvent({
+    $core.String? id,
+    $core.String? name,
+    $core.int? priority,
+    $core.bool? enabled,
+    $core.String? patchJson,
+    $core.Iterable<$core.String>? fx,
+    $core.Iterable<$core.String>? seasonTags,
+    $core.int? seasonShare,
+    EventSpan? once,
+    YearlyWindow? yearly,
+  }) {
+    final result = RoomEvent._();
+    if (id != null) result.id = id;
+    if (name != null) result.name = name;
+    if (priority != null) result.priority = priority;
+    if (enabled != null) result.enabled = enabled;
+    if (patchJson != null) result.patchJson = patchJson;
+    if (fx != null) result.fx.addAll(fx);
+    if (seasonTags != null) result.seasonTags.addAll(seasonTags);
+    if (seasonShare != null) result.seasonShare = seasonShare;
+    if (once != null) result.once = once;
+    if (yearly != null) result.yearly = yearly;
+    return result;
+  }
+
+  RoomEvent._();
+
+  factory RoomEvent.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RoomEvent()..mergeFromBuffer(data, registry);
+  factory RoomEvent.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RoomEvent()..mergeFromJson(json, registry);
+
+  static const $core.Map<$core.int, RoomEvent_Schedule>
+      _RoomEvent_ScheduleByTag = {
+    9: RoomEvent_Schedule.once,
+    10: RoomEvent_Schedule.yearly,
+    0: RoomEvent_Schedule.notSet
+  };
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'RoomEvent',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: RoomEvent.$_createMessage)
+    ..oo(0, [9, 10])
+    ..aOS(1, _omitFieldNames ? '' : 'id')
+    ..aOS(2, _omitFieldNames ? '' : 'name')
+    ..aI(3, _omitFieldNames ? '' : 'priority')
+    ..aOB(4, _omitFieldNames ? '' : 'enabled')
+    ..aOS(5, _omitFieldNames ? '' : 'patchJson')
+    ..pPS(6, _omitFieldNames ? '' : 'fx')
+    ..pPS(7, _omitFieldNames ? '' : 'seasonTags')
+    ..aI(8, _omitFieldNames ? '' : 'seasonShare',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aOM<EventSpan>(9, _omitFieldNames ? '' : 'once',
+        subBuilder: EventSpan.$_createMessage)
+    ..aOM<YearlyWindow>(10, _omitFieldNames ? '' : 'yearly',
+        subBuilder: YearlyWindow.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RoomEvent clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RoomEvent copyWith(void Function(RoomEvent) updates) =>
+      super.copyWith((message) => updates(message as RoomEvent)) as RoomEvent;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use RoomEvent() / RoomEvent.new instead')
+  static RoomEvent create() => RoomEvent._();
+  static $pb.GeneratedMessage $_createMessage() => RoomEvent._();
+  @$core.override
+  RoomEvent createEmptyInstance() => RoomEvent._();
+  @$core.pragma('dart2js:noInline')
+  static RoomEvent getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<RoomEvent>(RoomEvent.$_createMessage);
+  static RoomEvent? _defaultInstance;
+
+  @$pb.TagNumber(9)
+  @$pb.TagNumber(10)
+  RoomEvent_Schedule whichSchedule() =>
+      _RoomEvent_ScheduleByTag[$_whichOneof(0)]!;
+  @$pb.TagNumber(9)
+  @$pb.TagNumber(10)
+  void clearSchedule() => $_clearField($_whichOneof(0));
+
+  @$pb.TagNumber(1)
+  $core.String get id => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set id($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get name => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set name($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasName() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearName() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get priority => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set priority($core.int value) => $_setSignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasPriority() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearPriority() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.bool get enabled => $_getBF(3);
+  @$pb.TagNumber(4)
+  set enabled($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasEnabled() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearEnabled() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get patchJson => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set patchJson($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasPatchJson() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearPatchJson() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $pb.PbList<$core.String> get fx => $_getList(5);
+
+  @$pb.TagNumber(7)
+  $pb.PbList<$core.String> get seasonTags => $_getList(6);
+
+  @$pb.TagNumber(8)
+  $core.int get seasonShare => $_getIZ(7);
+  @$pb.TagNumber(8)
+  set seasonShare($core.int value) => $_setUnsignedInt32(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasSeasonShare() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearSeasonShare() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  EventSpan get once => $_getN(8);
+  @$pb.TagNumber(9)
+  set once(EventSpan value) => $_setField(9, value);
+  @$pb.TagNumber(9)
+  $core.bool hasOnce() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearOnce() => $_clearField(9);
+  @$pb.TagNumber(9)
+  EventSpan ensureOnce() => $_ensure(8);
+
+  @$pb.TagNumber(10)
+  YearlyWindow get yearly => $_getN(9);
+  @$pb.TagNumber(10)
+  set yearly(YearlyWindow value) => $_setField(10, value);
+  @$pb.TagNumber(10)
+  $core.bool hasYearly() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearYearly() => $_clearField(10);
+  @$pb.TagNumber(10)
+  YearlyWindow ensureYearly() => $_ensure(9);
+}
+
+/// A track plays as filler only while tag belongs to an active event or today is in window.
+class TrackSeason extends $pb.GeneratedMessage {
+  factory TrackSeason({
+    $core.String? tag,
+    YearlyWindow? window,
+  }) {
+    final result = TrackSeason._();
+    if (tag != null) result.tag = tag;
+    if (window != null) result.window = window;
+    return result;
+  }
+
+  TrackSeason._();
+
+  factory TrackSeason.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TrackSeason()..mergeFromBuffer(data, registry);
+  factory TrackSeason.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TrackSeason()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'TrackSeason',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: TrackSeason.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'tag')
+    ..aOM<YearlyWindow>(2, _omitFieldNames ? '' : 'window',
+        subBuilder: YearlyWindow.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TrackSeason clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TrackSeason copyWith(void Function(TrackSeason) updates) =>
+      super.copyWith((message) => updates(message as TrackSeason))
+          as TrackSeason;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use TrackSeason() / TrackSeason.new instead')
+  static TrackSeason create() => TrackSeason._();
+  static $pb.GeneratedMessage $_createMessage() => TrackSeason._();
+  @$core.override
+  TrackSeason createEmptyInstance() => TrackSeason._();
+  @$core.pragma('dart2js:noInline')
+  static TrackSeason getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<TrackSeason>(
+          TrackSeason.$_createMessage);
+  static TrackSeason? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get tag => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set tag($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasTag() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearTag() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  YearlyWindow get window => $_getN(1);
+  @$pb.TagNumber(2)
+  set window(YearlyWindow value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasWindow() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearWindow() => $_clearField(2);
+  @$pb.TagNumber(2)
+  YearlyWindow ensureWindow() => $_ensure(1);
 }
 
 const $core.bool _omitFieldNames =

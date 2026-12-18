@@ -1,0 +1,66 @@
+/* Direction 3 — Candy Pop: bold, toy-like; ink outlines, hard shadows, fat gel. */
+body { font-family: "Avenir Next", system-ui, sans-serif; color: #1b1035; }
+.bg { background: linear-gradient(170deg, #ffe3c4 0%, #ffc9d9 50%, #d9c8ff 100%); }
+.b1 { width: 300px; height: 300px; right: -90px; top: -70px; background: radial-gradient(circle, #1b1035 1.3px, transparent 1.6px) 0 0 / 10px 10px; opacity: .14; border-radius: 50%; }
+.b2 { width: 260px; height: 260px; left: -120px; top: 380px; background: #ffd23f; opacity: .55; }
+.b3 { width: 340px; height: 340px; right: -170px; bottom: 60px; background: #7be0d6; opacity: .45; }
+.grain { opacity: .06; mix-blend-mode: multiply; }
+.scan { background: repeating-linear-gradient(180deg, rgba(255,255,255,.3) 0 1px, transparent 1px 4px); }
+
+.mark { font-family: "Arial Rounded MT Bold", "Avenir Next", sans-serif; font-size: 24px; letter-spacing: -.02em; }
+.mark .k { color: #ff3d7f; -webkit-text-stroke: 1px #1b1035; }
+.mark .bar { color: #1b1035; margin: 0 1px; }
+.mark .b { color: #ffd23f; -webkit-text-stroke: 1.2px #1b1035; text-shadow: 2px 2px 0 #1b1035; }
+.room { font-size: 12px; font-weight: 700; }
+.room .dot { background: #2fd16b; box-shadow: 0 0 0 2px #1b1035; }
+
+.av { color: #fff; border: 2.5px solid #fff; box-shadow: 0 0 0 2px #1b1035, 2px 3px 0 2px #1b1035; font-family: "Arial Rounded MT Bold", sans-serif; font-weight: 400; }
+.av-me { background: #7a5cff; }
+.c-orange { background: #ff8a1f; }
+.c-pink { background: #ff3d7f; }
+.c-teal { background: #19bfb0; }
+.c-green { background: #2fbf4a; }
+.auto { background: #ffd23f; color: #1b1035; }
+
+.gel-frame { position: relative; padding: 14px; border-radius: 24px; background: #fff; border: 2.5px solid #1b1035; box-shadow: 5px 6px 0 #1b1035; }
+.gloss { display: none; }
+.art-hero { border-radius: 16px; border: 2.5px solid #1b1035; transform: rotate(-3deg); box-shadow: 3px 4px 0 #1b1035; }
+.np { font-family: "Arial Rounded MT Bold", sans-serif; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #fff; background: #ff3d7f; border: 2px solid #1b1035; border-radius: 999px; padding: 1px 8px; align-self: flex-start; }
+.title { font-family: "Arial Rounded MT Bold", sans-serif; font-size: 20px; margin-top: 6px; line-height: 1.1; }
+.artist { font-size: 13px; font-weight: 600; color: #5a4a7a; margin-top: 3px; }
+.balloon { background: #ffe94d; color: #1b1035; border: 2.5px solid #1b1035; border-radius: 16px; font-weight: 700; box-shadow: 3px 3px 0 #1b1035; }
+.balloon::before { content: ""; position: absolute; left: -9px; top: 9px; width: 12px; height: 12px; background: #ffe94d; border-left: 2.5px solid #1b1035; border-bottom: 2.5px solid #1b1035; transform: rotate(45deg) skew(10deg, 10deg); }
+.progress { height: 12px; border-radius: 999px; background: #f2ecff; border: 2.5px solid #1b1035; }
+.progress .fill { border-radius: 999px; background: linear-gradient(180deg, #fff6a0 0%, #ffd23f 45%, #ffb300 100%); box-shadow: inset 0 3px 0 rgba(255,255,255,.7); border-right: 2.5px solid #1b1035; }
+.progress .knob { width: 22px; height: 22px; margin: -11px 0 0 -11px; background: radial-gradient(circle at 35% 30%, #fff 0 18%, #ff6fa0 19% 100%); border: 2.5px solid #1b1035; }
+.times { color: #5a4a7a; font-weight: 700; margin-top: 8px; }
+.stars { color: #ff3d7f; letter-spacing: 2px; -webkit-text-stroke: .6px #1b1035; }
+
+.poll { border-radius: 20px; background: #fff; border: 2.5px solid #1b1035; box-shadow: 4px 5px 0 #1b1035; }
+.countdown { background: conic-gradient(#b9c2d0 0 70%, #eef1f6 70% 100%); border: 2.5px solid #1b1035; }
+.wedges { inset: 8px; background: conic-gradient(#2fd16b 0 19%, #1b1035 19% 20%, #2fd16b 20% 39%, #1b1035 39% 40%, #2fd16b 40% 59%, #1b1035 59% 60%, #ff4d4d 60% 79%, #1b1035 79% 80%, #ff4d4d 80% 99%, #1b1035 99%); border: 2px solid #1b1035; }
+.pie-gloss { inset: 8px; background: radial-gradient(ellipse 60% 35% at 45% 25%, rgba(255,255,255,.75), transparent 70%); }
+.poll-title { font-family: "Arial Rounded MT Bold", sans-serif; font-size: 13.5px; }
+.poll-sub { color: #5a4a7a; font-weight: 600; }
+.btn { font-family: "Arial Rounded MT Bold", sans-serif; border-radius: 999px; color: #fff; border: 2.5px solid #1b1035; box-shadow: 2px 3px 0 #1b1035; text-shadow: 0 1px 0 rgba(0,0,0,.25); }
+.keep { background: linear-gradient(180deg, #8ff0a8 0%, #2fd16b 48%, #1fb257 100%); box-shadow: inset 0 3px 0 rgba(255,255,255,.55), 2px 3px 0 #1b1035; }
+.skip { background: linear-gradient(180deg, #ff9d9d 0%, #ff4d4d 48%, #e0302f 100%); box-shadow: inset 0 3px 0 rgba(255,255,255,.55), 2px 3px 0 #1b1035; }
+
+.quota { border-radius: 999px; background: #1b1035; color: #fff; font-weight: 600; width: max-content; }
+.quota b { color: #ffe94d; }
+.q-head { font-family: "Arial Rounded MT Bold", sans-serif; color: #1b1035; letter-spacing: .06em; font-size: 12px; }
+.tile { border-radius: 16px; background: #fff; border: 2.5px solid #1b1035; box-shadow: 3px 4px 0 #1b1035; margin-bottom: 9px; }
+.tile .art { border-radius: 9px; border: 2px solid #1b1035; }
+.t-title { font-weight: 700; }
+.t-sub { color: #5a4a7a; font-weight: 500; }
+.tile.played { box-shadow: none; border-style: dashed; }
+
+.toast { border-radius: 18px; background: #7a5cff; color: #fff; border: 2.5px solid #1b1035; box-shadow: 4px 5px 0 #1b1035; transform: rotate(-1.5deg); }
+.toast-sub { color: rgba(255,255,255,.8); }
+
+.tabs { border-radius: 26px; background: #fff; border: 2.5px solid #1b1035; box-shadow: 4px 5px 0 #1b1035; }
+.tab { border-radius: 999px; color: #1b1035; }
+.tab.active { font-family: "Arial Rounded MT Bold", sans-serif; color: #1b1035; background: linear-gradient(180deg, #fff6a0 0%, #ffd23f 50%, #ffb300 100%); border: 2.5px solid #1b1035; box-shadow: inset 0 3px 0 rgba(255,255,255,.7); }
+.fab { color: #fff; background: radial-gradient(circle at 38% 28%, #fff 0 9%, transparent 10%), linear-gradient(180deg, #ff8fb5 0%, #ff3d7f 55%, #e0205f 100%); border: 2.5px solid #1b1035; box-shadow: inset 0 -4px 0 rgba(0,0,0,.15), 3px 4px 0 #1b1035; }
+.poll-title { white-space: nowrap; font-size: 12.5px; }
+.fab { background: radial-gradient(circle at 30% 24%, #fff 0 6%, transparent 7%), linear-gradient(180deg, #ff8fb5 0%, #ff3d7f 55%, #e0205f 100%); }

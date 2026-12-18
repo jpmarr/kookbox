@@ -447,7 +447,10 @@ func TestSpotifySoak(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	roomID, slug := soakRoom(t, st, filepath.Join(dataDir, "spotify-soak-recovery.json"))
-	svc := newSpotifyService(cfg, st, headerAuth{rooms: map[string]int64{slug: roomID}}, nil, discard())
+	svc, err := newSpotifyService(t.Context(), cfg, st, headerAuth{rooms: map[string]int64{slug: roomID}}, nil, discard(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := svc.Device(t.Context(), slug); err != nil {
 		t.Fatalf("the Spotify device isn't usable: %v", err)
 	}

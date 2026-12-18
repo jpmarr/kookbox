@@ -257,6 +257,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                         size: side,
                         semanticLabel: 'Pairing QR code',
                       ),
+                      LocalOnlyLinkHint(code.url, width: side),
                       const SizedBox(height: 16),
                       SelectableText(
                         formatPairCode(code.code),

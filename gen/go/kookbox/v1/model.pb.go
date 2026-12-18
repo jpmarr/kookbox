@@ -301,7 +301,11 @@ type Track struct {
 	// The track's page on its source, for sources whose terms require attribution.
 	Link string `protobuf:"bytes,7,opt,name=link,proto3" json:"link,omitempty"`
 	// Other sources in the same search with this recording (same ISRC).
-	AlsoOn        []string `protobuf:"bytes,8,rep,name=also_on,json=alsoOn,proto3" json:"also_on,omitempty"`
+	AlsoOn []string `protobuf:"bytes,8,rep,name=also_on,json=alsoOn,proto3" json:"also_on,omitempty"`
+	// Library tracks only.
+	AddedUnixMs *int64 `protobuf:"varint,9,opt,name=added_unix_ms,json=addedUnixMs,proto3,oneof" json:"added_unix_ms,omitempty"`
+	// Library tracks only: the caller's stars, or rated_by's when the listing asked for them; unset when unrated.
+	Rating        *uint32 `protobuf:"varint,10,opt,name=rating,proto3,oneof" json:"rating,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -392,6 +396,20 @@ func (x *Track) GetAlsoOn() []string {
 	return nil
 }
 
+func (x *Track) GetAddedUnixMs() int64 {
+	if x != nil && x.AddedUnixMs != nil {
+		return *x.AddedUnixMs
+	}
+	return 0
+}
+
+func (x *Track) GetRating() uint32 {
+	if x != nil && x.Rating != nil {
+		return *x.Rating
+	}
+	return 0
+}
+
 type QueueEntry struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -403,6 +421,11 @@ type QueueEntry struct {
 	NonAutoplay       bool    `protobuf:"varint,6,opt,name=non_autoplay,json=nonAutoplay,proto3" json:"non_autoplay,omitempty"`
 	Poll              *Poll   `protobuf:"bytes,7,opt,name=poll,proto3" json:"poll,omitempty"`
 	RequestedByName   *string `protobuf:"bytes,8,opt,name=requested_by_name,json=requestedByName,proto3,oneof" json:"requested_by_name,omitempty"`
+	DedicatedToUserId string  `protobuf:"bytes,9,opt,name=dedicated_to_user_id,json=dedicatedToUserId,proto3" json:"dedicated_to_user_id,omitempty"`
+	DedicatedToName   *string `protobuf:"bytes,10,opt,name=dedicated_to_name,json=dedicatedToName,proto3,oneof" json:"dedicated_to_name,omitempty"`
+	// Avatar keys as stored on the user; unset when the user has none.
+	RequestedByAvatar *string `protobuf:"bytes,11,opt,name=requested_by_avatar,json=requestedByAvatar,proto3,oneof" json:"requested_by_avatar,omitempty"`
+	DedicatedToAvatar *string `protobuf:"bytes,12,opt,name=dedicated_to_avatar,json=dedicatedToAvatar,proto3,oneof" json:"dedicated_to_avatar,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -489,6 +512,34 @@ func (x *QueueEntry) GetPoll() *Poll {
 func (x *QueueEntry) GetRequestedByName() string {
 	if x != nil && x.RequestedByName != nil {
 		return *x.RequestedByName
+	}
+	return ""
+}
+
+func (x *QueueEntry) GetDedicatedToUserId() string {
+	if x != nil {
+		return x.DedicatedToUserId
+	}
+	return ""
+}
+
+func (x *QueueEntry) GetDedicatedToName() string {
+	if x != nil && x.DedicatedToName != nil {
+		return *x.DedicatedToName
+	}
+	return ""
+}
+
+func (x *QueueEntry) GetRequestedByAvatar() string {
+	if x != nil && x.RequestedByAvatar != nil {
+		return *x.RequestedByAvatar
+	}
+	return ""
+}
+
+func (x *QueueEntry) GetDedicatedToAvatar() string {
+	if x != nil && x.DedicatedToAvatar != nil {
+		return *x.DedicatedToAvatar
 	}
 	return ""
 }
@@ -852,6 +903,576 @@ func (x *PolicyRule) GetQuotaWindowMinutes() uint32 {
 	return 0
 }
 
+// color: #AARRGGBB.
+type TokenValue struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Value:
+	//
+	//	*TokenValue_Color
+	//	*TokenValue_Number
+	//	*TokenValue_Choice
+	//	*TokenValue_Flag
+	Value         isTokenValue_Value `protobuf_oneof:"value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TokenValue) Reset() {
+	*x = TokenValue{}
+	mi := &file_kookbox_v1_model_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TokenValue) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TokenValue) ProtoMessage() {}
+
+func (x *TokenValue) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_model_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TokenValue.ProtoReflect.Descriptor instead.
+func (*TokenValue) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *TokenValue) GetValue() isTokenValue_Value {
+	if x != nil {
+		return x.Value
+	}
+	return nil
+}
+
+func (x *TokenValue) GetColor() string {
+	if x != nil {
+		if x, ok := x.Value.(*TokenValue_Color); ok {
+			return x.Color
+		}
+	}
+	return ""
+}
+
+func (x *TokenValue) GetNumber() float64 {
+	if x != nil {
+		if x, ok := x.Value.(*TokenValue_Number); ok {
+			return x.Number
+		}
+	}
+	return 0
+}
+
+func (x *TokenValue) GetChoice() string {
+	if x != nil {
+		if x, ok := x.Value.(*TokenValue_Choice); ok {
+			return x.Choice
+		}
+	}
+	return ""
+}
+
+func (x *TokenValue) GetFlag() bool {
+	if x != nil {
+		if x, ok := x.Value.(*TokenValue_Flag); ok {
+			return x.Flag
+		}
+	}
+	return false
+}
+
+type isTokenValue_Value interface {
+	isTokenValue_Value()
+}
+
+type TokenValue_Color struct {
+	Color string `protobuf:"bytes,1,opt,name=color,proto3,oneof"`
+}
+
+type TokenValue_Number struct {
+	Number float64 `protobuf:"fixed64,2,opt,name=number,proto3,oneof"`
+}
+
+type TokenValue_Choice struct {
+	Choice string `protobuf:"bytes,3,opt,name=choice,proto3,oneof"`
+}
+
+type TokenValue_Flag struct {
+	Flag bool `protobuf:"varint,4,opt,name=flag,proto3,oneof"`
+}
+
+func (*TokenValue_Color) isTokenValue_Value() {}
+
+func (*TokenValue_Number) isTokenValue_Value() {}
+
+func (*TokenValue_Choice) isTokenValue_Value() {}
+
+func (*TokenValue_Flag) isTokenValue_Value() {}
+
+// Skin defaults, then the room theme, then active events by priority. fx is sorted; empty active_event_id: none.
+// room_tokens_json: the room's own overrides without events, for editing.
+type ResolvedTheme struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	SkinId         string                 `protobuf:"bytes,1,opt,name=skin_id,json=skinId,proto3" json:"skin_id,omitempty"`
+	Tokens         map[string]*TokenValue `protobuf:"bytes,2,rep,name=tokens,proto3" json:"tokens,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Fx             []string               `protobuf:"bytes,3,rep,name=fx,proto3" json:"fx,omitempty"`
+	ActiveEventId  string                 `protobuf:"bytes,4,opt,name=active_event_id,json=activeEventId,proto3" json:"active_event_id,omitempty"`
+	RoomTokensJson string                 `protobuf:"bytes,5,opt,name=room_tokens_json,json=roomTokensJson,proto3" json:"room_tokens_json,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ResolvedTheme) Reset() {
+	*x = ResolvedTheme{}
+	mi := &file_kookbox_v1_model_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolvedTheme) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolvedTheme) ProtoMessage() {}
+
+func (x *ResolvedTheme) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_model_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolvedTheme.ProtoReflect.Descriptor instead.
+func (*ResolvedTheme) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ResolvedTheme) GetSkinId() string {
+	if x != nil {
+		return x.SkinId
+	}
+	return ""
+}
+
+func (x *ResolvedTheme) GetTokens() map[string]*TokenValue {
+	if x != nil {
+		return x.Tokens
+	}
+	return nil
+}
+
+func (x *ResolvedTheme) GetFx() []string {
+	if x != nil {
+		return x.Fx
+	}
+	return nil
+}
+
+func (x *ResolvedTheme) GetActiveEventId() string {
+	if x != nil {
+		return x.ActiveEventId
+	}
+	return ""
+}
+
+func (x *ResolvedTheme) GetRoomTokensJson() string {
+	if x != nil {
+		return x.RoomTokensJson
+	}
+	return ""
+}
+
+// A day each year; February 29 is not allowed.
+type MonthDay struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Month         uint32                 `protobuf:"varint,1,opt,name=month,proto3" json:"month,omitempty"`
+	Day           uint32                 `protobuf:"varint,2,opt,name=day,proto3" json:"day,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MonthDay) Reset() {
+	*x = MonthDay{}
+	mi := &file_kookbox_v1_model_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MonthDay) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MonthDay) ProtoMessage() {}
+
+func (x *MonthDay) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_model_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MonthDay.ProtoReflect.Descriptor instead.
+func (*MonthDay) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *MonthDay) GetMonth() uint32 {
+	if x != nil {
+		return x.Month
+	}
+	return 0
+}
+
+func (x *MonthDay) GetDay() uint32 {
+	if x != nil {
+		return x.Day
+	}
+	return 0
+}
+
+// Inclusive days in the room's time zone; wraps the new year when end comes before start.
+type YearlyWindow struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Start         *MonthDay              `protobuf:"bytes,1,opt,name=start,proto3" json:"start,omitempty"`
+	End           *MonthDay              `protobuf:"bytes,2,opt,name=end,proto3" json:"end,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *YearlyWindow) Reset() {
+	*x = YearlyWindow{}
+	mi := &file_kookbox_v1_model_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *YearlyWindow) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*YearlyWindow) ProtoMessage() {}
+
+func (x *YearlyWindow) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_model_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use YearlyWindow.ProtoReflect.Descriptor instead.
+func (*YearlyWindow) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *YearlyWindow) GetStart() *MonthDay {
+	if x != nil {
+		return x.Start
+	}
+	return nil
+}
+
+func (x *YearlyWindow) GetEnd() *MonthDay {
+	if x != nil {
+		return x.End
+	}
+	return nil
+}
+
+// The local fields are wall-clock YYYY-MM-DDTHH:MM in the room's time zone; when set on a put they win over the
+// instants. A skipped time resolves to the clock change, a repeated one to its first occurrence. The end is exclusive.
+type EventSpan struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	StartsAtUnixMs int64                  `protobuf:"varint,1,opt,name=starts_at_unix_ms,json=startsAtUnixMs,proto3" json:"starts_at_unix_ms,omitempty"`
+	EndsAtUnixMs   int64                  `protobuf:"varint,2,opt,name=ends_at_unix_ms,json=endsAtUnixMs,proto3" json:"ends_at_unix_ms,omitempty"`
+	StartsLocal    string                 `protobuf:"bytes,3,opt,name=starts_local,json=startsLocal,proto3" json:"starts_local,omitempty"`
+	EndsLocal      string                 `protobuf:"bytes,4,opt,name=ends_local,json=endsLocal,proto3" json:"ends_local,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *EventSpan) Reset() {
+	*x = EventSpan{}
+	mi := &file_kookbox_v1_model_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EventSpan) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EventSpan) ProtoMessage() {}
+
+func (x *EventSpan) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_model_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EventSpan.ProtoReflect.Descriptor instead.
+func (*EventSpan) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *EventSpan) GetStartsAtUnixMs() int64 {
+	if x != nil {
+		return x.StartsAtUnixMs
+	}
+	return 0
+}
+
+func (x *EventSpan) GetEndsAtUnixMs() int64 {
+	if x != nil {
+		return x.EndsAtUnixMs
+	}
+	return 0
+}
+
+func (x *EventSpan) GetStartsLocal() string {
+	if x != nil {
+		return x.StartsLocal
+	}
+	return ""
+}
+
+func (x *EventSpan) GetEndsLocal() string {
+	if x != nil {
+		return x.EndsLocal
+	}
+	return ""
+}
+
+// An event overlay. While active, patch_json overrides room tokens (higher priority wins), fx are added, and
+// tracks with one of season_tags join the filler; season_share (0-100) is how often a filler draw prefers them.
+type RoomEvent struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Id          string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name        string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Priority    int32                  `protobuf:"varint,3,opt,name=priority,proto3" json:"priority,omitempty"`
+	Enabled     bool                   `protobuf:"varint,4,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	PatchJson   string                 `protobuf:"bytes,5,opt,name=patch_json,json=patchJson,proto3" json:"patch_json,omitempty"`
+	Fx          []string               `protobuf:"bytes,6,rep,name=fx,proto3" json:"fx,omitempty"`
+	SeasonTags  []string               `protobuf:"bytes,7,rep,name=season_tags,json=seasonTags,proto3" json:"season_tags,omitempty"`
+	SeasonShare uint32                 `protobuf:"varint,8,opt,name=season_share,json=seasonShare,proto3" json:"season_share,omitempty"`
+	// Types that are valid to be assigned to Schedule:
+	//
+	//	*RoomEvent_Once
+	//	*RoomEvent_Yearly
+	Schedule      isRoomEvent_Schedule `protobuf_oneof:"schedule"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RoomEvent) Reset() {
+	*x = RoomEvent{}
+	mi := &file_kookbox_v1_model_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RoomEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RoomEvent) ProtoMessage() {}
+
+func (x *RoomEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_model_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RoomEvent.ProtoReflect.Descriptor instead.
+func (*RoomEvent) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *RoomEvent) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *RoomEvent) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *RoomEvent) GetPriority() int32 {
+	if x != nil {
+		return x.Priority
+	}
+	return 0
+}
+
+func (x *RoomEvent) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *RoomEvent) GetPatchJson() string {
+	if x != nil {
+		return x.PatchJson
+	}
+	return ""
+}
+
+func (x *RoomEvent) GetFx() []string {
+	if x != nil {
+		return x.Fx
+	}
+	return nil
+}
+
+func (x *RoomEvent) GetSeasonTags() []string {
+	if x != nil {
+		return x.SeasonTags
+	}
+	return nil
+}
+
+func (x *RoomEvent) GetSeasonShare() uint32 {
+	if x != nil {
+		return x.SeasonShare
+	}
+	return 0
+}
+
+func (x *RoomEvent) GetSchedule() isRoomEvent_Schedule {
+	if x != nil {
+		return x.Schedule
+	}
+	return nil
+}
+
+func (x *RoomEvent) GetOnce() *EventSpan {
+	if x != nil {
+		if x, ok := x.Schedule.(*RoomEvent_Once); ok {
+			return x.Once
+		}
+	}
+	return nil
+}
+
+func (x *RoomEvent) GetYearly() *YearlyWindow {
+	if x != nil {
+		if x, ok := x.Schedule.(*RoomEvent_Yearly); ok {
+			return x.Yearly
+		}
+	}
+	return nil
+}
+
+type isRoomEvent_Schedule interface {
+	isRoomEvent_Schedule()
+}
+
+type RoomEvent_Once struct {
+	Once *EventSpan `protobuf:"bytes,9,opt,name=once,proto3,oneof"`
+}
+
+type RoomEvent_Yearly struct {
+	Yearly *YearlyWindow `protobuf:"bytes,10,opt,name=yearly,proto3,oneof"`
+}
+
+func (*RoomEvent_Once) isRoomEvent_Schedule() {}
+
+func (*RoomEvent_Yearly) isRoomEvent_Schedule() {}
+
+// A track plays as filler only while tag belongs to an active event or today is in window.
+type TrackSeason struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Tag           string                 `protobuf:"bytes,1,opt,name=tag,proto3" json:"tag,omitempty"`
+	Window        *YearlyWindow          `protobuf:"bytes,2,opt,name=window,proto3" json:"window,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TrackSeason) Reset() {
+	*x = TrackSeason{}
+	mi := &file_kookbox_v1_model_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TrackSeason) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TrackSeason) ProtoMessage() {}
+
+func (x *TrackSeason) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_model_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TrackSeason.ProtoReflect.Descriptor instead.
+func (*TrackSeason) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *TrackSeason) GetTag() string {
+	if x != nil {
+		return x.Tag
+	}
+	return ""
+}
+
+func (x *TrackSeason) GetWindow() *YearlyWindow {
+	if x != nil {
+		return x.Window
+	}
+	return nil
+}
+
 var File_kookbox_v1_model_proto protoreflect.FileDescriptor
 
 const file_kookbox_v1_model_proto_rawDesc = "" +
@@ -863,7 +1484,7 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"\x02id\x18\x02 \x01(\tR\x02id\"2\n" +
 	"\bAlbumRef\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\"\xda\x01\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"\xbd\x02\n" +
 	"\x05Track\x12&\n" +
 	"\x03ref\x18\x01 \x01(\v2\x14.kookbox.v1.TrackRefR\x03ref\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x16\n" +
@@ -873,7 +1494,12 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"durationMs\x12\x17\n" +
 	"\aart_url\x18\x06 \x01(\tR\x06artUrl\x12\x12\n" +
 	"\x04link\x18\a \x01(\tR\x04link\x12\x17\n" +
-	"\aalso_on\x18\b \x03(\tR\x06alsoOn\"\xbe\x02\n" +
+	"\aalso_on\x18\b \x03(\tR\x06alsoOn\x12'\n" +
+	"\radded_unix_ms\x18\t \x01(\x03H\x00R\vaddedUnixMs\x88\x01\x01\x12\x1b\n" +
+	"\x06rating\x18\n" +
+	" \x01(\rH\x01R\x06rating\x88\x01\x01B\x10\n" +
+	"\x0e_added_unix_msB\t\n" +
+	"\a_rating\"\xd0\x04\n" +
 	"\n" +
 	"QueueEntry\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12'\n" +
@@ -885,8 +1511,16 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"\x06locked\x18\x05 \x01(\bR\x06locked\x12!\n" +
 	"\fnon_autoplay\x18\x06 \x01(\bR\vnonAutoplay\x12$\n" +
 	"\x04poll\x18\a \x01(\v2\x10.kookbox.v1.PollR\x04poll\x12/\n" +
-	"\x11requested_by_name\x18\b \x01(\tH\x00R\x0frequestedByName\x88\x01\x01B\x14\n" +
-	"\x12_requested_by_name\"\xf6\x01\n" +
+	"\x11requested_by_name\x18\b \x01(\tH\x00R\x0frequestedByName\x88\x01\x01\x12/\n" +
+	"\x14dedicated_to_user_id\x18\t \x01(\tR\x11dedicatedToUserId\x12/\n" +
+	"\x11dedicated_to_name\x18\n" +
+	" \x01(\tH\x01R\x0fdedicatedToName\x88\x01\x01\x123\n" +
+	"\x13requested_by_avatar\x18\v \x01(\tH\x02R\x11requestedByAvatar\x88\x01\x01\x123\n" +
+	"\x13dedicated_to_avatar\x18\f \x01(\tH\x03R\x11dedicatedToAvatar\x88\x01\x01B\x14\n" +
+	"\x12_requested_by_nameB\x14\n" +
+	"\x12_dedicated_to_nameB\x16\n" +
+	"\x14_requested_by_avatarB\x16\n" +
+	"\x14_dedicated_to_avatar\"\xf6\x01\n" +
 	"\x04Poll\x12+\n" +
 	"\x12started_by_user_id\x18\x01 \x01(\tR\x0fstartedByUserId\x12%\n" +
 	"\x0fends_at_unix_ms\x18\x02 \x01(\x03R\fendsAtUnixMs\x12\x1f\n" +
@@ -922,7 +1556,54 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"\n" +
 	"_to_minuteB\x0e\n" +
 	"\f_quota_countB\x17\n" +
-	"\x15_quota_window_minutes*U\n" +
+	"\x15_quota_window_minutes\"w\n" +
+	"\n" +
+	"TokenValue\x12\x16\n" +
+	"\x05color\x18\x01 \x01(\tH\x00R\x05color\x12\x18\n" +
+	"\x06number\x18\x02 \x01(\x01H\x00R\x06number\x12\x18\n" +
+	"\x06choice\x18\x03 \x01(\tH\x00R\x06choice\x12\x14\n" +
+	"\x04flag\x18\x04 \x01(\bH\x00R\x04flagB\a\n" +
+	"\x05value\"\x9c\x02\n" +
+	"\rResolvedTheme\x12\x17\n" +
+	"\askin_id\x18\x01 \x01(\tR\x06skinId\x12=\n" +
+	"\x06tokens\x18\x02 \x03(\v2%.kookbox.v1.ResolvedTheme.TokensEntryR\x06tokens\x12\x0e\n" +
+	"\x02fx\x18\x03 \x03(\tR\x02fx\x12&\n" +
+	"\x0factive_event_id\x18\x04 \x01(\tR\ractiveEventId\x12(\n" +
+	"\x10room_tokens_json\x18\x05 \x01(\tR\x0eroomTokensJson\x1aQ\n" +
+	"\vTokensEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
+	"\x05value\x18\x02 \x01(\v2\x16.kookbox.v1.TokenValueR\x05value:\x028\x01\"2\n" +
+	"\bMonthDay\x12\x14\n" +
+	"\x05month\x18\x01 \x01(\rR\x05month\x12\x10\n" +
+	"\x03day\x18\x02 \x01(\rR\x03day\"b\n" +
+	"\fYearlyWindow\x12*\n" +
+	"\x05start\x18\x01 \x01(\v2\x14.kookbox.v1.MonthDayR\x05start\x12&\n" +
+	"\x03end\x18\x02 \x01(\v2\x14.kookbox.v1.MonthDayR\x03end\"\x9f\x01\n" +
+	"\tEventSpan\x12)\n" +
+	"\x11starts_at_unix_ms\x18\x01 \x01(\x03R\x0estartsAtUnixMs\x12%\n" +
+	"\x0fends_at_unix_ms\x18\x02 \x01(\x03R\fendsAtUnixMs\x12!\n" +
+	"\fstarts_local\x18\x03 \x01(\tR\vstartsLocal\x12\x1d\n" +
+	"\n" +
+	"ends_local\x18\x04 \x01(\tR\tendsLocal\"\xc5\x02\n" +
+	"\tRoomEvent\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
+	"\bpriority\x18\x03 \x01(\x05R\bpriority\x12\x18\n" +
+	"\aenabled\x18\x04 \x01(\bR\aenabled\x12\x1d\n" +
+	"\n" +
+	"patch_json\x18\x05 \x01(\tR\tpatchJson\x12\x0e\n" +
+	"\x02fx\x18\x06 \x03(\tR\x02fx\x12\x1f\n" +
+	"\vseason_tags\x18\a \x03(\tR\n" +
+	"seasonTags\x12!\n" +
+	"\fseason_share\x18\b \x01(\rR\vseasonShare\x12+\n" +
+	"\x04once\x18\t \x01(\v2\x15.kookbox.v1.EventSpanH\x00R\x04once\x122\n" +
+	"\x06yearly\x18\n" +
+	" \x01(\v2\x18.kookbox.v1.YearlyWindowH\x00R\x06yearlyB\n" +
+	"\n" +
+	"\bschedule\"Q\n" +
+	"\vTrackSeason\x12\x10\n" +
+	"\x03tag\x18\x01 \x01(\tR\x03tag\x120\n" +
+	"\x06window\x18\x02 \x01(\v2\x18.kookbox.v1.YearlyWindowR\x06window*U\n" +
 	"\n" +
 	"VoteChoice\x12\x1b\n" +
 	"\x17VOTE_CHOICE_UNSPECIFIED\x10\x00\x12\x14\n" +
@@ -956,20 +1637,28 @@ func file_kookbox_v1_model_proto_rawDescGZIP() []byte {
 }
 
 var file_kookbox_v1_model_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_kookbox_v1_model_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_kookbox_v1_model_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_kookbox_v1_model_proto_goTypes = []any{
-	(VoteChoice)(0),    // 0: kookbox.v1.VoteChoice
-	(PollOutcome)(0),   // 1: kookbox.v1.PollOutcome
-	(Weekday)(0),       // 2: kookbox.v1.Weekday
-	(*TrackRef)(nil),   // 3: kookbox.v1.TrackRef
-	(*AlbumRef)(nil),   // 4: kookbox.v1.AlbumRef
-	(*Track)(nil),      // 5: kookbox.v1.Track
-	(*QueueEntry)(nil), // 6: kookbox.v1.QueueEntry
-	(*Poll)(nil),       // 7: kookbox.v1.Poll
-	(*BanTarget)(nil),  // 8: kookbox.v1.BanTarget
-	(*BanInfo)(nil),    // 9: kookbox.v1.BanInfo
-	(*PolicySpec)(nil), // 10: kookbox.v1.PolicySpec
-	(*PolicyRule)(nil), // 11: kookbox.v1.PolicyRule
+	(VoteChoice)(0),       // 0: kookbox.v1.VoteChoice
+	(PollOutcome)(0),      // 1: kookbox.v1.PollOutcome
+	(Weekday)(0),          // 2: kookbox.v1.Weekday
+	(*TrackRef)(nil),      // 3: kookbox.v1.TrackRef
+	(*AlbumRef)(nil),      // 4: kookbox.v1.AlbumRef
+	(*Track)(nil),         // 5: kookbox.v1.Track
+	(*QueueEntry)(nil),    // 6: kookbox.v1.QueueEntry
+	(*Poll)(nil),          // 7: kookbox.v1.Poll
+	(*BanTarget)(nil),     // 8: kookbox.v1.BanTarget
+	(*BanInfo)(nil),       // 9: kookbox.v1.BanInfo
+	(*PolicySpec)(nil),    // 10: kookbox.v1.PolicySpec
+	(*PolicyRule)(nil),    // 11: kookbox.v1.PolicyRule
+	(*TokenValue)(nil),    // 12: kookbox.v1.TokenValue
+	(*ResolvedTheme)(nil), // 13: kookbox.v1.ResolvedTheme
+	(*MonthDay)(nil),      // 14: kookbox.v1.MonthDay
+	(*YearlyWindow)(nil),  // 15: kookbox.v1.YearlyWindow
+	(*EventSpan)(nil),     // 16: kookbox.v1.EventSpan
+	(*RoomEvent)(nil),     // 17: kookbox.v1.RoomEvent
+	(*TrackSeason)(nil),   // 18: kookbox.v1.TrackSeason
+	nil,                   // 19: kookbox.v1.ResolvedTheme.TokensEntry
 }
 var file_kookbox_v1_model_proto_depIdxs = []int32{
 	3,  // 0: kookbox.v1.Track.ref:type_name -> kookbox.v1.TrackRef
@@ -980,11 +1669,18 @@ var file_kookbox_v1_model_proto_depIdxs = []int32{
 	8,  // 5: kookbox.v1.BanInfo.target:type_name -> kookbox.v1.BanTarget
 	11, // 6: kookbox.v1.PolicySpec.rules:type_name -> kookbox.v1.PolicyRule
 	2,  // 7: kookbox.v1.PolicyRule.days:type_name -> kookbox.v1.Weekday
-	8,  // [8:8] is the sub-list for method output_type
-	8,  // [8:8] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	19, // 8: kookbox.v1.ResolvedTheme.tokens:type_name -> kookbox.v1.ResolvedTheme.TokensEntry
+	14, // 9: kookbox.v1.YearlyWindow.start:type_name -> kookbox.v1.MonthDay
+	14, // 10: kookbox.v1.YearlyWindow.end:type_name -> kookbox.v1.MonthDay
+	16, // 11: kookbox.v1.RoomEvent.once:type_name -> kookbox.v1.EventSpan
+	15, // 12: kookbox.v1.RoomEvent.yearly:type_name -> kookbox.v1.YearlyWindow
+	15, // 13: kookbox.v1.TrackSeason.window:type_name -> kookbox.v1.YearlyWindow
+	12, // 14: kookbox.v1.ResolvedTheme.TokensEntry.value:type_name -> kookbox.v1.TokenValue
+	15, // [15:15] is the sub-list for method output_type
+	15, // [15:15] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_kookbox_v1_model_proto_init() }
@@ -992,6 +1688,7 @@ func file_kookbox_v1_model_proto_init() {
 	if File_kookbox_v1_model_proto != nil {
 		return
 	}
+	file_kookbox_v1_model_proto_msgTypes[2].OneofWrappers = []any{}
 	file_kookbox_v1_model_proto_msgTypes[3].OneofWrappers = []any{}
 	file_kookbox_v1_model_proto_msgTypes[5].OneofWrappers = []any{
 		(*BanTarget_UserId)(nil),
@@ -999,13 +1696,23 @@ func file_kookbox_v1_model_proto_init() {
 	}
 	file_kookbox_v1_model_proto_msgTypes[6].OneofWrappers = []any{}
 	file_kookbox_v1_model_proto_msgTypes[8].OneofWrappers = []any{}
+	file_kookbox_v1_model_proto_msgTypes[9].OneofWrappers = []any{
+		(*TokenValue_Color)(nil),
+		(*TokenValue_Number)(nil),
+		(*TokenValue_Choice)(nil),
+		(*TokenValue_Flag)(nil),
+	}
+	file_kookbox_v1_model_proto_msgTypes[14].OneofWrappers = []any{
+		(*RoomEvent_Once)(nil),
+		(*RoomEvent_Yearly)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kookbox_v1_model_proto_rawDesc), len(file_kookbox_v1_model_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   9,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -36,13 +36,21 @@ import (
 var version = "dev"
 
 func main() {
-	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	logger, err := newLogger(osEnv, os.Stderr)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+	slog.SetDefault(logger)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	var err error
-	if len(os.Args) > 1 && os.Args[1] == "admin" {
-		err = admin(ctx, os.Args[2:], os.Stdout, envOr("KOOKBOX_ADDR", ":8080"), envOr("KOOKBOX_DATA", "data"))
-	} else {
-		err = run(ctx, logger, envOr("KOOKBOX_ADDR", ":8080"), envOr("KOOKBOX_DATA", "data"))
+	addr, dataDir := envOr("KOOKBOX_ADDR", ":8080"), envOr("KOOKBOX_DATA", "data")
+	switch {
+	case len(os.Args) > 1 && os.Args[1] == "admin":
+		err = admin(ctx, os.Args[2:], os.Stdout, addr, dataDir)
+	case len(os.Args) > 1 && os.Args[1] == "healthcheck":
+		err = healthcheck(ctx, addr)
+	default:
+		err = run(ctx, logger, addr, dataDir)
 	}
 	stop()
 	if err != nil {
@@ -64,6 +72,24 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	if err != nil {
 		return err
 	}
+	backups, err := backupFromEnv(osEnv, dataDir)
+	if err != nil {
+		return err
+	}
+	if metricsAddr := osEnv.get("KOOKBOX_METRICS_ADDR"); metricsAddr != "" {
+		stopMetrics, err := serveMetrics(ctx, logger, metricsAddr)
+		if err != nil {
+			return err
+		}
+		defer stopMetrics()
+	}
+	if pprofAddr := osEnv.get("KOOKBOX_PPROF_ADDR"); pprofAddr != "" {
+		stopPprof, err := servePprof(ctx, logger, pprofAddr)
+		if err != nil {
+			return err
+		}
+		defer stopPprof()
+	}
 	st, err := store.Open(ctx, filepath.Join(dataDir, "kookbox.db"))
 	if err != nil {
 		if ctx.Err() != nil {
@@ -73,6 +99,15 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	}
 	defer func() { err = errors.Join(err, st.Close()) }()
 	logger.Info("database ready", "dir", dataDir, "schema", st.SchemaVersion)
+	opts.ping = st.DB.PingContext
+	if backups.enabled {
+		b := &backupScheduler{cfg: backups, st: st, log: logger.With("component", "backup"), now: time.Now, after: time.After}
+		backupCtx, cancel := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() { defer close(done); b.run(backupCtx) }()
+		defer func() { cancel(); <-done }()
+		logger.Info("nightly backups on", "dir", backups.dir, "at", fmt.Sprintf("%02d:%02d", backups.hour, backups.minute), "keep", backups.keep)
+	}
 
 	files := web.Dist()
 	if opts.devProxy == nil && !web.HasClient(files) {
@@ -90,9 +125,14 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	} else if !strings.HasPrefix(opts.publicURL, "https://") && !isLocalhost(opts.publicURL) {
 		logger.Warn("session cookies are Secure but KOOKBOX_PUBLIC_URL is not https; browsers will not keep them", "url", opts.publicURL)
 	}
+	if isLocalhost(opts.joinURL) {
+		logger.Warn("QR codes and device links point at this computer, so phones can't open them; set KOOKBOX_JOIN_URL to an https address they can reach", "url", opts.joinURL)
+	} else if !opts.insecureCookies && !strings.HasPrefix(opts.joinURL, "https://") {
+		logger.Warn("KOOKBOX_JOIN_URL is not https; devices that open it will not keep their session cookie", "url", opts.joinURL)
+	}
 	authn, err := auth.New(ctx, auth.Config{
 		Store: st, InsecureCookies: opts.insecureCookies, DevAuth: opts.devAuth, TrustedProxies: opts.trustedProxies, Logger: logger,
-		PublicURL: opts.publicURL, DisablePasskeys: opts.disablePasskeys,
+		PublicURL: opts.publicURL, JoinURL: opts.joinURL, DisablePasskeys: opts.disablePasskeys,
 	})
 	if err != nil {
 		return err
@@ -106,9 +146,16 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	if token, ok, err := authn.Bootstrap(ctx, defaultRoom.ID, opts.forceBootstrap); err != nil {
 		return err
 	} else if ok {
-		link := strings.TrimSuffix(opts.publicURL, "/") + auth.JoinPath(token)
-		logger.Warn("open this single-use link within 30 minutes to become the owner", "url", link)
-		printLink(os.Stderr, link)
+		path := auth.JoinPath(token)
+		scan, here := ownerLinks(opts, path)
+		args := []any{"url", scan}
+		if here != "" {
+			args = append(args, "on_this_computer", here)
+		}
+		logger.Warn("open this single-use link within 30 minutes to become the owner", args...)
+		if !strings.EqualFold(osEnv.get("KOOKBOX_LOG_FORMAT"), "json") {
+			printLink(os.Stderr, opts, path)
+		}
 	}
 	opts.auth = authn
 
@@ -130,24 +177,47 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 		go func() { _ = src.Probe(ctx) }()
 		remoteSources = append(remoteSources, src)
 	}
-	var spot *spotifyService
-	if spotifyCfg != nil {
-		spotifyCfg.public, _ = url.Parse(opts.publicURL)
-		spot = newSpotifyService(spotifyCfg, st, authn, authn.Access().ForRoom, logger.With("source", "spotify"))
-		opts.spotify = spot.handler()
+	if !spotifyCfg.key.Valid() {
+		if spotifyCfg.key, err = secretKeyFromDir(dataDir, logger); err != nil {
+			return err
+		}
+	}
+	spotifyCfg.public, _ = url.Parse(opts.publicURL)
+	spot, err := newSpotifyService(ctx, spotifyCfg, st, authn, authn.Access().ForRoom, logger.With("source", "spotify"), func() {
+		if r := rooms.Load(); r != nil {
+			r.LibraryChanged()
+		}
+	})
+	if err != nil {
+		return err
+	}
+	opts.spotify = spot.handler()
+	if spot.clientID() != "" {
 		logger.Info("spotify enabled; link it from the room's Spotify settings", "redirect_uri", spotifyCfg.redirect.String())
+	} else {
+		logger.Info("spotify not set up; the server owner can enter a client ID in the room menu under Spotify", "redirect_uri", spotifyCfg.redirect.String())
 	}
 	cat := newCatalog(st, logger, local.New(st, ""), remoteSources, spot)
+	cat.art = newArtFiller(st, cat.playableIn, logger.With("component", "artwork"))
 	reg, stopRooms, err := startRooms(ctx, logger, st, streams, authn.Access(), authn.UserBanned, cat, spot)
 	if err != nil {
 		return err
 	}
 	defer stopRooms()
 	defer authn.OnMemberChange(reg.MemberChanged)()
+	defer authn.OnProfileChange(reg.ProfileChanged)()
 	rooms.Store(reg)
 	reg.LibraryChanged()
+	cat.art.notify = reg.ArtChanged
+	artCtx, stopArt := context.WithCancel(ctx)
+	artDone := make(chan struct{})
+	go func() { defer close(artDone); cat.art.run(artCtx) }()
+	defer func() { stopArt(); <-artDone }()
 	opts.hub = reg
-	opts.searcher = &sourceSearcher{lib: local.New(st, ""), cat: cat, access: authn.Access(), roomID: authn.RoomID, cache: newSearchCache()}
+	searcher := &sourceSearcher{lib: local.New(st, ""), cat: cat, access: authn.Access(), roomID: authn.RoomID, users: st, cache: newSearchCache()}
+	opts.searcher, opts.browser = searcher, searcher
+	opts.rater = &rater{st: st, access: authn.Access(), roomID: authn.RoomID, log: logger, now: time.Now}
+	opts.charter = &charter{st: st, access: authn.Access(), log: logger}
 	opts.art = authn.MemberGate(newSourceSet(st, cat.sources...).serveArt(logger))
 
 	ln, err := net.Listen("tcp", addr)
@@ -191,9 +261,13 @@ func serve(ctx context.Context, logger *slog.Logger, ln net.Listener, handler ht
 type options struct {
 	hub             gateway.Hub
 	searcher        gateway.Searcher
+	browser         gateway.Browser
+	rater           *rater
+	charter         gateway.Charter
 	art             http.Handler
 	spotify         http.Handler
 	auth            *auth.Service
+	ping            func(context.Context) error
 	devAuth         bool
 	devProxy        *url.URL
 	allowedOrigins  []string
@@ -201,6 +275,7 @@ type options struct {
 	forceBootstrap  bool
 	disablePasskeys bool
 	publicURL       string
+	joinURL         string
 	trustedProxies  []netip.Prefix
 }
 
@@ -211,13 +286,17 @@ func optionsFromEnv(addr string) (options, error) {
 		forceBootstrap:  os.Getenv("KOOKBOX_BOOTSTRAP") == "1",
 		disablePasskeys: os.Getenv("KOOKBOX_PASSKEYS") == "0",
 		publicURL:       os.Getenv("KOOKBOX_PUBLIC_URL"),
+		joinURL:         os.Getenv("KOOKBOX_JOIN_URL"),
 	}
 	if opts.publicURL == "" {
 		_, port, _ := net.SplitHostPort(addr)
 		opts.publicURL = "http://localhost:" + cmp.Or(port, "8080")
 	}
-	if u, err := url.Parse(opts.publicURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return opts, fmt.Errorf("KOOKBOX_PUBLIC_URL: want http(s)://host[:port], got %q", opts.publicURL)
+	opts.joinURL = cmp.Or(opts.joinURL, opts.publicURL)
+	for _, kv := range [][2]string{{"KOOKBOX_PUBLIC_URL", opts.publicURL}, {"KOOKBOX_JOIN_URL", opts.joinURL}} {
+		if !isOrigin(kv[1]) {
+			return opts, fmt.Errorf("%s: want http(s)://host[:port], got %q", kv[0], kv[1])
+		}
 	}
 	proxies, err := auth.ParseProxies(os.Getenv("KOOKBOX_TRUSTED_PROXIES"))
 	if err != nil {
@@ -254,6 +333,10 @@ func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway
 	gw := gateway.New(gateway.Config{
 		Hub:            hub,
 		Searcher:       opts.searcher,
+		Browser:        opts.browser,
+		Rater:          opts.rater.service(),
+		Charter:        opts.charter,
+		Projector:      opts.rater.projectorFunc(),
 		Auth:           authn,
 		Revocations:    revocations,
 		AllowedOrigins: opts.allowedOrigins,
@@ -267,11 +350,7 @@ func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway
 			mux.Handle(pattern, opts.spotify)
 		}
 	}
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok", "version": version})
-	})
+	mux.Handle("GET /healthz", healthz(version, opts.ping))
 	var pages http.Handler
 	if opts.devProxy != nil {
 		pages = web.NewDevProxy(opts.devProxy)
@@ -307,6 +386,24 @@ func toLocalhost(publicURL string, signedOut func(http.ResponseWriter, *http.Req
 	})
 }
 
+func healthz(version string, ping func(context.Context) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		if ping != nil {
+			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			defer cancel()
+			if err := ping(ctx); err != nil {
+				slog.Default().Warn("health check: database unreachable", "err", err)
+				w.WriteHeader(http.StatusServiceUnavailable)
+				_ = json.NewEncoder(w).Encode(map[string]string{"status": "unavailable", "version": version})
+				return
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok", "version": version})
+	}
+}
+
 func navigation(r *http.Request) bool {
 	if path.Ext(r.URL.Path) != "" || r.URL.Path == "/display" || strings.HasPrefix(r.URL.Path, "/display/") {
 		return false
@@ -317,9 +414,15 @@ func navigation(r *http.Request) bool {
 	return strings.Contains(r.Header.Get("Accept"), "text/html")
 }
 
+func isOrigin(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && u.User == nil &&
+		(u.Path == "" || u.Path == "/") && u.RawQuery == "" && !u.ForceQuery && u.Fragment == "" && !strings.Contains(raw, "#")
+}
+
 func isLocalhost(raw string) bool {
 	u, err := url.Parse(raw)
-	return err == nil && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1")
+	return err == nil && (strings.EqualFold(u.Hostname(), "localhost") || isLoopbackIP(u.Hostname()))
 }
 
 func envOr(key, fallback string) string {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/url"
 	"time"
 )
 
@@ -40,6 +41,14 @@ type TrackRef struct {
 type ArtRef struct {
 	Source string
 	ID     string
+}
+
+// Path is the server URL that proxies this artwork, or "" for no artwork.
+func (r *ArtRef) Path() string {
+	if r == nil || r.Source == "" || r.ID == "" {
+		return ""
+	}
+	return "/art/" + url.PathEscape(r.Source) + "/" + url.PathEscape(r.ID)
 }
 
 // NodeKind is the type of a browse node.
@@ -80,6 +89,10 @@ type Track struct {
 	Duration time.Duration
 	ISRC     string
 	Art      *ArtRef
+	// AddedAt is when a library track was added; zero for catalogue results.
+	AddedAt time.Time
+	// Rating is a library track's stars for the listing's rater; 0 when unrated.
+	Rating int
 }
 
 // Node is a browsable container.

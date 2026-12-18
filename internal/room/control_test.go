@@ -484,12 +484,12 @@ func TestTimerPlayerPauseKeepsTheRemainder(t *testing.T) {
 		p.Resume()
 		time.Sleep(39 * time.Second)
 		synctest.Wait()
-		if evs := rec.get(); len(evs) != 1 {
+		if evs := rec.get(); len(evs) != 3 {
 			t.Fatalf("a ended early: %v", evs)
 		}
 		time.Sleep(time.Second)
 		synctest.Wait()
-		if evs, want := rec.get(), []string{"1:a", "2:a", "1:b"}; !slices.Equal(evs, want) {
+		if evs, want := rec.get(), []string{"1:a", "6:a", "7:a", "2:a", "1:b"}; !slices.Equal(evs, want) {
 			t.Fatalf("events %v, want %v", evs, want)
 		}
 	})
@@ -507,13 +507,13 @@ func TestTimerPlayerSkipWhilePausedHoldsTheCue(t *testing.T) {
 		p.Skip("a")
 		time.Sleep(time.Hour)
 		synctest.Wait()
-		if evs, want := rec.get(), []string{"1:a", "2:a"}; !slices.Equal(evs, want) {
+		if evs, want := rec.get(), []string{"1:a", "6:a", "2:a"}; !slices.Equal(evs, want) {
 			t.Fatalf("while paused %v, want %v", evs, want)
 		}
 		p.Resume()
 		time.Sleep(time.Minute)
 		synctest.Wait()
-		if evs, want := rec.get(), []string{"1:a", "2:a", "1:b", "2:b"}; !slices.Equal(evs, want) {
+		if evs, want := rec.get(), []string{"1:a", "6:a", "2:a", "7:", "1:b", "2:b"}; !slices.Equal(evs, want) {
 			t.Fatalf("after resume %v, want %v", evs, want)
 		}
 	})
@@ -558,6 +558,103 @@ func TestBanThatLapsesInTheMailboxChangesNothing(t *testing.T) {
 		}
 		if st := stateOf(t, f.r); !slices.Equal(st.upcoming, before) || len(f.store.bans) != 0 {
 			t.Fatalf("queue %v -> %v, bans %v", before, st.upcoming, f.store.bans)
+		}
+	})
+}
+
+func (f *pollFixture) transportEvents(from int) []string {
+	f.sub.mu.Lock()
+	defer f.sub.mu.Unlock()
+	var got []string
+	for _, ev := range f.sub.events[from:] {
+		if tc := ev.GetTransportChanged(); tc != nil {
+			got = append(got, fmt.Sprintf("%v:%s:%s", tc.GetPaused(), tc.GetByUserId(), tc.GetVia()))
+		}
+	}
+	return got
+}
+
+func TestDeviceTransportIsFollowedWithoutEcho(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := ctrlRoom(t, nil)
+		f.p.takeCalls()
+		n := f.mark()
+		f.p.send(PlayerEvent{Kind: HeldExternally, EntryID: f.head, Via: "spotify"})
+		f.p.send(PlayerEvent{Kind: HeldExternally, EntryID: f.head, Via: "spotify"})
+		f.p.send(PlayerEvent{Kind: ReleasedExternally, EntryID: "other", Via: "spotify"})
+		if !f.snapshot(t).GetPaused() {
+			t.Fatal("room not paused by the device")
+		}
+		f.p.send(PlayerEvent{Kind: ReleasedExternally, EntryID: f.head, Via: "spotify"})
+		if f.snapshot(t).GetPaused() {
+			t.Fatal("room still paused after the device played")
+		}
+		if got, want := f.transportEvents(n), []string{"true::spotify", "false::spotify"}; !slices.Equal(got, want) {
+			t.Fatalf("transport events %v, want %v", got, want)
+		}
+		if got, want := f.p.takeCalls(), []string{"follow true", "follow false"}; !slices.Equal(got, want) {
+			t.Fatalf("player calls %v, want %v", got, want)
+		}
+	})
+}
+
+func TestDeviceReportJustAfterARoomCommandIsOverruled(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := ctrlRoom(t, nil)
+		if _, e := f.r.SetTransport(context.Background(), auth.Principal{UserID: "amy"}, &kookboxv1.SetTransport{Paused: true}); e != nil {
+			t.Fatal(e)
+		}
+		f.p.takeCalls()
+		n := f.mark()
+		f.p.send(PlayerEvent{Kind: ReleasedExternally, EntryID: f.head, Via: "spotify"})
+		if !f.snapshot(t).GetPaused() {
+			t.Fatal("a stale device report undid the room's pause")
+		}
+		if got := f.p.takeCalls(); !slices.Equal(got, []string{"pause"}) {
+			t.Fatalf("player calls %v, want the pause sent again", got)
+		}
+		time.Sleep(DefaultExternalSettle)
+		f.p.send(PlayerEvent{Kind: ReleasedExternally, EntryID: f.head, Via: "spotify"})
+		if f.snapshot(t).GetPaused() {
+			t.Fatal("device play after the settle window was ignored")
+		}
+		if got, want := f.transportEvents(n), []string{"false::spotify"}; !slices.Equal(got, want) {
+			t.Fatalf("transport events %v, want %v", got, want)
+		}
+	})
+}
+
+func TestDeviceVolumeIsFollowedAndPersisted(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := newMemStore(8, song)
+		store.volume = 20
+		f := ctrlRoom(t, store)
+		f.p.takeCalls()
+		n := f.mark()
+		f.p.send(PlayerEvent{Kind: VolumeReported, EntryID: f.head, Volume: 35, Via: "spotify"})
+		if s := f.snapshot(t); s.GetVolume() != 35 || store.volume != 35 {
+			t.Fatalf("snapshot volume %d store %d, want 35", s.GetVolume(), store.volume)
+		}
+		if got := f.p.takeCalls(); !slices.Equal(got, []string{"follow volume 35"}) {
+			t.Fatalf("player calls %v", got)
+		}
+		f.sub.mu.Lock()
+		vc := f.sub.events[n].GetVolumeChanged()
+		f.sub.mu.Unlock()
+		if vc.GetVolume() != 35 || vc.GetByUserId() != "" || vc.GetVia() != "spotify" {
+			t.Fatalf("VolumeChanged %v", vc)
+		}
+
+		if _, e := f.r.SetVolume(context.Background(), auth.Principal{UserID: "amy"}, &kookboxv1.SetVolume{Volume: 50}); e != nil {
+			t.Fatal(e)
+		}
+		f.p.takeCalls()
+		f.p.send(PlayerEvent{Kind: VolumeReported, EntryID: f.head, Volume: 35, Via: "spotify"})
+		if s := f.snapshot(t); s.GetVolume() != 50 || store.volume != 50 {
+			t.Fatalf("stale device volume applied: snapshot %d store %d", s.GetVolume(), store.volume)
+		}
+		if got := f.p.takeCalls(); !slices.Equal(got, []string{"volume 50"}) {
+			t.Fatalf("player calls %v, want the room's volume sent again", got)
 		}
 	})
 }

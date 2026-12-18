@@ -29,6 +29,14 @@ message Event {
     PolicyWindow policy_window = 23;
     // Per-connection: zero seq, not replayed; only for clients that set JoinRoom.progress.
     ProgressChanged progress_changed = 24;
+    ThemeChanged theme_changed = 25;
+    PresenceChanged presence_changed = 26;
+    // Zero seq, not replayed: refetch the room's members.
+    MemberChanged member_changed = 27;
+    // Zero seq, not replayed: refetch the room's events.
+    RoomEventsChanged room_events_changed = 28;
+    // Per-connection: zero seq, not replayed; sent to a listener on a resumed join.
+    MyRating my_rating = 29;
   }
 }
 
@@ -45,6 +53,31 @@ message Snapshot {
   bool stalled = 8;
   repeated BanInfo bans = 9;
   optional Progress now_playing_progress = 10;
+  ResolvedTheme theme = 11;
+  // Users with a connection open, or whose last one closed within the reconnect grace.
+  repeated PresentUser present = 12;
+}
+
+message PresentUser {
+  string user_id = 1;
+  string name = 2;
+  string avatar = 3;
+}
+
+// online with a user already present updates their name or avatar.
+message PresenceChanged {
+  PresentUser user = 1;
+  bool online = 2;
+}
+
+message MemberChanged {
+  string user_id = 1;
+}
+
+message RoomEventsChanged {}
+
+message ThemeChanged {
+  ResolvedTheme theme = 1;
 }
 
 // Unset starts_at_stream_pos_ms: the track is not on the room stream. Without an entry it is where the stream went idle.
@@ -52,6 +85,18 @@ message TrackChanged {
   QueueEntry entry = 1;
   optional uint64 starts_at_stream_pos_ms = 2;
   optional uint32 my_rating = 3;
+  // How the previously announced entry left the playing slot; unset if nothing was playing.
+  TrackEnding previous = 4;
+}
+
+message TrackEnding {
+  string entry_id = 1;
+  // TRACK_PLAYING_CHANGED when it played out.
+  QueueChangeReason reason = 2;
+  string by_user_id = 3;
+  string by_name = 4;
+  // How much of it played; unset when the stream didn't report it.
+  optional uint32 elapsed_ms = 5;
 }
 
 enum QueueChangeReason {
@@ -66,6 +111,7 @@ enum QueueChangeReason {
   QUEUE_CHANGE_REASON_FILLER = 8;
   QUEUE_CHANGE_REASON_UPCOMING_REPLACED_WITH_REQUEST = 9;
   QUEUE_CHANGE_REASON_TRACK_BANNED = 10;
+  QUEUE_CHANGE_REASON_DEDICATION_CLEARED = 11;
 }
 
 // Ops apply in order.
@@ -132,11 +178,15 @@ message PollCancelled {
 message TransportChanged {
   bool paused = 1;
   string by_user_id = 2;
+  // Set when the change was made outside kookbox, e.g. "spotify"; by_user_id is then empty.
+  string via = 3;
 }
 
 message VolumeChanged {
   uint32 volume = 1;
   string by_user_id = 2;
+  // Set when the change was made outside kookbox, e.g. "spotify"; by_user_id is then empty.
+  string via = 3;
 }
 
 message StallChanged {
@@ -146,16 +196,26 @@ message StallChanged {
 }
 
 // At stream position at_stream_pos_ms the item had played elapsed_ms, and advances with the stream while running.
+// For an entry not on the room stream, at_stream_pos_ms is 0 and elapsed_ms advances with at_unix_ms.
 message Progress {
   uint64 at_stream_pos_ms = 1;
   uint32 elapsed_ms = 2;
   bool running = 3;
+  // Server wall-clock time at which the stream was at at_stream_pos_ms; 0 if unknown.
+  int64 at_unix_ms = 4;
 }
 
 // The playing entry started, paused, resumed, stalled, recovered or ended on the room stream.
 message ProgressChanged {
   string entry_id = 1;
   Progress progress = 2;
+}
+
+// The listener's stars for the playing entry, filled in by the gateway; unset when unrated.
+message MyRating {
+  string entry_id = 1;
+  TrackRef track = 2;
+  optional uint32 stars = 3;
 }
 
 // Sent before the QueueChanged that removes a banned track's entries.

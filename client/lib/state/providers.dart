@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../net/room_connection.dart';
@@ -38,6 +40,8 @@ class SessionState {
     this.userId,
     this.name,
     this.avatar,
+    this.description = '',
+    this.publicRatings = false,
     this.devAuth = false,
     this.unreachable = false,
     this.serverOwner = false,
@@ -54,6 +58,8 @@ class SessionState {
   final String? userId;
   final String? name;
   final String? avatar;
+  final String description;
+  final bool publicRatings;
   final bool devAuth;
   final bool unreachable;
   final bool serverOwner;
@@ -134,6 +140,8 @@ class Session extends Notifier<SessionState> {
         userId: b['userId'] as String?,
         name: b['name'] as String?,
         avatar: b['avatar'] as String?,
+        description: b['description'] as String? ?? '',
+        publicRatings: b['publicRatings'] == true,
         devAuth: devAuth,
         passkeys: passkeys,
         serverOwner: b['serverOwner'] == true,
@@ -222,6 +230,8 @@ class Session extends Notifier<SessionState> {
     userId: state.userId,
     name: state.name,
     avatar: state.avatar,
+    description: state.description,
+    publicRatings: state.publicRatings,
     devAuth: state.devAuth,
     serverOwner: state.serverOwner,
     canHandoff: state.canHandoff,
@@ -307,6 +317,9 @@ class Session extends Notifier<SessionState> {
 
 final sessionProvider = NotifierProvider<Session, SessionState>(Session.new);
 
+/// Bumped on every successful join, including silent rejoins on a live socket.
+final roomJoinsProvider = Provider.family<Object, String>((ref, _) => Object());
+
 class LinkFragment extends Notifier<String?> {
   LinkFragment(this.key);
 
@@ -360,13 +373,44 @@ class Room extends Notifier<RoomView> {
       roomId: roomId,
       connect: () => browser.connect(wsUrl),
       authenticate: _authenticate,
-      onChange: (v) => state = v,
+      onChange: _onChange,
+      onJoined: _onJoined,
       wakeups: browser.wakeups,
+      pageHides: browser.pageHides,
     );
     ref.onDispose(_conn.dispose);
     _conn.start();
     return _conn.view;
   }
+
+  void _onChange(RoomView v) {
+    state = v;
+    final user = switch (v.event) {
+      final ev? when ev.whichBody() == Event_Body.memberChanged =>
+        ev.memberChanged.userId,
+      final ev? when ev.whichBody() == Event_Body.banned =>
+        ev.banned.ban.target.userId,
+      final ev? when ev.whichBody() == Event_Body.unbanned =>
+        ev.unbanned.target.userId,
+      _ => '',
+    };
+    if (user.isEmpty) return;
+    _refreshMembers();
+    if (user == ref.read(sessionProvider).userId) {
+      unawaited(
+        ref.read(sessionProvider.notifier).refresh().catchError((_) => 0),
+      );
+    }
+  }
+
+  void _refreshMembers() => ref.invalidate(roomMembersProvider(roomId));
+
+  void _onJoined() {
+    _refreshMembers();
+    ref.invalidate(roomJoinsProvider(roomId));
+  }
+
+  String? _userId;
 
   // The WebSocket handshake hides a 401, so check the session before each connect.
   Future<AuthCheck> _authenticate() async {
@@ -376,6 +420,9 @@ class Room extends Notifier<RoomView> {
     } catch (_) {
       return AuthCheck.failed;
     }
+    final user = ref.read(sessionProvider).userId;
+    if (_userId != null && user != _userId) _conn.forgetSnapshot();
+    _userId = user ?? _userId;
     return switch (status) {
       200 => AuthCheck.ok,
       401 => AuthCheck.rejected,
@@ -384,6 +431,10 @@ class Room extends Notifier<RoomView> {
   }
 
   Future<Result> send(Command cmd) => _conn.send(cmd);
+
+  void rated(String entryId, int stars) => _conn.setMyRating(entryId, stars);
+
+  void retryNow() => _conn.retryNow();
 }
 
 final roomProvider = NotifierProvider.autoDispose

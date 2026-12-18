@@ -141,6 +141,15 @@ func (r *Room) render(e *Entry) *kookboxv1.QueueEntry {
 	if name := r.cfg.Names(e.RequestedBy); e.RequestedBy != "" && name != "" {
 		qe.RequestedByName = &name
 	}
+	if name := r.cfg.Names(e.DedicatedTo); e.DedicatedTo != "" && name != "" {
+		qe.DedicatedToName = &name
+	}
+	if a := r.cfg.Avatars(e.RequestedBy); e.RequestedBy != "" && a != "" {
+		qe.RequestedByAvatar = &a
+	}
+	if a := r.cfg.Avatars(e.DedicatedTo); e.DedicatedTo != "" && a != "" {
+		qe.DedicatedToAvatar = &a
+	}
 	if p := r.polls[e.key()]; p != nil {
 		qe.Poll = p.proto()
 	}
@@ -206,7 +215,7 @@ func (r *Room) skip(ctx context.Context, m msgSkip) error {
 		return nil
 	}
 	charged := charges(m.by, rules.Skip, w, now)
-	wasHead, err := r.removeEntry(m.ctx, e, charged)
+	wasHead, ops, err := r.removeEntry(m.ctx, e, charged, skippedEvent(e, m.by, false))
 	switch {
 	case err != nil && m.ctx.Err() != nil:
 		m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
@@ -216,33 +225,35 @@ func (r *Room) skip(ctx context.Context, m msgSkip) error {
 	}
 	r.charged(charged)
 	m.reply <- nil
-	return r.entryRemoved(ctx, e, wasHead, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_TRACK_SKIPPED, m.by)
+	return r.entryRemoved(ctx, ops, wasHead, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_TRACK_SKIPPED, m.by)
 }
 
 // removeEntry drops an upcoming entry or the unstarted head, counting its track as played.
-func (r *Room) removeEntry(ctx context.Context, e *Entry, charged []Charge) (wasHead bool, err error) {
-	head, up := r.head, r.upcoming
+func (r *Room) removeEntry(ctx context.Context, e *Entry, charged []Charge, events ...PlayEvent) (wasHead bool, ops pendingOps, err error) {
+	change := func(head *Entry, up []*Entry) Change {
+		return Change{Removed: []*Entry{e}, Order: withHead(head, up), Drawn: []int64{e.Track.ID}, Charges: charged, Events: events}
+	}
 	if e == r.head {
-		head, wasHead = nil, true
-	} else {
-		up = without(up, e)
+		if err := r.commit(ctx, change(nil, r.upcoming)); err != nil {
+			return false, nil, err
+		}
+		r.head, r.headStarted, r.headPos = nil, false, nil
+		return true, nil, nil
 	}
-	if err := r.commit(ctx, Change{Removed: []*Entry{e}, Order: withHead(head, up), Drawn: []int64{e.Track.ID}, Charges: charged}); err != nil {
-		return false, err
+	up, ops, err := r.commitDrop(ctx, r.playingItem(), []*Entry{e}, func(up []*Entry) Change { return change(r.head, up) })
+	if err != nil {
+		return false, nil, err
 	}
-	r.head, r.upcoming = head, up
-	if wasHead {
-		r.headStarted, r.headPos = false, nil
-	}
-	return wasHead, nil
+	r.upcoming = up
+	return false, ops, nil
 }
 
-func (r *Room) entryRemoved(ctx context.Context, e *Entry, wasHead bool, reason kookboxv1.QueueChangeReason, by string) error {
+func (r *Room) entryRemoved(ctx context.Context, ops pendingOps, wasHead bool, reason kookboxv1.QueueChangeReason, by string) error {
 	r.sweepPolls()
 	if wasHead {
-		r.publishTrack()
+		r.publishTrackRemoved(reason, by)
 	} else {
-		r.publishQueue(reason, by, []*kookboxv1.QueueOp{removeOp(e)})
+		r.publishQueue(reason, by, ops.render(r.render))
 	}
 	if err := r.refill(ctx); err != nil {
 		return err
@@ -353,14 +364,14 @@ func (r *Room) pollEnded(ctx context.Context, m msgPollEnd) error {
 			r.cancelPoll(m.entry)
 		}
 	}()
-	wasHead, err := r.removeEntry(ctx, e, nil)
+	wasHead, ops, err := r.removeEntry(ctx, e, nil, r.votedOffEvent(e, p.startedBy))
 	if err != nil {
 		return err
 	}
 	removed = true
 	p.outcome = outcome
 	r.publishPollEnded(m.entry, p)
-	return r.entryRemoved(ctx, e, wasHead, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_TRACK_VOTED, p.startedBy)
+	return r.entryRemoved(ctx, ops, wasHead, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_TRACK_VOTED, p.startedBy)
 }
 
 // cancelPoll forgets an entry's poll, announcing the cancellation if it was still running.
@@ -389,16 +400,20 @@ func (r *Room) sweepPolls() {
 	}
 }
 
-// dropVotedOffHead removes a restored head that was voted off before its removal was saved.
-func (r *Room) dropVotedOffHead(ctx context.Context) error {
+// dropLeftHead removes a restored head that was skipped or voted off before its removal was saved.
+func (r *Room) dropLeftHead(ctx context.Context) error {
 	h := r.head
 	if h == nil || r.headStarted {
 		return nil
 	}
-	if p := r.polls[h.key()]; p == nil || p.outcome != rules.VotedOff {
+	events := r.removalEvents(h)
+	if p := r.polls[h.key()]; len(events) == 0 && p != nil && p.outcome == rules.VotedOff {
+		events = []PlayEvent{r.votedOffEvent(h, p.startedBy)}
+	}
+	if len(events) == 0 {
 		return nil
 	}
-	if err := r.commit(ctx, Change{Removed: []*Entry{h}, Order: r.upcoming}); err != nil {
+	if err := r.commit(ctx, Change{Removed: []*Entry{h}, Order: r.upcoming, Events: events}); err != nil {
 		return err
 	}
 	r.head = nil

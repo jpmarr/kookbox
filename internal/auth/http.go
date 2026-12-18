@@ -42,13 +42,14 @@ func (s *Service) Handler() http.Handler {
 	mux.Handle("DELETE /api/me/passkeys/{passkey}", s.signedIn(s.serveRemovePasskey))
 	mux.HandleFunc("POST /api/passkey/begin", s.serveBeginPasskeySignIn)
 	mux.HandleFunc("POST /api/passkey/finish", s.servePasskeySignIn)
+	mux.Handle("PUT /api/me/profile", s.signedIn(s.serveUpdateProfile))
 	mux.Handle("GET /api/me/devices", s.signedIn(s.serveMyDevices))
 	mux.Handle("DELETE /api/me/devices/{device}", s.signedIn(s.serveRevokeMyDevice))
 	mux.Handle("DELETE /api/users/{user}/devices/{device}", s.signedIn(s.serveRevokeUserDevice))
 	mux.Handle("GET /api/rooms/{room}/invites", s.inRoom(s.serveListInvites))
 	mux.Handle("POST /api/rooms/{room}/invites", s.inRoom(s.serveCreateInvite))
 	mux.Handle("DELETE /api/rooms/{room}/invites/{invite}", s.inRoom(s.serveRevokeInvite))
-	mux.Handle("GET /api/rooms/{room}/members", s.inRoom(s.serveListMembers))
+	mux.Handle("GET /api/rooms/{room}/members", s.roomRoute(true, s.serveListMembers))
 	mux.Handle("PUT /api/rooms/{room}/members/{user}", s.inRoom(s.serveSetMember))
 	mux.Handle("DELETE /api/rooms/{room}/members/{user}", s.inRoom(s.serveRemoveMember))
 	mux.Handle("POST /api/rooms/{room}/stream-key", s.inRoom(s.serveRotateStreamKey))
@@ -245,7 +246,7 @@ func signedInAs(p *Principal) string {
 func (s *Service) serveMe(w http.ResponseWriter, r *http.Request) {
 	p, err := s.Authenticate(w, r)
 	if errors.Is(err, ErrUnauthenticated) {
-		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "sign in first", "devAuth": s.cfg.DevAuth, "passkeys": s.PasskeysEnabled()})
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "sign in first", "devAuth": s.cfg.DevAuth, "passkeys": s.passkeysAt(r)})
 		return
 	}
 	if err != nil {
@@ -257,6 +258,7 @@ func (s *Service) serveMe(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	me.Passkeys = me.Passkeys && s.passkeysAt(r)
 	writeJSON(w, http.StatusOK, me)
 }
 

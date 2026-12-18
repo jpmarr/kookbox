@@ -27,9 +27,13 @@ class Harness {
       },
       onChange: views.add,
       wakeups: wakeups.stream,
+      pageHides: hides.stream,
       backoff: Backoff(random: Random(0)),
+      localNow: () => localNow,
     );
   }
+
+  int localNow = 0;
 
   final FakeAsync async;
   AuthCheck auth;
@@ -38,6 +42,7 @@ class Harness {
   final transports = <FakeTransport>[];
   final views = <RoomView>[];
   final wakeups = StreamController<void>.broadcast();
+  final hides = StreamController<void>.broadcast();
 
   FakeTransport get t => transports.last;
   LinkStatus get status => conn.view.status;
@@ -145,6 +150,41 @@ void main() {
       h.event(queueEvent(room, 7, [removeOp('a')]));
       expect(h.status, LinkStatus.live);
       expect(h.conn.view.room.queue.map((e) => e.id), ['b']);
+    });
+  });
+
+  test('live views carry the event that produced them', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.live(seq: 5);
+      final ev = queueEvent(room, 6, [insertOp(0, entry('r'))]);
+      h.event(ev);
+      expect(h.views.last.event?.queueChanged.ops.single.insert.entry.id, 'r');
+      expect(h.views.last.replayed, isFalse);
+      h.t.serverClose(1006);
+      h.flush();
+      expect(h.views.last.event, isNull);
+    });
+  });
+
+  test('a scheduled retry is visible and retryNow skips the wait', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.live(seq: 5);
+      h.localNow = 1000;
+      h.t.serverClose(1006);
+      h.flush();
+      final retryAt = h.conn.view.retryAtLocalMs;
+      expect(retryAt, isNotNull);
+      expect(retryAt, greaterThanOrEqualTo(1000));
+      expect(h.transports, hasLength(1));
+      h.conn.retryNow();
+      h.flush();
+      expect(h.transports, hasLength(2));
+      expect(h.conn.view.retryAtLocalMs, isNull);
+      h.conn.retryNow();
+      h.flush();
+      expect(h.transports, hasLength(2));
     });
   });
 
@@ -408,6 +448,63 @@ void main() {
     });
   });
 
+  test('leaving the page closes the socket until the page is shown again', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.live(seq: 5);
+      h.hides.add(null);
+      h.flush();
+      expect(h.transports.single.closed, isTrue);
+      async.elapse(const Duration(minutes: 5));
+      expect(h.transports, hasLength(1), reason: 'no retries while hidden');
+      h.wakeups.add(null);
+      h.flush();
+      expect(h.transports, hasLength(2));
+      final join = h.openAndJoin();
+      expect(join.lastSeq, Int64(5));
+    });
+  });
+
+  test('leaving the page during sign-in check does not connect', () {
+    fakeAsync((async) {
+      final h = Harness(async, authDelay: const Duration(seconds: 1))
+        ..conn.start();
+      h.hides.add(null);
+      async.elapse(const Duration(minutes: 1));
+      expect(h.transports, isEmpty);
+      h.wakeups.add(null);
+      async.elapse(const Duration(seconds: 2));
+      expect(h.transports, hasLength(1));
+    });
+  });
+
+  test('showing the page again while a stale sign-in check runs connects', () {
+    fakeAsync((async) {
+      final h = Harness(async, authDelay: const Duration(seconds: 1))
+        ..conn.start();
+      h.hides.add(null);
+      h.wakeups.add(null);
+      async.elapse(const Duration(seconds: 3));
+      expect(h.transports, hasLength(1));
+    });
+  });
+
+  test('events replayed on a wakeup rejoin are marked replayed', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.live(seq: 5);
+      h.wakeups.add(null);
+      h.flush();
+      h.joined(epoch: 'e1', seq: 7, resumed: true);
+      h.views.clear();
+      h.event(queueEvent(room, 6, [insertOp(1, entry('b'))]));
+      h.event(queueEvent(room, 7, [insertOp(2, entry('c'))]));
+      h.event(queueEvent(room, 8, [insertOp(3, entry('d'))]));
+      expect([for (final v in h.views) v.replayed], [true, true, false]);
+      expect(h.views.every((v) => v.status == LinkStatus.live), isTrue);
+    });
+  });
+
   test('a command timeout reconnects', () {
     fakeAsync((async) {
       final h = Harness(async)..conn.start();
@@ -538,6 +635,85 @@ void main() {
       expect(t.closed, isTrue);
       async.elapse(const Duration(minutes: 1));
       expect(h.transports, hasLength(1));
+    });
+  });
+
+  test('the server clock offset comes from fresh events only', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.live(seq: 5);
+      expect(h.conn.view.serverOffsetMs, isNull);
+      h.localNow = 1000;
+      h.event(queueEvent(room, 6, [])..atUnixMs = Int64(5000));
+      expect(h.conn.view.serverOffsetMs, 4000);
+      expect(h.conn.view.serverNow(2000), 6000);
+      h.localNow = 2000;
+      h.event(queueEvent(room, 7, [])..atUnixMs = Int64(5500));
+      expect(h.conn.view.serverOffsetMs, 4000, reason: 'a delayed sample');
+
+      h.t.serverClose(1006);
+      h.flush();
+      async.elapse(const Duration(seconds: 1));
+      h.localNow = 10000;
+      h.openAndJoin();
+      h.joined(epoch: 'e1', seq: 9, resumed: true);
+      h.event(queueEvent(room, 8, [])..atUnixMs = Int64(6000));
+      h.event(queueEvent(room, 9, [])..atUnixMs = Int64(7000));
+      expect(h.conn.view.serverOffsetMs, 4000, reason: 'replays are stale');
+      h.localNow = 11000;
+      h.event(queueEvent(room, 10, [])..atUnixMs = Int64(13000));
+      expect(h.conn.view.serverOffsetMs, 2000);
+    });
+  });
+
+  test('a rating sticks only to the entry still playing', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.openAndJoin();
+      h.joined(epoch: 'e1', seq: 5);
+      h.event(snapshotEvent(room, 5, now: entry('np')));
+      h.conn.setMyRating('other', 3);
+      expect(h.conn.view.room.myRating, isNull);
+      h.conn.setMyRating('np', 2);
+      expect(h.conn.view.room.myRating, 2);
+      expect(h.conn.view.status, LinkStatus.live);
+      h.event(
+        Event(
+          roomId: room,
+          myRating: MyRating(entryId: 'np', stars: 3),
+        ),
+      );
+      expect(h.conn.view.room.myRating, 3);
+      h.event(
+        Event(
+          roomId: room,
+          myRating: MyRating(entryId: 'np'),
+        ),
+      );
+      expect(h.conn.view.room.myRating, isNull);
+      h.event(
+        Event(
+          roomId: room,
+          myRating: MyRating(entryId: 'old', stars: 1),
+        ),
+      );
+      expect(h.conn.view.room.myRating, isNull);
+    });
+  });
+
+  test('forgetting the snapshot rejoins with an empty cursor', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.openAndJoin();
+      h.joined(epoch: 'e1', seq: 5);
+      h.event(snapshotEvent(room, 5, now: entry('np')));
+      h.conn.setMyRating('np', 2);
+      h.conn.forgetSnapshot();
+      expect(h.conn.view.room.myRating, isNull, reason: 'not the new user');
+      h.t.serverClose(1001);
+      async.elapse(const Duration(seconds: 1));
+      final join = h.openAndJoin();
+      expect((join.epoch, join.lastSeq), ('', Int64.ZERO));
     });
   });
 }

@@ -1,8 +1,13 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/admin/admin_page.dart';
 import '../features/display/display_page.dart';
 import '../features/handoff/handoff_page.dart';
+import '../features/fx_demo/fx_demo_page.dart';
+import '../features/motion_demo/motion_demo_page.dart';
+import '../features/skins_demo/skins_demo_page.dart';
 import '../features/pair/pair_page.dart';
 import '../features/room/room_page.dart';
 import '../features/signin/join_page.dart';
@@ -11,7 +16,17 @@ import '../state/providers.dart';
 
 const defaultRoom = 'main';
 
-const _openRoutes = {'/signin', '/join', '/display', '/handoff'};
+const demosEnabled = kDebugMode || bool.fromEnvironment('KOOKBOX_DEMOS');
+
+const _openRoutes = {
+  '/signin',
+  '/join',
+  '/display',
+  '/handoff',
+  '/motion',
+  '/skins',
+  '/fx',
+};
 
 final routerProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
@@ -49,9 +64,23 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, state) => RoomPage(
           roomId: state.pathParameters['id']!,
           spotifyResult: state.uri.queryParameters['spotify'],
+          query: state.uri.queryParameters,
+        ),
+      ),
+      GoRoute(
+        path: '/admin/:id',
+        onExit: (context, _) => confirmLeavingAdmin(context),
+        builder: (_, state) => AdminPage(
+          roomId: state.pathParameters['id']!,
+          events: state.uri.queryParameters['tab'] == 'events',
         ),
       ),
       GoRoute(path: '/display', builder: (_, _) => const DisplayPage()),
+      if (demosEnabled) ...[
+        GoRoute(path: '/motion', builder: (_, _) => const MotionDemoPage()),
+        GoRoute(path: '/skins', builder: (_, _) => const SkinsDemoPage()),
+        GoRoute(path: '/fx', builder: (_, _) => const FxDemoPage()),
+      ],
       GoRoute(path: '/pair', builder: (_, _) => const PairPage()),
       GoRoute(
         path: '/join',

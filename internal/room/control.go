@@ -26,9 +26,10 @@ type (
 		reply  chan *kookboxv1.Error
 	}
 	msgBan struct {
-		ctx   context.Context
-		ban   Ban
-		reply chan *kookboxv1.Error
+		ctx      context.Context
+		ban      Ban
+		midnight bool
+		reply    chan *kookboxv1.Error
 	}
 	msgUnban struct {
 		ctx    context.Context
@@ -79,13 +80,13 @@ func (r *Room) Ban(ctx context.Context, p auth.Principal, req *kookboxv1.Ban) (*
 		return nil, e
 	}
 	b.By = p.UserID
-	if req.UntilUnixMs != nil {
+	if req.UntilUnixMs != nil && !req.GetUntilRoomMidnight() {
 		b.Until = time.UnixMilli(req.GetUntilUnixMs())
 		if !b.Until.After(time.Now()) {
 			return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "that time has passed")
 		}
 	}
-	if e := r.ask(ctx, msgBan{ctx: ctx, ban: b, reply: make(chan *kookboxv1.Error, 1)}); e != nil {
+	if e := r.ask(ctx, msgBan{ctx: ctx, ban: b, midnight: req.GetUntilRoomMidnight(), reply: make(chan *kookboxv1.Error, 1)}); e != nil {
 		return nil, e
 	}
 	return &kookboxv1.BanResult{}, nil
@@ -238,14 +239,69 @@ func (r *Room) transport(m msgTransport) *kookboxv1.Error {
 	if m.paused == r.paused {
 		return nil
 	}
-	r.paused = m.paused
+	r.paused, r.transportAt = m.paused, time.Now()
+	r.assertTransport()
+	r.publishTransport(m.by, "")
+	r.progressed(PlayerEvent{})
+	return nil
+}
+
+func (r *Room) assertTransport() {
 	if r.paused {
 		r.player.Pause()
 	} else {
 		r.player.Resume()
 	}
+}
+
+func (r *Room) publishTransport(by, via string) {
 	r.publish(func(ev *kookboxv1.Event) {
-		ev.Body = &kookboxv1.Event_TransportChanged{TransportChanged: &kookboxv1.TransportChanged{Paused: r.paused, ByUserId: m.by}}
+		ev.Body = &kookboxv1.Event_TransportChanged{TransportChanged: &kookboxv1.TransportChanged{Paused: r.paused, ByUserId: by, Via: via}}
+	})
+}
+
+// followTransport takes on a pause or play made on the device. Just after a command of the room's own, the report
+// may predate it, so the room's state is sent again instead.
+func (r *Room) followTransport(ev PlayerEvent) {
+	if ev.EntryID != r.playing {
+		return
+	}
+	if time.Since(r.transportAt) < r.cfg.ExternalSettle {
+		r.assertTransport()
+		return
+	}
+	r.clearStall(ev.EntryID)
+	if paused := ev.Kind == HeldExternally; paused != r.paused {
+		r.paused = paused
+		if f, ok := r.player.(Follower); ok {
+			f.Follow(paused)
+		}
+		r.publishTransport("", ev.Via)
+	}
+	r.progressed(ev)
+}
+
+func (r *Room) followVolume(ctx context.Context, ev PlayerEvent) error {
+	if ev.EntryID != r.playing {
+		return nil
+	}
+	if time.Since(r.volumeAt) < r.cfg.ExternalSettle {
+		r.player.SetVolume(r.volume)
+		return nil
+	}
+	v := min(max(ev.Volume, 0), 100)
+	if v == r.volume {
+		return nil
+	}
+	if err := r.cfg.Store.SetVolume(ctx, r.cfg.ID, v); err != nil {
+		return err
+	}
+	r.volume = v
+	if f, ok := r.player.(Follower); ok {
+		f.FollowVolume(v)
+	}
+	r.publish(func(e *kookboxv1.Event) {
+		e.Body = &kookboxv1.Event_VolumeChanged{VolumeChanged: &kookboxv1.VolumeChanged{Volume: uint32(v), Via: ev.Via}}
 	})
 	return nil
 }
@@ -270,7 +326,7 @@ func (r *Room) setVolume(m msgVolume) error {
 		}
 		return err
 	}
-	r.volume = m.volume
+	r.volume, r.volumeAt = m.volume, time.Now()
 	r.player.SetVolume(r.volume)
 	m.reply <- nil
 	r.publish(func(ev *kookboxv1.Event) {
@@ -289,6 +345,9 @@ func (r *Room) ban(ctx context.Context, m msgBan) error {
 		return nil
 	}
 	b := m.ban
+	if m.midnight {
+		b.Until = nextMidnight(time.Now(), r.q.loc)
+	}
 	if !b.Active(time.Now()) {
 		m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "that time has passed")
 		return nil
@@ -298,9 +357,17 @@ func (r *Room) ban(ctx context.Context, m msgBan) error {
 	if b.Target.TrackID != 0 {
 		head, queued = r.entriesOf(func(t int64) bool { return t == b.Target.TrackID })
 	}
-	c := r.dropChange(head, queued)
-	c.Bans = []Ban{b}
-	if err := r.commit(m.ctx, c); err != nil {
+	keep := r.head
+	if head != nil {
+		keep = nil
+	}
+	up, ops, err := r.commitDrop(m.ctx, itemPtr(keep), queued, func(up []*Entry) Change {
+		c := r.dropChange(head, queued, up)
+		c.Bans = []Ban{b}
+		c.Events = append(c.Events, banEvent(b))
+		return c
+	})
+	if err != nil {
 		if m.ctx.Err() != nil {
 			m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
 			return nil
@@ -320,9 +387,10 @@ func (r *Room) ban(ctx context.Context, m msgBan) error {
 		return nil
 	}
 	r.dropped(head, queued)
-	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_BANNED, b.By, removeOps(queued))
+	r.upcoming = up
+	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_BANNED, b.By, ops.render(r.render))
 	if head != nil {
-		r.publishTrack()
+		r.publishTrackRemoved(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_BANNED, b.By)
 	}
 	if err := r.refill(ctx); err != nil {
 		return err
@@ -416,14 +484,14 @@ func (r *Room) entriesOf(match func(trackID int64) bool) (head *Entry, queued []
 	return head, queued
 }
 
-func (r *Room) dropChange(head *Entry, queued []*Entry) Change {
+func (r *Room) dropChange(head *Entry, queued, up []*Entry) Change {
 	keep := r.head
 	removed := queued
 	if head != nil {
 		keep = nil
 		removed = append(slices.Clone(queued), head)
 	}
-	return Change{Removed: removed, Order: withHead(keep, without(r.upcoming, queued...))}
+	return Change{Removed: removed, Order: withHead(keep, up)}
 }
 
 func (r *Room) dropped(head *Entry, queued []*Entry) {
@@ -449,6 +517,9 @@ func (r *Room) loadControls(ctx context.Context) error {
 	if r.volume, err = r.cfg.Store.Volume(ctx, r.cfg.ID); err != nil {
 		return err
 	}
+	if err := r.loadTheme(ctx); err != nil {
+		return err
+	}
 	r.player.SetVolume(r.volume)
 	if r.paused {
 		r.player.Pause()
@@ -458,7 +529,7 @@ func (r *Room) loadControls(ctx context.Context) error {
 		b, ok := r.bans[BanTarget{TrackID: t}]
 		return ok && b.Active(now)
 	})
-	c := r.dropChange(head, queued)
+	c := r.dropChange(head, queued, without(r.upcoming, queued...))
 	c.Unbans = r.expiredBans()
 	if len(c.Removed) > 0 || len(c.Unbans) > 0 {
 		if err := r.commit(ctx, c); err != nil {
@@ -506,23 +577,64 @@ func (r *Room) stall(ev PlayerEvent) bool {
 	return true
 }
 
-func (r *Room) beginProgress(entryID string) {
-	r.endedPos, r.progress, r.progressOf = nil, nil, ""
+func (r *Room) beginProgress(ev PlayerEvent) {
+	r.endedPos = nil
+	p := &kookboxv1.Progress{ElapsedMs: millis(ev.Elapsed), Running: !r.transportPaused(), AtUnixMs: eventTime(ev).UnixMilli()}
 	if r.playingPos != nil {
-		r.progress, r.progressOf = &kookboxv1.Progress{AtStreamPosMs: *r.playingPos, Running: !r.streamPaused}, entryID
+		p.AtStreamPosMs = *r.playingPos
 	}
+	r.progress, r.progressOf = p, ev.EntryID
+}
+
+// transportPaused is the stream's confirmed transport for an entry on the stream, and the room's for one off it.
+func (r *Room) transportPaused() bool {
+	if r.playingPos == nil {
+		return r.paused
+	}
+	return r.streamPaused
+}
+
+func measured(k PlayerEventKind) bool {
+	return k == Seeked || k == HeldExternally || k == ReleasedExternally
+}
+
+func millis(d time.Duration) uint32 { return uint32(max(d.Milliseconds(), 0)) }
+
+func eventTime(ev PlayerEvent) time.Time {
+	if ev.At.IsZero() {
+		return time.Now()
+	}
+	return ev.At
 }
 
 func (r *Room) progressed(ev PlayerEvent) {
-	pos := position(ev)
-	if pos == nil || r.progress == nil || ev.EntryID == "" || ev.EntryID != r.playing || ev.EntryID != r.progressOf {
+	prev := r.progress
+	if prev == nil || r.playing == "" || r.progressOf != r.playing {
 		return
 	}
-	r.progress = &kookboxv1.Progress{
-		AtStreamPosMs: *pos,
-		ElapsedMs:     uint32(max(ev.Elapsed.Milliseconds(), 0)),
-		Running:       ev.Kind != Ended && !r.streamPaused && !r.stalled,
+	at := eventTime(ev)
+	p := &kookboxv1.Progress{Running: ev.Kind != Ended && !r.transportPaused() && !r.stalled, AtUnixMs: at.UnixMilli()}
+	if r.playingPos == nil {
+		if ev.EntryID != "" && ev.EntryID != r.playing {
+			return
+		}
+		p.ElapsedMs = prev.ElapsedMs
+		if ev.EntryID == r.playing && (ev.Elapsed > 0 || measured(ev.Kind)) {
+			p.ElapsedMs = millis(ev.Elapsed)
+		} else if prev.Running {
+			p.ElapsedMs += millis(at.Sub(time.UnixMilli(prev.AtUnixMs)))
+		}
+	} else {
+		pos := position(ev)
+		if pos == nil || ev.EntryID != r.playing {
+			return
+		}
+		p.AtStreamPosMs, p.ElapsedMs = *pos, millis(ev.Elapsed)
 	}
+	if !p.Running && !prev.Running && p.ElapsedMs == prev.ElapsedMs && p.AtStreamPosMs == prev.AtStreamPosMs {
+		return
+	}
+	r.progress = p
 	r.broadcastProgress()
 }
 
@@ -574,4 +686,11 @@ func (r *Room) activeBans() []*kookboxv1.BanInfo {
 		out[i] = banInfo(r.bans[t])
 	}
 	return out
+}
+
+func nextMidnight(now time.Time, loc *time.Location) time.Time {
+	if loc == nil {
+		loc = time.Local
+	}
+	return rules.NextMidnight(now, loc)
 }

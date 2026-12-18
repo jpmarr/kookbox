@@ -20,27 +20,32 @@ type SearchHit struct {
 	AlbumTitle sql.NullString
 	DurationMs int64
 	HasArt     bool
+	ArtRef     string
 	ISRC       string
+	AddedAt    int64
+	Rating     int
 }
 
 // SearchOpts selects a page of library tracks. Source or Sources narrow it to some sources.
-// With AddedSince set the query may be empty, and hits come newest first.
+// With AddedSince set the query may be empty, and hits come newest first. With a rating filter it may also be
+// empty, and hits come most stars first.
 type SearchOpts struct {
 	Query      string
 	Source     string
 	Sources    []string
 	AddedSince int64
+	Ratings    Ratings
 	Limit      int
 	Offset     int
 }
 
 const searchColumns = `SELECT t.id, t.source, t.source_ref, t.title, t.artist_id, t.album_id, ar.name, al.title, t.duration_ms,
-    al.art_path IS NOT NULL, ifnull(t.isrc, '')`
+    al.art_path IS NOT NULL, ifnull(t.isrc, ''), t.added_at, ` + ratingColumn + `, ifnull(t.art_ref, '')`
 
 // SearchTracks finds tracks whose title, artist or album contain every word of the query as a prefix.
 func (s *Store) SearchTracks(ctx context.Context, opts SearchOpts) ([]SearchHit, error) {
 	match := ftsQuery(opts.Query)
-	if match == "" && opts.AddedSince == 0 {
+	if match == "" && opts.AddedSince == 0 && opts.Ratings.Min == 0 {
 		return []SearchHit{}, nil
 	}
 	sources := opts.Sources
@@ -61,27 +66,37 @@ func (s *Store) SearchTracks(ctx context.Context, opts SearchOpts) ([]SearchHit,
 	q.WriteString(` LEFT JOIN artists ar ON ar.id = t.artist_id
 LEFT JOIN albums al ON al.id = t.album_id
 WHERE t.removed_at IS NULL AND t.admitted = 1
-    AND (?2 = '[]' OR t.source IN (SELECT value FROM json_each(?2)))
-    AND (?3 = 0 OR t.added_at >= ?3)`)
+    AND (:sources = '[]' OR t.source IN (SELECT value FROM json_each(:sources)))
+    AND (:since = 0 OR t.added_at >= :since)
+    AND ` + ratingFilter)
 	if match != "" {
-		q.WriteString(" AND tracks_fts MATCH ?1")
+		q.WriteString(" AND tracks_fts MATCH :match")
 	}
-	if opts.AddedSince != 0 {
+	switch {
+	case opts.AddedSince != 0:
 		q.WriteString(" ORDER BY t.added_at DESC, t.id DESC")
-	} else {
+	case match == "":
+		q.WriteString(` ORDER BY 13 DESC, (SELECT r.rated_at FROM ratings r WHERE ` + visibleRating + `) DESC, t.id`)
+	default:
 		q.WriteString(" ORDER BY bm25(tracks_fts), t.id")
 	}
-	q.WriteString(" LIMIT ?4 OFFSET ?5")
-	rows, err := s.DB.QueryContext(ctx, q.String(), match, string(srcJSON), opts.AddedSince, opts.Limit, opts.Offset)
+	q.WriteString(" LIMIT :limit OFFSET :offset")
+	args := append([]any{sql.Named("match", match), sql.Named("sources", string(srcJSON)), sql.Named("since", opts.AddedSince),
+		sql.Named("limit", opts.Limit), sql.Named("offset", opts.Offset)}, opts.Ratings.args()...)
+	rows, err := s.DB.QueryContext(ctx, q.String(), args...)
 	if err != nil {
 		return nil, err
 	}
+	return scanHits(rows)
+}
+
+func scanHits(rows *sql.Rows) ([]SearchHit, error) {
 	defer rows.Close()
 	hits := []SearchHit{}
 	for rows.Next() {
 		var h SearchHit
 		if err := rows.Scan(&h.ID, &h.Source, &h.SourceRef, &h.Title, &h.ArtistID, &h.AlbumID, &h.ArtistName, &h.AlbumTitle,
-			&h.DurationMs, &h.HasArt, &h.ISRC); err != nil {
+			&h.DurationMs, &h.HasArt, &h.ISRC, &h.AddedAt, &h.Rating, &h.ArtRef); err != nil {
 			return nil, err
 		}
 		hits = append(hits, h)

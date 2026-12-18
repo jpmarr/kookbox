@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -46,6 +47,7 @@ type fixture struct {
 	room  int64
 	other int64
 	h     http.Handler
+	host  string
 }
 
 func newFixture(t *testing.T, mutate ...func(*Config)) *fixture {
@@ -73,6 +75,9 @@ func newFixture(t *testing.T, mutate ...func(*Config)) *fixture {
 		t.Fatal(err)
 	}
 	f.h = f.svc.Handler()
+	if u, err := url.Parse(cfg.PublicURL); err == nil && u.Host != "" {
+		f.host = u.Host
+	}
 	return f
 }
 
@@ -116,6 +121,9 @@ func (f *fixture) do(method, path, cookie, body string) *httptest.ResponseRecord
 		rd = strings.NewReader(body)
 	}
 	req := httptest.NewRequest(method, path, rd)
+	if f.host != "" {
+		req.Host = f.host
+	}
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}

@@ -29,12 +29,9 @@ type spotifyEnv struct {
 	transport                     http.RoundTripper
 }
 
+// spotifyFromEnv reads the Spotify settings. The key is unset unless KOOKBOX_SECRET_KEY or _FILE gives one.
 func spotifyFromEnv(e env, addr string) (*spotifyEnv, error) {
 	defer e.scrubSecretKey()
-	clientID := e.get("KOOKBOX_SPOTIFY_CLIENT_ID")
-	if clientID == "" {
-		return nil, nil
-	}
 	key, err := secretKeyFromEnv(e)
 	if err != nil {
 		return nil, err
@@ -54,7 +51,7 @@ func spotifyFromEnv(e env, addr string) (*spotifyEnv, error) {
 		}
 		handover = d
 	}
-	return &spotifyEnv{clientID: clientID, redirect: redirect, key: key, handover: handover}, nil
+	return &spotifyEnv{clientID: e.get("KOOKBOX_SPOTIFY_CLIENT_ID"), redirect: redirect, key: key, handover: handover}, nil
 }
 
 // validRedirect accepts what Spotify accepts: https, or http on a loopback IP.
@@ -84,7 +81,7 @@ func secretKeyFromEnv(e env) (seal.Key, error) {
 		}
 		raw = strings.TrimSpace(string(b))
 	case raw == "":
-		return seal.Key{}, fmt.Errorf("%s (or %s_FILE) is required for Spotify; generate one with `kookbox admin genkey`", name, name)
+		return seal.Key{}, nil
 	}
 	key, err := seal.ParseKey(raw)
 	if err != nil {

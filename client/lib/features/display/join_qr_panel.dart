@@ -83,38 +83,53 @@ class JoinCodePoller extends ValueNotifier<JoinCode?> {
   }
 }
 
+bool joinCodeShown(JoinCode? code) =>
+    code != null && code.mode != JoinMode.hidden && code.url != null;
+
+/// Polls [roomId]'s join code, refreshing the session if it has lapsed.
+JoinCodePoller roomJoinCodePoller(WidgetRef ref, String roomId) {
+  final api = ref.read(apiProvider);
+  return JoinCodePoller(
+    () => api.joinCode(roomId),
+    onUnauthorized: () async {
+      try {
+        await ref.read(sessionProvider.notifier).refresh();
+      } catch (_) {}
+    },
+  )..start();
+}
+
 class JoinQrPanel extends ConsumerStatefulWidget {
-  const JoinQrPanel({super.key, required this.roomId, this.qrSize = 200});
+  const JoinQrPanel({
+    super.key,
+    required this.roomId,
+    this.qrSize = 200,
+    this.large = false,
+    this.poller,
+  });
 
   final String roomId;
   final double qrSize;
+
+  /// Sized to be read across a room.
+  final bool large;
+
+  /// Shared with other panels; otherwise the panel polls for itself.
+  final JoinCodePoller? poller;
 
   @override
   ConsumerState<JoinQrPanel> createState() => _JoinQrPanelState();
 }
 
 class _JoinQrPanelState extends ConsumerState<JoinQrPanel> {
-  late final JoinCodePoller _poller;
+  JoinCodePoller? _own;
 
-  @override
-  void initState() {
-    super.initState();
-    final api = ref.read(apiProvider);
-    _poller = JoinCodePoller(
-      () => api.joinCode(widget.roomId),
-      onUnauthorized: _sessionEnded,
-    )..start();
-  }
-
-  Future<void> _sessionEnded() async {
-    try {
-      await ref.read(sessionProvider.notifier).refresh();
-    } catch (_) {}
-  }
+  JoinCodePoller get _poller =>
+      widget.poller ?? (_own ??= roomJoinCodePoller(ref, widget.roomId));
 
   @override
   void dispose() {
-    _poller.dispose();
+    _own?.dispose();
     super.dispose();
   }
 
@@ -123,35 +138,51 @@ class _JoinQrPanelState extends ConsumerState<JoinQrPanel> {
     return ValueListenableBuilder(
       valueListenable: _poller,
       builder: (context, code, _) {
-        final url = code?.url;
-        if (code == null || code.mode == JoinMode.hidden || url == null) {
+        if (code == null || !joinCodeShown(code)) {
           return const SizedBox.shrink();
         }
+        final url = code.url!;
         final text = Theme.of(context).textTheme;
-        return Card(
+        final title = widget.large ? text.headlineMedium : text.titleMedium;
+        final small = widget.large ? text.titleLarge : text.bodySmall;
+        final card = Card(
           key: const Key('join-qr'),
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: EdgeInsets.all(widget.large ? 22 : 12),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 QrView(url, size: widget.qrSize, semanticLabel: 'Scan to join'),
-                const SizedBox(height: 8),
-                Text('Scan to join', style: text.titleMedium),
-                if (code.approval)
-                  Text('A moderator lets you in', style: text.bodySmall),
-                if (code.mode == JoinMode.rotating && code.rotatesAt != null)
+                SizedBox(height: widget.large ? 14 : 8),
+                Text(
+                  'Scan to join',
+                  style: title?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                if (isLoopbackLink(url))
+                  LocalOnlyLinkHint(
+                    url,
+                    width: widget.qrSize,
+                    style: widget.large ? text.bodyMedium : null,
+                  )
+                else if (code.approval)
+                  Text('A moderator lets you in', style: small),
+                if (!isLoopbackLink(url) &&
+                    code.mode == JoinMode.rotating &&
+                    code.rotatesAt != null)
                   Countdown(
                     until: code.rotatesAt!,
                     builder: (left) => Text(
                       'New code in ${formatCountdown(left)}',
-                      style: text.bodySmall,
+                      style: small,
                     ),
                   ),
               ],
             ),
           ),
         );
+        return widget.large
+            ? SizedBox(width: double.infinity, child: card)
+            : card;
       },
     );
   }

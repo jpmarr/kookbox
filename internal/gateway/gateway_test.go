@@ -637,3 +637,178 @@ func TestJoinPolicyWindowsCapability(t *testing.T) {
 		t.Errorf("PolicyWindows per join = %v", room.windows)
 	}
 }
+
+type fakeBrowser struct {
+	mu   sync.Mutex
+	room string
+}
+
+func (b *fakeBrowser) Browse(_ context.Context, p auth.Principal, room string, q *kookboxv1.Browse) (*kookboxv1.BrowseResult, *kookboxv1.Error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.room = room
+	if q.GetSeek() == "bad" {
+		return nil, &kookboxv1.Error{Code: kookboxv1.ErrorCode_ERROR_CODE_INVALID}
+	}
+	return &kookboxv1.BrowseResult{Offset: q.GetOffset(), Matched: p.UserID != ""}, nil
+}
+
+func TestBrowse(t *testing.T) {
+	_, plain := newServer(t, Config{Hub: fakeHub{"r1": newFakeRoom("r1")}})
+	c := mustDial(t, userURL(plain, "alice"))
+	c.send(&kookboxv1.Command{Id: "1", Kind: &kookboxv1.Command_Browse{Browse: &kookboxv1.Browse{}}})
+	if res := c.result(); res.GetError().GetCode() != kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE {
+		t.Fatalf("without a browser: %v", res)
+	}
+
+	b := &fakeBrowser{}
+	_, url := newServer(t, Config{Hub: fakeHub{"r1": newFakeRoom("r1")}, Browser: b})
+	c = mustDial(t, userURL(url, "alice"))
+	c.join("1", "r1", "", 0)
+	c.send(&kookboxv1.Command{Id: "2", Kind: &kookboxv1.Command_Browse{Browse: &kookboxv1.Browse{Offset: 5}}})
+	for {
+		res := c.mustRecv().GetResult()
+		if res == nil || res.GetCommandId() == "1" {
+			continue
+		}
+		if res.GetCommandId() != "2" || res.GetBrowse().GetOffset() != 5 || !res.GetBrowse().GetMatched() {
+			t.Fatalf("browse result %v", res)
+		}
+		break
+	}
+	b.mu.Lock()
+	if b.room != "r1" {
+		t.Errorf("room %q", b.room)
+	}
+	b.mu.Unlock()
+	c.send(&kookboxv1.Command{Id: "3", Kind: &kookboxv1.Command_Browse{Browse: &kookboxv1.Browse{Seek: "bad"}}})
+	for {
+		res := c.mustRecv().GetResult()
+		if res == nil {
+			continue
+		}
+		if res.GetCommandId() != "3" || res.GetError().GetCode() != kookboxv1.ErrorCode_ERROR_CODE_INVALID {
+			t.Fatalf("browse error %v", res)
+		}
+		break
+	}
+}
+
+type fakeRater struct {
+	mu   sync.Mutex
+	user string
+	room string
+}
+
+func (f *fakeRater) Rate(_ context.Context, p auth.Principal, room string, q *kookboxv1.Rate) (*kookboxv1.RateResult, *kookboxv1.Error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.user, f.room = p.UserID, room
+	if q.GetStars() > 3 {
+		return nil, &kookboxv1.Error{Code: kookboxv1.ErrorCode_ERROR_CODE_INVALID}
+	}
+	stars := q.GetStars()
+	return &kookboxv1.RateResult{Tracks: 1, NowPlayingRating: &stars}, nil
+}
+
+func TestRate(t *testing.T) {
+	rate := func(id string, stars uint32) *kookboxv1.Command {
+		return &kookboxv1.Command{Id: id, Kind: &kookboxv1.Command_Rate{Rate: &kookboxv1.Rate{Stars: stars}}}
+	}
+	_, plain := newServer(t, Config{Hub: fakeHub{"r1": newFakeRoom("r1")}})
+	c := mustDial(t, userURL(plain, "alice"))
+	c.send(rate("1", 2))
+	if res := c.result(); res.GetError().GetCode() != kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE {
+		t.Fatalf("without a rater: %v", res)
+	}
+
+	r := &fakeRater{}
+	_, url := newServer(t, Config{Hub: fakeHub{"r1": newFakeRoom("r1")}, Rater: r})
+	c = mustDial(t, userURL(url, "alice"))
+	c.send(rate("1", 2))
+	if res := c.result(); res.GetRate().GetNowPlayingRating() != 2 {
+		t.Fatalf("rate before joining: %v", res)
+	}
+	c.join("2", "r1", "", 0)
+	c.send(rate("3", 9))
+	for {
+		res := c.mustRecv().GetResult()
+		if res == nil || res.GetCommandId() != "3" {
+			continue
+		}
+		if res.GetError().GetCode() != kookboxv1.ErrorCode_ERROR_CODE_INVALID {
+			t.Fatalf("invalid rate: %v", res)
+		}
+		break
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.user != "alice" || r.room != "r1" {
+		t.Errorf("rated as %q in %q", r.user, r.room)
+	}
+}
+
+type fakeCharter struct {
+	mu   sync.Mutex
+	room string
+}
+
+func (f *fakeCharter) ListCharts(_ context.Context, _ auth.Principal, room string, _ *kookboxv1.ListCharts) (*kookboxv1.ListChartsResult, *kookboxv1.Error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.room = room
+	return &kookboxv1.ListChartsResult{Charts: []*kookboxv1.ChartInfo{{Id: "narky"}}}, nil
+}
+
+func (f *fakeCharter) GetChart(_ context.Context, _ auth.Principal, room string, q *kookboxv1.GetChart) (*kookboxv1.GetChartResult, *kookboxv1.Error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.room = room
+	if q.GetChartId() != "narky" {
+		return nil, &kookboxv1.Error{Code: kookboxv1.ErrorCode_ERROR_CODE_INVALID}
+	}
+	return &kookboxv1.GetChartResult{Title: "Narky Chart " + q.GetParentId()}, nil
+}
+
+func TestCharts(t *testing.T) {
+	list := &kookboxv1.Command{Id: "1", Kind: &kookboxv1.Command_ListCharts{ListCharts: &kookboxv1.ListCharts{}}}
+	_, plain := newServer(t, Config{Hub: fakeHub{"r1": newFakeRoom("r1")}})
+	c := mustDial(t, userURL(plain, "alice"))
+	c.send(list)
+	if res := c.result(); res.GetError().GetCode() != kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE {
+		t.Fatalf("without a charter: %v", res)
+	}
+
+	ch := &fakeCharter{}
+	_, url := newServer(t, Config{Hub: fakeHub{"r1": newFakeRoom("r1")}, Charter: ch})
+	c = mustDial(t, userURL(url, "alice"))
+	c.join("2", "r1", "", 0)
+	c.send(list)
+	get := func(id, chart string) *kookboxv1.Result {
+		c.send(&kookboxv1.Command{Id: id, Kind: &kookboxv1.Command_GetChart{GetChart: &kookboxv1.GetChart{ChartId: chart, ParentId: "p"}}})
+		for {
+			if res := c.mustRecv().GetResult(); res != nil && res.GetCommandId() == id {
+				return res
+			}
+		}
+	}
+	for {
+		if res := c.mustRecv().GetResult(); res != nil && res.GetCommandId() == "1" {
+			if len(res.GetListCharts().GetCharts()) != 1 {
+				t.Fatalf("list %v", res)
+			}
+			break
+		}
+	}
+	if res := get("3", "narky"); res.GetGetChart().GetTitle() != "Narky Chart p" {
+		t.Fatalf("get %v", res)
+	}
+	if res := get("4", "nope"); res.GetError().GetCode() != kookboxv1.ErrorCode_ERROR_CODE_INVALID {
+		t.Fatalf("unknown chart %v", res)
+	}
+	ch.mu.Lock()
+	defer ch.mu.Unlock()
+	if ch.room != "r1" {
+		t.Errorf("charts asked in %q", ch.room)
+	}
+}

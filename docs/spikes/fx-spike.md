@@ -116,7 +116,7 @@ These are based on one phone and one Mac. Revisit them once the iPhone has been 
 Definitions:
 - **Achievable cadence C**: the median frame interval at `off`, measured at start-up. This is *not* the display refresh: it already includes the single-threaded skwasm 60 fps cap, so a capped device isn't wrongly pushed down to `off`.
 - A level **holds** if, over a 3 s probe:
-  - at most 2% of refreshes are missed relative to C, and no run of more than 1 consecutive miss; and
+  - at most 2% of refreshes are missed relative to C, and at most 3 stalls (intervals of more than 2 refreshes) per window; and
   - raster p95 ≤ 0.5 × C (keeps half the frame free for real-app work: Riverpod, text and layout, network).
 
 Start-up rule:
@@ -124,7 +124,9 @@ Start-up rule:
 2. Otherwise probe `lite`. If it holds → `lite`.
 3. Otherwise → `off`.
 
-While running, downgrade after 2 consecutive bad 5 s windows, and upgrade only after 3 good windows and at most once a minute. A user override and reduced-motion always win.
+Frames from the first 2 s after launch are ignored, so the start-up hitch isn't judged.
+
+While running, downgrade after 2 consecutive bad 5 s windows, and upgrade only after 3 good windows and at most once a minute. A frozen background gives too few frames to judge at `off`, so `off` instead retries `lite` after 1 min, doubling the wait each time it falls back (cap 16 min; reset on reaching `full`). A user override and reduced-motion always win. Neo-gel keeps its background shader at `off`, frozen, so grain and scanlines stay.
 
 Applied to the measured devices:
 

@@ -1,0 +1,42 @@
+{
+  "id": "christmas",
+  "name": "Christmas",
+  "priority": 10,
+  "seasonTags": ["christmas"],
+  "seasonShare": 40,
+  "yearly": { "start": "12-01", "end": "01-01" },
+  "skins": {
+    "neo-gel": {
+      "patch": {
+        "brightness": "dark",
+        "color.background": "#070B1A",
+        "color.backgroundAlt": "#0E1530",
+        "color.surface": "#121A33",
+        "color.surfaceAlt": "#1C2747",
+        "color.outline": "#2E3B5E",
+        "color.onSurface": "#F2F6FF",
+        "color.muted": "#A7B3CC",
+        "color.accent": "#FF4058",
+        "color.onAccent": "#1A0006",
+        "color.accentAlt": "#FFD36B",
+        "color.balloon": "#FFD36B",
+        "color.onBalloon": "#332400",
+        "color.keep": "#5BE0A0",
+        "bg.blob1": "#8C5A96FF",
+        "bg.blob2": "#73DC283C",
+        "bg.blob3": "#59C8E6FF",
+        "bg.artTint": false,
+        "gel.gloss": 1.0,
+        "gel.frost": 1.0
+      },
+      "fx": ["snow"]
+    },
+    "minimal": {
+      "patch": {
+        "color.accent": "#1B6B35",
+        "color.onAccent": "#FFFFFF"
+      },
+      "fx": []
+    }
+  }
+}

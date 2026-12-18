@@ -10,6 +10,7 @@ import (
 	"github.com/jpmarr/kookbox/internal/gateway"
 	"github.com/jpmarr/kookbox/internal/rules"
 	"github.com/jpmarr/kookbox/internal/store/db"
+	"github.com/jpmarr/kookbox/internal/theme"
 )
 
 // DefaultSlug is the room created when there are none.
@@ -33,11 +34,14 @@ type RegistryConfig struct {
 	// PermissionsFor returns a room's permissions; nil denies everything.
 	PermissionsFor          func(roomID int64) rules.Permissions
 	Names                   func(userID string) string
+	Avatars                 func(userID string) string
 	AllowConsecutiveArtists bool
 	PollDuration            time.Duration
 	CueGrace                time.Duration
 	UserBanned              func(roomID int64, userID string)
 	Remote                  RemoteTracks
+	MissingArt              func()
+	Packs                   []theme.Pack
 }
 
 // Registry runs every room and finds them by slug for the gateway.
@@ -82,8 +86,9 @@ func (g *Registry) start(ctx context.Context, row db.Room) {
 	r := New(Config{
 		ID: row.ID, Slug: row.Slug, Store: g.cfg.Store, Players: g.cfg.Players, Eligible: g.cfg.Eligible,
 		Upcoming: g.cfg.Upcoming, Logger: g.cfg.Logger,
-		Permissions: g.permissions(row.ID), Names: g.cfg.Names, AllowConsecutiveArtists: g.cfg.AllowConsecutiveArtists,
+		Permissions: g.permissions(row.ID), Names: g.cfg.Names, Avatars: g.cfg.Avatars, AllowConsecutiveArtists: g.cfg.AllowConsecutiveArtists,
 		PollDuration: g.cfg.PollDuration, CueGrace: g.cfg.CueGrace, UserBanned: g.cfg.UserBanned, Remote: g.cfg.Remote, LibraryChanged: g.LibraryChanged,
+		MissingArt: g.cfg.MissingArt, Packs: g.cfg.Packs,
 	})
 	g.mu.Lock()
 	g.rooms[row.Slug] = r
@@ -143,5 +148,23 @@ func (g *Registry) MemberChanged(roomID int64, userID string) {
 	}
 }
 
+// ProfileChanged tells every room that a user's name or avatar changed; rooms they are not in ignore it.
+func (g *Registry) ProfileChanged(userID string) {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	for _, r := range g.rooms {
+		r.ProfileChanged(userID)
+	}
+}
+
 // Wait blocks until every room has stopped.
 func (g *Registry) Wait() { g.wg.Wait() }
+
+// ArtChanged tells every room that artwork was stored for some tracks.
+func (g *Registry) ArtChanged() {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	for _, r := range g.rooms {
+		r.ArtChanged()
+	}
+}

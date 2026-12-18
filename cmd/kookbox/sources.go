@@ -11,7 +11,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"time"
 
 	"github.com/jpmarr/kookbox/internal/library"
@@ -68,14 +67,6 @@ const (
 )
 
 var artTypes = map[string]bool{"image/jpeg": true, "image/png": true, "image/gif": true, "image/webp": true}
-
-// artPath is the proxied URL for a source's artwork.
-func artPath(ref *source.ArtRef) string {
-	if ref == nil {
-		return ""
-	}
-	return "/art/" + url.PathEscape(ref.Source) + "/" + url.PathEscape(ref.ID)
-}
 
 // serveArt proxies artwork so source credentials stay on the server. Only raster images are served.
 func (s *sourceSet) serveArt(logger *slog.Logger) http.Handler {

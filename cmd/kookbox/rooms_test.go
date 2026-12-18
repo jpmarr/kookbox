@@ -17,6 +17,7 @@ import (
 	"github.com/jpmarr/kookbox/internal/auth"
 	"github.com/jpmarr/kookbox/internal/mixer"
 	"github.com/jpmarr/kookbox/internal/protocol"
+	"github.com/jpmarr/kookbox/internal/room"
 	"github.com/jpmarr/kookbox/internal/rules"
 	"github.com/jpmarr/kookbox/internal/source/local"
 	"github.com/jpmarr/kookbox/internal/store"
@@ -37,6 +38,7 @@ type listenerAccess struct{}
 
 func (listenerAccess) ForRoom(int64) rules.Permissions { return rules.Listener{} }
 func (listenerAccess) Name(string) string              { return "" }
+func (listenerAccess) Avatar(string) string            { return "" }
 
 func TestCrossfadeFromEnv(t *testing.T) {
 	for v, ok := range map[string]bool{"": true, "1s": true, "soon": false, "-1s": false, "1h": false} {
@@ -197,5 +199,14 @@ func TestRoomOverWebSocket(t *testing.T) {
 	}
 	if err := conn.Close(websocket.StatusNormalClosure, ""); err != nil {
 		t.Errorf("close: %v", err)
+	}
+}
+
+func TestMixerEventsKeepTheirTime(t *testing.T) {
+	at := time.UnixMilli(1797000000000)
+	var got room.PlayerEvent
+	forwardMixerEvent(mixer.Event{Kind: mixer.Paused, ItemID: "a", At: at}, func(e room.PlayerEvent) { got = e })
+	if !got.At.Equal(at) || got.Kind != room.Paused {
+		t.Fatalf("forwarded %+v", got)
 	}
 }

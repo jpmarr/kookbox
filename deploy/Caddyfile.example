@@ -1,0 +1,8 @@
+# Needs Caddy built with github.com/caddy-dns/cloudflare and CF_API_TOKEN set; see docs/guides/https.md.
+
+kookbox.example.com {
+	tls {
+		dns cloudflare {env.CF_API_TOKEN}
+	}
+	reverse_proxy 127.0.0.1:8080
+}

@@ -159,13 +159,15 @@ type PermissionOverride struct {
 }
 
 type PlayEvent struct {
-	ID      int64
-	RoomID  int64
-	TrackID sql.NullInt64
-	UserID  sql.NullInt64
-	Kind    string
-	At      int64
-	Data    sql.NullString
+	ID            int64
+	RoomID        int64
+	TrackID       sql.NullInt64
+	UserID        sql.NullString
+	SubjectUserID sql.NullString
+	EntryID       sql.NullInt64
+	Kind          string
+	At            int64
+	Data          sql.NullString
 }
 
 type QueueEntry struct {
@@ -179,6 +181,7 @@ type QueueEntry struct {
 	Locked      int64
 	NonAutoplay int64
 	CreatedAt   int64
+	DedicatedTo sql.NullString
 }
 
 type QuotaUse struct {
@@ -186,6 +189,13 @@ type QuotaUse struct {
 	UserID     string
 	Permission string
 	At         int64
+}
+
+type Rating struct {
+	UserID  string
+	TrackID int64
+	Stars   int64
+	RatedAt int64
 }
 
 type Room struct {
@@ -198,12 +208,37 @@ type Room struct {
 	TimeZone     string
 }
 
+type RoomEvent struct {
+	RoomID      int64
+	ID          string
+	Name        string
+	Priority    int64
+	Enabled     int64
+	Patch       string
+	Fx          string
+	SeasonTags  string
+	SeasonShare int64
+	StartsAt    sql.NullInt64
+	EndsAt      sql.NullInt64
+	StartMd     sql.NullInt64
+	EndMd       sql.NullInt64
+	UpdatedAt   int64
+	UpdatedBy   sql.NullString
+}
+
 type RoomJoinSetting struct {
 	RoomID    int64
 	Mode      string
 	Approval  int64
 	UpdatedBy sql.NullString
 	UpdatedAt int64
+}
+
+type RoomPack struct {
+	RoomID      int64
+	Pack        string
+	InstalledAt int64
+	Managed     int64
 }
 
 type RoomPolicy struct {
@@ -227,6 +262,23 @@ type RoomStreamKey struct {
 	RotatedAt int64
 }
 
+type RoomTheme struct {
+	RoomID    int64
+	Skin      string
+	Tokens    string
+	UpdatedAt int64
+	UpdatedBy sql.NullString
+}
+
+type RoomTrackSeason struct {
+	ID      int64
+	RoomID  int64
+	TrackID int64
+	Tag     sql.NullString
+	StartMd sql.NullInt64
+	EndMd   sql.NullInt64
+}
+
 type ShuffleBag struct {
 	RoomID          int64
 	TrackID         int64
@@ -236,15 +288,17 @@ type ShuffleBag struct {
 }
 
 type SpotifyAccount struct {
-	ID           int64
-	Generation   int64
-	RefreshToken []byte
-	Scope        string
-	LinkedBy     sql.NullString
-	ConsentedAt  sql.NullInt64
-	RelinkNeeded int64
-	QuotaUntil   int64
-	TermsAck     string
+	ID             int64
+	Generation     int64
+	RefreshToken   []byte
+	Scope          string
+	LinkedBy       sql.NullString
+	ConsentedAt    sql.NullInt64
+	RelinkNeeded   int64
+	QuotaUntil     int64
+	TermsAck       string
+	ClientID       string
+	LinkedClientID string
 }
 
 type SpotifyOauthPending struct {
@@ -274,6 +328,7 @@ type Track struct {
 	RemovedAt  sql.NullInt64
 	AddedBy    sql.NullString
 	Admitted   int64
+	ArtRef     sql.NullString
 }
 
 type TracksFt struct {
@@ -283,9 +338,11 @@ type TracksFt struct {
 }
 
 type User struct {
-	ID          string
-	Name        string
-	ServerOwner int64
-	CreatedAt   int64
-	Avatar      sql.NullString
+	ID            string
+	Name          string
+	ServerOwner   int64
+	CreatedAt     int64
+	Avatar        sql.NullString
+	Description   string
+	PublicRatings int64
 }

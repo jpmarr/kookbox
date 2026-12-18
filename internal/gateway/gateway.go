@@ -54,6 +54,9 @@ type Projector func(p auth.Principal, ev *kookboxv1.Event) *kookboxv1.Event
 type Config struct {
 	Hub      Hub
 	Searcher Searcher
+	Browser  Browser
+	Rater    Rater
+	Charter  Charter
 	Auth     Authenticator
 	// Revocations, if set, closes revoked devices' sockets with 4003 and sockets of users who lost access with 4004.
 	Revocations Revocations

@@ -24,8 +24,14 @@ JOIN tracks t ON t.id = b.track_id
 WHERE b.room_id = @room_id AND b.drawn_at IS NULL AND b.cycle = @cycle
     AND t.autoplay = 1 AND t.removed_at IS NULL
     AND (CAST(@sources AS TEXT) = '[]' OR t.source IN (SELECT value FROM json_each(CAST(@sources AS TEXT))))
+    AND t.source NOT IN (SELECT value FROM json_each(CAST(@skip_sources AS TEXT)))
     AND NOT EXISTS (SELECT 1 FROM bans x WHERE x.room_id = b.room_id AND x.track_id = b.track_id
-        AND (x.until IS NULL OR x.until > CAST(@now AS INTEGER)));
+        AND (x.until IS NULL OR x.until > CAST(@now AS INTEGER)))
+    AND (NOT EXISTS (SELECT 1 FROM room_track_seasons s WHERE s.room_id = b.room_id AND s.track_id = b.track_id)
+        OR EXISTS (SELECT 1 FROM room_track_seasons s WHERE s.room_id = b.room_id AND s.track_id = b.track_id
+            AND (s.tag IN (SELECT value FROM json_each(CAST(@season_tags AS TEXT)))
+                OR (s.start_md <= s.end_md AND CAST(@today AS INTEGER) BETWEEN s.start_md AND s.end_md)
+                OR (s.start_md > s.end_md AND (CAST(@today AS INTEGER) >= s.start_md OR CAST(@today AS INTEGER) <= s.end_md)))));
 
 -- name: DrawFiller :one
 SELECT b.track_id FROM shuffle_bag b
@@ -33,11 +39,20 @@ JOIN tracks t ON t.id = b.track_id
 WHERE b.room_id = @room_id AND b.cycle = @cycle AND b.drawn_at IS NULL AND b.reserved_entry_id IS NULL
     AND t.autoplay = 1 AND t.removed_at IS NULL
     AND (CAST(@sources AS TEXT) = '[]' OR t.source IN (SELECT value FROM json_each(CAST(@sources AS TEXT))))
+    AND t.source NOT IN (SELECT value FROM json_each(CAST(@skip_sources AS TEXT)))
     AND NOT EXISTS (SELECT 1 FROM queue_entries q WHERE q.room_id = b.room_id AND q.track_id = b.track_id)
     AND (CAST(@exclude_artist AS INTEGER) = 0 OR t.artist_id IS NOT @exclude_artist)
     AND b.track_id NOT IN (SELECT value FROM json_each(CAST(@exclude_tracks AS TEXT)))
     AND NOT EXISTS (SELECT 1 FROM bans x WHERE x.room_id = b.room_id AND x.track_id = b.track_id
         AND (x.until IS NULL OR x.until > CAST(@now AS INTEGER)))
+    AND (NOT EXISTS (SELECT 1 FROM room_track_seasons s WHERE s.room_id = b.room_id AND s.track_id = b.track_id)
+        OR EXISTS (SELECT 1 FROM room_track_seasons s WHERE s.room_id = b.room_id AND s.track_id = b.track_id
+            AND (s.tag IN (SELECT value FROM json_each(CAST(@season_tags AS TEXT)))
+                OR (s.start_md <= s.end_md AND CAST(@today AS INTEGER) BETWEEN s.start_md AND s.end_md)
+                OR (s.start_md > s.end_md AND (CAST(@today AS INTEGER) >= s.start_md OR CAST(@today AS INTEGER) <= s.end_md)))))
+    AND (CAST(@only_tags AS TEXT) = '[]' OR EXISTS (SELECT 1 FROM room_track_seasons s
+        WHERE s.room_id = b.room_id AND s.track_id = b.track_id
+            AND s.tag IN (SELECT value FROM json_each(CAST(@only_tags AS TEXT)))))
 ORDER BY random()
 LIMIT 1;
 
@@ -61,8 +76,14 @@ JOIN tracks t ON t.id = b.track_id
 WHERE b.room_id = @room_id AND b.cycle = @cycle
     AND t.autoplay = 1 AND t.removed_at IS NULL
     AND (CAST(@sources AS TEXT) = '[]' OR t.source IN (SELECT value FROM json_each(CAST(@sources AS TEXT))))
+    AND t.source NOT IN (SELECT value FROM json_each(CAST(@skip_sources AS TEXT)))
     AND NOT EXISTS (SELECT 1 FROM bans x WHERE x.room_id = b.room_id AND x.track_id = b.track_id
-        AND (x.until IS NULL OR x.until > CAST(@now AS INTEGER)));
+        AND (x.until IS NULL OR x.until > CAST(@now AS INTEGER)))
+    AND (NOT EXISTS (SELECT 1 FROM room_track_seasons s WHERE s.room_id = b.room_id AND s.track_id = b.track_id)
+        OR EXISTS (SELECT 1 FROM room_track_seasons s WHERE s.room_id = b.room_id AND s.track_id = b.track_id
+            AND (s.tag IN (SELECT value FROM json_each(CAST(@season_tags AS TEXT)))
+                OR (s.start_md <= s.end_md AND CAST(@today AS INTEGER) BETWEEN s.start_md AND s.end_md)
+                OR (s.start_md > s.end_md AND (CAST(@today AS INTEGER) >= s.start_md OR CAST(@today AS INTEGER) <= s.end_md)))));
 
 -- name: AddToBag :exec
 INSERT INTO shuffle_bag (room_id, track_id, cycle)

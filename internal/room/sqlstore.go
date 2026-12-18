@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
+	"strconv"
 	"time"
 
 	"github.com/jpmarr/kookbox/internal/library"
@@ -15,19 +17,32 @@ import (
 // SQLStore is the SQLite Store.
 type SQLStore struct {
 	st      *store.Store
-	sources string
+	sources func() string
 }
 
 // NewSQLStore wraps an open store. Tracks from every source are eligible until WithSources narrows them.
-func NewSQLStore(st *store.Store) *SQLStore { return &SQLStore{st: st, sources: "[]"} }
+func NewSQLStore(st *store.Store) *SQLStore {
+	return &SQLStore{st: st, sources: func() string { return "[]" }}
+}
 
 // WithSources limits queue restoration and filler to tracks from the given sources.
 func (s *SQLStore) WithSources(ids []string) *SQLStore {
-	b, err := json.Marshal(ids)
-	if err != nil || len(ids) == 0 {
+	if len(ids) == 0 {
 		panic("room: WithSources needs at least one source")
 	}
-	return &SQLStore{st: s.st, sources: string(b)}
+	return s.WithSourcesFunc(func() []string { return ids })
+}
+
+// WithSourcesFunc is WithSources for a set of sources that can change while rooms run.
+func (s *SQLStore) WithSourcesFunc(ids func() []string) *SQLStore {
+	return &SQLStore{st: s.st, sources: func() string {
+		cur := ids()
+		b, err := json.Marshal(cur)
+		if err != nil || len(cur) == 0 {
+			panic("room: WithSources needs at least one source")
+		}
+		return string(b)
+	}}
 }
 
 var _ Store = (*SQLStore)(nil)
@@ -62,10 +77,10 @@ func (s *SQLStore) Load(ctx context.Context, roomID int64) ([]*Entry, error) {
 		if err != nil {
 			return err
 		}
-		if err := q.FillBag(ctx, db.FillBagParams{RoomID: roomID, Cycle: cycle, Sources: s.sources}); err != nil {
+		if err := q.FillBag(ctx, db.FillBagParams{RoomID: roomID, Cycle: cycle, Sources: s.sources()}); err != nil {
 			return err
 		}
-		gone, err := q.ListGoneQueueEntries(ctx, db.ListGoneQueueEntriesParams{RoomID: roomID, Sources: s.sources})
+		gone, err := q.ListGoneQueueEntries(ctx, db.ListGoneQueueEntriesParams{RoomID: roomID, Sources: s.sources()})
 		if err != nil {
 			return err
 		}
@@ -89,10 +104,12 @@ func (s *SQLStore) Load(ctx context.Context, roomID int64) ([]*Entry, error) {
 					ID: r.TrackID, Source: r.Source, SourceRef: canonicalRef(r.Source, r.SourceRef), Title: r.Title,
 					ArtistID: r.ArtistID.Int64, Artist: r.ArtistName.String, Album: r.AlbumTitle.String,
 					Duration: time.Duration(r.DurationMs) * time.Millisecond, Link: sourceLink(r.Source, r.SourceRef),
+					ArtID: artID(r.Source, r.ArtRef, r.AlbumID, r.AlbumArtPath),
 				},
 				Kind:        Kind(r.Kind),
 				RequestedBy: r.RequestedBy.String,
 				Dedication:  r.Dedication.String,
+				DedicatedTo: r.DedicatedTo.String,
 				Locked:      r.Locked != 0,
 				NonAutoplay: r.NonAutoplay != 0,
 				CreatedAt:   time.UnixMilli(r.CreatedAt),
@@ -120,7 +137,7 @@ func track(ctx context.Context, q *db.Queries, id int64) (Track, error) {
 		ID: v.ID, Source: v.Source, SourceRef: canonicalRef(v.Source, v.SourceRef), Title: v.Title,
 		ArtistID: v.ArtistID.Int64, Artist: v.ArtistName.String, Album: v.AlbumTitle.String,
 		Duration: time.Duration(v.DurationMs) * time.Millisecond, Link: sourceLink(v.Source, v.SourceRef),
-		Pending: v.Admitted == 0,
+		ArtID: artID(v.Source, v.ArtRef, v.AlbumID, v.AlbumArtPath), Pending: v.Admitted == 0,
 	}, nil
 }
 
@@ -141,6 +158,16 @@ func canonicalRef(source, ref string) string {
 	return ref
 }
 
+func artID(source string, ref sql.NullString, albumID sql.NullInt64, albumArt sql.NullString) string {
+	if source == library.Source {
+		if albumID.Valid && albumArt.Valid {
+			return strconv.FormatInt(albumID.Int64, 10)
+		}
+		return ""
+	}
+	return ref.String
+}
+
 func sourceLink(source, ref string) string {
 	if source == "spotify" {
 		return "https://open.spotify.com/track/" + ref
@@ -150,21 +177,20 @@ func sourceLink(source, ref string) string {
 
 // Draw implements Store.
 func (s *SQLStore) Draw(ctx context.Context, roomID int64, opts DrawOpts, now time.Time) (t Track, ok bool, err error) {
-	exclude, err := json.Marshal(append([]int64{}, opts.ExcludeTracks...))
-	if err != nil {
-		return Track{}, false, err
+	d := drawer{
+		roomID: roomID, opts: opts, exclude: jsonIDs(opts.ExcludeTracks), now: now, sources: s.sources(), skip: jsonList(opts.SkipSources),
+		tags: jsonList(opts.Season.Tags), today: int64(opts.Season.Today.Code()),
 	}
-	d := drawer{roomID: roomID, opts: opts, exclude: string(exclude), now: now, sources: s.sources}
 	narrowed := opts.ExcludeArtist != 0 || len(opts.ExcludeTracks) > 0
 	err = s.txExec(ctx, func(tx *sql.Tx, q *db.Queries) error {
 		cycle, err := q.GetRoomCycle(ctx, roomID)
 		if err != nil {
 			return err
 		}
-		id, found, err := d.pick(ctx, q, cycle)
+		id, found, err := d.choose(ctx, q, cycle)
 		if err == nil && !found {
 			if err = d.fill(ctx, q, cycle); err == nil {
-				id, found, err = d.pick(ctx, q, cycle)
+				id, found, err = d.choose(ctx, q, cycle)
 			}
 		}
 		if err == nil && !found && !narrowed {
@@ -186,18 +212,31 @@ type drawer struct {
 	exclude string
 	now     time.Time
 	sources string
+	skip    string
+	tags    string
+	today   int64
 }
 
 func (d drawer) fill(ctx context.Context, q *db.Queries, cycle int64) error {
 	return q.FillBag(ctx, db.FillBagParams{RoomID: d.roomID, Cycle: cycle, Sources: d.sources})
 }
 
+// choose tries the active seasonal tracks first when the draw is boosted.
+func (d drawer) choose(ctx context.Context, q *db.Queries, cycle int64) (int64, bool, error) {
+	if d.opts.Season.Boost && len(d.opts.Season.Tags) > 0 {
+		if id, found, err := d.pick(ctx, q, cycle, d.tags); err != nil || found {
+			return id, found, err
+		}
+	}
+	return d.pick(ctx, q, cycle, "[]")
+}
+
 // pick draws from cycle, marking tracks the Eligible hook rejects as played.
-func (d drawer) pick(ctx context.Context, q *db.Queries, cycle int64) (int64, bool, error) {
+func (d drawer) pick(ctx context.Context, q *db.Queries, cycle int64, only string) (int64, bool, error) {
 	for {
 		id, err := q.DrawFiller(ctx, db.DrawFillerParams{
 			RoomID: d.roomID, Cycle: cycle, ExcludeArtist: d.opts.ExcludeArtist, ExcludeTracks: d.exclude, Now: d.now.UnixMilli(),
-			Sources: d.sources,
+			Sources: d.sources, SkipSources: d.skip, SeasonTags: d.tags, Today: d.today, OnlyTags: only,
 		})
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
@@ -215,11 +254,15 @@ func (d drawer) pick(ctx context.Context, q *db.Queries, cycle int64) (int64, bo
 
 // roll starts the next cycle once the current one is used up, undoing it when nothing in the new cycle is eligible.
 func (d drawer) roll(ctx context.Context, tx *sql.Tx, q *db.Queries, cycle int64) (int64, bool, error) {
-	undrawn, err := q.CountUndrawn(ctx, db.CountUndrawnParams{RoomID: d.roomID, Cycle: cycle, Now: d.now.UnixMilli(), Sources: d.sources})
+	undrawn, err := q.CountUndrawn(ctx, db.CountUndrawnParams{
+		RoomID: d.roomID, Cycle: cycle, Now: d.now.UnixMilli(), Sources: d.sources, SkipSources: d.skip, SeasonTags: d.tags, Today: d.today,
+	})
 	if err != nil || undrawn > 0 {
 		return 0, false, err
 	}
-	if live, err := q.CountBag(ctx, db.CountBagParams{RoomID: d.roomID, Cycle: cycle, Now: d.now.UnixMilli(), Sources: d.sources}); err != nil || live == 0 {
+	if live, err := q.CountBag(ctx, db.CountBagParams{
+		RoomID: d.roomID, Cycle: cycle, Now: d.now.UnixMilli(), Sources: d.sources, SkipSources: d.skip, SeasonTags: d.tags, Today: d.today,
+	}); err != nil || live == 0 {
 		return 0, false, err
 	}
 	if _, err := tx.ExecContext(ctx, "SAVEPOINT roll"); err != nil {
@@ -235,7 +278,7 @@ func (d drawer) roll(ctx context.Context, tx *sql.Tx, q *db.Queries, cycle int64
 		found bool
 	)
 	if err == nil {
-		id, found, err = d.pick(ctx, q, next)
+		id, found, err = d.choose(ctx, q, next)
 	}
 	if err != nil {
 		return 0, false, err
@@ -263,6 +306,7 @@ func (s *SQLStore) AlbumTracks(ctx context.Context, source string, albumID int64
 			ID: r.ID, Source: r.Source, SourceRef: canonicalRef(r.Source, r.SourceRef), Title: r.Title,
 			ArtistID: r.ArtistID.Int64, Artist: r.ArtistName.String, Album: r.AlbumTitle.String,
 			Duration: time.Duration(r.DurationMs) * time.Millisecond, Link: sourceLink(r.Source, r.SourceRef),
+			ArtID: artID(r.Source, r.ArtRef, r.AlbumID, r.AlbumArtPath),
 		}
 	}
 	return out, nil
@@ -298,6 +342,7 @@ func (s *SQLStore) Commit(ctx context.Context, roomID int64, c Change, now time.
 			n, err := q.MakeRequest(ctx, db.MakeRequestParams{
 				RequestedBy: sql.NullString{String: e.RequestedBy, Valid: e.RequestedBy != ""},
 				Dedication:  sql.NullString{String: e.Dedication, Valid: e.Dedication != ""},
+				DedicatedTo: sql.NullString{String: e.DedicatedTo, Valid: e.DedicatedTo != ""},
 				Locked:      boolInt(e.Locked), NonAutoplay: boolInt(e.NonAutoplay), CreatedAt: e.CreatedAt.UnixMilli(), ID: e.ID,
 			})
 			if err != nil {
@@ -338,13 +383,50 @@ func (s *SQLStore) Commit(ctx context.Context, roomID int64, c Change, now time.
 				return err
 			}
 		}
-		return saveBans(ctx, q, roomID, c, now)
+		if err := saveBans(ctx, q, roomID, c, now); err != nil {
+			return err
+		}
+		return appendEvents(ctx, q, roomID, c, ids, now)
 	})
 	if err != nil {
 		return err
 	}
 	for i, e := range c.Order {
 		e.ID = ids[i]
+	}
+	return nil
+}
+
+// appendEvents logs c's play events; entries inserted by this commit take their new ids from ids.
+func appendEvents(ctx context.Context, q *db.Queries, roomID int64, c Change, ids []int64, now time.Time) error {
+	for _, ev := range c.Events {
+		track, entry := ev.TrackID, int64(0)
+		if ev.Entry != nil {
+			track, entry = ev.Entry.Track.ID, ev.Entry.ID
+			if i := slices.Index(c.Order, ev.Entry); entry == 0 && i >= 0 {
+				entry = ids[i]
+			}
+		}
+		var data sql.NullString
+		if len(ev.Data) > 0 {
+			b, err := json.Marshal(ev.Data)
+			if err != nil {
+				return err
+			}
+			data = sql.NullString{String: string(b), Valid: true}
+		}
+		if _, err := q.AppendPlayEvent(ctx, db.AppendPlayEventParams{
+			RoomID:        roomID,
+			TrackID:       sql.NullInt64{Int64: track, Valid: track != 0},
+			UserID:        sql.NullString{String: ev.UserID, Valid: ev.UserID != ""},
+			SubjectUserID: sql.NullString{String: ev.Subject, Valid: ev.Subject != ""},
+			EntryID:       sql.NullInt64{Int64: entry, Valid: entry != 0},
+			Kind:          string(ev.Kind),
+			At:            now.UnixMilli(),
+			Data:          data,
+		}); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -381,6 +463,7 @@ func insert(ctx context.Context, q *db.Queries, roomID int64, e *Entry, pos int6
 		Kind:        string(e.Kind),
 		RequestedBy: sql.NullString{String: e.RequestedBy, Valid: e.RequestedBy != ""},
 		Dedication:  sql.NullString{String: e.Dedication, Valid: e.Dedication != ""},
+		DedicatedTo: sql.NullString{String: e.DedicatedTo, Valid: e.DedicatedTo != ""},
 		Locked:      boolInt(e.Locked),
 		NonAutoplay: boolInt(e.NonAutoplay),
 		CreatedAt:   e.CreatedAt.UnixMilli(),
@@ -407,10 +490,10 @@ func (s *SQLStore) Refresh(ctx context.Context, roomID int64) (gone []int64, err
 		if err != nil {
 			return err
 		}
-		if err := q.FillBag(ctx, db.FillBagParams{RoomID: roomID, Cycle: cycle, Sources: s.sources}); err != nil {
+		if err := q.FillBag(ctx, db.FillBagParams{RoomID: roomID, Cycle: cycle, Sources: s.sources()}); err != nil {
 			return err
 		}
-		gone, err = q.ListGoneQueueEntries(ctx, db.ListGoneQueueEntriesParams{RoomID: roomID, Sources: s.sources})
+		gone, err = q.ListGoneQueueEntries(ctx, db.ListGoneQueueEntriesParams{RoomID: roomID, Sources: s.sources()})
 		return err
 	})
 	return gone, err
@@ -475,6 +558,12 @@ func (s *SQLStore) Volume(ctx context.Context, roomID int64) (int, error) {
 // SetVolume implements Store.
 func (s *SQLStore) SetVolume(ctx context.Context, roomID int64, volume int) error {
 	return s.st.SetRoomVolume(ctx, db.SetRoomVolumeParams{Volume: int64(volume), ID: roomID})
+}
+
+// ClearDedication implements Store.
+func (s *SQLStore) ClearDedication(ctx context.Context, roomID, entryID int64) (bool, error) {
+	n, err := s.st.ClearDedication(ctx, db.ClearDedicationParams{RoomID: roomID, ID: entryID})
+	return n > 0, err
 }
 
 func boolInt(b bool) int64 {

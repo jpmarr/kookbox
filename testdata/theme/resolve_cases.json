@@ -1,0 +1,86 @@
+[
+  {
+    "name": "defaults only",
+    "skin": "neo-gel",
+    "room": "",
+    "events": [],
+    "want": {"tokens": {}, "fx": [], "activeEventId": null},
+    "roomErrors": []
+  },
+  {
+    "name": "room overrides defaults and colours canonicalise",
+    "skin": "neo-gel",
+    "room": "{\"color.accent\": \"#ff8800\", \"radius.tile\": 4, \"brightness\": \"light\"}",
+    "events": [],
+    "want": {
+      "tokens": {"color.accent": "#FFFF8800", "radius.tile": 4.0, "brightness": "light"},
+      "fx": [],
+      "activeEventId": null
+    },
+    "roomErrors": []
+  },
+  {
+    "name": "invalid room entries are dropped, valid ones kept",
+    "skin": "minimal",
+    "room": "{\"color.accent\": \"red\", \"radius.tile\": 99, \"brightness\": \"dim\", \"nope\": 1, \"gel.gloss\": 0.5, \"rule.width\": 2, \"color.surface\": \"#80112233\"}",
+    "events": [],
+    "want": {
+      "tokens": {"rule.width": 2.0, "color.surface": "#80112233"},
+      "fx": [],
+      "activeEventId": null
+    },
+    "roomErrors": ["brightness", "color.accent", "gel.gloss", "nope", "radius.tile"]
+  },
+  {
+    "name": "malformed JSON",
+    "skin": "neo-gel",
+    "room": "{\"color.accent\": ",
+    "events": [],
+    "want": {"tokens": {}, "fx": [], "activeEventId": null},
+    "roomErrors": [""]
+  },
+  {
+    "name": "not an object",
+    "skin": "neo-gel",
+    "room": "[1, 2]",
+    "events": [],
+    "want": {"tokens": {}, "fx": [], "activeEventId": null},
+    "roomErrors": [""]
+  },
+  {
+    "name": "events apply over the room by ascending priority",
+    "skin": "neo-gel",
+    "room": "{\"color.accent\": \"#111111\", \"color.danger\": \"#222222\"}",
+    "events": [
+      {"id": "christmas", "priority": 10, "patch": {"color.accent": "#CC0000"}, "fx": ["snow"]},
+      {"id": "party", "priority": 5, "patch": {"color.accent": "#00CC00", "color.balloon": "#0000CC"}, "fx": ["glow", "sparkle"]}
+    ],
+    "want": {
+      "tokens": {"color.accent": "#FFCC0000", "color.danger": "#FF222222", "color.balloon": "#FF0000CC"},
+      "fx": ["glow", "snow"],
+      "activeEventId": "christmas"
+    },
+    "roomErrors": []
+  },
+  {
+    "name": "equal priority: the lower id is applied last",
+    "skin": "neo-gel",
+    "room": "",
+    "events": [
+      {"id": "a-event", "priority": 1, "patch": {"color.accent": "#AAAAAA"}, "fx": []},
+      {"id": "b-event", "priority": 1, "patch": {"color.accent": "#BBBBBB"}, "fx": []}
+    ],
+    "want": {"tokens": {"color.accent": "#FFAAAAAA"}, "fx": [], "activeEventId": "a-event"},
+    "roomErrors": []
+  },
+  {
+    "name": "fx outside the skin are dropped",
+    "skin": "minimal",
+    "room": "",
+    "events": [
+      {"id": "christmas", "priority": 10, "patch": {}, "fx": ["snow", "glow"]}
+    ],
+    "want": {"tokens": {}, "fx": [], "activeEventId": "christmas"},
+    "roomErrors": []
+  }
+]

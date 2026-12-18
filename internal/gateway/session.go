@@ -279,6 +279,10 @@ func (s *session) handle(cmd *kookboxv1.Command) {
 		roomCommand(s, id, kind.Skip, Room.Skip, func(ok *kookboxv1.SkipResult) *kookboxv1.Result {
 			return &kookboxv1.Result{Outcome: &kookboxv1.Result_Skip{Skip: ok}}
 		})
+	case *kookboxv1.Command_ClearDedication:
+		roomCommand(s, id, kind.ClearDedication, Room.ClearDedication, func(ok *kookboxv1.ClearDedicationResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_ClearDedication{ClearDedication: ok}}
+		})
 	case *kookboxv1.Command_Vote:
 		roomCommand(s, id, kind.Vote, Room.Vote, func(ok *kookboxv1.VoteResult) *kookboxv1.Result {
 			return &kookboxv1.Result{Outcome: &kookboxv1.Result_Vote{Vote: ok}}
@@ -307,19 +311,61 @@ func (s *session) handle(cmd *kookboxv1.Command) {
 		roomCommand(s, id, kind.SetRoomTimeZone, Room.SetRoomTimeZone, func(ok *kookboxv1.SetRoomTimeZoneResult) *kookboxv1.Result {
 			return &kookboxv1.Result{Outcome: &kookboxv1.Result_SetRoomTimeZone{SetRoomTimeZone: ok}}
 		})
+	case *kookboxv1.Command_UpdateRoomTheme:
+		roomCommand(s, id, kind.UpdateRoomTheme, Room.UpdateRoomTheme, func(ok *kookboxv1.UpdateRoomThemeResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_UpdateRoomTheme{UpdateRoomTheme: ok}}
+		})
+	case *kookboxv1.Command_PutRoomEvent:
+		roomCommand(s, id, kind.PutRoomEvent, Room.PutRoomEvent, func(ok *kookboxv1.PutRoomEventResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_PutRoomEvent{PutRoomEvent: ok}}
+		})
+	case *kookboxv1.Command_DeleteRoomEvent:
+		roomCommand(s, id, kind.DeleteRoomEvent, Room.DeleteRoomEvent, func(ok *kookboxv1.DeleteRoomEventResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_DeleteRoomEvent{DeleteRoomEvent: ok}}
+		})
+	case *kookboxv1.Command_ListRoomEvents:
+		roomCommand(s, id, kind.ListRoomEvents, Room.ListRoomEvents, func(ok *kookboxv1.ListRoomEventsResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_ListRoomEvents{ListRoomEvents: ok}}
+		})
+	case *kookboxv1.Command_SetTrackSeasons:
+		roomCommand(s, id, kind.SetTrackSeasons, Room.SetTrackSeasons, func(ok *kookboxv1.SetTrackSeasonsResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_SetTrackSeasons{SetTrackSeasons: ok}}
+		})
 	case *kookboxv1.Command_Search:
-		if s.g.cfg.Searcher == nil {
-			s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "search is not available"))
+		if s.unavailable(id, s.g.cfg.Searcher == nil, "search is not available") {
 			return
 		}
-		ctx, cancel := context.WithTimeout(s.cmdCtx, commandTimeout)
-		ok, e := s.g.cfg.Searcher.Search(ctx, s.principal, s.joinedRoom(), kind.Search)
-		cancel()
-		if res := failure(id, e, ok == nil); res != nil {
-			s.reply(res)
+		serviceCommand(s, id, kind.Search, s.g.cfg.Searcher.Search, func(ok *kookboxv1.SearchResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_Search{Search: ok}}
+		})
+	case *kookboxv1.Command_Browse:
+		if s.unavailable(id, s.g.cfg.Browser == nil, "browsing is not available") {
 			return
 		}
-		s.reply(&kookboxv1.Result{CommandId: id, Outcome: &kookboxv1.Result_Search{Search: ok}})
+		serviceCommand(s, id, kind.Browse, s.g.cfg.Browser.Browse, func(ok *kookboxv1.BrowseResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_Browse{Browse: ok}}
+		})
+	case *kookboxv1.Command_Rate:
+		if s.unavailable(id, s.g.cfg.Rater == nil, "rating is not available") {
+			return
+		}
+		serviceCommand(s, id, kind.Rate, s.g.cfg.Rater.Rate, func(ok *kookboxv1.RateResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_Rate{Rate: ok}}
+		})
+	case *kookboxv1.Command_ListCharts:
+		if s.unavailable(id, s.g.cfg.Charter == nil, "charts are not available") {
+			return
+		}
+		serviceCommand(s, id, kind.ListCharts, s.g.cfg.Charter.ListCharts, func(ok *kookboxv1.ListChartsResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_ListCharts{ListCharts: ok}}
+		})
+	case *kookboxv1.Command_GetChart:
+		if s.unavailable(id, s.g.cfg.Charter == nil, "charts are not available") {
+			return
+		}
+		serviceCommand(s, id, kind.GetChart, s.g.cfg.Charter.GetChart, func(ok *kookboxv1.GetChartResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_GetChart{GetChart: ok}}
+		})
 	default:
 		s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown command"))
 	}
@@ -345,7 +391,7 @@ func (s *session) join(id string, j *kookboxv1.JoinRoom) {
 			s.roomSlug.Store(nil)
 		}
 	}()
-	sub := &subscription{s: s, commandID: id, answered: make(chan bool, 1), policyWindows: j.GetPolicyWindows(), progress: j.GetProgress()}
+	sub := &subscription{s: s, commandID: id, answered: make(chan bool, 1), policyWindows: j.GetPolicyWindows(), progress: j.GetProgress(), roomEvents: j.GetRoomEvents()}
 	room.Join(sub, j.GetEpoch(), j.GetLastSeq())
 
 	timer := time.NewTimer(joinTimeout)
@@ -400,6 +446,7 @@ type subscription struct {
 	answered      chan bool
 	policyWindows bool
 	progress      bool
+	roomEvents    bool
 
 	mu    sync.Mutex
 	state int
@@ -428,6 +475,8 @@ func (sub *subscription) ReplayBudget() int { return cap(sub.s.out) / 2 }
 func (sub *subscription) PolicyWindows() bool { return sub.policyWindows }
 
 func (sub *subscription) Progress() bool { return sub.progress }
+
+func (sub *subscription) RoomEvents() bool { return sub.roomEvents }
 
 func (sub *subscription) Joined(ok *kookboxv1.JoinRoomResult, e *kookboxv1.Error) bool {
 	sub.mu.Lock()
@@ -463,6 +512,28 @@ func roomCommand[Req, Res any](s *session, id string, req *Req,
 	}
 	ctx, cancel := context.WithTimeout(s.cmdCtx, commandTimeout)
 	ok, e := call(s.room, ctx, s.principal, req)
+	cancel()
+	if res := failure(id, e, ok == nil); res != nil {
+		s.reply(res)
+		return
+	}
+	res := result(ok)
+	res.CommandId = id
+	s.reply(res)
+}
+
+func (s *session) unavailable(id string, missing bool, detail string) bool {
+	if missing {
+		s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, detail))
+	}
+	return missing
+}
+
+func serviceCommand[Req, Res any](s *session, id string, req *Req,
+	call func(context.Context, auth.Principal, string, *Req) (*Res, *kookboxv1.Error),
+	result func(*Res) *kookboxv1.Result) {
+	ctx, cancel := context.WithTimeout(s.cmdCtx, commandTimeout)
+	ok, e := call(ctx, s.principal, s.joinedRoom(), req)
 	cancel()
 	if res := failure(id, e, ok == nil); res != nil {
 		s.reply(res)

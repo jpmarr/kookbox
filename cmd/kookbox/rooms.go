@@ -15,13 +15,17 @@ import (
 	"github.com/jpmarr/kookbox/internal/source/local"
 	"github.com/jpmarr/kookbox/internal/source/spotify"
 	"github.com/jpmarr/kookbox/internal/store"
+	"github.com/jpmarr/kookbox/internal/theme"
 )
 
-// roomAccess supplies each room's permissions and users' display names.
+// roomAccess supplies each room's permissions and users' display names and avatars.
 type roomAccess interface {
 	ForRoom(roomID int64) rules.Permissions
 	Name(userID string) string
+	Avatar(userID string) string
 }
+
+var roomPacks = theme.BuiltinPacks
 
 func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, streams *mixer.Streams, access roomAccess, onBan func(roomID int64, userID string), cat *catalog, spot *spotifyService) (reg *room.Registry, stop func(), err error) {
 	crossfade, err := crossfadeFromEnv()
@@ -41,13 +45,17 @@ func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, strea
 		set := newSourceSet(st, append([]source.MusicSource{local.New(st, ffmpeg)}, cat.Remote()...)...)
 		players = mixerPlayers(ctx, logger, streams, set.open, ffmpeg, crossfade, sinks)
 	} else {
-		logger.Warn("ffmpeg not found; rooms advance on a timer without a stream")
+		logger.Warn("ffmpeg not found on PATH (set KOOKBOX_FFMPEG to its path): rooms advance on a timer with no audio stream or sinks")
 		if len(sinks) > 0 {
 			logger.Warn("KOOKBOX_SINKS ignored: sinks need ffmpeg")
 		}
 	}
-	cfg := room.RegistryConfig{Rooms: st, Store: room.NewSQLStore(st).WithSources(cat.Configured()), Players: players, Logger: logger,
-		PermissionsFor: access.ForRoom, Names: access.Name, UserBanned: onBan, Remote: cat}
+	cfg := room.RegistryConfig{Rooms: st, Store: room.NewSQLStore(st).WithSourcesFunc(cat.Configured), Players: players, Logger: logger,
+		PermissionsFor: access.ForRoom, Names: access.Name, Avatars: access.Avatar, UserBanned: onBan, Remote: cat,
+		Packs: roomPacks()}
+	if cat.art != nil {
+		cfg.MissingArt = cat.art.wake
+	}
 	if spot != nil {
 		cfg.Players = segmentPlayers(players, spot, spot.env.handover)
 		cfg.CueGrace = spot.env.handover + spotify.DefaultStartTimeout
@@ -105,7 +113,7 @@ func mixerPlayers(ctx context.Context, logger *slog.Logger, streams *mixer.Strea
 }
 
 func forwardMixerEvent(e mixer.Event, emit func(room.PlayerEvent)) {
-	ev := room.PlayerEvent{EntryID: e.ItemID, Pos: e.StreamPos.Duration(), Elapsed: e.Elapsed.Duration(), OnStream: true, Err: e.Err}
+	ev := room.PlayerEvent{EntryID: e.ItemID, Pos: e.StreamPos.Duration(), Elapsed: e.Elapsed.Duration(), OnStream: true, Err: e.Err, At: e.At}
 	switch e.Kind {
 	case mixer.Started:
 		ev.Kind = room.Started

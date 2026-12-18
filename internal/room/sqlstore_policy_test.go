@@ -149,3 +149,31 @@ func TestSQLQuotaUses(t *testing.T) {
 		t.Fatalf("a failed commit charged: %+v", uses)
 	}
 }
+
+func TestSQLThemeRoundTrip(t *testing.T) {
+	st := openStore(t)
+	roomID := createRoom(t, st, "r")
+	other := createRoom(t, st, "o")
+	s := NewSQLStore(st)
+	ctx := context.Background()
+	if _, _, ok, err := s.Theme(ctx, roomID); ok || err != nil {
+		t.Fatalf("new room has a theme: %v %v", ok, err)
+	}
+	addMember(t, st, roomID, "u1")
+	if err := s.SetTheme(ctx, roomID, "minimal", []byte(`{"rule.width":2}`), "u1", time.UnixMilli(5), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetTheme(ctx, roomID, "neo-gel", []byte(`{}`), "", time.UnixMilli(6), nil); err != nil {
+		t.Fatal(err)
+	}
+	skin, tokens, ok, err := s.Theme(ctx, roomID)
+	if err != nil || !ok || skin != "neo-gel" || string(tokens) != `{}` {
+		t.Fatalf("theme %q %s %v %v", skin, tokens, ok, err)
+	}
+	if _, _, ok, _ := s.Theme(ctx, other); ok {
+		t.Fatal("the theme leaked into another room")
+	}
+	if err := s.SetTheme(ctx, roomID, "neo-gel", []byte(`not json`), "", time.UnixMilli(7), nil); err == nil {
+		t.Fatal("stored invalid JSON")
+	}
+}

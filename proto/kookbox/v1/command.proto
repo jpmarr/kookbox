@@ -20,6 +20,16 @@ message Command {
     Unban unban = 18;
     SetPolicy set_policy = 19;
     SetRoomTimeZone set_room_time_zone = 20;
+    UpdateRoomTheme update_room_theme = 21;
+    Browse browse = 22;
+    PutRoomEvent put_room_event = 23;
+    DeleteRoomEvent delete_room_event = 24;
+    ListRoomEvents list_room_events = 25;
+    SetTrackSeasons set_track_seasons = 26;
+    Rate rate = 27;
+    ListCharts list_charts = 29;
+    GetChart get_chart = 30;
+    ClearDedication clear_dedication = 31;
   }
 }
 
@@ -32,12 +42,16 @@ message JoinRoom {
   uint64 last_seq = 3;
   bool policy_windows = 4;
   bool progress = 5;
+  // Opts in to RoomEventsChanged.
+  bool room_events = 6;
 }
 
 message Request {
   string dedication = 1;
   bool locked = 2;
   bool non_autoplay = 3;
+  // A room member other than the requester; with no dedication the server writes a default one.
+  string dedicated_to_user_id = 4;
   oneof target {
     TrackRef track = 10;
     AlbumRef album = 11;
@@ -55,16 +69,140 @@ message Search {
   bool merged = 5;
   // A filter applies to the library only; the query may then be empty.
   SearchFilter filter = 6;
+  // A user whose ratings the filter and Track.rating use; empty: the caller. Another user's must be public.
+  // Set without a rating filter it means SEARCH_FILTER_RATED.
+  string rated_by = 7;
+}
+
+// Lists the library's artists, an artist's albums and loose tracks, or an album's tracks.
+message Browse {
+  // Unset: the artists.
+  BrowseNode node = 1;
+  uint32 offset = 2;
+  uint32 limit = 3;
+  // Artists only: start at the first artist whose name sorts at or after this prefix instead of at offset.
+  string seek = 4;
+  // Keeps only nodes and tracks with a track the filter matches.
+  SearchFilter filter = 5;
+  // As Search.rated_by.
+  string rated_by = 6;
+}
+
+// An empty ARTIST id is the unknown artist. A LOOSE node is an artist's tracks without an album; its id is the artist's.
+message BrowseNode {
+  BrowseKind kind = 1;
+  string id = 2;
+}
+
+enum BrowseKind {
+  BROWSE_KIND_UNSPECIFIED = 0;
+  BROWSE_KIND_ARTIST = 1;
+  BROWSE_KIND_ALBUM = 2;
+  BROWSE_KIND_LOOSE = 3;
+}
+
+message BrowseResult {
+  repeated LibraryNode nodes = 1;
+  repeated Track tracks = 2;
+  bool more = 3;
+  // Where the page starts in the listing.
+  uint32 offset = 4;
+  // With seek: an artist's name starts with the prefix.
+  bool matched = 5;
+}
+
+message LibraryNode {
+  BrowseNode ref = 1;
+  string title = 2;
+  uint32 year = 3;
+  int64 newest_added_unix_ms = 4;
+  // Set when every track of the album is from one source, so it can be requested whole.
+  AlbumRef album = 5;
 }
 
 enum SearchFilter {
   SEARCH_FILTER_UNSPECIFIED = 0;
   // Added in the last seven days, newest first.
   SEARCH_FILTER_RECENTLY_ADDED = 1;
+  // Rated at all; with an empty query, most stars first.
+  SEARCH_FILTER_RATED = 2;
+  // Rated exactly that many stars.
+  SEARCH_FILTER_ONE_STAR = 3;
+  SEARCH_FILTER_TWO_STARS = 4;
+  SEARCH_FILTER_THREE_STARS = 5;
+}
+
+// Sets the caller's stars (0 clears) on a library track, or on every live library track under a node now.
+message Rate {
+  uint32 stars = 1;
+  // The caller's now-playing track; the result reports the caller's rating of it after the change.
+  TrackRef now_playing = 2;
+  oneof target {
+    TrackRef track = 10;
+    BrowseNode node = 11;
+  }
+}
+
+message RateResult {
+  uint32 tracks = 1;
+  optional uint32 now_playing_rating = 2;
 }
 
 message Skip {
   string entry_id = 1;
+}
+
+message ListCharts {}
+
+message ListChartsResult {
+  repeated ChartInfo charts = 1;
+}
+
+// Drill-down charts (those with a parent) need parent_id (a user id, or a track's library id) or parent_track.
+message GetChart {
+  string chart_id = 1;
+  string parent_id = 2;
+  // A track parent by its public ref, for callers that only have a queue entry; it overrides parent_id.
+  TrackRef parent_track = 3;
+}
+
+message GetChartResult {
+  ChartInfo chart = 1;
+  // The chart's name with the parent's name filled in.
+  string title = 2;
+  repeated ChartEntry entries = 3;
+  // User parents only.
+  string parent_avatar = 4;
+}
+
+enum ChartEntity {
+  CHART_ENTITY_UNSPECIFIED = 0;
+  CHART_ENTITY_TRACK = 1;
+  CHART_ENTITY_USER = 2;
+  CHART_ENTITY_ALBUM = 3;
+  CHART_ENTITY_ARTIST = 4;
+}
+
+// An unspecified parent marks a top-level chart. An entry opens each drill_to chart with itself as the parent.
+message ChartInfo {
+  string id = 1;
+  string name = 2;
+  ChartEntity entity = 3;
+  ChartEntity parent = 4;
+  repeated string drill_to = 5;
+}
+
+// Equal values share a rank. id is the user id, or the library id of a track, album or artist.
+message ChartEntry {
+  uint32 rank = 1;
+  string id = 2;
+  string name = 3;
+  string detail = 4;
+  string caption = 5;
+  double value = 6;
+  TrackRef track = 7;
+  // User charts only; empty when the user has no avatar.
+  string avatar = 8;
 }
 
 // The first vote on an entry opens its poll and must be a skip.
@@ -86,6 +224,8 @@ message SetVolume {
 message Ban {
   BanTarget target = 1;
   optional int64 until_unix_ms = 2;
+  // Ends the ban at the next midnight in the room's time zone; overrides until_unix_ms.
+  bool until_room_midnight = 3;
 }
 
 message Unban {
@@ -128,6 +268,16 @@ message Result {
     UnbanResult unban = 19;
     SetPolicyResult set_policy = 20;
     SetRoomTimeZoneResult set_room_time_zone = 21;
+    UpdateRoomThemeResult update_room_theme = 22;
+    BrowseResult browse = 23;
+    PutRoomEventResult put_room_event = 24;
+    DeleteRoomEventResult delete_room_event = 25;
+    ListRoomEventsResult list_room_events = 26;
+    SetTrackSeasonsResult set_track_seasons = 27;
+    RateResult rate = 28;
+    ListChartsResult list_charts = 30;
+    GetChartResult get_chart = 31;
+    ClearDedicationResult clear_dedication = 32;
   }
 }
 
@@ -144,6 +294,13 @@ message RequestResult {
 
 message SkipResult {}
 
+// Allowed to the entry's requester and to moderate_dedications. A departed entry is CONFLICT.
+message ClearDedication {
+  string entry_id = 1;
+}
+
+message ClearDedicationResult {}
+
 message VoteResult {
   bool started = 1;
 }
@@ -159,6 +316,48 @@ message UnbanResult {}
 message SetPolicyResult {}
 
 message SetRoomTimeZoneResult {}
+
+// Empty skin_id: the default skin. tokens_json: a JSON object of token overrides, validated strictly.
+message UpdateRoomTheme {
+  string skin_id = 1;
+  string tokens_json = 2;
+}
+
+message UpdateRoomThemeResult {}
+
+// Creates or replaces the event with the same id; patch_json is validated strictly against the room's skin.
+message PutRoomEvent {
+  RoomEvent event = 1;
+  // Fails with CONFLICT when the id is taken, instead of replacing that event.
+  bool create_only = 2;
+}
+
+message PutRoomEventResult {}
+
+message DeleteRoomEvent {
+  string id = 1;
+}
+
+message DeleteRoomEventResult {}
+
+message ListRoomEvents {}
+
+// time_zone names the zone the local times use: an IANA name, or a description of the server's own zone.
+message ListRoomEventsResult {
+  repeated RoomEvent events = 1;
+  repeated string active_ids = 2;
+  string time_zone = 3;
+  // The room's wall clock now, YYYY-MM-DDTHH:MM.
+  string now_local = 4;
+}
+
+// Replaces a track's seasons in this room; none makes it play all year.
+message SetTrackSeasons {
+  TrackRef track = 1;
+  repeated TrackSeason seasons = 2;
+}
+
+message SetTrackSeasonsResult {}
 
 // Non-merged searches also fill tracks, total and page from their single group.
 message SearchResult {

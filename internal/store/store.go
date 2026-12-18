@@ -37,6 +37,7 @@ type Store struct {
 	*db.Queries
 	DB            *sql.DB
 	SchemaVersion int
+	Path          string
 }
 
 // Open opens (creating if needed) the database at path, enables WAL and applies pending migrations.
@@ -64,6 +65,7 @@ func open(ctx context.Context, path string, migrations fs.FS) (*Store, error) {
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("open %s: %w", path, err), sqlDB.Close())
 	}
+	s.Path = path
 	return s, nil
 }
 
@@ -97,7 +99,7 @@ func OpenExisting(ctx context.Context, path string) (*Store, error) {
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("open %s: %w", path, err), sqlDB.Close())
 	}
-	return &Store{Queries: db.New(sqlDB), DB: sqlDB, SchemaVersion: v}, nil
+	return &Store{Queries: db.New(sqlDB), DB: sqlDB, SchemaVersion: v, Path: path}, nil
 }
 
 func setup(ctx context.Context, sqlDB *sql.DB, migrations fs.FS) (*Store, error) {

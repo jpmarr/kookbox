@@ -50,6 +50,37 @@ void main() {
     expect(s.queue, isEmpty);
   });
 
+  test('an out-of-order report for a streamed entry is ignored', () {
+    Event progress(int pos, int elapsed, bool running, int at) => Event(
+      roomId: room,
+      progressChanged: ProgressChanged(
+        entryId: 'np',
+        progress: Progress(
+          atStreamPosMs: Int64(pos),
+          elapsedMs: elapsed,
+          running: running,
+          atUnixMs: Int64(at),
+        ),
+      ),
+    );
+    var s = applyEvent(
+      RoomState(roomId: room),
+      Event(
+        roomId: room,
+        seq: Int64(1),
+        snapshot: Snapshot(
+          epoch: 'e1',
+          nowPlaying: entry('np'),
+          nowPlayingStartsAtStreamPosMs: Int64(1000),
+        ),
+      ),
+    );
+    s = applyEvent(s, progress(5000, 4000, false, 14000));
+    s = applyEvent(s, progress(3000, 2000, true, 12000));
+    expect(elapsedAt(s, 20000), 4000);
+    expect(progressRunning(s), isFalse);
+  });
+
   test('track changed, including silence', () {
     var s = applyEvent(
       seeded([]),
@@ -86,6 +117,59 @@ void main() {
     expect(ids(s), ['r', 'b', 'a']);
     expect(s.queue[1].track.title, 'New B');
     expect(s.seq, Int64(6));
+  });
+
+  test('an update to the playing entry applies to it and its timeline', () {
+    final before = applyEvent(
+      RoomState(roomId: room),
+      Event(
+        roomId: room,
+        seq: Int64(5),
+        snapshot: Snapshot(
+          epoch: 'e1',
+          nowPlaying: entry('np'),
+          nowPlayingStartsAtStreamPosMs: Int64(1000),
+          queue: [entry('a')],
+        ),
+      ),
+    );
+    expect(before.timeline.single.entry!.id, 'np');
+    final s = applyEvent(
+      before,
+      queueEvent(room, 6, [updateOp(entry('np', title: 'Cleared'))]),
+    );
+    expect(s.nowPlaying!.track.title, 'Cleared');
+    expect(ids(s), ['a']);
+    expect(s.timeline.single.entry!.track.title, 'Cleared');
+    expect(s.timeline.single.atStreamPosMs, 1000);
+  });
+
+  test('a profile refresh updates playing and upcoming entries in place', () {
+    final before = applyEvent(
+      RoomState(roomId: room),
+      Event(
+        roomId: room,
+        seq: Int64(5),
+        snapshot: Snapshot(
+          epoch: 'e1',
+          nowPlaying: entry('np'),
+          nowPlayingStartsAtStreamPosMs: Int64(1000),
+          nowPlayingMyRating: 3,
+          queue: [entry('a'), entry('b')],
+        ),
+      ),
+    );
+    QueueEntry restyled(String id) => entry(id)..requestedByAvatar = 'mic:pink';
+    final s = applyEvent(
+      before,
+      queueEvent(room, 6, [updateOp(restyled('np')), updateOp(restyled('b'))]),
+    );
+    expect(s.nowPlaying!.requestedByAvatar, 'mic:pink');
+    expect(s.queue[1].requestedByAvatar, 'mic:pink');
+    expect(s.queue[0].hasRequestedByAvatar(), isFalse);
+    expect(ids(s), ['a', 'b']);
+    expect(s.myRating, 3);
+    expect(s.timeline.single.atStreamPosMs, 1000);
   });
 
   test('stale events are ignored', () {
@@ -350,6 +434,43 @@ void main() {
       expect(s.bans.single.target.userId, 'bob');
       expect(s.bans.single.untilUnixMs, Int64(99));
       expect(s.seq, Int64(12));
+      expect(s.pausedBy, 'amy');
+    });
+
+    test('pausedBy follows the live pause and a snapshot clears it', () {
+      Event ev(int seq, Event e) => e
+        ..roomId = room
+        ..seq = Int64(seq);
+      Event snap(int seq, String epoch, {bool paused = true}) => ev(
+        seq,
+        Event(
+          snapshot: Snapshot(epoch: epoch, paused: paused),
+        ),
+      );
+      var s = applyEvent(
+        seeded([]),
+        ev(
+          6,
+          Event(
+            transportChanged: TransportChanged(paused: true, byUserId: 'amy'),
+          ),
+        ),
+      );
+      expect(s.pausedBy, 'amy');
+      final resynced = applyEvent(s, snap(7, 'e1'));
+      expect(resynced.paused, isTrue);
+      expect(resynced.pausedBy, isNull);
+      s = applyEvent(
+        s,
+        ev(
+          7,
+          Event(
+            transportChanged: TransportChanged(paused: false, byUserId: 'bob'),
+          ),
+        ),
+      );
+      expect(s.paused, isFalse);
+      expect(s.pausedBy, isNull);
     });
   });
 
@@ -393,5 +514,49 @@ void main() {
       final after = applyEvent(s, snapshotEvent(room, 9));
       expect(after.policy['request_track']!.remaining, 1);
     });
+  });
+
+  test('the theme comes with the snapshot and follows ThemeChanged', () {
+    final theme = ResolvedTheme(skinId: 'minimal');
+    var s = applyEvent(
+      RoomState(roomId: room),
+      Event(
+        roomId: room,
+        seq: Int64(5),
+        snapshot: Snapshot(epoch: 'e1', theme: theme),
+      ),
+    );
+    expect(s.theme, theme);
+    final next = ResolvedTheme(skinId: 'neo-gel', fx: ['snow']);
+    s = applyEvent(
+      s,
+      Event(
+        roomId: room,
+        seq: Int64(6),
+        themeChanged: ThemeChanged(theme: next),
+      ),
+    );
+    expect(s.theme, next);
+    expect(s.seq, Int64(6));
+    s = applyEvent(s, queueEvent(room, 7, []));
+    expect(s.theme, next);
+  });
+
+  test('allows reads the live quota window, else the fallback', () {
+    final room = RoomState(
+      roomId: 'r',
+      policy: {
+        'request_track': PermissionWindow(
+          permission: 'request_track',
+          allowed: true,
+          limited: true,
+          remaining: 0,
+        ),
+        'ban_track': PermissionWindow(permission: 'ban_track', allowed: true),
+      },
+    );
+    expect(room.allows('request_track', fallback: true), isFalse);
+    expect(room.allows('ban_track', fallback: false), isTrue);
+    expect(room.allows('request_album', fallback: true), isTrue);
   });
 }

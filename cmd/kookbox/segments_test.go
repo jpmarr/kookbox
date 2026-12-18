@@ -287,10 +287,16 @@ func TestSegmentsFirstDeviceClearsTheStreamCue(t *testing.T) {
 		t.Fatal("device cued before a withdrawn stream cue could report starting")
 	}
 	p.Resume()
-	select {
-	case ev := <-rec.ch:
-		t.Fatalf("replaced stream cue still played: %+v", ev)
-	case <-time.After(100 * time.Millisecond):
+	deadline := time.After(100 * time.Millisecond)
+	for waiting := true; waiting; {
+		select {
+		case ev := <-rec.ch:
+			if ev.Kind != room.Paused && ev.Kind != room.Resumed {
+				t.Fatalf("replaced stream cue still played: %+v", ev)
+			}
+		case <-deadline:
+			waiting = false
+		}
 	}
 	time.Sleep(streamSettle)
 	if cue, _ := r.player(t).lastCue(); cue != "s" {
@@ -360,5 +366,37 @@ func TestSegmentsWithdrawAStreamCopyCuedAfterItStarted(t *testing.T) {
 	time.Sleep(20 * time.Millisecond)
 	if got := fmt.Sprint(stream.log()); got != "[a  a ]" {
 		t.Fatalf("stream cues %s", got)
+	}
+}
+
+func TestSegmentsFollowTheDeviceWithoutEchoingIt(t *testing.T) {
+	r := &fakeRouter{device: "dev"}
+	p, rec := newTestSegments(t, r, 0)
+	p.Cue(spotifyItem("s"))
+	time.Sleep(20 * time.Millisecond)
+	d := r.player(t)
+	d.emit(room.PlayerEvent{Kind: room.HeldExternally, EntryID: "s"})
+	rec.want(t, room.HeldExternally, "s")
+	f := p.(room.Follower)
+	f.Follow(true)
+	rec.want(t, room.Paused, "")
+	f.FollowVolume(20)
+	time.Sleep(20 * time.Millisecond)
+	d.mu.Lock()
+	paused, volume := d.paused, d.volume
+	d.mu.Unlock()
+	if paused || volume != -1 {
+		t.Fatalf("device was sent its own change: paused %v volume %d", paused, volume)
+	}
+	r.mu.Lock()
+	r.device = "other"
+	r.mu.Unlock()
+	p.Cue(spotifyItem("t"))
+	time.Sleep(20 * time.Millisecond)
+	next := r.player(t)
+	next.mu.Lock()
+	defer next.mu.Unlock()
+	if next == d || !next.paused || next.volume != 20 {
+		t.Fatalf("new device paused %v volume %d", next.paused, next.volume)
 	}
 }

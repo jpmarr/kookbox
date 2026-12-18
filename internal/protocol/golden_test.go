@@ -37,7 +37,12 @@ func entry(id, user string, n int) *kookboxv1.QueueEntry {
 		RequestedByUserId: user,
 	}
 	if user != "" {
+		e.RequestedByAvatar = proto.String("music_note:teal")
 		e.Dedication = "für dich"
+		e.DedicatedToUserId = "u-bob"
+		bob := "Bøb"
+		e.DedicatedToName = &bob
+		e.DedicatedToAvatar = proto.String("bolt:amber")
 		e.Locked = true
 		e.NonAutoplay = true
 	}
@@ -102,7 +107,7 @@ func goldens() map[string]*kookboxv1.Envelope {
 	progress := &kookboxv1.Event{RoomId: "room-1", AtUnixMs: atMs}
 	progress.Body = &kookboxv1.Event_ProgressChanged{ProgressChanged: &kookboxv1.ProgressChanged{
 		EntryId:  "e2",
-		Progress: &kookboxv1.Progress{AtStreamPosMs: uint64(bigInt), ElapsedMs: 4294967295, Running: true},
+		Progress: &kookboxv1.Progress{AtStreamPosMs: uint64(bigInt), ElapsedMs: 4294967295, Running: true, AtUnixMs: 1797000000000},
 	}}
 
 	window := &kookboxv1.Event{RoomId: "room-1", AtUnixMs: atMs}
@@ -112,6 +117,19 @@ func goldens() map[string]*kookboxv1.Envelope {
 			ResetsAtUnixMs: proto.Int64(atMs), NextChangeAtUnixMs: proto.Int64(bigInt), RetryAtUnixMs: proto.Int64(atMs),
 		},
 		{Permission: "skip", Allowed: true},
+	}}}
+
+	themeChanged := roomEvent(12)
+	themeChanged.Body = &kookboxv1.Event_ThemeChanged{ThemeChanged: &kookboxv1.ThemeChanged{Theme: &kookboxv1.ResolvedTheme{
+		SkinId: "neo-gel",
+		Tokens: map[string]*kookboxv1.TokenValue{
+			"bg.artTint":   {Value: &kookboxv1.TokenValue_Flag{Flag: true}},
+			"brightness":   {Value: &kookboxv1.TokenValue_Choice{Choice: "dark"}},
+			"color.accent": {Value: &kookboxv1.TokenValue_Color{Color: "#FFFF8800"}},
+			"gel.gloss":    {Value: &kookboxv1.TokenValue_Number{Number: 0.75}},
+		},
+		Fx:            []string{"glow", "snow"},
+		ActiveEventId: "christmas",
 	}}}
 
 	return map[string]*kookboxv1.Envelope{
@@ -143,18 +161,29 @@ func goldens() map[string]*kookboxv1.Envelope {
 			Target:      &kookboxv1.BanTarget{Target: &kookboxv1.BanTarget_Track{Track: &kookboxv1.TrackRef{Source: "local", Id: "t-42"}}},
 			UntilUnixMs: proto.Int64(atMs),
 		}}}),
+		"command_update_room_theme": command(&kookboxv1.Command{Id: "c10", Kind: &kookboxv1.Command_UpdateRoomTheme{
+			UpdateRoomTheme: &kookboxv1.UpdateRoomTheme{SkinId: "neo-gel", TokensJson: `{"color.accent":"#FF8800"}`},
+		}}),
+		"event_theme_changed":    event(themeChanged),
 		"event_banned":           event(banned),
 		"event_progress_changed": event(progress),
+		"event_my_rating": event(&kookboxv1.Event{RoomId: "room-1", AtUnixMs: atMs, Body: &kookboxv1.Event_MyRating{MyRating: &kookboxv1.MyRating{
+			EntryId: "e2", Track: &kookboxv1.TrackRef{Source: "local", Id: "t-42"}, Stars: proto.Uint32(2),
+		}}}),
 		"command_join_room": command(&kookboxv1.Command{Id: "c1", Kind: &kookboxv1.Command_JoinRoom{
 			JoinRoom: &kookboxv1.JoinRoom{RoomId: "room-1", Epoch: "ep-ä", LastSeq: uint64(bigInt)},
 		}}),
 		"command_request_track": command(&kookboxv1.Command{Id: "c2", Kind: &kookboxv1.Command_Request{
 			Request: &kookboxv1.Request{
-				Dedication:  "für dich 🎵",
-				Locked:      true,
-				NonAutoplay: true,
-				Target:      &kookboxv1.Request_Track{Track: &kookboxv1.TrackRef{Source: "local", Id: "t-42"}},
+				Dedication:        "für dich 🎵",
+				Locked:            true,
+				NonAutoplay:       true,
+				DedicatedToUserId: "u-bob",
+				Target:            &kookboxv1.Request_Track{Track: &kookboxv1.TrackRef{Source: "local", Id: "t-42"}},
 			},
+		}}),
+		"command_clear_dedication": command(&kookboxv1.Command{Id: "c9", Kind: &kookboxv1.Command_ClearDedication{
+			ClearDedication: &kookboxv1.ClearDedication{EntryId: "e-7"},
 		}}),
 		"command_request_album": command(&kookboxv1.Command{Id: "c3", Kind: &kookboxv1.Command_Request{
 			Request: &kookboxv1.Request{
@@ -173,6 +202,67 @@ func goldens() map[string]*kookboxv1.Envelope {
 					{Ref: &kookboxv1.TrackRef{Source: "local", Id: "1"}, Title: "Jóga", AlsoOn: []string{"Spotify"}},
 				}},
 				{Source: "spotify", Label: "Spotify", More: true, Status: kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_UNAVAILABLE, Detail: "resting"},
+			}},
+		}}),
+		"command_browse": command(&kookboxv1.Command{Id: "c11", Kind: &kookboxv1.Command_Browse{
+			Browse: &kookboxv1.Browse{Node: &kookboxv1.BrowseNode{Kind: kookboxv1.BrowseKind_BROWSE_KIND_ARTIST, Id: "42"}, Offset: 100, Limit: 50,
+				Filter: kookboxv1.SearchFilter_SEARCH_FILTER_RECENTLY_ADDED},
+		}}),
+		"command_browse_seek": command(&kookboxv1.Command{Id: "c12", Kind: &kookboxv1.Command_Browse{Browse: &kookboxv1.Browse{Seek: "Bjö"}}}),
+		"result_ok_browse": result(&kookboxv1.Result{CommandId: "c11", Outcome: &kookboxv1.Result_Browse{
+			Browse: &kookboxv1.BrowseResult{
+				Nodes: []*kookboxv1.LibraryNode{
+					{Ref: &kookboxv1.BrowseNode{Kind: kookboxv1.BrowseKind_BROWSE_KIND_LOOSE, Id: "42"}, Title: "Other tracks", NewestAddedUnixMs: bigInt},
+					{Ref: &kookboxv1.BrowseNode{Kind: kookboxv1.BrowseKind_BROWSE_KIND_ALBUM, Id: "7"}, Title: "Début", Year: 1993,
+						Album: &kookboxv1.AlbumRef{Source: "local", Id: "7"}},
+				},
+				Tracks:  []*kookboxv1.Track{{Ref: &kookboxv1.TrackRef{Source: "local", Id: "1"}, Title: "Jóga", AddedUnixMs: proto.Int64(bigInt)}},
+				More:    true,
+				Offset:  100,
+				Matched: true,
+			},
+		}}),
+		"command_rate_track": command(&kookboxv1.Command{Id: "c13", Kind: &kookboxv1.Command_Rate{Rate: &kookboxv1.Rate{
+			Stars: 2, NowPlaying: &kookboxv1.TrackRef{Source: "local", Id: "1"}, Target: &kookboxv1.Rate_Track{Track: &kookboxv1.TrackRef{Source: "local", Id: "1"}},
+		}}}),
+		"command_rate_album": command(&kookboxv1.Command{Id: "c14", Kind: &kookboxv1.Command_Rate{Rate: &kookboxv1.Rate{
+			Target: &kookboxv1.Rate_Node{Node: &kookboxv1.BrowseNode{Kind: kookboxv1.BrowseKind_BROWSE_KIND_ALBUM, Id: "7"}},
+		}}}),
+		"result_ok_rate": result(&kookboxv1.Result{CommandId: "c13", Outcome: &kookboxv1.Result_Rate{
+			Rate: &kookboxv1.RateResult{Tracks: 12, NowPlayingRating: proto.Uint32(0)},
+		}}),
+		"command_search_rated_by": command(&kookboxv1.Command{Id: "c15", Kind: &kookboxv1.Command_Search{
+			Search: &kookboxv1.Search{Merged: true, Filter: kookboxv1.SearchFilter_SEARCH_FILTER_THREE_STARS, RatedBy: "u-ä"},
+		}}),
+		"command_browse_rated": command(&kookboxv1.Command{Id: "c16", Kind: &kookboxv1.Command_Browse{
+			Browse: &kookboxv1.Browse{Filter: kookboxv1.SearchFilter_SEARCH_FILTER_RATED, RatedBy: "u2"},
+		}}),
+		"command_list_charts": command(&kookboxv1.Command{Id: "c17", Kind: &kookboxv1.Command_ListCharts{ListCharts: &kookboxv1.ListCharts{}}}),
+		"result_ok_list_charts": result(&kookboxv1.Result{CommandId: "c17", Outcome: &kookboxv1.Result_ListCharts{
+			ListCharts: &kookboxv1.ListChartsResult{Charts: []*kookboxv1.ChartInfo{
+				{Id: "top-requesters", Name: "All Time Highest Requesters", Entity: kookboxv1.ChartEntity_CHART_ENTITY_USER, DrillTo: []string{"user-requests"}},
+				{Id: "user-requests", Name: "{0}'s Requests", Entity: kookboxv1.ChartEntity_CHART_ENTITY_TRACK, Parent: kookboxv1.ChartEntity_CHART_ENTITY_USER},
+			}},
+		}}),
+		"command_get_chart": command(&kookboxv1.Command{Id: "c18", Kind: &kookboxv1.Command_GetChart{
+			GetChart: &kookboxv1.GetChart{ChartId: "user-requests", ParentId: "u-ä"},
+		}}),
+		"result_ok_get_chart": result(&kookboxv1.Result{CommandId: "c18", Outcome: &kookboxv1.Result_GetChart{GetChart: &kookboxv1.GetChartResult{
+			Chart:        &kookboxv1.ChartInfo{Id: "user-requests", Name: "{0}'s Requests", Entity: kookboxv1.ChartEntity_CHART_ENTITY_TRACK, Parent: kookboxv1.ChartEntity_CHART_ENTITY_USER},
+			Title:        "Zoë's Requests",
+			ParentAvatar: "mic:indigo",
+			Entries: []*kookboxv1.ChartEntry{
+				{Rank: 1, Id: "1", Name: "Jóga", Detail: "Björk — Homogenic", Caption: "3 requests", Value: 3, Track: &kookboxv1.TrackRef{Source: "local", Id: "1"}},
+				{Rank: 1, Id: "2", Name: "Hunter", Caption: "3 requests", Value: 3, Track: &kookboxv1.TrackRef{Source: "spotify", Id: "spotify:track:x"}},
+				{Rank: 3, Id: "u2", Name: "Narky", Avatar: "pets:pink", Caption: "Narky is shedding, on average, 0.005 tears per second", Value: 0.005},
+			},
+		}}}),
+		"result_ok_search_rated": result(&kookboxv1.Result{CommandId: "c15", Outcome: &kookboxv1.Result_Search{
+			Search: &kookboxv1.SearchResult{Groups: []*kookboxv1.SearchGroup{
+				{Source: "library", Label: "Library", Status: kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_OK, Tracks: []*kookboxv1.Track{
+					{Ref: &kookboxv1.TrackRef{Source: "local", Id: "1"}, Title: "Jóga", Rating: proto.Uint32(3)},
+					{Ref: &kookboxv1.TrackRef{Source: "local", Id: "2"}, Title: "Hunter"},
+				}},
 			}},
 		}}),
 		"result_ok_join_room": result(&kookboxv1.Result{CommandId: "c1", Outcome: &kookboxv1.Result_JoinRoom{

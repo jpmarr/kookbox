@@ -4,11 +4,11 @@ SELECT * FROM spotify_account WHERE id = 1;
 -- name: LinkSpotifyAccount :execrows
 UPDATE spotify_account
 SET refresh_token = @refresh_token, scope = @scope, linked_by = @linked_by, consented_at = @consented_at,
-    relink_needed = 0, quota_until = 0, generation = generation + 1
+    linked_client_id = @linked_client_id, relink_needed = 0, quota_until = 0, generation = generation + 1
 WHERE id = 1 AND generation = @generation;
 
 -- name: StoreSpotifyRefresh :execrows
-UPDATE spotify_account SET refresh_token = @refresh_token, scope = @scope
+UPDATE spotify_account SET refresh_token = @refresh_token, scope = @scope, linked_client_id = @linked_client_id
 WHERE id = 1 AND generation = @generation AND refresh_token IS NOT NULL;
 
 -- name: MarkSpotifyRelink :exec
@@ -23,6 +23,12 @@ SET generation = generation + 1, refresh_token = NULL, scope = '', linked_by = N
     relink_needed = 0, quota_until = 0
 WHERE id = 1
 RETURNING generation;
+
+-- name: SetSpotifyClientID :exec
+UPDATE spotify_account SET client_id = @client_id WHERE id = 1;
+
+-- name: ClearRoomSpotifyDevices :exec
+UPDATE room_spotify SET enabled = 0, device_id = '', device_name = '';
 
 -- name: AckSpotifyTerms :exec
 UPDATE spotify_account SET terms_ack = @terms_ack WHERE id = 1;

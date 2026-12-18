@@ -1,0 +1,1205 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../domain/notices.dart';
+import '../../domain/room_strip.dart';
+import '../../motion/choreographed_queue.dart';
+import '../../motion/motion_profile.dart';
+import '../../protocol/protocol.dart';
+import '../../theme/contrast.dart';
+import '../../theme/core_tokens.dart';
+import '../../theme/tokens.dart';
+import '../../ui/avatar.dart';
+import '../../ui/source_badge.dart';
+import '../../ui/track_info.dart';
+import '../common.dart';
+import '../skin.dart';
+import '../skin_scope.dart';
+import '../star_rater.dart';
+import '../transport_parts.dart';
+
+const _rule = 'rule.width';
+const _tabular = [FontFeature.tabularFigures()];
+
+class MinimalSkin extends Skin {
+  const MinimalSkin();
+
+  static const skinId = 'minimal';
+
+  static final _schema = TokenSchema(
+    [...coreTokenSpecs, const TokenSpec.number(_rule, min: .5, max: 4)],
+    {
+      Tk.brightness: 'light',
+      Tk.background: const Color(0xFFF6F4EF),
+      Tk.backgroundAlt: const Color(0xFFF6F4EF),
+      Tk.surface: const Color(0xFFFFFFFF),
+      Tk.surfaceAlt: const Color(0xFFECE9E1),
+      Tk.onSurface: const Color(0xFF151515),
+      Tk.muted: const Color(0xFF5E5E5E),
+      Tk.outline: const Color(0xFF151515),
+      Tk.accent: const Color(0xFFD7261E),
+      Tk.onAccent: const Color(0xFFFFFFFF),
+      Tk.danger: const Color(0xFFB3141B),
+      Tk.balloon: const Color(0xFF151515),
+      Tk.onBalloon: const Color(0xFF151515),
+      Tk.radiusTile: 0.0,
+      Tk.radiusPanel: 0.0,
+      Tk.spaceUnit: 6.0,
+      Tk.elevation: 0.0,
+      Tk.avatar('red'): const Color(0xFFD7261E),
+      Tk.avatar('orange'): const Color(0xFFE2711D),
+      Tk.avatar('amber'): const Color(0xFFE8B10E),
+      Tk.avatar('green'): const Color(0xFF2E7D32),
+      Tk.avatar('teal'): const Color(0xFF00796B),
+      Tk.avatar('blue'): const Color(0xFF1F4FB8),
+      Tk.avatar('indigo'): const Color(0xFF34306E),
+      Tk.avatar('pink'): const Color(0xFFC2185B),
+      _rule: 1.0,
+    },
+  );
+
+  static final _highContrast = TokenPatch({
+    Tk.brightness: 'light',
+    Tk.background: const Color(0xFFFFFFFF),
+    Tk.backgroundAlt: const Color(0xFFFFFFFF),
+    Tk.surface: const Color(0xFFFFFFFF),
+    Tk.surfaceAlt: const Color(0xFFEEEEEE),
+    Tk.onSurface: const Color(0xFF000000),
+    Tk.muted: const Color(0xFF000000),
+    Tk.outline: const Color(0xFF000000),
+    Tk.accent: const Color(0xFFA00000),
+    Tk.onAccent: const Color(0xFFFFFFFF),
+    Tk.danger: const Color(0xFFA00000),
+    Tk.balloon: const Color(0xFF000000),
+    Tk.onBalloon: const Color(0xFF000000),
+    _rule: 2.0,
+  });
+
+  @override
+  String get id => skinId;
+
+  @override
+  String get name => 'Minimal';
+
+  @override
+  TokenSchema get schema => _schema;
+
+  @override
+  TokenPatch get highContrast => _highContrast;
+
+  @override
+  List<ContrastPair> get contrastPairs => const [
+    ContrastPair(
+      'Text on surfaces',
+      fg: ContrastLayer(Tk.onSurface),
+      base: Tk.surface,
+    ),
+    ContrastPair(
+      'Text on the background',
+      fg: ContrastLayer(Tk.onSurface),
+      base: Tk.background,
+    ),
+    ContrastPair(
+      'Secondary text',
+      fg: ContrastLayer(Tk.muted),
+      base: Tk.surface,
+    ),
+    ContrastPair(
+      'Secondary text on the background',
+      fg: ContrastLayer(Tk.muted),
+      base: Tk.background,
+    ),
+    ContrastPair(
+      'Dedications',
+      fg: ContrastLayer(Tk.onBalloon),
+      base: Tk.background,
+    ),
+    ContrastPair('Buttons', fg: ContrastLayer(Tk.onAccent), base: Tk.accent),
+    ContrastPair(
+      'Accent highlights',
+      fg: ContrastLayer(Tk.accent),
+      base: Tk.background,
+      min: uiContrast,
+    ),
+    ContrastPair(
+      'Skip votes',
+      fg: ContrastLayer(Tk.danger),
+      base: Tk.surface,
+      min: uiContrast,
+    ),
+  ];
+
+  @override
+  MotionProfile get motion => MotionProfile.minimal;
+
+  @override
+  Set<FxSlot> get supportedFx => const {};
+
+  @override
+  ThemeData material(ThemeTokens t) => materialFromTokens(
+    t,
+    text: (base) => base.copyWith(
+      displayMedium: base.displayMedium?.copyWith(
+        fontWeight: FontWeight.w300,
+        letterSpacing: -1,
+      ),
+      headlineSmall: base.headlineSmall?.copyWith(fontWeight: FontWeight.w300),
+      titleLarge: base.titleLarge?.copyWith(fontWeight: FontWeight.w600),
+    ),
+  );
+
+  BorderSide _side(ThemeTokens t, {bool strong = false}) => BorderSide(
+    color: strong ? t.color(Tk.onSurface) : t.color(Tk.surfaceAlt),
+    width: t.number(_rule),
+  );
+
+  TextStyle _label(ThemeTokens t) => TextStyle(
+    color: t.color(Tk.muted),
+    fontSize: 11,
+    letterSpacing: 1.5,
+    fontFeatures: _tabular,
+  );
+
+  @override
+  Widget background(BuildContext context, ThemeTokens t) =>
+      ColoredBox(color: t.color(Tk.background));
+
+  @override
+  Widget queueTile(BuildContext context, QueueTileData d) {
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    final text = Theme.of(context).textTheme;
+    final e = d.entry;
+    final dim = d.role == TileRole.history ? .5 : 1.0;
+    return Container(
+      margin: EdgeInsets.symmetric(horizontal: u * 3),
+      padding: EdgeInsets.symmetric(vertical: d.large ? u * 2 : u * 1.5),
+      decoration: BoxDecoration(
+        color: d.flash > 0
+            ? t.color(Tk.accent).withValues(alpha: .12 * d.flash)
+            : null,
+        border: Border(bottom: _side(t)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          SizedBox(
+            width: u * 6,
+            child: Opacity(
+              opacity: dim,
+              child: Text(
+                d.position?.toString().padLeft(2, '0') ??
+                    (d.role == TileRole.history ? '—' : ''),
+                style: _label(t).copyWith(fontSize: d.large ? 16 : 12),
+              ),
+            ),
+          ),
+          Expanded(
+            child: Opacity(
+              opacity: dim,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    e.track.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: (d.large ? text.headlineSmall : text.bodyLarge)
+                        ?.copyWith(
+                          color: d.role == TileRole.history
+                              ? t.color(Tk.muted)
+                              : t.color(Tk.onSurface),
+                          decoration: d.skipping
+                              ? TextDecoration.lineThrough
+                              : null,
+                        ),
+                  ),
+                  Row(
+                    children: [
+                      ..._entryBadges(
+                        e,
+                        u * 3,
+                        recipient: d.role != TileRole.history,
+                      ),
+                      Flexible(
+                        child: Text(
+                          [
+                                describeTrack(e.track),
+                                requester(e),
+                                ?d.detail,
+                                if (e.dedication.isNotEmpty &&
+                                    d.role != TileRole.history)
+                                  recipientName(e) == null
+                                      ? 'dedicated'
+                                      : 'for ${recipientName(e)}',
+                                if (e.locked) 'locked',
+                                if (d.voteFailed) 'vote failed',
+                              ]
+                              .where((s) => s.isNotEmpty)
+                              .join(' / ')
+                              .toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: _label(t),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (d.poll case final poll? when d.role != TileRole.history)
+                    _pollRow(context, poll),
+                ],
+              ),
+            ),
+          ),
+          SourceBadge(e.track),
+          const SizedBox(width: 48),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _entryBadges(
+    QueueEntry e,
+    double size, {
+    bool recipient = true,
+  }) {
+    if (e.requestedByUserId.isEmpty) return const [];
+    final to = recipient && e.dedication.isNotEmpty
+        ? recipientBadge(e, size * .75)
+        : null;
+    return [
+      Tooltip(message: requester(e), child: requesterBadge(e, size)),
+      if (to != null)
+        Tooltip(
+          key: const Key('minimal-recipient'),
+          message: 'Dedicated to ${to.name}',
+          child: Padding(
+            padding: EdgeInsets.only(left: size / 6),
+            child: to,
+          ),
+        ),
+      SizedBox(width: size / 3),
+    ];
+  }
+
+  @override
+  double get spectatorPollExtent => 28;
+
+  @override
+  double tileExtent(TileRole role) => switch (role) {
+    TileRole.history => 56,
+    TileRole.playing => 140,
+    TileRole.queued => 60,
+  };
+
+  Widget _compactPlaying(BuildContext context, PlayingData d, QueueEntry e) {
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    final progress = d.progress;
+    return Container(
+      key: const Key('now-playing-pinned'),
+      color: t.color(Tk.background).withValues(alpha: 1),
+      padding: EdgeInsets.fromLTRB(u * 3, u * 1.5, u * 3, u),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  [
+                    e.track.title,
+                    e.track.artist,
+                  ].where((s) => s.isNotEmpty).join(' / '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              ..._entryBadges(e, u * 3, recipient: false),
+              SourceBadge(e.track),
+              const SizedBox(width: 48),
+            ],
+          ),
+          if (progress != null && d.elapsedMs != null)
+            ValueListenableBuilder<double>(
+              valueListenable: progress,
+              builder: (context, v, _) => LinearProgressIndicator(
+                value: v.clamp(0.0, 1.0),
+                minHeight: u / 2,
+                color: t.color(Tk.accent),
+                backgroundColor: t.color(Tk.surfaceAlt),
+              ),
+            ),
+          Divider(height: u, color: t.color(Tk.surfaceAlt)),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget playingTile(BuildContext context, PlayingData d) {
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    final text = Theme.of(context).textTheme;
+    final e = d.entry;
+    if (d.compact && e != null) return _compactPlaying(context, d, e);
+    return Container(
+      key: e == null ? null : const Key('now-playing'),
+      margin: EdgeInsets.fromLTRB(u * 3, u * 3, u * 3, u),
+      padding: EdgeInsets.only(left: u * 2),
+      decoration: BoxDecoration(
+        border: Border(
+          left: BorderSide(color: t.color(Tk.accent), width: u / 1.5),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text('NOW PLAYING', style: _label(t)),
+              if (e != null) SourceBadge(e.track),
+            ],
+          ),
+          Text(
+            e?.track.title ?? 'Nothing playing',
+            style: d.large ? text.displayMedium : text.headlineSmall,
+          ),
+          if (e != null) ...[
+            Row(
+              children: [
+                if (e.requestedByUserId.isNotEmpty) ...[
+                  requesterBadge(e, u * 4),
+                  SizedBox(width: u),
+                ],
+                Flexible(
+                  child: Text(
+                    [
+                      describeTrack(e.track),
+                      requester(e),
+                    ].where((s) => s.isNotEmpty).join(' / '),
+                    style: TextStyle(color: t.color(Tk.muted)),
+                  ),
+                ),
+              ],
+            ),
+            if (e.dedication.isNotEmpty)
+              Row(
+                children: [
+                  if (recipientBadge(e, u * 4) case final to?) ...[
+                    to,
+                    SizedBox(width: u),
+                  ],
+                  Flexible(
+                    child: Text(
+                      recipientName(e) == null
+                          ? '“${e.dedication}”'
+                          : '“${e.dedication}” — for ${recipientName(e)}',
+                      maxLines: d.large ? 3 : null,
+                      overflow: d.large ? TextOverflow.ellipsis : null,
+                      style: const TextStyle(fontStyle: FontStyle.italic),
+                    ),
+                  ),
+                ],
+              ),
+            if (d.poll case final poll?) _pollRow(context, poll),
+            if (d.voteFailed) Text('VOTE FAILED', style: _label(t)),
+            if (d.progress case final progress? when d.elapsedMs != null)
+              Padding(
+                padding: EdgeInsets.only(top: u, right: u * 2),
+                child: ValueListenableBuilder<double>(
+                  valueListenable: progress,
+                  builder: (context, v, _) => LinearProgressIndicator(
+                    key: const Key('track-progress'),
+                    value: v.clamp(0.0, 1.0),
+                    minHeight: u / 2,
+                    color: d.transport?.paused ?? false
+                        ? t.color(Tk.muted)
+                        : t.color(Tk.accent),
+                    backgroundColor: t.color(Tk.surfaceAlt),
+                  ),
+                ),
+              ),
+          ],
+          if ((e, d.rating) case (_?, final rating?))
+            StarRater(
+              value: rating,
+              onRate: d.onRate,
+              colour: t.color(Tk.onSurface),
+              emptyColour: t.color(Tk.muted),
+            ),
+          if (d.transport?.status case final status?)
+            Row(
+              children: [
+                if (d.transport?.pausedBy case final by?) ...[
+                  actorBadge(by, u * 3),
+                  SizedBox(width: u),
+                ],
+                Flexible(
+                  child: Text(
+                    status.toUpperCase(),
+                    key: const Key('paused-by'),
+                    style: _label(t).copyWith(color: t.color(Tk.onSurface)),
+                  ),
+                ),
+              ],
+            ),
+          if (d.transport case final tr? when tr.hasControls)
+            Padding(
+              padding: EdgeInsets.only(top: u, right: u * 2),
+              child: _transportBar(context, tr),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _transportBar(BuildContext context, TransportData d) {
+    final t = context.tokens;
+    final ink = t.color(Tk.onSurface);
+    final volume = d.volume;
+    return SizedBox(
+      key: const Key('transport-bar'),
+      height: 32,
+      child: Row(
+        children: [
+          if (d.onToggle != null)
+            TransportToggle(
+              d: d,
+              child: Container(
+                width: 32,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: d.paused ? ink : t.color(Tk.surface),
+                  border: Border.all(color: ink, width: 2),
+                ),
+                child: Icon(
+                  d.paused ? Icons.play_arrow : Icons.pause,
+                  size: 16,
+                  color: d.paused ? t.color(Tk.surface) : ink,
+                ),
+              ),
+            ),
+          if (d.onToggle != null && volume != null) const SizedBox(width: 12),
+          if (volume != null)
+            Expanded(
+              child: ValueListenableBuilder<int?>(
+                valueListenable: volume,
+                builder: (context, v, _) => Row(
+                  children: [
+                    Icon(volumeIcon(v), size: 16, color: t.color(Tk.muted)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: VolumeSlider(
+                        d: d,
+                        value: v,
+                        theme: SliderTheme.of(context).copyWith(
+                          trackHeight: 2,
+                          trackShape: const RectangularSliderTrackShape(),
+                          activeTrackColor: ink,
+                          inactiveTrackColor: t
+                              .color(Tk.outline)
+                              .withValues(alpha: .25),
+                          disabledActiveTrackColor: t.color(Tk.muted),
+                          disabledInactiveTrackColor: t.color(Tk.surfaceAlt),
+                          overlayShape: SliderComponentShape.noOverlay,
+                          thumbShape: PaintedKnob(
+                            const Size(4, 16),
+                            (canvas, r, on) => canvas.drawRect(
+                              r,
+                              Paint()
+                                ..color = on
+                                    ? t.color(Tk.accent)
+                                    : t.color(Tk.muted),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 30,
+                      child: Text(
+                        v == null ? '–' : '$v',
+                        key: const Key('volume-value'),
+                        textAlign: TextAlign.right,
+                        style: _label(t).copyWith(color: ink),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget pollPie(BuildContext context, PollData d, {double size = 56}) {
+    final t = context.tokens;
+    return Semantics(
+      label: 'Skip vote: ${d.skip.length} to skip, ${d.keep.length} to keep',
+      child: Opacity(
+        opacity: d.presence.clamp(0.0, 1.0),
+        child: SizedBox.square(
+          dimension: size,
+          child: CustomPaint(
+            painter: _FlatPie(
+              d.keep.length,
+              d.skip.length,
+              d.remaining,
+              keep: t.color(Tk.onSurface),
+              skip: t.color(Tk.danger),
+              track: t.color(Tk.surfaceAlt),
+              timer: t.color(Tk.accent),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget pollBurst(BuildContext context, Color colour, {VoidCallback? onDone}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => onDone?.call());
+    return const SizedBox.shrink();
+  }
+
+  Widget _pollRow(BuildContext context, PollData poll) {
+    final t = context.tokens;
+    final c = poll.controls;
+    return Row(
+      children: [
+        KeyedSubtree(key: poll.anchor, child: pollPie(context, poll, size: 24)),
+        SizedBox(width: t.number(Tk.spaceUnit)),
+        if (c != null) ...[
+          Expanded(
+            child: Text(
+              c.status.toUpperCase(),
+              key: const Key('poll-status'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: _label(t),
+            ),
+          ),
+          if (c.mine != null)
+            Text(
+              c.mine == VoteChoice.VOTE_CHOICE_KEEP
+                  ? 'VOTED KEEP'
+                  : 'VOTED SKIP',
+              key: const Key('poll-mine'),
+              style: _label(t),
+            ),
+          if (c.onKeep case final keep? when c.mine == null)
+            TextButton(
+              key: const Key('vote-keep'),
+              onPressed: keep,
+              child: const Text('Keep'),
+            ),
+          if (c.onSkip case final skip? when c.mine == null)
+            TextButton(
+              key: const Key('vote-skip'),
+              onPressed: skip,
+              child: const Text('Skip'),
+            ),
+        ],
+      ],
+    );
+  }
+
+  @override
+  Widget toast(BuildContext context, ToastData d) {
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    final ink = t.color(Tk.onSurface);
+    final sub = [
+      ?d.detail,
+      if (d.count > 1) '${d.position} of ${d.count}',
+    ].join(' / ');
+    final actor = d.actor;
+    return Container(
+      padding: EdgeInsets.all(u * 2),
+      decoration: BoxDecoration(
+        color: t.color(Tk.surface),
+        border: Border.fromBorderSide(
+          _side(t, strong: true).copyWith(
+            color: d.kind == ToastKind.error ? t.color(Tk.danger) : ink,
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          if (actor != null) ...[
+            actorBadge(actor, u * 4),
+            SizedBox(width: u * 1.5),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text.rich(
+                  runsSpan(
+                    d.runs,
+                    TextStyle(color: ink),
+                    const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                if (sub.isNotEmpty) Text(sub.toUpperCase(), style: _label(t)),
+              ],
+            ),
+          ),
+          for (final a in d.actions)
+            TextButton(
+              key: Key('toast-action-${a.label}'),
+              onPressed: a.onPressed,
+              style: TextButton.styleFrom(
+                foregroundColor: a.tone == ToastActionTone.skip
+                    ? t.color(Tk.danger)
+                    : ink,
+              ),
+              child: Text(a.label.toUpperCase()),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget tabBar(BuildContext context, TabBarData d) {
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: t.color(Tk.surface),
+        border: Border(bottom: _side(t)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (i, (_, label)) in d.tabs.indexed)
+            InkWell(
+              onTap: () => d.onSelect(i),
+              child: Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: u * 2,
+                  vertical: u * 1.5,
+                ),
+                decoration: BoxDecoration(
+                  border: i == d.selected
+                      ? Border(
+                          bottom: BorderSide(
+                            color: t.color(Tk.accent),
+                            width: t.number(_rule) * 3,
+                          ),
+                        )
+                      : null,
+                ),
+                child: Text(
+                  label.toUpperCase(),
+                  style: _label(t).copyWith(
+                    color: i == d.selected
+                        ? t.color(Tk.onSurface)
+                        : t.color(Tk.muted),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget balloon(BuildContext context, BalloonData d) {
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    return Container(
+      padding: EdgeInsets.only(left: u * 2),
+      decoration: BoxDecoration(border: Border(left: _side(t, strong: true))),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '“${d.text}”',
+            style: TextStyle(
+              color: t.color(Tk.onBalloon),
+              fontSize: 18,
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+          Text('— ${d.author.toUpperCase()}', style: _label(t)),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget avatarFrame(BuildContext context, AvatarData d) {
+    final t = context.tokens;
+    return Container(
+      width: d.size,
+      height: d.size,
+      decoration: BoxDecoration(
+        color: t.color(Tk.surface),
+        border: Border.fromBorderSide(
+          BorderSide(color: d.colour, width: d.size / 12),
+        ),
+      ),
+      alignment: Alignment.center,
+      child: d.icon == null
+          ? Text(
+              d.initial,
+              style: TextStyle(
+                fontSize: d.size * .45,
+                color: t.color(Tk.onSurface),
+                fontWeight: FontWeight.w300,
+              ),
+            )
+          : Icon(d.icon, size: d.size * .5, color: d.colour),
+    );
+  }
+
+  @override
+  Widget memberRow(BuildContext context, MemberRowData d) {
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    final detail = d.banLine ?? d.detail;
+    return InkWell(
+      onTap: d.onTap,
+      onLongPress: d.onMore,
+      onSecondaryTap: d.onMore,
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: u * 2, vertical: u),
+        decoration: BoxDecoration(border: Border(bottom: _side(t))),
+        child: Opacity(
+          opacity: d.online ? 1 : .5,
+          child: Row(
+            children: [
+              d.avatar,
+              SizedBox(width: u * 1.5),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      [d.name, if (d.self) '(you)'].join(' '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (detail.isNotEmpty)
+                      Text(
+                        detail,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _label(t).copyWith(
+                          color: d.banLine != null ? t.color(Tk.danger) : null,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (d.role.isNotEmpty)
+                Text(d.role.toUpperCase(), style: _label(t)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  double get libraryRowExtent => 48;
+
+  @override
+  Widget libraryRow(BuildContext context, LibraryRowData d) {
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    final indent = u * 3 + u * 4 * d.depth;
+    final text = Theme.of(context).textTheme;
+    switch (d.kind) {
+      case LibraryRowKind.header:
+        return Padding(
+          padding: EdgeInsets.fromLTRB(indent, u * 3, u * 3, 0),
+          child: Row(
+            children: [
+              Text(
+                d.title.toUpperCase(),
+                style: _label(t).copyWith(color: t.color(Tk.onSurface)),
+              ),
+              if (d.subtitle.isNotEmpty) ...[
+                SizedBox(width: u * 2),
+                Flexible(
+                  child: Text(
+                    d.subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _label(t),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      case LibraryRowKind.loading || LibraryRowKind.failed:
+        return InkWell(
+          onTap: d.onTap,
+          child: Padding(
+            padding: EdgeInsets.only(left: indent),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(d.title.toUpperCase(), style: _label(t)),
+            ),
+          ),
+        );
+      case LibraryRowKind.more:
+        return InkWell(
+          onTap: d.onTap,
+          child: Padding(
+            padding: EdgeInsets.only(left: indent),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                d.title,
+                style: text.labelLarge?.copyWith(
+                  color: d.onTap == null
+                      ? t.color(Tk.muted)
+                      : t.color(Tk.accent),
+                ),
+              ),
+            ),
+          ),
+        );
+      case LibraryRowKind.artist ||
+          LibraryRowKind.album ||
+          LibraryRowKind.loose ||
+          LibraryRowKind.track:
+        final marks = [
+          if (d.isNew) 'new',
+          ?d.queued?.toLowerCase(),
+          ?d.banned?.toLowerCase(),
+        ].join(' / ');
+        return LayoutBuilder(
+          builder: (context, c) {
+            final compact = c.maxWidth < 480;
+            final request = compact
+                ? IconButton.filled(
+                    onPressed: d.onRequest,
+                    tooltip: 'Request',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.playlist_add),
+                  )
+                : FilledButton(
+                    onPressed: d.onRequest,
+                    child: const Text('Request'),
+                  );
+            return InkWell(
+              onTap: d.onTap,
+              child: Container(
+                padding: EdgeInsets.fromLTRB(
+                  compact ? u * 2 + u * 2 * d.depth : indent,
+                  0,
+                  compact ? u : u * 3,
+                  0,
+                ),
+                decoration: BoxDecoration(border: Border(bottom: _side(t))),
+                child: Row(
+                  children: [
+                    if (d.kind != LibraryRowKind.track)
+                      Icon(
+                        d.expanded ? Icons.expand_more : Icons.chevron_right,
+                        size: 18,
+                        color: t.color(Tk.muted),
+                      ),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            d.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: text.bodyLarge?.copyWith(
+                              color: d.banned != null
+                                  ? t.color(Tk.danger)
+                                  : t.color(Tk.onSurface),
+                            ),
+                          ),
+                          if (d.subtitle.isNotEmpty || marks.isNotEmpty)
+                            Text(
+                              [d.subtitle, marks]
+                                  .where((s) => s.isNotEmpty)
+                                  .join(' / ')
+                                  .toUpperCase(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: _label(t),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (d.stars > 0)
+                      StarRater(
+                        key: const Key('row-stars'),
+                        value: d.stars,
+                        size: 12,
+                        label: d.othersRating ? 'Their rating' : 'Your rating',
+                        colour: d.othersRating
+                            ? t.color(Tk.accent)
+                            : t.color(Tk.onSurface),
+                        emptyColour: t.color(Tk.muted),
+                      ),
+                    ?d.sourceBadge,
+                    if (d.requestable)
+                      d.requestHint == null
+                          ? request
+                          : Tooltip(message: d.requestHint, child: request),
+                    if (d.menu && !compact) const SizedBox(width: 48),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+    }
+  }
+
+  @override
+  double get chartRowExtent => 52;
+
+  @override
+  Widget chartRow(BuildContext context, ChartRowData d) {
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    return InkWell(
+      onTap: d.onTap,
+      onLongPress: d.onMore,
+      onSecondaryTap: d.onMore,
+      child: Container(
+        constraints: BoxConstraints(minHeight: chartRowExtent),
+        padding: EdgeInsets.symmetric(horizontal: u * 2),
+        decoration: BoxDecoration(border: Border(bottom: _side(t))),
+        child: Row(
+          children: [
+            SizedBox(
+              width: u * 6,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Text(
+                    d.rank.toString().padLeft(2, '0'),
+                    key: d.numeralKey,
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontFeatures: _tabular,
+                    ),
+                  ),
+                  if (d.weeping)
+                    const Positioned(
+                      right: 0,
+                      bottom: 0,
+                      child: Icon(
+                        Icons.water_drop_outlined,
+                        key: Key('chart-tear'),
+                        size: 12,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (d.leading case final l?) ...[l, SizedBox(width: u * 2)],
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(d.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  if (d.subtitle.isNotEmpty)
+                    Text(
+                      d.subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _label(t),
+                    ),
+                ],
+              ),
+            ),
+            if (d.onTap != null) const Icon(Icons.chevron_right, size: 18),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget statusOverlay(BuildContext context, StatusData d) {
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    final actor = d.actor;
+    return Container(
+      color: t.color(Tk.onSurface),
+      padding: EdgeInsets.all(u * 2),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            statusGlyphIcon(d.glyph),
+            color: t.color(Tk.background),
+            size: u * 5,
+          ),
+          if (d.label != null) ...[
+            SizedBox(width: u),
+            Text(
+              d.label!.toUpperCase(),
+              style: _label(t).copyWith(color: t.color(Tk.background)),
+            ),
+          ],
+          if (actor != null) ...[
+            SizedBox(width: u * 1.5),
+            actorBadge(actor, u * 4),
+          ],
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget quotaStrip(BuildContext context, QuotaData d) {
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    final colour = switch (d.line.tone) {
+      StripTone.danger => t.color(Tk.danger),
+      _ => t.color(Tk.onSurface),
+    };
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: u * 2, vertical: u * .5),
+      decoration: BoxDecoration(border: Border(bottom: _side(t))),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text.rich(
+              runsSpan(
+                [
+                  for (final r in d.line.runs)
+                    TextRun(r.text.toUpperCase(), strong: r.strong),
+                ],
+                _label(t).copyWith(color: colour),
+                const TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ),
+          if (d.actionLabel != null)
+            TextButton(onPressed: d.onAction, child: Text(d.actionLabel!)),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget displayHero(BuildContext context, HeroData d) {
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        playingTile(
+          context,
+          PlayingData(
+            entry: d.entry,
+            large: true,
+            poll: d.poll,
+            voteFailed: d.voteFailed,
+          ),
+        ),
+        if (d.elapsedMs != null && d.durationMs > 0)
+          Padding(
+            padding: EdgeInsets.fromLTRB(u * 3, u, u * 3, u * 2),
+            child: HeroProgress(
+              data: d,
+              bar: (v) => LinearProgressIndicator(
+                key: const Key('track-progress'),
+                value: v,
+                minHeight: t.number(_rule) * 2,
+                color: t.color(Tk.accent),
+                backgroundColor: t.color(Tk.surfaceAlt),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget primaryAction(BuildContext context, ActionData d) =>
+      FloatingActionButton(
+        key: d.key,
+        tooltip: d.label,
+        onPressed: d.onPressed,
+        elevation: 0,
+        child: Icon(d.icon),
+      );
+
+  @override
+  Widget fx(BuildContext context, FxSlot slot, {required bool animate}) =>
+      const SizedBox.shrink();
+}
+
+class _FlatPie extends CustomPainter {
+  _FlatPie(
+    this.keepVotes,
+    this.skipVotes,
+    this.remaining, {
+    required this.keep,
+    required this.skip,
+    required this.track,
+    required this.timer,
+  }) : super(repaint: remaining);
+
+  final int keepVotes, skipVotes;
+  final ValueListenable<double> remaining;
+  final Color keep, skip, track, timer;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.shortestSide / 2;
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = r * .3;
+    final arc = Rect.fromCircle(center: c, radius: r * .85);
+    canvas.drawCircle(c, r * .85, ring..color = track);
+    final total = keepVotes + skipVotes;
+    if (total > 0) {
+      final k = 2 * math.pi * keepVotes / total;
+      canvas.drawArc(arc, -math.pi / 2, k, false, ring..color = keep);
+      canvas.drawArc(
+        arc,
+        -math.pi / 2 + k,
+        2 * math.pi - k,
+        false,
+        ring..color = skip,
+      );
+    }
+    canvas.drawArc(
+      Rect.fromCircle(center: c, radius: r * .5),
+      -math.pi / 2,
+      2 * math.pi * remaining.value.clamp(0.0, 1.0),
+      true,
+      Paint()..color = timer,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_FlatPie old) =>
+      old.keepVotes != keepVotes ||
+      old.skipVotes != skipVotes ||
+      old.remaining != remaining ||
+      old.keep != keep ||
+      old.skip != skip;
+}

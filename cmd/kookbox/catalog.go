@@ -30,6 +30,7 @@ type catalog struct {
 	spotify spotifyRemote
 	spot    *spotifyService
 	log     *slog.Logger
+	art     *artFiller
 }
 
 var _ room.RemoteTracks = (*catalog)(nil)
@@ -51,12 +52,23 @@ func newCatalog(st *store.Store, logger *slog.Logger, local source.MusicSource, 
 	return c
 }
 
+// Configured lists the sources that can play now; Spotify drops out while it has no client ID.
 func (c *catalog) Configured() []string {
-	out := make([]string, len(c.sources))
-	for i, s := range c.sources {
-		out[i] = s.ID()
+	out := make([]string, 0, len(c.sources))
+	for _, s := range c.sources {
+		if s.ID() == spotify.ID && c.spot != nil && c.spot.clientID() == "" {
+			continue
+		}
+		out = append(out, s.ID())
 	}
 	return out
+}
+
+func (c *catalog) playableIn(ctx context.Context, roomID int64, id string) source.MusicSource {
+	if id == library.Source || c.Playable(ctx, roomID, id) != nil {
+		return nil
+	}
+	return c.byID[id]
 }
 
 func (c *catalog) Remote() []source.MusicSource {
@@ -79,7 +91,22 @@ func (c *catalog) Playable(ctx context.Context, roomID int64, src string) error 
 	return &room.UnavailableError{Reason: sourceLabel(src) + " isn't set up on this server"}
 }
 
-func (c *catalog) Autoplay(src string) bool { return src != spotify.ID }
+func (c *catalog) Unplayable(ctx context.Context, roomID int64) []string {
+	var out []string
+	for _, id := range c.Configured() {
+		if id == library.Source {
+			continue
+		}
+		if err := c.Playable(ctx, roomID, id); err != nil {
+			var ue *room.UnavailableError
+			if !errors.As(err, &ue) {
+				c.log.Debug("source availability", "source", id, "err", err)
+			}
+			out = append(out, id)
+		}
+	}
+	return out
+}
 
 func (c *catalog) Admit(ctx context.Context, roomID int64, src, id string) (int64, error) {
 	if src == spotify.ID {
@@ -161,11 +188,18 @@ func admitPending(ctx context.Context, st *store.Store, t source.Track) (int64, 
 		trackID, err = q.UpsertPendingTrack(ctx, db.UpsertPendingTrackParams{
 			Source: t.Ref.Source, SourceRef: t.Ref.ID, Title: t.Title, ArtistID: artist, AlbumID: album,
 			DiscNo: nullInt(t.DiscNo), TrackNo: nullInt(t.TrackNo), DurationMs: t.Duration.Milliseconds(),
-			Isrc: sql.NullString{String: t.ISRC, Valid: t.ISRC != ""}, Now: time.Now().UnixMilli(),
+			Isrc: sql.NullString{String: t.ISRC, Valid: t.ISRC != ""}, ArtRef: artRef(t), Now: time.Now().UnixMilli(),
 		})
 		return err
 	})
 	return trackID, err
+}
+
+func artRef(t source.Track) sql.NullString {
+	if t.Art == nil || t.Art.Source != t.Ref.Source || t.Art.ID == "" {
+		return sql.NullString{}
+	}
+	return sql.NullString{String: t.Art.ID, Valid: true}
 }
 
 func sourceLabel(id string) string {

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/jpmarr/kookbox/internal/gateway"
 	"github.com/jpmarr/kookbox/internal/library"
 	"github.com/jpmarr/kookbox/internal/rules"
+	"github.com/jpmarr/kookbox/internal/theme"
 )
 
 // Defaults for Config.
@@ -26,7 +28,9 @@ const (
 	DefaultFailureBackoff = 30 * time.Second
 	DefaultMaxFailures    = 5
 	DefaultPollDuration   = 30 * time.Second
+	DefaultExternalSettle = 2 * time.Second
 	maxDedication         = 280
+	defaultDedication     = "This one's for you…"
 	maxPanics             = 5
 	staleCue              = "?"
 	panicWindow           = time.Minute
@@ -48,13 +52,20 @@ type Config struct {
 	Logger                  *slog.Logger
 	Permissions             rules.Permissions
 	Names                   func(userID string) string
+	Avatars                 func(userID string) string
 	AllowConsecutiveArtists bool
 	// UserBanned, if set, runs on its own goroutine after a user ban is committed.
 	UserBanned func(roomID int64, userID string)
 	// LibraryChanged, if set, runs on its own goroutine after a request adds autoplay tracks to the library.
 	LibraryChanged func()
+	// MissingArt, if set, is called when queued tracks from remote sources still have no artwork stored.
+	MissingArt func()
 	// Remote, if set, admits tracks from live-searched sources and says whether their sources can play.
 	Remote RemoteTracks
+	// Themes defaults to the skins built into the client.
+	Themes *theme.Catalog
+	// Packs are installed once into the room on load; none when nil.
+	Packs []theme.Pack
 
 	Upcoming   int
 	ReplayRing int
@@ -64,6 +75,9 @@ type Config struct {
 	FailureBackoff time.Duration
 	MaxFailures    int
 	PollDuration   time.Duration
+	PresenceGrace  time.Duration
+	// ExternalSettle is how long after its own transport or volume command the room ignores the device's reports.
+	ExternalSettle time.Duration
 }
 
 func (c *Config) defaults() {
@@ -75,6 +89,9 @@ func (c *Config) defaults() {
 	}
 	if c.Names == nil {
 		c.Names = func(string) string { return "" }
+	}
+	if c.Avatars == nil {
+		c.Avatars = func(string) string { return "" }
 	}
 	if c.Players == nil {
 		c.Players = TimerPlayers
@@ -97,6 +114,15 @@ func (c *Config) defaults() {
 	if c.PollDuration <= 0 {
 		c.PollDuration = DefaultPollDuration
 	}
+	if c.PresenceGrace <= 0 {
+		c.PresenceGrace = DefaultPresenceGrace
+	}
+	if c.ExternalSettle <= 0 {
+		c.ExternalSettle = DefaultExternalSettle
+	}
+	if c.Themes == nil {
+		c.Themes = theme.Builtin()
+	}
 }
 
 // Room is one room's actor. All state is owned by the Run goroutine.
@@ -106,11 +132,12 @@ type Room struct {
 	mb   *mailbox
 	done chan struct{}
 
-	player Player
-	epoch  string
-	seq    uint64
-	ring   []*kookboxv1.Event
-	subs   map[gateway.Subscription]struct{}
+	player  Player
+	epoch   string
+	seq     uint64
+	ring    []*kookboxv1.Event
+	subs    map[gateway.Subscription]struct{}
+	present map[string]*presence
 
 	head        *Entry
 	headStarted bool
@@ -127,6 +154,9 @@ type Room struct {
 	streamPaused bool
 	unsaved      int64
 	lastHead     *Entry
+	endedEntry   string
+	endedElapsed *uint32
+	endedErr     bool
 	lastPos      *uint64
 	cued         string
 	graceGen     int
@@ -142,14 +172,19 @@ type Room struct {
 	polls   map[string]*poll
 	pollSeq uint64
 
-	paused   bool
-	volume   int
-	stalled  bool
-	bans     map[BanTarget]Ban
-	banTimer *time.Timer
-	banGen   int
+	paused      bool
+	transportAt time.Time
+	volume      int
+	volumeAt    time.Time
+	stalled     bool
+	bans        map[BanTarget]Ban
+	banTimer    *time.Timer
+	banGen      int
 
 	q quotas
+
+	theme roomTheme
+	ov    overlays
 }
 
 var _ gateway.Room = (*Room)(nil)
@@ -174,6 +209,7 @@ type (
 	}
 	msgPlayer  struct{ ev PlayerEvent }
 	msgLibrary struct{}
+	msgArt     struct{}
 	msgGrace   struct{ gen int }
 	msgBackoff struct{}
 	msgFunc    struct {
@@ -193,14 +229,15 @@ type requestReply struct {
 func New(cfg Config) *Room {
 	cfg.defaults()
 	return &Room{
-		cfg:   cfg,
-		log:   cfg.Logger.With("room", cfg.Slug),
-		mb:    newMailbox(),
-		done:  make(chan struct{}),
-		subs:  map[gateway.Subscription]struct{}{},
-		polls: map[string]*poll{},
-		bans:  map[BanTarget]Ban{},
-		q:     quotas{sent: map[gateway.Subscription]*kookboxv1.PolicyWindow{}, due: map[gateway.Subscription]time.Time{}},
+		cfg:     cfg,
+		log:     cfg.Logger.With("room", cfg.Slug),
+		mb:      newMailbox(),
+		done:    make(chan struct{}),
+		subs:    map[gateway.Subscription]struct{}{},
+		present: map[string]*presence{},
+		polls:   map[string]*poll{},
+		bans:    map[BanTarget]Ban{},
+		q:       quotas{sent: map[gateway.Subscription]*kookboxv1.PolicyWindow{}, due: map[gateway.Subscription]time.Time{}},
 	}
 }
 
@@ -211,7 +248,12 @@ func (r *Room) Done() <-chan struct{} { return r.done }
 func (r *Room) Run(ctx context.Context) (err error) {
 	defer close(r.done)
 	defer func() { r.reject(r.mb.close()) }()
-	player, stop, err := r.cfg.Players(r.cfg.Slug, func(ev PlayerEvent) { r.mb.post(msgPlayer{ev}) })
+	player, stop, err := r.cfg.Players(r.cfg.Slug, func(ev PlayerEvent) {
+		if ev.At.IsZero() {
+			ev.At = time.Now()
+		}
+		r.mb.post(msgPlayer{ev})
+	})
 	if err != nil {
 		return fmt.Errorf("room %s: player: %w", r.cfg.Slug, err)
 	}
@@ -219,6 +261,8 @@ func (r *Room) Run(ctx context.Context) (err error) {
 	defer r.stopPolls()
 	defer r.stopBanTimer()
 	defer r.stopPolicyTimer()
+	defer r.stopEventTimer()
+	defer r.stopPresence()
 	r.player = player
 	r.epoch = newEpoch()
 	if err := guard(func() error { return r.load(ctx) }); err != nil {
@@ -277,8 +321,12 @@ func (r *Room) Request(ctx context.Context, p auth.Principal, req *kookboxv1.Req
 	if p.UserID == "" {
 		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "sign in to request")
 	}
-	if utf8.RuneCountInString(req.GetDedication()) > maxDedication {
+	dedication, to := strings.TrimSpace(req.GetDedication()), req.GetDedicatedToUserId()
+	if utf8.RuneCountInString(dedication) > maxDedication {
 		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "dedication is too long")
+	}
+	if to != "" && dedication == "" {
+		dedication = defaultDedication
 	}
 	if req.GetLocked() && !r.cfg.Permissions.Allows(p.UserID, rules.RequestLocked) {
 		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "you can't lock requests")
@@ -294,7 +342,7 @@ func (r *Room) Request(ctx context.Context, p auth.Principal, req *kookboxv1.Req
 	}
 	for _, t := range tracks {
 		m.entries = append(m.entries, &Entry{
-			Track: t, Kind: Request, RequestedBy: p.UserID, Dedication: req.GetDedication(),
+			Track: t, Kind: Request, RequestedBy: p.UserID, Dedication: dedication, DedicatedTo: to,
 			Locked: req.GetLocked(), NonAutoplay: req.GetNonAutoplay(),
 		})
 	}
@@ -462,6 +510,9 @@ func (r *Room) Next(ctx context.Context, by string) error {
 // LibraryChanged tells the room the library changed.
 func (r *Room) LibraryChanged() { r.mb.post(msgLibrary{}) }
 
+// ArtChanged tells the room that artwork was stored for some tracks.
+func (r *Room) ArtChanged() { r.mb.post(msgArt{}) }
+
 func rpcError(code kookboxv1.ErrorCode, detail string) *kookboxv1.Error {
 	return &kookboxv1.Error{Code: code, Detail: detail}
 }
@@ -472,6 +523,11 @@ func (r *Room) safeHandle(ctx context.Context, m msg) (err error) {
 	defer func() {
 		p := recover()
 		if p == nil && err == nil {
+			return
+		}
+		if p == nil && ctx.Err() != nil {
+			answer(m, rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room closed"), ErrClosed)
+			err = ctx.Err()
 			return
 		}
 		if p != nil {
@@ -488,36 +544,40 @@ func (r *Room) safeHandle(ctx context.Context, m msg) (err error) {
 	return nil
 }
 
-func (r *Room) recoverFrom(ctx context.Context, m msg) error {
+func answer(m msg, e *kookboxv1.Error, nextErr error) {
 	switch m := m.(type) {
 	case msgRequest:
 		select {
-		case m.reply <- requestReply{err: rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")}:
+		case m.reply <- requestReply{err: e}:
 		default:
 		}
 	case msgNext:
 		select {
-		case m.reply <- errors.New("room: skip failed"):
+		case m.reply <- nextErr:
 		default:
 		}
 	case msgSkip:
 		select {
-		case m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, ""):
+		case m.reply <- e:
 		default:
 		}
 	case msgVote:
 		select {
-		case m.reply <- voteReply{err: rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")}:
+		case m.reply <- voteReply{err: e}:
 		default:
 		}
 	case errReplier:
 		select {
-		case m.errReply() <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, ""):
+		case m.errReply() <- e:
 		default:
 		}
 	case msgFunc:
 		close(m.reply)
 	}
+}
+
+func (r *Room) recoverFrom(ctx context.Context, m msg) error {
+	answer(m, rpcError(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, ""), errors.New("room: skip failed"))
 	now := time.Now()
 	r.panics = append(r.panics, now)
 	for len(r.panics) > 0 && now.Sub(r.panics[0]) > panicWindow {
@@ -538,24 +598,30 @@ func (r *Room) restore(ctx context.Context) error {
 		return err
 	}
 	if r.headStarted && r.head.Track.ID == r.unsaved {
-		if err := r.commit(ctx, Change{Order: withHead(r.head, r.upcoming), Drawn: []int64{r.unsaved}}); err != nil {
+		if err := r.commit(ctx, Change{Order: withHead(r.head, r.upcoming), Drawn: []int64{r.unsaved}, Events: []PlayEvent{playedEvent(r.head)}}); err != nil {
 			return err
 		}
 	}
 	r.unsaved = 0
-	r.clearSkip()
-	if err := r.dropVotedOffHead(ctx); err != nil {
+	if err := r.dropLeftHead(ctx); err != nil {
 		return err
 	}
+	r.clearSkip()
 	if err := r.loadControls(ctx); err != nil {
 		return err
 	}
 	if err := r.loadQuotas(ctx); err != nil {
 		return err
 	}
+	if err := r.loadEvents(ctx); err != nil {
+		return err
+	}
 	r.sweepPolls()
 	r.resync()
 	r.cued = staleCue
+	if err := r.dropUnplayable(ctx); err != nil {
+		return err
+	}
 	if err := r.refill(ctx); err != nil {
 		return err
 	}
@@ -603,16 +669,42 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 		return r.ban(ctx, m)
 	case msgUnban:
 		return r.unban(ctx, m)
+	case msgClearDedication:
+		return r.clearDedication(m)
 	case msgBanExpiry:
 		return r.banExpired(ctx, m)
 	case msgPolicyTick:
 		r.policyTick(ctx, m)
 	case msgMemberChanged:
 		r.memberChanged(ctx, m)
+	case msgPresenceGrace:
+		r.presenceGrace(m)
+	case msgProfileChanged:
+		r.profileChanged(m)
 	case msgSetPolicy:
 		m.reply <- r.setPolicy(m)
+	case msgSetTheme:
+		e := r.setTheme(m)
+		var err error
+		if e == nil {
+			r.compileEvents()
+			err = r.applyEvents(ctx, resyncChanged)
+		}
+		m.reply <- e
+		return err
 	case msgSetTimeZone:
 		m.reply <- r.setTimeZone(m)
+		return r.applyEvents(ctx, resyncChanged)
+	case msgEventTick:
+		return r.eventTick(ctx, m)
+	case msgPutEvent:
+		return r.putEvent(ctx, m)
+	case msgDeleteEvent:
+		return r.deleteEvent(ctx, m)
+	case msgListEvents:
+		r.listEvents(m)
+	case msgSetSeasons:
+		return r.setSeasons(ctx, m)
 	case msgPlayer:
 		switch m.ev.Kind {
 		case Started:
@@ -628,19 +720,27 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 		case Paused, Resumed:
 			r.streamPaused = m.ev.Kind == Paused
 			r.progressed(m.ev)
+		case HeldExternally, ReleasedExternally:
+			r.followTransport(m.ev)
+		case Seeked:
+			r.progressed(m.ev)
+		case VolumeReported:
+			return r.followVolume(ctx, m.ev)
 		}
 	case msgLibrary:
 		return r.libraryChanged(ctx)
+	case msgArt:
+		r.refreshArt(ctx)
 	case msgGrace:
 		if m.gen == r.graceGen && r.head == nil {
 			if r.cued != "" && r.cued != staleCue && time.Now().Before(r.graceUntil) {
 				r.armGrace(m.gen, min(r.cfg.EndGrace, time.Until(r.graceUntil)))
 				break
 			}
-			r.clearSkip()
 			if r.announced != "" {
 				r.publishTrack()
 			}
+			r.clearSkip()
 		}
 	case msgBackoff:
 		r.backoff, r.failures = false, 0
@@ -660,6 +760,12 @@ func (r *Room) load(ctx context.Context) error {
 		return err
 	}
 	if err := r.loadQuotas(ctx); err != nil {
+		return err
+	}
+	if err := r.loadEvents(ctx); err != nil {
+		return err
+	}
+	if err := r.dropUnplayable(ctx); err != nil {
 		return err
 	}
 	if err := r.refill(ctx); err != nil {
@@ -736,6 +842,7 @@ func (r *Room) request(ctx context.Context, m msgRequest) error {
 			admitted = r.admissions(p.added)
 			err = r.commit(m.ctx, Change{
 				Removed: p.trimmed, Requested: p.requested, Order: withHead(r.head, p.up), Charges: charged, Admitted: admitted,
+				Events: requestedEvents(p.added),
 			})
 		}
 		switch {
@@ -775,6 +882,20 @@ func (r *Room) requestAllowed(by string, m msgRequest) *kookboxv1.Error {
 	case m.entries[0].Locked && !r.cfg.Permissions.Allows(by, rules.RequestLocked):
 		return rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "you can't lock requests")
 	}
+	return r.recipientAllowed(by, m.entries[0].DedicatedTo)
+}
+
+func (r *Room) recipientAllowed(by, to string) *kookboxv1.Error {
+	if to == "" {
+		return nil
+	}
+	if to == by {
+		return rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "you can't dedicate to yourself")
+	}
+	_, member := r.cfg.Permissions.Role(to)
+	if _, banned := r.activeBan(BanTarget{UserID: to}); !member || banned || r.cfg.Permissions.Spectator(to) {
+		return rpcError(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "dedicate to someone in the room")
+	}
 	return nil
 }
 
@@ -782,8 +903,7 @@ func (r *Room) admissions(added []*Entry) []Admission {
 	var out []Admission
 	for _, e := range added {
 		if e.Track.Pending {
-			autoplay := !e.NonAutoplay && (r.cfg.Remote == nil || r.cfg.Remote.Autoplay(e.Track.Source))
-			out = append(out, Admission{TrackID: e.Track.ID, By: e.RequestedBy, Autoplay: autoplay})
+			out = append(out, Admission{TrackID: e.Track.ID, By: e.RequestedBy, Autoplay: !e.NonAutoplay})
 		}
 	}
 	return out
@@ -840,9 +960,13 @@ func (r *Room) refill(ctx context.Context) error {
 	var ops []*kookboxv1.QueueOp
 	defer func() {
 		r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_FILLER, "", ops)
+		if r.refreshArt(ctx) && r.cfg.MissingArt != nil {
+			r.cfg.MissingArt()
+		}
 	}()
+	skip := r.unplayable(ctx)
 	for len(r.upcoming) < r.cfg.Upcoming {
-		t, ok, err := r.cfg.Store.Draw(ctx, r.cfg.ID, DrawOpts{Eligible: r.cfg.Eligible}, time.Now())
+		t, ok, err := r.cfg.Store.Draw(ctx, r.cfg.ID, DrawOpts{Eligible: r.cfg.Eligible, SkipSources: skip, Season: r.season()}, time.Now())
 		if err != nil || !ok {
 			return err
 		}
@@ -906,12 +1030,12 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 	}
 	r.playing, r.playingPos = ev.EntryID, position(ev)
 	if r.head != nil && r.head.key() == ev.EntryID {
-		r.beginProgress(ev.EntryID)
+		r.beginProgress(ev)
 		if r.headStarted {
 			return nil
 		}
 		r.unsaved = r.head.Track.ID
-		if err := r.commit(ctx, Change{Order: withHead(r.head, r.upcoming), Drawn: []int64{r.head.Track.ID}}); err != nil {
+		if err := r.commit(ctx, Change{Order: withHead(r.head, r.upcoming), Drawn: []int64{r.head.Track.ID}, Events: []PlayEvent{playedEvent(r.head)}}); err != nil {
 			return err
 		}
 		r.unsaved = 0
@@ -927,7 +1051,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 		r.player.Skip(ev.EntryID)
 		return nil
 	}
-	r.beginProgress(ev.EntryID)
+	r.beginProgress(ev)
 	e := r.upcoming[idx]
 	up := without(r.upcoming, e)
 	var removed []*Entry
@@ -935,18 +1059,20 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 		removed = []*Entry{r.head}
 	}
 	r.unsaved = e.Track.ID
-	if err := r.commit(ctx, Change{Removed: removed, Order: withHead(e, up), Drawn: []int64{e.Track.ID}}); err != nil {
+	events := append(r.removalEvents(r.head), playedEvent(e))
+	if err := r.commit(ctx, Change{Removed: removed, Order: withHead(e, up), Drawn: []int64{e.Track.ID}, Events: events}); err != nil {
 		return err
 	}
 	r.unsaved = 0
 	r.head, r.headStarted, r.headPos, r.upcoming = e, true, r.playingPos, up
 	reason, by := kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_PLAYING_CHANGED, ""
+	ending := r.ending()
 	if r.skipping {
 		reason, by = r.skipReason, r.skipBy
 		r.clearSkip()
 	}
 	r.sweepPolls()
-	r.publishTrack()
+	r.publishTrackEnding(ending)
 	r.broadcastProgress()
 	r.publishQueue(reason, by, []*kookboxv1.QueueOp{removeOp(e)})
 	if err := r.refill(ctx); err != nil {
@@ -962,6 +1088,13 @@ func (r *Room) ended(ctx context.Context, ev PlayerEvent) error {
 		r.clearStall(r.playing)
 		r.playing, r.playingPos = "", nil
 	}
+	if ev.EntryID == r.announced {
+		r.endedEntry, r.endedElapsed, r.endedErr = ev.EntryID, nil, ev.Err != nil
+		if ev.OnStream {
+			ms := uint32(max(ev.Elapsed.Milliseconds(), 0))
+			r.endedElapsed = &ms
+		}
+	}
 	if ev.Err != nil {
 		r.failures++
 		r.log.Warn("track ended with an error", "entry", ev.EntryID, "err", ev.Err)
@@ -971,7 +1104,7 @@ func (r *Room) ended(ctx context.Context, ev PlayerEvent) error {
 	if r.head == nil || r.head.key() != ev.EntryID {
 		return nil
 	}
-	if err := r.commit(ctx, Change{Removed: []*Entry{r.head}, Order: r.upcoming}); err != nil {
+	if err := r.commit(ctx, Change{Removed: []*Entry{r.head}, Order: r.upcoming, Events: r.removalEvents(r.head)}); err != nil {
 		return err
 	}
 	r.lastHead, r.lastPos, r.endedPos = r.head, r.headPos, position(ev)
@@ -1001,20 +1134,15 @@ func (r *Room) failed(ctx context.Context, ev PlayerEvent) error {
 		e = r.upcoming[i]
 	}
 	if e != nil {
-		head, up := r.head, without(r.upcoming, e)
-		if wasHead {
-			head = nil
-		}
-		if err := r.commit(ctx, Change{Removed: []*Entry{e}, Order: withHead(head, up), Drawn: []int64{e.Track.ID}}); err != nil {
+		_, ops, err := r.removeEntry(ctx, e, nil)
+		if err != nil {
 			return err
 		}
-		r.head, r.upcoming = head, up
 		r.sweepPolls()
 		if wasHead {
-			r.headStarted, r.headPos = false, nil
-			r.publishTrack()
+			r.publishTrackRemoved(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_ERRORED, "")
 		} else {
-			r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_ERRORED, "", []*kookboxv1.QueueOp{removeOp(e)})
+			r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_ERRORED, "", ops.render(r.render))
 		}
 		if err := r.refill(ctx); err != nil {
 			return err
@@ -1043,36 +1171,65 @@ func (r *Room) libraryChanged(ctx context.Context) error {
 	for _, id := range gone {
 		isGone[id] = true
 	}
-	var queued []*Entry
-	for _, e := range r.upcoming {
-		if isGone[e.ID] {
-			queued = append(queued, e)
-		}
+	unplayable := r.unplayableFiller(ctx)
+	refreshed := r.refreshTracks(ctx)
+	ops, err := r.dropUnstarted(ctx, func(e *Entry) bool { return isGone[e.ID] || unplayable(e) })
+	if err != nil {
+		return err
 	}
-	head, removed := r.head, queued
-	headGone := head != nil && !r.headStarted && isGone[head.ID]
-	if headGone {
-		removed = append(slices.Clone(queued), head)
-		head = nil
-	}
-	if len(removed) > 0 {
-		up := without(r.upcoming, queued...)
-		if err := r.commit(ctx, Change{Removed: removed, Order: withHead(head, up)}); err != nil {
-			return err
-		}
-		r.head, r.upcoming = head, up
-		r.sweepPolls()
-		if headGone {
-			r.publishTrack()
-		}
-	}
-	ops := append(removeOps(queued), r.refreshTracks(ctx)...)
+	ops = append(refreshed, ops...)
 	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UNSPECIFIED, "", ops)
 	if err := r.refill(ctx); err != nil {
 		return err
 	}
 	r.recue()
 	return nil
+}
+
+func (r *Room) dropUnstarted(ctx context.Context, drop func(*Entry) bool) ([]*kookboxv1.QueueOp, error) {
+	var queued []*Entry
+	for _, e := range r.upcoming {
+		if drop(e) {
+			queued = append(queued, e)
+		}
+	}
+	head, removed := r.head, queued
+	headGone := head != nil && !r.headStarted && drop(head)
+	if headGone {
+		removed = append(slices.Clone(queued), head)
+		head = nil
+	}
+	if len(removed) == 0 {
+		return nil, nil
+	}
+	up, ops, err := r.commitDrop(ctx, itemPtr(head), queued, func(up []*Entry) Change { return Change{Removed: removed, Order: withHead(head, up)} })
+	if err != nil {
+		return nil, err
+	}
+	r.head, r.upcoming = head, up
+	r.sweepPolls()
+	if headGone {
+		r.publishTrack()
+	}
+	return ops.render(r.render), nil
+}
+
+func (r *Room) unplayableFiller(ctx context.Context) func(*Entry) bool {
+	skip := r.unplayable(ctx)
+	return func(e *Entry) bool { return e.Kind == Filler && slices.Contains(skip, e.Track.Source) }
+}
+
+func (r *Room) dropUnplayable(ctx context.Context) error {
+	ops, err := r.dropUnstarted(ctx, r.unplayableFiller(ctx))
+	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_FILLER, "", ops)
+	return err
+}
+
+func (r *Room) unplayable(ctx context.Context) []string {
+	if r.cfg.Remote == nil {
+		return nil
+	}
+	return r.cfg.Remote.Unplayable(ctx, r.cfg.ID)
 }
 
 func (r *Room) refreshTracks(ctx context.Context) []*kookboxv1.QueueOp {
@@ -1082,9 +1239,11 @@ func (r *Room) refreshTracks(ctx context.Context) []*kookboxv1.QueueOp {
 		if err != nil || t == e.Track {
 			continue
 		}
+		old := e.Track
+		old.ArtID = t.ArtID
 		e.Track = t
 		ops = append(ops, updateOp(r.render(e)))
-		if e.key() == r.cued {
+		if old != t && e.key() == r.cued {
 			r.cued = staleCue
 		}
 	}
@@ -1093,6 +1252,28 @@ func (r *Room) refreshTracks(ctx context.Context) []*kookboxv1.QueueOp {
 
 func (r *Room) armGrace(gen int, d time.Duration) {
 	time.AfterFunc(d, func() { r.mb.post(msgGrace{gen}) })
+}
+
+// refreshArt publishes artwork stored since remote entries were queued and reports whether any still lack it.
+func (r *Room) refreshArt(ctx context.Context) (missing bool) {
+	var ops []*kookboxv1.QueueOp
+	for _, e := range withHead(r.head, r.upcoming) {
+		if e.Track.ArtID != "" || e.Track.Source == library.Source {
+			continue
+		}
+		t, err := r.cfg.Store.Track(ctx, e.Track.ID)
+		switch {
+		case err != nil:
+			continue
+		case t.ArtID == "":
+			missing = true
+			continue
+		}
+		e.Track.ArtID = t.ArtID
+		ops = append(ops, updateOp(r.render(e)))
+	}
+	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UNSPECIFIED, "", ops)
+	return missing
 }
 
 func (r *Room) clearSkip() {

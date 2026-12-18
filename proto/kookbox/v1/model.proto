@@ -25,6 +25,10 @@ message Track {
   string link = 7;
   // Other sources in the same search with this recording (same ISRC).
   repeated string also_on = 8;
+  // Library tracks only.
+  optional int64 added_unix_ms = 9;
+  // Library tracks only: the caller's stars, or rated_by's when the listing asked for them; unset when unrated.
+  optional uint32 rating = 10;
 }
 
 message QueueEntry {
@@ -37,6 +41,11 @@ message QueueEntry {
   bool non_autoplay = 6;
   Poll poll = 7;
   optional string requested_by_name = 8;
+  string dedicated_to_user_id = 9;
+  optional string dedicated_to_name = 10;
+  // Avatar keys as stored on the user; unset when the user has none.
+  optional string requested_by_avatar = 11;
+  optional string dedicated_to_avatar = 12;
 }
 
 enum VoteChoice {
@@ -101,4 +110,68 @@ message PolicyRule {
   bool deny = 4;
   optional uint32 quota_count = 5;
   optional uint32 quota_window_minutes = 6;
+}
+
+// color: #AARRGGBB.
+message TokenValue {
+  oneof value {
+    string color = 1;
+    double number = 2;
+    string choice = 3;
+    bool flag = 4;
+  }
+}
+
+// Skin defaults, then the room theme, then active events by priority. fx is sorted; empty active_event_id: none.
+// room_tokens_json: the room's own overrides without events, for editing.
+message ResolvedTheme {
+  string skin_id = 1;
+  map<string, TokenValue> tokens = 2;
+  repeated string fx = 3;
+  string active_event_id = 4;
+  string room_tokens_json = 5;
+}
+
+// A day each year; February 29 is not allowed.
+message MonthDay {
+  uint32 month = 1;
+  uint32 day = 2;
+}
+
+// Inclusive days in the room's time zone; wraps the new year when end comes before start.
+message YearlyWindow {
+  MonthDay start = 1;
+  MonthDay end = 2;
+}
+
+// The local fields are wall-clock YYYY-MM-DDTHH:MM in the room's time zone; when set on a put they win over the
+// instants. A skipped time resolves to the clock change, a repeated one to its first occurrence. The end is exclusive.
+message EventSpan {
+  int64 starts_at_unix_ms = 1;
+  int64 ends_at_unix_ms = 2;
+  string starts_local = 3;
+  string ends_local = 4;
+}
+
+// An event overlay. While active, patch_json overrides room tokens (higher priority wins), fx are added, and
+// tracks with one of season_tags join the filler; season_share (0-100) is how often a filler draw prefers them.
+message RoomEvent {
+  string id = 1;
+  string name = 2;
+  int32 priority = 3;
+  bool enabled = 4;
+  string patch_json = 5;
+  repeated string fx = 6;
+  repeated string season_tags = 7;
+  uint32 season_share = 8;
+  oneof schedule {
+    EventSpan once = 9;
+    YearlyWindow yearly = 10;
+  }
+}
+
+// A track plays as filler only while tag belongs to an active event or today is in window.
+message TrackSeason {
+  string tag = 1;
+  YearlyWindow window = 2;
 }
