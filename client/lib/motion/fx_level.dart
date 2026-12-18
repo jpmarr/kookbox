@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show FramePhase, FrameTiming;
 
@@ -18,6 +19,9 @@ class FxGovernor {
 
   static const window = Duration(seconds: 5);
   static const _upgradeGap = Duration(minutes: 1);
+  static const _retryBase = Duration(minutes: 1);
+  static const _retryCap = Duration(minutes: 16);
+  static const _stallsPerWindow = 3;
   static const _refreshIntervals = [
     1000 / 240,
     1000 / 144,
@@ -30,22 +34,41 @@ class FxGovernor {
   FxLevel level;
   double? _cadence;
   int _bad = 0, _good = 0;
-  bool _probing = true;
+  bool _probing = true, _retried = false;
   DateTime? _changed;
+  Duration _retryGap = _retryBase;
 
   static bool holds(List<FrameSample> frames, double cadence) {
     if (frames.isEmpty) return true;
-    var missed = 0, refreshes = 0;
-    var doubleMiss = false;
+    var missed = 0, refreshes = 0, stalls = 0;
     for (final f in frames) {
       final slots = math.max(1, (f.intervalMs / cadence).round());
       refreshes += slots;
       missed += slots - 1;
-      if (slots > 2) doubleMiss = true;
+      if (slots > 2) stalls++;
     }
     final raster = frames.map((f) => f.rasterMs).toList()..sort();
     final p95 = raster[((raster.length - 1) * .95).round()];
-    return !doubleMiss && missed <= refreshes * .02 && p95 <= cadence * .5;
+    return stalls <= _stallsPerWindow &&
+        missed <= refreshes * .02 &&
+        p95 <= cadence * .5;
+  }
+
+  Duration? get retryIn {
+    if (level != FxLevel.off) return null;
+    final since = _changed == null ? _retryGap : _now().difference(_changed!);
+    final left = _retryGap - since;
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  FxLevel retry() {
+    if (retryIn != Duration.zero) return level;
+    level = FxLevel.lite;
+    _probing = false;
+    _bad = _good = 0;
+    _changed = _now();
+    _retried = true;
+    return level;
   }
 
   static double cadenceOf(List<FrameSample> frames) {
@@ -58,7 +81,7 @@ class FxGovernor {
   }
 
   FxLevel addWindow(List<FrameSample> frames) {
-    if (frames.length < 10) return level;
+    if (frames.length < 10 || level == FxLevel.off) return level;
     final snapped = cadenceOf(frames);
     _cadence = math.min(_cadence ?? snapped, snapped);
     final ok = holds(frames, _cadence!);
@@ -88,6 +111,13 @@ class FxGovernor {
     level = FxLevel.values[i];
     _bad = _good = 0;
     _changed = _now();
+    if (level == FxLevel.full) {
+      _retryGap = _retryBase;
+      _retried = false;
+    } else if (level == FxLevel.off && _retried) {
+      final doubled = _retryGap * 2;
+      _retryGap = doubled > _retryCap ? _retryCap : doubled;
+    }
   }
 }
 
@@ -107,23 +137,42 @@ final fxOverrideProvider = NotifierProvider<FxOverride, FxLevel?>(
 
 class FxAuto extends Notifier<FxLevel> {
   static const _idleGapMicros = 1000000;
+  static const _warmUpMicros = 2000000;
 
   final _governor = FxGovernor();
   final _frames = <FrameSample>[];
   Duration? _windowStart;
-  int? _lastVsync;
+  int? _lastVsync, _firstVsync;
+  Timer? _retry;
 
   @override
   FxLevel build() {
     final binding = SchedulerBinding.instance;
     binding.addTimingsCallback(_onTimings);
-    ref.onDispose(() => binding.removeTimingsCallback(_onTimings));
+    ref.onDispose(() {
+      binding.removeTimingsCallback(_onTimings);
+      _retry?.cancel();
+    });
     return _governor.level;
+  }
+
+  void _set(FxLevel level) {
+    state = level;
+    final wait = _governor.retryIn;
+    if (wait == null || (_retry?.isActive ?? false)) return;
+    _retry = Timer(wait, () {
+      _frames.clear();
+      _windowStart = null;
+      _lastVsync = _firstVsync = null;
+      _set(_governor.retry());
+    });
   }
 
   void _onTimings(List<FrameTiming> timings) {
     for (final t in timings) {
       final vsync = t.timestampInMicroseconds(FramePhase.vsyncStart);
+      _firstVsync ??= vsync;
+      if (vsync - _firstVsync! < _warmUpMicros) continue;
       final last = _lastVsync;
       _lastVsync = vsync;
       if (last == null || vsync - last > _idleGapMicros) continue;
@@ -136,7 +185,7 @@ class FxAuto extends Notifier<FxLevel> {
         ),
       );
       if (at - _windowStart! >= FxGovernor.window) {
-        state = _governor.addWindow(List.of(_frames));
+        _set(_governor.addWindow(List.of(_frames)));
         _frames.clear();
         _windowStart = at;
       }

@@ -4,12 +4,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/motion/frame_clock.dart';
 import 'package:kookbox_client/motion/fx_level.dart';
 import 'package:kookbox_client/motion/motion_scope.dart';
+import 'package:kookbox_client/skin/neo_gel/materials.dart';
 import 'package:kookbox_client/skin/registry.dart';
 import 'package:kookbox_client/skin/skin_scope.dart';
 import 'package:kookbox_client/ui/toast_host.dart';
 import 'package:material_ui/material_ui.dart';
 
 const skinIds = ['neo-gel', 'minimal'];
+
+Future<void> loadNeoGelShaders(WidgetTester tester) =>
+    tester.runAsync(() async {
+      for (var i = 0; i < 100 && NeoGelShaders.bg.value == null; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(NeoGelShaders.bg.value, isNotNull);
+    });
 
 Future<ProviderContainer> pumpSkinned(
   WidgetTester tester,
