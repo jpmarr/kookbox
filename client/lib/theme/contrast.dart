@@ -35,7 +35,7 @@ class ContrastPair {
   Iterable<String> get keys => [fg.key, base, for (final l in layers) l.key];
 
   (Color, Color) painted(ThemeTokens t) {
-    var under = _over(t.color(base), 1, (0, 0, 0));
+    var under = _over(t.color(base).withValues(alpha: 1), 1, (0, 0, 0));
     for (final l in layers) {
       under = _over(t.color(l.key), l.alpha, under);
     }
@@ -79,13 +79,13 @@ double _luminance(_Rgb c) {
   return .2126 * lin(c.$1) + .7152 * lin(c.$2) + .0722 * lin(c.$3);
 }
 
-/// WCAG 2 contrast of [fg] over [layers] painted on [base], itself on black.
+/// WCAG 2 contrast of [fg] over [layers] painted on [base], whose alpha is ignored as the shaders do.
 double compositeRatio(
   Color base,
   List<(Color, double)> layers,
   (Color, double) fg,
 ) {
-  var under = _over(base, 1, (0, 0, 0));
+  var under = _over(base.withValues(alpha: 1), 1, (0, 0, 0));
   for (final (c, a) in layers) {
     under = _over(c, a, under);
   }

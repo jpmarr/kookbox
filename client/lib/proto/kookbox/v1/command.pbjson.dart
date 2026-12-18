@@ -281,6 +281,7 @@ const JoinRoom$json = {
     {'1': 'last_seq', '3': 3, '4': 1, '5': 4, '10': 'lastSeq'},
     {'1': 'policy_windows', '3': 4, '4': 1, '5': 8, '10': 'policyWindows'},
     {'1': 'progress', '3': 5, '4': 1, '5': 8, '10': 'progress'},
+    {'1': 'room_events', '3': 6, '4': 1, '5': 8, '10': 'roomEvents'},
   ],
 };
 
@@ -288,7 +289,8 @@ const JoinRoom$json = {
 final $typed_data.Uint8List joinRoomDescriptor = $convert.base64Decode(
     'CghKb2luUm9vbRIXCgdyb29tX2lkGAEgASgJUgZyb29tSWQSFAoFZXBvY2gYAiABKAlSBWVwb2'
     'NoEhkKCGxhc3Rfc2VxGAMgASgEUgdsYXN0U2VxEiUKDnBvbGljeV93aW5kb3dzGAQgASgIUg1w'
-    'b2xpY3lXaW5kb3dzEhoKCHByb2dyZXNzGAUgASgIUghwcm9ncmVzcw==');
+    'b2xpY3lXaW5kb3dzEhoKCHByb2dyZXNzGAUgASgIUghwcm9ncmVzcxIfCgtyb29tX2V2ZW50cx'
+    'gGIAEoCFIKcm9vbUV2ZW50cw==');
 
 @$core.Deprecated('Use requestDescriptor instead')
 const Request$json = {
@@ -978,13 +980,14 @@ const PutRoomEvent$json = {
       '6': '.kookbox.v1.RoomEvent',
       '10': 'event'
     },
+    {'1': 'create_only', '3': 2, '4': 1, '5': 8, '10': 'createOnly'},
   ],
 };
 
 /// Descriptor for `PutRoomEvent`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List putRoomEventDescriptor = $convert.base64Decode(
     'CgxQdXRSb29tRXZlbnQSKwoFZXZlbnQYASABKAsyFS5rb29rYm94LnYxLlJvb21FdmVudFIFZX'
-    'ZlbnQ=');
+    'ZlbnQSHwoLY3JlYXRlX29ubHkYAiABKAhSCmNyZWF0ZU9ubHk=');
 
 @$core.Deprecated('Use putRoomEventResultDescriptor instead')
 const PutRoomEventResult$json = {
@@ -1039,6 +1042,7 @@ const ListRoomEventsResult$json = {
     },
     {'1': 'active_ids', '3': 2, '4': 3, '5': 9, '10': 'activeIds'},
     {'1': 'time_zone', '3': 3, '4': 1, '5': 9, '10': 'timeZone'},
+    {'1': 'now_local', '3': 4, '4': 1, '5': 9, '10': 'nowLocal'},
   ],
 };
 
@@ -1046,7 +1050,7 @@ const ListRoomEventsResult$json = {
 final $typed_data.Uint8List listRoomEventsResultDescriptor = $convert.base64Decode(
     'ChRMaXN0Um9vbUV2ZW50c1Jlc3VsdBItCgZldmVudHMYASADKAsyFS5rb29rYm94LnYxLlJvb2'
     '1FdmVudFIGZXZlbnRzEh0KCmFjdGl2ZV9pZHMYAiADKAlSCWFjdGl2ZUlkcxIbCgl0aW1lX3pv'
-    'bmUYAyABKAlSCHRpbWVab25l');
+    'bmUYAyABKAlSCHRpbWVab25lEhsKCW5vd19sb2NhbBgEIAEoCVIIbm93TG9jYWw=');
 
 @$core.Deprecated('Use setTrackSeasonsDescriptor instead')
 const SetTrackSeasons$json = {

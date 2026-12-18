@@ -41,6 +41,10 @@ class _ThemeTabState extends ConsumerState<ThemeTab> {
   late (String, String) _saved;
   String? _serverError;
   PreviewMode _mode = PreviewMode.phone;
+  final _unparsed = <String>{};
+
+  void _setUnparsed(String key, bool bad) =>
+      setState(() => bad ? _unparsed.add(key) : _unparsed.remove(key));
 
   (String, String) _savedOf(pb.ResolvedTheme? current) {
     if (current == null) return (defaultSkinId, '');
@@ -139,6 +143,7 @@ class _ThemeTabState extends ConsumerState<ThemeTab> {
         live &&
         !_saving &&
         errors.isEmpty &&
+        _unparsed.isEmpty &&
         failing.isEmpty &&
         widget.dirty.value;
 
@@ -149,6 +154,7 @@ class _ThemeTabState extends ConsumerState<ThemeTab> {
       enabled: !_saving,
       errors: errors,
       failures: failing,
+      onInvalid: _setUnparsed,
       onChanged: (key, json) => _edit(() {
         if (json == null) {
           _values.remove(key);
@@ -164,6 +170,7 @@ class _ThemeTabState extends ConsumerState<ThemeTab> {
       enabled: !_saving,
       onSkin: _setSkin,
       onValues: (v) => _edit(() => _values = v),
+      onJsonInvalid: (bad) => _setUnparsed('json', bad),
     );
     final contrast = ContrastPanel(results: results, tokens: theme.tokens);
     final modes = _ModeTabs(
@@ -173,7 +180,11 @@ class _ThemeTabState extends ConsumerState<ThemeTab> {
     final saveBar = _SaveBar(
       problem:
           _serverError ??
-          (errors.isNotEmpty
+          (_unparsed.contains('json')
+              ? 'Fix the JSON to save'
+              : _unparsed.isNotEmpty
+              ? 'Finish typing the colour to save'
+              : errors.isNotEmpty
               ? 'Fix the invalid tokens to save'
               : failing.isEmpty
               ? null
@@ -312,6 +323,7 @@ class _Toolbar extends StatelessWidget {
     required this.enabled,
     required this.onSkin,
     required this.onValues,
+    required this.onJsonInvalid,
   });
 
   final Map<String, Skin> skins;
@@ -320,6 +332,7 @@ class _Toolbar extends StatelessWidget {
   final bool enabled;
   final ValueChanged<String> onSkin;
   final ValueChanged<Map<String, Object?>> onValues;
+  final ValueChanged<bool> onJsonInvalid;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -360,7 +373,12 @@ class _Toolbar extends StatelessWidget {
           ),
         ],
       ),
-      _AdvancedJson(values: values, enabled: enabled, onValues: onValues),
+      _AdvancedJson(
+        values: values,
+        enabled: enabled,
+        onValues: onValues,
+        onInvalid: onJsonInvalid,
+      ),
     ],
   );
 }
@@ -370,11 +388,13 @@ class _AdvancedJson extends StatefulWidget {
     required this.values,
     required this.enabled,
     required this.onValues,
+    required this.onInvalid,
   });
 
   final Map<String, Object?> values;
   final bool enabled;
   final ValueChanged<Map<String, Object?>> onValues;
+  final ValueChanged<bool> onInvalid;
 
   @override
   State<_AdvancedJson> createState() => _AdvancedJsonState();
@@ -398,7 +418,14 @@ class _AdvancedJsonState extends State<_AdvancedJson> {
   @override
   void didUpdateWidget(_AdvancedJson old) {
     super.didUpdateWidget(old);
-    if (!_focus.hasFocus) _c.text = _pretty(widget.values);
+    if (_focus.hasFocus) return;
+    _c.text = _pretty(widget.values);
+    if (_error != null) {
+      _error = null;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => widget.onInvalid(false),
+      );
+    }
   }
 
   @override
@@ -411,6 +438,7 @@ class _AdvancedJsonState extends State<_AdvancedJson> {
   void _changed(String s) {
     if (s.trim().isEmpty) {
       setState(() => _error = null);
+      widget.onInvalid(false);
       widget.onValues({});
       return;
     }
@@ -418,9 +446,11 @@ class _AdvancedJsonState extends State<_AdvancedJson> {
       final v = jsonDecode(s);
       if (v is! Map) throw const FormatException('expected a JSON object');
       setState(() => _error = null);
+      widget.onInvalid(false);
       widget.onValues(v.cast<String, Object?>());
     } on FormatException catch (e) {
       setState(() => _error = 'Not valid JSON: ${e.message}');
+      widget.onInvalid(true);
     }
   }
 

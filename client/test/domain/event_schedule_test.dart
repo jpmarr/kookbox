@@ -107,6 +107,18 @@ void main() {
     );
   });
 
+  test('overlaps look as far ahead as a one-off and ignore the past', () {
+    final xmas = yearly('x', (12, 1), (12, 26));
+    expect(
+      overlaps(xmas, once('f', '2029-12-10T00:00', '2029-12-11T00:00'), now),
+      isTrue,
+    );
+    expect(
+      overlaps(xmas, once('p', '2025-12-10T00:00', '2025-12-11T00:00'), now),
+      isFalse,
+    );
+  });
+
   test('the winner matches the server: priority, then the lower id', () {
     expect(
       winsOver(yearly('b', (1, 1), (1, 2), p: 5), yearly('a', (1, 1), (1, 2))),

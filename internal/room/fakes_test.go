@@ -530,6 +530,7 @@ type subscriber struct {
 	progress      bool
 	windows       []*kookboxv1.PolicyWindow
 	eventsChanged int
+	noRoomEvents  bool
 	theme         *kookboxv1.ResolvedTheme
 	user          string
 	display       int64
@@ -547,6 +548,7 @@ func (s *subscriber) Principal() auth.Principal {
 func (s *subscriber) ReplayBudget() int   { return s.budget }
 func (s *subscriber) PolicyWindows() bool { return s.policy }
 func (s *subscriber) Progress() bool      { return s.progress }
+func (s *subscriber) RoomEvents() bool    { return !s.noRoomEvents }
 
 func (s *subscriber) Joined(ok *kookboxv1.JoinRoomResult, err *kookboxv1.Error) bool {
 	s.mu.Lock()
@@ -576,8 +578,8 @@ func (s *subscriber) Deliver(ev *kookboxv1.Event) bool {
 		return true
 	}
 	if ev.GetRoomEventsChanged() != nil {
-		if ev.GetSeq() != 0 {
-			s.fail("room events changed with seq %d", ev.GetSeq())
+		if ev.GetSeq() != 0 || s.noRoomEvents {
+			s.fail("room events changed with seq %d to a subscriber that wants it: %v", ev.GetSeq(), !s.noRoomEvents)
 		}
 		s.eventsChanged++
 		return true

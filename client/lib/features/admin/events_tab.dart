@@ -21,6 +21,7 @@ import 'theme_preview.dart';
 
 final roomEventsProvider = FutureProvider.autoDispose
     .family<pb.ListRoomEventsResult, String>((ref, roomId) {
+      ref.watch(roomJoinsProvider(roomId));
       final live = ref.watch(
         roomProvider(roomId).select((v) => v.status == LinkStatus.live),
       );
@@ -77,9 +78,12 @@ ResolvedTheme previewTheme(
 );
 
 class EventsTab extends ConsumerStatefulWidget {
-  const EventsTab({super.key, required this.roomId});
+  const EventsTab({super.key, required this.roomId, this.formDirty});
 
   final String roomId;
+
+  /// Kept true while an open event form has unsaved changes.
+  final ValueNotifier<bool>? formDirty;
 
   @override
   ConsumerState<EventsTab> createState() => _EventsTabState();
@@ -93,11 +97,17 @@ class _EventsTabState extends ConsumerState<EventsTab> {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         fullscreenDialog: true,
-        builder: (_) =>
-            EventFormPage(roomId: widget.roomId, initial: event, list: list),
+        builder: (_) => EventFormPage(
+          roomId: widget.roomId,
+          initial: event,
+          list: list,
+          dirty: widget.formDirty,
+        ),
       ),
     );
-    if (mounted) ref.invalidate(roomEventsProvider(widget.roomId));
+    if (!mounted) return;
+    widget.formDirty?.value = false;
+    ref.invalidate(roomEventsProvider(widget.roomId));
   }
 
   @override
@@ -128,7 +138,7 @@ class _EventsTabState extends ConsumerState<EventsTab> {
   }
 
   Widget _body(pb.ListRoomEventsResult list) {
-    final now = civilNow();
+    final now = parseLocal(list.nowLocal) ?? civilNow();
     final active = list.activeIds.toSet();
     final base = RoomThemeBase.of(ref, widget.roomId);
     final byPhase = <EventPhase, List<pb.RoomEvent>>{};

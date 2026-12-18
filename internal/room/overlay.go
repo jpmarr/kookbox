@@ -43,11 +43,12 @@ const (
 type (
 	msgEventTick struct{ gen int }
 	msgPutEvent  struct {
-		ctx   context.Context
-		by    string
-		event StoredEvent
-		local *[2]string
-		reply chan *kookboxv1.Error
+		ctx    context.Context
+		by     string
+		event  StoredEvent
+		local  *[2]string
+		create bool
+		reply  chan *kookboxv1.Error
 	}
 	msgDeleteEvent struct {
 		ctx   context.Context
@@ -96,7 +97,7 @@ func (r *Room) PutRoomEvent(ctx context.Context, p auth.Principal, req *kookboxv
 	if e != nil {
 		return nil, e
 	}
-	if e := r.ask(ctx, msgPutEvent{ctx: ctx, by: p.UserID, event: ev, local: local, reply: make(chan *kookboxv1.Error, 1)}); e != nil {
+	if e := r.ask(ctx, msgPutEvent{ctx: ctx, by: p.UserID, event: ev, local: local, create: req.GetCreateOnly(), reply: make(chan *kookboxv1.Error, 1)}); e != nil {
 		return nil, e
 	}
 	return &kookboxv1.PutRoomEventResult{}, nil
@@ -300,7 +301,10 @@ func (r *Room) compile(skin *theme.Schema, stored []StoredEvent, warn bool) []th
 // unreadable reports contrast failures the candidate theme and events add or worsen; existing ones may stay.
 func (r *Room) unreadable(skin *theme.Schema, tokens theme.Tokens, events []theme.Event) *kookboxv1.Error {
 	now := time.Now()
-	before := theme.Violations(r.theme.skin, r.theme.tokens, r.ov.all, now, r.q.loc)
+	var before []theme.Violation
+	if skin.ID == r.theme.skin.ID {
+		before = theme.Violations(r.theme.skin, r.theme.tokens, r.ov.all, now, r.q.loc)
+	}
 	after := theme.Violations(skin, tokens, events, now, r.q.loc)
 	if regs := theme.Regressions(before, after); len(regs) > 0 {
 		return invalidErr(theme.ViolationErrors(regs))
@@ -542,6 +546,10 @@ func (r *Room) putEvent(ctx context.Context, m msgPutEvent) error {
 		m.reply <- e
 		return nil
 	}
+	if m.create && slices.ContainsFunc(r.ov.stored, func(e StoredEvent) bool { return e.ID == m.event.ID }) {
+		m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_CONFLICT, "another event already uses the id "+m.event.ID)
+		return nil
+	}
 	if _, errs := r.theme.skin.Validate(m.event.Patch); len(errs) > 0 {
 		m.reply <- invalidErr(theme.Errors(errs))
 		return nil
@@ -559,9 +567,11 @@ func (r *Room) putEvent(ctx context.Context, m msgPutEvent) error {
 		}
 	}
 	stored := append(slices.DeleteFunc(slices.Clone(r.ov.stored), func(e StoredEvent) bool { return e.ID == m.event.ID }), m.event)
-	if e := r.unreadable(r.theme.skin, r.theme.tokens, r.compile(r.theme.skin, stored, false)); e != nil {
-		m.reply <- e
-		return nil
+	if m.event.Enabled {
+		if e := r.unreadable(r.theme.skin, r.theme.tokens, r.compile(r.theme.skin, stored, false)); e != nil {
+			m.reply <- e
+			return nil
+		}
 	}
 	if err := r.cfg.Store.PutEvent(m.ctx, r.cfg.ID, m.event, m.by, time.Now()); err != nil {
 		r.log.Error("saving an event", "err", err)
@@ -607,7 +617,8 @@ func (r *Room) listEvents(m msgListEvents) {
 	for _, e := range r.ov.stored {
 		m.out.Events = append(m.out.Events, protoEvent(e, r.q.loc))
 	}
-	m.out.TimeZone = r.zoneName(time.Now())
+	now := time.Now()
+	m.out.TimeZone, m.out.NowLocal = r.zoneName(now), now.In(r.q.loc).Format(localLayout)
 	for _, e := range r.theme.events {
 		m.out.ActiveIds = append(m.out.ActiveIds, e.ID)
 	}
@@ -653,7 +664,7 @@ func (r *Room) broadcastEventsChanged() {
 	ev := &kookboxv1.Event{RoomId: r.cfg.Slug, AtUnixMs: time.Now().UnixMilli(),
 		Body: &kookboxv1.Event_RoomEventsChanged{RoomEventsChanged: &kookboxv1.RoomEventsChanged{}}}
 	for sub := range r.subs {
-		if !sub.Deliver(ev) {
+		if sub.RoomEvents() && !sub.Deliver(ev) {
 			r.dropSub(sub)
 		}
 	}

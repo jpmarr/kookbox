@@ -61,6 +61,7 @@ class TokenEditor extends StatelessWidget {
     this.failures = const [],
     this.enabled = true,
     this.groups,
+    this.onInvalid,
   });
 
   final Skin skin;
@@ -73,6 +74,9 @@ class TokenEditor extends StatelessWidget {
 
   /// Only these groups, when set.
   final Set<String>? groups;
+
+  /// Told when a typed value can't be used yet, and when it can again.
+  final void Function(String key, bool invalid)? onInvalid;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -107,6 +111,9 @@ class TokenEditor extends StatelessWidget {
                       ],
                       tokens: tokens,
                       onChanged: (v) => onChanged(s.key, v),
+                      onInvalid: onInvalid == null
+                          ? null
+                          : (bad) => onInvalid!(s.key, bad),
                     ),
                 ],
               ),
@@ -142,6 +149,7 @@ class TokenRow extends StatelessWidget {
     this.enabled = true,
     this.error,
     this.failures = const [],
+    this.onInvalid,
   });
 
   final TokenSpec spec;
@@ -151,9 +159,17 @@ class TokenRow extends StatelessWidget {
   final ThemeTokens tokens;
   final String? error;
   final List<ContrastResult> failures;
+  final ValueChanged<bool>? onInvalid;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => _row(
+      context,
+      stacked: box.maxWidth < 440 && (value is double || value is String),
+    ),
+  );
+
+  Widget _row(BuildContext context, {required bool stacked}) {
     final t = context.tokens;
     final ink = t.color(Tk.onSurface);
     final accent = t.color(Tk.accent);
@@ -232,11 +248,12 @@ class TokenRow extends StatelessWidget {
                     onPressed: () => onChanged(formatHexColor(suggestion)),
                     child: Text('Try ${formatHexColor(suggestion)}'),
                   ),
+                if (stacked) _control(context, fill: true),
               ],
             ),
           ),
           const SizedBox(width: 8),
-          _control(context),
+          if (!stacked) _control(context),
           IconButton(
             key: Key('reset-${spec.key}'),
             tooltip: 'Reset',
@@ -291,15 +308,16 @@ class TokenRow extends StatelessWidget {
     }, size: 18);
   }
 
-  Widget _control(BuildContext context) => switch (value) {
+  Widget _control(BuildContext context, {bool fill = false}) => switch (value) {
     final Color c => _HexField(
       key: Key('hex-${spec.key}'),
       value: formatHexColor(c),
       enabled: enabled,
       onChanged: onChanged,
+      onInvalid: onInvalid,
     ),
     final double n => SizedBox(
-      width: 210,
+      width: fill ? double.infinity : 210,
       child: Row(
         children: [
           Expanded(
@@ -354,11 +372,13 @@ class _HexField extends StatefulWidget {
     required this.value,
     required this.onChanged,
     this.enabled = true,
+    this.onInvalid,
   });
 
   final String value;
   final ValueChanged<Object?> onChanged;
   final bool enabled;
+  final ValueChanged<bool>? onInvalid;
 
   @override
   State<_HexField> createState() => _HexFieldState();
@@ -367,6 +387,24 @@ class _HexField extends StatefulWidget {
 class _HexFieldState extends State<_HexField> {
   late final _c = TextEditingController(text: widget.value);
   final _focus = FocusNode();
+  bool _invalid = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() {
+      if (!_focus.hasFocus && _invalid) {
+        _c.text = widget.value;
+        _mark(false);
+      }
+    });
+  }
+
+  void _mark(bool invalid) {
+    if (invalid == _invalid) return;
+    setState(() => _invalid = invalid);
+    widget.onInvalid?.call(invalid);
+  }
 
   @override
   void didUpdateWidget(_HexField old) {
@@ -383,6 +421,7 @@ class _HexFieldState extends State<_HexField> {
 
   void _commit(String s) {
     final c = parseHexColor(s.trim());
+    _mark(c == null);
     if (c != null) widget.onChanged(formatHexColor(c));
   }
 
@@ -394,13 +433,17 @@ class _HexFieldState extends State<_HexField> {
       focusNode: _focus,
       enabled: widget.enabled,
       style: const TextStyle(fontFamily: 'monospace', fontSize: 12.5),
-      decoration: const InputDecoration(
+      decoration: InputDecoration(
         isDense: true,
-        contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-        border: OutlineInputBorder(),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        border: const OutlineInputBorder(),
+        errorText: _invalid ? '#RRGGBB' : null,
       ),
       onChanged: _commit,
-      onSubmitted: (_) => _c.text = widget.value,
+      onSubmitted: (_) {
+        _c.text = widget.value;
+        _mark(false);
+      },
     ),
   );
 }

@@ -171,3 +171,32 @@ func TestRegressionsAllowExistingFailuresButNotWorseOnes(t *testing.T) {
 		t.Fatalf("new failure allowed")
 	}
 }
+
+func TestRegressionsAreExcusedOnlyBySubsetsOfTheSameEvents(t *testing.T) {
+	v := func(r float64, ids ...string) Violation {
+		return Violation{Events: ids, Failure: Failure{"Dedications", r, 4.5}}
+	}
+	before := []Violation{v(1, "legacy")}
+	if r := Regressions(before, []Violation{v(3)}); len(r) != 1 {
+		t.Fatal("a legacy event's failure excused a new one in the room theme")
+	}
+	if r := Regressions(before, []Violation{v(3, "other")}); len(r) != 1 {
+		t.Fatal("a legacy event's failure excused one in an unrelated event")
+	}
+	if r := Regressions(before, []Violation{v(1, "fresh", "legacy")}); len(r) != 0 {
+		t.Fatalf("overlapping a legacy failure without worsening it was rejected: %v", r)
+	}
+}
+
+func TestReachableSetsSeeYearlyWindowsAgainAfterTheLastOneOff(t *testing.T) {
+	now := time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)
+	xmas := Event{ID: "xmas", Enabled: true, Schedule: Schedule{Yearly: &Window{MonthDay{12, 1}, MonthDay{12, 26}}}}
+	mask := balloonEvent("mask", 5, now.AddDate(-1, 0, 0), now.AddDate(1, 0, 10), nil)
+	var keys []string
+	for _, set := range ReachableSets([]Event{xmas, mask}, now, time.UTC) {
+		keys = append(keys, strings.Join(eventIDs(set), "+"))
+	}
+	if !slices.Contains(keys, "xmas") {
+		t.Fatalf("sets %q never show xmas without the one-off", keys)
+	}
+}

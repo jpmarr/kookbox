@@ -67,6 +67,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/admin/:id',
+        onExit: (context, _) => confirmLeavingAdmin(context),
         builder: (_, state) => AdminPage(
           roomId: state.pathParameters['id']!,
           events: state.uri.queryParameters['tab'] == 'events',

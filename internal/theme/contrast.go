@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -72,9 +73,9 @@ func luminance(c rgb) float64 {
 	return 0.2126*lin(c[0]) + 0.7152*lin(c[1]) + 0.0722*lin(c[2])
 }
 
-// CompositeRatio is the WCAG 2 contrast of fg over layers painted back to front on base, itself on black.
+// CompositeRatio is the WCAG 2 contrast of fg over layers painted back to front on base, whose alpha is ignored as the shaders do.
 func CompositeRatio(base string, layers []ColorLayer, fg ColorLayer) float64 {
-	under := ColorLayer{base, 1}.over(rgb{})
+	_, under := parseARGB(base)
 	for _, l := range layers {
 		under = l.over(under)
 	}
@@ -142,14 +143,15 @@ func eventIDs(events []Event) []string {
 	return out
 }
 
-// ReachableSets lists each distinct set of enabled events active together from now for a year, or until the last one-off ends.
+// ReachableSets lists each distinct set of enabled events active together from now until a year after the last one-off ends.
 func ReachableSets(events []Event, now time.Time, loc *time.Location) [][]Event {
-	end := now.Add(sweepHorizon)
+	last := now
 	for _, e := range events {
-		if e.Enabled && e.Schedule.Yearly == nil && e.Schedule.Until.After(end) {
-			end = e.Schedule.Until
+		if e.Enabled && e.Schedule.Yearly == nil && e.Schedule.Until.After(last) {
+			last = e.Schedule.Until
 		}
 	}
+	end := last.Add(sweepHorizon)
 	seen := map[string]bool{}
 	var out [][]Event
 	for t, i := now, 0; i < maxSweep; i++ {
@@ -177,21 +179,27 @@ func Violations(s *Schema, room Tokens, events []Event, now time.Time, loc *time
 	return out
 }
 
-// Regressions are the violations in after on a pair that had none before, or lower than its worst before.
+// Regressions are the violations in after that no violation before excuses: one on the same pair, from a subset of
+// the same events, at least as bad.
 func Regressions(before, after []Violation) []Violation {
-	worst := map[string]float64{}
-	for _, v := range before {
-		if w, ok := worst[v.Label]; !ok || v.Ratio < w {
-			worst[v.Label] = v.Ratio
-		}
-	}
 	var out []Violation
 	for _, v := range after {
-		if w, ok := worst[v.Label]; !ok || v.Ratio < w-1e-9 {
+		if !slices.ContainsFunc(before, func(b Violation) bool {
+			return b.Label == v.Label && b.Ratio <= v.Ratio+1e-9 && subset(b.Events, v.Events)
+		}) {
 			out = append(out, v)
 		}
 	}
 	return out
+}
+
+func subset(a, b []string) bool {
+	for _, id := range a {
+		if !slices.Contains(b, id) {
+			return false
+		}
+	}
+	return true
 }
 
 // ViolationErrors renders violations one per line, sorted.

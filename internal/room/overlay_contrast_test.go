@@ -125,3 +125,38 @@ func TestEventEditsAreAnnounced(t *testing.T) {
 		checkModel(t, f.r, f.sub)
 	})
 }
+
+func TestEventPutsCanRefuseToReplaceAndDisablingIsAlwaysAllowed(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := quotaRoom(t, nil)
+		f.mustPutEvent(t, onceEvent("party", 0, time.Hour, 2*time.Hour, `{"color.accent":"#FFD54A"}`))
+		_, e := f.r.PutRoomEvent(context.Background(), auth.Principal{UserID: "own"},
+			&kookboxv1.PutRoomEvent{Event: onceEvent("party", 0, time.Hour, 2*time.Hour, `{}`), CreateOnly: true})
+		if code(e) != conflict {
+			t.Fatalf("create over an existing id: %v", e)
+		}
+
+		f.mustPutEvent(t, onceEvent("mask", 9, time.Hour, 3*time.Hour, `{"color.onBalloon":"#000000"}`))
+		f.mustPutEvent(t, onceEvent("grey", 1, time.Hour, 3*time.Hour, `{"color.balloon":"#AAAAAA","color.onBalloon":"#555555"}`))
+		off := onceEvent("mask", 9, time.Hour, 3*time.Hour, `{"color.onBalloon":"#000000"}`)
+		off.Enabled = false
+		if e := f.putEvent("own", off); e != nil {
+			t.Fatalf("disabling a masking event: %v", e)
+		}
+		if now := f.listEvents(t).GetNowLocal(); len(now) != len("2006-01-02T15:04") {
+			t.Fatalf("now_local %q", now)
+		}
+	})
+}
+
+func TestOnlySubscribersThatAskGetEventsChanged(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := quotaRoom(t, nil)
+		f.sub.mu.Lock()
+		f.sub.noRoomEvents = true
+		f.sub.mu.Unlock()
+		f.mustPutEvent(t, onceEvent("later", 0, time.Hour, 2*time.Hour, `{}`))
+		synctest.Wait()
+		checkModel(t, f.r, f.sub)
+	})
+}

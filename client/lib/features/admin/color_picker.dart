@@ -34,6 +34,7 @@ class _ColorDialog extends StatefulWidget {
 class _ColorDialogState extends State<_ColorDialog> {
   late HSVColor _hsv = HSVColor.fromColor(widget.initial);
   late final _hex = TextEditingController(text: formatHexColor(widget.initial));
+  bool _hexInvalid = false;
 
   @override
   void dispose() {
@@ -43,6 +44,7 @@ class _ColorDialogState extends State<_ColorDialog> {
 
   void _set(HSVColor v) => setState(() {
     _hsv = v;
+    _hexInvalid = false;
     _hex.text = formatHexColor(v.toColor());
   });
 
@@ -102,12 +104,16 @@ class _ColorDialogState extends State<_ColorDialog> {
                   child: TextField(
                     key: const Key('picker-hex'),
                     controller: _hex,
-                    decoration: const InputDecoration(labelText: '#AARRGGBB'),
+                    decoration: InputDecoration(
+                      labelText: '#AARRGGBB',
+                      errorText: _hexInvalid ? 'Not a colour' : null,
+                    ),
                     onChanged: (s) {
                       final c = parseHexColor(s.trim());
-                      if (c != null) {
-                        setState(() => _hsv = HSVColor.fromColor(c));
-                      }
+                      setState(() {
+                        _hexInvalid = c == null;
+                        if (c != null) _hsv = HSVColor.fromColor(c);
+                      });
                     },
                   ),
                 ),
@@ -123,7 +129,7 @@ class _ColorDialogState extends State<_ColorDialog> {
         ),
         FilledButton(
           key: const Key('picker-done'),
-          onPressed: () => Navigator.pop(context, colour),
+          onPressed: _hexInvalid ? null : () => Navigator.pop(context, colour),
           child: const Text('Use colour'),
         ),
       ],

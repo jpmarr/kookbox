@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'dart:math';
+
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -46,7 +48,10 @@ class EventFormPage extends ConsumerStatefulWidget {
     required this.roomId,
     required this.list,
     this.initial,
+    this.dirty,
   });
+
+  final ValueNotifier<bool>? dirty;
 
   final String roomId;
   final pb.ListRoomEventsResult list;
@@ -71,6 +76,10 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
   final _dropped = <String>[];
   late final List<int> _savedBytes;
   bool _stack = false, _saving = false;
+  final _unparsed = <String>{};
+  late final DateTime _now = parseLocal(widget.list.nowLocal) ?? civilNow();
+  pb.EventSpan? _instants;
+  (DateTime, DateTime)? _instantsAt;
   String? _serverError;
 
   bool get _isNew => widget.initial == null;
@@ -100,15 +109,22 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
     };
     _dropped.addAll(raw.keys.where((k) => !specs.containsKey(k)));
 
-    final now = civilNow();
+    final now = _now;
     final hour = DateTime.utc(now.year, now.month, now.day, now.hour + 1);
     final span = e.hasOnce() ? onceSpan(e.once) : null;
     _kind = e.hasYearly() ? _Kind.yearly : _Kind.once;
     _from = span?.$1 ?? hour;
     _until = span?.$2 ?? hour.add(const Duration(hours: 3));
+    if (span != null && e.once.startsAtUnixMs != 0) {
+      _instants = pb.EventSpan(
+        startsAtUnixMs: e.once.startsAtUnixMs,
+        endsAtUnixMs: e.once.endsAtUnixMs,
+      );
+      _instantsAt = span;
+    }
     _yearFrom = e.hasYearly() ? e.yearly.start : pb.MonthDay(month: 12, day: 1);
     _yearTo = e.hasYearly() ? e.yearly.end : pb.MonthDay(month: 12, day: 26);
-    _savedBytes = _isNew ? const [] : _build().writeToBuffer();
+    _savedBytes = _build().writeToBuffer();
   }
 
   @override
@@ -138,18 +154,19 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       seasonShare: _tagList.isEmpty ? 0 : _share,
     );
     if (_kind == _Kind.once) {
-      e.once = pb.EventSpan(
-        startsLocal: formatLocal(_from),
-        endsLocal: formatLocal(_until),
-      );
+      e.once = _instantsAt == (_from, _until)
+          ? _instants!
+          : pb.EventSpan(
+              startsLocal: formatLocal(_from),
+              endsLocal: formatLocal(_until),
+            );
     } else {
       e.yearly = pb.YearlyWindow(start: _yearFrom, end: _yearTo);
     }
     return e;
   }
 
-  bool get _dirty =>
-      _isNew || !listEquals(_build().writeToBuffer(), _savedBytes);
+  bool get _dirty => !listEquals(_build().writeToBuffer(), _savedBytes);
 
   String? get _problem {
     if (_name.text.trim().isEmpty) return 'Give the event a name';
@@ -176,7 +193,14 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
     try {
       await ref
           .read(roomProvider(widget.roomId).notifier)
-          .send(pb.Command(putRoomEvent: pb.PutRoomEvent(event: _build())));
+          .send(
+            pb.Command(
+              putRoomEvent: pb.PutRoomEvent(
+                event: _build(),
+                createOnly: _isNew,
+              ),
+            ),
+          );
     } on CommandError catch (e) {
       error = e.error.detail.isEmpty ? '$e' : e.error.detail;
     } catch (e) {
@@ -272,8 +296,8 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
     final day = await showDatePicker(
       context: context,
       initialDate: DateTime(current.year, current.month, current.day),
-      firstDate: DateTime(DateTime.now().year - 1),
-      lastDate: DateTime(DateTime.now().year + 5, 12, 31),
+      firstDate: DateTime(min(_now.year - 1, current.year)),
+      lastDate: DateTime(max(_now.year + 5, current.year), 12, 31),
     );
     if (day == null || !mounted) return;
     final time = await showTimePicker(
@@ -308,7 +332,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         if (e.id != widget.initial?.id && e.id != event.id) e,
     ];
     final active = list.activeIds.toSet();
-    final now = civilNow();
+    final now = _now;
     final stackWith = _stack
         ? [
             for (final e in others)
@@ -323,34 +347,51 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       pairs,
       resolveTheme(_base.skin, room: _base.room).tokens,
     );
-    final results = checkContrast(pairs, theme.tokens);
-    final failing = !_enabled
-        ? const <ContrastResult>[]
-        : [
-            ...newFailures(
-              baseline,
-              checkContrast(pairs, previewTheme(_base, event, const []).tokens),
-            ),
-            for (final o in others)
-              if (o.enabled && overlaps(event, o, now))
-                for (final f in newFailures(
-                  baseline,
-                  checkContrast(pairs, previewTheme(_base, event, [o]).tokens),
-                ))
-                  if (!f.passes) f,
-          ];
-    final failingLabels = {for (final f in failing) f.pair.label};
+    final alone = previewTheme(_base, event, const []).tokens;
+    final combos = [
+      (null, alone),
+      for (final o in others)
+        if (o.enabled && overlaps(event, o, now))
+          (
+            o.name.isEmpty ? o.id : o.name,
+            previewTheme(_base, event, [o]).tokens,
+          ),
+    ];
+    final worst = <String, ContrastResult>{};
+    final failing = <String, ContrastResult>{};
+    String? clash;
+    for (final (who, tokens) in combos) {
+      final results = checkContrast(pairs, tokens);
+      for (final r in results) {
+        if (worst[r.pair.label] case final w? when w.ratio <= r.ratio) continue;
+        worst[r.pair.label] = r;
+      }
+      if (!_enabled) continue;
+      for (final f in newFailures(baseline, results)) {
+        if (failing[f.pair.label] case final w? when w.ratio <= f.ratio) {
+          continue;
+        }
+        failing[f.pair.label] = f;
+        if (who != null) clash ??= who;
+      }
+    }
+    final issues =
+        '${failing.length} contrast ${failing.length == 1 ? 'issue' : 'issues'}';
     final problem =
         _problem ??
+        (_unparsed.isNotEmpty ? 'Finish typing the colour to save' : null) ??
         (errors.isNotEmpty ? 'Fix the invalid tokens to save' : null) ??
-        (failingLabels.isEmpty
+        (failing.isEmpty
             ? null
-            : 'Fix ${failingLabels.length} contrast '
-                  '${failingLabels.length == 1 ? 'issue' : 'issues'} to save');
+            : clash == null
+            ? 'Fix $issues to save'
+            : 'Unreadable alongside $clash: fix $issues to save');
     final live =
         ref.watch(roomProvider(widget.roomId).select((v) => v.status)) ==
         LinkStatus.live;
-    final canSave = live && !_saving && problem == null && _dirty;
+    final dirty = _dirty;
+    widget.dirty?.value = dirty && !_saving;
+    final canSave = live && !_saving && problem == null && dirty;
 
     final form = <Widget>[
       _section('Event', [
@@ -491,14 +532,13 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
         const SizedBox(height: 8),
         TokenEditor(
           skin: _base.skin,
-          tokens: theme.tokens,
+          tokens: alone,
           overridden: _patch.keys.toSet(),
           enabled: !_saving,
           errors: errors,
-          failures: [
-            for (final r in results)
-              if (failingLabels.contains(r.pair.label)) r,
-          ],
+          failures: failing.values.toList(),
+          onInvalid: (key, bad) =>
+              setState(() => bad ? _unparsed.add(key) : _unparsed.remove(key)),
           onChanged: (key, json) => _edit(() {
             if (json == null) {
               _patch.remove(key);
@@ -531,16 +571,7 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
           ),
         ),
         const SizedBox(height: 14),
-        ContrastPanel(
-          results: [
-            for (final r in results)
-              if (failingLabels.contains(r.pair.label) || r.passes) r,
-            ...failing.where(
-              (f) => !results.any((r) => r.pair.label == f.pair.label),
-            ),
-          ],
-          tokens: theme.tokens,
-        ),
+        ContrastPanel(results: worst.values.toList(), tokens: alone),
       ],
     );
 
@@ -663,9 +694,13 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
   Widget _timeRow(String label, String key, DateTime at, VoidCallback onTap) =>
       Padding(
         padding: const EdgeInsets.only(bottom: 8),
-        child: Row(
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
           children: [
-            Expanded(child: Text(label)),
+            Text(label),
             OutlinedButton.icon(
               key: Key(key),
               onPressed: _saving ? null : onTap,

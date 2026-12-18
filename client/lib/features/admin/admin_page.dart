@@ -15,6 +15,10 @@ String adminPath(String roomId, {bool events = false}) => Uri(
   queryParameters: events ? const {'tab': 'events'} : null,
 ).toString();
 
+/// Asks before leaving the admin page with unsaved work; for the route's onExit.
+Future<bool> confirmLeavingAdmin(BuildContext context) async =>
+    await _AdminPageState._open?._confirmLeave() ?? true;
+
 class AdminPage extends ConsumerStatefulWidget {
   const AdminPage({super.key, required this.roomId, this.events = false});
 
@@ -26,22 +30,36 @@ class AdminPage extends ConsumerStatefulWidget {
 }
 
 class _AdminPageState extends ConsumerState<AdminPage> {
+  static _AdminPageState? _open;
   final _dirty = ValueNotifier(false);
+  final _formDirty = ValueNotifier(false);
   late bool _eventsOpened = widget.events;
 
   @override
+  void initState() {
+    super.initState();
+    _open = this;
+  }
+
+  @override
   void dispose() {
+    if (_open == this) _open = null;
     _dirty.dispose();
+    _formDirty.dispose();
     super.dispose();
   }
 
   Future<bool> _confirmLeave() async {
-    if (!_dirty.value) return true;
+    if (!_dirty.value && !_formDirty.value) return true;
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Discard theme changes?'),
-        content: const Text("The room theme draft hasn't been saved."),
+        title: const Text('Discard unsaved changes?'),
+        content: Text(
+          _dirty.value
+              ? "The room theme draft hasn't been saved."
+              : "The event you're editing hasn't been saved.",
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),
@@ -56,10 +74,6 @@ class _AdminPageState extends ConsumerState<AdminPage> {
       ),
     );
     return ok == true;
-  }
-
-  Future<void> _go(String location) async {
-    if (await _confirmLeave() && mounted) context.go(location);
   }
 
   @override
@@ -79,7 +93,7 @@ class _AdminPageState extends ConsumerState<AdminPage> {
             key: const Key('admin-back'),
             tooltip: 'Back to the room',
             icon: const Icon(Icons.arrow_back),
-            onPressed: () => _go(roomPath),
+            onPressed: () => context.go(roomPath),
           ),
           const SizedBox(width: 4),
           Expanded(
@@ -129,7 +143,7 @@ class _AdminPageState extends ConsumerState<AdminPage> {
         child: PopScope(
           canPop: false,
           onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) _go(roomPath);
+            if (!didPop) context.go(roomPath);
           },
           child: Scaffold(
             body: SafeArea(
@@ -142,10 +156,6 @@ class _AdminPageState extends ConsumerState<AdminPage> {
                       key: const Key('admin-tabs'),
                       isScrollable: true,
                       tabAlignment: TabAlignment.start,
-                      onTap: (i) => Router.neglect(
-                        context,
-                        () => context.go(adminPath(roomId, events: i == 1)),
-                      ),
                       tabs: const [
                         Tab(text: 'Theme'),
                         Tab(text: 'Events'),
@@ -167,7 +177,10 @@ class _AdminPageState extends ConsumerState<AdminPage> {
                                 children: [
                                   ThemeTab(roomId: roomId, dirty: _dirty),
                                   if (_eventsOpened)
-                                    EventsTab(roomId: roomId)
+                                    EventsTab(
+                                      roomId: roomId,
+                                      formDirty: _formDirty,
+                                    )
                                   else
                                     const SizedBox.shrink(),
                                 ],

@@ -1,3 +1,4 @@
+import 'package:fixnum/fixnum.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/protocol/protocol.dart' as pb;
 import 'package:kookbox_client/skin/registry.dart';
@@ -177,13 +178,39 @@ void main() {
     expect(save(tester, 'theme-apply').onPressed, isNull);
   });
 
+  testWidgets('a half-typed colour or broken JSON blocks Save', (tester) async {
+    wide(tester);
+    await openAdmin(tester);
+    await tester.tap(find.byKey(const Key('theme-preset-Sunset')));
+    await tester.pump();
+    expect(save(tester, 'theme-apply').onPressed, isNotNull);
+
+    await typeJson(tester, '{"color.accent": ');
+    expect(find.text('Fix the JSON to save'), findsOneWidget);
+    expect(save(tester, 'theme-apply').onPressed, isNull);
+    await typeJson(tester, '{"color.accent": "#FF7A45"}');
+    expect(save(tester, 'theme-apply').onPressed, isNotNull);
+
+    final hex = find.descendant(
+      of: find.byKey(const Key('hex-color.accent')),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(hex, '#FFAA3');
+    await tester.pump();
+    expect(find.text('Finish typing the colour to save'), findsOneWidget);
+    expect(save(tester, 'theme-apply').onPressed, isNull);
+    await tester.enterText(hex, '#FFAA33');
+    await tester.pump();
+    expect(save(tester, 'theme-apply').onPressed, isNotNull);
+  });
+
   testWidgets('leaving with an unsaved theme asks first', (tester) async {
     await openAdmin(tester);
     await tester.tap(find.byKey(const Key('theme-preset-Sunset')));
     await tester.pump();
     await tester.tap(find.byKey(const Key('admin-back')));
     await tester.pumpAndSettle();
-    expect(find.text('Discard theme changes?'), findsOneWidget);
+    expect(find.text('Discard unsaved changes?'), findsOneWidget);
     await tester.tap(find.text('Keep editing'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('admin-tabs')), findsOneWidget);
@@ -349,7 +376,12 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('event-priority-down')));
         await tester.pump();
-        expect(find.text('Fix 1 contrast issue to save'), findsOneWidget);
+        expect(
+          find.text(
+            'Unreadable alongside Christmas: fix 1 contrast issue to save',
+          ),
+          findsOneWidget,
+        );
         expect(save(tester, 'event-save').onPressed, isNull);
 
         await tester.tap(find.byKey(const Key('event-enabled')));
@@ -357,6 +389,66 @@ void main() {
         expect(save(tester, 'event-save').onPressed, isNotNull);
       },
     );
+
+    testWidgets('new events refuse to replace, edits keep exact instants', (
+      tester,
+    ) async {
+      final exact = pb.RoomEvent(
+        id: 'exact',
+        name: 'Exact',
+        enabled: true,
+        once: pb.EventSpan(
+          startsAtUnixMs: Int64(1797600000123),
+          endsAtUnixMs: Int64(1797603600456),
+          startsLocal: '2026-12-18T12:40',
+          endsLocal: '2026-12-18T13:40',
+        ),
+      );
+      final t = await openEvents(tester, [exact]);
+      await tester.tap(find.byKey(const Key('event-edit-exact')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('event-priority-up')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('event-save')));
+      await tester.pump();
+      final put = sentOf(t, (c) => c.hasPutRoomEvent()).putRoomEvent;
+      expect(put.createOnly, isFalse);
+      expect(put.event.once.startsAtUnixMs, Int64(1797600000123));
+      expect(put.event.once.startsLocal, isEmpty);
+      await finishPut(tester, t, [exact]);
+
+      await tester.tap(find.byKey(const Key('event-new')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('event-name')), 'Exact');
+      await tester.pump();
+      expect(find.text('Another event already uses this id'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('event-name')), 'Other');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('event-save')));
+      await tester.pump();
+      expect(
+        sentOf(t, (c) => c.hasPutRoomEvent()).putRoomEvent.createOnly,
+        isTrue,
+      );
+      await finishPut(tester, t);
+    });
+
+    testWidgets('the form fits a phone', (tester) async {
+      tester.view.physicalSize = const Size(390, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final browser = await openAdmin(tester, at: '/admin/main?tab=events');
+      final t = browser.transports.single;
+      await answerList(tester, t, [christmas()]);
+      await tester.tap(find.byKey(const Key('event-new')));
+      await tester.pumpAndSettle();
+      await tester.dragUntilVisible(
+        find.byKey(const Key('slider-radius.tile')),
+        find.byType(Scrollable).last,
+        const Offset(0, -300),
+      );
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets('delete asks first and sends DeleteRoomEvent', (tester) async {
       final t = await openEvents(tester, [christmas()]);
@@ -399,13 +491,17 @@ Future<void> answerList(
   await tester.pumpAndSettle();
 }
 
-Future<void> finishPut(WidgetTester tester, FakeTransport t) async {
+Future<void> finishPut(
+  WidgetTester tester,
+  FakeTransport t, [
+  List<pb.RoomEvent> after = const [],
+]) async {
   t.pushResult(
     pb.Result(
       commandId: t.sent.lastWhere((c) => c.hasPutRoomEvent()).id,
       putRoomEvent: pb.PutRoomEventResult(),
     ),
   );
-  await answerList(tester, t, const []);
+  await answerList(tester, t, after);
   expect(find.byKey(const Key('event-save')), findsNothing);
 }

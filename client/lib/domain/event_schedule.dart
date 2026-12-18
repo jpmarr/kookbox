@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import '../protocol/protocol.dart' as pb;
 
 enum EventPhase { active, upcoming, past, disabled }
@@ -45,14 +47,18 @@ String describeMonthDay(pb.MonthDay md) =>
 }
 
 /// Civil spans [start, end) touching the years around civil [now]; a yearly window's last day is included.
-List<(DateTime, DateTime)> occurrences(pb.RoomEvent e, DateTime now) {
+List<(DateTime, DateTime)> occurrences(
+  pb.RoomEvent e,
+  DateTime now, {
+  int? lastYear,
+}) {
   if (e.hasOnce()) return [?onceSpan(e.once)];
   if (!e.hasYearly()) return const [];
   final w = e.yearly;
   final wraps =
       w.end.month * 100 + w.end.day < w.start.month * 100 + w.start.day;
   return [
-    for (var y = now.year - 1; y <= now.year + 1; y++)
+    for (var y = now.year - 1; y <= (lastYear ?? now.year + 1); y++)
       (
         DateTime.utc(y, w.start.month, w.start.day),
         DateTime.utc(wraps ? y + 1 : y, w.end.month, w.end.day + 1),
@@ -86,10 +92,18 @@ String scheduleSummary(pb.RoomEvent e) {
   return 'Once · ${describeLocal(span.$1)} → ${describeLocal(span.$2)}';
 }
 
+/// Whether the two can still be on together after [now].
 bool overlaps(pb.RoomEvent a, pb.RoomEvent b, DateTime now) {
-  for (final (s1, e1) in occurrences(a, now)) {
-    for (final (s2, e2) in occurrences(b, now)) {
-      if (s1.isBefore(e2) && s2.isBefore(e1)) return true;
+  var last = now.year + 1;
+  for (final e in [a, b]) {
+    if (e.hasOnce()) {
+      if (onceSpan(e.once) case (_, final end)) last = max(last, end.year);
+    }
+  }
+  for (final (s1, e1) in occurrences(a, now, lastYear: last)) {
+    for (final (s2, e2) in occurrences(b, now, lastYear: last)) {
+      final end = e1.isBefore(e2) ? e1 : e2;
+      if (s1.isBefore(e2) && s2.isBefore(e1) && end.isAfter(now)) return true;
     }
   }
   return false;
