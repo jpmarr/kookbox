@@ -95,7 +95,7 @@ func TestServeArt(t *testing.T) {
 		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		return rec
 	}
-	rec := get(artPath(&source.ArtRef{Source: "subsonic:home", ID: "al-1"}))
+	rec := get((&source.ArtRef{Source: "subsonic:home", ID: "al-1"}).Path())
 	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), pngBytes) {
 		t.Fatalf("png: %d", rec.Code)
 	}
@@ -104,7 +104,7 @@ func TestServeArt(t *testing.T) {
 		h.Get("Cross-Origin-Resource-Policy") != "same-origin" || h.Get("Cache-Control") != "private, no-cache" || h.Get("ETag") == "" {
 		t.Errorf("headers: %v", h)
 	}
-	req := httptest.NewRequest(http.MethodGet, artPath(&source.ArtRef{Source: "subsonic:home", ID: "al-1"}), nil)
+	req := httptest.NewRequest(http.MethodGet, (&source.ArtRef{Source: "subsonic:home", ID: "al-1"}).Path(), nil)
 	req.Header.Set("If-None-Match", h.Get("ETag"))
 	again := httptest.NewRecorder()
 	mux.ServeHTTP(again, req)

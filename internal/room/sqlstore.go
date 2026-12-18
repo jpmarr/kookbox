@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/jpmarr/kookbox/internal/library"
@@ -102,6 +103,7 @@ func (s *SQLStore) Load(ctx context.Context, roomID int64) ([]*Entry, error) {
 					ID: r.TrackID, Source: r.Source, SourceRef: canonicalRef(r.Source, r.SourceRef), Title: r.Title,
 					ArtistID: r.ArtistID.Int64, Artist: r.ArtistName.String, Album: r.AlbumTitle.String,
 					Duration: time.Duration(r.DurationMs) * time.Millisecond, Link: sourceLink(r.Source, r.SourceRef),
+					ArtID: artID(r.Source, r.ArtRef, r.AlbumID, r.AlbumArtPath),
 				},
 				Kind:        Kind(r.Kind),
 				RequestedBy: r.RequestedBy.String,
@@ -133,7 +135,7 @@ func track(ctx context.Context, q *db.Queries, id int64) (Track, error) {
 		ID: v.ID, Source: v.Source, SourceRef: canonicalRef(v.Source, v.SourceRef), Title: v.Title,
 		ArtistID: v.ArtistID.Int64, Artist: v.ArtistName.String, Album: v.AlbumTitle.String,
 		Duration: time.Duration(v.DurationMs) * time.Millisecond, Link: sourceLink(v.Source, v.SourceRef),
-		Pending: v.Admitted == 0,
+		ArtID: artID(v.Source, v.ArtRef, v.AlbumID, v.AlbumArtPath), Pending: v.Admitted == 0,
 	}, nil
 }
 
@@ -152,6 +154,17 @@ func canonicalRef(source, ref string) string {
 		return ""
 	}
 	return ref
+}
+
+// artID is the track's artwork id within its source: the album id for local files, else the stored ref.
+func artID(source string, ref sql.NullString, albumID sql.NullInt64, albumArt sql.NullString) string {
+	if source == library.Source {
+		if albumID.Valid && albumArt.Valid {
+			return strconv.FormatInt(albumID.Int64, 10)
+		}
+		return ""
+	}
+	return ref.String
 }
 
 func sourceLink(source, ref string) string {
@@ -291,6 +304,7 @@ func (s *SQLStore) AlbumTracks(ctx context.Context, source string, albumID int64
 			ID: r.ID, Source: r.Source, SourceRef: canonicalRef(r.Source, r.SourceRef), Title: r.Title,
 			ArtistID: r.ArtistID.Int64, Artist: r.ArtistName.String, Album: r.AlbumTitle.String,
 			Duration: time.Duration(r.DurationMs) * time.Millisecond, Link: sourceLink(r.Source, r.SourceRef),
+			ArtID: artID(r.Source, r.ArtRef, r.AlbumID, r.AlbumArtPath),
 		}
 	}
 	return out, nil

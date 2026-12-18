@@ -1144,9 +1144,11 @@ func (r *Room) refreshTracks(ctx context.Context) []*kookboxv1.QueueOp {
 		if err != nil || t == e.Track {
 			continue
 		}
+		old := e.Track
+		old.ArtID = t.ArtID
 		e.Track = t
 		ops = append(ops, updateOp(r.render(e)))
-		if e.key() == r.cued {
+		if old != t && e.key() == r.cued {
 			r.cued = staleCue
 		}
 	}

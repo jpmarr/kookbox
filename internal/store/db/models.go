@@ -318,6 +318,7 @@ type Track struct {
 	RemovedAt  sql.NullInt64
 	AddedBy    sql.NullString
 	Admitted   int64
+	ArtRef     sql.NullString
 }
 
 type TracksFt struct {

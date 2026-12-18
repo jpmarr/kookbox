@@ -35,9 +35,11 @@ RETURNING id;
 
 -- name: UpsertPendingTrack :one
 INSERT INTO tracks (
-    source, source_ref, title, artist_id, album_id, disc_no, track_no, duration_ms, isrc, autoplay, admitted, added_at, updated_at
+    source, source_ref, title, artist_id, album_id, disc_no, track_no, duration_ms, isrc, art_ref, autoplay, admitted,
+    added_at, updated_at
 ) VALUES (
-    @source, @source_ref, @title, @artist_id, @album_id, @disc_no, @track_no, @duration_ms, @isrc, 0, 0, @now, @now
+    @source, @source_ref, @title, @artist_id, @album_id, @disc_no, @track_no, @duration_ms, @isrc, @art_ref, 0, 0,
+    @now, @now
 )
 ON CONFLICT (source, source_ref) DO UPDATE SET
     title = excluded.title,
@@ -47,6 +49,7 @@ ON CONFLICT (source, source_ref) DO UPDATE SET
     track_no = excluded.track_no,
     duration_ms = excluded.duration_ms,
     isrc = excluded.isrc,
+    art_ref = excluded.art_ref,
     updated_at = excluded.updated_at,
     removed_at = NULL
 RETURNING id;
@@ -67,7 +70,7 @@ UPDATE tracks SET updated_at = @now, removed_at = @now WHERE id = @id AND remove
 
 -- name: GetTrackView :one
 SELECT t.id, t.source, t.source_ref, t.title, t.artist_id, t.album_id, t.disc_no, t.track_no, t.duration_ms, t.year,
-    t.isrc, t.removed_at, t.admitted,
+    t.isrc, t.removed_at, t.admitted, t.art_ref,
     ar.name AS artist_name, al.title AS album_title, al.art_path AS album_art_path
 FROM tracks t
 LEFT JOIN artists ar ON ar.id = t.artist_id
@@ -75,8 +78,8 @@ LEFT JOIN albums al ON al.id = t.album_id
 WHERE t.id = ?;
 
 -- name: ListAlbumTrackViews :many
-SELECT t.id, t.source, t.source_ref, t.title, t.artist_id, t.duration_ms,
-    ar.name AS artist_name, al.title AS album_title
+SELECT t.id, t.source, t.source_ref, t.title, t.artist_id, t.album_id, t.duration_ms, t.art_ref,
+    ar.name AS artist_name, al.title AS album_title, al.art_path AS album_art_path
 FROM tracks t
 LEFT JOIN artists ar ON ar.id = t.artist_id
 LEFT JOIN albums al ON al.id = t.album_id

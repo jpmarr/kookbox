@@ -313,7 +313,7 @@ func renderTrack(t source.Track, also []string) *kookboxv1.Track {
 		Artist:     validUTF8(t.Artist),
 		Album:      validUTF8(t.Album),
 		DurationMs: uint32(t.Duration.Milliseconds()),
-		ArtUrl:     artPath(t.Art),
+		ArtUrl:     t.Art.Path(),
 		Link:       remoteLink(t.Ref),
 		AlsoOn:     also,
 	}
