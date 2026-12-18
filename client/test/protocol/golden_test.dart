@@ -252,7 +252,10 @@ Map<String, Envelope> goldens() => {
     ),
   ),
   'command_browse_seek': command(
-    Command(id: 'c12', browse: Browse(seek: 'Bjö')),
+    Command(
+      id: 'c12',
+      browse: Browse(seek: 'Bjö'),
+    ),
   ),
   'result_ok_browse': result(
     Result(

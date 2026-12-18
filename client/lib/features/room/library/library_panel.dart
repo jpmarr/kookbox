@@ -1,0 +1,767 @@
+import 'dart:async';
+
+import 'package:clock/clock.dart';
+import 'package:fixnum/fixnum.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../domain/library_location.dart';
+import '../../../domain/library_marks.dart';
+import '../../../domain/library_tree.dart';
+import '../../../domain/queue_timing.dart';
+import '../../../net/room_connection.dart';
+import '../../../protocol/protocol.dart';
+import '../../../skin/skin.dart';
+import '../../../skin/skin_scope.dart';
+import '../../../ui/track_info.dart';
+import '../../../ui/wall_clock.dart';
+import '../queue_menu.dart';
+import 'library_actions.dart';
+import 'search_results.dart';
+
+/// Asks the Music tab to search for a query now, even one it already shows.
+class LibraryFinder extends ChangeNotifier {
+  String _query = '';
+
+  String get query => _query;
+
+  void find(String query) {
+    _query = query;
+    notifyListeners();
+  }
+}
+
+class LibraryPermissions {
+  const LibraryPermissions({
+    this.request = false,
+    this.requestAlbum = false,
+    this.lock = false,
+    this.ban = false,
+  });
+
+  final bool request, requestAlbum, lock, ban;
+}
+
+enum _Action { request, requestAlbum, ban, unban }
+
+class LibraryPanel extends StatefulWidget {
+  const LibraryPanel({
+    super.key,
+    required this.send,
+    required this.view,
+    required this.location,
+    required this.onNavigate,
+    required this.onHistory,
+    this.active = true,
+    this.permissions = const LibraryPermissions(),
+    this.sources,
+    this.finder,
+    this.padding = EdgeInsets.zero,
+  });
+
+  final Future<Result> Function(Command) send;
+  final RoomView view;
+  final LibraryLocation location;
+
+  /// Moves to [location]; with replace it takes the current history entry's place.
+  final void Function(LibraryLocation location, {bool replace}) onNavigate;
+
+  /// Steps back (-1) or forward (1) through the history.
+  final ValueChanged<int> onHistory;
+
+  /// Whether the tab is showing; a hidden tab loads nothing.
+  final bool active;
+  final LibraryPermissions permissions;
+
+  /// Changes when the room's searchable sources may have changed, which reloads the library.
+  final Object? sources;
+  final LibraryFinder? finder;
+  final EdgeInsets padding;
+
+  @override
+  State<LibraryPanel> createState() => _LibraryPanelState();
+}
+
+class _LibraryPanelState extends State<LibraryPanel> {
+  static const _typeAheadReset = Duration(seconds: 1);
+
+  final _controller = TextEditingController();
+  final _scroll = ScrollController();
+  final _treeFocus = FocusNode(debugLabel: 'library-tree');
+  late final LibraryTree _tree = LibraryTree(_browse);
+  late final LibrarySearch _search = LibrarySearch(
+    widget.send,
+    onFailure: (m) => _toast(m, error: true),
+  );
+  final _requesting = <String>{};
+  var _nonAutoplay = false;
+  Timer? _debounce;
+  Timer? _typeAheadTimer;
+  Timer? _expiry;
+  var _typeAhead = '';
+  var _treeStale = false;
+  LibraryMarks? _marks;
+  Object? _marksFor;
+
+  bool get _live => widget.view.status == LinkStatus.live;
+  bool get _recent => widget.location.recent;
+  bool get _searching => _controller.text.trim().isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.finder?.addListener(_find);
+    _controller.text = widget.location.query;
+    _applyFilter();
+    _tree.addListener(_redraw);
+    _search.addListener(_redraw);
+    if (_searching) _runSearch(_controller.text);
+    _revealArtist();
+  }
+
+  @override
+  void didUpdateWidget(LibraryPanel old) {
+    super.didUpdateWidget(old);
+    _search.send = widget.send;
+    if (old.finder != widget.finder) {
+      old.finder?.removeListener(_find);
+      widget.finder?.addListener(_find);
+    }
+    final loc = widget.location, was = old.location;
+    if (loc.recent != was.recent) {
+      _applyFilter();
+      if (_searching) _runSearch(_controller.text);
+    }
+    if (loc.query != was.query && loc.query != _controller.text) {
+      _controller.text = loc.query;
+      _runSearch(loc.query);
+    }
+    if (loc.artistId != was.artistId) _revealArtist();
+    if (old.sources != widget.sources) {
+      if (_search.active) _search.refreshWhenLive = true;
+      _treeStale = true;
+    }
+    final regained = _live && old.view.status != LinkStatus.live;
+    if (regained) _treeStale = true;
+    if (_live && _treeStale) {
+      _treeStale = false;
+      _tree.reset();
+      _revealArtist();
+    }
+    if (_live && _search.refreshWhenLive) {
+      _search.refreshWhenLive = false;
+      _runSearch(_controller.text);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.finder?.removeListener(_find);
+    _debounce?.cancel();
+    _typeAheadTimer?.cancel();
+    _expiry?.cancel();
+    _tree.dispose();
+    _search.dispose();
+    _controller.dispose();
+    _scroll.dispose();
+    _treeFocus.dispose();
+    super.dispose();
+  }
+
+  void _redraw() {
+    if (mounted) setState(() {});
+  }
+
+  Future<BrowseResult> _browse(Browse b) async =>
+      (await widget.send(Command(browse: b))).browse;
+
+  void _applyFilter() => _tree.reset(
+    filter: _recent
+        ? SearchFilter.SEARCH_FILTER_RECENTLY_ADDED
+        : SearchFilter.SEARCH_FILTER_UNSPECIFIED,
+  );
+
+  void _runSearch(String text) {
+    _debounce?.cancel();
+    unawaited(_search.search(text, recent: _recent));
+  }
+
+  void _find() {
+    final query = widget.finder!.query;
+    _controller.text = query;
+    _runSearch(query);
+  }
+
+  void _onChanged(String text) {
+    _search.typing();
+    _debounce?.cancel();
+    _debounce = Timer(LibrarySearch.debounce, () => _commit(text));
+  }
+
+  void _commit(String text) {
+    final loc = widget.location;
+    widget.onNavigate(
+      loc.copyWith(query: text, artist: () => null),
+      replace: loc.query.isNotEmpty && text.isNotEmpty,
+    );
+    _runSearch(text);
+  }
+
+  void _setRecent(bool recent) {
+    _debounce?.cancel();
+    widget.onNavigate(
+      widget.location.copyWith(
+        recent: recent,
+        query: _controller.text,
+        artist: () => null,
+      ),
+    );
+  }
+
+  void _revealArtist() {
+    final loc = widget.location;
+    final id = loc.artistId;
+    if (id == null || loc.query.isNotEmpty) return;
+    unawaited(
+      _tree.reveal(id, loc.artistName).then((row) {
+        if (row != null && mounted) _scrollTo(row);
+      }),
+    );
+  }
+
+  double get _extent =>
+      MediaQuery.textScalerOf(context).scale(context.skin.libraryRowExtent);
+
+  /// Rows a seek just loaded may not be laid out yet, so a target past the end waits a frame or two.
+  void _scrollTo(int row, [int frames = 3]) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final target = row * _extent;
+      final max = _scroll.position.maxScrollExtent;
+      _scroll.jumpTo(target.clamp(0.0, max));
+      if (target > max && frames > 1) _scrollTo(row, frames - 1);
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  KeyEventResult _onTreeKey(FocusNode _, KeyEvent e) {
+    if (e is! KeyDownEvent) return KeyEventResult.ignored;
+    final ch = e.character;
+    final mods = HardwareKeyboard.instance;
+    if (ch == null ||
+        ch.trim().isEmpty && _typeAhead.isEmpty ||
+        ch.runes.any((r) => r < 0x20) ||
+        mods.isControlPressed ||
+        mods.isMetaPressed ||
+        mods.isAltPressed) {
+      return KeyEventResult.ignored;
+    }
+    _typeAhead += ch;
+    _typeAheadTimer?.cancel();
+    _typeAheadTimer = Timer(_typeAheadReset, () => _typeAhead = '');
+    final prefix = _typeAhead;
+    unawaited(
+      _tree.seek(prefix).then((row) {
+        if (row != null && mounted && prefix == _typeAhead) _scrollTo(row);
+      }),
+    );
+    return KeyEventResult.handled;
+  }
+
+  LibraryMarks get _currentMarks {
+    final view = widget.view;
+    final now =
+        view.serverNow(clock.now().millisecondsSinceEpoch) ??
+        clock.now().millisecondsSinceEpoch;
+    final key = (view.room, now ~/ 60000);
+    if (_marks == null || _marksFor != key) {
+      _marksFor = key;
+      final marks = _marks = LibraryMarks(view.room, now);
+      _expiry?.cancel();
+      if (marks.nextExpiryMs case final at?) {
+        _expiry = Timer(Duration(milliseconds: at - now + 50), () {
+          _marksFor = null;
+          _redraw();
+        });
+      }
+    }
+    return _marks!;
+  }
+
+  void _toast(String message, {bool error = false}) {
+    if (!mounted) return;
+    showToast(
+      context,
+      ToastData(message, kind: error ? ToastKind.error : ToastKind.info),
+    );
+  }
+
+  Future<void> _send(
+    Command c, {
+    required String what,
+    String? ok,
+    String? key,
+  }) async {
+    if (key != null) setState(() => _requesting.add(key));
+    final messenger = ScaffoldMessenger.of(context);
+    ToastData? toast = ok == null ? null : ToastData(ok);
+    try {
+      await widget.send(c);
+    } on CommandError catch (e) {
+      final detail = e.error.detail.isEmpty ? '$e' : e.error.detail;
+      toast = ToastData('Could not $what: $detail', kind: ToastKind.error);
+    } catch (_) {
+      toast = ToastData(
+        'Lost the connection; check the queue before trying to $what again',
+        kind: ToastKind.error,
+      );
+    }
+    if (!mounted) return;
+    if (key != null) setState(() => _requesting.remove(key));
+    if (toast != null) toastVia(messenger, toast);
+  }
+
+  Future<void> _request(Track t, [RequestChoice? choice]) => _send(
+    Command(
+      request: Request(
+        track: t.ref,
+        dedication: choice == null || choice.dedication.isEmpty
+            ? null
+            : choice.dedication,
+        locked: choice?.locked == true ? true : null,
+        nonAutoplay: (choice?.nonAutoplay ?? _nonAutoplay) ? true : null,
+      ),
+    ),
+    what: 'request ${t.title}',
+    ok: 'Requested ${t.title}',
+    key: trackKey(t),
+  );
+
+  Future<void> _requestWith(Track t) async {
+    final choice = await showRequestSheet(
+      context,
+      track: t,
+      canLock: widget.permissions.lock,
+      nonAutoplay: _nonAutoplay,
+    );
+    if (choice != null) await _request(t, choice);
+  }
+
+  Future<void> _requestAlbum(LibraryNode album) => _send(
+    Command(
+      request: Request(
+        album: album.album,
+        nonAutoplay: _nonAutoplay ? true : null,
+      ),
+    ),
+    what: 'request ${album.title}',
+    ok: 'Requested ${album.title}',
+  );
+
+  Future<void> _ban(Track t) async {
+    final length = await showBanDialog(context, t);
+    if (length == null || !mounted) return;
+    final now =
+        widget.view.serverNow(clock.now().millisecondsSinceEpoch) ??
+        clock.now().millisecondsSinceEpoch;
+    await _send(
+      Command(
+        ban: Ban(
+          target: BanTarget(track: t.ref),
+          untilUnixMs: switch (length.duration) {
+            final d? => Int64(now + d.inMilliseconds),
+            null => null,
+          },
+        ),
+      ),
+      what: 'ban ${t.title}',
+    );
+  }
+
+  Future<void> _unban(Track t) => _send(
+    Command(
+      unban: Unban(target: BanTarget(track: t.ref)),
+    ),
+    what: 'lift the ban on ${t.title}',
+  );
+
+  String? _requestHint(Track t, LibraryMarks marks) {
+    if (!_live) return 'Not connected';
+    if (!widget.permissions.request) return "You can't request tracks";
+    if (marks.ban(t) != null) return 'Banned';
+    return switch (marks.queued(t)) {
+      QueueMark.playing => 'Playing now',
+      QueueMark.requested => 'Already requested',
+      null => _requesting.contains(trackKey(t)) ? 'Requesting…' : null,
+    };
+  }
+
+  List<_Action> _trackActions(Track t, LibraryMarks marks) => [
+    if (_requestHint(t, marks) == null) _Action.request,
+    if (widget.permissions.ban && _live && t.hasAddedUnixMs())
+      marks.ban(t) == null ? _Action.ban : _Action.unban,
+  ];
+
+  Future<void> _menu(
+    Offset at, {
+    required String title,
+    required List<_Action> actions,
+    Track? track,
+    LibraryNode? album,
+  }) async {
+    if (actions.isEmpty) return;
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final picked = await showMenu<_Action>(
+      context: context,
+      position: RelativeRect.fromRect(
+        at & Size.zero,
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        PopupMenuItem(
+          enabled: false,
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+        ),
+        const PopupMenuDivider(),
+        for (final a in actions)
+          PopupMenuItem(
+            key: Key('library-action-${a.name}'),
+            value: a,
+            child: ListTile(
+              dense: true,
+              leading: Icon(switch (a) {
+                _Action.request => Icons.playlist_add,
+                _Action.requestAlbum => Icons.library_add,
+                _Action.ban => Icons.block,
+                _Action.unban => Icons.lock_open,
+              }),
+              title: Text(switch (a) {
+                _Action.request => 'Request…',
+                _Action.requestAlbum => 'Request whole album',
+                _Action.ban => 'Ban track…',
+                _Action.unban => 'Lift ban',
+              }),
+            ),
+          ),
+      ],
+    );
+    if (!mounted) return;
+    switch (picked) {
+      case _Action.request when track != null:
+        await _requestWith(track);
+      case _Action.requestAlbum when album != null:
+        await _requestAlbum(album);
+      case _Action.ban when track != null:
+        await _ban(track);
+      case _Action.unban when track != null:
+        await _unban(track);
+      default:
+    }
+  }
+
+  String _banLabel(BanInfo b) => b.hasUntilUnixMs()
+      ? 'Banned until ${wallClock(context, b.untilUnixMs.toInt(), widget.view.serverOffsetMs)}'
+      : 'Banned';
+
+  String? _queuedLabel(QueueMark? m) => switch (m) {
+    QueueMark.playing => 'Playing',
+    QueueMark.requested => 'Requested',
+    null => null,
+  };
+
+  Widget _trackRow(
+    Track t, {
+    required int depth,
+    required String subtitle,
+    required LibraryMarks marks,
+    Key? key,
+  }) {
+    final hint = _requestHint(t, marks);
+    final ban = marks.ban(t);
+    final actions = _trackActions(t, marks);
+    final row = context.skin.libraryRow(
+      context,
+      LibraryRowData(
+        kind: LibraryRowKind.track,
+        title: t.title,
+        subtitle: subtitle,
+        depth: depth,
+        track: t,
+        queued: _queuedLabel(marks.queued(t)),
+        isNew: t.hasAddedUnixMs() && marks.isNew(t.addedUnixMs.toInt()),
+        banned: ban == null ? null : _banLabel(ban),
+        requestable: true,
+        onRequest: hint == null ? () => _request(t) : null,
+        requestHint: hint,
+        attribution: SourceLink.of(t),
+        onTap: () => _treeFocus.requestFocus(),
+      ),
+    );
+    return QueueTileChrome(
+      key: key,
+      notes: const [],
+      morePadding: const EdgeInsets.only(right: 110),
+      onMenu: (at) => _menu(at, title: t.title, actions: actions, track: t),
+      child: row,
+    );
+  }
+
+  Widget _treeRow(TreeRow r, LibraryMarks marks) {
+    final skin = context.skin;
+    switch (r) {
+      case LoaderRow():
+        if (!r.failed) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _live && widget.active) _tree.load(r);
+          });
+        }
+        return skin.libraryRow(
+          context,
+          LibraryRowData(
+            kind: r.failed ? LibraryRowKind.failed : LibraryRowKind.loading,
+            title: r.failed ? "Couldn't load · tap to retry" : 'Fetching…',
+            depth: r.depth,
+            onTap: r.failed ? () => _tree.retry(r) : null,
+          ),
+        );
+      case NodeRow(:final node):
+        final kind = switch (node.ref.kind) {
+          BrowseKind.BROWSE_KIND_ALBUM => LibraryRowKind.album,
+          BrowseKind.BROWSE_KIND_LOOSE => LibraryRowKind.loose,
+          _ => LibraryRowKind.artist,
+        };
+        final row = skin.libraryRow(
+          context,
+          LibraryRowData(
+            kind: kind,
+            title: node.title,
+            subtitle: node.year > 0 ? '${node.year}' : '',
+            depth: r.depth,
+            expanded: r.expanded,
+            isNew: marks.isNew(node.newestAddedUnixMs.toInt()),
+            onTap: () => _toggle(r),
+          ),
+        );
+        final albumActions = [
+          if (node.hasAlbum() && widget.permissions.requestAlbum && _live)
+            _Action.requestAlbum,
+        ];
+        return KeyedSubtree(
+          key: ValueKey('node-${r.key}'),
+          child: albumActions.isEmpty
+              ? row
+              : QueueTileChrome(
+                  notes: const [],
+                  onMenu: (at) => _menu(
+                    at,
+                    title: node.title,
+                    actions: albumActions,
+                    album: node,
+                  ),
+                  child: row,
+                ),
+        );
+      case TrackRow(:final track):
+        return _trackRow(
+          track,
+          depth: r.depth,
+          subtitle: [
+            if (track.durationMs > 0) formatMinutes(track.durationMs),
+            if (track.ref.source != 'local') track.ref.source.split(':').first,
+          ].join(' · '),
+          marks: marks,
+          key: ValueKey('track-${trackKey(track)}'),
+        );
+    }
+  }
+
+  void _toggle(NodeRow r) {
+    _treeFocus.requestFocus();
+    final opening = !r.expanded;
+    _tree.toggle(r);
+    if (opening && r.depth == 0) {
+      widget.onNavigate(
+        widget.location.copyWith(
+          artist: () => r.node.ref.id,
+          artistName: r.node.title,
+        ),
+      );
+    }
+  }
+
+  Widget _resultRow(ResultRow r, LibraryMarks marks) {
+    final skin = context.skin;
+    switch (r) {
+      case GroupHeaderRow(:final group):
+        return KeyedSubtree(
+          key: ValueKey('group-${group.id}'),
+          child: skin.libraryRow(
+            context,
+            LibraryRowData(
+              kind: LibraryRowKind.header,
+              title: group.label,
+              subtitle: group.note ?? '',
+            ),
+          ),
+        );
+      case ResultTrackRow(:final track):
+        final also = track.alsoOn.isEmpty
+            ? ''
+            : ' · also on ${track.alsoOn.join(', ')}';
+        return _trackRow(
+          track,
+          depth: 0,
+          subtitle: '${describeTrack(track)}$also',
+          marks: marks,
+          key: ValueKey('result-${trackKey(track)}'),
+        );
+      case MoreRow(:final group):
+        return KeyedSubtree(
+          key: ValueKey('more-${group.id}'),
+          child: skin.libraryRow(
+            context,
+            LibraryRowData(
+              kind: LibraryRowKind.more,
+              title: 'More from ${group.label}',
+              onTap: _live && !group.loading && !_search.searching
+                  ? () => _search.more(group)
+                  : null,
+            ),
+          ),
+        );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final marks = _currentMarks;
+    final searching = _searching;
+    final error = _search.error;
+    final extent = _extent;
+    final Widget body;
+    if (searching) {
+      final rows = _search.rows;
+      body = ListView.builder(
+        key: const Key('library-results'),
+        controller: _scroll,
+        padding: widget.padding,
+        itemExtent: extent,
+        itemCount: rows.length,
+        itemBuilder: (_, i) => _resultRow(rows[i], marks),
+      );
+    } else if (_tree.empty) {
+      body = Center(
+        child: Text(
+          _recent ? 'Nothing added in the last week' : 'The library is empty',
+        ),
+      );
+    } else {
+      final rows = _tree.rows;
+      body = Focus(
+        focusNode: _treeFocus,
+        onKeyEvent: _onTreeKey,
+        child: ListView.builder(
+          key: const Key('library-tree'),
+          controller: _scroll,
+          padding: widget.padding,
+          itemExtent: extent,
+          itemCount: rows.length,
+          itemBuilder: (_, i) => _treeRow(rows[i], marks),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 4, 16, 0),
+          child: Row(
+            children: [
+              IconButton(
+                key: const Key('library-back'),
+                tooltip: 'Back',
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => widget.onHistory(-1),
+              ),
+              IconButton(
+                key: const Key('library-forward'),
+                tooltip: 'Forward',
+                icon: const Icon(Icons.arrow_forward),
+                onPressed: () => widget.onHistory(1),
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: TextField(
+                  key: const Key('search'),
+                  controller: _controller,
+                  enabled: _live,
+                  decoration: InputDecoration(
+                    labelText: 'Search',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: searching
+                        ? IconButton(
+                            key: const Key('search-clear'),
+                            tooltip: 'Clear',
+                            icon: const Icon(Icons.close),
+                            onPressed: () {
+                              _controller.clear();
+                              _commit('');
+                            },
+                          )
+                        : null,
+                  ),
+                  onChanged: _onChanged,
+                  onSubmitted: (text) {
+                    _debounce?.cancel();
+                    _commit(text);
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              ChoiceChip(
+                key: const Key('filter-all'),
+                label: const Text('All'),
+                selected: !_recent,
+                onSelected: _live ? (_) => _setRecent(false) : null,
+              ),
+              ChoiceChip(
+                key: const Key('filter-recent'),
+                label: const Text('Recently added'),
+                selected: _recent,
+                onSelected: _live ? (_) => _setRecent(true) : null,
+              ),
+              FilterChip(
+                key: const Key('non-autoplay'),
+                label: const Text('Keep my requests out of background play'),
+                selected: _nonAutoplay,
+                onSelected: (v) => setState(() => _nonAutoplay = v),
+              ),
+            ],
+          ),
+        ),
+        if (error != null && searching)
+          ListTile(
+            title: Text(
+              error,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        Expanded(child: body),
+      ],
+    );
+  }
+}

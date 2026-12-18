@@ -11,11 +11,12 @@ import 'devices_sheet.dart';
 import 'handoff_sheet.dart';
 import 'join_requests.dart';
 import '../../domain/choreography.dart';
+import '../../domain/library_location.dart';
 import '../../motion/queue_choreographer.dart';
 import 'join_settings.dart';
 import 'play_queue.dart';
 import 'notice_feed.dart';
-import 'search_panel.dart';
+import 'library/library_panel.dart';
 import 'status_strip.dart';
 import 'room_shell.dart';
 import 'spotify_settings.dart';
@@ -25,10 +26,18 @@ import '../../skin/skin.dart';
 import '../../skin/skin_scope.dart';
 
 class RoomPage extends ConsumerWidget {
-  const RoomPage({super.key, required this.roomId, this.spotifyResult});
+  const RoomPage({
+    super.key,
+    required this.roomId,
+    this.spotifyResult,
+    this.query = const {},
+  });
 
   final String roomId;
   final String? spotifyResult;
+
+  /// The room URL's query, which holds the tab and the Music tab's place.
+  final Map<String, String> query;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -41,26 +50,26 @@ class RoomPage extends ConsumerWidget {
       return SpotifyLinkResult(
         roomId: roomId,
         result: result,
-        child: _RoomView(roomId: roomId),
+        child: _RoomView(roomId: roomId, query: query),
       );
     }
-    return _RoomView(roomId: roomId);
+    return _RoomView(roomId: roomId, query: query);
   }
 }
 
 enum _MenuItem { handoff, devices, joinSettings, theme, spotify }
 
 class _RoomView extends ConsumerStatefulWidget {
-  const _RoomView({required this.roomId});
+  const _RoomView({required this.roomId, required this.query});
 
   final String roomId;
+  final Map<String, String> query;
 
   @override
   ConsumerState<_RoomView> createState() => _RoomViewState();
 }
 
 class _RoomViewState extends ConsumerState<_RoomView> {
-  var _tab = 0;
   final _finder = LibraryFinder();
   late QueueChoreographer _queue = _newQueue();
 
@@ -84,8 +93,24 @@ class _RoomViewState extends ConsumerState<_RoomView> {
     super.dispose();
   }
 
+  LibraryLocation get _location => LibraryLocation.fromQuery(widget.query);
+
+  void _navigate(LibraryLocation to, {bool replace = false}) {
+    final spotify = widget.query['spotify'];
+    final uri = Uri(
+      path: '/room/${Uri.encodeComponent(widget.roomId)}',
+      queryParameters: {...to.toQuery(), 'spotify': ?spotify},
+    );
+    final query = uri.queryParameters.isEmpty ? uri.path : uri.toString();
+    if (replace) {
+      Router.neglect(context, () => context.go(query));
+    } else {
+      context.go(query);
+    }
+  }
+
   void _find(String query) {
-    setState(() => _tab = 1);
+    _navigate(LibraryLocation(music: true, query: query));
     _finder.find(query);
   }
 
@@ -114,6 +139,8 @@ class _RoomViewState extends ConsumerState<_RoomView> {
       }
     });
     final manage = session.may(roomId, 'manage_room') || session.serverOwner;
+    final location = _location;
+    final tab = location.music ? 1 : 0;
     final nowPlaying = view.room.nowPlaying;
     return RoomThemeSync(
       roomId: roomId,
@@ -231,7 +258,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                 ),
                 Expanded(
                   child: IndexedStack(
-                    index: _tab,
+                    index: tab,
                     children: [
                       PlayQueue(
                         view: view,
@@ -243,16 +270,27 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                         canVote: session.may(roomId, 'vote'),
                         padding: const EdgeInsets.only(bottom: 110),
                       ),
-                      ListView(
-                        padding: const EdgeInsets.only(bottom: 110),
-                        children: [
-                          SearchPanel(
-                            send: room.send,
-                            enabled: view.status == LinkStatus.live,
-                            sources: (view.room.epoch, spotify?.available),
-                            finder: _finder,
+                      TickerMode(
+                        enabled: tab == 1,
+                        child: LibraryPanel(
+                          active: tab == 1,
+                          send: room.send,
+                          view: view,
+                          location: location,
+                          onNavigate: _navigate,
+                          onHistory: ref.read(browserProvider).historyGo,
+                          permissions: LibraryPermissions(
+                            request:
+                                !session.isMember(roomId) ||
+                                session.may(roomId, 'request_track'),
+                            requestAlbum: session.may(roomId, 'request_album'),
+                            lock: session.may(roomId, 'request_locked'),
+                            ban: session.may(roomId, 'ban_track'),
                           ),
-                        ],
+                          sources: (view.room.epoch, spotify?.available),
+                          finder: _finder,
+                          padding: const EdgeInsets.only(bottom: 110),
+                        ),
                       ),
                     ],
                   ),
@@ -262,9 +300,9 @@ class _RoomViewState extends ConsumerState<_RoomView> {
           ),
           bottomNavigationBar: RoomNavBar(
             tabs: _tabs,
-            selected: _tab,
-            onSelect: (i) => setState(() => _tab = i),
-            onRequest: () => setState(() => _tab = 1),
+            selected: tab,
+            onSelect: (i) => _navigate(location.copyWith(music: i == 1)),
+            onRequest: () => _navigate(location.copyWith(music: true)),
           ),
           extendBody: true,
         ),

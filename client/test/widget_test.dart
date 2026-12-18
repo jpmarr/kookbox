@@ -33,7 +33,7 @@ void main() {
     expect(find.text('Now Song'), findsOneWidget);
     expect(find.text('Filler One'), findsOneWidget);
 
-    await openMusic(tester);
+    await openMusic(tester, t);
     await tester.enterText(find.byKey(const Key('search')), 'hello');
     await tester.pump(const Duration(milliseconds: 300));
     final search = t.sent.last;

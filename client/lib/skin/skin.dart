@@ -252,6 +252,58 @@ class ActionData {
   final Key? key;
 }
 
+enum LibraryRowKind {
+  artist,
+  album,
+  loose,
+  track,
+  loading,
+  failed,
+  header,
+  more,
+}
+
+class LibraryRowData {
+  const LibraryRowData({
+    required this.kind,
+    required this.title,
+    this.subtitle = '',
+    this.depth = 0,
+    this.expanded = false,
+    this.track,
+    this.queued,
+    this.isNew = false,
+    this.banned,
+    this.onTap,
+    this.requestable = false,
+    this.onRequest,
+    this.requestHint,
+    this.attribution,
+  });
+
+  final LibraryRowKind kind;
+  final String title, subtitle;
+  final int depth;
+  final bool expanded;
+  final Track? track;
+
+  /// "Playing" or "Requested", when the track is in the room's queue.
+  final String? queued;
+  final bool isNew;
+
+  /// "Banned", or when the ban ends.
+  final String? banned;
+  final VoidCallback? onTap;
+
+  /// Whether the row shows a Request button; [onRequest] null shows it disabled with [requestHint].
+  final bool requestable;
+  final VoidCallback? onRequest;
+  final String? requestHint;
+
+  /// The source's attribution link, for sources whose terms require one.
+  final Widget? attribution;
+}
+
 abstract class Skin {
   const Skin();
 
@@ -273,6 +325,9 @@ abstract class Skin {
     TileRole.queued => 58,
   };
 
+  /// Height of a library row, before text scaling.
+  double get libraryRowExtent => 52;
+
   Widget background(BuildContext context, ThemeTokens t);
   Widget queueTile(BuildContext context, QueueTileData d);
   Widget playingTile(BuildContext context, PlayingData d);
@@ -282,6 +337,7 @@ abstract class Skin {
   Widget balloon(BuildContext context, BalloonData d);
   Widget avatarFrame(BuildContext context, AvatarData d);
   Widget chartRow(BuildContext context, ChartRowData d);
+  Widget libraryRow(BuildContext context, LibraryRowData d);
   Widget statusOverlay(BuildContext context, StatusData d);
   Widget quotaStrip(BuildContext context, QuotaData d);
   Widget displayHero(BuildContext context, HeroData d);

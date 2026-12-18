@@ -9,6 +9,7 @@ import '../skin.dart';
 import '../skin_scope.dart';
 import 'background.dart';
 import 'controls.dart';
+import 'library_row.dart';
 import 'materials.dart';
 import 'notices.dart';
 import 'tiles.dart';
@@ -166,6 +167,10 @@ class NeoGelSkin extends Skin {
 
   @override
   Widget chartRow(BuildContext context, ChartRowData d) => NeoGelChartRow(d);
+
+  @override
+  Widget libraryRow(BuildContext context, LibraryRowData d) =>
+      NeoGelLibraryRow(d);
 
   @override
   Widget statusOverlay(BuildContext context, StatusData d) => NeoGelStatus(d);

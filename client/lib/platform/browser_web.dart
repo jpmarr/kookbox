@@ -152,6 +152,9 @@ class _WebBrowser implements Browser {
   void navigate(String url) => web.window.location.assign(url);
 
   @override
+  void historyGo(int delta) => web.window.history.go(delta);
+
+  @override
   void openExternal(String url) =>
       web.window.open(url, '_blank', 'noopener,noreferrer');
 

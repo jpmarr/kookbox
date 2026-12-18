@@ -286,6 +286,11 @@ class FakeBrowser implements Browser {
   @override
   void navigate(String url) => navigations.add(url);
 
+  final historySteps = <int>[];
+
+  @override
+  void historyGo(int delta) => historySteps.add(delta);
+
   @override
   void openExternal(String url) => opened.add(url);
 

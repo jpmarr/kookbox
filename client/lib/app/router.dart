@@ -61,6 +61,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, state) => RoomPage(
           roomId: state.pathParameters['id']!,
           spotifyResult: state.uri.queryParameters['spotify'],
+          query: state.uri.queryParameters,
         ),
       ),
       GoRoute(path: '/display', builder: (_, _) => const DisplayPage()),

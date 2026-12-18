@@ -1,0 +1,945 @@
+import 'dart:async';
+
+import 'package:fixnum/fixnum.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kookbox_client/domain/library_location.dart';
+import 'package:kookbox_client/features/room/library/library_panel.dart';
+import 'package:kookbox_client/features/room/queue_menu.dart';
+import 'package:kookbox_client/net/room_connection.dart';
+import 'package:kookbox_client/protocol/protocol.dart';
+import 'package:kookbox_client/state/room_state.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../support/skinned.dart';
+
+class _Server {
+  final sent = <Command>[];
+  final _searches = <Completer<Result>>[];
+  final _browses = <Completer<Result>>[];
+  Result Function(Command)? answer;
+
+  Future<Result> send(Command c) {
+    sent.add(c);
+    if (c.hasSearch()) return (_searches..add(Completer())).last.future;
+    if (c.hasBrowse()) return (_browses..add(Completer())).last.future;
+    return Future.value(answer?.call(c) ?? Result());
+  }
+
+  List<Command> get searches => sent.where((c) => c.hasSearch()).toList();
+  List<Command> get browses => sent.where((c) => c.hasBrowse()).toList();
+  int get pendingBrowses => _browses.length;
+
+  void reply(SearchResult r) =>
+      _searches.removeAt(0).complete(Result(search: r));
+
+  void drop() => _searches.removeAt(0).completeError(Disconnected());
+
+  void browse(BrowseResult r) =>
+      _browses.removeAt(0).complete(Result(browse: r));
+}
+
+class _Host extends StatefulWidget {
+  const _Host({
+    super.key,
+    required this.server,
+    required this.room,
+    this.permissions = const LibraryPermissions(request: true),
+    this.location = const LibraryLocation(music: true),
+    this.finder,
+  });
+
+  final _Server server;
+  final RoomState room;
+  final LibraryPermissions permissions;
+  final LibraryLocation location;
+  final LibraryFinder? finder;
+
+  @override
+  State<_Host> createState() => _HostState();
+}
+
+class _HostState extends State<_Host> {
+  late var location = widget.location;
+  late var room = widget.room;
+  var live = true;
+  Object? sources = 1;
+  final navigations = <(LibraryLocation, bool)>[];
+  final history = <int>[];
+
+  void update(void Function() f) => setState(f);
+
+  @override
+  Widget build(BuildContext context) => LibraryPanel(
+    send: widget.server.send,
+    view: RoomView(
+      live ? LinkStatus.live : LinkStatus.reconnecting,
+      room,
+      serverOffsetMs: 0,
+    ),
+    location: location,
+    onNavigate: (to, {replace = false}) {
+      navigations.add((to, replace));
+      setState(() => location = to);
+    },
+    onHistory: history.add,
+    permissions: widget.permissions,
+    sources: sources,
+    finder: widget.finder,
+  );
+}
+
+Track _t(String source, String id, {int? added}) => Track(
+  ref: TrackRef(source: source, id: id),
+  title: '$source $id',
+  addedUnixMs: added == null ? null : Int64(added),
+);
+
+SearchGroup _g(String source, List<Track> tracks, {bool more = false}) =>
+    SearchGroup(
+      source: source,
+      label: source,
+      tracks: tracks,
+      more: more,
+      status: SearchGroupStatus.SEARCH_GROUP_STATUS_OK,
+    );
+
+LibraryNode _artist(String id, String title, {int added = 0}) => LibraryNode(
+  ref: BrowseNode(kind: BrowseKind.BROWSE_KIND_ARTIST, id: id),
+  title: title,
+  newestAddedUnixMs: Int64(added),
+);
+
+LibraryNode _album(String id, String title, {String? source}) => LibraryNode(
+  ref: BrowseNode(kind: BrowseKind.BROWSE_KIND_ALBUM, id: id),
+  title: title,
+  album: source == null ? null : AlbumRef(source: source, id: id),
+);
+
+RoomState _room({
+  List<QueueEntry> queue = const [],
+  QueueEntry? nowPlaying,
+  List<BanInfo> bans = const [],
+}) => RoomState(
+  roomId: 'main',
+  epoch: 'e1',
+  queue: queue,
+  nowPlaying: nowPlaying,
+  bans: bans,
+);
+
+final _key = GlobalKey<_HostState>();
+
+Future<_Server> _pump(
+  WidgetTester tester, {
+  RoomState? room,
+  LibraryPermissions permissions = const LibraryPermissions(request: true),
+  LibraryLocation location = const LibraryLocation(music: true),
+  LibraryFinder? finder,
+  String skin = 'neo-gel',
+}) async {
+  final server = _Server();
+  await pumpSkinned(
+    tester,
+    _Host(
+      key: _key,
+      server: server,
+      room: room ?? _room(),
+      permissions: permissions,
+      location: location,
+      finder: finder,
+    ),
+    skin: skin,
+  );
+  await tester.pump();
+  return server;
+}
+
+_HostState get _host => _key.currentState!;
+
+Future<void> _type(WidgetTester tester, String text) async {
+  await tester.enterText(find.byKey(const Key('search')), text);
+  await tester.pump(const Duration(milliseconds: 300));
+}
+
+Future<void> _settle(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump();
+}
+
+Future<_Server> _tree(
+  WidgetTester tester,
+  List<LibraryNode> artists, {
+  RoomState? room,
+  LibraryPermissions permissions = const LibraryPermissions(request: true),
+}) async {
+  final server = await _pump(tester, room: room, permissions: permissions);
+  server.browse(BrowseResult(nodes: artists));
+  await _settle(tester);
+  return server;
+}
+
+Future<void> _open(
+  WidgetTester tester,
+  _Server server,
+  String title,
+  BrowseResult r,
+) async {
+  await tester.tap(find.text(title));
+  await _settle(tester);
+  server.browse(r);
+  await _settle(tester);
+}
+
+void main() {
+  group('tree', () {
+    testWidgets('fetches lazily as nodes open', (tester) async {
+      final server = await _pump(tester);
+      expect(find.text('Fetching…'), findsOneWidget);
+      expect(server.browses.single.browse.hasNode(), isFalse);
+      server.browse(
+        BrowseResult(nodes: [_artist('1', 'Abba'), _artist('2', 'Blur')]),
+      );
+      await _settle(tester);
+      expect(find.text('Abba'), findsOneWidget);
+      expect(find.text('Fetching…'), findsNothing);
+
+      await tester.tap(find.text('Abba'));
+      await _settle(tester);
+      expect(find.text('Fetching…'), findsOneWidget);
+      expect(server.browses.last.browse.node.id, '1');
+      expect(_host.navigations.last.$1.artistId, '1');
+      expect(_host.navigations.last.$1.artistName, 'Abba');
+      server.browse(
+        BrowseResult(nodes: [_album('7', 'Gold', source: 'local')]),
+      );
+      await _settle(tester);
+
+      await _open(
+        tester,
+        server,
+        'Gold',
+        BrowseResult(tracks: [_t('local', '1'), _t('local', '2')]),
+      );
+      expect(find.text('local 1'), findsOneWidget);
+      expect(
+        server.browses.last.browse.node.kind,
+        BrowseKind.BROWSE_KIND_ALBUM,
+      );
+    });
+
+    testWidgets('a failed window retries on tap', (tester) async {
+      final server = await _pump(tester);
+      server._browses.removeAt(0).completeError(Exception('down'));
+      await _settle(tester);
+      expect(find.text("Couldn't load · tap to retry"), findsOneWidget);
+      await tester.tap(find.text("Couldn't load · tap to retry"));
+      await _settle(tester);
+      expect(server.browses, hasLength(2));
+    });
+
+    testWidgets('type-ahead jumps to the first matching artist', (
+      tester,
+    ) async {
+      final server = await _pump(tester);
+      server.browse(
+        BrowseResult(
+          nodes: [
+            for (var i = 0; i < 100; i++)
+              _artist('$i', 'A${'$i'.padLeft(3, '0')}'),
+          ],
+          more: true,
+        ),
+      );
+      await _settle(tester);
+      await tester.tap(find.text('A000'));
+      await _settle(tester);
+      server.browse(BrowseResult());
+      await _settle(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyM);
+      await tester.pump();
+      expect(server.browses.last.browse.seek, 'm');
+      server.browse(
+        BrowseResult(
+          nodes: [_artist('500', 'Madness'), _artist('501', 'Muse')],
+          offset: 500,
+          matched: true,
+        ),
+      );
+      await _settle(tester);
+      await tester.pump();
+      expect(find.text('Madness'), findsOneWidget);
+    });
+
+    testWidgets('a revealed artist from history opens', (tester) async {
+      final server = await _pump(
+        tester,
+        location: const LibraryLocation(
+          music: true,
+          artistId: '9',
+          artistName: 'Muse',
+        ),
+      );
+      final seek = server.browses.firstWhere((c) => c.browse.seek.isNotEmpty);
+      expect(seek.browse.seek, 'Muse');
+      final at = server.browses.indexOf(seek);
+      server._browses
+          .removeAt(at)
+          .complete(
+            Result(
+              browse: BrowseResult(
+                nodes: [_artist('9', 'Muse')],
+                offset: 40,
+                matched: true,
+              ),
+            ),
+          );
+      await _settle(tester);
+      expect(server.browses.last.browse.node.id, '9');
+    });
+
+    testWidgets('recently added filters the tree', (tester) async {
+      final server = await _tree(tester, [_artist('1', 'Abba')]);
+      await tester.tap(find.byKey(const Key('filter-recent')));
+      await _settle(tester);
+      expect(_host.navigations.last.$1.recent, isTrue);
+      expect(
+        server.browses.last.browse.filter,
+        SearchFilter.SEARCH_FILTER_RECENTLY_ADDED,
+      );
+      expect(find.text('Abba'), findsNothing);
+    });
+
+    testWidgets('reloads when the room sources change, once live', (
+      tester,
+    ) async {
+      final server = await _tree(tester, [_artist('1', 'Abba')]);
+      _host.update(() {
+        _host.sources = 2;
+        _host.live = false;
+      });
+      await _settle(tester);
+      expect(server.browses, hasLength(1));
+      _host.update(() => _host.live = true);
+      await _settle(tester);
+      expect(server.browses, hasLength(2));
+      expect(find.text('Abba'), findsNothing);
+    });
+
+    testWidgets('a 50k library builds only the visible rows', (tester) async {
+      var built = 0;
+      final server = await _pump(tester);
+      server.browse(
+        BrowseResult(
+          nodes: [for (var i = 0; i < 200; i++) _artist('$i', 'Artist $i')],
+          more: true,
+        ),
+      );
+      await _settle(tester);
+      built = find.byType(Text).evaluate().length;
+      expect(find.text('Artist 0'), findsOneWidget);
+      expect(find.text('Artist 199'), findsNothing);
+      expect(built, lessThan(200));
+      await tester.drag(
+        find.byKey(const Key('library-tree')),
+        const Offset(0, -20000),
+      );
+      await _settle(tester);
+      expect(find.text('Fetching…'), findsOneWidget);
+      expect(server.browses.last.browse.offset, 200);
+    });
+  });
+
+  group('badges and actions', () {
+    QueueEntry entry(String id, Track t, {String by = ''}) =>
+        QueueEntry(id: id, track: t, requestedByUserId: by);
+
+    testWidgets('marks queued, playing, new and banned tracks', (tester) async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final server = await _pump(
+        tester,
+        room: _room(
+          nowPlaying: entry('p', _t('local', '1')),
+          queue: [
+            entry('q', _t('local', '2'), by: 'u1'),
+            entry('f', _t('local', '3')),
+          ],
+          bans: [
+            BanInfo(
+              target: BanTarget(
+                track: TrackRef(source: 'local', id: '4'),
+              ),
+            ),
+            BanInfo(
+              target: BanTarget(
+                track: TrackRef(source: 'local', id: '5'),
+              ),
+              untilUnixMs: Int64(now - 1000),
+            ),
+          ],
+        ),
+      );
+      await _type(tester, 'x');
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('library', [
+              _t('local', '1', added: now - 100000),
+              _t('local', '2', added: now - 30 * 86400000),
+              _t('local', '3', added: now),
+              _t('local', '4'),
+              _t('local', '5'),
+            ]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      Finder inRow(String id, Finder f) =>
+          find.descendant(of: find.byKey(Key('result-local/$id')), matching: f);
+      expect(inRow('1', find.text('Playing')), findsOneWidget);
+      expect(inRow('1', find.text('New')), findsOneWidget);
+      expect(inRow('2', find.text('Requested')), findsOneWidget);
+      expect(inRow('2', find.text('New')), findsNothing);
+      expect(
+        inRow('3', find.text('Requested')),
+        findsNothing,
+        reason: 'a filler stays requestable',
+      );
+      expect(inRow('4', find.text('Banned')), findsOneWidget);
+      expect(
+        inRow('5', find.textContaining('Banned')),
+        findsNothing,
+        reason: 'expired',
+      );
+
+      final requestable = tester.widget<FilledButton>(
+        inRow('3', find.byType(FilledButton)),
+      );
+      expect(requestable.onPressed, isNotNull);
+      for (final id in ['1', '2', '4']) {
+        expect(
+          tester
+              .widget<FilledButton>(inRow(id, find.byType(FilledButton)))
+              .onPressed,
+          isNull,
+        );
+      }
+    });
+
+    testWidgets('quick request sends at once and toasts', (tester) async {
+      final server = await _pump(tester);
+      await _type(tester, 'x');
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('library', [_t('local', '1')]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      await tester.tap(find.text('Request'));
+      await _settle(tester);
+      final req = server.sent.last.request;
+      expect(req.track.id, '1');
+      expect(req.hasDedication(), isFalse);
+      expect(req.hasLocked(), isFalse);
+      expect(find.text('Requested local 1'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('requesting with a dedication and a lock', (tester) async {
+      final server = await _pump(
+        tester,
+        permissions: const LibraryPermissions(request: true, lock: true),
+      );
+      await _type(tester, 'x');
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('library', [_t('local', '1')]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      await tester.longPress(find.text('local 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('library-action-request')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('request-dedication')),
+        ' For Sam ',
+      );
+      await tester.tap(find.byKey(const Key('request-locked')));
+      await tester.tap(find.byKey(const Key('request-confirm')));
+      await tester.pumpAndSettle();
+      final req = server.sent.last.request;
+      expect(req.dedication, 'For Sam');
+      expect(req.locked, isTrue);
+      expect(req.hasNonAutoplay(), isFalse);
+    });
+
+    testWidgets('no lock without the permission, and no ban either', (
+      tester,
+    ) async {
+      final server = await _pump(tester);
+      await _type(tester, 'x');
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('library', [_t('local', '1', added: 5)]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      await tester.longPress(find.text('local 1'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('library-action-ban')), findsNothing);
+      await tester.tap(find.byKey(const Key('library-action-request')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('request-locked')), findsNothing);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(server.sent.where((c) => c.hasRequest()), isEmpty);
+    });
+
+    testWidgets('bans a library track for an hour, then lifts it', (
+      tester,
+    ) async {
+      final server = await _pump(
+        tester,
+        permissions: const LibraryPermissions(request: true, ban: true),
+      );
+      await _type(tester, 'x');
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('library', [_t('local', '1', added: 5), _t('spotify', 's1')]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      await tester.longPress(find.text('spotify s1'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('library-action-ban')),
+        findsNothing,
+        reason: 'not in the library',
+      );
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+
+      final before = DateTime.now().millisecondsSinceEpoch;
+      await tester.longPress(find.text('local 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('library-action-ban')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('ban-hour')));
+      await tester.pumpAndSettle();
+      final ban = server.sent.last.ban;
+      expect(ban.target.track.id, '1');
+      expect(ban.untilUnixMs.toInt() - before, closeTo(3600000, 60000));
+
+      _host.update(
+        () => _host.room = _room(
+          bans: [BanInfo(target: ban.target, untilUnixMs: ban.untilUnixMs)],
+        ),
+      );
+      await _settle(tester);
+      expect(find.textContaining('Banned until'), findsOneWidget);
+      await tester.longPress(find.text('local 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('library-action-unban')));
+      await tester.pumpAndSettle();
+      expect(server.sent.last.unban.target.track.id, '1');
+    });
+
+    testWidgets('a permanent ban sends no expiry', (tester) async {
+      final server = await _pump(
+        tester,
+        permissions: const LibraryPermissions(request: true, ban: true),
+      );
+      await _type(tester, 'x');
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('library', [_t('local', '1', added: 5)]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      await tester.longPress(find.text('local 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('library-action-ban')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('ban-permanent')));
+      await tester.pumpAndSettle();
+      expect(server.sent.last.ban.hasUntilUnixMs(), isFalse);
+    });
+
+    testWidgets('a single-source album can be requested whole', (tester) async {
+      final server = await _tree(
+        tester,
+        [_artist('1', 'Abba')],
+        permissions: const LibraryPermissions(
+          request: true,
+          requestAlbum: true,
+        ),
+      );
+      await _open(
+        tester,
+        server,
+        'Abba',
+        BrowseResult(
+          nodes: [
+            _album('7', 'Gold', source: 'local'),
+            _album('8', 'Mixed'),
+          ],
+        ),
+      );
+      expect(
+        find.ancestor(
+          of: find.text('Mixed'),
+          matching: find.byType(QueueTileChrome),
+        ),
+        findsNothing,
+      );
+      await tester.longPress(find.text('Gold'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('library-action-requestAlbum')));
+      await tester.pumpAndSettle();
+      expect(
+        server.sent.last.request.album,
+        AlbumRef(source: 'local', id: '7'),
+      );
+    });
+
+    testWidgets('a failed request toasts the server reason', (tester) async {
+      final server = await _pump(tester);
+      server.answer = (_) => throw CommandError(
+        Error(code: ErrorCode.ERROR_CODE_QUOTA, detail: 'quota used up'),
+      );
+      await _type(tester, 'x');
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('library', [_t('local', '1')]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      await tester.tap(find.text('Request'));
+      await _settle(tester);
+      expect(
+        find.text('Could not request local 1: quota used up'),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 7));
+    });
+  });
+
+  group('history', () {
+    testWidgets('a settled search pushes, refinements replace, buttons step', (
+      tester,
+    ) async {
+      final server = await _pump(tester);
+      await _type(tester, 'bl');
+      await _type(tester, 'blu');
+      expect(_host.navigations.map((n) => (n.$1.query, n.$2)), [
+        ('bl', false),
+        ('blu', true),
+      ]);
+      await tester.tap(find.byKey(const Key('library-back')));
+      await tester.tap(find.byKey(const Key('library-forward')));
+      expect(_host.history, [-1, 1]);
+      server.reply(SearchResult());
+    });
+
+    testWidgets('going back to another query searches it', (tester) async {
+      final server = await _pump(tester);
+      await _type(tester, 'blue');
+      server.reply(SearchResult());
+      await _settle(tester);
+      _host.update(
+        () => _host.location = const LibraryLocation(music: true, query: 'red'),
+      );
+      await _settle(tester);
+      expect(server.searches.last.search.query, 'red');
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('search')))
+            .controller!
+            .text,
+        'red',
+      );
+      _host.update(() => _host.location = const LibraryLocation(music: true));
+      await _settle(tester);
+      expect(find.byKey(const Key('library-tree')), findsOneWidget);
+      server.reply(SearchResult());
+    });
+  });
+
+  group('search', () {
+    testWidgets('paging never shows a track twice, preferring the library', (
+      tester,
+    ) async {
+      final server = await _pump(tester);
+      await _type(tester, 'x');
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('library', [_t('local', '1')], more: true),
+            _g('subsonic:home', [
+              _t('subsonic:home', 'n1'),
+              _t('subsonic:home', 'n1'),
+            ], more: true),
+          ],
+        ),
+      );
+      await _settle(tester);
+      await tester.tap(find.byKey(const Key('more-subsonic:home')));
+      await tester.pump();
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('subsonic:home', [
+              _t('subsonic:home', 'n1'),
+              _t('subsonic:home', 'n2'),
+              _t('subsonic:home', 'n2'),
+            ]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      expect(find.text('subsonic:home n1'), findsOneWidget);
+      expect(find.text('subsonic:home n2'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('more-library')));
+      await tester.pump();
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('library', [_t('subsonic:home', 'n2')]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      expect(find.text('subsonic:home n2'), findsOneWidget);
+      final library = tester.getTopLeft(find.byKey(const Key('group-library')));
+      final remote = tester.getTopLeft(
+        find.byKey(const Key('group-subsonic:home')),
+      );
+      final n2 = tester.getTopLeft(find.text('subsonic:home n2'));
+      expect(n2.dy, inExclusiveRange(library.dy, remote.dy));
+    });
+
+    testWidgets('only the latest query is sent while one is in flight', (
+      tester,
+    ) async {
+      final server = await _pump(tester);
+      await _type(tester, 'a');
+      await _type(tester, 'ab');
+      await _type(tester, 'abc');
+      expect(server.searches.map((c) => c.search.query), ['a']);
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('library', [_t('local', '1')]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      expect(server.searches.map((c) => c.search.query), ['a', 'abc']);
+      expect(find.text('local 1'), findsNothing);
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('library', [_t('local', '3')]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      expect(find.text('local 3'), findsOneWidget);
+    });
+
+    testWidgets('pages an older server the old way', (tester) async {
+      final server = await _pump(tester);
+      await _type(tester, 'x');
+      server.reply(SearchResult(tracks: [_t('local', '1')], total: 21));
+      await _settle(tester);
+      await tester.tap(find.byKey(const Key('more-library')));
+      await tester.pump();
+      final more = server.searches.last.search;
+      expect(more.hasSource(), isFalse);
+      expect(more.page, 1);
+      expect(more.pageSize, 20);
+      server.reply(
+        SearchResult(tracks: [_t('local', '2')], total: 21, page: 1),
+      );
+      await _settle(tester);
+      expect(find.byKey(const Key('more-library')), findsNothing);
+    });
+
+    testWidgets('an edit drops the query queued behind the one in flight', (
+      tester,
+    ) async {
+      final server = await _pump(tester);
+      await _type(tester, 'a');
+      await _type(tester, 'ab');
+      await tester.enterText(find.byKey(const Key('search')), 'abc');
+      await tester.pump(const Duration(milliseconds: 100));
+      server.reply(SearchResult());
+      await _settle(tester);
+      expect(server.searches.map((c) => c.search.query), ['a']);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(server.searches.map((c) => c.search.query), ['a', 'abc']);
+      server.reply(SearchResult());
+      await tester.pump();
+    });
+
+    testWidgets('a source change during the first search reruns it', (
+      tester,
+    ) async {
+      final server = await _pump(tester);
+      await _type(tester, 'x');
+      _host.update(() => _host.sources = 2);
+      await tester.pump();
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('spotify', [_t('spotify', 's')]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      expect(server.searches, hasLength(2));
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('library', [_t('local', '1')]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      expect(find.text('spotify s'), findsNothing);
+      expect(find.text('local 1'), findsOneWidget);
+    });
+
+    testWidgets('a source change while offline reruns once live', (
+      tester,
+    ) async {
+      final server = await _pump(tester);
+      await _type(tester, 'x');
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('library', [_t('local', '1')]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      _host.update(() {
+        _host.sources = 2;
+        _host.live = false;
+      });
+      await tester.pump();
+      expect(server.searches, hasLength(1));
+      _host.update(() => _host.live = true);
+      await tester.pump();
+      expect(server.searches, hasLength(2));
+      server.reply(SearchResult());
+      await tester.pump();
+    });
+
+    testWidgets('a promoted library hit keeps the remote artwork and note', (
+      tester,
+    ) async {
+      final server = await _pump(tester);
+      await _type(tester, 'x');
+      final remote = _t('subsonic:home', 'n2')
+        ..artUrl = '/art/subsonic:home/a2'
+        ..alsoOn.add('Spotify');
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('library', [_t('local', '1')], more: true),
+            _g('subsonic:home', [remote]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      await tester.tap(find.byKey(const Key('more-library')));
+      await tester.pump();
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('library', [_t('subsonic:home', 'n2')]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      expect(find.textContaining('also on Spotify'), findsOneWidget);
+    });
+
+    testWidgets('a search lost to a disconnection reruns once live', (
+      tester,
+    ) async {
+      final server = await _pump(tester);
+      await _type(tester, 'x');
+      server.drop();
+      await _settle(tester);
+      _host.update(() => _host.live = false);
+      await tester.pump();
+      expect(server.searches, hasLength(1));
+      _host.update(() => _host.live = true);
+      await tester.pump();
+      expect(server.searches, hasLength(2));
+      server.reply(SearchResult());
+      await tester.pump();
+    });
+
+    testWidgets(
+      'a find from the queue searches, and again for the same query',
+      (tester) async {
+        final finder = LibraryFinder();
+        addTearDown(finder.dispose);
+        final server = await _pump(tester, finder: finder);
+        finder.find('Blur Song 2');
+        await tester.pump();
+        expect(server.searches.single.search.query, 'Blur Song 2');
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const Key('search')))
+              .controller!
+              .text,
+          'Blur Song 2',
+        );
+        server.reply(
+          SearchResult(
+            groups: [
+              _g('library', [_t('local', '1')]),
+            ],
+          ),
+        );
+        await tester.pump();
+        finder.find('Blur Song 2');
+        await tester.pump();
+        expect(server.searches, hasLength(2));
+        server.reply(SearchResult());
+      },
+    );
+
+    testWidgets('renders in the minimal skin too', (tester) async {
+      final server = await _pump(tester, skin: 'minimal');
+      server.browse(
+        BrowseResult(
+          nodes: [
+            _artist('1', 'Abba', added: DateTime.now().millisecondsSinceEpoch),
+          ],
+        ),
+      );
+      await _settle(tester);
+      expect(find.text('Abba'), findsOneWidget);
+      expect(find.textContaining('NEW'), findsOneWidget);
+    });
+  });
+}

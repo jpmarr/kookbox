@@ -489,6 +489,134 @@ class MinimalSkin extends Skin {
   }
 
   @override
+  double get libraryRowExtent => 48;
+
+  @override
+  Widget libraryRow(BuildContext context, LibraryRowData d) {
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    final indent = u * 3 + u * 4 * d.depth;
+    final text = Theme.of(context).textTheme;
+    switch (d.kind) {
+      case LibraryRowKind.header:
+        return Padding(
+          padding: EdgeInsets.fromLTRB(indent, u * 3, u * 3, 0),
+          child: Row(
+            children: [
+              Text(
+                d.title.toUpperCase(),
+                style: _label(t).copyWith(color: t.color(Tk.onSurface)),
+              ),
+              if (d.subtitle.isNotEmpty) ...[
+                SizedBox(width: u * 2),
+                Flexible(
+                  child: Text(
+                    d.subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _label(t),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      case LibraryRowKind.loading || LibraryRowKind.failed:
+        return InkWell(
+          onTap: d.onTap,
+          child: Padding(
+            padding: EdgeInsets.only(left: indent),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(d.title.toUpperCase(), style: _label(t)),
+            ),
+          ),
+        );
+      case LibraryRowKind.more:
+        return InkWell(
+          onTap: d.onTap,
+          child: Padding(
+            padding: EdgeInsets.only(left: indent),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                d.title,
+                style: text.labelLarge?.copyWith(
+                  color: d.onTap == null
+                      ? t.color(Tk.muted)
+                      : t.color(Tk.accent),
+                ),
+              ),
+            ),
+          ),
+        );
+      case LibraryRowKind.artist ||
+          LibraryRowKind.album ||
+          LibraryRowKind.loose ||
+          LibraryRowKind.track:
+        final marks = [
+          if (d.isNew) 'new',
+          ?d.queued?.toLowerCase(),
+          ?d.banned?.toLowerCase(),
+        ].join(' / ');
+        final request = FilledButton(
+          onPressed: d.onRequest,
+          child: const Text('Request'),
+        );
+        return InkWell(
+          onTap: d.onTap,
+          child: Container(
+            padding: EdgeInsets.fromLTRB(indent, 0, u * 3, 0),
+            decoration: BoxDecoration(border: Border(bottom: _side(t))),
+            child: Row(
+              children: [
+                if (d.kind != LibraryRowKind.track)
+                  Icon(
+                    d.expanded ? Icons.expand_more : Icons.chevron_right,
+                    size: 18,
+                    color: t.color(Tk.muted),
+                  ),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        d.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.bodyLarge?.copyWith(
+                          color: d.banned != null
+                              ? t.color(Tk.danger)
+                              : t.color(Tk.onSurface),
+                        ),
+                      ),
+                      if (d.subtitle.isNotEmpty || marks.isNotEmpty)
+                        Text(
+                          [d.subtitle, marks]
+                              .where((s) => s.isNotEmpty)
+                              .join(' / ')
+                              .toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: _label(t),
+                        ),
+                    ],
+                  ),
+                ),
+                ?d.attribution,
+                if (d.requestable)
+                  d.requestHint == null
+                      ? request
+                      : Tooltip(message: d.requestHint, child: request),
+              ],
+            ),
+          ),
+        );
+    }
+  }
+
+  @override
   Widget chartRow(BuildContext context, ChartRowData d) {
     final t = context.tokens;
     final u = t.number(Tk.spaceUnit);
