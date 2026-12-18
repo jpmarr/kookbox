@@ -219,6 +219,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	opts.rater = &rater{st: st, access: authn.Access(), roomID: authn.RoomID, log: logger, now: time.Now}
 	opts.charter = &charter{st: st, access: authn.Access(), log: logger}
 	opts.art = authn.MemberGate(newSourceSet(st, cat.sources...).serveArt(logger))
+	opts.pictures = authn.MemberGate(authn.PictureHandler())
 
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -265,6 +266,7 @@ type options struct {
 	rater           *rater
 	charter         gateway.Charter
 	art             http.Handler
+	pictures        http.Handler
 	spotify         http.Handler
 	auth            *auth.Service
 	ping            func(context.Context) error
@@ -344,6 +346,9 @@ func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway
 	mux.Handle("GET /ws", gw)
 	if opts.art != nil {
 		mux.Handle("GET /art/{source}/{id}", opts.art)
+	}
+	if opts.pictures != nil {
+		mux.Handle("GET /avatar/{hash}", opts.pictures)
 	}
 	if opts.spotify != nil {
 		for _, pattern := range []string{"/api/spotify", "/api/spotify/", "/api/rooms/{room}/spotify", "/api/rooms/{room}/spotify/devices"} {
