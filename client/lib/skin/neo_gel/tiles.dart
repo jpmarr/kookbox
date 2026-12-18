@@ -14,6 +14,7 @@ import '../skin_scope.dart';
 import 'controls.dart';
 import 'materials.dart';
 import 'poll_pie.dart';
+import 'transport.dart';
 
 class NeoGelAvatar extends StatelessWidget {
   const NeoGelAvatar(this.d, {super.key});
@@ -250,16 +251,29 @@ class NeoGelPlayingTile extends StatelessWidget {
         child: GlassPanel(
           radius: radius,
           padding: const EdgeInsets.all(18),
-          child: Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Icon(Icons.music_off, color: glassWhite(t, .5)),
-              const SizedBox(width: 12),
-              Flexible(
-                child: Text(
-                  'Nothing playing',
-                  style: figtree(16 * scale, 600, glassWhite(t, .7)),
-                ),
+              Row(
+                children: [
+                  Icon(Icons.music_off, color: glassWhite(t, .5)),
+                  const SizedBox(width: 12),
+                  Flexible(
+                    child: Text(
+                      d.transport?.status ?? 'Nothing playing',
+                      key: d.transport?.status == null
+                          ? null
+                          : const Key('paused-by'),
+                      style: figtree(16 * scale, 600, glassWhite(t, .7)),
+                    ),
+                  ),
+                ],
               ),
+              if (d.transport case final tr? when tr.hasControls) ...[
+                SizedBox(height: 12 * scale),
+                NeoGelTransportBar(tr, scale: scale),
+              ],
             ],
           ),
         ),
@@ -347,7 +361,11 @@ class NeoGelPlayingTile extends StatelessWidget {
     }
     return (height) => ValueListenableBuilder<double>(
       valueListenable: listenable,
-      builder: (context, v, _) => NeoGelProgress(value: v, height: height),
+      builder: (context, v, _) => NeoGelProgress(
+        value: v,
+        height: height,
+        paused: d.transport?.paused ?? false,
+      ),
     );
   }
 
@@ -413,6 +431,10 @@ class NeoGelPlayingTile extends StatelessWidget {
                   ],
                 ),
               ],
+              if (d.transport case final tr? when tr.hasControls) ...[
+                SizedBox(height: 8 * scale),
+                NeoGelTransportBar(tr, scale: scale),
+              ],
             ],
           ),
         ),
@@ -460,6 +482,29 @@ class NeoGelPlayingTile extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: figtree(13 * scale, 500, glassWhite(t, .66)),
         ),
+        if (d.transport?.status case final status?)
+          Padding(
+            padding: EdgeInsets.only(top: 4 * scale),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.pause_circle_rounded,
+                  size: 15 * scale,
+                  color: t.color(NgTk.accentAlt),
+                ),
+                SizedBox(width: 5 * scale),
+                Flexible(
+                  child: Text(
+                    status,
+                    key: const Key('paused-by'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: figtree(12.5 * scale, 700, t.color(NgTk.accentAlt)),
+                  ),
+                ),
+              ],
+            ),
+          ),
         SizedBox(height: 10 * scale),
         _requesterRow(context, e, scale, poll: d.poll),
         if (d.voteFailed)

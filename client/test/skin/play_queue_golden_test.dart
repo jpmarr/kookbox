@@ -172,4 +172,51 @@ void main() {
       matchesGoldenFile('goldens/neo_gel_play_queue.png'),
     );
   }, skip: !Platform.isMacOS);
+
+  for (final skin in ['neo-gel', 'minimal']) {
+    testWidgets('$skin paused room with transport controls', (tester) async {
+      tester.view
+        ..physicalSize = const Size(390, 500)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var state = _state();
+      for (final (i, e) in [
+        Event(volumeChanged: VolumeChanged(volume: 52, byUserId: 'u:lee')),
+        Event(
+          transportChanged: TransportChanged(paused: true, byUserId: 'u:carol'),
+        ),
+      ].indexed) {
+        state = applyEvent(
+          state,
+          e
+            ..roomId = _room
+            ..seq = Int64(4 + i),
+        );
+      }
+      final queue = QueueChoreographer(QueueView.of(state));
+      addTearDown(queue.dispose);
+      if (skin == 'neo-gel') await loadNeoGelShaders(tester);
+      await pumpSkinned(
+        tester,
+        PlayQueue(
+          view: RoomView(LinkStatus.live, state, serverOffsetMs: 0),
+          choreographer: queue,
+          send: (_) async => Result(),
+          onFind: (_) {},
+          canTransport: true,
+          canVolume: true,
+          nameOf: (id) => id == 'u:carol' ? 'Carol' : null,
+          clock: () => 200000,
+        ),
+        skin: skin,
+      );
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/${skin.replaceAll('-', '_')}_transport.png'),
+      );
+    }, skip: !Platform.isMacOS);
+  }
 }

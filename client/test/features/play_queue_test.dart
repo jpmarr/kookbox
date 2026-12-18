@@ -32,10 +32,12 @@ class Host extends StatefulWidget {
     required this.initial,
     this.canSkip = true,
     this.canVote = true,
+    this.canTransport = false,
+    this.canVolume = false,
   });
 
   final RoomState initial;
-  final bool canSkip, canVote;
+  final bool canSkip, canVote, canTransport, canVolume;
 
   @override
   State<Host> createState() => HostState();
@@ -83,6 +85,9 @@ class HostState extends State<Host> {
     self: self,
     canSkip: widget.canSkip,
     canVote: widget.canVote,
+    canTransport: widget.canTransport,
+    canVolume: widget.canVolume,
+    nameOf: (id) => id == 'u:amy' ? 'Amy' : null,
     clock: () => now,
   );
 }
@@ -112,12 +117,21 @@ Future<HostState> pumpQueue(
   RoomState state, {
   bool canSkip = true,
   bool canVote = true,
+  bool canTransport = false,
+  bool canVolume = false,
   String skin = 'neo-gel',
 }) async {
   final key = GlobalKey<HostState>();
   await pumpSkinned(
     tester,
-    Host(key: key, initial: state, canSkip: canSkip, canVote: canVote),
+    Host(
+      key: key,
+      initial: state,
+      canSkip: canSkip,
+      canVote: canVote,
+      canTransport: canTransport,
+      canVolume: canVolume,
+    ),
     skin: skin,
   );
   await tester.pump(frame);
@@ -486,4 +500,254 @@ void main() {
       }
     });
   }
+
+  group('transport and volume', () {
+    Event control(int seq, Event e) => e
+      ..roomId = room
+      ..seq = Int64(seq);
+
+    RoomState withVolume(int volume) => applyEvent(
+      seeded([song('a')]),
+      control(2, Event(volumeChanged: VolumeChanged(volume: volume))),
+    );
+
+    for (final skin in ['neo-gel', 'minimal']) {
+      testWidgets('$skin: listeners see the pause but no controls', (
+        tester,
+      ) async {
+        final h = await pumpQueue(tester, withVolume(50), skin: skin);
+        expect(find.byKey(const Key('transport-bar')), findsNothing);
+        expect(find.byKey(const Key('paused-by')), findsNothing);
+        h.apply(
+          control(
+            3,
+            Event(
+              transportChanged: TransportChanged(
+                paused: true,
+                byUserId: 'u:amy',
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(
+          find.textContaining(RegExp('paused by amy', caseSensitive: false)),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('transport-bar')), findsNothing);
+      });
+
+      testWidgets('$skin: play/pause sends SetTransport and follows state', (
+        tester,
+      ) async {
+        final h = await pumpQueue(
+          tester,
+          withVolume(50),
+          skin: skin,
+          canTransport: true,
+        );
+        await settle(tester);
+        expect(find.byKey(const Key('volume-slider')), findsNothing);
+        await tester.tap(find.byKey(const Key('transport-toggle')));
+        await tester.pump();
+        expect(h.sent.single.setTransport.paused, isTrue);
+        h.apply(
+          control(
+            3,
+            Event(
+              transportChanged: TransportChanged(paused: true, byUserId: self),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(
+          find.textContaining(RegExp('paused by you', caseSensitive: false)),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const Key('transport-toggle')));
+        await tester.pump();
+        expect(h.sent.last.setTransport.paused, isFalse);
+      });
+
+      testWidgets('$skin: dragging the slider sends SetVolume', (tester) async {
+        final h = await pumpQueue(
+          tester,
+          withVolume(50),
+          skin: skin,
+          canVolume: true,
+        );
+        await settle(tester);
+        expect(find.byKey(const Key('transport-toggle')), findsNothing);
+        expect(find.text('50'), findsOneWidget);
+        final slider = find.byKey(const Key('volume-slider'));
+        final box = tester.getRect(slider);
+        await tester.dragFrom(box.center, Offset(box.width / 2 + 20, 0));
+        await tester.pump();
+        final volumes = [for (final c in h.sent) c.setVolume.volume];
+        expect(volumes, isNotEmpty);
+        expect(volumes.last, 100);
+        expect(h.sent.every((c) => c.hasSetVolume()), isTrue);
+        await tester.pump(const Duration(milliseconds: 200));
+      });
+    }
+
+    testWidgets('play/pause is disabled while stalled', (tester) async {
+      final h = await pumpQueue(
+        tester,
+        applyEvent(
+          withVolume(50),
+          control(
+            3,
+            Event(stallChanged: StallChanged(entryId: 'np', stalled: true)),
+          ),
+        ),
+        canTransport: true,
+      );
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('transport-toggle')));
+      await tester.pump();
+      expect(h.sent, isEmpty);
+    });
+
+    testWidgets('a paused room that stalls can still be resumed', (
+      tester,
+    ) async {
+      var state = withVolume(50);
+      for (final (i, e) in [
+        Event(stallChanged: StallChanged(entryId: 'np', stalled: true)),
+        Event(transportChanged: TransportChanged(paused: true)),
+      ].indexed) {
+        state = applyEvent(state, control(3 + i, e));
+      }
+      final h = await pumpQueue(tester, state, canTransport: true);
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('transport-toggle')));
+      await tester.pump();
+      expect(h.sent.single.setTransport.paused, isFalse);
+    });
+
+    for (final skin in ['neo-gel', 'minimal']) {
+      testWidgets('$skin: a paused room with nothing playing offers Resume', (
+        tester,
+      ) async {
+        final idle = applyEvent(
+          RoomState(roomId: room),
+          control(
+            1,
+            Event(snapshot: Snapshot(epoch: 'e1', paused: true, volume: 40)),
+          ),
+        );
+        final h = await pumpQueue(
+          tester,
+          idle,
+          skin: skin,
+          canTransport: true,
+          canVolume: true,
+        );
+        await settle(tester);
+        expect(find.byKey(const Key('paused-by')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('transport-toggle')));
+        await tester.pump();
+        expect(h.sent.single.setTransport.paused, isFalse);
+      });
+    }
+
+    testWidgets('controls are disabled while the link is down', (tester) async {
+      final h = await pumpQueue(
+        tester,
+        withVolume(50),
+        canTransport: true,
+        canVolume: true,
+      );
+      await settle(tester);
+      h.show(h.view.room, status: LinkStatus.reconnecting);
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('transport-toggle')));
+      await tester.drag(
+        find.byKey(const Key('volume-slider')),
+        const Offset(-300, 0),
+        warnIfMissed: false,
+      );
+      await settle(tester);
+      expect(h.sent, isEmpty, reason: 'no volume and no vote swipe');
+      expect(find.byKey(const Key('transport-bar')), findsOneWidget);
+    });
+
+    for (final (volume, dx) in [(100, -1.0), (0, 1.0)]) {
+      testWidgets(
+        'a drag from the outer half of the thumb at $volume moves it',
+        (tester) async {
+          final h = await pumpQueue(
+            tester,
+            withVolume(volume),
+            canVolume: true,
+          );
+          await settle(tester);
+          final box = tester.getRect(find.byKey(const Key('volume-slider')));
+          final edge = dx < 0
+              ? Offset(box.right - 2, box.center.dy)
+              : Offset(box.left + 2, box.center.dy);
+          await tester.dragFrom(edge, Offset(dx * 120, 0));
+          await settle(tester);
+          expect(h.sent, isNotEmpty);
+          expect(h.sent.every((c) => c.hasSetVolume()), isTrue);
+          expect(h.sent.last.setVolume.volume, isNot(volume));
+        },
+      );
+    }
+
+    testWidgets('a drag interrupted by a reconnect sends nothing stale', (
+      tester,
+    ) async {
+      final h = await pumpQueue(tester, withVolume(50), canVolume: true);
+      await settle(tester);
+      final box = tester.getRect(find.byKey(const Key('volume-slider')));
+      final g = await tester.startGesture(box.center);
+      await g.moveBy(const Offset(30, 0));
+      await tester.pump();
+      final before = h.sent.length;
+      expect(before, greaterThan(0));
+      h.show(h.view.room, status: LinkStatus.reconnecting);
+      await tester.pump();
+      expect(find.text('50'), findsOneWidget, reason: 'the room value shows');
+      h.show(h.view.room);
+      await tester.pump();
+      await g.moveBy(const Offset(30, 0));
+      await g.up();
+      await settle(tester);
+      expect(h.sent.length, before);
+    });
+
+    testWidgets('the slider waits for the room volume', (tester) async {
+      final h = await pumpQueue(tester, seeded([song('a')]), canVolume: true);
+      await settle(tester);
+      expect(find.text('–'), findsOneWidget);
+      await tester.drag(
+        find.byKey(const Key('volume-slider')),
+        const Offset(40, 0),
+      );
+      await tester.pump();
+      expect(h.sent, isEmpty);
+    });
+
+    testWidgets('a banned user gets no controls', (tester) async {
+      await pumpQueue(
+        tester,
+        applyEvent(
+          withVolume(50),
+          control(
+            3,
+            Event(
+              banned: Banned(
+                ban: BanInfo(target: BanTarget(userId: self)),
+              ),
+            ),
+          ),
+        ),
+        canTransport: true,
+        canVolume: true,
+      );
+      expect(find.byKey(const Key('transport-bar')), findsNothing);
+    });
+  });
 }

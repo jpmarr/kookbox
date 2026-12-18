@@ -62,6 +62,7 @@ class RoomState {
     this.nowPlayingStartsAtStreamPosMs,
     List<QueueEntry> queue = const [],
     this.paused = false,
+    this.pausedBy,
     this.volume,
     this.stalled = false,
     List<BanInfo> bans = const [],
@@ -86,6 +87,9 @@ class RoomState {
   final Int64? nowPlayingStartsAtStreamPosMs;
   final List<QueueEntry> queue;
   final bool paused;
+
+  /// Who paused the room, when that pause was seen live; a snapshot clears it.
+  final String? pausedBy;
   final int? volume;
   final bool stalled;
   final List<BanInfo> bans;
@@ -120,6 +124,7 @@ class RoomState {
     QueueEntry? Function()? nowPlaying,
     Int64? Function()? startsAt,
     bool? paused,
+    String? Function()? pausedBy,
     int? volume,
     bool? stalled,
     List<BanInfo>? bans,
@@ -139,6 +144,7 @@ class RoomState {
         : nowPlayingStartsAtStreamPosMs,
     queue: queue ?? this.queue,
     paused: paused ?? this.paused,
+    pausedBy: pausedBy != null ? pausedBy() : this.pausedBy,
     volume: volume ?? this.volume,
     stalled: stalled ?? this.stalled,
     bans: bans ?? this.bans,
@@ -384,7 +390,12 @@ RoomState applyEvent(RoomState state, Event event) {
         (_) => null,
       );
     case Event_Body.transportChanged:
-      return state._with(seq: event.seq, paused: event.transportChanged.paused);
+      final t = event.transportChanged;
+      return state._with(
+        seq: event.seq,
+        paused: t.paused,
+        pausedBy: () => t.paused && t.byUserId.isNotEmpty ? t.byUserId : null,
+      );
     case Event_Body.volumeChanged:
       return state._with(seq: event.seq, volume: event.volumeChanged.volume);
     case Event_Body.themeChanged:

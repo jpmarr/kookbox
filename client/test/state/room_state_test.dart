@@ -350,6 +350,43 @@ void main() {
       expect(s.bans.single.target.userId, 'bob');
       expect(s.bans.single.untilUnixMs, Int64(99));
       expect(s.seq, Int64(12));
+      expect(s.pausedBy, 'amy');
+    });
+
+    test('pausedBy follows the live pause and a snapshot clears it', () {
+      Event ev(int seq, Event e) => e
+        ..roomId = room
+        ..seq = Int64(seq);
+      Event snap(int seq, String epoch, {bool paused = true}) => ev(
+        seq,
+        Event(
+          snapshot: Snapshot(epoch: epoch, paused: paused),
+        ),
+      );
+      var s = applyEvent(
+        seeded([]),
+        ev(
+          6,
+          Event(
+            transportChanged: TransportChanged(paused: true, byUserId: 'amy'),
+          ),
+        ),
+      );
+      expect(s.pausedBy, 'amy');
+      final resynced = applyEvent(s, snap(7, 'e1'));
+      expect(resynced.paused, isTrue);
+      expect(resynced.pausedBy, isNull);
+      s = applyEvent(
+        s,
+        ev(
+          7,
+          Event(
+            transportChanged: TransportChanged(paused: false, byUserId: 'bob'),
+          ),
+        ),
+      );
+      expect(s.paused, isFalse);
+      expect(s.pausedBy, isNull);
     });
   });
 

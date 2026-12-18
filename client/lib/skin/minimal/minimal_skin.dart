@@ -17,6 +17,7 @@ import '../../ui/track_info.dart';
 import '../common.dart';
 import '../skin.dart';
 import '../skin_scope.dart';
+import '../transport_parts.dart';
 
 const _rule = 'rule.width';
 const _tabular = [FontFeature.tabularFigures()];
@@ -349,12 +350,105 @@ class MinimalSkin extends Skin {
                     key: const Key('track-progress'),
                     value: v.clamp(0.0, 1.0),
                     minHeight: u / 2,
-                    color: t.color(Tk.accent),
+                    color: d.transport?.paused ?? false
+                        ? t.color(Tk.muted)
+                        : t.color(Tk.accent),
                     backgroundColor: t.color(Tk.surfaceAlt),
                   ),
                 ),
               ),
           ],
+          if (d.transport?.status case final status?)
+            Text(
+              status.toUpperCase(),
+              key: const Key('paused-by'),
+              style: _label(t).copyWith(color: t.color(Tk.onSurface)),
+            ),
+          if (d.transport case final tr? when tr.hasControls)
+            Padding(
+              padding: EdgeInsets.only(top: u, right: u * 2),
+              child: _transportBar(context, tr),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _transportBar(BuildContext context, TransportData d) {
+    final t = context.tokens;
+    final ink = t.color(Tk.onSurface);
+    final volume = d.volume;
+    return SizedBox(
+      key: const Key('transport-bar'),
+      height: 32,
+      child: Row(
+        children: [
+          if (d.onToggle != null)
+            TransportToggle(
+              d: d,
+              child: Container(
+                width: 32,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: d.paused ? ink : t.color(Tk.surface),
+                  border: Border.all(color: ink, width: 2),
+                ),
+                child: Icon(
+                  d.paused ? Icons.play_arrow : Icons.pause,
+                  size: 16,
+                  color: d.paused ? t.color(Tk.surface) : ink,
+                ),
+              ),
+            ),
+          if (d.onToggle != null && volume != null) const SizedBox(width: 12),
+          if (volume != null)
+            Expanded(
+              child: ValueListenableBuilder<int?>(
+                valueListenable: volume,
+                builder: (context, v, _) => Row(
+                  children: [
+                    Icon(volumeIcon(v), size: 16, color: t.color(Tk.muted)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: VolumeSlider(
+                        d: d,
+                        value: v,
+                        theme: SliderTheme.of(context).copyWith(
+                          trackHeight: 2,
+                          trackShape: const RectangularSliderTrackShape(),
+                          activeTrackColor: ink,
+                          inactiveTrackColor: t
+                              .color(Tk.outline)
+                              .withValues(alpha: .25),
+                          disabledActiveTrackColor: t.color(Tk.muted),
+                          disabledInactiveTrackColor: t.color(Tk.surfaceAlt),
+                          overlayShape: SliderComponentShape.noOverlay,
+                          thumbShape: PaintedKnob(
+                            const Size(4, 16),
+                            (canvas, r, on) => canvas.drawRect(
+                              r,
+                              Paint()
+                                ..color = on
+                                    ? t.color(Tk.accent)
+                                    : t.color(Tk.muted),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 30,
+                      child: Text(
+                        v == null ? '–' : '$v',
+                        key: const Key('volume-value'),
+                        textAlign: TextAlign.right,
+                        style: _label(t).copyWith(color: ink),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
