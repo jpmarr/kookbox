@@ -117,7 +117,6 @@ class NeoGelSkin extends Skin {
   Set<String> get shaders => const {
     'shaders/neo_gel_bg.frag',
     'shaders/gel.frag',
-    'shaders/poll_sweep.frag',
   };
 
   @override

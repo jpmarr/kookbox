@@ -35,7 +35,6 @@ flutter:
   shaders:
     - shaders/neo_gel_bg.frag
     - shaders/gel.frag
-    - shaders/poll_sweep.frag
   fonts:
     - family: Figtree
       fonts:

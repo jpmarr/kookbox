@@ -65,7 +65,6 @@ Color glassWhite(ThemeTokens t, double alpha) =>
 class NeoGelShaders {
   static final bg = _program('shaders/neo_gel_bg.frag');
   static final gel = _program('shaders/gel.frag');
-  static final pollSweep = _program('shaders/poll_sweep.frag');
 
   static ValueNotifier<ui.FragmentProgram?> _program(String asset) {
     final v = ValueNotifier<ui.FragmentProgram?>(null);

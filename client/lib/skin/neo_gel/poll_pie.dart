@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -45,8 +44,6 @@ class NeoGelPollPie extends StatefulWidget {
 
 class _NeoGelPollPieState extends State<NeoGelPollPie> {
   final _weights = <String, Retarget<double>>{};
-  final _time = ClockTime();
-
   List<String> get _order => [...widget.d.keep, ...widget.d.skip];
 
   @override
@@ -78,11 +75,6 @@ class _NeoGelPollPieState extends State<NeoGelPollPie> {
       _weights[id] = w;
       if (animate) w.springTo(1, spring: motion.profile.voteSpring);
     }
-    final glint =
-        widget.d.phase == PollPhase.running &&
-        animate &&
-        context.fxLevel == FxLevel.full;
-    _time.follow(glint ? motion.clock : null);
   }
 
   void _changed() {
@@ -94,7 +86,6 @@ class _NeoGelPollPieState extends State<NeoGelPollPie> {
     for (final w in _weights.values) {
       w.dispose();
     }
-    _time.dispose();
     super.dispose();
   }
 
@@ -115,19 +106,12 @@ class _NeoGelPollPieState extends State<NeoGelPollPie> {
           angle: -(1 - presence) * math.pi,
           child: Transform.scale(
             scale: math.max(0, presence),
-            child: ValueListenableBuilder<ui.FragmentProgram?>(
-              valueListenable: NeoGelShaders.pollSweep,
-              builder: (context, program, _) => CustomPaint(
-                painter: _PiePainter(
-                  wedges: wedges,
-                  phase: d.phase,
-                  remaining: d.remaining,
-                  time: _time,
-                  program: d.animate && context.fxLevel != FxLevel.off
-                      ? program
-                      : null,
-                  t: t,
-                ),
+            child: CustomPaint(
+              painter: _PiePainter(
+                wedges: wedges,
+                remaining: d.remaining,
+                glow: context.fxLevel != FxLevel.off,
+                t: t,
               ),
             ),
           ),
@@ -140,123 +124,94 @@ class _NeoGelPollPieState extends State<NeoGelPollPie> {
 class _PiePainter extends CustomPainter {
   _PiePainter({
     required this.wedges,
-    required this.phase,
     required this.remaining,
-    required this.time,
-    required this.program,
+    required this.glow,
     required this.t,
-  }) : super(repaint: Listenable.merge([remaining, time]));
+  }) : super(repaint: remaining);
 
   final List<(double, Color)> wedges;
-  final PollPhase phase;
   final ValueListenable<double> remaining;
-  final ValueListenable<double> time;
-  final ui.FragmentProgram? program;
+  final bool glow;
   final ThemeTokens t;
+
+  static const _gap = 7 * math.pi / 180;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final c = rect.center;
-    final outer = size.shortestSide / 2;
-    final inner = outer * .52;
-    final bg = t.color(Tk.background);
-
-    canvas.drawCircle(c, outer, Paint()..color = glassWhite(t, .16));
+    final c = size.center(Offset.zero);
+    final half = size.shortestSide / 2;
+    final outer = half * .86;
+    final inner = half * .62;
+    final well = half * .52;
 
     final total = wedges.fold(0.0, (s, w) => s + math.max(0, w.$1));
     if (total > 0) {
+      final gap = wedges.length > 1 ? _gap : 0.0;
+      final blur = MaskFilter.blur(BlurStyle.normal, half * .07);
       var start = -math.pi / 2;
-      final sep = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1, outer * .06)
-        ..color = bg;
       for (final (w, colour) in wedges) {
         final weight = math.max(0.0, w);
         final sweep = 2 * math.pi * weight / total;
-        final r = inner + (outer - 1 - inner) * math.min(weight, 1.15);
-        final arc = Rect.fromCircle(center: c, radius: r);
-        canvas.drawArc(arc, start, sweep, true, Paint()..color = colour);
-        if (wedges.length > 1) {
-          canvas.drawLine(
-            c,
-            c + Offset(math.cos(start), math.sin(start)) * outer,
-            sep,
-          );
+        final arc = sweep - gap;
+        if (arc > 0) {
+          final r = inner + (outer - inner) * math.min(weight, 1.1);
+          final path = _segment(c, r, inner, start + gap / 2, arc);
+          if (glow) {
+            canvas.drawPath(
+              path,
+              Paint()
+                ..color = colour
+                ..maskFilter = blur,
+            );
+          }
+          canvas.drawPath(path, Paint()..color = colour);
         }
         start += sweep;
       }
     }
 
-    final ring = switch (phase) {
-      PollPhase.votedOff => t.color(Tk.danger),
-      PollPhase.kept || PollPhase.tied => t.color(NgTk.keep),
-      _ => null,
-    };
-    canvas.drawCircle(
-      c,
-      outer - .75,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = ring == null ? 1.5 : 2.5
-        ..color = ring ?? glassWhite(t, .5),
-    );
-
-    canvas.drawCircle(c, inner, Paint()..color = bg.withValues(alpha: .92));
-    final face = Rect.fromCircle(center: c, radius: inner - 1.5);
+    canvas.drawCircle(c, well, Paint()..color = glassWhite(t, .07));
     final left = remaining.value.clamp(0.0, 1.0);
-    final silver = pollSilver(t);
-    final p = program;
-    if (p != null) {
-      final s = p.fragmentShader()
-        ..setFloat(0, face.width)
-        ..setFloat(1, face.height)
-        ..setFloat(2, left)
-        ..setFloat(3, time.value);
-      var i = 4;
-      for (final col in [silver, glassWhite(t, .08)]) {
-        s
-          ..setFloat(i++, col.r)
-          ..setFloat(i++, col.g)
-          ..setFloat(i++, col.b)
-          ..setFloat(i++, col.a);
-      }
-      canvas.save();
-      canvas.translate(face.left, face.top);
-      canvas.drawRect(Offset.zero & face.size, Paint()..shader = s);
-      canvas.restore();
-      s.dispose();
-    } else {
-      canvas.drawCircle(c, face.width / 2, Paint()..color = glassWhite(t, .08));
-      if (left > 0) {
-        canvas.drawArc(
-          face,
-          -math.pi / 2,
-          2 * math.pi * left,
-          true,
-          Paint()..color = silver,
-        );
-      }
+    if (left > 0) {
+      canvas.drawArc(
+        Rect.fromCircle(center: c, radius: well),
+        -math.pi / 2,
+        2 * math.pi * left,
+        true,
+        Paint()..color = pollSilver(t),
+      );
     }
+  }
 
-    canvas.drawCircle(
-      c,
-      outer,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.center,
-          colors: [glassWhite(t, .35), glassWhite(t, 0)],
-        ).createShader(rect),
-    );
+  static Path _segment(
+    Offset c,
+    double outer,
+    double inner,
+    double a,
+    double sweep,
+  ) {
+    if (sweep >= 2 * math.pi - 1e-6) {
+      return Path()
+        ..fillType = PathFillType.evenOdd
+        ..addOval(Rect.fromCircle(center: c, radius: outer))
+        ..addOval(Rect.fromCircle(center: c, radius: inner));
+    }
+    return Path()
+      ..arcTo(Rect.fromCircle(center: c, radius: outer), a, sweep, true)
+      ..arcTo(
+        Rect.fromCircle(center: c, radius: inner),
+        a + sweep,
+        -sweep,
+        false,
+      )
+      ..close();
   }
 
   @override
   bool shouldRepaint(_PiePainter old) =>
       !listEquals(old.wedges, wedges) ||
-      old.phase != phase ||
-      old.program != program ||
       old.remaining != remaining ||
+      old.glow != glow ||
       old.t != t;
 }
 
