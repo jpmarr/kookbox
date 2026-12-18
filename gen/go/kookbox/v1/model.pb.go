@@ -303,7 +303,9 @@ type Track struct {
 	// Other sources in the same search with this recording (same ISRC).
 	AlsoOn []string `protobuf:"bytes,8,rep,name=also_on,json=alsoOn,proto3" json:"also_on,omitempty"`
 	// Library tracks only.
-	AddedUnixMs   *int64 `protobuf:"varint,9,opt,name=added_unix_ms,json=addedUnixMs,proto3,oneof" json:"added_unix_ms,omitempty"`
+	AddedUnixMs *int64 `protobuf:"varint,9,opt,name=added_unix_ms,json=addedUnixMs,proto3,oneof" json:"added_unix_ms,omitempty"`
+	// Library tracks only: the caller's stars, or rated_by's when the listing asked for them; unset when unrated.
+	Rating        *uint32 `protobuf:"varint,10,opt,name=rating,proto3,oneof" json:"rating,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -397,6 +399,13 @@ func (x *Track) GetAlsoOn() []string {
 func (x *Track) GetAddedUnixMs() int64 {
 	if x != nil && x.AddedUnixMs != nil {
 		return *x.AddedUnixMs
+	}
+	return 0
+}
+
+func (x *Track) GetRating() uint32 {
+	if x != nil && x.Rating != nil {
+		return *x.Rating
 	}
 	return 0
 }
@@ -1442,7 +1451,7 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"\x02id\x18\x02 \x01(\tR\x02id\"2\n" +
 	"\bAlbumRef\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\"\x95\x02\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"\xbd\x02\n" +
 	"\x05Track\x12&\n" +
 	"\x03ref\x18\x01 \x01(\v2\x14.kookbox.v1.TrackRefR\x03ref\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x16\n" +
@@ -1453,8 +1462,11 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"\aart_url\x18\x06 \x01(\tR\x06artUrl\x12\x12\n" +
 	"\x04link\x18\a \x01(\tR\x04link\x12\x17\n" +
 	"\aalso_on\x18\b \x03(\tR\x06alsoOn\x12'\n" +
-	"\radded_unix_ms\x18\t \x01(\x03H\x00R\vaddedUnixMs\x88\x01\x01B\x10\n" +
-	"\x0e_added_unix_ms\"\xbe\x02\n" +
+	"\radded_unix_ms\x18\t \x01(\x03H\x00R\vaddedUnixMs\x88\x01\x01\x12\x1b\n" +
+	"\x06rating\x18\n" +
+	" \x01(\rH\x01R\x06rating\x88\x01\x01B\x10\n" +
+	"\x0e_added_unix_msB\t\n" +
+	"\a_rating\"\xbe\x02\n" +
 	"\n" +
 	"QueueEntry\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12'\n" +

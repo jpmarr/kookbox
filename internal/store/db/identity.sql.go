@@ -318,7 +318,7 @@ func (q *Queries) GetMembership(ctx context.Context, arg GetMembershipParams) (M
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, name, server_owner, created_at, avatar, description FROM users WHERE id = ?
+SELECT id, name, server_owner, created_at, avatar, description, public_ratings FROM users WHERE id = ?
 `
 
 func (q *Queries) GetUser(ctx context.Context, id string) (User, error) {
@@ -331,6 +331,7 @@ func (q *Queries) GetUser(ctx context.Context, id string) (User, error) {
 		&i.CreatedAt,
 		&i.Avatar,
 		&i.Description,
+		&i.PublicRatings,
 	)
 	return i, err
 }
@@ -643,7 +644,7 @@ func (q *Queries) ListUserDevices(ctx context.Context, arg ListUserDevicesParams
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, name, server_owner, created_at, avatar, description FROM users ORDER BY id
+SELECT id, name, server_owner, created_at, avatar, description, public_ratings FROM users ORDER BY id
 `
 
 func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
@@ -662,6 +663,7 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 			&i.CreatedAt,
 			&i.Avatar,
 			&i.Description,
+			&i.PublicRatings,
 		); err != nil {
 			return nil, err
 		}
@@ -811,6 +813,20 @@ func (q *Queries) SetOverride(ctx context.Context, arg SetOverrideParams) error 
 		arg.Permission,
 		arg.Allow,
 	)
+	return err
+}
+
+const setPublicRatings = `-- name: SetPublicRatings :exec
+UPDATE users SET public_ratings = ?1 WHERE id = ?2
+`
+
+type SetPublicRatingsParams struct {
+	PublicRatings int64
+	ID            string
+}
+
+func (q *Queries) SetPublicRatings(ctx context.Context, arg SetPublicRatingsParams) error {
+	_, err := q.db.ExecContext(ctx, setPublicRatings, arg.PublicRatings, arg.ID)
 	return err
 }
 

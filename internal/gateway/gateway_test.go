@@ -693,3 +693,57 @@ func TestBrowse(t *testing.T) {
 		break
 	}
 }
+
+type fakeRater struct {
+	mu   sync.Mutex
+	user string
+	room string
+}
+
+func (f *fakeRater) Rate(_ context.Context, p auth.Principal, room string, q *kookboxv1.Rate) (*kookboxv1.RateResult, *kookboxv1.Error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.user, f.room = p.UserID, room
+	if q.GetStars() > 3 {
+		return nil, &kookboxv1.Error{Code: kookboxv1.ErrorCode_ERROR_CODE_INVALID}
+	}
+	stars := q.GetStars()
+	return &kookboxv1.RateResult{Tracks: 1, NowPlayingRating: &stars}, nil
+}
+
+func TestRate(t *testing.T) {
+	rate := func(id string, stars uint32) *kookboxv1.Command {
+		return &kookboxv1.Command{Id: id, Kind: &kookboxv1.Command_Rate{Rate: &kookboxv1.Rate{Stars: stars}}}
+	}
+	_, plain := newServer(t, Config{Hub: fakeHub{"r1": newFakeRoom("r1")}})
+	c := mustDial(t, userURL(plain, "alice"))
+	c.send(rate("1", 2))
+	if res := c.result(); res.GetError().GetCode() != kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE {
+		t.Fatalf("without a rater: %v", res)
+	}
+
+	r := &fakeRater{}
+	_, url := newServer(t, Config{Hub: fakeHub{"r1": newFakeRoom("r1")}, Rater: r})
+	c = mustDial(t, userURL(url, "alice"))
+	c.send(rate("1", 2))
+	if res := c.result(); res.GetRate().GetNowPlayingRating() != 2 {
+		t.Fatalf("rate before joining: %v", res)
+	}
+	c.join("2", "r1", "", 0)
+	c.send(rate("3", 9))
+	for {
+		res := c.mustRecv().GetResult()
+		if res == nil || res.GetCommandId() != "3" {
+			continue
+		}
+		if res.GetError().GetCode() != kookboxv1.ErrorCode_ERROR_CODE_INVALID {
+			t.Fatalf("invalid rate: %v", res)
+		}
+		break
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.user != "alice" || r.room != "r1" {
+		t.Errorf("rated as %q in %q", r.user, r.room)
+	}
+}

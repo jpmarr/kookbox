@@ -37,13 +37,19 @@ const SearchFilter$json = {
   '2': [
     {'1': 'SEARCH_FILTER_UNSPECIFIED', '2': 0},
     {'1': 'SEARCH_FILTER_RECENTLY_ADDED', '2': 1},
+    {'1': 'SEARCH_FILTER_RATED', '2': 2},
+    {'1': 'SEARCH_FILTER_ONE_STAR', '2': 3},
+    {'1': 'SEARCH_FILTER_TWO_STARS', '2': 4},
+    {'1': 'SEARCH_FILTER_THREE_STARS', '2': 5},
   ],
 };
 
 /// Descriptor for `SearchFilter`. Decode as a `google.protobuf.EnumDescriptorProto`.
 final $typed_data.Uint8List searchFilterDescriptor = $convert.base64Decode(
     'CgxTZWFyY2hGaWx0ZXISHQoZU0VBUkNIX0ZJTFRFUl9VTlNQRUNJRklFRBAAEiAKHFNFQVJDSF'
-    '9GSUxURVJfUkVDRU5UTFlfQURERUQQAQ==');
+    '9GSUxURVJfUkVDRU5UTFlfQURERUQQARIXChNTRUFSQ0hfRklMVEVSX1JBVEVEEAISGgoWU0VB'
+    'UkNIX0ZJTFRFUl9PTkVfU1RBUhADEhsKF1NFQVJDSF9GSUxURVJfVFdPX1NUQVJTEAQSHQoZU0'
+    'VBUkNIX0ZJTFRFUl9USFJFRV9TVEFSUxAF');
 
 @$core.Deprecated('Use searchGroupStatusDescriptor instead')
 const SearchGroupStatus$json = {
@@ -244,6 +250,15 @@ const Command$json = {
       '9': 0,
       '10': 'setTrackSeasons'
     },
+    {
+      '1': 'rate',
+      '3': 27,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.Rate',
+      '9': 0,
+      '10': 'rate'
+    },
   ],
   '8': [
     {'1': 'kind'},
@@ -269,8 +284,8 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     'ZGVsZXRlX3Jvb21fZXZlbnQYGCABKAsyGy5rb29rYm94LnYxLkRlbGV0ZVJvb21FdmVudEgAUg'
     '9kZWxldGVSb29tRXZlbnQSRgoQbGlzdF9yb29tX2V2ZW50cxgZIAEoCzIaLmtvb2tib3gudjEu'
     'TGlzdFJvb21FdmVudHNIAFIObGlzdFJvb21FdmVudHMSSQoRc2V0X3RyYWNrX3NlYXNvbnMYGi'
-    'ABKAsyGy5rb29rYm94LnYxLlNldFRyYWNrU2Vhc29uc0gAUg9zZXRUcmFja1NlYXNvbnNCBgoE'
-    'a2luZA==');
+    'ABKAsyGy5rb29rYm94LnYxLlNldFRyYWNrU2Vhc29uc0gAUg9zZXRUcmFja1NlYXNvbnMSJgoE'
+    'cmF0ZRgbIAEoCzIQLmtvb2tib3gudjEuUmF0ZUgAUgRyYXRlQgYKBGtpbmQ=');
 
 @$core.Deprecated('Use joinRoomDescriptor instead')
 const JoinRoom$json = {
@@ -347,6 +362,7 @@ const Search$json = {
       '6': '.kookbox.v1.SearchFilter',
       '10': 'filter'
     },
+    {'1': 'rated_by', '3': 7, '4': 1, '5': 9, '10': 'ratedBy'},
   ],
 };
 
@@ -355,7 +371,7 @@ final $typed_data.Uint8List searchDescriptor = $convert.base64Decode(
     'CgZTZWFyY2gSFAoFcXVlcnkYASABKAlSBXF1ZXJ5EhIKBHBhZ2UYAiABKA1SBHBhZ2USGwoJcG'
     'FnZV9zaXplGAMgASgNUghwYWdlU2l6ZRIWCgZzb3VyY2UYBCABKAlSBnNvdXJjZRIWCgZtZXJn'
     'ZWQYBSABKAhSBm1lcmdlZBIwCgZmaWx0ZXIYBiABKA4yGC5rb29rYm94LnYxLlNlYXJjaEZpbH'
-    'RlclIGZmlsdGVy');
+    'RlclIGZmlsdGVyEhkKCHJhdGVkX2J5GAcgASgJUgdyYXRlZEJ5');
 
 @$core.Deprecated('Use browseDescriptor instead')
 const Browse$json = {
@@ -380,6 +396,7 @@ const Browse$json = {
       '6': '.kookbox.v1.SearchFilter',
       '10': 'filter'
     },
+    {'1': 'rated_by', '3': 6, '4': 1, '5': 9, '10': 'ratedBy'},
   ],
 };
 
@@ -388,7 +405,7 @@ final $typed_data.Uint8List browseDescriptor = $convert.base64Decode(
     'CgZCcm93c2USKgoEbm9kZRgBIAEoCzIWLmtvb2tib3gudjEuQnJvd3NlTm9kZVIEbm9kZRIWCg'
     'ZvZmZzZXQYAiABKA1SBm9mZnNldBIUCgVsaW1pdBgDIAEoDVIFbGltaXQSEgoEc2VlaxgEIAEo'
     'CVIEc2VlaxIwCgZmaWx0ZXIYBSABKA4yGC5rb29rYm94LnYxLlNlYXJjaEZpbHRlclIGZmlsdG'
-    'Vy');
+    'VyEhkKCHJhdGVkX2J5GAYgASgJUgdyYXRlZEJ5');
 
 @$core.Deprecated('Use browseNodeDescriptor instead')
 const BrowseNode$json = {
@@ -482,6 +499,75 @@ final $typed_data.Uint8List libraryNodeDescriptor = $convert.base64Decode(
     'IUCgV0aXRsZRgCIAEoCVIFdGl0bGUSEgoEeWVhchgDIAEoDVIEeWVhchIvChRuZXdlc3RfYWRk'
     'ZWRfdW5peF9tcxgEIAEoA1IRbmV3ZXN0QWRkZWRVbml4TXMSKgoFYWxidW0YBSABKAsyFC5rb2'
     '9rYm94LnYxLkFsYnVtUmVmUgVhbGJ1bQ==');
+
+@$core.Deprecated('Use rateDescriptor instead')
+const Rate$json = {
+  '1': 'Rate',
+  '2': [
+    {'1': 'stars', '3': 1, '4': 1, '5': 13, '10': 'stars'},
+    {
+      '1': 'now_playing',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.TrackRef',
+      '10': 'nowPlaying'
+    },
+    {
+      '1': 'track',
+      '3': 10,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.TrackRef',
+      '9': 0,
+      '10': 'track'
+    },
+    {
+      '1': 'node',
+      '3': 11,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.BrowseNode',
+      '9': 0,
+      '10': 'node'
+    },
+  ],
+  '8': [
+    {'1': 'target'},
+  ],
+};
+
+/// Descriptor for `Rate`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List rateDescriptor = $convert.base64Decode(
+    'CgRSYXRlEhQKBXN0YXJzGAEgASgNUgVzdGFycxI1Cgtub3dfcGxheWluZxgCIAEoCzIULmtvb2'
+    'tib3gudjEuVHJhY2tSZWZSCm5vd1BsYXlpbmcSLAoFdHJhY2sYCiABKAsyFC5rb29rYm94LnYx'
+    'LlRyYWNrUmVmSABSBXRyYWNrEiwKBG5vZGUYCyABKAsyFi5rb29rYm94LnYxLkJyb3dzZU5vZG'
+    'VIAFIEbm9kZUIICgZ0YXJnZXQ=');
+
+@$core.Deprecated('Use rateResultDescriptor instead')
+const RateResult$json = {
+  '1': 'RateResult',
+  '2': [
+    {'1': 'tracks', '3': 1, '4': 1, '5': 13, '10': 'tracks'},
+    {
+      '1': 'now_playing_rating',
+      '3': 2,
+      '4': 1,
+      '5': 13,
+      '9': 0,
+      '10': 'nowPlayingRating',
+      '17': true
+    },
+  ],
+  '8': [
+    {'1': '_now_playing_rating'},
+  ],
+};
+
+/// Descriptor for `RateResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List rateResultDescriptor = $convert.base64Decode(
+    'CgpSYXRlUmVzdWx0EhYKBnRyYWNrcxgBIAEoDVIGdHJhY2tzEjEKEm5vd19wbGF5aW5nX3JhdG'
+    'luZxgCIAEoDUgAUhBub3dQbGF5aW5nUmF0aW5niAEBQhUKE19ub3dfcGxheWluZ19yYXRpbmc=');
 
 @$core.Deprecated('Use skipDescriptor instead')
 const Skip$json = {
@@ -812,6 +898,15 @@ const Result$json = {
       '9': 0,
       '10': 'setTrackSeasons'
     },
+    {
+      '1': 'rate',
+      '3': 28,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.RateResult',
+      '9': 0,
+      '10': 'rate'
+    },
   ],
   '8': [
     {'1': 'outcome'},
@@ -840,8 +935,8 @@ final $typed_data.Uint8List resultDescriptor = $convert.base64Decode(
     '5rb29rYm94LnYxLkRlbGV0ZVJvb21FdmVudFJlc3VsdEgAUg9kZWxldGVSb29tRXZlbnQSTAoQ'
     'bGlzdF9yb29tX2V2ZW50cxgaIAEoCzIgLmtvb2tib3gudjEuTGlzdFJvb21FdmVudHNSZXN1bH'
     'RIAFIObGlzdFJvb21FdmVudHMSTwoRc2V0X3RyYWNrX3NlYXNvbnMYGyABKAsyIS5rb29rYm94'
-    'LnYxLlNldFRyYWNrU2Vhc29uc1Jlc3VsdEgAUg9zZXRUcmFja1NlYXNvbnNCCQoHb3V0Y29tZQ'
-    '==');
+    'LnYxLlNldFRyYWNrU2Vhc29uc1Jlc3VsdEgAUg9zZXRUcmFja1NlYXNvbnMSLAoEcmF0ZRgcIA'
+    'EoCzIWLmtvb2tib3gudjEuUmF0ZVJlc3VsdEgAUgRyYXRlQgkKB291dGNvbWU=');
 
 @$core.Deprecated('Use joinRoomResultDescriptor instead')
 const JoinRoomResult$json = {

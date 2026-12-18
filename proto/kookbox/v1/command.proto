@@ -26,6 +26,7 @@ message Command {
     DeleteRoomEvent delete_room_event = 24;
     ListRoomEvents list_room_events = 25;
     SetTrackSeasons set_track_seasons = 26;
+    Rate rate = 27;
   }
 }
 
@@ -63,6 +64,9 @@ message Search {
   bool merged = 5;
   // A filter applies to the library only; the query may then be empty.
   SearchFilter filter = 6;
+  // A user whose ratings the filter and Track.rating use; empty: the caller. Another user's must be public.
+  // Set without a rating filter it means SEARCH_FILTER_RATED.
+  string rated_by = 7;
 }
 
 // Lists the library's artists, an artist's albums and loose tracks, or an album's tracks.
@@ -73,8 +77,10 @@ message Browse {
   uint32 limit = 3;
   // Artists only: start at the first artist whose name sorts at or after this prefix instead of at offset.
   string seek = 4;
-  // RECENTLY_ADDED keeps only nodes and tracks with a track added in the last seven days.
+  // Keeps only nodes and tracks with a track the filter matches.
   SearchFilter filter = 5;
+  // As Search.rated_by.
+  string rated_by = 6;
 }
 
 // An empty ARTIST id is the unknown artist. A LOOSE node is an artist's tracks without an album; its id is the artist's.
@@ -113,6 +119,28 @@ enum SearchFilter {
   SEARCH_FILTER_UNSPECIFIED = 0;
   // Added in the last seven days, newest first.
   SEARCH_FILTER_RECENTLY_ADDED = 1;
+  // Rated at all; with an empty query, most stars first.
+  SEARCH_FILTER_RATED = 2;
+  // Rated exactly that many stars.
+  SEARCH_FILTER_ONE_STAR = 3;
+  SEARCH_FILTER_TWO_STARS = 4;
+  SEARCH_FILTER_THREE_STARS = 5;
+}
+
+// Sets the caller's stars (0 clears) on a library track, or on every live library track under a node now.
+message Rate {
+  uint32 stars = 1;
+  // The caller's now-playing track; the result reports the caller's rating of it after the change.
+  TrackRef now_playing = 2;
+  oneof target {
+    TrackRef track = 10;
+    BrowseNode node = 11;
+  }
+}
+
+message RateResult {
+  uint32 tracks = 1;
+  optional uint32 now_playing_rating = 2;
 }
 
 message Skip {
@@ -188,6 +216,7 @@ message Result {
     DeleteRoomEventResult delete_room_event = 25;
     ListRoomEventsResult list_room_events = 26;
     SetTrackSeasonsResult set_track_seasons = 27;
+    RateResult rate = 28;
   }
 }
 

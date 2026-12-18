@@ -14,11 +14,12 @@ import (
 
 // Member is one user's membership of a room.
 type Member struct {
-	UserID      string  `json:"userId"`
-	Name        string  `json:"name"`
-	Avatar      *string `json:"avatar"`
-	Description string  `json:"description,omitempty"`
-	Display     bool    `json:"display,omitempty"`
+	UserID        string  `json:"userId"`
+	Name          string  `json:"name"`
+	Avatar        *string `json:"avatar"`
+	Description   string  `json:"description,omitempty"`
+	Display       bool    `json:"display,omitempty"`
+	PublicRatings bool    `json:"publicRatings,omitempty"`
 	// Former is a user with no membership who is still banned from the room.
 	Former      bool            `json:"former,omitempty"`
 	Role        string          `json:"role"`
@@ -94,7 +95,7 @@ func (s *Service) ListMembers(ctx context.Context, actor Principal, roomID int64
 		}
 		m, _ := s.access.member(roomID, r.UserID)
 		set, _ := s.access.effective(roomID, r.UserID)
-		mem.Description, mem.Display = u.Description, s.access.displayRoom(r.UserID) != 0
+		mem.Description, mem.Display, mem.PublicRatings = u.Description, s.access.displayRoom(r.UserID) != 0, u.PublicRatings == 1
 		mem.Role, mem.Permissions, mem.Manage = m.role.String(), permissionNames(set), manage(r.UserID)
 		for _, p := range m.allow.List() {
 			mem.Overrides = setOverride(mem.Overrides, p, true)

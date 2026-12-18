@@ -191,3 +191,41 @@ func TestRedeemingWithANewAvatarIsAProfileChange(t *testing.T) {
 		t.Fatalf("changed %v avatar %q", changed, f.svc.access.Avatar(lee.UserID))
 	}
 }
+
+func TestPublicRatingsToggle(t *testing.T) {
+	f := newFixture(t)
+	owner, _ := f.owner()
+	lee, cookie := f.join(f.invite(owner, f.room, rules.RoleListener), "Lee")
+	if me, err := f.svc.Me(t.Context(), lee); err != nil || me.PublicRatings {
+		t.Fatalf("default me %+v %v", me, err)
+	}
+	rec := f.do(http.MethodPut, "/api/me/profile", cookie, `{"publicRatings":true}`)
+	var got Profile
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK || !got.PublicRatings || got.Name != "Lee" {
+		t.Fatalf("PUT %d %+v %v", rec.Code, got, err)
+	}
+	if me, _ := f.svc.Me(t.Context(), lee); !me.PublicRatings {
+		t.Error("me not public")
+	}
+	members, err := f.svc.ListMembers(t.Context(), owner, f.room)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range members {
+		if m.PublicRatings != (m.UserID == lee.UserID) {
+			t.Errorf("member %s publicRatings %v", m.Name, m.PublicRatings)
+		}
+	}
+	if _, err := f.svc.UpdateProfile(t.Context(), lee, ProfileChange{Name: ptr("Leela")}); err != nil {
+		t.Fatal(err)
+	}
+	if me, _ := f.svc.Me(t.Context(), lee); !me.PublicRatings {
+		t.Error("a name change reset publicRatings")
+	}
+	if _, err := f.svc.UpdateProfile(t.Context(), lee, ProfileChange{PublicRatings: ptr(false)}); err != nil {
+		t.Fatal(err)
+	}
+	if me, _ := f.svc.Me(t.Context(), lee); me.PublicRatings {
+		t.Error("still public")
+	}
+}

@@ -228,6 +228,68 @@ Map<String, Envelope> goldens() => {
       ),
     ),
   ),
+  'command_rate_track': command(
+    Command(
+      id: 'c13',
+      rate: Rate(
+        stars: 2,
+        nowPlaying: TrackRef(source: 'local', id: '1'),
+        track: TrackRef(source: 'local', id: '1'),
+      ),
+    ),
+  ),
+  'command_rate_album': command(
+    Command(
+      id: 'c14',
+      rate: Rate(
+        node: BrowseNode(kind: BrowseKind.BROWSE_KIND_ALBUM, id: '7'),
+      ),
+    ),
+  ),
+  'result_ok_rate': result(
+    Result(
+      commandId: 'c13',
+      rate: RateResult(tracks: 12, nowPlayingRating: 0),
+    ),
+  ),
+  'command_search_rated_by': command(
+    Command(
+      id: 'c15',
+      search: Search(
+        merged: true,
+        filter: SearchFilter.SEARCH_FILTER_THREE_STARS,
+        ratedBy: 'u-ä',
+      ),
+    ),
+  ),
+  'command_browse_rated': command(
+    Command(
+      id: 'c16',
+      browse: Browse(filter: SearchFilter.SEARCH_FILTER_RATED, ratedBy: 'u2'),
+    ),
+  ),
+  'result_ok_search_rated': result(
+    Result(
+      commandId: 'c15',
+      search: SearchResult(
+        groups: [
+          SearchGroup(
+            source: 'library',
+            label: 'Library',
+            status: SearchGroupStatus.SEARCH_GROUP_STATUS_OK,
+            tracks: [
+              Track(
+                ref: TrackRef(source: 'local', id: '1'),
+                title: 'Jóga',
+                rating: 3,
+              ),
+              Track(ref: TrackRef(source: 'local', id: '2'), title: 'Hunter'),
+            ],
+          ),
+        ],
+      ),
+    ),
+  ),
   'result_ok_join_room': result(
     Result(
       commandId: 'c1',

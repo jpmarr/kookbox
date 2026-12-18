@@ -40,6 +40,7 @@ enum Command_Kind {
   deleteRoomEvent,
   listRoomEvents,
   setTrackSeasons,
+  rate,
   notSet
 }
 
@@ -63,6 +64,7 @@ class Command extends $pb.GeneratedMessage {
     DeleteRoomEvent? deleteRoomEvent,
     ListRoomEvents? listRoomEvents,
     SetTrackSeasons? setTrackSeasons,
+    Rate? rate,
   }) {
     final result = Command._();
     if (id != null) result.id = id;
@@ -83,6 +85,7 @@ class Command extends $pb.GeneratedMessage {
     if (deleteRoomEvent != null) result.deleteRoomEvent = deleteRoomEvent;
     if (listRoomEvents != null) result.listRoomEvents = listRoomEvents;
     if (setTrackSeasons != null) result.setTrackSeasons = setTrackSeasons;
+    if (rate != null) result.rate = rate;
     return result;
   }
 
@@ -113,14 +116,33 @@ class Command extends $pb.GeneratedMessage {
     24: Command_Kind.deleteRoomEvent,
     25: Command_Kind.listRoomEvents,
     26: Command_Kind.setTrackSeasons,
+    27: Command_Kind.rate,
     0: Command_Kind.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Command',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
       createEmptyInstance: Command.$_createMessage)
-    ..oo(
-        0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26])
+    ..oo(0, [
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27
+    ])
     ..aOS(1, _omitFieldNames ? '' : 'id')
     ..aOM<JoinRoom>(10, _omitFieldNames ? '' : 'joinRoom',
         subBuilder: JoinRoom.$_createMessage)
@@ -156,6 +178,8 @@ class Command extends $pb.GeneratedMessage {
         subBuilder: ListRoomEvents.$_createMessage)
     ..aOM<SetTrackSeasons>(26, _omitFieldNames ? '' : 'setTrackSeasons',
         subBuilder: SetTrackSeasons.$_createMessage)
+    ..aOM<Rate>(27, _omitFieldNames ? '' : 'rate',
+        subBuilder: Rate.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -195,6 +219,7 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(24)
   @$pb.TagNumber(25)
   @$pb.TagNumber(26)
+  @$pb.TagNumber(27)
   Command_Kind whichKind() => _Command_KindByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -213,6 +238,7 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(24)
   @$pb.TagNumber(25)
   @$pb.TagNumber(26)
+  @$pb.TagNumber(27)
   void clearKind() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -410,6 +436,17 @@ class Command extends $pb.GeneratedMessage {
   void clearSetTrackSeasons() => $_clearField(26);
   @$pb.TagNumber(26)
   SetTrackSeasons ensureSetTrackSeasons() => $_ensure(17);
+
+  @$pb.TagNumber(27)
+  Rate get rate => $_getN(18);
+  @$pb.TagNumber(27)
+  set rate(Rate value) => $_setField(27, value);
+  @$pb.TagNumber(27)
+  $core.bool hasRate() => $_has(18);
+  @$pb.TagNumber(27)
+  void clearRate() => $_clearField(27);
+  @$pb.TagNumber(27)
+  Rate ensureRate() => $_ensure(18);
 }
 
 /// An empty epoch or a zero last_seq asks for a Snapshot.
@@ -664,6 +701,7 @@ class Search extends $pb.GeneratedMessage {
     $core.String? source,
     $core.bool? merged,
     SearchFilter? filter,
+    $core.String? ratedBy,
   }) {
     final result = Search._();
     if (query != null) result.query = query;
@@ -672,6 +710,7 @@ class Search extends $pb.GeneratedMessage {
     if (source != null) result.source = source;
     if (merged != null) result.merged = merged;
     if (filter != null) result.filter = filter;
+    if (ratedBy != null) result.ratedBy = ratedBy;
     return result;
   }
 
@@ -695,6 +734,7 @@ class Search extends $pb.GeneratedMessage {
     ..aOB(5, _omitFieldNames ? '' : 'merged')
     ..aE<SearchFilter>(6, _omitFieldNames ? '' : 'filter',
         enumValues: SearchFilter.values)
+    ..aOS(7, _omitFieldNames ? '' : 'ratedBy')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -774,6 +814,17 @@ class Search extends $pb.GeneratedMessage {
   $core.bool hasFilter() => $_has(5);
   @$pb.TagNumber(6)
   void clearFilter() => $_clearField(6);
+
+  /// A user whose ratings the filter and Track.rating use; empty: the caller. Another user's must be public.
+  /// Set without a rating filter it means SEARCH_FILTER_RATED.
+  @$pb.TagNumber(7)
+  $core.String get ratedBy => $_getSZ(6);
+  @$pb.TagNumber(7)
+  set ratedBy($core.String value) => $_setString(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasRatedBy() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearRatedBy() => $_clearField(7);
 }
 
 /// Lists the library's artists, an artist's albums and loose tracks, or an album's tracks.
@@ -784,6 +835,7 @@ class Browse extends $pb.GeneratedMessage {
     $core.int? limit,
     $core.String? seek,
     SearchFilter? filter,
+    $core.String? ratedBy,
   }) {
     final result = Browse._();
     if (node != null) result.node = node;
@@ -791,6 +843,7 @@ class Browse extends $pb.GeneratedMessage {
     if (limit != null) result.limit = limit;
     if (seek != null) result.seek = seek;
     if (filter != null) result.filter = filter;
+    if (ratedBy != null) result.ratedBy = ratedBy;
     return result;
   }
 
@@ -814,6 +867,7 @@ class Browse extends $pb.GeneratedMessage {
     ..aOS(4, _omitFieldNames ? '' : 'seek')
     ..aE<SearchFilter>(5, _omitFieldNames ? '' : 'filter',
         enumValues: SearchFilter.values)
+    ..aOS(6, _omitFieldNames ? '' : 'ratedBy')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -876,7 +930,7 @@ class Browse extends $pb.GeneratedMessage {
   @$pb.TagNumber(4)
   void clearSeek() => $_clearField(4);
 
-  /// RECENTLY_ADDED keeps only nodes and tracks with a track added in the last seven days.
+  /// Keeps only nodes and tracks with a track the filter matches.
   @$pb.TagNumber(5)
   SearchFilter get filter => $_getN(4);
   @$pb.TagNumber(5)
@@ -885,6 +939,16 @@ class Browse extends $pb.GeneratedMessage {
   $core.bool hasFilter() => $_has(4);
   @$pb.TagNumber(5)
   void clearFilter() => $_clearField(5);
+
+  /// As Search.rated_by.
+  @$pb.TagNumber(6)
+  $core.String get ratedBy => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set ratedBy($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasRatedBy() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearRatedBy() => $_clearField(6);
 }
 
 /// An empty ARTIST id is the unknown artist. A LOOSE node is an artist's tracks without an album; its id is the artist's.
@@ -1163,6 +1227,191 @@ class LibraryNode extends $pb.GeneratedMessage {
   void clearAlbum() => $_clearField(5);
   @$pb.TagNumber(5)
   $0.AlbumRef ensureAlbum() => $_ensure(4);
+}
+
+enum Rate_Target { track, node, notSet }
+
+/// Sets the caller's stars (0 clears) on a library track, or on every live library track under a node now.
+class Rate extends $pb.GeneratedMessage {
+  factory Rate({
+    $core.int? stars,
+    $0.TrackRef? nowPlaying,
+    $0.TrackRef? track,
+    BrowseNode? node,
+  }) {
+    final result = Rate._();
+    if (stars != null) result.stars = stars;
+    if (nowPlaying != null) result.nowPlaying = nowPlaying;
+    if (track != null) result.track = track;
+    if (node != null) result.node = node;
+    return result;
+  }
+
+  Rate._();
+
+  factory Rate.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Rate()..mergeFromBuffer(data, registry);
+  factory Rate.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Rate()..mergeFromJson(json, registry);
+
+  static const $core.Map<$core.int, Rate_Target> _Rate_TargetByTag = {
+    10: Rate_Target.track,
+    11: Rate_Target.node,
+    0: Rate_Target.notSet
+  };
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Rate',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: Rate.$_createMessage)
+    ..oo(0, [10, 11])
+    ..aI(1, _omitFieldNames ? '' : 'stars', fieldType: $pb.PbFieldType.OU3)
+    ..aOM<$0.TrackRef>(2, _omitFieldNames ? '' : 'nowPlaying',
+        subBuilder: $0.TrackRef.$_createMessage)
+    ..aOM<$0.TrackRef>(10, _omitFieldNames ? '' : 'track',
+        subBuilder: $0.TrackRef.$_createMessage)
+    ..aOM<BrowseNode>(11, _omitFieldNames ? '' : 'node',
+        subBuilder: BrowseNode.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Rate clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Rate copyWith(void Function(Rate) updates) =>
+      super.copyWith((message) => updates(message as Rate)) as Rate;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use Rate() / Rate.new instead')
+  static Rate create() => Rate._();
+  static $pb.GeneratedMessage $_createMessage() => Rate._();
+  @$core.override
+  Rate createEmptyInstance() => Rate._();
+  @$core.pragma('dart2js:noInline')
+  static Rate getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<Rate>(Rate.$_createMessage);
+  static Rate? _defaultInstance;
+
+  @$pb.TagNumber(10)
+  @$pb.TagNumber(11)
+  Rate_Target whichTarget() => _Rate_TargetByTag[$_whichOneof(0)]!;
+  @$pb.TagNumber(10)
+  @$pb.TagNumber(11)
+  void clearTarget() => $_clearField($_whichOneof(0));
+
+  @$pb.TagNumber(1)
+  $core.int get stars => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set stars($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasStars() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearStars() => $_clearField(1);
+
+  /// The caller's now-playing track; the result reports the caller's rating of it after the change.
+  @$pb.TagNumber(2)
+  $0.TrackRef get nowPlaying => $_getN(1);
+  @$pb.TagNumber(2)
+  set nowPlaying($0.TrackRef value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasNowPlaying() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearNowPlaying() => $_clearField(2);
+  @$pb.TagNumber(2)
+  $0.TrackRef ensureNowPlaying() => $_ensure(1);
+
+  @$pb.TagNumber(10)
+  $0.TrackRef get track => $_getN(2);
+  @$pb.TagNumber(10)
+  set track($0.TrackRef value) => $_setField(10, value);
+  @$pb.TagNumber(10)
+  $core.bool hasTrack() => $_has(2);
+  @$pb.TagNumber(10)
+  void clearTrack() => $_clearField(10);
+  @$pb.TagNumber(10)
+  $0.TrackRef ensureTrack() => $_ensure(2);
+
+  @$pb.TagNumber(11)
+  BrowseNode get node => $_getN(3);
+  @$pb.TagNumber(11)
+  set node(BrowseNode value) => $_setField(11, value);
+  @$pb.TagNumber(11)
+  $core.bool hasNode() => $_has(3);
+  @$pb.TagNumber(11)
+  void clearNode() => $_clearField(11);
+  @$pb.TagNumber(11)
+  BrowseNode ensureNode() => $_ensure(3);
+}
+
+class RateResult extends $pb.GeneratedMessage {
+  factory RateResult({
+    $core.int? tracks,
+    $core.int? nowPlayingRating,
+  }) {
+    final result = RateResult._();
+    if (tracks != null) result.tracks = tracks;
+    if (nowPlayingRating != null) result.nowPlayingRating = nowPlayingRating;
+    return result;
+  }
+
+  RateResult._();
+
+  factory RateResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RateResult()..mergeFromBuffer(data, registry);
+  factory RateResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RateResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'RateResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: RateResult.$_createMessage)
+    ..aI(1, _omitFieldNames ? '' : 'tracks', fieldType: $pb.PbFieldType.OU3)
+    ..aI(2, _omitFieldNames ? '' : 'nowPlayingRating',
+        fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RateResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RateResult copyWith(void Function(RateResult) updates) =>
+      super.copyWith((message) => updates(message as RateResult)) as RateResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use RateResult() / RateResult.new instead')
+  static RateResult create() => RateResult._();
+  static $pb.GeneratedMessage $_createMessage() => RateResult._();
+  @$core.override
+  RateResult createEmptyInstance() => RateResult._();
+  @$core.pragma('dart2js:noInline')
+  static RateResult getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<RateResult>(RateResult.$_createMessage);
+  static RateResult? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get tracks => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set tracks($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasTracks() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearTracks() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get nowPlayingRating => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set nowPlayingRating($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasNowPlayingRating() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearNowPlayingRating() => $_clearField(2);
 }
 
 class Skip extends $pb.GeneratedMessage {
@@ -1789,6 +2038,7 @@ enum Result_Outcome {
   deleteRoomEvent,
   listRoomEvents,
   setTrackSeasons,
+  rate,
   notSet
 }
 
@@ -1813,6 +2063,7 @@ class Result extends $pb.GeneratedMessage {
     DeleteRoomEventResult? deleteRoomEvent,
     ListRoomEventsResult? listRoomEvents,
     SetTrackSeasonsResult? setTrackSeasons,
+    RateResult? rate,
   }) {
     final result = Result._();
     if (commandId != null) result.commandId = commandId;
@@ -1834,6 +2085,7 @@ class Result extends $pb.GeneratedMessage {
     if (deleteRoomEvent != null) result.deleteRoomEvent = deleteRoomEvent;
     if (listRoomEvents != null) result.listRoomEvents = listRoomEvents;
     if (setTrackSeasons != null) result.setTrackSeasons = setTrackSeasons;
+    if (rate != null) result.rate = rate;
     return result;
   }
 
@@ -1865,6 +2117,7 @@ class Result extends $pb.GeneratedMessage {
     25: Result_Outcome.deleteRoomEvent,
     26: Result_Outcome.listRoomEvents,
     27: Result_Outcome.setTrackSeasons,
+    28: Result_Outcome.rate,
     0: Result_Outcome.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -1889,7 +2142,8 @@ class Result extends $pb.GeneratedMessage {
       24,
       25,
       26,
-      27
+      27,
+      28
     ])
     ..aOS(1, _omitFieldNames ? '' : 'commandId')
     ..aOM<Error>(10, _omitFieldNames ? '' : 'error',
@@ -1928,6 +2182,8 @@ class Result extends $pb.GeneratedMessage {
         subBuilder: ListRoomEventsResult.$_createMessage)
     ..aOM<SetTrackSeasonsResult>(27, _omitFieldNames ? '' : 'setTrackSeasons',
         subBuilder: SetTrackSeasonsResult.$_createMessage)
+    ..aOM<RateResult>(28, _omitFieldNames ? '' : 'rate',
+        subBuilder: RateResult.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1968,6 +2224,7 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(25)
   @$pb.TagNumber(26)
   @$pb.TagNumber(27)
+  @$pb.TagNumber(28)
   Result_Outcome whichOutcome() => _Result_OutcomeByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -1987,6 +2244,7 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(25)
   @$pb.TagNumber(26)
   @$pb.TagNumber(27)
+  @$pb.TagNumber(28)
   void clearOutcome() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -2195,6 +2453,17 @@ class Result extends $pb.GeneratedMessage {
   void clearSetTrackSeasons() => $_clearField(27);
   @$pb.TagNumber(27)
   SetTrackSeasonsResult ensureSetTrackSeasons() => $_ensure(18);
+
+  @$pb.TagNumber(28)
+  RateResult get rate => $_getN(19);
+  @$pb.TagNumber(28)
+  set rate(RateResult value) => $_setField(28, value);
+  @$pb.TagNumber(28)
+  $core.bool hasRate() => $_has(19);
+  @$pb.TagNumber(28)
+  void clearRate() => $_clearField(28);
+  @$pb.TagNumber(28)
+  RateResult ensureRate() => $_ensure(19);
 }
 
 /// resumed: missed events follow; otherwise a Snapshot follows.

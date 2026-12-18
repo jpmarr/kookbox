@@ -27,6 +27,8 @@ message Track {
   repeated string also_on = 8;
   // Library tracks only.
   optional int64 added_unix_ms = 9;
+  // Library tracks only: the caller's stars, or rated_by's when the listing asked for them; unset when unrated.
+  optional uint32 rating = 10;
 }
 
 message QueueEntry {

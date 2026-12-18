@@ -188,6 +188,13 @@ type QuotaUse struct {
 	At         int64
 }
 
+type Rating struct {
+	UserID  string
+	TrackID int64
+	Stars   int64
+	RatedAt int64
+}
+
 type Room struct {
 	ID           int64
 	Slug         string
@@ -328,10 +335,11 @@ type TracksFt struct {
 }
 
 type User struct {
-	ID          string
-	Name        string
-	ServerOwner int64
-	CreatedAt   int64
-	Avatar      sql.NullString
-	Description string
+	ID            string
+	Name          string
+	ServerOwner   int64
+	CreatedAt     int64
+	Avatar        sql.NullString
+	Description   string
+	PublicRatings int64
 }

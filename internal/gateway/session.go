@@ -353,6 +353,19 @@ func (s *session) handle(cmd *kookboxv1.Command) {
 			return
 		}
 		s.reply(&kookboxv1.Result{CommandId: id, Outcome: &kookboxv1.Result_Browse{Browse: ok}})
+	case *kookboxv1.Command_Rate:
+		if s.g.cfg.Rater == nil {
+			s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "rating is not available"))
+			return
+		}
+		ctx, cancel := context.WithTimeout(s.cmdCtx, commandTimeout)
+		ok, e := s.g.cfg.Rater.Rate(ctx, s.principal, s.joinedRoom(), kind.Rate)
+		cancel()
+		if res := failure(id, e, ok == nil); res != nil {
+			s.reply(res)
+			return
+		}
+		s.reply(&kookboxv1.Result{CommandId: id, Outcome: &kookboxv1.Result_Rate{Rate: ok}})
 	default:
 		s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown command"))
 	}

@@ -11,19 +11,20 @@ import (
 
 // Me is what /api/me reports about the caller.
 type Me struct {
-	UserID       string       `json:"userId"`
-	Name         string       `json:"name"`
-	Avatar       *string      `json:"avatar"`
-	Description  string       `json:"description"`
-	DeviceID     string       `json:"deviceId"`
-	ServerOwner  bool         `json:"serverOwner"`
-	DevAuth      bool         `json:"devAuth"`
-	CanHandoff   bool         `json:"canHandoff"`
-	Passkeys     bool         `json:"passkeys"`
-	PasskeyCount int64        `json:"passkeyCount"`
-	Display      *DisplayOf   `json:"display"`
-	Rooms        []RoomAccess `json:"rooms"`
-	Pending      []string     `json:"pending"`
+	UserID        string       `json:"userId"`
+	Name          string       `json:"name"`
+	Avatar        *string      `json:"avatar"`
+	Description   string       `json:"description"`
+	PublicRatings bool         `json:"publicRatings"`
+	DeviceID      string       `json:"deviceId"`
+	ServerOwner   bool         `json:"serverOwner"`
+	DevAuth       bool         `json:"devAuth"`
+	CanHandoff    bool         `json:"canHandoff"`
+	Passkeys      bool         `json:"passkeys"`
+	PasskeyCount  int64        `json:"passkeyCount"`
+	Display       *DisplayOf   `json:"display"`
+	Rooms         []RoomAccess `json:"rooms"`
+	Pending       []string     `json:"pending"`
 }
 
 // DisplayOf names the room a display session shows.
@@ -48,7 +49,7 @@ func (s *Service) Me(ctx context.Context, p Principal) (Me, error) {
 		return Me{}, err
 	}
 	me := Me{
-		UserID: p.UserID, Name: u.Name, Avatar: avatarJSON(u.Avatar), Description: u.Description, DeviceID: p.DeviceID, ServerOwner: s.access.serverOwner(p.UserID),
+		UserID: p.UserID, Name: u.Name, Avatar: avatarJSON(u.Avatar), Description: u.Description, PublicRatings: u.PublicRatings == 1, DeviceID: p.DeviceID, ServerOwner: s.access.serverOwner(p.UserID),
 		DevAuth: s.cfg.DevAuth, Rooms: rooms, Pending: pending,
 	}
 	if me.Rooms == nil {
