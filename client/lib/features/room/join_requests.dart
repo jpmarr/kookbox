@@ -209,7 +209,11 @@ class _JoinRequestsSheetState extends ConsumerState<JoinRequestsSheet> {
             for (final r in state.requests)
               ListTile(
                 key: ValueKey('join-request-${r.userId}'),
-                leading: AvatarBadge(avatar: r.avatar, name: r.name),
+                leading: AvatarBadge(
+                  userId: r.userId,
+                  avatar: r.avatar,
+                  name: r.name,
+                ),
                 title: Text(r.name),
                 subtitle: canDecide
                     ? null

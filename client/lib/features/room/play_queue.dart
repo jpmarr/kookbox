@@ -51,7 +51,7 @@ class PlayQueue extends StatefulWidget {
     this.canTransport = false,
     this.canVolume = false,
     this.onRated,
-    this.nameOf,
+    this.actorOf,
     this.padding = EdgeInsets.zero,
     this.clock = _wallClock,
     this.active = true,
@@ -70,7 +70,7 @@ class PlayQueue extends StatefulWidget {
   /// Records the listener's rating of the playing entry; null hides the stars.
   final void Function(String entryId, int stars)? onRated;
 
-  final String? Function(String userId)? nameOf;
+  final ActorData? Function(String userId)? actorOf;
   final EdgeInsets padding;
   final LocalClock clock;
 
@@ -468,9 +468,9 @@ class _PlayQueueState extends State<PlayQueue>
       paused: _room.paused,
       pausedBy: by == null
           ? null
-          : by == self
-          ? 'you'
-          : widget.nameOf?.call(by),
+          : widget.actorOf?.call(by) ??
+                (by == self ? ActorData(name: 'you', userId: by) : null),
+      pausedBySelf: by != null && by == self,
       stalled: _room.stalled,
       busy: _toggling,
       live: widget.view.status == LinkStatus.live,

@@ -423,6 +423,9 @@ type QueueEntry struct {
 	RequestedByName   *string `protobuf:"bytes,8,opt,name=requested_by_name,json=requestedByName,proto3,oneof" json:"requested_by_name,omitempty"`
 	DedicatedToUserId string  `protobuf:"bytes,9,opt,name=dedicated_to_user_id,json=dedicatedToUserId,proto3" json:"dedicated_to_user_id,omitempty"`
 	DedicatedToName   *string `protobuf:"bytes,10,opt,name=dedicated_to_name,json=dedicatedToName,proto3,oneof" json:"dedicated_to_name,omitempty"`
+	// Avatar keys as stored on the user; unset when the user has none.
+	RequestedByAvatar *string `protobuf:"bytes,11,opt,name=requested_by_avatar,json=requestedByAvatar,proto3,oneof" json:"requested_by_avatar,omitempty"`
+	DedicatedToAvatar *string `protobuf:"bytes,12,opt,name=dedicated_to_avatar,json=dedicatedToAvatar,proto3,oneof" json:"dedicated_to_avatar,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -523,6 +526,20 @@ func (x *QueueEntry) GetDedicatedToUserId() string {
 func (x *QueueEntry) GetDedicatedToName() string {
 	if x != nil && x.DedicatedToName != nil {
 		return *x.DedicatedToName
+	}
+	return ""
+}
+
+func (x *QueueEntry) GetRequestedByAvatar() string {
+	if x != nil && x.RequestedByAvatar != nil {
+		return *x.RequestedByAvatar
+	}
+	return ""
+}
+
+func (x *QueueEntry) GetDedicatedToAvatar() string {
+	if x != nil && x.DedicatedToAvatar != nil {
+		return *x.DedicatedToAvatar
 	}
 	return ""
 }
@@ -1482,7 +1499,7 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"\x06rating\x18\n" +
 	" \x01(\rH\x01R\x06rating\x88\x01\x01B\x10\n" +
 	"\x0e_added_unix_msB\t\n" +
-	"\a_rating\"\xb6\x03\n" +
+	"\a_rating\"\xd0\x04\n" +
 	"\n" +
 	"QueueEntry\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12'\n" +
@@ -1497,9 +1514,13 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"\x11requested_by_name\x18\b \x01(\tH\x00R\x0frequestedByName\x88\x01\x01\x12/\n" +
 	"\x14dedicated_to_user_id\x18\t \x01(\tR\x11dedicatedToUserId\x12/\n" +
 	"\x11dedicated_to_name\x18\n" +
-	" \x01(\tH\x01R\x0fdedicatedToName\x88\x01\x01B\x14\n" +
+	" \x01(\tH\x01R\x0fdedicatedToName\x88\x01\x01\x123\n" +
+	"\x13requested_by_avatar\x18\v \x01(\tH\x02R\x11requestedByAvatar\x88\x01\x01\x123\n" +
+	"\x13dedicated_to_avatar\x18\f \x01(\tH\x03R\x11dedicatedToAvatar\x88\x01\x01B\x14\n" +
 	"\x12_requested_by_nameB\x14\n" +
-	"\x12_dedicated_to_name\"\xf6\x01\n" +
+	"\x12_dedicated_to_nameB\x16\n" +
+	"\x14_requested_by_avatarB\x16\n" +
+	"\x14_dedicated_to_avatar\"\xf6\x01\n" +
 	"\x04Poll\x12+\n" +
 	"\x12started_by_user_id\x18\x01 \x01(\tR\x0fstartedByUserId\x12%\n" +
 	"\x0fends_at_unix_ms\x18\x02 \x01(\x03R\fendsAtUnixMs\x12\x1f\n" +

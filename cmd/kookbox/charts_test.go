@@ -70,9 +70,19 @@ func TestCharter(t *testing.T) {
 			t.Errorf("track-requesters by %v: %v, %v", ref, byRef, e)
 		}
 	}
+	if _, err := svc.UpdateProfile(ctx, amy, auth.ProfileChange{Avatar: new("star:teal")}); err != nil {
+		t.Fatal(err)
+	}
 	users, e := c.GetChart(ctx, amy, "main", &kookboxv1.GetChart{ChartId: "top-requesters"})
-	if e != nil || len(users.GetEntries()) != 1 || users.GetEntries()[0].GetTrack() != nil {
+	if e != nil || len(users.GetEntries()) != 1 || users.GetEntries()[0].GetTrack() != nil || users.GetEntries()[0].GetAvatar() != "star:teal" {
 		t.Errorf("user chart %v, %v", users, e)
+	}
+	drill, e := c.GetChart(ctx, amy, "main", &kookboxv1.GetChart{ChartId: "user-requests", ParentId: "dev:amy"})
+	if e != nil || drill.GetParentAvatar() != "star:teal" {
+		t.Errorf("drill-down parent avatar %v, %v", drill, e)
+	}
+	if res.GetEntries()[0].GetAvatar() != "" {
+		t.Errorf("track chart entry carries an avatar: %v", res.GetEntries()[0])
 	}
 
 	for name, call := range map[string]struct {

@@ -711,6 +711,7 @@ const GetChartResult$json = {
       '6': '.kookbox.v1.ChartEntry',
       '10': 'entries'
     },
+    {'1': 'parent_avatar', '3': 4, '4': 1, '5': 9, '10': 'parentAvatar'},
   ],
 };
 
@@ -718,7 +719,8 @@ const GetChartResult$json = {
 final $typed_data.Uint8List getChartResultDescriptor = $convert.base64Decode(
     'Cg5HZXRDaGFydFJlc3VsdBIrCgVjaGFydBgBIAEoCzIVLmtvb2tib3gudjEuQ2hhcnRJbmZvUg'
     'VjaGFydBIUCgV0aXRsZRgCIAEoCVIFdGl0bGUSMAoHZW50cmllcxgDIAMoCzIWLmtvb2tib3gu'
-    'djEuQ2hhcnRFbnRyeVIHZW50cmllcw==');
+    'djEuQ2hhcnRFbnRyeVIHZW50cmllcxIjCg1wYXJlbnRfYXZhdGFyGAQgASgJUgxwYXJlbnRBdm'
+    'F0YXI=');
 
 @$core.Deprecated('Use chartInfoDescriptor instead')
 const ChartInfo$json = {
@@ -771,6 +773,7 @@ const ChartEntry$json = {
       '6': '.kookbox.v1.TrackRef',
       '10': 'track'
     },
+    {'1': 'avatar', '3': 8, '4': 1, '5': 9, '10': 'avatar'},
   ],
 };
 
@@ -779,7 +782,7 @@ final $typed_data.Uint8List chartEntryDescriptor = $convert.base64Decode(
     'CgpDaGFydEVudHJ5EhIKBHJhbmsYASABKA1SBHJhbmsSDgoCaWQYAiABKAlSAmlkEhIKBG5hbW'
     'UYAyABKAlSBG5hbWUSFgoGZGV0YWlsGAQgASgJUgZkZXRhaWwSGAoHY2FwdGlvbhgFIAEoCVIH'
     'Y2FwdGlvbhIUCgV2YWx1ZRgGIAEoAVIFdmFsdWUSKgoFdHJhY2sYByABKAsyFC5rb29rYm94Ln'
-    'YxLlRyYWNrUmVmUgV0cmFjaw==');
+    'YxLlRyYWNrUmVmUgV0cmFjaxIWCgZhdmF0YXIYCCABKAlSBmF2YXRhcg==');
 
 @$core.Deprecated('Use voteDescriptor instead')
 const Vote$json = {

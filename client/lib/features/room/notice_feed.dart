@@ -43,6 +43,7 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
   final _expiry = <String, Timer>{};
   final _offers = <String, QueueEntry>{};
   final _heard = <String, String>{};
+  final _heardAvatar = <String, String?>{};
   DateTime? _membersAt;
   late final ToastQueue _toasts;
   late final ToastInset _inset;
@@ -142,8 +143,28 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
       heard(p.entry.requestedByUserId, p.entry.requestedByName);
       heard(p.byUserId, p.byName);
     }
-    for (final e in [?room.nowPlaying, ...room.queue]) {
+    final live = [?room.nowPlaying, ...room.queue];
+    for (final e in live) {
       heard(e.requestedByUserId, e.requestedByName);
+      heard(e.dedicatedToUserId, e.dedicatedToName);
+    }
+    _learnAvatars(live, fresh: true);
+    _learnAvatars([for (final p in room.played) p.entry], fresh: false);
+  }
+
+  void _learnAvatars(List<QueueEntry> entries, {required bool fresh}) {
+    void heard(String id, bool has, String avatar) {
+      if (id.isEmpty) return;
+      if (fresh) {
+        _heardAvatar[id] = has ? avatar : null;
+      } else {
+        _heardAvatar.putIfAbsent(id, () => has ? avatar : null);
+      }
+    }
+
+    for (final e in entries) {
+      heard(e.requestedByUserId, e.hasRequestedByAvatar(), e.requestedByAvatar);
+      heard(e.dedicatedToUserId, e.hasDedicatedToAvatar(), e.dedicatedToAvatar);
     }
   }
 
@@ -206,16 +227,21 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
     if (userId == null || userId.isEmpty) return null;
     final session = ref.read(sessionProvider);
     if (userId == session.userId) {
-      return ActorData(name: session.name ?? 'You', avatar: session.avatar);
+      return ActorData(
+        name: session.name ?? 'You',
+        avatar: session.avatar,
+        userId: userId,
+      );
     }
     final m = _members[userId];
     final present = ref.read(roomProvider(widget.roomId)).room.present[userId];
     if (m == null && present == null) _refreshMembers();
     final known = m?.name ?? present?.name ?? _heard[userId] ?? name;
-    final avatar = m?.avatar ?? present?.avatar;
+    final avatar = m?.avatar ?? present?.avatar ?? _heardAvatar[userId];
     return ActorData(
       name: known == null || known.isEmpty ? 'Someone' : known,
       avatar: avatar == null || avatar.isEmpty ? null : avatar,
+      userId: userId,
     );
   }
 

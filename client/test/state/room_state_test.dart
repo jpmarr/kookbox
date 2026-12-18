@@ -144,6 +144,34 @@ void main() {
     expect(s.timeline.single.atStreamPosMs, 1000);
   });
 
+  test('a profile refresh updates playing and upcoming entries in place', () {
+    final before = applyEvent(
+      RoomState(roomId: room),
+      Event(
+        roomId: room,
+        seq: Int64(5),
+        snapshot: Snapshot(
+          epoch: 'e1',
+          nowPlaying: entry('np'),
+          nowPlayingStartsAtStreamPosMs: Int64(1000),
+          nowPlayingMyRating: 3,
+          queue: [entry('a'), entry('b')],
+        ),
+      ),
+    );
+    QueueEntry restyled(String id) => entry(id)..requestedByAvatar = 'mic:pink';
+    final s = applyEvent(
+      before,
+      queueEvent(room, 6, [updateOp(restyled('np')), updateOp(restyled('b'))]),
+    );
+    expect(s.nowPlaying!.requestedByAvatar, 'mic:pink');
+    expect(s.queue[1].requestedByAvatar, 'mic:pink');
+    expect(s.queue[0].hasRequestedByAvatar(), isFalse);
+    expect(ids(s), ['a', 'b']);
+    expect(s.myRating, 3);
+    expect(s.timeline.single.atStreamPosMs, 1000);
+  });
+
   test('stale events are ignored', () {
     final s = seeded(['a']);
     expect(

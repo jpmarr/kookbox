@@ -14,6 +14,7 @@ import '../../../net/room_connection.dart';
 import '../../../protocol/protocol.dart';
 import '../../../skin/skin.dart';
 import '../../../skin/skin_scope.dart';
+import '../../../ui/avatar.dart';
 import '../../../ui/source_badge.dart';
 import '../../../ui/track_info.dart';
 import '../../../ui/wall_clock.dart';
@@ -60,6 +61,7 @@ class LibraryPanel extends StatefulWidget {
     this.sources,
     this.finder,
     this.raters,
+    this.me,
     this.ratingsGen = 0,
     this.onRated,
     this.padding = EdgeInsets.zero,
@@ -86,7 +88,9 @@ class LibraryPanel extends StatefulWidget {
 
   /// Other listeners whose ratings are public, as (user id, name).
   /// Null until the room's members are known.
-  final List<(String, String)>? raters;
+  final List<ActorData>? raters;
+
+  final ActorData? me;
 
   /// Bumped when the listener rates outside the panel.
   final int ratingsGen;
@@ -173,7 +177,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
     final raters = widget.raters;
     if (loc.ratedBy.isNotEmpty &&
         raters != null &&
-        !raters.any((r) => r.$1 == loc.ratedBy)) {
+        !raters.any((r) => r.userId == loc.ratedBy)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _dropRater());
     }
     _catchUp();
@@ -825,11 +829,20 @@ class _LibraryPanelState extends State<LibraryPanel> {
     }
   }
 
+  Widget _raterItem(ActorData? r, String label) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (r != null) ...[actorBadge(r, 24), const SizedBox(width: 10)],
+      Flexible(child: Text(label)),
+    ],
+  );
+
   Widget _ratersChip() {
     final by = _listing.ratedBy;
-    final name = by.isEmpty
-        ? null
-        : widget.raters?.where((r) => r.$1 == by).firstOrNull?.$2 ?? 'Someone';
+    final rater = by.isEmpty
+        ? widget.me
+        : widget.raters?.where((r) => r.userId == by).firstOrNull;
+    final name = by.isEmpty ? null : rater?.name ?? 'Someone';
     return PopupMenuButton<String>(
       key: const Key('filter-rated-by'),
       enabled: _live,
@@ -839,17 +852,19 @@ class _LibraryPanelState extends State<LibraryPanel> {
         PopupMenuItem(
           key: const Key('rated-by-me'),
           value: '',
-          child: const Text('My ratings'),
+          child: _raterItem(widget.me, 'My ratings'),
         ),
-        for (final (id, name) in widget.raters ?? const <(String, String)>[])
+        for (final r in widget.raters ?? const <ActorData>[])
           PopupMenuItem(
-            key: Key('rated-by-$id'),
-            value: id,
-            child: Text("$name's ratings"),
+            key: Key('rated-by-${r.userId}'),
+            value: r.userId,
+            child: _raterItem(r, "${r.name}'s ratings"),
           ),
       ],
       child: Chip(
-        avatar: const Icon(Icons.person_outline, size: 18),
+        avatar: rater == null
+            ? const Icon(Icons.person_outline, size: 18)
+            : actorBadge(rater, 24),
         label: Text(name == null ? 'My ratings' : "$name's ratings"),
       ),
     );

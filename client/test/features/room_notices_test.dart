@@ -1,6 +1,6 @@
 import 'package:clock/clock.dart';
 import 'package:fixnum/fixnum.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/platform/browser.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
@@ -88,7 +88,9 @@ void main() {
           ops: [
             insertOp(
               1,
-              entry('k1', title: 'Kites', by: 'u_kim')..requestedByName = 'Kim',
+              entry('k1', title: 'Kites', by: 'u_kim')
+                ..requestedByName = 'Kim'
+                ..requestedByAvatar = 'rocket_launch:green',
             ),
           ],
         ),
@@ -113,6 +115,16 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.text('Kim wants to skip Filler One'), findsOneWidget);
+    final toast = find
+        .ancestor(
+          of: find.text('Kim wants to skip Filler One'),
+          matching: find.byType(Row),
+        )
+        .last;
+    expect(
+      find.descendant(of: toast, matching: find.byIcon(Icons.rocket_launch)),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a vote toast votes, and only once', (tester) async {

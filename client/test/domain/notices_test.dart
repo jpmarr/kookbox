@@ -201,6 +201,20 @@ void main() {
     });
   });
 
+  test('a profile refresh says nothing', () {
+    final e = entry('a', title: 'Dreams', by: 'u_ali');
+    final restyled = e.deepCopy()..requestedByAvatar = 'mic:pink';
+    expect(
+      notices(
+        room(queue: [e]),
+        queueChanged(QueueChangeReason.QUEUE_CHANGE_REASON_UNSPECIFIED, [
+          QueueOp(update: QueueUpdate(entry: restyled)),
+        ]),
+      ),
+      isEmpty,
+    );
+  });
+
   group('skips and failures', () {
     test('skipping an upcoming track names who did it', () {
       final ns = notices(

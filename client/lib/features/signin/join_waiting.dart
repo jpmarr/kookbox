@@ -65,6 +65,7 @@ class _JoinWaitingViewState extends ConsumerState<JoinWaitingView> {
                 const SizedBox(height: 16),
                 if (session.name != null) ...[
                   AvatarBadge(
+                    userId: session.userId,
                     avatar: session.avatar,
                     name: session.name!,
                     size: 64,

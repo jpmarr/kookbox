@@ -61,10 +61,11 @@ class RoomHeader extends StatelessWidget {
     required this.actions,
     this.name,
     this.avatar,
+    this.userId,
   });
 
   final String roomId;
-  final String? name, avatar;
+  final String? name, avatar, userId;
   final List<Widget> actions;
 
   @override
@@ -127,6 +128,7 @@ class RoomHeader extends StatelessWidget {
                       Padding(
                         padding: const EdgeInsets.only(left: 4, right: 6),
                         child: AvatarBadge(
+                          userId: userId,
                           avatar: avatar,
                           name: name!,
                           size: 34,
