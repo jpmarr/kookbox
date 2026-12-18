@@ -49,6 +49,15 @@ void main() {
       expect(freshRequests(c1, {'a', 'c'}), isEmpty);
     });
 
+    test('a queued filler someone requests is fresh, once', () {
+      final claimed = song('b', by: 'u:ana');
+      final c1 = choreograph(view([a, b]), view([a, claimed]));
+      expect(freshRequests(c1, {'a'}).map((e) => e.id), ['b']);
+      final voted = claimed.deepCopy()..dedication = 'hi';
+      final c2 = choreograph(view([a, claimed]), view([a, voted]));
+      expect(freshRequests(c2, {'a', 'b'}), isEmpty);
+    });
+
     test('ignores catch-ups and caps a whole album', () {
       final catchUp = choreograph(view([]), view([a, c]), live: false);
       expect(freshRequests(catchUp, {}), isEmpty);

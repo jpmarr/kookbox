@@ -11,7 +11,8 @@ import '../../motion/queue_choreographer.dart';
 import '../../protocol/protocol.dart';
 import '../../skin/skin_scope.dart';
 
-/// Live requests never shown before; fillers and catch-ups get no comet.
+/// Live requests never shown before: a new entry, or a queued filler someone
+/// just requested. Fillers and catch-ups get no comet.
 List<QueueEntry> freshRequests(
   Choreography c,
   Set<String> seen, {
@@ -22,7 +23,7 @@ List<QueueEntry> freshRequests(
   };
   return [
     for (final op in c.ops)
-      if (op is InsertOp && !op.historical)
+      if ((op is InsertOp || op is UpdateOp) && !op.historical)
         if (byId[op.id] case final e?)
           if (e.requestedByUserId.isNotEmpty && !seen.contains(e.id)) e,
   ].take(max).toList();
@@ -108,6 +109,7 @@ mixin QueueFx<T extends StatefulWidget> on State<T> {
 
   void _remember(QueueView view) {
     for (final e in [?view.nowPlaying, ...view.queue]) {
+      if (e.requestedByUserId.isEmpty) continue;
       _seen
         ..remove(e.id)
         ..add(e.id);

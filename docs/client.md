@@ -140,9 +140,9 @@ It is the 2008 feel in a 2026 form: dark, lit by the album, with gel kept for th
   - **Who emits what.**
     - `PollSlot` reports each witnessed win or keep once, as it already did for wins.
     - The `QueueFx` mixin (`features/room/queue_fx.dart`, used by `PlayQueue` and `DisplayQueue`) launches comets. Only these get one:
-      - live `InsertOp`s;
+      - live `InsertOp`s, or live `UpdateOp`s where a queued filler gained a requester (in a small library most requests claim a filler rather than insert);
       - for entries with a requester;
-      - that were never shown before;
+      - that were never shown with a requester before;
       - at most 3 per push, staggered.
     - Nothing plays on a catch-up push, or while the queue's tab is hidden (`PlayQueue.active`). `FxScope.busOf(context)` returns null when Flame FX are off or the skin doesn't use them (`Skin.flameFx`), and callers then use the widget fallbacks.
   - **Budget.** `FxCounts` sets per-effect counts for lite and full. One `FxBudget` caps live particles across both layers (400 at lite, 1200 at full).
