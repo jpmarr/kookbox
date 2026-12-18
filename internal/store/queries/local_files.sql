@@ -32,7 +32,7 @@ WHERE removed_at IS NULL AND id = (
 UPDATE local_files SET needs_probe = 0 WHERE path = @path AND size = @size AND mtime_ns = @mtime_ns;
 
 -- name: ListAlbumFiles :many
-SELECT lf.path, lf.has_picture
+SELECT lf.path, lf.has_picture, lf.size, lf.mtime_ns
 FROM tracks t
 JOIN local_files lf ON lf.track_id = t.id
 WHERE t.album_id = ? AND t.removed_at IS NULL

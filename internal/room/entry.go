@@ -22,6 +22,7 @@ type Track struct {
 	Duration  time.Duration
 	Link      string
 	ArtID     string
+	ArtRev    string
 	// Pending tracks were fetched for a request but join the library only when one is accepted.
 	Pending bool
 }
@@ -75,7 +76,7 @@ func (e *Entry) proto() *kookboxv1.QueueEntry {
 			Album:      text(e.Track.Album),
 			DurationMs: uint32(e.Track.Duration.Milliseconds()),
 			Link:       e.Track.Link,
-			ArtUrl:     (&source.ArtRef{Source: e.Track.Source, ID: e.Track.ArtID}).Path(),
+			ArtUrl:     (&source.ArtRef{Source: e.Track.Source, ID: e.Track.ArtID, Rev: e.Track.ArtRev}).Path(),
 		},
 		RequestedByUserId: e.RequestedBy,
 		Dedication:        text(e.Dedication),

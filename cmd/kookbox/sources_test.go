@@ -99,6 +99,9 @@ func TestServeArt(t *testing.T) {
 	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), pngBytes) {
 		t.Fatalf("png: %d", rec.Code)
 	}
+	if rev := get((&source.ArtRef{Source: "subsonic:home", ID: "al-1", Rev: "r1"}).Path()); rev.Code != http.StatusOK || !bytes.Equal(rev.Body.Bytes(), pngBytes) {
+		t.Fatalf("png with rev: %d", rev.Code)
+	}
 	h := rec.Header()
 	if h.Get("Content-Type") != "image/png" || h.Get("X-Content-Type-Options") != "nosniff" ||
 		h.Get("Cross-Origin-Resource-Policy") != "same-origin" || h.Get("Cache-Control") != "private, no-cache" || h.Get("ETag") == "" {
