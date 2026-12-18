@@ -589,6 +589,12 @@ func (p *scriptedPlayer) lastCue() string {
 	return p.cue
 }
 
+func (p *scriptedPlayer) cueLog() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.cues)
+}
+
 func (p *scriptedPlayer) factory() PlayerFactory {
 	return func(_ string, emit func(PlayerEvent)) (Player, func(), error) {
 		p.mu.Lock()
