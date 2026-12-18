@@ -179,6 +179,7 @@ func TestDevProxyOption(t *testing.T) {
 
 func TestOptionsFromEnv(t *testing.T) {
 	t.Setenv("KOOKBOX_PUBLIC_URL", "")
+	t.Setenv("KOOKBOX_JOIN_URL", "")
 	t.Setenv("KOOKBOX_INSECURE_COOKIES", "")
 	t.Setenv("KOOKBOX_BOOTSTRAP", "")
 	t.Setenv("KOOKBOX_DEV_AUTH", "1")
@@ -187,17 +188,23 @@ func TestOptionsFromEnv(t *testing.T) {
 	t.Setenv("KOOKBOX_TRUSTED_PROXIES", "127.0.0.1")
 	opts, err := optionsFromEnv(":9090")
 	if err != nil || !opts.devAuth || opts.devProxy.Host != "localhost:5050" || len(opts.allowedOrigins) != 1 ||
-		opts.publicURL != "http://localhost:9090" || len(opts.trustedProxies) != 1 || opts.insecureCookies {
+		opts.publicURL != "http://localhost:9090" || opts.joinURL != opts.publicURL || len(opts.trustedProxies) != 1 || opts.insecureCookies {
 		t.Fatalf("opts=%+v err=%v", opts, err)
 	}
 	t.Setenv("KOOKBOX_PUBLIC_URL", "https://box.example.ts.net")
-	if opts, _ := optionsFromEnv(":9090"); opts.publicURL != "https://box.example.ts.net" {
-		t.Errorf("public url %q", opts.publicURL)
+	if opts, _ := optionsFromEnv(":9090"); opts.publicURL != "https://box.example.ts.net" || opts.joinURL != opts.publicURL {
+		t.Errorf("public url %q join url %q", opts.publicURL, opts.joinURL)
+	}
+	t.Setenv("KOOKBOX_PUBLIC_URL", "")
+	t.Setenv("KOOKBOX_JOIN_URL", "https://box.example.ts.net")
+	if opts, _ := optionsFromEnv(":9090"); opts.publicURL != "http://localhost:9090" || opts.joinURL != "https://box.example.ts.net" {
+		t.Errorf("public url %q join url %q", opts.publicURL, opts.joinURL)
 	}
 	for key, bad := range map[string]string{
 		"KOOKBOX_DEV_PROXY":       "localhost:5050",
 		"KOOKBOX_ALLOWED_ORIGINS": "not an origin",
 		"KOOKBOX_PUBLIC_URL":      "box.example",
+		"KOOKBOX_JOIN_URL":        "ftp://box.example",
 		"KOOKBOX_TRUSTED_PROXIES": "nope",
 	} {
 		t.Run(key, func(t *testing.T) {
@@ -241,5 +248,16 @@ func TestEnvOr(t *testing.T) {
 	t.Setenv("KOOKBOX_TEST_ADDR", ":9000")
 	if got := envOr("KOOKBOX_TEST_ADDR", ":8080"); got != ":9000" {
 		t.Errorf("set env: got %q", got)
+	}
+}
+
+func TestIsLocalhost(t *testing.T) {
+	for raw, want := range map[string]bool{
+		"http://localhost:8080": true, "http://LOCALHOST": true, "http://127.0.0.2:8080": true, "http://[::1]:8080": true,
+		"https://box.example.ts.net": false, "http://192.168.1.156:8080": false,
+	} {
+		if got := isLocalhost(raw); got != want {
+			t.Errorf("isLocalhost(%q) = %v", raw, got)
+		}
 	}
 }

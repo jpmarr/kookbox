@@ -36,7 +36,8 @@ Configuration (environment):
 | `KOOKBOX_ADDR` | `:8080` | Listen address |
 | `KOOKBOX_DATA` | `data` | Data directory (SQLite database) |
 | `KOOKBOX_ALLOWED_ORIGINS` | – | Extra origins allowed to open `/ws`, comma-separated (e.g. `https://kookbox.example.ts.net`). Same-host origins are always allowed |
-| `KOOKBOX_PUBLIC_URL` | `http://localhost:<port>` | The address people use, put in owner links and in the join, pairing and handoff QR codes. Its host is also the passkey relying party ID: passkeys work only when it is `https://<hostname>` or `http://localhost`, and changing the host orphans existing passkeys |
+| `KOOKBOX_PUBLIC_URL` | `http://localhost:<port>` | The address people use on this computer. Its host is the passkey relying party ID: passkeys work only when it is `https://<hostname>` or `http://localhost`, and changing the host orphans existing passkeys |
+| `KOOKBOX_JOIN_URL` | `KOOKBOX_PUBLIC_URL` | The address other devices open from the owner link and the join, pairing and handoff QR codes. Set it to an `https://` address phones can reach (e.g. Tailscale Serve) when the public URL is `localhost`, which only this computer can open. Passkeys stay on the public URL's host, so devices signed in here use links and handoffs instead |
 | `KOOKBOX_PASSKEYS` | on | `0` turns passkey sign-in off |
 | `KOOKBOX_INSECURE_COOKIES` | – | `1` drops `Secure` from the session cookie, for plain-http LAN testing only. Browsers keep `Secure` cookies on `https://` and on `http://localhost` |
 | `KOOKBOX_TRUSTED_PROXIES` | – | Comma-separated proxy addresses or CIDRs (e.g. `127.0.0.1`) whose `X-Forwarded-For` is trusted for rate limiting |

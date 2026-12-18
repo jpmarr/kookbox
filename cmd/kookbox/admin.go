@@ -44,7 +44,7 @@ func admin(ctx context.Context, args []string, out io.Writer, addr, dataDir stri
 	if err != nil {
 		return err
 	}
-	link, err := adminLink(ctx, filepath.Join(dataDir, "kookbox.db"), *slug, opts.publicURL)
+	link, err := adminLink(ctx, filepath.Join(dataDir, "kookbox.db"), *slug, opts.joinURL)
 	if err != nil {
 		return err
 	}
@@ -74,7 +74,7 @@ func adminBackup(ctx context.Context, out io.Writer, path, dataDir string, args 
 }
 
 // adminLink issues a forced owner link on an existing database, which may be in use by a running server.
-func adminLink(ctx context.Context, path, slug, publicURL string) (link string, err error) {
+func adminLink(ctx context.Context, path, slug, joinURL string) (link string, err error) {
 	st, err := store.OpenExisting(ctx, path)
 	if err != nil {
 		return "", err
@@ -91,7 +91,7 @@ func adminLink(ctx context.Context, path, slug, publicURL string) (link string, 
 	if err != nil {
 		return "", err
 	}
-	return strings.TrimSuffix(publicURL, "/") + auth.JoinPath(token), nil
+	return strings.TrimSuffix(joinURL, "/") + auth.JoinPath(token), nil
 }
 
 func printLink(w io.Writer, link string) {

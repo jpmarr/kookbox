@@ -144,3 +144,35 @@ class QrPainter extends CustomPainter {
       old.module != module ||
       old.finder != finder;
 }
+
+bool isLoopbackLink(String url) {
+  final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+  return host == 'localhost' || host == '::1' || host.startsWith('127.');
+}
+
+/// Warns, under a QR code, that its link names this computer, so no other device can open it.
+class LocalOnlyLinkHint extends StatelessWidget {
+  const LocalOnlyLinkHint(this.url, {super.key, this.width, this.style});
+
+  final String url;
+  final double? width;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!isLoopbackLink(url)) return const SizedBox.shrink();
+    final base = style ?? Theme.of(context).textTheme.bodySmall;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: SizedBox(
+        width: width,
+        child: Text(
+          'Only this computer can open this code. Set KOOKBOX_JOIN_URL so phones can.',
+          key: const Key('qr-local-only'),
+          textAlign: TextAlign.center,
+          style: base?.copyWith(color: Theme.of(context).colorScheme.error),
+        ),
+      ),
+    );
+  }
+}

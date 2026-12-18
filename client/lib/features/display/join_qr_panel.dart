@@ -153,6 +153,7 @@ class _JoinQrPanelState extends ConsumerState<JoinQrPanel> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 QrView(url, size: widget.qrSize, semanticLabel: 'Scan to join'),
+                LocalOnlyLinkHint(url, width: widget.qrSize, style: small),
                 SizedBox(height: widget.large ? 14 : 8),
                 Text(
                   'Scan to join',

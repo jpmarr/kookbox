@@ -246,7 +246,7 @@ func signedInAs(p *Principal) string {
 func (s *Service) serveMe(w http.ResponseWriter, r *http.Request) {
 	p, err := s.Authenticate(w, r)
 	if errors.Is(err, ErrUnauthenticated) {
-		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "sign in first", "devAuth": s.cfg.DevAuth, "passkeys": s.PasskeysEnabled()})
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "sign in first", "devAuth": s.cfg.DevAuth, "passkeys": s.passkeysAt(r)})
 		return
 	}
 	if err != nil {
@@ -258,6 +258,7 @@ func (s *Service) serveMe(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	me.Passkeys = me.Passkeys && s.passkeysAt(r)
 	writeJSON(w, http.StatusOK, me)
 }
 
