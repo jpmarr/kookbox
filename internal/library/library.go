@@ -143,9 +143,7 @@ func (l *Library) prune(ctx context.Context) {
 	}
 	res, err := l.scanner.PruneOutsideRoots(ctx)
 	if err != nil {
-		if ctx.Err() == nil {
-			l.log.Error("library: pruning removed roots failed", "err", err)
-		}
+		l.log.Error("library: pruning removed roots failed", "err", err)
 		return
 	}
 	l.pruned = true
@@ -214,6 +212,7 @@ func (l *Library) Run(ctx context.Context) error {
 		wg.Go(func() { p.run(ctx, f.wakeProbe) })
 	}
 
+	l.prune(ctx)
 	f.scan(ctx, true, l.opts.Roots)
 	close(l.ready)
 	signal(f.wakeProbe)

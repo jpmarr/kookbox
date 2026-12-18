@@ -38,15 +38,11 @@ func startLibrary(ctx context.Context, logger *slog.Logger, st *store.Store, onC
 	if err != nil {
 		return nil, err
 	}
-	pruneCtx, cancelPrune := context.WithTimeout(ctx, pruneTimeout)
-	pruned := lib.Prune(pruneCtx)
-	cancelPrune()
-	if !pruned {
-		logger.Warn("tracks from removed music roots are not pruned yet and may play until they are")
-	}
 	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
+	pruned := make(chan bool, 1)
 	wg.Go(func() {
+		pruned <- lib.Prune(ctx)
 		if err := lib.Run(ctx); err != nil {
 			logger.Error("library stopped", "err", err)
 		}
@@ -64,6 +60,14 @@ func startLibrary(ctx context.Context, logger *slog.Logger, st *store.Store, onC
 		}
 	})
 	logger.Info("music library watching", "roots", roots)
+	select {
+	case ok := <-pruned:
+		if !ok {
+			logger.Warn("tracks from removed music roots are not pruned yet and may play until they are")
+		}
+	case <-time.After(pruneTimeout):
+		logger.Warn("still pruning removed music roots; their tracks may play until it finishes")
+	}
 	return func() {
 		cancel()
 		wg.Wait()
