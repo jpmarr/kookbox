@@ -28,6 +28,7 @@ const (
 
 type librarySearch interface {
 	SearchLibrary(ctx context.Context, q local.LibraryQuery, page source.Page) (source.Results, error)
+	BrowseLibrary(ctx context.Context, q local.LibraryBrowse, page source.Page) (local.LibraryListing, error)
 }
 
 type sourceSearcher struct {
@@ -300,16 +301,25 @@ func render(g *group, idx map[string][]string) *kookboxv1.SearchGroup {
 	}
 	out := &kookboxv1.SearchGroup{Source: g.source, Label: label, More: g.more, Status: g.status, Detail: g.detail}
 	for _, t := range g.tracks {
-		out.Tracks = append(out.Tracks, &kookboxv1.Track{
-			Ref:        &kookboxv1.TrackRef{Source: t.Ref.Source, Id: t.Ref.ID},
-			Title:      validUTF8(t.Title),
-			Artist:     validUTF8(t.Artist),
-			Album:      validUTF8(t.Album),
-			DurationMs: uint32(t.Duration.Milliseconds()),
-			ArtUrl:     artPath(t.Art),
-			Link:       remoteLink(t.Ref),
-			AlsoOn:     alsoOn(idx, t),
-		})
+		out.Tracks = append(out.Tracks, renderTrack(t, alsoOn(idx, t)))
+	}
+	return out
+}
+
+func renderTrack(t source.Track, also []string) *kookboxv1.Track {
+	out := &kookboxv1.Track{
+		Ref:        &kookboxv1.TrackRef{Source: t.Ref.Source, Id: t.Ref.ID},
+		Title:      validUTF8(t.Title),
+		Artist:     validUTF8(t.Artist),
+		Album:      validUTF8(t.Album),
+		DurationMs: uint32(t.Duration.Milliseconds()),
+		ArtUrl:     artPath(t.Art),
+		Link:       remoteLink(t.Ref),
+		AlsoOn:     also,
+	}
+	if !t.AddedAt.IsZero() {
+		added := t.AddedAt.UnixMilli()
+		out.AddedUnixMs = &added
 	}
 	return out
 }

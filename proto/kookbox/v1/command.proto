@@ -21,6 +21,7 @@ message Command {
     SetPolicy set_policy = 19;
     SetRoomTimeZone set_room_time_zone = 20;
     UpdateRoomTheme update_room_theme = 21;
+    Browse browse = 22;
   }
 }
 
@@ -56,6 +57,50 @@ message Search {
   bool merged = 5;
   // A filter applies to the library only; the query may then be empty.
   SearchFilter filter = 6;
+}
+
+// Lists the library's artists, an artist's albums and loose tracks, or an album's tracks.
+message Browse {
+  // Unset: the artists.
+  BrowseNode node = 1;
+  uint32 offset = 2;
+  uint32 limit = 3;
+  // Artists only: start at the first artist whose name sorts at or after this prefix instead of at offset.
+  string seek = 4;
+  // RECENTLY_ADDED keeps only nodes and tracks with a track added in the last seven days.
+  SearchFilter filter = 5;
+}
+
+// An empty ARTIST id is the unknown artist. A LOOSE node is an artist's tracks without an album; its id is the artist's.
+message BrowseNode {
+  BrowseKind kind = 1;
+  string id = 2;
+}
+
+enum BrowseKind {
+  BROWSE_KIND_UNSPECIFIED = 0;
+  BROWSE_KIND_ARTIST = 1;
+  BROWSE_KIND_ALBUM = 2;
+  BROWSE_KIND_LOOSE = 3;
+}
+
+message BrowseResult {
+  repeated LibraryNode nodes = 1;
+  repeated Track tracks = 2;
+  bool more = 3;
+  // Where the page starts in the listing.
+  uint32 offset = 4;
+  // With seek: an artist's name starts with the prefix.
+  bool matched = 5;
+}
+
+message LibraryNode {
+  BrowseNode ref = 1;
+  string title = 2;
+  uint32 year = 3;
+  int64 newest_added_unix_ms = 4;
+  // Set when every track of the album is from one source, so it can be requested whole.
+  AlbumRef album = 5;
 }
 
 enum SearchFilter {
@@ -132,6 +177,7 @@ message Result {
     SetPolicyResult set_policy = 20;
     SetRoomTimeZoneResult set_room_time_zone = 21;
     UpdateRoomThemeResult update_room_theme = 22;
+    BrowseResult browse = 23;
   }
 }
 

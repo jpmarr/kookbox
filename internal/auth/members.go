@@ -86,14 +86,16 @@ func (s *Service) ListMembers(ctx context.Context, actor Principal, roomID int64
 			continue
 		}
 		listed[r.UserID] = true
+		u := byID[r.UserID]
+		mem := Member{UserID: r.UserID, Name: s.access.Name(r.UserID), Avatar: avatarJSON(u.Avatar)}
+		if actor.Display != 0 {
+			out = append(out, mem)
+			continue
+		}
 		m, _ := s.access.member(roomID, r.UserID)
 		set, _ := s.access.effective(roomID, r.UserID)
-		u := byID[r.UserID]
-		mem := Member{
-			UserID: r.UserID, Name: s.access.Name(r.UserID), Avatar: avatarJSON(u.Avatar), Description: u.Description,
-			Display: s.access.displayRoom(r.UserID) != 0, Role: m.role.String(), Permissions: permissionNames(set),
-			Manage: manage(r.UserID),
-		}
+		mem.Description, mem.Display = u.Description, s.access.displayRoom(r.UserID) != 0
+		mem.Role, mem.Permissions, mem.Manage = m.role.String(), permissionNames(set), manage(r.UserID)
 		for _, p := range m.allow.List() {
 			mem.Overrides = setOverride(mem.Overrides, p, true)
 		}
@@ -106,6 +108,9 @@ func (s *Service) ListMembers(ctx context.Context, actor Principal, roomID int64
 			}
 		}
 		out = append(out, mem)
+	}
+	if actor.Display != 0 {
+		return out, nil
 	}
 	bans, err := s.st.ListBans(ctx, roomID)
 	if err != nil {

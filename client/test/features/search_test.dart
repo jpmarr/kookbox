@@ -19,7 +19,7 @@ void main() {
     await tester.pumpAndSettle();
     final t = browser.transports.single;
     await goLive(tester, t);
-    await openMusic(tester);
+    await openMusic(tester, t);
 
     await tester.enterText(find.byKey(const Key('search')), 'blue');
     await tester.pump(const Duration(milliseconds: 300));
@@ -111,20 +111,32 @@ void main() {
     await tester.pump(const Duration(seconds: 11));
   });
 
-  testWidgets('recently added searches the library with an empty query', (
-    tester,
-  ) async {
+  testWidgets('recently added filters the library tree', (tester) async {
     final browser = await pumpApp(tester);
     await tester.pumpAndSettle();
     final t = browser.transports.single;
     await goLive(tester, t);
-    await openMusic(tester);
+    await openMusic(
+      tester,
+      t,
+      artists: [
+        LibraryNode(
+          ref: BrowseNode(kind: BrowseKind.BROWSE_KIND_ARTIST, id: '1'),
+          title: 'Abba',
+        ),
+      ],
+    );
+    expect(find.text('Abba'), findsOneWidget);
     await tester.tap(find.byKey(const Key('filter-recent')));
     await tester.pump();
-    final search = t.sent.last;
-    expect(search.search.query, '');
-    expect(search.search.filter, SearchFilter.SEARCH_FILTER_RECENTLY_ADDED);
-    t.pushResult(Result(commandId: search.id, search: SearchResult()));
-    await tester.pump(const Duration(seconds: 11));
+    await tester.pump();
+    final browse = t.sent.lastWhere((c) => c.hasBrowse());
+    expect(browse.browse.filter, SearchFilter.SEARCH_FILTER_RECENTLY_ADDED);
+    expect(find.text('Abba'), findsNothing);
+    t.pushResult(Result(commandId: browse.id, browse: BrowseResult()));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Nothing added in the last week'), findsOneWidget);
+    expect(browser.navigations, isEmpty);
   });
 }

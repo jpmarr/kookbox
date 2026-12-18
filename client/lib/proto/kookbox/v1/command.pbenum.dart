@@ -14,6 +14,31 @@ import 'dart:core' as $core;
 
 import 'package:protobuf/protobuf.dart' as $pb;
 
+class BrowseKind extends $pb.ProtobufEnum {
+  static const BrowseKind BROWSE_KIND_UNSPECIFIED =
+      BrowseKind._(0, _omitEnumNames ? '' : 'BROWSE_KIND_UNSPECIFIED');
+  static const BrowseKind BROWSE_KIND_ARTIST =
+      BrowseKind._(1, _omitEnumNames ? '' : 'BROWSE_KIND_ARTIST');
+  static const BrowseKind BROWSE_KIND_ALBUM =
+      BrowseKind._(2, _omitEnumNames ? '' : 'BROWSE_KIND_ALBUM');
+  static const BrowseKind BROWSE_KIND_LOOSE =
+      BrowseKind._(3, _omitEnumNames ? '' : 'BROWSE_KIND_LOOSE');
+
+  static const $core.List<BrowseKind> values = <BrowseKind>[
+    BROWSE_KIND_UNSPECIFIED,
+    BROWSE_KIND_ARTIST,
+    BROWSE_KIND_ALBUM,
+    BROWSE_KIND_LOOSE,
+  ];
+
+  static final $core.List<BrowseKind?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 3);
+  static BrowseKind? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const BrowseKind._(super.value, super.name);
+}
+
 class SearchFilter extends $pb.ProtobufEnum {
   static const SearchFilter SEARCH_FILTER_UNSPECIFIED =
       SearchFilter._(0, _omitEnumNames ? '' : 'SEARCH_FILTER_UNSPECIFIED');

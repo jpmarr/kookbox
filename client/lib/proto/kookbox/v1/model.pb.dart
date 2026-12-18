@@ -165,6 +165,7 @@ class Track extends $pb.GeneratedMessage {
     $core.String? artUrl,
     $core.String? link,
     $core.Iterable<$core.String>? alsoOn,
+    $fixnum.Int64? addedUnixMs,
   }) {
     final result = Track._();
     if (ref != null) result.ref = ref;
@@ -175,6 +176,7 @@ class Track extends $pb.GeneratedMessage {
     if (artUrl != null) result.artUrl = artUrl;
     if (link != null) result.link = link;
     if (alsoOn != null) result.alsoOn.addAll(alsoOn);
+    if (addedUnixMs != null) result.addedUnixMs = addedUnixMs;
     return result;
   }
 
@@ -200,6 +202,7 @@ class Track extends $pb.GeneratedMessage {
     ..aOS(6, _omitFieldNames ? '' : 'artUrl')
     ..aOS(7, _omitFieldNames ? '' : 'link')
     ..pPS(8, _omitFieldNames ? '' : 'alsoOn')
+    ..aInt64(9, _omitFieldNames ? '' : 'addedUnixMs')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -291,6 +294,16 @@ class Track extends $pb.GeneratedMessage {
   /// Other sources in the same search with this recording (same ISRC).
   @$pb.TagNumber(8)
   $pb.PbList<$core.String> get alsoOn => $_getList(7);
+
+  /// Library tracks only.
+  @$pb.TagNumber(9)
+  $fixnum.Int64 get addedUnixMs => $_getI64(8);
+  @$pb.TagNumber(9)
+  set addedUnixMs($fixnum.Int64 value) => $_setInt64(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasAddedUnixMs() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearAddedUnixMs() => $_clearField(9);
 }
 
 class QueueEntry extends $pb.GeneratedMessage {

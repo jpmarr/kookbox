@@ -33,7 +33,7 @@ void main() {
     expect(find.text('Now Song'), findsOneWidget);
     expect(find.text('Filler One'), findsOneWidget);
 
-    await openMusic(tester);
+    await openMusic(tester, t);
     await tester.enterText(find.byKey(const Key('search')), 'hello');
     await tester.pump(const Duration(milliseconds: 300));
     final search = t.sent.last;
@@ -269,6 +269,7 @@ void main() {
     await tester.pump();
     expect(find.text('Speaker on'), findsOneWidget);
 
+    await revealDisplayBar(tester);
     await tester.tap(find.text('Stop speaker'));
     await tester.pump();
     expect(browser.settings['kookbox.speaker'], 'off');
@@ -287,6 +288,7 @@ void main() {
     browser.storageFails = true;
     browser.audio.emit(AudioEvent.playing);
     await tester.pump();
+    await revealDisplayBar(tester);
     await tester.tap(find.text('Stop speaker'));
     await tester.pump();
     expect(find.text('Speaker off'), findsOneWidget);
@@ -375,7 +377,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 20));
       expect(find.text('Heard Song'), findsOneWidget);
       expect(find.text('0:30'), findsOneWidget);
-      expect(find.text('2:00'), findsOneWidget);
+      expect(find.text(skin == 'minimal' ? '2:00' : '−1:30'), findsOneWidget);
 
       browser.audio.positionSeconds = 91.2;
       await tester.pump(const Duration(milliseconds: 20));
@@ -388,4 +390,10 @@ void main() {
       await tester.pump(const Duration(minutes: 1));
     });
   }
+}
+
+Future<void> revealDisplayBar(WidgetTester tester) async {
+  await tester.tapAt(const Offset(400, 300));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
 }

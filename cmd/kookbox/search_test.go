@@ -22,6 +22,17 @@ type fakeLibrary struct {
 	res  source.Results
 	err  error
 	wait time.Duration
+
+	browsed []local.LibraryBrowse
+	listing local.LibraryListing
+}
+
+func (f *fakeLibrary) BrowseLibrary(_ context.Context, q local.LibraryBrowse, p source.Page) (local.LibraryListing, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.browsed = append(f.browsed, q)
+	f.got = append(f.got, p)
+	return f.listing, f.err
 }
 
 func (f *fakeLibrary) SearchLibrary(ctx context.Context, q local.LibraryQuery, p source.Page) (source.Results, error) {

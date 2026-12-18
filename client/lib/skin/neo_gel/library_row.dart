@@ -1,0 +1,289 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../theme/core_tokens.dart';
+import '../skin.dart';
+import '../skin_scope.dart';
+import 'materials.dart';
+
+class NeoGelLibraryRow extends StatelessWidget {
+  const NeoGelLibraryRow(this.d, {super.key});
+
+  final LibraryRowData d;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final muted = glassWhite(t, .58);
+    final indent = 14.0 + 20 * d.depth;
+    switch (d.kind) {
+      case LibraryRowKind.header:
+        return Padding(
+          padding: EdgeInsets.fromLTRB(indent + 4, 18, 14, 4),
+          child: Row(
+            children: [
+              Text(
+                d.title.toUpperCase(),
+                style: figtree(
+                  11,
+                  800,
+                  glassWhite(t, .72),
+                ).copyWith(letterSpacing: 1.6),
+              ),
+              if (d.subtitle.isNotEmpty) ...[
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    d.subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: figtree(11, 500, muted),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      case LibraryRowKind.loading || LibraryRowKind.failed:
+        final failed = d.kind == LibraryRowKind.failed;
+        return InkWell(
+          onTap: d.onTap,
+          child: Padding(
+            padding: EdgeInsets.only(left: indent + 6),
+            child: Row(
+              children: [
+                if (failed)
+                  Icon(Icons.refresh, size: 16, color: t.color(Tk.danger))
+                else
+                  SizedBox.square(
+                    dimension: 14,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: t.color(Tk.accent),
+                    ),
+                  ),
+                const SizedBox(width: 10),
+                Text(d.title, style: figtree(12.5, 550, muted)),
+              ],
+            ),
+          ),
+        );
+      case LibraryRowKind.more:
+        final colour = d.onTap == null ? muted : t.color(Tk.accent);
+        return InkWell(
+          onTap: d.onTap,
+          child: Padding(
+            padding: EdgeInsets.only(left: indent + 4),
+            child: Row(
+              children: [
+                Icon(Icons.expand_more, size: 18, color: colour),
+                const SizedBox(width: 8),
+                Text(d.title, style: figtree(12.5, 700, colour)),
+              ],
+            ),
+          ),
+        );
+      case LibraryRowKind.artist ||
+          LibraryRowKind.album ||
+          LibraryRowKind.loose ||
+          LibraryRowKind.track:
+        return LayoutBuilder(
+          builder: (context, c) => _item(context, compact: c.maxWidth < 480),
+        );
+    }
+  }
+
+  Widget _item(BuildContext context, {required bool compact}) {
+    final t = context.tokens;
+    final muted = glassWhite(t, .58);
+    final banned = d.banned != null;
+    final track = d.track;
+    final isTrack = d.kind == LibraryRowKind.track;
+    final top = d.depth == 0;
+    final leading = switch (d.kind) {
+      LibraryRowKind.track when track != null => ArtThumb(
+        track: track,
+        size: 32,
+        radius: 7,
+      ),
+      _ => AnimatedRotation(
+        turns: d.expanded ? .25 : 0,
+        duration: const Duration(milliseconds: 150),
+        child: Icon(Icons.chevron_right, size: 20, color: muted),
+      ),
+    };
+    final titleColour = banned ? t.color(Tk.danger) : t.color(Tk.onSurface);
+    final statuses = [
+      if (d.isNew) ('New', t.color(Tk.accent), null),
+      if (d.queued case final q?) (q, t.color(NgTk.keep), Icons.queue_music),
+      if (d.banned case final b?) (b, t.color(Tk.danger), Icons.block),
+    ];
+    final subtitle = compact && statuses.isNotEmpty
+        ? Text.rich(
+            TextSpan(
+              children:
+                  [
+                        for (final (label, colour, _) in statuses)
+                          TextSpan(
+                            text: label,
+                            style: figtree(11.5, 750, colour),
+                          ),
+                        if (d.subtitle.isNotEmpty) TextSpan(text: d.subtitle),
+                      ]
+                      .expand((s) => [const TextSpan(text: ' · '), s])
+                      .skip(1)
+                      .toList(),
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: figtree(11.5, 500, muted),
+          )
+        : d.subtitle.isEmpty
+        ? null
+        : Text(
+            d.subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: figtree(11.5, 500, muted),
+          );
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        (compact ? 6.0 : 10.0) + (compact ? 12 : 20) * d.depth,
+        2,
+        compact ? 6 : 10,
+        2,
+      ),
+      child: GlassPanel(
+        radius: t.number(Tk.radiusTile),
+        fill: top ? .06 : .035,
+        rim: banned ? .0 : (top ? .08 : .05),
+        rimColor: banned ? t.color(Tk.danger).withValues(alpha: .45) : null,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(t.number(Tk.radiusTile)),
+            onTap: d.onTap,
+            hoverColor: glassWhite(t, .05),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(
+                children: [
+                  SizedBox(width: 32, child: Center(child: leading)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          d.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: figtree(
+                            top || isTrack ? 14 : 13.5,
+                            top ? 700 : 600,
+                            titleColour,
+                          ),
+                        ),
+                        ?subtitle,
+                      ],
+                    ),
+                  ),
+                  if (!compact)
+                    for (final (label, colour, icon) in statuses)
+                      _Pill(label, colour, icon: icon),
+                  ?d.attribution,
+                  if (d.requestable) ...[
+                    const SizedBox(width: 6),
+                    _RequestButton(
+                      onPressed: d.onRequest,
+                      hint: d.requestHint,
+                      compact: compact,
+                    ),
+                  ],
+                  if (d.menu && !compact) const SizedBox(width: 52),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Pill extends StatelessWidget {
+  const _Pill(this.label, this.colour, {this.icon});
+
+  final String label;
+  final Color colour;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(left: 6),
+    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+    decoration: BoxDecoration(
+      color: colour.withValues(alpha: .16),
+      borderRadius: BorderRadius.circular(999),
+      border: Border.all(color: colour.withValues(alpha: .55)),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 11, color: colour),
+          const SizedBox(width: 3),
+        ],
+        Text(label, style: figtree(10.5, 750, colour)),
+      ],
+    ),
+  );
+}
+
+class _RequestButton extends StatelessWidget {
+  const _RequestButton({
+    required this.onPressed,
+    this.hint,
+    this.compact = false,
+  });
+
+  final VoidCallback? onPressed;
+  final String? hint;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final accent = t.color(Tk.accent);
+    if (compact) {
+      return IconButton.filled(
+        onPressed: onPressed,
+        tooltip: hint ?? 'Request',
+        visualDensity: VisualDensity.compact,
+        iconSize: 18,
+        style: IconButton.styleFrom(
+          backgroundColor: accent,
+          foregroundColor: t.color(Tk.onAccent),
+          disabledBackgroundColor: glassWhite(t, .08),
+          disabledForegroundColor: glassWhite(t, .4),
+        ),
+        icon: const Icon(Icons.playlist_add),
+      );
+    }
+    final button = FilledButton(
+      onPressed: onPressed,
+      style: FilledButton.styleFrom(
+        backgroundColor: accent,
+        foregroundColor: t.color(Tk.onAccent),
+        disabledBackgroundColor: glassWhite(t, .08),
+        disabledForegroundColor: glassWhite(t, .4),
+        visualDensity: VisualDensity.compact,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        textStyle: figtree(12.5, 750, accent),
+        shape: const StadiumBorder(),
+      ),
+      child: const Text('Request'),
+    );
+    return hint == null ? button : Tooltip(message: hint, child: button);
+  }
+}

@@ -25,6 +25,8 @@ message Track {
   string link = 7;
   // Other sources in the same search with this recording (same ISRC).
   repeated string also_on = 8;
+  // Library tracks only.
+  optional int64 added_unix_ms = 9;
 }
 
 message QueueEntry {

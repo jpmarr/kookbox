@@ -87,6 +87,9 @@ abstract interface class Browser {
   /// Leaves the app for [url] in this tab.
   void navigate(String url);
 
+  /// Steps the tab's history by [delta] entries, as the browser's back and forward buttons do.
+  void historyGo(int delta);
+
   /// Opens [url] in a new tab with no opener.
   void openExternal(String url);
 
@@ -96,6 +99,9 @@ abstract interface class Browser {
 
   /// A monotonic clock in milliseconds, comparable with page timestamps.
   double get monotonicMs;
+
+  /// Enters full screen, or leaves it; only from a user gesture.
+  void toggleFullscreen();
 }
 
 Browser createBrowser() => createPlatformBrowser();

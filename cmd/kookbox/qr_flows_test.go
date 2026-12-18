@@ -155,8 +155,24 @@ func TestDisplayIsReadOnlyOverTheGateway(t *testing.T) {
 	if code := kiosk.call(http.MethodPost, "/api/me/handoff", map[string]any{}, nil); code != http.StatusForbidden {
 		t.Errorf("display handoff: %d", code)
 	}
-	if code := kiosk.call(http.MethodGet, "/api/rooms/main/members", nil, nil); code != http.StatusForbidden {
+	var members struct {
+		Members []struct {
+			Name        string   `json:"name"`
+			Role        string   `json:"role"`
+			Permissions []string `json:"permissions"`
+			Devices     []any    `json:"devices"`
+		} `json:"members"`
+	}
+	if code := kiosk.call(http.MethodGet, "/api/rooms/main/members", nil, &members); code != http.StatusOK {
 		t.Errorf("display members: %d", code)
+	}
+	for _, m := range members.Members {
+		if m.Role != "" || len(m.Permissions) > 0 || len(m.Devices) > 0 {
+			t.Errorf("display saw more than a name: %+v", m)
+		}
+	}
+	if code := kiosk.call(http.MethodGet, "/api/rooms/other/members", nil, nil); code != http.StatusForbidden {
+		t.Errorf("display other room's members: %d", code)
 	}
 }
 

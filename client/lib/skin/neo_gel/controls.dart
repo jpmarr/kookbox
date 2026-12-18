@@ -2,11 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../motion/motion_scope.dart';
 import '../../theme/core_tokens.dart';
-import '../common.dart';
 import '../skin.dart';
 import '../skin_scope.dart';
 import 'materials.dart';
-import 'tiles.dart';
 
 class NeoGelTabBar extends StatelessWidget {
   const NeoGelTabBar(this.d, {super.key});
@@ -285,26 +283,4 @@ class NeoGelProgress extends StatelessWidget {
       ),
     );
   }
-}
-
-class NeoGelHero extends StatelessWidget {
-  const NeoGelHero(this.d, {super.key});
-
-  final HeroData d;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      NeoGelPlayingTile(PlayingData(entry: d.entry, large: true)),
-      if (d.elapsedMs != null && d.durationMs > 0)
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 8),
-          child: HeroProgress(
-            data: d,
-            bar: (v) => NeoGelProgress(value: v, height: 8),
-          ),
-        ),
-    ],
-  );
 }

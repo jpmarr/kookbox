@@ -166,6 +166,9 @@ class _WebBrowser implements Browser {
   void navigate(String url) => web.window.location.assign(url);
 
   @override
+  void historyGo(int delta) => web.window.history.go(delta);
+
+  @override
   void openExternal(String url) =>
       web.window.open(url, '_blank', 'noopener,noreferrer');
 
@@ -185,6 +188,16 @@ class _WebBrowser implements Browser {
 
   @override
   double get monotonicMs => web.window.performance.now();
+
+  @override
+  void toggleFullscreen() {
+    final doc = web.document;
+    if (doc.fullscreenElement != null) {
+      doc.exitFullscreen();
+    } else {
+      doc.documentElement?.requestFullscreen();
+    }
+  }
 }
 
 class _WebTransport implements Transport {

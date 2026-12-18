@@ -324,6 +324,19 @@ func (s *session) handle(cmd *kookboxv1.Command) {
 			return
 		}
 		s.reply(&kookboxv1.Result{CommandId: id, Outcome: &kookboxv1.Result_Search{Search: ok}})
+	case *kookboxv1.Command_Browse:
+		if s.g.cfg.Browser == nil {
+			s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "browsing is not available"))
+			return
+		}
+		ctx, cancel := context.WithTimeout(s.cmdCtx, commandTimeout)
+		ok, e := s.g.cfg.Browser.Browse(ctx, s.principal, s.joinedRoom(), kind.Browse)
+		cancel()
+		if res := failure(id, e, ok == nil); res != nil {
+			s.reply(res)
+			return
+		}
+		s.reply(&kookboxv1.Result{CommandId: id, Outcome: &kookboxv1.Result_Browse{Browse: ok}})
 	default:
 		s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown command"))
 	}

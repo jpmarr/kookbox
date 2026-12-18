@@ -20,7 +20,7 @@ void main() {
       await tester.pumpAndSettle();
       final t = browser.transports.single;
       await goLive(tester, t);
-      await openMusic(tester);
+      await openMusic(tester, t);
       await tester.enterText(find.byKey(const Key('search')), 'never');
       await tester.pump(const Duration(milliseconds: 300));
       final search = t.sent.last;

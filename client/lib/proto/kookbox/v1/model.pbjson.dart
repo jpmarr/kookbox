@@ -114,6 +114,18 @@ const Track$json = {
     {'1': 'art_url', '3': 6, '4': 1, '5': 9, '10': 'artUrl'},
     {'1': 'link', '3': 7, '4': 1, '5': 9, '10': 'link'},
     {'1': 'also_on', '3': 8, '4': 3, '5': 9, '10': 'alsoOn'},
+    {
+      '1': 'added_unix_ms',
+      '3': 9,
+      '4': 1,
+      '5': 3,
+      '9': 0,
+      '10': 'addedUnixMs',
+      '17': true
+    },
+  ],
+  '8': [
+    {'1': '_added_unix_ms'},
   ],
 };
 
@@ -122,7 +134,9 @@ final $typed_data.Uint8List trackDescriptor = $convert.base64Decode(
     'CgVUcmFjaxImCgNyZWYYASABKAsyFC5rb29rYm94LnYxLlRyYWNrUmVmUgNyZWYSFAoFdGl0bG'
     'UYAiABKAlSBXRpdGxlEhYKBmFydGlzdBgDIAEoCVIGYXJ0aXN0EhQKBWFsYnVtGAQgASgJUgVh'
     'bGJ1bRIfCgtkdXJhdGlvbl9tcxgFIAEoDVIKZHVyYXRpb25NcxIXCgdhcnRfdXJsGAYgASgJUg'
-    'ZhcnRVcmwSEgoEbGluaxgHIAEoCVIEbGluaxIXCgdhbHNvX29uGAggAygJUgZhbHNvT24=');
+    'ZhcnRVcmwSEgoEbGluaxgHIAEoCVIEbGluaxIXCgdhbHNvX29uGAggAygJUgZhbHNvT24SJwoN'
+    'YWRkZWRfdW5peF9tcxgJIAEoA0gAUgthZGRlZFVuaXhNc4gBAUIQCg5fYWRkZWRfdW5peF9tcw'
+    '==');
 
 @$core.Deprecated('Use queueEntryDescriptor instead')
 const QueueEntry$json = {

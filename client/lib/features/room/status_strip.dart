@@ -8,8 +8,7 @@ import '../../motion/motion_scope.dart';
 import '../../net/room_connection.dart';
 import '../../skin/skin.dart';
 import '../../skin/skin_scope.dart';
-
-const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+import '../../ui/wall_clock.dart';
 
 const _maxWakeMs = 3600 * 1000;
 
@@ -51,18 +50,8 @@ class _RoomStatusStripState extends State<RoomStatusStrip> {
     super.dispose();
   }
 
-  String _wallClock(int serverMs) {
-    final offset = widget.view.serverOffsetMs ?? 0;
-    final at = DateTime.fromMillisecondsSinceEpoch(serverMs - offset);
-    final now = clock.now();
-    final time = MaterialLocalizations.of(context).formatTimeOfDay(
-      TimeOfDay.fromDateTime(at),
-      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-    );
-    final sameDay =
-        at.year == now.year && at.month == now.month && at.day == now.day;
-    return sameDay ? time : '${_weekdays[at.weekday - 1]} $time';
-  }
+  String _wallClock(int serverMs) =>
+      wallClock(context, serverMs, widget.view.serverOffsetMs);
 
   @override
   Widget build(BuildContext context) {

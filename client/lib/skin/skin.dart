@@ -294,12 +294,16 @@ class HeroData {
     this.elapsedMs,
     this.durationMs = 0,
     this.progress,
+    this.poll,
+    this.voteFailed = false,
   });
 
   final QueueEntry? entry;
   final int? elapsedMs;
   final int durationMs;
   final ValueListenable<double>? progress;
+  final PollData? poll;
+  final bool voteFailed;
 }
 
 class ActionData {
@@ -314,6 +318,62 @@ class ActionData {
   final String label;
   final VoidCallback? onPressed;
   final Key? key;
+}
+
+enum LibraryRowKind {
+  artist,
+  album,
+  loose,
+  track,
+  loading,
+  failed,
+  header,
+  more,
+}
+
+class LibraryRowData {
+  const LibraryRowData({
+    required this.kind,
+    required this.title,
+    this.subtitle = '',
+    this.depth = 0,
+    this.expanded = false,
+    this.track,
+    this.queued,
+    this.isNew = false,
+    this.banned,
+    this.onTap,
+    this.requestable = false,
+    this.onRequest,
+    this.requestHint,
+    this.attribution,
+    this.menu = false,
+  });
+
+  final LibraryRowKind kind;
+  final String title, subtitle;
+  final int depth;
+  final bool expanded;
+  final Track? track;
+
+  /// "Playing" or "Requested", when the track is in the room's queue.
+  final String? queued;
+  final bool isNew;
+
+  /// "Banned", or when the ban ends.
+  final String? banned;
+  final VoidCallback? onTap;
+
+  /// Whether the row shows a Request button; [onRequest] null shows it disabled with [requestHint].
+  final bool requestable;
+  final VoidCallback? onRequest;
+  final String? requestHint;
+
+  /// The source's attribution link, for sources whose terms require one.
+  final Widget? attribution;
+
+  /// The row has a menu, so the end keeps room for its hover button.
+  final bool menu;
 }
 
 abstract class Skin {
@@ -337,10 +397,16 @@ abstract class Skin {
     TileRole.queued => 58,
   };
 
+  /// Height of a library row, before text scaling.
+  double get libraryRowExtent => 52;
+
   Color voteColour(ThemeTokens t, {required bool keep}) =>
       t.color(keep ? Tk.accent : Tk.danger);
 
   double get pollControlsExtent => 40;
+
+  /// Extra height a queued tile needs for a poll without controls.
+  double get spectatorPollExtent => 0;
 
   Widget background(BuildContext context, ThemeTokens t);
   Widget queueTile(BuildContext context, QueueTileData d);
@@ -353,6 +419,7 @@ abstract class Skin {
   Widget avatarFrame(BuildContext context, AvatarData d);
   Widget chartRow(BuildContext context, ChartRowData d);
   Widget memberRow(BuildContext context, MemberRowData d);
+  Widget libraryRow(BuildContext context, LibraryRowData d);
   Widget statusOverlay(BuildContext context, StatusData d);
   Widget quotaStrip(BuildContext context, QuotaData d);
   Widget displayHero(BuildContext context, HeroData d);

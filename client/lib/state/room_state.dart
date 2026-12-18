@@ -93,6 +93,13 @@ class RoomState {
   /// The user's quota windows by permission name; empty until the server sends them.
   final Map<String, PermissionWindow> policy;
 
+  /// Whether the quota window allows [permission] now, or [fallback] when the server sent none for it.
+  bool allows(String permission, {required bool fallback}) {
+    final w = policy[permission];
+    if (w == null) return fallback;
+    return w.allowed && (!w.limited || w.remaining > 0);
+  }
+
   /// What the room stream carried, by stream position, for listeners who hear it late.
   final List<ProgressPoint> timeline;
 

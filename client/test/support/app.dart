@@ -67,8 +67,23 @@ Future<void> goLive(
   await tester.pump();
 }
 
-Future<void> openMusic(WidgetTester tester) async {
+/// Opens the Music tab and answers the library's first window with [artists].
+Future<void> openMusic(
+  WidgetTester tester,
+  FakeTransport t, {
+  List<LibraryNode> artists = const [],
+}) async {
   await tester.tap(find.byTooltip('Music'));
+  await tester.pump();
+  await tester.pump();
+  final browse = t.sent.lastWhere((c) => c.hasBrowse());
+  t.pushResult(
+    Result(
+      commandId: browse.id,
+      browse: BrowseResult(nodes: artists),
+    ),
+  );
+  await tester.pump();
   await tester.pump();
 }
 
