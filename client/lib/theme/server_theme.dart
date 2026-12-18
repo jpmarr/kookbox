@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ui' show Color;
 
 import '../protocol/protocol.dart' as pb;
@@ -39,3 +40,16 @@ Map<String, Object?> themeOverrides(Skin skin, ThemeTokens tokens) => {
         final v => v,
       },
 };
+
+/// The room's own token overrides, without any active event's.
+Map<String, Object?> roomOverrides(
+  pb.ResolvedTheme t,
+  Map<String, Skin> skins,
+) {
+  if (t.roomTokensJson.isNotEmpty) {
+    return (jsonDecode(t.roomTokensJson) as Map).cast<String, Object?>();
+  }
+  if (t.activeEventId.isNotEmpty) return const {};
+  final theme = themeFromProto(t, skins);
+  return themeOverrides(skins[theme.skinId]!, theme.tokens);
+}

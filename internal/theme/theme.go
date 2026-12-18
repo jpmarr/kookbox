@@ -185,12 +185,17 @@ func MarshalTokens(t Tokens) []byte {
 	return b
 }
 
-// Event is an overlay: a token patch plus FX at a priority.
+// Event is an overlay: a token patch plus FX at a priority, with the season tags it brings into play.
 type Event struct {
-	ID       string
-	Priority int
-	Patch    Tokens
-	Fx       []string
+	ID          string
+	Name        string
+	Priority    int
+	Enabled     bool
+	Patch       Tokens
+	Fx          []string
+	SeasonTags  []string
+	SeasonShare int
+	Schedule    Schedule
 }
 
 // Resolve applies skin defaults ← room ← events (priority ascending, id descending on ties).

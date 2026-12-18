@@ -198,6 +198,24 @@ type Room struct {
 	TimeZone     string
 }
 
+type RoomEvent struct {
+	RoomID      int64
+	ID          string
+	Name        string
+	Priority    int64
+	Enabled     int64
+	Patch       string
+	Fx          string
+	SeasonTags  string
+	SeasonShare int64
+	StartsAt    sql.NullInt64
+	EndsAt      sql.NullInt64
+	StartMd     sql.NullInt64
+	EndMd       sql.NullInt64
+	UpdatedAt   int64
+	UpdatedBy   sql.NullString
+}
+
 type RoomJoinSetting struct {
 	RoomID    int64
 	Mode      string
@@ -233,6 +251,15 @@ type RoomTheme struct {
 	Tokens    string
 	UpdatedAt int64
 	UpdatedBy sql.NullString
+}
+
+type RoomTrackSeason struct {
+	ID      int64
+	RoomID  int64
+	TrackID int64
+	Tag     sql.NullString
+	StartMd sql.NullInt64
+	EndMd   sql.NullInt64
 }
 
 type ShuffleBag struct {

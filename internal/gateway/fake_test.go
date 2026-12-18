@@ -156,6 +156,22 @@ func (f *fakeRoom) UpdateRoomTheme(_ context.Context, _ auth.Principal, req *koo
 	return control(f, req, &kookboxv1.UpdateRoomThemeResult{})
 }
 
+func (f *fakeRoom) PutRoomEvent(_ context.Context, _ auth.Principal, req *kookboxv1.PutRoomEvent) (*kookboxv1.PutRoomEventResult, *kookboxv1.Error) {
+	return control(f, req, &kookboxv1.PutRoomEventResult{})
+}
+
+func (f *fakeRoom) DeleteRoomEvent(_ context.Context, _ auth.Principal, req *kookboxv1.DeleteRoomEvent) (*kookboxv1.DeleteRoomEventResult, *kookboxv1.Error) {
+	return control(f, req, &kookboxv1.DeleteRoomEventResult{})
+}
+
+func (f *fakeRoom) ListRoomEvents(_ context.Context, _ auth.Principal, req *kookboxv1.ListRoomEvents) (*kookboxv1.ListRoomEventsResult, *kookboxv1.Error) {
+	return control(f, req, &kookboxv1.ListRoomEventsResult{})
+}
+
+func (f *fakeRoom) SetTrackSeasons(_ context.Context, _ auth.Principal, req *kookboxv1.SetTrackSeasons) (*kookboxv1.SetTrackSeasonsResult, *kookboxv1.Error) {
+	return control(f, req, &kookboxv1.SetTrackSeasonsResult{})
+}
+
 func (f *fakeRoom) publish(body func(*kookboxv1.Event)) *kookboxv1.Event {
 	f.mu.Lock()
 	defer f.mu.Unlock()

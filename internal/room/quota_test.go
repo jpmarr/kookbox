@@ -37,6 +37,11 @@ func mustPolicy(t *testing.T, s string) *rules.Policy {
 // quotaRoom starts a room in UTC; synctest time starts on Saturday 2000-01-01.
 func quotaRoom(t *testing.T, setup func(*memStore)) *pollFixture {
 	t.Helper()
+	return quotaRoomN(t, setup, 3)
+}
+
+func quotaRoomN(t *testing.T, setup func(*memStore), upcoming int) *pollFixture {
+	t.Helper()
 	store := newMemStore(8, time.Hour)
 	store.policies.TimeZone = "UTC"
 	store.members = map[string]bool{"own": true, "amy": true, "bob": true}
@@ -44,7 +49,7 @@ func quotaRoom(t *testing.T, setup func(*memStore)) *pollFixture {
 		setup(store)
 	}
 	f := &pollFixture{store: store, p: &scriptedPlayer{}, sub: &subscriber{}}
-	f.r, f.cancel = startRoom(t, Config{Store: store, Players: f.p.factory(), Upcoming: 3, Permissions: quotaPerms})
+	f.r, f.cancel = startRoom(t, Config{Store: store, Players: f.p.factory(), Upcoming: upcoming, Permissions: quotaPerms})
 	join(t, f.r, f.sub, "", 0)
 	f.head = startCued(t, f.r, f.p)
 	return f

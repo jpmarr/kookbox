@@ -116,9 +116,51 @@ message TokenValue {
 }
 
 // Skin defaults, then the room theme, then active events by priority. fx is sorted; empty active_event_id: none.
+// room_tokens_json: the room's own overrides without events, for editing.
 message ResolvedTheme {
   string skin_id = 1;
   map<string, TokenValue> tokens = 2;
   repeated string fx = 3;
   string active_event_id = 4;
+  string room_tokens_json = 5;
+}
+
+// A day each year; February 29 is not allowed.
+message MonthDay {
+  uint32 month = 1;
+  uint32 day = 2;
+}
+
+// Inclusive days in the room's time zone; wraps the new year when end comes before start.
+message YearlyWindow {
+  MonthDay start = 1;
+  MonthDay end = 2;
+}
+
+message EventSpan {
+  int64 starts_at_unix_ms = 1;
+  int64 ends_at_unix_ms = 2;
+}
+
+// An event overlay. While active, patch_json overrides room tokens (higher priority wins), fx are added, and
+// tracks with one of season_tags join the filler; season_share (0-100) is how often a filler draw prefers them.
+message RoomEvent {
+  string id = 1;
+  string name = 2;
+  int32 priority = 3;
+  bool enabled = 4;
+  string patch_json = 5;
+  repeated string fx = 6;
+  repeated string season_tags = 7;
+  uint32 season_share = 8;
+  oneof schedule {
+    EventSpan once = 9;
+    YearlyWindow yearly = 10;
+  }
+}
+
+// A track plays as filler only while tag belongs to an active event or today is in window.
+message TrackSeason {
+  string tag = 1;
+  YearlyWindow window = 2;
 }

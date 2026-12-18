@@ -20,6 +20,7 @@ pb.Event themeEvent(
   Map<String, pb.TokenValue> tokens = const {},
   List<String> fx = const [],
   String event = '',
+  String room = '',
 }) => pb.Event(
   roomId: 'main',
   seq: Int64(seq),
@@ -29,6 +30,7 @@ pb.Event themeEvent(
       tokens: tokens.entries,
       fx: fx,
       activeEventId: event,
+      roomTokensJson: room,
     ),
   ),
 );
@@ -235,7 +237,13 @@ void main() {
     await tester.pumpAndSettle();
     await goLive(tester, browser.transports.single);
     browser.transports.single.pushEvent(
-      themeEvent(2, skin: 'minimal', tokens: {'rule.width': number(3)}),
+      themeEvent(
+        2,
+        skin: 'minimal',
+        tokens: {'rule.width': number(3), 'color.accent': color('#FF112233')},
+        event: 'xmas',
+        room: '{"rule.width":3}',
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('room-menu')));
@@ -243,7 +251,12 @@ void main() {
     await tester.tap(find.text('Room theme'));
     await tester.pumpAndSettle();
     expect(find.text('Minimal'), findsWidgets);
-    expect(find.textContaining('"rule.width": 3.0'), findsOneWidget);
+    final json = tester
+        .widget<TextField>(find.byKey(const Key('theme-json')))
+        .controller!
+        .text;
+    expect(json, contains('"rule.width": 3'));
+    expect(json, isNot(contains('color.accent')));
   });
 
   testWidgets('listeners get no theme entry', (tester) async {

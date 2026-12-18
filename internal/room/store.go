@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/jpmarr/kookbox/internal/rules"
+	"github.com/jpmarr/kookbox/internal/theme"
 )
 
 // ErrGone means the track is not in the library (or was removed).
@@ -19,6 +20,33 @@ type DrawOpts struct {
 	Eligible      Eligible
 	ExcludeArtist int64
 	ExcludeTracks []int64
+	Season        Season
+}
+
+// Season says which seasonal tracks are in play. Boost tries the active tags' tracks before the rest.
+type Season struct {
+	Today theme.MonthDay
+	Tags  []string
+	Boost bool
+}
+
+// TrackSeason limits a track's filler draws to while Tag's event is active or today is in Window.
+type TrackSeason struct {
+	Tag    string
+	Window *theme.Window
+}
+
+// StoredEvent is an event overlay as saved; Patch is token JSON checked against the room's skin on load.
+type StoredEvent struct {
+	ID          string
+	Name        string
+	Priority    int
+	Enabled     bool
+	Patch       []byte
+	Fx          []string
+	SeasonTags  []string
+	SeasonShare int
+	Schedule    theme.Schedule
 }
 
 // BanTarget names a banned user or track; exactly one field is set.
@@ -108,6 +136,15 @@ type Store interface {
 	// Theme returns the stored skin and token JSON; ok is false when the room has none.
 	Theme(ctx context.Context, roomID int64) (skin string, tokens []byte, ok bool, err error)
 	SetTheme(ctx context.Context, roomID int64, skin string, tokens []byte, by string, now time.Time) error
+	Events(ctx context.Context, roomID int64) ([]StoredEvent, error)
+	PutEvent(ctx context.Context, roomID int64, e StoredEvent, by string, now time.Time) error
+	// DeleteEvent reports whether the event existed.
+	DeleteEvent(ctx context.Context, roomID int64, id string) (bool, error)
+	// SetTrackSeasons replaces a track's seasons in the room; none makes it play all year.
+	SetTrackSeasons(ctx context.Context, roomID, trackID int64, seasons []TrackSeason) error
+	TrackSeasons(ctx context.Context, roomID, trackID int64) ([]TrackSeason, error)
+	HasSeasonWindows(ctx context.Context, roomID int64) (bool, error)
+	OutOfSeason(ctx context.Context, roomID int64, trackIDs []int64, s Season) ([]int64, error)
 	// QuotaUses returns charges after since, oldest first.
 	QuotaUses(ctx context.Context, roomID int64, since time.Time) ([]Charge, error)
 	Charge(ctx context.Context, roomID int64, c Charge) error

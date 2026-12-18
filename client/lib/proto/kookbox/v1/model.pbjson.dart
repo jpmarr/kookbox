@@ -408,6 +408,7 @@ const ResolvedTheme$json = {
     },
     {'1': 'fx', '3': 3, '4': 3, '5': 9, '10': 'fx'},
     {'1': 'active_event_id', '3': 4, '4': 1, '5': 9, '10': 'activeEventId'},
+    {'1': 'room_tokens_json', '3': 5, '4': 1, '5': 9, '10': 'roomTokensJson'},
   ],
   '3': [ResolvedTheme_TokensEntry$json],
 };
@@ -433,6 +434,128 @@ const ResolvedTheme_TokensEntry$json = {
 final $typed_data.Uint8List resolvedThemeDescriptor = $convert.base64Decode(
     'Cg1SZXNvbHZlZFRoZW1lEhcKB3NraW5faWQYASABKAlSBnNraW5JZBI9CgZ0b2tlbnMYAiADKA'
     'syJS5rb29rYm94LnYxLlJlc29sdmVkVGhlbWUuVG9rZW5zRW50cnlSBnRva2VucxIOCgJmeBgD'
-    'IAMoCVICZngSJgoPYWN0aXZlX2V2ZW50X2lkGAQgASgJUg1hY3RpdmVFdmVudElkGlEKC1Rva2'
-    'Vuc0VudHJ5EhAKA2tleRgBIAEoCVIDa2V5EiwKBXZhbHVlGAIgASgLMhYua29va2JveC52MS5U'
-    'b2tlblZhbHVlUgV2YWx1ZToCOAE=');
+    'IAMoCVICZngSJgoPYWN0aXZlX2V2ZW50X2lkGAQgASgJUg1hY3RpdmVFdmVudElkEigKEHJvb2'
+    '1fdG9rZW5zX2pzb24YBSABKAlSDnJvb21Ub2tlbnNKc29uGlEKC1Rva2Vuc0VudHJ5EhAKA2tl'
+    'eRgBIAEoCVIDa2V5EiwKBXZhbHVlGAIgASgLMhYua29va2JveC52MS5Ub2tlblZhbHVlUgV2YW'
+    'x1ZToCOAE=');
+
+@$core.Deprecated('Use monthDayDescriptor instead')
+const MonthDay$json = {
+  '1': 'MonthDay',
+  '2': [
+    {'1': 'month', '3': 1, '4': 1, '5': 13, '10': 'month'},
+    {'1': 'day', '3': 2, '4': 1, '5': 13, '10': 'day'},
+  ],
+};
+
+/// Descriptor for `MonthDay`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List monthDayDescriptor = $convert.base64Decode(
+    'CghNb250aERheRIUCgVtb250aBgBIAEoDVIFbW9udGgSEAoDZGF5GAIgASgNUgNkYXk=');
+
+@$core.Deprecated('Use yearlyWindowDescriptor instead')
+const YearlyWindow$json = {
+  '1': 'YearlyWindow',
+  '2': [
+    {
+      '1': 'start',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.MonthDay',
+      '10': 'start'
+    },
+    {
+      '1': 'end',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.MonthDay',
+      '10': 'end'
+    },
+  ],
+};
+
+/// Descriptor for `YearlyWindow`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List yearlyWindowDescriptor = $convert.base64Decode(
+    'CgxZZWFybHlXaW5kb3cSKgoFc3RhcnQYASABKAsyFC5rb29rYm94LnYxLk1vbnRoRGF5UgVzdG'
+    'FydBImCgNlbmQYAiABKAsyFC5rb29rYm94LnYxLk1vbnRoRGF5UgNlbmQ=');
+
+@$core.Deprecated('Use eventSpanDescriptor instead')
+const EventSpan$json = {
+  '1': 'EventSpan',
+  '2': [
+    {'1': 'starts_at_unix_ms', '3': 1, '4': 1, '5': 3, '10': 'startsAtUnixMs'},
+    {'1': 'ends_at_unix_ms', '3': 2, '4': 1, '5': 3, '10': 'endsAtUnixMs'},
+  ],
+};
+
+/// Descriptor for `EventSpan`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List eventSpanDescriptor = $convert.base64Decode(
+    'CglFdmVudFNwYW4SKQoRc3RhcnRzX2F0X3VuaXhfbXMYASABKANSDnN0YXJ0c0F0VW5peE1zEi'
+    'UKD2VuZHNfYXRfdW5peF9tcxgCIAEoA1IMZW5kc0F0VW5peE1z');
+
+@$core.Deprecated('Use roomEventDescriptor instead')
+const RoomEvent$json = {
+  '1': 'RoomEvent',
+  '2': [
+    {'1': 'id', '3': 1, '4': 1, '5': 9, '10': 'id'},
+    {'1': 'name', '3': 2, '4': 1, '5': 9, '10': 'name'},
+    {'1': 'priority', '3': 3, '4': 1, '5': 5, '10': 'priority'},
+    {'1': 'enabled', '3': 4, '4': 1, '5': 8, '10': 'enabled'},
+    {'1': 'patch_json', '3': 5, '4': 1, '5': 9, '10': 'patchJson'},
+    {'1': 'fx', '3': 6, '4': 3, '5': 9, '10': 'fx'},
+    {'1': 'season_tags', '3': 7, '4': 3, '5': 9, '10': 'seasonTags'},
+    {'1': 'season_share', '3': 8, '4': 1, '5': 13, '10': 'seasonShare'},
+    {
+      '1': 'once',
+      '3': 9,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.EventSpan',
+      '9': 0,
+      '10': 'once'
+    },
+    {
+      '1': 'yearly',
+      '3': 10,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.YearlyWindow',
+      '9': 0,
+      '10': 'yearly'
+    },
+  ],
+  '8': [
+    {'1': 'schedule'},
+  ],
+};
+
+/// Descriptor for `RoomEvent`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List roomEventDescriptor = $convert.base64Decode(
+    'CglSb29tRXZlbnQSDgoCaWQYASABKAlSAmlkEhIKBG5hbWUYAiABKAlSBG5hbWUSGgoIcHJpb3'
+    'JpdHkYAyABKAVSCHByaW9yaXR5EhgKB2VuYWJsZWQYBCABKAhSB2VuYWJsZWQSHQoKcGF0Y2hf'
+    'anNvbhgFIAEoCVIJcGF0Y2hKc29uEg4KAmZ4GAYgAygJUgJmeBIfCgtzZWFzb25fdGFncxgHIA'
+    'MoCVIKc2Vhc29uVGFncxIhCgxzZWFzb25fc2hhcmUYCCABKA1SC3NlYXNvblNoYXJlEisKBG9u'
+    'Y2UYCSABKAsyFS5rb29rYm94LnYxLkV2ZW50U3BhbkgAUgRvbmNlEjIKBnllYXJseRgKIAEoCz'
+    'IYLmtvb2tib3gudjEuWWVhcmx5V2luZG93SABSBnllYXJseUIKCghzY2hlZHVsZQ==');
+
+@$core.Deprecated('Use trackSeasonDescriptor instead')
+const TrackSeason$json = {
+  '1': 'TrackSeason',
+  '2': [
+    {'1': 'tag', '3': 1, '4': 1, '5': 9, '10': 'tag'},
+    {
+      '1': 'window',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.YearlyWindow',
+      '10': 'window'
+    },
+  ],
+};
+
+/// Descriptor for `TrackSeason`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List trackSeasonDescriptor = $convert.base64Decode(
+    'CgtUcmFja1NlYXNvbhIQCgN0YWcYASABKAlSA3RhZxIwCgZ3aW5kb3cYAiABKAsyGC5rb29rYm'
+    '94LnYxLlllYXJseVdpbmRvd1IGd2luZG93');
