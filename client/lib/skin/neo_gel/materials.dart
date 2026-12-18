@@ -75,6 +75,27 @@ class NeoGelShaders {
   }
 }
 
+/// CanvasKit reads a shader's uniforms at raster time, so it must outlive paint().
+class OwnedShader {
+  ui.FragmentProgram? _program;
+  ui.FragmentShader? _shader;
+
+  ui.FragmentShader of(ui.FragmentProgram program) {
+    if (!identical(program, _program)) {
+      _shader?.dispose();
+      _program = program;
+      _shader = program.fragmentShader();
+    }
+    return _shader!;
+  }
+
+  void dispose() {
+    _shader?.dispose();
+    _shader = null;
+    _program = null;
+  }
+}
+
 class ClockTime extends ValueNotifier<double> {
   ClockTime() : super(0);
 
@@ -121,6 +142,7 @@ class GelSurface extends StatefulWidget {
 
 class _GelSurfaceState extends State<GelSurface> {
   final _time = ClockTime();
+  final _shader = OwnedShader();
 
   void _follow() {
     final animate =
@@ -144,6 +166,7 @@ class _GelSurfaceState extends State<GelSurface> {
   @override
   void dispose() {
     _time.dispose();
+    _shader.dispose();
     super.dispose();
   }
 
@@ -179,7 +202,7 @@ class _GelSurfaceState extends State<GelSurface> {
         painter: level == FxLevel.off || program == null
             ? _GelFallbackPainter(widget.kind, tint, widget.radius, t)
             : _GelShaderPainter(
-                program,
+                _shader.of(program),
                 _time,
                 widget.kind,
                 tint,
@@ -209,7 +232,7 @@ class _GelSurfaceState extends State<GelSurface> {
 
 class _GelShaderPainter extends CustomPainter {
   _GelShaderPainter(
-    this.program,
+    this.shader,
     this.time,
     this.kind,
     this.tint,
@@ -218,7 +241,7 @@ class _GelShaderPainter extends CustomPainter {
     this.frost,
   ) : super(repaint: time);
 
-  final ui.FragmentProgram program;
+  final ui.FragmentShader shader;
   final ValueListenable<double> time;
   final GelKind kind;
   final Color tint;
@@ -226,7 +249,7 @@ class _GelShaderPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final s = program.fragmentShader()
+    shader
       ..setFloat(0, size.width)
       ..setFloat(1, size.height)
       ..setFloat(2, radius)
@@ -239,13 +262,12 @@ class _GelShaderPainter extends CustomPainter {
       ..setFloat(9, gloss)
       ..setFloat(10, kind == GelKind.candy && time.value > 0 ? 1 : 0)
       ..setFloat(11, frost);
-    canvas.drawRect(Offset.zero & size, Paint()..shader = s);
-    s.dispose();
+    canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
   }
 
   @override
   bool shouldRepaint(_GelShaderPainter old) =>
-      old.program != program ||
+      old.shader != shader ||
       old.kind != kind ||
       old.tint != tint ||
       old.radius != radius ||

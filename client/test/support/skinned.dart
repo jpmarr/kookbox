@@ -14,10 +14,13 @@ const skinIds = ['neo-gel', 'minimal'];
 
 Future<void> loadNeoGelShaders(WidgetTester tester) =>
     tester.runAsync(() async {
-      for (var i = 0; i < 100 && NeoGelShaders.bg.value == null; i++) {
+      bool loaded() =>
+          NeoGelShaders.bg.value != null && NeoGelShaders.gel.value != null;
+      for (var i = 0; i < 100 && !loaded(); i++) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
       }
       expect(NeoGelShaders.bg.value, isNotNull);
+      expect(NeoGelShaders.gel.value, isNotNull);
     });
 
 Future<ProviderContainer> pumpSkinned(
