@@ -574,7 +574,7 @@ func (r *Room) restore(ctx context.Context) error {
 		return err
 	}
 	if r.headStarted && r.head.Track.ID == r.unsaved {
-		if err := r.commit(ctx, Change{Order: withHead(r.head, r.upcoming), Drawn: []int64{r.unsaved}}); err != nil {
+		if err := r.commit(ctx, Change{Order: withHead(r.head, r.upcoming), Drawn: []int64{r.unsaved}, Events: []PlayEvent{playedEvent(r.head)}}); err != nil {
 			return err
 		}
 	}
@@ -804,6 +804,7 @@ func (r *Room) request(ctx context.Context, m msgRequest) error {
 			admitted = r.admissions(p.added)
 			err = r.commit(m.ctx, Change{
 				Removed: p.trimmed, Requested: p.requested, Order: withHead(r.head, p.up), Charges: charged, Admitted: admitted,
+				Events: requestedEvents(p.added),
 			})
 		}
 		switch {
@@ -979,7 +980,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 			return nil
 		}
 		r.unsaved = r.head.Track.ID
-		if err := r.commit(ctx, Change{Order: withHead(r.head, r.upcoming), Drawn: []int64{r.head.Track.ID}}); err != nil {
+		if err := r.commit(ctx, Change{Order: withHead(r.head, r.upcoming), Drawn: []int64{r.head.Track.ID}, Events: []PlayEvent{playedEvent(r.head)}}); err != nil {
 			return err
 		}
 		r.unsaved = 0
@@ -1003,7 +1004,8 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 		removed = []*Entry{r.head}
 	}
 	r.unsaved = e.Track.ID
-	if err := r.commit(ctx, Change{Removed: removed, Order: withHead(e, up), Drawn: []int64{e.Track.ID}}); err != nil {
+	events := append(r.removalEvents(r.head), playedEvent(e))
+	if err := r.commit(ctx, Change{Removed: removed, Order: withHead(e, up), Drawn: []int64{e.Track.ID}, Events: events}); err != nil {
 		return err
 	}
 	r.unsaved = 0
@@ -1047,7 +1049,7 @@ func (r *Room) ended(ctx context.Context, ev PlayerEvent) error {
 	if r.head == nil || r.head.key() != ev.EntryID {
 		return nil
 	}
-	if err := r.commit(ctx, Change{Removed: []*Entry{r.head}, Order: r.upcoming}); err != nil {
+	if err := r.commit(ctx, Change{Removed: []*Entry{r.head}, Order: r.upcoming, Events: r.removalEvents(r.head)}); err != nil {
 		return err
 	}
 	r.lastHead, r.lastPos, r.endedPos = r.head, r.headPos, position(ev)

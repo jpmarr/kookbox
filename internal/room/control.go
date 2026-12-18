@@ -359,6 +359,7 @@ func (r *Room) ban(ctx context.Context, m msgBan) error {
 	}
 	c := r.dropChange(head, queued)
 	c.Bans = []Ban{b}
+	c.Events = append(c.Events, banEvent(b))
 	if err := r.commit(m.ctx, c); err != nil {
 		if m.ctx.Err() != nil {
 			m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")

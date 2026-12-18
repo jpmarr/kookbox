@@ -159,13 +159,15 @@ type PermissionOverride struct {
 }
 
 type PlayEvent struct {
-	ID      int64
-	RoomID  int64
-	TrackID sql.NullInt64
-	UserID  sql.NullInt64
-	Kind    string
-	At      int64
-	Data    sql.NullString
+	ID            int64
+	RoomID        int64
+	TrackID       sql.NullInt64
+	UserID        sql.NullString
+	SubjectUserID sql.NullString
+	EntryID       sql.NullInt64
+	Kind          string
+	At            int64
+	Data          sql.NullString
 }
 
 type QueueEntry struct {

@@ -80,6 +80,7 @@ type Change struct {
 	Unbans    []BanTarget
 	Charges   []Charge
 	Admitted  []Admission
+	Events    []PlayEvent
 }
 
 // Admission makes a pending track a visible library track, crediting the first requester whose request was accepted.

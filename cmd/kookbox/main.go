@@ -159,7 +159,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	opts.hub = reg
 	searcher := &sourceSearcher{lib: local.New(st, ""), cat: cat, access: authn.Access(), roomID: authn.RoomID, users: st, cache: newSearchCache()}
 	opts.searcher, opts.browser = searcher, searcher
-	opts.rater = &rater{st: st, access: authn.Access(), log: logger, now: time.Now}
+	opts.rater = &rater{st: st, access: authn.Access(), roomID: authn.RoomID, log: logger, now: time.Now}
 	opts.art = authn.MemberGate(newSourceSet(st, cat.sources...).serveArt(logger))
 
 	ln, err := net.Listen("tcp", addr)

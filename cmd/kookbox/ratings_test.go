@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -199,5 +201,44 @@ func TestSearchRatingFilterAndRatedBy(t *testing.T) {
 	}
 	if _, e := s.Browse(ctx, amy, "main", &kookboxv1.Browse{RatedBy: "ben"}); e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_DENIED {
 		t.Errorf("browse ben's private ratings: %v", e)
+	}
+}
+
+func TestRaterLogsRatingsInTheJoinedRoom(t *testing.T) {
+	l := seedRated(t)
+	ctx := t.Context()
+	room, err := l.st.CreateRoom(ctx, db.CreateRoomParams{Slug: "main", Name: "Main", CreatedAt: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newRater(l.st)
+	r.roomID = func(_ context.Context, slug string) (int64, error) {
+		if slug == "main" {
+			return room.ID, nil
+		}
+		return 0, errors.New("no such room")
+	}
+	amy := auth.Principal{UserID: "amy"}
+	album := &kookboxv1.Rate_Node{Node: &kookboxv1.BrowseNode{Kind: kookboxv1.BrowseKind_BROWSE_KIND_ALBUM, Id: strconv.FormatInt(l.album, 10)}}
+	if _, e := r.Rate(ctx, amy, "main", &kookboxv1.Rate{Stars: 2, Target: album}); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := r.Rate(ctx, amy, "", &kookboxv1.Rate{Stars: 1, Target: &kookboxv1.Rate_Track{Track: localRef(l.t1)}}); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := r.Rate(ctx, amy, "gone", &kookboxv1.Rate{Stars: 1, Target: &kookboxv1.Rate_Track{Track: localRef(l.t1)}}); e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_INTERNAL {
+		t.Fatalf("unknown room: %v", e)
+	}
+	events, err := l.st.ListPlayEvents(ctx, db.ListPlayEventsParams{RoomID: room.ID, Lim: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 3 {
+		t.Fatalf("logged %d events, want one per album track: %+v", len(events), events)
+	}
+	for _, ev := range events {
+		if ev.Kind != "rated" || ev.UserID.String != "amy" || ev.Data.String != `{"stars":2}` || ev.At != 5 {
+			t.Errorf("event %+v", ev)
+		}
 	}
 }

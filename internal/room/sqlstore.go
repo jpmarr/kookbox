@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"time"
 
@@ -379,13 +380,50 @@ func (s *SQLStore) Commit(ctx context.Context, roomID int64, c Change, now time.
 				return err
 			}
 		}
-		return saveBans(ctx, q, roomID, c, now)
+		if err := saveBans(ctx, q, roomID, c, now); err != nil {
+			return err
+		}
+		return appendEvents(ctx, q, roomID, c, ids, now)
 	})
 	if err != nil {
 		return err
 	}
 	for i, e := range c.Order {
 		e.ID = ids[i]
+	}
+	return nil
+}
+
+// appendEvents logs c's play events; entries inserted by this commit take their new ids from ids.
+func appendEvents(ctx context.Context, q *db.Queries, roomID int64, c Change, ids []int64, now time.Time) error {
+	for _, ev := range c.Events {
+		track, entry := ev.TrackID, int64(0)
+		if ev.Entry != nil {
+			track, entry = ev.Entry.Track.ID, ev.Entry.ID
+			if i := slices.Index(c.Order, ev.Entry); entry == 0 && i >= 0 {
+				entry = ids[i]
+			}
+		}
+		var data sql.NullString
+		if len(ev.Data) > 0 {
+			b, err := json.Marshal(ev.Data)
+			if err != nil {
+				return err
+			}
+			data = sql.NullString{String: string(b), Valid: true}
+		}
+		if _, err := q.AppendPlayEvent(ctx, db.AppendPlayEventParams{
+			RoomID:        roomID,
+			TrackID:       sql.NullInt64{Int64: track, Valid: track != 0},
+			UserID:        sql.NullString{String: ev.UserID, Valid: ev.UserID != ""},
+			SubjectUserID: sql.NullString{String: ev.Subject, Valid: ev.Subject != ""},
+			EntryID:       sql.NullInt64{Int64: entry, Valid: entry != 0},
+			Kind:          string(ev.Kind),
+			At:            now.UnixMilli(),
+			Data:          data,
+		}); err != nil {
+			return err
+		}
 	}
 	return nil
 }

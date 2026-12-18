@@ -11,18 +11,20 @@ import (
 )
 
 const appendPlayEvent = `-- name: AppendPlayEvent :one
-INSERT INTO play_events (room_id, track_id, user_id, kind, at, data)
-VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO play_events (room_id, track_id, user_id, subject_user_id, entry_id, kind, at, data)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id
 `
 
 type AppendPlayEventParams struct {
-	RoomID  int64
-	TrackID sql.NullInt64
-	UserID  sql.NullInt64
-	Kind    string
-	At      int64
-	Data    sql.NullString
+	RoomID        int64
+	TrackID       sql.NullInt64
+	UserID        sql.NullString
+	SubjectUserID sql.NullString
+	EntryID       sql.NullInt64
+	Kind          string
+	At            int64
+	Data          sql.NullString
 }
 
 func (q *Queries) AppendPlayEvent(ctx context.Context, arg AppendPlayEventParams) (int64, error) {
@@ -30,6 +32,8 @@ func (q *Queries) AppendPlayEvent(ctx context.Context, arg AppendPlayEventParams
 		arg.RoomID,
 		arg.TrackID,
 		arg.UserID,
+		arg.SubjectUserID,
+		arg.EntryID,
 		arg.Kind,
 		arg.At,
 		arg.Data,
@@ -40,7 +44,7 @@ func (q *Queries) AppendPlayEvent(ctx context.Context, arg AppendPlayEventParams
 }
 
 const listPlayEvents = `-- name: ListPlayEvents :many
-SELECT id, room_id, track_id, user_id, kind, at, data FROM play_events
+SELECT id, room_id, track_id, user_id, subject_user_id, entry_id, kind, at, data FROM play_events
 WHERE room_id = ?1 AND at >= ?2
 ORDER BY at, id
 LIMIT ?3
@@ -66,6 +70,8 @@ func (q *Queries) ListPlayEvents(ctx context.Context, arg ListPlayEventsParams) 
 			&i.RoomID,
 			&i.TrackID,
 			&i.UserID,
+			&i.SubjectUserID,
+			&i.EntryID,
 			&i.Kind,
 			&i.At,
 			&i.Data,

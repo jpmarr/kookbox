@@ -63,13 +63,14 @@ func (s *sourceSearcher) ratings(ctx context.Context, p auth.Principal, filter k
 }
 
 type ratingStore interface {
-	Rate(ctx context.Context, userID string, target store.RateTarget, stars int, now int64) (int, error)
+	Rate(ctx context.Context, roomID int64, userID string, target store.RateTarget, stars int, now int64) (int, error)
 	TrackRating(ctx context.Context, userID, source, ref string, trackID int64) (int, error)
 }
 
 type rater struct {
 	st     ratingStore
 	access *auth.Access
+	roomID func(ctx context.Context, slug string) (int64, error)
 	log    *slog.Logger
 	now    func() time.Time
 }
@@ -77,7 +78,7 @@ type rater struct {
 var _ gateway.Rater = (*rater)(nil)
 
 // Rate sets p's stars on a library track, or on every live library track under a browse node.
-func (r *rater) Rate(ctx context.Context, p auth.Principal, _ string, q *kookboxv1.Rate) (*kookboxv1.RateResult, *kookboxv1.Error) {
+func (r *rater) Rate(ctx context.Context, p auth.Principal, roomSlug string, q *kookboxv1.Rate) (*kookboxv1.RateResult, *kookboxv1.Error) {
 	if p.Display != 0 || (r.access != nil && !r.access.CanSearch(p.UserID)) {
 		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "join a room to rate")
 	}
@@ -99,7 +100,16 @@ func (r *rater) Rate(ctx context.Context, p auth.Principal, _ string, q *kookbox
 	if !ok {
 		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, what)
 	}
-	n, err := r.st.Rate(ctx, p.UserID, target, int(q.GetStars()), r.now().UnixMilli())
+	var roomID int64
+	if roomSlug != "" && r.roomID != nil {
+		id, err := r.roomID(ctx, roomSlug)
+		if err != nil {
+			r.log.Error("rating room lookup failed", "room", roomSlug, "err", err)
+			return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")
+		}
+		roomID = id
+	}
+	n, err := r.st.Rate(ctx, roomID, p.UserID, target, int(q.GetStars()), r.now().UnixMilli())
 	switch {
 	case errors.Is(err, store.ErrNoTracks):
 		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, what)

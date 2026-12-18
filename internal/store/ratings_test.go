@@ -64,7 +64,7 @@ func seedRatingLib(t *testing.T) ratingLib {
 
 func (l ratingLib) rate(t *testing.T, user string, target RateTarget, stars int) int {
 	t.Helper()
-	n, err := l.s.Rate(t.Context(), user, target, stars, 10)
+	n, err := l.s.Rate(t.Context(), 0, user, target, stars, 10)
 	if err != nil {
 		t.Fatalf("Rate(%s, %+v, %d): %v", user, target, stars, err)
 	}
@@ -124,7 +124,7 @@ func TestRateRefusesTracksOutsideTheLibrary(t *testing.T) {
 		"remote by number": local(l.remote),
 		"unknown":          local(9999),
 	} {
-		if _, err := l.s.Rate(t.Context(), "amy", target, 2, 10); !errors.Is(err, ErrNoTracks) {
+		if _, err := l.s.Rate(t.Context(), 0, "amy", target, 2, 10); !errors.Is(err, ErrNoTracks) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

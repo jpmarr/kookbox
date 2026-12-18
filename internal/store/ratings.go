@@ -65,10 +65,10 @@ func (t RateTarget) cond() (string, []any) {
 }
 
 // Rate sets userID's stars on the target's live library tracks, or clears them when stars is 0, and reports how
-// many tracks the target holds.
-func (s *Store) Rate(ctx context.Context, userID string, target RateTarget, stars int, now int64) (int, error) {
+// many tracks the target holds. A nonzero roomID logs a rated play event per track in that room.
+func (s *Store) Rate(ctx context.Context, roomID int64, userID string, target RateTarget, stars int, now int64) (int, error) {
 	cond, args := target.cond()
-	args = append(args, sql.Named("user", userID), sql.Named("stars", stars), sql.Named("now", now))
+	args = append(args, sql.Named("user", userID), sql.Named("stars", stars), sql.Named("now", now), sql.Named("room", roomID))
 	live := `FROM tracks t WHERE ` + cond + ` AND t.removed_at IS NULL AND t.admitted = 1`
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -89,6 +89,12 @@ ON CONFLICT (user_id, track_id) DO UPDATE SET stars = excluded.stars, rated_at =
 	}
 	if _, err := tx.ExecContext(ctx, write, args...); err != nil {
 		return 0, err
+	}
+	if roomID != 0 {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO play_events (room_id, track_id, user_id, subject_user_id, kind, at, data)
+SELECT :room, t.id, :user, :user, 'rated', :now, json_object('stars', :stars) `+live, args...); err != nil {
+			return 0, err
+		}
 	}
 	return n, tx.Commit()
 }
