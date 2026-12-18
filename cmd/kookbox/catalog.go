@@ -91,7 +91,22 @@ func (c *catalog) Playable(ctx context.Context, roomID int64, src string) error 
 	return &room.UnavailableError{Reason: sourceLabel(src) + " isn't set up on this server"}
 }
 
-func (c *catalog) Autoplay(src string) bool { return src != spotify.ID }
+func (c *catalog) Unplayable(ctx context.Context, roomID int64) []string {
+	var out []string
+	for _, id := range c.Configured() {
+		if id == library.Source {
+			continue
+		}
+		if err := c.Playable(ctx, roomID, id); err != nil {
+			var ue *room.UnavailableError
+			if !errors.As(err, &ue) {
+				c.log.Debug("source availability", "source", id, "err", err)
+			}
+			out = append(out, id)
+		}
+	}
+	return out
+}
 
 func (c *catalog) Admit(ctx context.Context, roomID int64, src, id string) (int64, error) {
 	if src == spotify.ID {

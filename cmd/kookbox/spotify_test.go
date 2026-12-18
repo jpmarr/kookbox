@@ -11,8 +11,10 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -259,7 +261,7 @@ func newSpotifyFixture(t *testing.T) *spotifyFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc, err := newSpotifyService(t.Context(), cfg, st, headerAuth{rooms: map[string]int64{"main": r.ID, "other": other.ID}}, func(int64) rules.Permissions { return testPerms{} }, discard())
+	svc, err := newSpotifyService(t.Context(), cfg, st, headerAuth{rooms: map[string]int64{"main": r.ID, "other": other.ID}}, func(int64) rules.Permissions { return testPerms{} }, discard(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -796,5 +798,42 @@ func TestSpotifyTransferKeepsTheRoomWhilePlaybackWontStop(t *testing.T) {
 	code, out, _ := f.call("host", "PUT", "/api/rooms/main/spotify", map[string]any{"venueUse": true})
 	if code != http.StatusServiceUnavailable || !strings.Contains(fmt.Sprint(out["error"]), "Saved") {
 		t.Fatalf("venue while stuck: %d %v", code, out)
+	}
+}
+
+func TestSpotifyFillerFollowsWhetherTheRoomCanPlay(t *testing.T) {
+	f := newSpotifyFixture(t)
+	var changes atomic.Int32
+	f.svc.onChange = func() { changes.Add(1) }
+	cat := newCatalog(f.st, discard(), local.New(f.st, ""), nil, f.svc)
+	if got := cat.Unplayable(t.Context(), f.room); !slices.Equal(got, []string{"spotify"}) {
+		t.Fatalf("before setup: %v", got)
+	}
+	f.link()
+	f.enable()
+	if got := cat.Unplayable(t.Context(), f.room); len(got) != 0 {
+		t.Fatalf("linked and enabled: %v", got)
+	}
+	if changes.Load() < 2 {
+		t.Fatalf("%d change notifications for link and enable", changes.Load())
+	}
+	before := changes.Load()
+	until := time.Now().Add(50 * time.Millisecond)
+	if err := f.st.SetSpotifyQuotaUntil(t.Context(), until.UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.quotaUntil(until)
+	if got := cat.Unplayable(t.Context(), f.room); !slices.Equal(got, []string{"spotify"}) {
+		t.Fatalf("resting: %v", got)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for changes.Load() < before+2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if changes.Load() < before+2 {
+		t.Fatal("rooms weren't told when the quota ended")
+	}
+	if got := cat.Unplayable(t.Context(), f.room); len(got) != 0 {
+		t.Fatalf("after the quota: %v", got)
 	}
 }

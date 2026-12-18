@@ -2,6 +2,8 @@ package room
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"testing"
 	"testing/synctest"
 
@@ -43,7 +45,12 @@ func (f *fakeRemote) Playable(_ context.Context, _ int64, source string) error {
 	return nil
 }
 
-func (f *fakeRemote) Autoplay(source string) bool { return source != "noauto" }
+func (f *fakeRemote) Unplayable(context.Context, int64) []string {
+	if f.blocked != "" {
+		return []string{"remote"}
+	}
+	return nil
+}
 
 func remoteReq(source, id string) *kookboxv1.Request {
 	return &kookboxv1.Request{Target: &kookboxv1.Request_Track{Track: &kookboxv1.TrackRef{Source: source, Id: id}}}
@@ -205,4 +212,40 @@ func TestBanNeverFetchesARemoteTrack(t *testing.T) {
 			t.Fatalf("unban by source ref: %v", e)
 		}
 	})
+}
+
+func TestUnplayableSourceLeavesBackgroundPlay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := newMemStore(8, song)
+		for _, id := range []int64{2, 4} {
+			store.add(Track{ID: id, Source: "remote", SourceRef: fmt.Sprint(id), Duration: song})
+		}
+		remote := &fakeRemote{store: store}
+		p := &scriptedPlayer{}
+		r, _ := startRoom(t, Config{Store: store, Players: p.factory(), Upcoming: 3, Remote: remote})
+		join(t, r, &subscriber{}, "", 0)
+		startCued(t, r, p)
+		mustAsk(t, r, remoteReq("remote", "abc"))
+		if got := upcoming(r); !slices.Contains(got, "f2") {
+			t.Fatalf("queue %v: a playable remote track wasn't drawn", got)
+		}
+
+		remote.blocked = "Spotify is resting"
+		r.LibraryChanged()
+		synctest.Wait()
+		got := upcoming(r)
+		if !slices.Contains(got, "r100") || slices.Contains(got, "f2") || slices.Contains(got, "f4") || len(got) < 3 {
+			t.Fatalf("queue %v: want the remote request kept and remote fillers replaced", got)
+		}
+	})
+}
+
+func upcoming(r *Room) []string {
+	var out []string
+	r.do(func() {
+		for _, e := range r.upcoming {
+			out = append(out, fmt.Sprintf("%c%d", e.Kind[0], e.Track.ID))
+		}
+	})
+	return out
 }

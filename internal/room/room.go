@@ -881,8 +881,7 @@ func (r *Room) admissions(added []*Entry) []Admission {
 	var out []Admission
 	for _, e := range added {
 		if e.Track.Pending {
-			autoplay := !e.NonAutoplay && (r.cfg.Remote == nil || r.cfg.Remote.Autoplay(e.Track.Source))
-			out = append(out, Admission{TrackID: e.Track.ID, By: e.RequestedBy, Autoplay: autoplay})
+			out = append(out, Admission{TrackID: e.Track.ID, By: e.RequestedBy, Autoplay: !e.NonAutoplay})
 		}
 	}
 	return out
@@ -943,8 +942,9 @@ func (r *Room) refill(ctx context.Context) error {
 			r.cfg.MissingArt()
 		}
 	}()
+	skip := r.unplayable(ctx)
 	for len(r.upcoming) < r.cfg.Upcoming {
-		t, ok, err := r.cfg.Store.Draw(ctx, r.cfg.ID, DrawOpts{Eligible: r.cfg.Eligible, Season: r.season()}, time.Now())
+		t, ok, err := r.cfg.Store.Draw(ctx, r.cfg.ID, DrawOpts{Eligible: r.cfg.Eligible, SkipSources: skip, Season: r.season()}, time.Now())
 		if err != nil || !ok {
 			return err
 		}
@@ -1154,14 +1154,18 @@ func (r *Room) libraryChanged(ctx context.Context) error {
 	for _, id := range gone {
 		isGone[id] = true
 	}
+	skip := r.unplayable(ctx)
+	drop := func(e *Entry) bool {
+		return isGone[e.ID] || (e.Kind == Filler && slices.Contains(skip, e.Track.Source))
+	}
 	var queued []*Entry
 	for _, e := range r.upcoming {
-		if isGone[e.ID] {
+		if drop(e) {
 			queued = append(queued, e)
 		}
 	}
 	head, removed := r.head, queued
-	headGone := head != nil && !r.headStarted && isGone[head.ID]
+	headGone := head != nil && !r.headStarted && drop(head)
 	if headGone {
 		removed = append(slices.Clone(queued), head)
 		head = nil
@@ -1184,6 +1188,13 @@ func (r *Room) libraryChanged(ctx context.Context) error {
 	}
 	r.recue()
 	return nil
+}
+
+func (r *Room) unplayable(ctx context.Context) []string {
+	if r.cfg.Remote == nil {
+		return nil
+	}
+	return r.cfg.Remote.Unplayable(ctx, r.cfg.ID)
 }
 
 func (r *Room) refreshTracks(ctx context.Context) []*kookboxv1.QueueOp {

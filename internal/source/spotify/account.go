@@ -85,6 +85,8 @@ type Config struct {
 	Now         func() time.Time
 	// LinkGuard, if set, runs install once a consent attempt has been verified, e.g. after stopping playback.
 	LinkGuard func(ctx context.Context, install func() error) error
+	// OnQuota, if set, is told when Spotify starts resting and until when.
+	OnQuota func(until time.Time)
 }
 
 // Account holds the host's link and hands out access tokens.
@@ -393,6 +395,8 @@ func (a *Account) quotaExceeded(ctx context.Context) {
 	next := a.now().Truncate(time.Hour).Add(time.Hour)
 	if err := a.cfg.Queries.SetSpotifyQuotaUntil(ctx, next.UnixMilli()); err != nil {
 		a.log.Warn("spotify: recording the quota stop failed", "err", err)
+	} else if a.cfg.OnQuota != nil {
+		a.cfg.OnQuota(next)
 	}
 	a.log.Warn("spotify quota exceeded; Spotify is paused until the next hour", "until", next)
 }

@@ -50,6 +50,9 @@ type spotifyService struct {
 	players map[*spotifyPlayer]struct{}
 	// faults holds playback failures by device id until the host chooses the device again or it plays.
 	faults map[string]string
+	quota  *time.Timer
+	// onChange runs whenever a room's ability to play Spotify may have changed.
+	onChange func()
 }
 
 // spotifyPlayer is a Connect player the service can recheck when room settings change.
@@ -72,20 +75,41 @@ var (
 	_ deviceRouter  = (*spotifyService)(nil)
 )
 
-func newSpotifyService(ctx context.Context, cfg *spotifyEnv, st *store.Store, authn spotifyAuth, perms func(int64) rules.Permissions, logger *slog.Logger) (*spotifyService, error) {
+func newSpotifyService(ctx context.Context, cfg *spotifyEnv, st *store.Store, authn spotifyAuth, perms func(int64) rules.Permissions, logger *slog.Logger, onChange func()) (*spotifyService, error) {
 	row, err := st.GetSpotifyAccount(ctx)
 	if err != nil {
 		return nil, err
 	}
 	s := &spotifyService{env: cfg, st: st, auth: authn, perms: perms, log: logger,
-		players: map[*spotifyPlayer]struct{}{}, faults: map[string]string{}, stopWithin: 8 * time.Second}
+		players: map[*spotifyPlayer]struct{}{}, faults: map[string]string{}, stopWithin: 8 * time.Second, onChange: onChange}
 	s.stored.Store(&row.ClientID)
 	s.acct = spotify.NewAccount(spotify.Config{
 		ClientID: s.clientID, RedirectURI: cfg.redirect.String(), Key: cfg.key, Queries: st.Queries, Logger: logger,
 		AccountsURL: cfg.accountsURL, APIURL: cfg.apiURL, ImageURL: cfg.imageURL, LinkGuard: s.withPlaybackStopped,
+		OnQuota: s.quotaUntil,
 	})
 	s.Source = spotify.NewSource(s.acct)
+	if until := time.UnixMilli(row.QuotaUntil); until.After(time.Now()) {
+		s.quotaUntil(until)
+	}
 	return s, nil
+}
+
+func (s *spotifyService) changed() {
+	if s.onChange != nil {
+		s.onChange()
+	}
+}
+
+// quotaUntil tells rooms Spotify is resting now and again once it may play.
+func (s *spotifyService) quotaUntil(until time.Time) {
+	s.mu.Lock()
+	if s.quota != nil {
+		s.quota.Stop()
+	}
+	s.quota = time.AfterFunc(time.Until(until), s.changed)
+	s.mu.Unlock()
+	s.changed()
 }
 
 func (s *spotifyService) clientID() string {
@@ -238,11 +262,15 @@ func (s *spotifyService) notePlayback(deviceID string, ev room.PlayerEvent) {
 		return
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	was := s.faults[deviceID]
 	if reason == "" {
 		delete(s.faults, deviceID)
 	} else {
 		s.faults[deviceID] = reason
+	}
+	s.mu.Unlock()
+	if was != reason {
+		s.changed()
 	}
 }
 
@@ -279,6 +307,7 @@ func (s *spotifyService) recheck(ctx context.Context, within time.Duration) erro
 func (s *spotifyService) withPlaybackStopped(ctx context.Context, f func() error) error {
 	s.holding.Lock()
 	defer s.holding.Unlock()
+	defer s.changed()
 	s.held.Store(true)
 	defer s.held.Store(false)
 	if err := s.recheck(ctx, s.stopWithin); err != nil {
@@ -702,6 +731,7 @@ func (s *spotifyService) serveSetRoom(w http.ResponseWriter, r *http.Request, p 
 	}
 	s.holding.Lock()
 	defer s.holding.Unlock()
+	defer s.changed()
 	if in.Enabled != nil && *in.Enabled {
 		st, err := s.acct.Status(r.Context())
 		if err != nil || !st.Configured || !st.Linked || !st.TermsAcked {

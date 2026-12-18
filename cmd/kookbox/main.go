@@ -166,7 +166,11 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 		}
 	}
 	spotifyCfg.public, _ = url.Parse(opts.publicURL)
-	spot, err := newSpotifyService(ctx, spotifyCfg, st, authn, authn.Access().ForRoom, logger.With("source", "spotify"))
+	spot, err := newSpotifyService(ctx, spotifyCfg, st, authn, authn.Access().ForRoom, logger.With("source", "spotify"), func() {
+		if r := rooms.Load(); r != nil {
+			r.LibraryChanged()
+		}
+	})
 	if err != nil {
 		return err
 	}

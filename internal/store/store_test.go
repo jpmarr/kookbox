@@ -498,7 +498,7 @@ func TestShuffleBagCycle(t *testing.T) {
 		if _, err := s.DrawRandomFromBag(ctx, db.DrawRandomFromBagParams{RoomID: room.ID, Cycle: cycle, Sources: "[]"}); !errors.Is(err, sql.ErrNoRows) {
 			t.Fatalf("cycle %d: exhausted bag returned %v", cycle, err)
 		}
-		if n, err := s.CountUndrawn(ctx, db.CountUndrawnParams{RoomID: room.ID, Cycle: cycle, Sources: "[]"}); err != nil || n != 0 {
+		if n, err := s.CountUndrawn(ctx, db.CountUndrawnParams{RoomID: room.ID, Cycle: cycle, Sources: "[]", SkipSources: "[]"}); err != nil || n != 0 {
 			t.Fatalf("undrawn = %d, %v", n, err)
 		}
 	}

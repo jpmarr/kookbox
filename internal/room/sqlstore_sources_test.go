@@ -120,3 +120,45 @@ func TestPendingTrackIsAdmittedOnCommit(t *testing.T) {
 		t.Fatalf("re-fetch changed admission: %d %d %v", admitted, autoplay, err)
 	}
 }
+
+func TestSkippedSourcesStayInTheCycle(t *testing.T) {
+	st := openStore(t)
+	ctx := t.Context()
+	room := createRoom(t, st, "r")
+	local := addTracks(t, st, 1, time.Second)[0]
+	spot := addRemote(t, st, "spotify", "sp1")
+	s := NewSQLStore(st).WithSources([]string{"local", "spotify"})
+	if _, err := s.Load(ctx, room); err != nil {
+		t.Fatal(err)
+	}
+	skip := DrawOpts{SkipSources: []string{"spotify"}}
+	for i := range 3 {
+		tr, ok, err := s.Draw(ctx, room, skip, time.UnixMilli(10))
+		if err != nil || !ok || tr.ID != local {
+			t.Fatalf("draw %d = %+v %v %v, want local track %d", i, tr, ok, err, local)
+		}
+		playOut(t, s, room, tr)
+	}
+	tr, ok, err := s.Draw(ctx, room, DrawOpts{}, time.UnixMilli(10))
+	if err != nil || !ok || tr.ID != spot {
+		t.Fatalf("draw with Spotify playable = %+v %v %v, want %d", tr, ok, err, spot)
+	}
+}
+
+func TestOnlySkippedSourcesDrawNothing(t *testing.T) {
+	st := openStore(t)
+	ctx := t.Context()
+	room := createRoom(t, st, "r")
+	addRemote(t, st, "spotify", "sp1")
+	s := NewSQLStore(st).WithSources([]string{"local", "spotify"})
+	if _, err := s.Load(ctx, room); err != nil {
+		t.Fatal(err)
+	}
+	before := cycleOf(t, st, room)
+	if tr, ok, err := s.Draw(ctx, room, DrawOpts{SkipSources: []string{"spotify"}}, time.UnixMilli(10)); err != nil || ok {
+		t.Fatalf("draw = %+v %v %v, want nothing", tr, ok, err)
+	}
+	if got := cycleOf(t, st, room); got != before {
+		t.Fatalf("cycle rolled from %d to %d with nothing drawable", before, got)
+	}
+}
