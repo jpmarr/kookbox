@@ -18,7 +18,7 @@ class VolumeControl {
   final Duration settle;
   final shown = ValueNotifier<int?>(null);
 
-  int? _room, _held, _queued, _sent, _confirmed;
+  int? _room, _held, _queued, _sent, _confirmed, _echoed;
   var _gesture = 0, _dragging = false;
   Timer? _gap, _wait;
   Future<bool>? _last;
@@ -26,6 +26,7 @@ class VolumeControl {
 
   void sync(int? room) {
     _room = room;
+    if (_held != null && room == _sent) _echoed = room;
     if (_held != null && _confirmed != null && room == _confirmed) _release();
     if (_held == null) shown.value = room;
   }
@@ -53,7 +54,7 @@ class VolumeControl {
     if (volume != _sent) _push(volume);
     final ok = await _last ?? false;
     if (_disposed || gesture != _gesture) return;
-    if (!ok || _room == volume) return _release();
+    if (!ok || _room == volume || _echoed == volume) return _release();
     _confirmed = volume;
     _wait = Timer(settle, () {
       if (gesture == _gesture) _release();
@@ -84,11 +85,13 @@ class VolumeControl {
     _held = null;
     _sent = null;
     _confirmed = null;
+    _echoed = null;
     shown.value = _room;
   }
 
   void _push(int volume) {
     _sent = volume;
+    _echoed = null;
     _gap = Timer(interval, _flush);
     _last = _send(volume);
   }

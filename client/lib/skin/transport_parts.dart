@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -45,16 +47,12 @@ class VolumeSlider extends StatefulWidget {
     required this.d,
     required this.value,
     required this.theme,
-    required this.inset,
     this.height = 32,
   });
 
   final TransportData d;
   final int? value;
   final SliderThemeData theme;
-
-  /// Half the thumb's width, so the thumb stays inside the hit area at 0 and 100.
-  final double inset;
   final double height;
 
   @override
@@ -70,19 +68,15 @@ class _VolumeSliderState extends State<VolumeSlider> {
   @override
   void didUpdateWidget(VolumeSlider old) {
     super.didUpdateWidget(old);
-    if (!_live) _cancel();
+    if (!_live) _dragging = false;
   }
 
   @override
   void dispose() {
-    _cancel();
+    if (_dragging) {
+      if (widget.d.onVolumeCancel case final cancel?) scheduleMicrotask(cancel);
+    }
     super.dispose();
-  }
-
-  void _cancel() {
-    if (!_dragging) return;
-    _dragging = false;
-    widget.d.onVolumeCancel?.call();
   }
 
   @override
@@ -97,12 +91,16 @@ class _VolumeSliderState extends State<VolumeSlider> {
           key: const Key('volume-slider'),
           value: (widget.value ?? 0).toDouble(),
           max: 100,
-          padding: EdgeInsets.symmetric(horizontal: widget.inset),
           semanticFormatterCallback: (v) => 'Room volume ${v.round()}',
           onChangeStart: live ? (_) => _dragging = true : null,
-          onChanged: live ? (v) => onVolume!(v.round()) : null,
+          onChanged: live
+              ? (v) {
+                  if (_dragging) onVolume!(v.round());
+                }
+              : null,
           onChangeEnd: live
               ? (v) {
+                  if (!_dragging) return;
                   _dragging = false;
                   onEnd?.call(v.round());
                 }

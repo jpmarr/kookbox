@@ -131,4 +131,18 @@ void main() {
       expect(sent, [75]);
     });
   });
+
+  test('an echo seen before the reply is not held over a newer value', () {
+    fakeAsync((async) {
+      final v = control()..sync(50);
+      v.drag(80);
+      v.sync(80);
+      v.sync(40);
+      v.end(80);
+      answerAll();
+      async.flushMicrotasks();
+      expect(sent, [80]);
+      expect(v.shown.value, 40);
+    });
+  });
 }

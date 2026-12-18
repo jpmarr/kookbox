@@ -127,6 +127,7 @@ class _PlayQueueState extends State<PlayQueue>
     super.didUpdateWidget(old);
     fxListen();
     final next = widget.view;
+    if (next.status != LinkStatus.live) _volume.cancel();
     _volume.sync(next.room.volume);
     if (!identical(old.view.room, next.room) ||
         old.view.status != next.status) {
@@ -490,7 +491,9 @@ class _PlayQueueState extends State<PlayQueue>
           ),
         );
     }
-    final v = role == TileRole.history ? VoteOptions.none : _votes(e);
+    final v = role == TileRole.history || widget.view.status != LinkStatus.live
+        ? VoteOptions.none
+        : _votes(e);
     child = VoteSwipe(
       key: ValueKey('swipe-${e.id}'),
       keep: v.keep,

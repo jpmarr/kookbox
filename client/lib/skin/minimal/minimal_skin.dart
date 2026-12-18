@@ -399,7 +399,6 @@ class MinimalSkin extends Skin {
                       child: VolumeSlider(
                         d: d,
                         value: v,
-                        inset: 2,
                         theme: SliderTheme.of(context).copyWith(
                           trackHeight: 2,
                           trackShape: const RectangularSliderTrackShape(),

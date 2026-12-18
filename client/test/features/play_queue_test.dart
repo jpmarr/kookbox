@@ -665,12 +665,57 @@ void main() {
       await tester.tap(find.byKey(const Key('transport-toggle')));
       await tester.drag(
         find.byKey(const Key('volume-slider')),
-        const Offset(60, 0),
+        const Offset(-300, 0),
         warnIfMissed: false,
       );
-      await tester.pump();
-      expect(h.sent, isEmpty);
+      await settle(tester);
+      expect(h.sent, isEmpty, reason: 'no volume and no vote swipe');
       expect(find.byKey(const Key('transport-bar')), findsOneWidget);
+    });
+
+    for (final (volume, dx) in [(100, -1.0), (0, 1.0)]) {
+      testWidgets(
+        'a drag from the outer half of the thumb at $volume moves it',
+        (tester) async {
+          final h = await pumpQueue(
+            tester,
+            withVolume(volume),
+            canVolume: true,
+          );
+          await settle(tester);
+          final box = tester.getRect(find.byKey(const Key('volume-slider')));
+          final edge = dx < 0
+              ? Offset(box.right - 2, box.center.dy)
+              : Offset(box.left + 2, box.center.dy);
+          await tester.dragFrom(edge, Offset(dx * 120, 0));
+          await settle(tester);
+          expect(h.sent, isNotEmpty);
+          expect(h.sent.every((c) => c.hasSetVolume()), isTrue);
+          expect(h.sent.last.setVolume.volume, isNot(volume));
+        },
+      );
+    }
+
+    testWidgets('a drag interrupted by a reconnect sends nothing stale', (
+      tester,
+    ) async {
+      final h = await pumpQueue(tester, withVolume(50), canVolume: true);
+      await settle(tester);
+      final box = tester.getRect(find.byKey(const Key('volume-slider')));
+      final g = await tester.startGesture(box.center);
+      await g.moveBy(const Offset(30, 0));
+      await tester.pump();
+      final before = h.sent.length;
+      expect(before, greaterThan(0));
+      h.show(h.view.room, status: LinkStatus.reconnecting);
+      await tester.pump();
+      expect(find.text('50'), findsOneWidget, reason: 'the room value shows');
+      h.show(h.view.room);
+      await tester.pump();
+      await g.moveBy(const Offset(30, 0));
+      await g.up();
+      await settle(tester);
+      expect(h.sent.length, before);
     });
 
     testWidgets('the slider waits for the room volume', (tester) async {
