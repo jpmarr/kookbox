@@ -1057,14 +1057,14 @@ func TestIdleSnapshotSaysWhereTheStreamWentIdle(t *testing.T) {
 		id := startCued(t, r, p)
 		playing := &subscriber{}
 		join(t, r, playing, "", 0)
-		if s := playing.events[0].GetSnapshot(); s.Idle != nil {
+		if s := playing.firstSnapshot(); s.Idle != nil {
 			t.Fatalf("idle position while playing: %v", s)
 		}
 		p.send(PlayerEvent{Kind: Ended, EntryID: id, Pos: 6 * time.Second, OnStream: true})
 		stateOf(t, r)
 		grace := &subscriber{}
 		join(t, r, grace, "", 0)
-		if s := grace.events[0].GetSnapshot(); s.Idle != nil {
+		if s := grace.firstSnapshot(); s.Idle != nil {
 			t.Fatalf("idle position during the end grace: %v", s)
 		}
 		time.Sleep(2 * DefaultEndGrace)
@@ -1073,7 +1073,7 @@ func TestIdleSnapshotSaysWhereTheStreamWentIdle(t *testing.T) {
 		idle := tcs[len(tcs)-1].GetTrackChanged()
 		late := &subscriber{}
 		join(t, r, late, "", 0)
-		b := late.events[0].GetSnapshot().GetIdle()
+		b := late.firstSnapshot().GetIdle()
 		if idle.Entry != nil || b == nil || b.GetAtStreamPosMs() != idle.GetStartsAtStreamPosMs() || b.GetEnding().GetEntryId() != id ||
 			b.GetEntry().GetId() != id || b.GetProgress().GetAtStreamPosMs() != 6000 {
 			t.Fatalf("idle boundary %v after %v", b, idle)
