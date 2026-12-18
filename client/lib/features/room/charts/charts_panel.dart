@@ -15,6 +15,7 @@ import '../../../skin/skin_scope.dart';
 import '../../../state/api.dart';
 import '../../../theme/core_tokens.dart';
 import '../../../ui/avatar.dart';
+import '../queue_menu.dart';
 import 'chart_list.dart';
 
 const requestersChart = 'track-requesters';
@@ -87,20 +88,26 @@ class _ChartsPanelState extends ConsumerState<ChartsPanel> {
   @override
   void initState() {
     super.initState();
-    if (widget.active) _start();
+    if (widget.active && widget.live) _start();
   }
 
   @override
   void didUpdateWidget(ChartsPanel old) {
     super.didUpdateWidget(old);
-    final wake = widget.active && !old.active;
-    final reconnected = widget.live && !old.live;
-    if (!widget.active) return;
-    if (_place != old.location.chart) _open();
+    final moved = _place != old.location.chart;
+    if (moved || !widget.active) _cancelSobs();
+    if (moved) {
+      _gen++;
+      _loading = null;
+      _error = null;
+    }
+    if (!widget.active || !widget.live) return;
     if (_charts == null) {
       unawaited(_start());
-    } else if (wake || reconnected) {
-      _place == null ? _open() : _fetch(_place);
+    } else if (moved || _shown?.$1 != _place) {
+      _open();
+    } else if (!old.active || !old.live) {
+      _fetch(_place);
     }
   }
 
@@ -136,13 +143,16 @@ class _ChartsPanelState extends ConsumerState<ChartsPanel> {
   void _open() {
     final place = _place;
     if (place == null) {
-      final first = _topLevel.firstOrNull;
-      if (first != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final first = _topLevel.firstOrNull;
+        if (!mounted || !widget.active || _place != null || first == null) {
+          return;
+        }
         widget.onNavigate(
           widget.location.copyWith(chart: ChartPlace(first.id)),
           replace: true,
         );
-      }
+      });
       return;
     }
     if (_shown?.$1 != place && _loading != place) _fetch(place);
@@ -186,7 +196,8 @@ class _ChartsPanelState extends ConsumerState<ChartsPanel> {
       timer = Timer(_sobGap * i, () {
         _timers.remove(timer);
         final ctx = key.currentContext;
-        final bus = ctx == null || !mounted ? null : FxScope.busOf(context);
+        final still = mounted && widget.active && _shown?.$1 == _place;
+        final bus = ctx == null || !still ? null : FxScope.busOf(context);
         final box = ctx?.findRenderObject();
         if (bus == null || box is! RenderBox || !box.attached) return;
         final rect = Rect.fromPoints(
@@ -290,31 +301,30 @@ class _ChartsPanelState extends ConsumerState<ChartsPanel> {
     final drill = chart.drillTo.firstOrNull;
     final open = drill == null ? null : () => _go(ChartPlace(drill, of: e.id));
     final subtitle = [e.caption, e.detail].where((s) => s.isNotEmpty);
+    ChartRowData data(VoidCallback? more) => ChartRowData(
+      rank: e.rank,
+      title: e.name,
+      subtitle: subtitle.join(' · '),
+      leading: _leading(chart, e, who),
+      onTap: open,
+      onMore: more,
+      numeralKey: narky && i < _criers ? _numerals[i] : null,
+      weeping: narky && !fx,
+    );
     return Builder(
       key: Key('chart-row-$i'),
       builder: (row) {
-        final more = chart.entity == ChartEntity.CHART_ENTITY_TRACK
-            ? () => _trackMenu(e, row)
-            : null;
-        return CallbackShortcuts(
-          bindings: {
-            if (more != null) ...{
+        if (chart.entity != ChartEntity.CHART_ENTITY_TRACK) {
+          return row.skin.chartRow(row, data(null));
+        }
+        void more() => _trackMenu(e, row);
+        return NoBrowserMenu(
+          child: CallbackShortcuts(
+            bindings: {
               const SingleActivator(LogicalKeyboardKey.contextMenu): more,
               const SingleActivator(LogicalKeyboardKey.f10, shift: true): more,
             },
-          },
-          child: row.skin.chartRow(
-            row,
-            ChartRowData(
-              rank: e.rank,
-              title: e.name,
-              subtitle: subtitle.join(' · '),
-              leading: _leading(chart, e, who),
-              onTap: open,
-              onMore: more,
-              numeralKey: narky && i < _criers ? _numerals[i] : null,
-              weeping: narky && !fx,
-            ),
+            child: row.skin.chartRow(row, data(more)),
           ),
         );
       },
@@ -342,7 +352,8 @@ class _ChartsPanelState extends ConsumerState<ChartsPanel> {
           key: const Key('chart-list'),
           chartKey: place,
           itemCount: res.entries.length,
-          itemExtent: context.skin.chartRowExtent,
+          itemExtent: MediaQuery.textScalerOf(context)
+              .scale(context.skin.chartRowExtent),
           padding: widget.padding,
           onEntered: _cry,
           itemBuilder: (context, i) =>

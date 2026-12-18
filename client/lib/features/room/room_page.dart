@@ -369,6 +369,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                       TickerMode(
                         enabled: tab == 3,
                         child: ChartsPanel(
+                          key: ValueKey('charts-$roomId'),
                           roomId: roomId,
                           send: room.send,
                           location: location,

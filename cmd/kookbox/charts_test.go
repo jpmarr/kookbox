@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"strconv"
 	"testing"
 
 	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
@@ -86,6 +87,12 @@ func TestCharter(t *testing.T) {
 		"unknown chart": {amy, "main", &kookboxv1.GetChart{ChartId: "nope"}, kookboxv1.ErrorCode_ERROR_CODE_INVALID},
 		"bad parent":    {amy, "main", &kookboxv1.GetChart{ChartId: "user-requests", ParentId: "zed"}, kookboxv1.ErrorCode_ERROR_CODE_INVALID},
 		"unknown track": {amy, "main", &kookboxv1.GetChart{ChartId: "track-requesters", ParentTrack: &kookboxv1.TrackRef{Source: "spotify", Id: "nope"}},
+			kookboxv1.ErrorCode_ERROR_CODE_INVALID},
+		"remote id as local": {amy, "main", &kookboxv1.GetChart{ChartId: "track-requesters", ParentTrack: &kookboxv1.TrackRef{Source: "local", Id: strconv.FormatInt(remote, 10)}},
+			kookboxv1.ErrorCode_ERROR_CODE_INVALID},
+		"local id not a number": {amy, "main", &kookboxv1.GetChart{ChartId: "track-requesters", ParentTrack: &kookboxv1.TrackRef{Source: "local", Id: "x"}},
+			kookboxv1.ErrorCode_ERROR_CODE_INVALID},
+		"track parent on a top-level chart": {amy, "main", &kookboxv1.GetChart{ChartId: "narky", ParentTrack: &kookboxv1.TrackRef{Source: "spotify", Id: "sp1"}},
 			kookboxv1.ErrorCode_ERROR_CODE_INVALID},
 	} {
 		if _, e := c.GetChart(ctx, call.p, call.room, call.q); e.GetCode() != call.want {

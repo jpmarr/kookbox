@@ -188,9 +188,54 @@ class QueueTileChrome extends StatefulWidget {
   State<QueueTileChrome> createState() => _QueueTileChromeState();
 }
 
-class _QueueTileChromeState extends State<QueueTileChrome> {
-  static var _inside = 0;
+var _suppressors = 0;
 
+void suppressBrowserMenu() {
+  if (kIsWeb && _suppressors++ == 0) {
+    unawaited(BrowserContextMenu.disableContextMenu());
+  }
+}
+
+void restoreBrowserMenu() {
+  if (kIsWeb && --_suppressors == 0) {
+    unawaited(BrowserContextMenu.enableContextMenu());
+  }
+}
+
+/// Keeps the browser's own context menu away while the pointer is over [child].
+class NoBrowserMenu extends StatefulWidget {
+  const NoBrowserMenu({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<NoBrowserMenu> createState() => _NoBrowserMenuState();
+}
+
+class _NoBrowserMenuState extends State<NoBrowserMenu> {
+  var _inside = false;
+
+  void _set(bool inside) {
+    if (inside == _inside) return;
+    _inside = inside;
+    inside ? suppressBrowserMenu() : restoreBrowserMenu();
+  }
+
+  @override
+  void dispose() {
+    _set(false);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) => _set(true),
+    onExit: (_) => _set(false),
+    child: widget.child,
+  );
+}
+
+class _QueueTileChromeState extends State<QueueTileChrome> {
   final _moreKey = GlobalKey();
   final _moreFocus = FocusNode(skipTraversal: true);
   var _hover = false, _focused = false;
@@ -202,17 +247,9 @@ class _QueueTileChromeState extends State<QueueTileChrome> {
     super.dispose();
   }
 
-  void _enter() {
-    if (kIsWeb && _inside++ == 0) {
-      unawaited(BrowserContextMenu.disableContextMenu());
-    }
-  }
+  void _enter() => suppressBrowserMenu();
 
-  void _leave() {
-    if (kIsWeb && --_inside == 0) {
-      unawaited(BrowserContextMenu.enableContextMenu());
-    }
-  }
+  void _leave() => restoreBrowserMenu();
 
   void _openAt(GlobalKey? key) {
     final ctx = key?.currentContext ?? context;

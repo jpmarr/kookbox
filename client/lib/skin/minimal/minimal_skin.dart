@@ -912,7 +912,7 @@ class MinimalSkin extends Skin {
       onLongPress: d.onMore,
       onSecondaryTap: d.onMore,
       child: Container(
-        height: chartRowExtent,
+        constraints: BoxConstraints(minHeight: chartRowExtent),
         padding: EdgeInsets.symmetric(horizontal: u * 2),
         decoration: BoxDecoration(border: Border(bottom: _side(t))),
         child: Row(

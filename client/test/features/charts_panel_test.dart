@@ -83,10 +83,11 @@ class _Server {
 }
 
 class _Host extends StatefulWidget {
-  const _Host({required this.server, required this.location});
+  const _Host({required this.server, required this.location, this.live = true});
 
   final _Server server;
   final LibraryLocation location;
+  final bool live;
 
   @override
   State<_Host> createState() => _HostState();
@@ -95,7 +96,7 @@ class _Host extends StatefulWidget {
 class _HostState extends State<_Host> {
   late var location = widget.location;
   var active = true;
-  var live = true;
+  late var live = widget.live;
   final history = <int>[];
   final navigations = <(LibraryLocation, bool)>[];
   final found = <String>[];
@@ -164,6 +165,7 @@ void main() {
     tester,
   ) async {
     final server = await _pump(tester);
+    await tester.pump();
     final h = _host(tester);
     expect(h.navigations.single.$2, isTrue, reason: 'a replace, not a push');
     expect(h.location.chart, const ChartPlace('top-requesters'));
@@ -501,5 +503,55 @@ void main() {
     );
     expect(memberActions(amy, canHandoff: false), isEmpty);
     expect(requestsOf('u1'), const ChartPlace(userRequestsChart, of: 'u1'));
+  });
+
+  testWidgets('going back while a drill-down loads keeps the chart shown', (
+    tester,
+  ) async {
+    final server = await _pump(
+      tester,
+      location: const LibraryLocation(
+        charts: true,
+        chart: ChartPlace('top-requesters'),
+      ),
+    );
+    server.reply(_chart('top-requesters', 'Top', [_user(1, 'u1', 'Amy')]));
+    await _settle(tester);
+    await tester.tap(find.text('Amy'));
+    await tester.pump();
+    _host(tester).update(
+      () => _host(tester).location = const LibraryLocation(
+        charts: true,
+        chart: ChartPlace('top-requesters'),
+      ),
+    );
+    await tester.pump();
+    server.reply(_chart(userRequestsChart, "Amy's Requests", []));
+    await _settle(tester);
+    expect(find.text('Top'), findsOneWidget);
+    expect(server.pending, isEmpty);
+  });
+
+  testWidgets('nothing loads until the room is live', (tester) async {
+    final server = _Server();
+    await pumpSkinned(
+      tester,
+      _Host(
+        server: server,
+        location: const LibraryLocation(
+          charts: true,
+          chart: ChartPlace('top-requesters'),
+        ),
+        live: false,
+      ),
+      overrides: [
+        roomMembersProvider('main').overrideWith((ref) async => const {}),
+      ],
+    );
+    await tester.pump();
+    expect(server.sent, isEmpty);
+    _host(tester).update(() => _host(tester).live = true);
+    await tester.pump();
+    expect(server.pending.single.$1.chartId, 'top-requesters');
   });
 }

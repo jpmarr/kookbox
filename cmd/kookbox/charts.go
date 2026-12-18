@@ -22,6 +22,7 @@ type chartStore interface {
 	GetRoomBySlug(ctx context.Context, slug string) (db.Room, error)
 	Chart(ctx context.Context, roomID int64, chartID, parentID string, loc *time.Location) (store.Chart, string, []store.ChartEntry, error)
 	GetTrackIDBySourceRef(ctx context.Context, arg db.GetTrackIDBySourceRefParams) (int64, error)
+	GetTrack(ctx context.Context, id int64) (db.Track, error)
 }
 
 type charter struct {
@@ -81,6 +82,9 @@ func (c *charter) GetChart(ctx context.Context, p auth.Principal, slug string, q
 	}
 	parent := q.GetParentId()
 	if ref := q.GetParentTrack(); ref != nil {
+		if !takesTrackParent(q.GetChartId()) {
+			return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown chart parent")
+		}
 		if parent, e = c.trackParent(ctx, ref); e != nil {
 			return nil, e
 		}
@@ -107,11 +111,32 @@ func (c *charter) GetChart(ctx context.Context, p auth.Principal, slug string, q
 	return out, nil
 }
 
-func (c *charter) trackParent(ctx context.Context, ref *kookboxv1.TrackRef) (string, *kookboxv1.Error) {
-	if ref.GetSource() == library.Source {
-		return ref.GetId(), nil
+func takesTrackParent(chartID string) bool {
+	for _, ch := range store.Charts() {
+		if ch.ID == chartID {
+			return ch.Parent == store.EntityTrack
+		}
 	}
-	id, err := c.st.GetTrackIDBySourceRef(ctx, db.GetTrackIDBySourceRefParams{Source: ref.GetSource(), SourceRef: ref.GetId()})
+	return false
+}
+
+func (c *charter) trackID(ctx context.Context, ref *kookboxv1.TrackRef) (int64, error) {
+	if ref.GetSource() != library.Source {
+		return c.st.GetTrackIDBySourceRef(ctx, db.GetTrackIDBySourceRefParams{Source: ref.GetSource(), SourceRef: ref.GetId()})
+	}
+	id, err := strconv.ParseInt(ref.GetId(), 10, 64)
+	if err != nil {
+		return 0, sql.ErrNoRows
+	}
+	t, err := c.st.GetTrack(ctx, id)
+	if err == nil && t.Source != library.Source {
+		return 0, sql.ErrNoRows
+	}
+	return id, err
+}
+
+func (c *charter) trackParent(ctx context.Context, ref *kookboxv1.TrackRef) (string, *kookboxv1.Error) {
+	id, err := c.trackID(ctx, ref)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return "", searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown chart parent")

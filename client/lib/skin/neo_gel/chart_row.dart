@@ -29,13 +29,14 @@ class NeoGelChartRow extends StatelessWidget {
           onLongPress: d.onMore,
           onSecondaryTap: d.onMore,
           child: Container(
-            height: 50,
+            constraints: const BoxConstraints(minHeight: 50),
             decoration: BoxDecoration(
               borderRadius: r,
               color: glassWhite(t, .06),
               border: Border.all(color: glassWhite(t, .08)),
             ),
             child: Stack(
+              fit: StackFit.passthrough,
               children: [
                 Positioned(
                   left: 0,
