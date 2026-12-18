@@ -259,6 +259,53 @@ void main() {
     });
   });
 
+  testWidgets('promoting keeps pending override edits', (tester) async {
+    final (browser, _) = await openUsers(tester);
+    await openMember(tester, 'u_bo');
+    await tester.tap(find.byKey(const Key('member-roles')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('override-skip')),
+        matching: find.text('Deny'),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('role-picker')),
+        matching: find.text('dj'),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('role-save')));
+    await tester.pumpAndSettle();
+    expect(browser.bodies['PUT /api/rooms/main/members/u_bo']!.single, {
+      'role': 'dj',
+      'overrides': {'skip': false},
+    });
+  });
+
+  testWidgets('a forbidden roster is not retried', (tester) async {
+    final (browser, t) = await openUsers(tester);
+    browser.handlers['GET /api/rooms/main/members'] = (_) =>
+        const ApiResponse(403, {'error': 'banned'});
+    final before = browser.count('GET /api/rooms/main/members');
+    t.pushEvent(
+      at(
+        5,
+        (e) => e.banned = Banned(
+          ban: BanInfo(target: BanTarget(userId: 'u_jo')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 30));
+    expect(browser.count('GET /api/rooms/main/members'), before + 1);
+    expect(find.byKey(const Key('member-u_bo')), findsNothing);
+    expect(find.byKey(const Key('member-u_al')), findsOneWidget);
+  });
+
   testWidgets('a MemberChanged for yourself refreshes your permissions', (
     tester,
   ) async {

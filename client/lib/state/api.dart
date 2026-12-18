@@ -652,7 +652,10 @@ final roomSpotifyProvider = FutureProvider.autoDispose
     });
 
 final roomMembersProvider = FutureProvider.autoDispose
-    .family<Map<String, RoomMember>, String>((ref, room) async {
+    .family<Map<String, RoomMember>, String>(retry: _noRetryWhenForbidden, (
+      ref,
+      room,
+    ) async {
       try {
         final members = await ref.read(apiProvider).members(room);
         return {for (final m in members) m.userId: m};
@@ -665,3 +668,8 @@ final roomMembersProvider = FutureProvider.autoDispose
 final apiProvider = Provider<KookboxApi>(
   (ref) => KookboxApi(ref.read(browserProvider)),
 );
+
+Duration? _noRetryWhenForbidden(int count, Object error) =>
+    error is ApiError && error.status == 403
+    ? null
+    : ProviderContainer.defaultRetry(count, error);

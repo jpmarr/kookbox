@@ -21,7 +21,9 @@ class UsersView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final room = ref.watch(roomProvider(roomId)).room;
+    final view = ref.watch(roomProvider(roomId));
+    final room = view.room;
+    final offset = view.serverOffsetMs ?? 0;
     final session = ref.watch(sessionProvider);
     final members = ref.watch(roomMembersProvider(roomId));
     final error = members.error;
@@ -37,17 +39,12 @@ class UsersView extends ConsumerWidget {
       selfDescription: session.description,
     );
     final now = clock.now();
-    int serverNow() {
-      final local = clock.now().millisecondsSinceEpoch;
-      return ref.read(roomProvider(roomId)).serverNow(local) ?? local;
-    }
-
     void open(Person p) => showMemberSheet(
       context,
       roomId: roomId,
       person: p,
       send: send,
-      serverNow: serverNow,
+      serverOffsetMs: () => ref.read(roomProvider(roomId)).serverOffsetMs ?? 0,
     );
     Widget row(Person p) => KeyedSubtree(
       key: Key('member-${p.userId}'),
@@ -60,7 +57,9 @@ class UsersView extends ConsumerWidget {
           role: p.role,
           self: p.self,
           detail: p.description.split('\n').first,
-          banLine: p.ban == null ? null : banLine(p.ban!, now),
+          banLine: p.ban == null
+              ? null
+              : banLine(p.ban!, now, serverOffsetMs: offset),
           onTap: () => open(p),
           onMore: () => open(p),
         ),

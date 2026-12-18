@@ -30,13 +30,14 @@ Future<void> showMemberSheet(
   required String roomId,
   required Person person,
   required Future<Result> Function(Command) send,
-  required int Function() serverNow,
+  required int Function() serverOffsetMs,
 }) async {
   final picked = await showModalBottomSheet<MemberAction>(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
-    builder: (_) => MemberSheet(person: person),
+    builder: (_) =>
+        MemberSheet(person: person, serverOffsetMs: serverOffsetMs()),
   );
   if (picked == null || !context.mounted) return;
   final target = BanTarget(userId: person.userId);
@@ -63,7 +64,7 @@ Future<void> showMemberSheet(
         builder: (_) => BanDialog(
           name: displayName(person),
           target: target,
-          serverNow: serverNow,
+          serverOffsetMs: serverOffsetMs,
         ),
       );
       if (ban != null && context.mounted) {
@@ -104,9 +105,10 @@ Future<void> _command(
 }
 
 class MemberSheet extends ConsumerWidget {
-  const MemberSheet({super.key, required this.person});
+  const MemberSheet({super.key, required this.person, this.serverOffsetMs = 0});
 
   final Person person;
+  final int serverOffsetMs;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -154,7 +156,7 @@ class MemberSheet extends ConsumerWidget {
             if (p.ban != null) ...[
               const SizedBox(height: 10),
               Text(
-                banLine(p.ban!, clock.now()),
+                banLine(p.ban!, clock.now(), serverOffsetMs: serverOffsetMs),
                 key: const Key('member-ban-line'),
                 style: text.bodyMedium?.copyWith(
                   color: context.tokens.color(Tk.danger),
@@ -206,12 +208,12 @@ class BanDialog extends StatefulWidget {
     super.key,
     required this.name,
     required this.target,
-    required this.serverNow,
+    required this.serverOffsetMs,
   });
 
   final String name;
   final BanTarget target;
-  final int Function() serverNow;
+  final int Function() serverOffsetMs;
 
   @override
   State<BanDialog> createState() => _BanDialogState();
@@ -236,7 +238,9 @@ class _BanDialogState extends State<BanDialog> {
     BanLength.minutes when _mins != null => Ban(
       target: widget.target,
       untilUnixMs: Int64(
-        widget.serverNow() + Duration(minutes: _mins!).inMilliseconds,
+        clock.now().millisecondsSinceEpoch +
+            widget.serverOffsetMs() +
+            Duration(minutes: _mins!).inMilliseconds,
       ),
     ),
     BanLength.minutes => null,
@@ -338,7 +342,9 @@ class _RoleSheetState extends ConsumerState<RoleSheet> {
   Map<String, bool> get _base => _demoting ? const {} : _was;
 
   void _pickRole(String role) => setState(() {
+    final wasDemoting = _demoting;
     _role = role;
+    if (_demoting == wasDemoting) return;
     _now
       ..clear()
       ..addAll({

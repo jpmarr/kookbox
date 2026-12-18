@@ -80,5 +80,13 @@ void main() {
       banLine(until(DateTime(2027, 1, 30, 9, 5)), now),
       'Banned until 30/1 09:05',
     );
+    expect(
+      banLine(
+        until(DateTime(2026, 12, 18, 11, 5)),
+        now,
+        serverOffsetMs: const Duration(hours: 1).inMilliseconds,
+      ),
+      'Banned until 10:05',
+    );
   });
 }

@@ -106,9 +106,11 @@ String displayName(Person p) {
   return id.substring(id.indexOf(':') + 1);
 }
 
-String banLine(BanInfo ban, DateTime now) {
+String banLine(BanInfo ban, DateTime now, {int serverOffsetMs = 0}) {
   if (!ban.hasUntilUnixMs()) return 'Banned until further notice';
-  final until = DateTime.fromMillisecondsSinceEpoch(ban.untilUnixMs.toInt());
+  final until = DateTime.fromMillisecondsSinceEpoch(
+    ban.untilUnixMs.toInt() - serverOffsetMs,
+  );
   final hm =
       '${until.hour.toString().padLeft(2, '0')}:${until.minute.toString().padLeft(2, '0')}';
   final sameDay =
