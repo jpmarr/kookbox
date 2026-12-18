@@ -11,6 +11,7 @@ pprof_port=${SOAK_PPROF_PORT:-18091}
 tracks=${SOAK_TRACKS:-60}
 out=${SOAK_OUT:-soak-out}
 FFMPEG=${KOOKBOX_FFMPEG:-ffmpeg}
+while IFS= read -r var; do unset "$var"; done < <(compgen -e | grep '^KOOKBOX_' || true)
 
 command -v "$FFMPEG" >/dev/null || { echo "soak-bots: $FFMPEG is required" >&2; exit 2; }
 mkdir -p "$out"

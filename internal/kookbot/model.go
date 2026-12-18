@@ -29,6 +29,7 @@ type Violation struct {
 // Model follows one bot's view of a room across reconnects, applying events the way the web client does.
 type Model struct {
 	bot    string
+	room   string
 	report func(Violation)
 	count  func(name string)
 
@@ -43,8 +44,8 @@ type Model struct {
 	history *history
 }
 
-func newModel(bot string, report func(Violation), count func(string), historySize int) *Model {
-	m := &Model{bot: bot, report: report, count: count}
+func newModel(bot, room string, report func(Violation), count func(string), historySize int) *Model {
+	m := &Model{bot: bot, room: room, report: report, count: count}
 	if historySize > 0 {
 		m.history = newHistory(historySize)
 	}
@@ -82,6 +83,13 @@ func (m *Model) Live() bool {
 	return m.phase == phaseLive
 }
 
+// Ready reports a live model that has caught up with the seq its join advertised.
+func (m *Model) Ready() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.phase == phaseLive && m.seq >= m.joinSeq
+}
+
 // Broken reports a model that lost step and needs a fresh join.
 func (m *Model) Broken() bool {
 	m.mu.Lock()
@@ -112,6 +120,7 @@ func (m *Model) Joined(req *kookboxv1.JoinRoom, res *kookboxv1.Result) {
 		return
 	}
 	m.count("resumes")
+	m.joinSeq = jr.GetSeq()
 	switch {
 	case !resuming || jr.GetEpoch() != req.GetEpoch():
 		m.violate("resume", "resumed epoch %q from cursor %q/%d", jr.GetEpoch(), req.GetEpoch(), req.GetLastSeq())
@@ -131,11 +140,17 @@ func (m *Model) Joined(req *kookboxv1.JoinRoom, res *kookboxv1.Result) {
 func (m *Model) Event(ev *kookboxv1.Event) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if s := ev.GetSnapshot(); s != nil {
-		m.snapshot(ev, s)
+	s := ev.GetSnapshot()
+	if ev.GetSeq() == 0 && s == nil {
 		return
 	}
-	if ev.GetSeq() == 0 {
+	if ev.GetRoomId() != m.room {
+		m.violate("room", "seq %d %T for room %q", ev.GetSeq(), ev.GetBody(), ev.GetRoomId())
+		m.breakLocked()
+		return
+	}
+	if s != nil {
+		m.snapshot(ev, s)
 		return
 	}
 	switch m.phase {
@@ -196,6 +211,8 @@ func (m *Model) apply(ev *kookboxv1.Event) error {
 		m.patchPoll(b.PollEnded.GetEntryId(), func(*kookboxv1.Poll) *kookboxv1.Poll { return b.PollEnded.GetPoll() })
 	case *kookboxv1.Event_PollCancelled:
 		m.patchPoll(b.PollCancelled.GetEntryId(), func(*kookboxv1.Poll) *kookboxv1.Poll { return nil })
+	case nil:
+		return fmt.Errorf("event with no body")
 	case *kookboxv1.Event_PollVote:
 		v := b.PollVote
 		var err error

@@ -15,7 +15,7 @@ type recorder struct {
 func newRecorder() *recorder { return &recorder{counts: map[string]int{}} }
 
 func (r *recorder) model(history int) *Model {
-	return newModel("t", func(v Violation) { r.violations = append(r.violations, v) }, func(n string) { r.counts[n]++ }, history)
+	return newModel("t", "", func(v Violation) { r.violations = append(r.violations, v) }, func(n string) { r.counts[n]++ }, history)
 }
 
 func (r *recorder) kinds() string {
@@ -104,6 +104,8 @@ func TestModelViolations(t *testing.T) {
 		{"insert past end", []*kookboxv1.Event{queueEv(6, insert(9, "x"))}, "model"},
 		{"vote without poll", []*kookboxv1.Event{{Seq: 6, Body: &kookboxv1.Event_PollVote{PollVote: &kookboxv1.PollVote{EntryId: "b"}}}}, "model"},
 		{"live snapshot", []*kookboxv1.Event{snapshotEv("e2", 1, "a")}, "recovery"},
+		{"other room", []*kookboxv1.Event{{RoomId: "lounge", Seq: 6, Body: &kookboxv1.Event_PollCancelled{PollCancelled: &kookboxv1.PollCancelled{}}}}, "room"},
+		{"no body", []*kookboxv1.Event{{Seq: 6}}, "model"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newRecorder()
@@ -147,9 +149,12 @@ func TestModelResume(t *testing.T) {
 
 	m.joining()
 	m.Joined(&kookboxv1.JoinRoom{Epoch: epoch, LastSeq: seq}, joinRes("e1", 7, true))
+	if m.Ready() {
+		t.Fatal("ready before the replay reached the joined seq")
+	}
 	m.Event(queueEv(6, insert(0, "x")))
 	m.Event(queueEv(7, remove("x")))
-	if r.kinds() != "" || !m.Live() || r.counts["resumes"] != 1 {
+	if r.kinds() != "" || !m.Ready() || r.counts["resumes"] != 1 {
 		t.Fatalf("resume: %v %v", r.violations, r.counts)
 	}
 

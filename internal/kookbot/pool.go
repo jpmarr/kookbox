@@ -46,11 +46,12 @@ func (p *Pool) size() int {
 	return len(p.tracks)
 }
 
-func (p *Pool) fill(c *Conn, query string, limit int) error {
+func (p *Pool) fill(ctx context.Context, c *Conn, query string, limit int) error {
 	var tracks []*kookboxv1.TrackRef
 	seen := map[string]bool{}
 	words := map[string]bool{}
-	for page := uint32(0); len(tracks) < limit; page++ {
+	for page := uint32(0); len(tracks) < limit && ctx.Err() == nil; page++ {
+		before := len(tracks)
 		res, err := c.Do(&kookboxv1.Command{Kind: &kookboxv1.Command_Search{Search: &kookboxv1.Search{
 			Query: query, Page: page, PageSize: poolPage}}})
 		if err != nil {
@@ -75,7 +76,7 @@ func (p *Pool) fill(c *Conn, query string, limit int) error {
 			}
 		}
 		groups := res.GetSearch().GetGroups()
-		if len(res.GetSearch().GetTracks()) == 0 || len(groups) == 0 || !groups[0].GetMore() {
+		if len(tracks) == before || len(groups) == 0 || !groups[0].GetMore() {
 			break
 		}
 	}
@@ -108,7 +109,7 @@ func learn(ctx context.Context, cfg *Config) (*Pool, error) {
 			case res.GetError() != nil:
 				err = fmt.Errorf("join %q: %s", cfg.Room, res.GetError().GetDetail())
 			default:
-				err = pool.fill(c, cfg.PoolQuery, cfg.MaxTracks)
+				err = pool.fill(ctx, c, cfg.PoolQuery, cfg.MaxTracks)
 			}
 			c.Close(true)
 		}

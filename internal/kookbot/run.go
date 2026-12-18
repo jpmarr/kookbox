@@ -94,6 +94,23 @@ func Defaults() Config {
 	}
 }
 
+// Validate rejects a mix or timing that cannot run.
+func (c *Config) Validate() error {
+	if len(c.Mix) == 0 {
+		return errors.New("no bots")
+	}
+	for name, d := range map[string]time.Duration{"duration": c.Duration, "command-timeout": c.CommandTimeout,
+		"audit-every": c.AuditEvery, "flap-stay": c.FlapStay, "sample-every": c.SampleEvery, "ready-timeout": c.ReadyTimeout} {
+		if d <= 0 {
+			return fmt.Errorf("-%s must be positive", name)
+		}
+	}
+	if c.Ramp < 0 || c.Settle < 0 {
+		return errors.New("-ramp and -settle must not be negative")
+	}
+	return nil
+}
+
 // Bots is the total number of bots in the mix.
 func (c *Config) Bots() int {
 	n := 0
@@ -132,6 +149,9 @@ type Report struct {
 
 // Run drives the server for cfg.Duration and judges it. An error means the run could not be set up.
 func Run(ctx context.Context, cfg Config, log io.Writer) (*Report, error) {
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
 	if cfg.OutDir != "" {
 		if err := os.MkdirAll(cfg.OutDir, 0o755); err != nil {
 			return nil, err
@@ -191,18 +211,7 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Report, error) {
 	rep.Totals = stats.totals()
 
 	if mon != nil {
-		rep.Samples, rep.MonitorErrors = mon.results()
-		limit := rep.Baseline.Goroutines + cfg.GoroutineSlack
-		settled, err := mon.settle(ctx, limit, cfg.Settle)
-		if err != nil {
-			rep.MonitorErrors = append(rep.MonitorErrors, "settle: "+err.Error())
-		}
-		rep.Settled = settled
-		if (settled > limit || cfg.ProfileAlways) && cfg.OutDir != "" {
-			if err := mon.dump(ctx, cfg.OutDir); err != nil {
-				rep.MonitorErrors = append(rep.MonitorErrors, "dump: "+err.Error())
-			}
-		}
+		mon.finish(ctx, &cfg, rep)
 	}
 	healthErr := checkHealthy(ctx, cfg.URL)
 	judge(&cfg, rep, healthErr)
@@ -212,6 +221,21 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Report, error) {
 		}
 	}
 	return rep, nil
+}
+
+func (m *monitor) finish(ctx context.Context, cfg *Config, rep *Report) {
+	rep.Samples, rep.MonitorErrors = m.results()
+	limit := rep.Baseline.Goroutines + cfg.GoroutineSlack
+	settled, err := m.settle(ctx, limit, cfg.Settle)
+	if err != nil {
+		rep.MonitorErrors = append(rep.MonitorErrors, "settle: "+err.Error())
+	}
+	rep.Settled = settled
+	if (settled > limit || cfg.ProfileAlways) && cfg.OutDir != "" {
+		if err := m.dump(ctx, cfg.OutDir); err != nil {
+			rep.MonitorErrors = append(rep.MonitorErrors, "dump: "+err.Error())
+		}
+	}
 }
 
 func judge(cfg *Config, rep *Report, healthErr error) {
@@ -256,10 +280,10 @@ func checkActivity(cfg *Config, rep *Report, fail func(string, ...any)) {
 		need("successful requests", ok("request"))
 	}
 	if cfg.has("voter") > 0 {
-		need("polls started", ok("vote_start"))
+		need("polls started", rep.Counters["polls_started"])
 	}
 	if cfg.has("voter") > 1 {
-		need("poll votes", ok("vote"))
+		need("poll votes", ok("vote")+rep.Counters["polls_joined"])
 	}
 	if cfg.has("flapper") > 0 {
 		need("resumed joins", rep.Counters["resumes"])
@@ -272,6 +296,9 @@ func checkActivity(cfg *Config, rep *Report, fail func(string, ...any)) {
 
 func checkResources(cfg *Config, rep *Report, fail, resource func(string, ...any)) {
 	base := rep.Baseline
+	if len(rep.Samples) == 0 {
+		fail("no profile samples were taken under load; run longer than -sample-every")
+	}
 	if len(rep.MonitorErrors) > 0 {
 		fail("profile monitoring failed %d time(s): %s", len(rep.MonitorErrors), rep.MonitorErrors[0])
 	}

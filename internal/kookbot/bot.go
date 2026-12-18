@@ -34,7 +34,7 @@ func newBot(cfg *Config, stats *Stats, pool *Pool, personality string, n int, st
 	if personality == "auditor" {
 		historySize = 2048
 	}
-	b.model = newModel(name, stats.Violate, stats.Count, historySize)
+	b.model = newModel(name, cfg.Room, stats.Violate, stats.Count, historySize)
 	return b
 }
 
@@ -80,11 +80,37 @@ func (b *Bot) connect(ctx context.Context) error {
 	if err == nil && res.GetJoinRoom() == nil {
 		err = fmt.Errorf("join: %s", res.GetError().GetDetail())
 	}
+	if err == nil && !b.awaitReady() {
+		err = errors.New("join never caught up")
+	}
 	if err != nil {
+		b.checkConn()
 		b.drop(false)
 		return err
 	}
 	return nil
+}
+
+// awaitReady waits for the join's snapshot or full replay, as the web client does before showing the room.
+func (b *Bot) awaitReady() bool {
+	deadline := time.Now().Add(b.cfg.CommandTimeout)
+	for !b.model.Ready() {
+		select {
+		case <-b.conn.Done():
+			return false
+		default:
+		}
+		if b.model.Broken() {
+			return false
+		}
+		if time.Now().After(deadline) {
+			epoch, seq := b.model.Cursor()
+			b.violate("join", "no snapshot or replay to the joined seq within %s (model at %q/%d)", b.cfg.CommandTimeout, epoch, seq)
+			return false
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return true
 }
 
 func (b *Bot) drop(clean bool) {
@@ -178,10 +204,10 @@ func crazySkippingGimp(ctx context.Context, b *Bot) {
 }
 
 func lemmingRequesterGimp(ctx context.Context, b *Bot) {
-	b.every(ctx, func() time.Duration { return b.jitter(0, time.Second) }, func() { b.request() })
+	b.every(ctx, func() time.Duration { return b.jitter(time.Second, 2*time.Second) }, func() { b.request("request") })
 }
 
-func (b *Bot) request() {
+func (b *Bot) request(kind string) {
 	if b.rng.IntN(10) == 0 {
 		_, _ = b.do("search", &kookboxv1.Command{Kind: &kookboxv1.Command_Search{Search: &kookboxv1.Search{
 			Query: b.pool.word(b.rng), PageSize: 20}}})
@@ -191,7 +217,7 @@ func (b *Bot) request() {
 	if ref == nil {
 		return
 	}
-	_, _ = b.do("request", &kookboxv1.Command{Kind: &kookboxv1.Command_Request{Request: &kookboxv1.Request{
+	_, _ = b.do(kind, &kookboxv1.Command{Kind: &kookboxv1.Command_Request{Request: &kookboxv1.Request{
 		Target: &kookboxv1.Request_Track{Track: ref}}}})
 }
 
@@ -227,7 +253,14 @@ func (b *Bot) vote() {
 		_, _ = b.do("vote", voteCmd(e.GetId(), choice))
 	case len(fresh) > 0:
 		e := fresh[b.rng.IntN(len(fresh))]
-		_, _ = b.do("vote_start", voteCmd(e.GetId(), kookboxv1.VoteChoice_VOTE_CHOICE_SKIP))
+		res, err := b.do("vote_start", voteCmd(e.GetId(), kookboxv1.VoteChoice_VOTE_CHOICE_SKIP))
+		switch {
+		case err != nil || res.GetVote() == nil:
+		case res.GetVote().GetStarted():
+			b.stats.Count("polls_started")
+		default:
+			b.stats.Count("polls_joined")
+		}
 	}
 }
 
@@ -260,7 +293,7 @@ func reconnectFlapperGimp(ctx context.Context, b *Bot) {
 			return
 		}
 		if b.ensure(ctx) {
-			b.request()
+			b.request("flap_request")
 		}
 		if !sleep(ctx, stay/2) {
 			return
@@ -290,7 +323,7 @@ func (p probe) Event(ev *kookboxv1.Event) {
 
 // audit compares a fresh connection's snapshot with the queue this bot built from events at the same seq.
 func (b *Bot) audit(ctx context.Context) {
-	if !b.model.Live() {
+	if !b.model.Ready() {
 		return
 	}
 	p := probe{snap: make(chan *kookboxv1.Event, 1)}
@@ -327,8 +360,11 @@ func (b *Bot) audit(ctx context.Context) {
 		case found:
 			b.violate("divergence", "epoch %s seq %d: snapshot %q, events built %q", epoch, seq, want, got)
 			return
-		case curEpoch != epoch || curSeq > seq || time.Now().After(deadline):
+		case curEpoch != epoch || curSeq > seq:
 			b.stats.Count("audits_skipped")
+			return
+		case time.Now().After(deadline):
+			b.violate("stall", "live stream stuck at seq %d for 5s while a fresh join saw %d", curSeq, seq)
 			return
 		}
 		if !sleep(ctx, 50*time.Millisecond) {

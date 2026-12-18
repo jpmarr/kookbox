@@ -28,6 +28,27 @@ func TestParseMix(t *testing.T) {
 	}
 }
 
+func TestValidate(t *testing.T) {
+	ok := Defaults()
+	ok.Mix = []MixPart{{"lemming", 1}}
+	if err := ok.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for name, edit := range map[string]func(*Config){
+		"no mix":         func(c *Config) { c.Mix = nil },
+		"flap stay":      func(c *Config) { c.FlapStay = -time.Second },
+		"audit interval": func(c *Config) { c.AuditEvery = 0 },
+		"sample":         func(c *Config) { c.SampleEvery = 0 },
+		"ramp":           func(c *Config) { c.Ramp = -1 },
+	} {
+		c := ok
+		edit(&c)
+		if c.Validate() == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+}
+
 func TestExpectedOutcomes(t *testing.T) {
 	for _, tc := range []struct {
 		kind, outcome string
@@ -81,6 +102,7 @@ func TestJudge(t *testing.T) {
 		{"heap growth", func(r *Report) { r.Samples = samples(10, 10, 12, 14, 16, 18, 20, 22) }, false, "grew"},
 		{"heap growth advisory", func(r *Report) { r.Samples = samples(10, 10, 12, 14, 16, 18, 20, 22) }, true, ""},
 		{"monitor errors", func(r *Report) { r.MonitorErrors = []string{"refused"} }, false, "monitoring failed"},
+		{"no samples", func(r *Report) { r.Samples = nil }, true, "no profile samples"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := base()

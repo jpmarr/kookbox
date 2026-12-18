@@ -87,8 +87,5 @@ func parse(args []string, stderr io.Writer) (kookbot.Config, error) {
 	if *bots > 0 && cfg.Bots() != *bots {
 		return cfg, fmt.Errorf("-mix adds up to %d bots, -bots says %d", cfg.Bots(), *bots)
 	}
-	if cfg.Duration <= 0 {
-		return cfg, errors.New("-duration must be positive")
-	}
-	return cfg, nil
+	return cfg, cfg.Validate()
 }

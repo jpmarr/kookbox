@@ -15,6 +15,7 @@ func TestParse(t *testing.T) {
 		{"-bots", "10"},
 		{"-mix", "skipper=x"},
 		{"-duration", "0s"},
+		{"-flap-stay", "-1s"},
 		{"extra"},
 	} {
 		if _, err := parse(args, io.Discard); err == nil {
