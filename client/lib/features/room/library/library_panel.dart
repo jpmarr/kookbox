@@ -87,6 +87,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
 
   final _controller = TextEditingController();
   final _scroll = ScrollController();
+  List<TreeRow>? _shownRows;
   final _treeFocus = FocusNode(debugLabel: 'library-tree');
   late final LibraryTree _tree = LibraryTree(_browse);
   late final LibrarySearch _search = LibrarySearch(
@@ -113,7 +114,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
     widget.finder?.addListener(_find);
     _controller.text = widget.location.query;
     _applyFilter();
-    _tree.addListener(_redraw);
+    _tree.addListener(_treeChanged);
     _search.addListener(_redraw);
     if (_searching) _runSearch(_controller.text);
     _revealArtist();
@@ -171,6 +172,46 @@ class _LibraryPanelState extends State<LibraryPanel> {
   void _redraw() {
     if (mounted) setState(() {});
   }
+
+  /// Keeps the first visible row in place when a window loads above it.
+  void _treeChanged() {
+    final anchor = _visibleAnchor();
+    _redraw();
+    if (anchor == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients || _searching) return;
+      final rows = _tree.rows;
+      final i = rows.indexWhere((r) => identical(_rowItem(r), anchor.$1));
+      if (i < 0) return;
+      final to = widget.padding.top + i * _extent + anchor.$2;
+      if ((to - _scroll.offset).abs() < 1) return;
+      _scroll.jumpTo(to.clamp(0.0, _scroll.position.maxScrollExtent));
+    });
+  }
+
+  (Object, double)? _visibleAnchor() {
+    final shown = _shownRows;
+    if (shown == null || !_scroll.hasClients || _scroll.offset <= 0) {
+      return null;
+    }
+    final top = widget.padding.top;
+    final first = ((_scroll.offset - top) / _extent).floor().clamp(
+      0,
+      shown.length,
+    );
+    for (var i = first; i < shown.length; i++) {
+      if (_rowItem(shown[i]) case final item?) {
+        return (item, _scroll.offset - top - i * _extent);
+      }
+    }
+    return null;
+  }
+
+  static Object? _rowItem(TreeRow r) => switch (r) {
+    NodeRow(:final node) => node,
+    TrackRow(:final track) => track,
+    LoaderRow() => null,
+  };
 
   Future<BrowseResult> _browse(Browse b) async =>
       (await widget.send(Command(browse: b))).browse;
@@ -500,13 +541,13 @@ class _LibraryPanelState extends State<LibraryPanel> {
         onRequest: hint == null ? () => _request(t) : null,
         requestHint: hint,
         attribution: SourceLink.of(t),
+        menu: true,
         onTap: () => _treeFocus.requestFocus(),
       ),
     );
     return QueueTileChrome(
       key: key,
       notes: const [],
-      morePadding: const EdgeInsets.only(right: 110),
       onMenu: (at) => _menu(at, title: t.title, actions: actions, track: t),
       child: row,
     );
@@ -536,6 +577,11 @@ class _LibraryPanelState extends State<LibraryPanel> {
           BrowseKind.BROWSE_KIND_LOOSE => LibraryRowKind.loose,
           _ => LibraryRowKind.artist,
         };
+        final isNew = marks.isNew(node.newestAddedUnixMs.toInt());
+        final albumActions = [
+          if (node.hasAlbum() && widget.permissions.requestAlbum && _live)
+            _Action.requestAlbum,
+        ];
         final row = skin.libraryRow(
           context,
           LibraryRowData(
@@ -544,14 +590,11 @@ class _LibraryPanelState extends State<LibraryPanel> {
             subtitle: node.year > 0 ? '${node.year}' : '',
             depth: r.depth,
             expanded: r.expanded,
-            isNew: marks.isNew(node.newestAddedUnixMs.toInt()),
+            isNew: isNew,
+            menu: albumActions.isNotEmpty,
             onTap: () => _toggle(r),
           ),
         );
-        final albumActions = [
-          if (node.hasAlbum() && widget.permissions.requestAlbum && _live)
-            _Action.requestAlbum,
-        ];
         return KeyedSubtree(
           key: ValueKey('node-${r.key}'),
           child: albumActions.isEmpty
@@ -646,6 +689,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
     final extent = _extent;
     final Widget body;
     if (searching) {
+      _shownRows = null;
       final rows = _search.rows;
       body = ListView.builder(
         key: const Key('library-results'),
@@ -656,13 +700,14 @@ class _LibraryPanelState extends State<LibraryPanel> {
         itemBuilder: (_, i) => _resultRow(rows[i], marks),
       );
     } else if (_tree.empty) {
+      _shownRows = null;
       body = Center(
         child: Text(
           _recent ? 'Nothing added in the last week' : 'The library is empty',
         ),
       );
     } else {
-      final rows = _tree.rows;
+      final rows = _shownRows = _tree.rows;
       body = Focus(
         focusNode: _treeFocus,
         onKeyEvent: _onTreeKey,

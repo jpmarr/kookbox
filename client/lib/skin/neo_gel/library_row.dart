@@ -164,6 +164,7 @@ class NeoGelLibraryRow extends StatelessWidget {
                     const SizedBox(width: 6),
                     _RequestButton(onPressed: d.onRequest, hint: d.requestHint),
                   ],
+                  if (d.menu) const SizedBox(width: 52),
                 ],
               ),
             ),

@@ -261,14 +261,32 @@ void main() {
       expect(server.browses.last.browse.seek, 'm');
       server.browse(
         BrowseResult(
-          nodes: [_artist('500', 'Madness'), _artist('501', 'Muse')],
+          nodes: [
+            _artist('500', 'Madness'),
+            for (var i = 501; i < 520; i++) _artist('$i', 'Muse $i'),
+          ],
           offset: 500,
           matched: true,
+          more: true,
         ),
       );
       await _settle(tester);
       await tester.pump();
       expect(find.text('Madness'), findsOneWidget);
+      final at = tester.getTopLeft(find.text('Madness')).dy;
+
+      final gap = server.browses.last.browse;
+      expect(gap.offset, 400);
+      server.browse(
+        BrowseResult(
+          nodes: [for (var i = 400; i < 500; i++) _artist('$i', 'L$i')],
+          offset: 400,
+          more: true,
+        ),
+      );
+      await _settle(tester);
+      expect(find.text('Madness'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('Madness')).dy, at);
     });
 
     testWidgets('a revealed artist from history opens', (tester) async {

@@ -279,6 +279,7 @@ class LibraryRowData {
     this.onRequest,
     this.requestHint,
     this.attribution,
+    this.menu = false,
   });
 
   final LibraryRowKind kind;
@@ -302,6 +303,9 @@ class LibraryRowData {
 
   /// The source's attribution link, for sources whose terms require one.
   final Widget? attribution;
+
+  /// The row has a menu, so the end keeps room for its hover button.
+  final bool menu;
 }
 
 abstract class Skin {

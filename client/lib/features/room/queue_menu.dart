@@ -155,16 +155,12 @@ class QueueTileChrome extends StatefulWidget {
     required this.onMenu,
     required this.child,
     this.moreAlignment = Alignment.centerRight,
-    this.morePadding = EdgeInsets.zero,
   });
 
   final List<String> notes;
   final void Function(Offset globalPosition) onMenu;
   final Widget child;
   final Alignment moreAlignment;
-
-  /// Extra room around the hover "⋯" button, to keep it clear of the child's own controls.
-  final EdgeInsets morePadding;
 
   @override
   State<QueueTileChrome> createState() => _QueueTileChromeState();
@@ -245,12 +241,10 @@ class _QueueTileChromeState extends State<QueueTileChrome> {
                 child: Align(
                   alignment: widget.moreAlignment,
                   child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(
-                          horizontal: 18,
-                          vertical: 10,
-                        ) +
-                        widget.morePadding,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 10,
+                    ),
                     child: IconButton.filledTonal(
                       key: _moreKey,
                       focusNode: _moreFocus,

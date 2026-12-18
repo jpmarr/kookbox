@@ -609,6 +609,7 @@ class MinimalSkin extends Skin {
                   d.requestHint == null
                       ? request
                       : Tooltip(message: d.requestHint, child: request),
+                if (d.menu) const SizedBox(width: 48),
               ],
             ),
           ),
