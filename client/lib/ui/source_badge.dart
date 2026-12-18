@@ -99,7 +99,6 @@ class _SpotifyPainter extends CustomPainter {
   bool shouldRepaint(_SpotifyPainter old) => old.colour != colour;
 }
 
-/// The track's origin. Spotify's badge opens the track on Spotify when it has a link.
 class SourceBadge extends ConsumerWidget {
   const SourceBadge(
     this.track, {
@@ -178,7 +177,6 @@ class SourceBadge extends ConsumerWidget {
   }
 }
 
-/// The "Open Spotify" link Spotify's terms require for its tracks.
 class SourceOpenLink extends ConsumerWidget {
   const SourceOpenLink._(this.link);
 
