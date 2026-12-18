@@ -47,6 +47,14 @@ class ApiResponse {
   final Map<String, Object?> body;
 }
 
+class PickedFile {
+  const PickedFile(this.name, this.type, this.bytes);
+
+  final String name;
+  final String type;
+  final Uint8List bytes;
+}
+
 abstract interface class Browser {
   Uri get base;
 
@@ -102,6 +110,16 @@ abstract interface class Browser {
 
   /// Enters full screen, or leaves it; only from a user gesture.
   void toggleFullscreen();
+
+  /// Opens the system picker for one image, asking phones for the camera when
+  /// [camera] is set. Null if cancelled. Call from a user gesture.
+  Future<PickedFile?> pickImage({bool camera = false});
+
+  /// Files dropped on or pasted into the page while listened to.
+  Stream<PickedFile> get fileDrops;
+
+  /// Whether files are being dragged over the page, while listened to.
+  Stream<bool> get fileDragging;
 }
 
 Browser createBrowser() => createPlatformBrowser();

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -463,6 +465,16 @@ class KookboxApi {
     'description': ?description,
     'publicRatings': ?publicRatings,
   });
+
+  Future<void> setPicture(Uint8List image) =>
+      _call('POST', '/api/me/picture', {'data': base64Encode(image)});
+
+  Future<void> removePicture() => _call('DELETE', '/api/me/picture');
+
+  Future<void> removeMemberPicture(String room, String userId) => _call(
+    'DELETE',
+    '${_room(room)}/members/${Uri.encodeComponent(userId)}/picture',
+  );
 
   Future<void> decideJoinRequest(
     String room,

@@ -52,9 +52,13 @@ class NeoGelAvatar extends StatelessWidget {
         ),
       ),
       alignment: Alignment.center,
-      child: d.icon == null
-          ? Text(d.initial, style: figtree(d.size * .4, 750, fg))
-          : Icon(d.icon, size: d.size * .5, color: fg),
+      child: framedPicture(
+        d,
+        circle: true,
+        d.icon == null
+            ? Text(d.initial, style: figtree(d.size * .4, 750, fg))
+            : Icon(d.icon, size: d.size * .5, color: fg),
+      ),
     );
   }
 }

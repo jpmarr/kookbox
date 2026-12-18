@@ -198,7 +198,111 @@ class _WebBrowser implements Browser {
       doc.documentElement?.requestFullscreen();
     }
   }
+
+  @override
+  Future<PickedFile?> pickImage({bool camera = false}) {
+    final done = Completer<PickedFile?>();
+    final input = web.HTMLInputElement()
+      ..type = 'file'
+      ..accept = 'image/*'
+      ..style.display = 'none';
+    if (camera) input.setAttribute('capture', 'user');
+    void finish(web.File? file) {
+      input.remove();
+      if (done.isCompleted) return;
+      done.complete(file == null ? null : _read(file));
+    }
+
+    input
+      ..addEventListener(
+        'change',
+        ((web.Event _) => finish(input.files?.item(0))).toJS,
+      )
+      ..addEventListener('cancel', ((web.Event _) => finish(null)).toJS);
+    web.document.body?.append(input);
+    input.click();
+    return done.future;
+  }
+
+  @override
+  Stream<PickedFile> get fileDrops {
+    late final StreamController<PickedFile> controller;
+    void emit(web.FileList? files) {
+      final f = files?.item(0);
+      if (f != null) {
+        _read(f).then(controller.add, onError: controller.addError);
+      }
+    }
+
+    final over = ((web.DragEvent e) {
+      if (_hasFiles(e)) e.preventDefault();
+    }).toJS;
+    final drop = ((web.DragEvent e) {
+      if (!_hasFiles(e)) return;
+      e.preventDefault();
+      emit(e.dataTransfer?.files);
+    }).toJS;
+    final paste = ((web.ClipboardEvent e) {
+      final files = e.clipboardData?.files;
+      if (files == null || files.length == 0) return;
+      e.preventDefault();
+      emit(files);
+    }).toJS;
+    controller = StreamController<PickedFile>.broadcast(
+      onListen: () {
+        web.document
+          ..addEventListener('dragover', over)
+          ..addEventListener('drop', drop)
+          ..addEventListener('paste', paste);
+      },
+      onCancel: () {
+        web.document
+          ..removeEventListener('dragover', over)
+          ..removeEventListener('drop', drop)
+          ..removeEventListener('paste', paste);
+      },
+    );
+    return controller.stream;
+  }
+
+  @override
+  Stream<bool> get fileDragging {
+    late final StreamController<bool> controller;
+    final enter = ((web.DragEvent e) {
+      if (_hasFiles(e)) controller.add(true);
+    }).toJS;
+    final leave = ((web.DragEvent e) {
+      if (e.relatedTarget == null) controller.add(false);
+    }).toJS;
+    final end = ((web.Event _) => controller.add(false)).toJS;
+    controller = StreamController<bool>.broadcast(
+      onListen: () {
+        web.document
+          ..addEventListener('dragenter', enter)
+          ..addEventListener('dragleave', leave)
+          ..addEventListener('drop', end);
+      },
+      onCancel: () {
+        web.document
+          ..removeEventListener('dragenter', enter)
+          ..removeEventListener('dragleave', leave)
+          ..removeEventListener('drop', end);
+      },
+    );
+    return controller.stream;
+  }
 }
+
+bool _hasFiles(web.DragEvent e) {
+  final types = e.dataTransfer?.types.toDart ?? const [];
+  return types.any((t) => t.toDart == 'Files');
+}
+
+Future<PickedFile> _read(web.File f) async => PickedFile(
+  f.name,
+  f.type,
+  (await f.arrayBuffer().toDart).toDart.asUint8List(),
+);
 
 class _WebTransport implements Transport {
   _WebTransport(Uri url) : _ws = web.WebSocket(url.toString()) {

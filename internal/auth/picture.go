@@ -29,8 +29,6 @@ const (
 
 var pictureTypes = map[string]bool{"image/jpeg": true, "image/png": true, "image/gif": true, "image/webp": true}
 
-// processPicture validates an uploaded image by its content and re-encodes it as a square
-// pictureSize thumbnail, which drops any metadata.
 func processPicture(data []byte) ([]byte, string, error) {
 	if len(data) == 0 || len(data) > maxPictureBytes || !pictureTypes[http.DetectContentType(data)] {
 		return nil, "", ErrInvalid
@@ -58,7 +56,7 @@ func processPicture(data []byte) ([]byte, string, error) {
 	return out.Bytes(), "image/png", err
 }
 
-// SetPicture makes an uploaded image the caller's avatar, keeping their icon as its fallback.
+// SetPicture makes an uploaded image the caller's avatar; their icon stays as its fallback.
 func (s *Service) SetPicture(ctx context.Context, p Principal, data []byte) (string, error) {
 	if p.Display != 0 {
 		return "", ErrForbidden
@@ -137,7 +135,7 @@ func (s *Service) avatarChanged(userID, avatar string) {
 	s.profileChanged(userID)
 }
 
-// PictureHandler serves pictures by content hash; the URL changes with the picture, so it caches forever.
+// PictureHandler serves pictures by content hash, so responses are immutable.
 func (s *Service) PictureHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hash := r.PathValue("hash")

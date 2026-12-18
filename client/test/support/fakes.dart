@@ -320,6 +320,24 @@ class FakeBrowser implements Browser {
 
   @override
   void toggleFullscreen() => fullscreenToggles++;
+
+  PickedFile? nextPick;
+  final picks = <bool>[];
+
+  @override
+  Future<PickedFile?> pickImage({bool camera = false}) async {
+    picks.add(camera);
+    return nextPick;
+  }
+
+  final drops = StreamController<PickedFile>.broadcast();
+  final dragging = StreamController<bool>.broadcast();
+
+  @override
+  Stream<PickedFile> get fileDrops => drops.stream;
+
+  @override
+  Stream<bool> get fileDragging => dragging.stream;
 }
 
 QueueEntry entry(String id, {String title = '', String by = ''}) => QueueEntry(

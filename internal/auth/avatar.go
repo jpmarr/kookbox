@@ -29,7 +29,6 @@ func avatarJSON(v sql.NullString) *string {
 
 const picturePrefix = "pic:"
 
-// splitPicture reads a "pic:<hash>[:<icon>:<colour>]" key.
 func splitPicture(s string) (hash, fallback string, ok bool) {
 	rest, ok := strings.CutPrefix(s, picturePrefix)
 	if !ok {
@@ -46,7 +45,6 @@ func pictureAvatar(hash, fallback string) string {
 	return picturePrefix + hash + ":" + fallback
 }
 
-// iconAvatar is the icon part of any avatar key.
 func iconAvatar(s string) string {
 	if _, fallback, ok := splitPicture(s); ok {
 		return fallback
