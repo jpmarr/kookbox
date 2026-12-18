@@ -27,6 +27,7 @@ const (
 	DefaultFailureBackoff = 30 * time.Second
 	DefaultMaxFailures    = 5
 	DefaultPollDuration   = 30 * time.Second
+	DefaultExternalSettle = 2 * time.Second
 	maxDedication         = 280
 	maxPanics             = 5
 	staleCue              = "?"
@@ -69,6 +70,8 @@ type Config struct {
 	MaxFailures    int
 	PollDuration   time.Duration
 	PresenceGrace  time.Duration
+	// ExternalSettle is how long after its own transport or volume command the room ignores the device's reports.
+	ExternalSettle time.Duration
 }
 
 func (c *Config) defaults() {
@@ -107,6 +110,9 @@ func (c *Config) defaults() {
 	}
 	if c.PresenceGrace <= 0 {
 		c.PresenceGrace = DefaultPresenceGrace
+	}
+	if c.ExternalSettle <= 0 {
+		c.ExternalSettle = DefaultExternalSettle
 	}
 	if c.Themes == nil {
 		c.Themes = theme.Builtin()
@@ -159,12 +165,14 @@ type Room struct {
 	polls   map[string]*poll
 	pollSeq uint64
 
-	paused   bool
-	volume   int
-	stalled  bool
-	bans     map[BanTarget]Ban
-	banTimer *time.Timer
-	banGen   int
+	paused      bool
+	transportAt time.Time
+	volume      int
+	volumeAt    time.Time
+	stalled     bool
+	bans        map[BanTarget]Ban
+	banTimer    *time.Timer
+	banGen      int
 
 	q quotas
 
@@ -683,6 +691,12 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 		case Paused, Resumed:
 			r.streamPaused = m.ev.Kind == Paused
 			r.progressed(m.ev)
+		case HeldExternally, ReleasedExternally:
+			r.followTransport(m.ev)
+		case Seeked:
+			r.progressed(m.ev)
+		case VolumeReported:
+			return r.followVolume(ctx, m.ev)
 		}
 	case msgLibrary:
 		return r.libraryChanged(ctx)

@@ -837,9 +837,10 @@ func TestProgressOffTheStreamFollowsTheClock(t *testing.T) {
 		id := p.lastCue()
 		p.send(PlayerEvent{Kind: Started, EntryID: id, Elapsed: 2 * time.Second})
 		time.Sleep(3 * time.Second)
-		p.send(PlayerEvent{Kind: Paused, Pos: 60 * time.Second, OnStream: true})
+		p.send(PlayerEvent{Kind: HeldExternally, EntryID: id, Elapsed: 5 * time.Second})
 		time.Sleep(10 * time.Second)
-		p.send(PlayerEvent{Kind: Resumed, Pos: 60 * time.Second, OnStream: true})
+		p.send(PlayerEvent{Kind: Paused, Pos: 60 * time.Second, OnStream: true})
+		p.send(PlayerEvent{Kind: ReleasedExternally, EntryID: id, Elapsed: 5 * time.Second})
 		time.Sleep(4 * time.Second)
 		p.send(PlayerEvent{Kind: Stalled, EntryID: id})
 		p.send(PlayerEvent{Kind: Unstalled, EntryID: "other", Elapsed: time.Minute})
@@ -964,6 +965,32 @@ func TestGraceKeepsTheEndedTrackState(t *testing.T) {
 		}
 		if end := lastEnding(t, sub); end.GetEntryId() != id || end.GetElapsedMs() != 3500 {
 			t.Fatalf("ending %v, want %s after 3500 ms", end, id)
+		}
+	})
+}
+
+func TestOffStreamProgressFollowsSeeksAndTheRoomsTransport(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := &scriptedPlayer{}
+		r, _ := startRoom(t, Config{Store: newMemStore(5, song), Players: p.factory(), Upcoming: 2, Permissions: ctrlPerms})
+		sub := &subscriber{progress: true}
+		join(t, r, sub, "", 0)
+		stateOf(t, r)
+		id := p.lastCue()
+		p.send(PlayerEvent{Kind: Started, EntryID: id, Elapsed: 2 * time.Second})
+		time.Sleep(3 * time.Second)
+		p.send(PlayerEvent{Kind: Seeked, EntryID: id})
+		time.Sleep(4 * time.Second)
+		if _, e := r.SetTransport(context.Background(), auth.Principal{UserID: "amy"}, &kookboxv1.SetTransport{Paused: true}); e != nil {
+			t.Fatal(e)
+		}
+		time.Sleep(5 * time.Second)
+		p.send(PlayerEvent{Kind: Seeked, EntryID: id, Elapsed: 30 * time.Second})
+		stateOf(t, r)
+
+		want := []string{id + "@0:2000:true", id + "@0:0:true", id + "@0:4000:false", id + "@0:30000:false"}
+		if got := progressEvents(sub); !slices.Equal(got, want) {
+			t.Fatalf("progress events %v, want %v", got, want)
 		}
 	})
 }

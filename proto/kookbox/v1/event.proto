@@ -175,11 +175,15 @@ message PollCancelled {
 message TransportChanged {
   bool paused = 1;
   string by_user_id = 2;
+  // Set when the change was made outside kookbox, e.g. "spotify"; by_user_id is then empty.
+  string via = 3;
 }
 
 message VolumeChanged {
   uint32 volume = 1;
   string by_user_id = 2;
+  // Set when the change was made outside kookbox, e.g. "spotify"; by_user_id is then empty.
+  string via = 3;
 }
 
 message StallChanged {

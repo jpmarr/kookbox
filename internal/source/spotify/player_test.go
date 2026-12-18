@@ -2,6 +2,7 @@ package spotify
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -39,6 +40,8 @@ type fakeDevice struct {
 	resumes   int
 	plays     int
 	startAt   time.Duration
+	vol       *int
+	states    int
 }
 
 func newFakeDevice() *fakeDevice {
@@ -55,6 +58,7 @@ func (d *fakeDevice) progress() time.Duration {
 func (d *fakeDevice) State(context.Context) (*PlayerState, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	d.states++
 	if d.stateErr != nil {
 		return nil, d.stateErr
 	}
@@ -72,7 +76,7 @@ func (d *fakeDevice) State(context.Context) (*PlayerState, error) {
 	} else if pr >= d.dur-d.freezeGap {
 		pr = d.dur - d.freezeGap
 	}
-	st := &PlayerState{Device: Device{ID: d.device}, IsPlaying: d.playing, ProgressMS: pr.Milliseconds()}
+	st := &PlayerState{Device: Device{ID: d.device, Volume: d.vol}, IsPlaying: d.playing, ProgressMS: pr.Milliseconds()}
 	st.Item = &struct {
 		URI        string `json:"uri"`
 		DurationMS int64  `json:"duration_ms"`
@@ -146,7 +150,26 @@ func (d *fakeDevice) SetVolume(_ context.Context, _ string, v int) error {
 		return d.volumeErr
 	}
 	d.volumes = append(d.volumes, v)
+	d.vol = &v
 	return nil
+}
+
+func (d *fakeDevice) seek(to time.Duration) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.base, d.since = to, time.Now()
+}
+
+func (d *fakeDevice) setVolume(v int) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.vol = &v
+}
+
+func (d *fakeDevice) counts() (states, pauses, resumes int) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.states, d.pauses, d.resumes
 }
 
 func (d *fakeDevice) pauseCount() int {
@@ -194,18 +217,29 @@ func newTestPlayer(t *testing.T, dev *fakeDevice) (*ConnectPlayer, *events) {
 
 func newAllowedPlayer(t *testing.T, dev *fakeDevice, allowed func(context.Context) error) (*ConnectPlayer, *events) {
 	t.Helper()
+	return newTimedPlayer(t, dev, allowed, nil)
+}
+
+func newTimedPlayer(t *testing.T, dev *fakeDevice, allowed func(context.Context) error, tune func(*Timings)) (*ConnectPlayer, *events) {
+	t.Helper()
 	ev := &events{ch: make(chan room.PlayerEvent, 16)}
+	tm := Timings{
+		StartPoll: 5 * time.Millisecond, StartTimeout: 300 * time.Millisecond,
+		MidPoll: 200 * time.Millisecond, NearPoll: 50 * time.Millisecond, NearWindow: 600 * time.Millisecond,
+		FinalPoll: 20 * time.Millisecond, FinalWindow: 300 * time.Millisecond, StopSettle: 30 * time.Millisecond,
+		PausedPoll: 50 * time.Millisecond, PausedSlowPoll: time.Second, PausedBackoffAfter: time.Minute,
+		SeekTolerance: 250 * time.Millisecond,
+	}
+	if tune != nil {
+		tune(&tm)
+	}
 	p := NewConnectPlayer(PlayerConfig{
 		Allowed:  allowed,
 		Remote:   dev,
 		DeviceID: testDevice,
 		TrackID:  func(_ context.Context, tr room.Track) (string, error) { return spotifyID(int(tr.ID)), nil },
 		Emit:     ev.emit,
-		Timings: Timings{
-			StartPoll: 5 * time.Millisecond, StartTimeout: 300 * time.Millisecond,
-			MidPoll: 200 * time.Millisecond, NearPoll: 50 * time.Millisecond, NearWindow: 600 * time.Millisecond,
-			FinalPoll: 20 * time.Millisecond, FinalWindow: 300 * time.Millisecond, StopSettle: 30 * time.Millisecond,
-		},
+		Timings:  tm,
 	})
 	t.Cleanup(p.Stop)
 	return p, ev
@@ -261,17 +295,202 @@ func TestSkip(t *testing.T) {
 	}
 }
 
-func TestHostPauseIsAStallNotAnEnd(t *testing.T) {
+func near(t *testing.T, got, want time.Duration) {
+	t.Helper()
+	if d := got - want; d < -100*time.Millisecond || d > 300*time.Millisecond {
+		t.Fatalf("elapsed %v, want about %v", got, want)
+	}
+}
+
+func startLong(t *testing.T, dev *fakeDevice, p *ConnectPlayer, ev *events) {
+	t.Helper()
+	dev.dur = 5 * time.Second
+	p.Cue(item(1))
+	expect(t, ev.next(t, time.Second), room.Started, "e1", nil)
+}
+
+func TestPauseAndPlayInSpotifyAreReported(t *testing.T) {
 	dev := newFakeDevice()
-	dev.dur = 3 * time.Second
+	p, ev := newTestPlayer(t, dev)
+	startLong(t, dev, p, ev)
+	time.Sleep(300 * time.Millisecond)
+	_ = dev.Pause(context.Background(), testDevice)
+	held := ev.next(t, time.Second)
+	expect(t, held, room.HeldExternally, "e1", nil)
+	if held.Via != ID {
+		t.Fatalf("via %q", held.Via)
+	}
+	near(t, held.Elapsed, 300*time.Millisecond)
+	p.Pause()
+	ev.none(t, 300*time.Millisecond)
+	_ = dev.Resume(context.Background(), testDevice)
+	released := ev.next(t, time.Second)
+	expect(t, released, room.ReleasedExternally, "e1", nil)
+	near(t, released.Elapsed, held.Elapsed)
+	_, pauses, resumes := dev.counts()
+	p.Resume()
+	ev.none(t, 300*time.Millisecond)
+	if _, pp, rr := dev.counts(); pp != pauses || rr != resumes {
+		t.Fatalf("echoed the device's own change: pauses %d→%d resumes %d→%d", pauses, pp, resumes, rr)
+	}
+}
+
+func TestPlayInSpotifyReleasesARoomPause(t *testing.T) {
+	dev := newFakeDevice()
+	p, ev := newTestPlayer(t, dev)
+	startLong(t, dev, p, ev)
+	p.Pause()
+	time.Sleep(200 * time.Millisecond)
+	_ = dev.Resume(context.Background(), testDevice)
+	expect(t, ev.next(t, time.Second), room.ReleasedExternally, "e1", nil)
+	time.Sleep(200 * time.Millisecond)
+	if _, _, playing := dev.stats(); !playing {
+		t.Fatal("paused the device again after a play in Spotify")
+	}
+}
+
+func TestPlayInSpotifyIsCheckedAgainstTheRoomsAccess(t *testing.T) {
+	dev := newFakeDevice()
+	var mu sync.Mutex
+	var deny error
+	p, ev := newAllowedPlayer(t, dev, func(context.Context) error {
+		mu.Lock()
+		defer mu.Unlock()
+		return deny
+	})
+	startLong(t, dev, p, ev)
+	p.Pause()
+	time.Sleep(200 * time.Millisecond)
+	revoked := errors.New("device changed")
+	mu.Lock()
+	deny = revoked
+	mu.Unlock()
+	_ = dev.Resume(context.Background(), testDevice)
+	expect(t, ev.next(t, time.Second), room.Ended, "e1", revoked)
+}
+
+func TestPausedPollingBacksOff(t *testing.T) {
+	dev := newFakeDevice()
+	p, ev := newTimedPlayer(t, dev, nil, func(tm *Timings) { tm.PausedBackoffAfter = 200 * time.Millisecond })
+	startLong(t, dev, p, ev)
+	p.Pause()
+	time.Sleep(400 * time.Millisecond)
+	before, _, _ := dev.counts()
+	time.Sleep(500 * time.Millisecond)
+	if after, _, _ := dev.counts(); after-before > 1 {
+		t.Fatalf("%d polls in 500ms after backing off to 1s", after-before)
+	}
+}
+
+func TestSeeksInSpotifyAreReported(t *testing.T) {
+	dev := newFakeDevice()
+	p, ev := newTestPlayer(t, dev)
+	startLong(t, dev, p, ev)
+	ev.none(t, 500*time.Millisecond)
+	dev.seek(3 * time.Second)
+	got := ev.next(t, time.Second)
+	expect(t, got, room.Seeked, "e1", nil)
+	near(t, got.Elapsed, 3*time.Second)
+	dev.seek(0)
+	got = ev.next(t, time.Second)
+	expect(t, got, room.Seeked, "e1", nil)
+	near(t, got.Elapsed, 0)
+	ev.none(t, 500*time.Millisecond)
+}
+
+func TestSeekBackNearTheEndIsNotARepeat(t *testing.T) {
+	dev := newFakeDevice()
+	dev.dur = 2 * time.Second
 	p, ev := newTestPlayer(t, dev)
 	p.Cue(item(1))
 	expect(t, ev.next(t, time.Second), room.Started, "e1", nil)
-	_ = dev.Pause(context.Background(), testDevice)
-	expect(t, ev.next(t, 2*time.Second), room.Stalled, "e1", nil)
+	time.Sleep(1500 * time.Millisecond)
+	dev.seek(0)
+	expect(t, ev.next(t, time.Second), room.Seeked, "e1", nil)
+	ev.none(t, 500*time.Millisecond)
+}
+
+func TestSeekWhilePausedIsReported(t *testing.T) {
+	dev := newFakeDevice()
+	p, ev := newTestPlayer(t, dev)
+	startLong(t, dev, p, ev)
+	p.Pause()
+	time.Sleep(200 * time.Millisecond)
+	dev.seek(2 * time.Second)
+	got := ev.next(t, time.Second)
+	expect(t, got, room.Seeked, "e1", nil)
+	near(t, got.Elapsed, 2*time.Second)
 	ev.none(t, 300*time.Millisecond)
+}
+
+func TestPauseInSpotifyNearTheEndOfAResumeGraceIsHeld(t *testing.T) {
+	dev := newFakeDevice()
+	p, ev := newTestPlayer(t, dev)
+	startLong(t, dev, p, ev)
+	p.Pause()
+	time.Sleep(200 * time.Millisecond)
+	p.Resume()
+	time.Sleep(10 * time.Millisecond)
+	_ = dev.Pause(context.Background(), testDevice)
+	expect(t, ev.next(t, time.Second), room.HeldExternally, "e1", nil)
+}
+
+func TestVolumeSetInSpotifyIsReported(t *testing.T) {
+	dev := newFakeDevice()
+	p, ev := newTestPlayer(t, dev)
+	p.SetVolume(40)
+	startLong(t, dev, p, ev)
+	ev.none(t, 300*time.Millisecond)
+	dev.setVolume(70)
+	got := ev.next(t, time.Second)
+	if got.Kind != room.VolumeReported || got.Volume != 70 || got.Via != ID {
+		t.Fatalf("event %+v", got)
+	}
+	dev.setVolume(71)
+	ev.none(t, 400*time.Millisecond)
+	p.SetVolume(1)
+	time.Sleep(100 * time.Millisecond)
+	dev.setVolume(0)
+	got = ev.next(t, time.Second)
+	if got.Kind != room.VolumeReported || got.Volume != 0 {
+		t.Fatalf("mute in Spotify not reported: %+v", got)
+	}
+}
+
+func TestPlayInSpotifyEndsAMutePause(t *testing.T) {
+	dev := newFakeDevice()
+	p, ev := newTestPlayer(t, dev)
+	startLong(t, dev, p, ev)
+	dev.mu.Lock()
+	dev.volumeErr = &APIError{Status: 403, Reason: "VOLUME_CONTROL_DISALLOW"}
+	dev.mu.Unlock()
+	p.SetVolume(0)
+	time.Sleep(200 * time.Millisecond)
+	dev.setVolume(60)
 	_ = dev.Resume(context.Background(), testDevice)
-	expect(t, ev.next(t, 2*time.Second), room.Unstalled, "e1", nil)
+	got := ev.next(t, time.Second)
+	if got.Kind != room.VolumeReported || got.Volume != 60 {
+		t.Fatalf("event %+v", got)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if _, _, playing := dev.stats(); !playing {
+		t.Fatal("paused the device again after a play in Spotify")
+	}
+}
+
+func TestRateLimitQuietsPolling(t *testing.T) {
+	dev := newFakeDevice()
+	p, ev := newTestPlayer(t, dev)
+	startLong(t, dev, p, ev)
+	dev.mu.Lock()
+	dev.stateErr = &APIError{Status: 429, RetryAfter: time.Second}
+	dev.mu.Unlock()
+	time.Sleep(300 * time.Millisecond)
+	before, _, _ := dev.counts()
+	time.Sleep(500 * time.Millisecond)
+	if after, _, _ := dev.counts(); after != before {
+		t.Fatalf("%d polls during Retry-After", after-before)
+	}
 }
 
 func TestTakeoverEndsWithError(t *testing.T) {
@@ -595,5 +814,21 @@ func TestRecheckDoesNotWaitOnAnAllowedStop(t *testing.T) {
 	case <-p.Recheck():
 	case <-time.After(200 * time.Millisecond):
 		t.Fatal("recheck waited on a stop it didn't ask for")
+	}
+}
+
+func TestPlayerStateKnowsANullProgress(t *testing.T) {
+	var st PlayerState
+	if err := json.Unmarshal([]byte(`{"is_playing":true,"progress_ms":null,"device":{"id":"d","volume_percent":30}}`), &st); err != nil {
+		t.Fatal(err)
+	}
+	if _, known := st.Progress(); known || !st.IsPlaying || st.Device.ID != "d" || *st.Device.Volume != 30 {
+		t.Fatalf("state %+v", st)
+	}
+	if err := json.Unmarshal([]byte(`{"progress_ms":0}`), &st); err != nil {
+		t.Fatal(err)
+	}
+	if pr, known := st.Progress(); !known || pr != 0 {
+		t.Fatalf("progress %v known %v", pr, known)
 	}
 }

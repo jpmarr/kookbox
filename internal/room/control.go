@@ -239,14 +239,69 @@ func (r *Room) transport(m msgTransport) *kookboxv1.Error {
 	if m.paused == r.paused {
 		return nil
 	}
-	r.paused = m.paused
+	r.paused, r.transportAt = m.paused, time.Now()
+	r.assertTransport()
+	r.publishTransport(m.by, "")
+	r.progressed(PlayerEvent{})
+	return nil
+}
+
+func (r *Room) assertTransport() {
 	if r.paused {
 		r.player.Pause()
 	} else {
 		r.player.Resume()
 	}
+}
+
+func (r *Room) publishTransport(by, via string) {
 	r.publish(func(ev *kookboxv1.Event) {
-		ev.Body = &kookboxv1.Event_TransportChanged{TransportChanged: &kookboxv1.TransportChanged{Paused: r.paused, ByUserId: m.by}}
+		ev.Body = &kookboxv1.Event_TransportChanged{TransportChanged: &kookboxv1.TransportChanged{Paused: r.paused, ByUserId: by, Via: via}}
+	})
+}
+
+// followTransport takes on a pause or play made on the device. Just after a command of the room's own, the report
+// may predate it, so the room's state is sent again instead.
+func (r *Room) followTransport(ev PlayerEvent) {
+	if ev.EntryID != r.playing {
+		return
+	}
+	if time.Since(r.transportAt) < r.cfg.ExternalSettle {
+		r.assertTransport()
+		return
+	}
+	r.clearStall(ev.EntryID)
+	if paused := ev.Kind == HeldExternally; paused != r.paused {
+		r.paused = paused
+		if f, ok := r.player.(Follower); ok {
+			f.Follow(paused)
+		}
+		r.publishTransport("", ev.Via)
+	}
+	r.progressed(ev)
+}
+
+func (r *Room) followVolume(ctx context.Context, ev PlayerEvent) error {
+	if ev.EntryID != r.playing {
+		return nil
+	}
+	if time.Since(r.volumeAt) < r.cfg.ExternalSettle {
+		r.player.SetVolume(r.volume)
+		return nil
+	}
+	v := min(max(ev.Volume, 0), 100)
+	if v == r.volume {
+		return nil
+	}
+	if err := r.cfg.Store.SetVolume(ctx, r.cfg.ID, v); err != nil {
+		return err
+	}
+	r.volume = v
+	if f, ok := r.player.(Follower); ok {
+		f.FollowVolume(v)
+	}
+	r.publish(func(e *kookboxv1.Event) {
+		e.Body = &kookboxv1.Event_VolumeChanged{VolumeChanged: &kookboxv1.VolumeChanged{Volume: uint32(v), Via: ev.Via}}
 	})
 	return nil
 }
@@ -271,7 +326,7 @@ func (r *Room) setVolume(m msgVolume) error {
 		}
 		return err
 	}
-	r.volume = m.volume
+	r.volume, r.volumeAt = m.volume, time.Now()
 	r.player.SetVolume(r.volume)
 	m.reply <- nil
 	r.publish(func(ev *kookboxv1.Event) {
@@ -515,11 +570,23 @@ func (r *Room) stall(ev PlayerEvent) bool {
 
 func (r *Room) beginProgress(ev PlayerEvent) {
 	r.endedPos = nil
-	p := &kookboxv1.Progress{ElapsedMs: millis(ev.Elapsed), Running: !r.streamPaused, AtUnixMs: eventTime(ev).UnixMilli()}
+	p := &kookboxv1.Progress{ElapsedMs: millis(ev.Elapsed), Running: !r.transportPaused(), AtUnixMs: eventTime(ev).UnixMilli()}
 	if r.playingPos != nil {
 		p.AtStreamPosMs = *r.playingPos
 	}
 	r.progress, r.progressOf = p, ev.EntryID
+}
+
+// transportPaused is the stream's confirmed transport for an entry on the stream, and the room's for one off it.
+func (r *Room) transportPaused() bool {
+	if r.playingPos == nil {
+		return r.paused
+	}
+	return r.streamPaused
+}
+
+func measured(k PlayerEventKind) bool {
+	return k == Seeked || k == HeldExternally || k == ReleasedExternally
 }
 
 func millis(d time.Duration) uint32 { return uint32(max(d.Milliseconds(), 0)) }
@@ -537,13 +604,13 @@ func (r *Room) progressed(ev PlayerEvent) {
 		return
 	}
 	at := eventTime(ev)
-	p := &kookboxv1.Progress{Running: ev.Kind != Ended && !r.streamPaused && !r.stalled, AtUnixMs: at.UnixMilli()}
+	p := &kookboxv1.Progress{Running: ev.Kind != Ended && !r.transportPaused() && !r.stalled, AtUnixMs: at.UnixMilli()}
 	if r.playingPos == nil {
 		if ev.EntryID != "" && ev.EntryID != r.playing {
 			return
 		}
 		p.ElapsedMs = prev.ElapsedMs
-		if ev.EntryID == r.playing && ev.Elapsed > 0 {
+		if ev.EntryID == r.playing && (ev.Elapsed > 0 || measured(ev.Kind)) {
 			p.ElapsedMs = millis(ev.Elapsed)
 		} else if prev.Running {
 			p.ElapsedMs += millis(at.Sub(time.UnixMilli(prev.AtUnixMs)))
@@ -554,6 +621,9 @@ func (r *Room) progressed(ev PlayerEvent) {
 			return
 		}
 		p.AtStreamPosMs, p.ElapsedMs = *pos, millis(ev.Elapsed)
+	}
+	if !p.Running && !prev.Running && p.ElapsedMs == prev.ElapsedMs && p.AtStreamPosMs == prev.AtStreamPosMs {
+		return
 	}
 	r.progress = p
 	r.broadcastProgress()

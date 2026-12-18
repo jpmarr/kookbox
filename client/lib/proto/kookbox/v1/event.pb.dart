@@ -2016,10 +2016,12 @@ class TransportChanged extends $pb.GeneratedMessage {
   factory TransportChanged({
     $core.bool? paused,
     $core.String? byUserId,
+    $core.String? via,
   }) {
     final result = TransportChanged._();
     if (paused != null) result.paused = paused;
     if (byUserId != null) result.byUserId = byUserId;
+    if (via != null) result.via = via;
     return result;
   }
 
@@ -2038,6 +2040,7 @@ class TransportChanged extends $pb.GeneratedMessage {
       createEmptyInstance: TransportChanged.$_createMessage)
     ..aOB(1, _omitFieldNames ? '' : 'paused')
     ..aOS(2, _omitFieldNames ? '' : 'byUserId')
+    ..aOS(3, _omitFieldNames ? '' : 'via')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2079,16 +2082,28 @@ class TransportChanged extends $pb.GeneratedMessage {
   $core.bool hasByUserId() => $_has(1);
   @$pb.TagNumber(2)
   void clearByUserId() => $_clearField(2);
+
+  /// Set when the change was made outside kookbox, e.g. "spotify"; by_user_id is then empty.
+  @$pb.TagNumber(3)
+  $core.String get via => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set via($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasVia() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearVia() => $_clearField(3);
 }
 
 class VolumeChanged extends $pb.GeneratedMessage {
   factory VolumeChanged({
     $core.int? volume,
     $core.String? byUserId,
+    $core.String? via,
   }) {
     final result = VolumeChanged._();
     if (volume != null) result.volume = volume;
     if (byUserId != null) result.byUserId = byUserId;
+    if (via != null) result.via = via;
     return result;
   }
 
@@ -2107,6 +2122,7 @@ class VolumeChanged extends $pb.GeneratedMessage {
       createEmptyInstance: VolumeChanged.$_createMessage)
     ..aI(1, _omitFieldNames ? '' : 'volume', fieldType: $pb.PbFieldType.OU3)
     ..aOS(2, _omitFieldNames ? '' : 'byUserId')
+    ..aOS(3, _omitFieldNames ? '' : 'via')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2148,6 +2164,16 @@ class VolumeChanged extends $pb.GeneratedMessage {
   $core.bool hasByUserId() => $_has(1);
   @$pb.TagNumber(2)
   void clearByUserId() => $_clearField(2);
+
+  /// Set when the change was made outside kookbox, e.g. "spotify"; by_user_id is then empty.
+  @$pb.TagNumber(3)
+  $core.String get via => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set via($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasVia() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearVia() => $_clearField(3);
 }
 
 class StallChanged extends $pb.GeneratedMessage {
