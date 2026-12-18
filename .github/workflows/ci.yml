@@ -48,6 +48,24 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: make test-navidrome
 
+  soak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: make soak-bots
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: soak-bots
+          path: soak-out
+          if-no-files-found: warn
+          retention-days: 7
+
   proto:
     runs-on: ubuntu-latest
     steps:

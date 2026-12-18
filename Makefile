@@ -20,7 +20,7 @@ PROTOS   := $(shell find proto -name '*.proto' 2>/dev/null)
 FLUTTER_BUILD_FLAGS := --wasm --web-content-hash --no-web-resources-cdn --release
 
 .PHONY: all doctor tools gen check-gen golden gen-sql check-sql skin-schemas client embed build build-go cross run smoke \
-	test test-go test-timing test-navidrome soak test-client lint lint-go lint-proto lint-client lint-ci secrets clean
+	test test-go test-timing test-navidrome soak kookbot soak-bots soak-bots-long test-client lint lint-go lint-proto lint-client lint-ci secrets clean
 
 .NOTPARALLEL:
 
@@ -107,6 +107,25 @@ test-navidrome:
 
 soak:
 	KOOKBOX_SOAK=2h go test -count=1 -timeout=2h15m -run '^TestSoak$$' -v ./internal/mixer
+
+SOAK_DURATION ?= 10m
+SOAK_LONG_DURATION ?= 1h
+SOAK_MIX ?= lemming=30,voter=10,flapper=7,skipper=2,auditor=1
+SOAK_OUT ?= soak-out
+export SOAK_OUT
+
+kookbot:
+	go build -o $(BIN)/kookbot ./cmd/kookbot
+
+soak-bots: kookbot
+	go build -race -o $(BIN)/kookbox-race ./cmd/kookbox
+	scripts/soak-bots.sh $(BIN)/kookbox-race $(BIN)/kookbot -mix '$(SOAK_MIX)' -duration $(SOAK_DURATION) \
+		-p99 2s -max-heap-mib 512 -advisory-resources
+
+soak-bots-long: kookbot
+	go build -o $(BIN)/kookbox ./cmd/kookbox
+	scripts/soak-bots.sh $(BIN)/kookbox $(BIN)/kookbot -mix '$(SOAK_MIX)' -duration $(SOAK_LONG_DURATION) \
+		-p99 1s -max-heap-mib 256 -max-heap-growth 1.5 -profile-always
 
 skin-schemas:
 	cd client && UPDATE_SKIN_SCHEMAS=1 "$(FLUTTER)" test test/skin/schema_export_test.dart

@@ -64,6 +64,13 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	if err != nil {
 		return err
 	}
+	if pprofAddr := osEnv.get("KOOKBOX_PPROF_ADDR"); pprofAddr != "" {
+		stopPprof, err := servePprof(ctx, logger, pprofAddr)
+		if err != nil {
+			return err
+		}
+		defer stopPprof()
+	}
 	st, err := store.Open(ctx, filepath.Join(dataDir, "kookbox.db"))
 	if err != nil {
 		if ctx.Err() != nil {

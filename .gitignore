@@ -37,3 +37,4 @@ credentials*.json
 *.iml
 .DS_Store
 /kookbox
+/soak-out/
