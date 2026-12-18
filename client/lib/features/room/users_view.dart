@@ -58,7 +58,11 @@ class UsersView extends ConsumerWidget {
       child: context.skin.memberRow(
         context,
         MemberRowData(
-          avatar: AvatarBadge(avatar: p.avatar, name: displayName(p)),
+          avatar: AvatarBadge(
+            userId: p.userId,
+            avatar: p.avatar,
+            name: displayName(p),
+          ),
           name: displayName(p),
           online: p.online,
           role: p.role,

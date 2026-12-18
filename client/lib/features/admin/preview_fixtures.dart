@@ -5,6 +5,7 @@ QueueEntry sampleEntry(
   String title,
   String artist, {
   String? by,
+  String? avatar,
   String dedication = '',
   String art = '',
   String source = 'local',
@@ -20,6 +21,7 @@ QueueEntry sampleEntry(
   ),
   requestedByUserId: by == null ? null : 'demo:$by',
   requestedByName: by,
+  requestedByAvatar: avatar,
   dedication: dedication,
 );
 
@@ -34,6 +36,7 @@ final samplePlaying = sampleEntry(
   'Gel Highlights',
   'The Specular Band',
   by: 'Ana',
+  avatar: 'headphones:teal',
   dedication: 'for the night shift',
   art: sampleCovers['Sunset']!,
   source: 'spotify',
@@ -45,6 +48,7 @@ final sampleQueue = [
     'Soft Gradient',
     'Noise Floor',
     by: 'Ben',
+    avatar: 'bolt:amber',
     art: sampleCovers['Ocean']!,
   ),
   sampleEntry('q2', 'Scanline Lullaby', 'CRT Dreams', source: 'subsonic:home'),

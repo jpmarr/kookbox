@@ -49,6 +49,12 @@ void main() {
       expect(freshRequests(c1, {'a', 'c'}), isEmpty);
     });
 
+    test('an avatar change on a shown request is not fresh', () {
+      final restyled = a.deepCopy()..requestedByAvatar = 'mic:pink';
+      final c1 = choreograph(view([a, c]), view([restyled, c]));
+      expect(freshRequests(c1, {'a', 'c'}), isEmpty);
+    });
+
     test('a queued filler someone requests is fresh, once', () {
       final claimed = song('b', by: 'u:ana');
       final c1 = choreograph(view([a, b]), view([a, claimed]));

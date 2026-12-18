@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../protocol/protocol.dart';
 import '../../ui/source_badge.dart';
+import '../../ui/avatar.dart';
 import '../../ui/track_info.dart';
 import '../../domain/poll.dart';
 import 'queue_text.dart';
@@ -106,27 +107,29 @@ Future<void> showTrackInfo(
   String? self,
 }) {
   final e = entry;
-  final rows = [
-    ('Title', t.title),
-    ('Artist', t.artist),
-    ('Album', t.album),
-    if (t.durationMs > 0) ('Length', formatClock(t.durationMs)),
-    ('Source', sourceLabel(t.ref.source)),
-    ('Also on', t.alsoOn.join(', ')),
+  final rows = <(String, String, Widget?)>[
+    ('Title', t.title, null),
+    ('Artist', t.artist, null),
+    ('Album', t.album, null),
+    if (t.durationMs > 0) ('Length', formatClock(t.durationMs), null),
+    ('Source', sourceLabel(t.ref.source), null),
+    ('Also on', t.alsoOn.join(', '), null),
     if (e != null) ...[
-      (
-        'Requested',
-        e.requestedByUserId.isEmpty
-            ? 'Shuffle'
-            : who(e.requestedByUserId, self: self, entry: e),
-      ),
-      ('Dedication', e.dedication),
+      e.requestedByUserId.isEmpty
+          ? ('Requested', 'Shuffle', null)
+          : (
+              'Requested',
+              who(e.requestedByUserId, self: self, entry: e),
+              requesterBadge(e, 22),
+            ),
+      ('Dedication', e.dedication, null),
       if (e.dedicatedToUserId.isNotEmpty)
         (
           'Dedicated to',
           e.dedicatedToUserId == self ? 'you' : recipientName(e) ?? '',
+          recipientBadge(e, 22),
         ),
-      if (e.locked) ('Locked', "Yes: it can't be voted off"),
+      if (e.locked) ('Locked', "Yes: it can't be voted off", null),
     ],
   ].where((r) => r.$2.isNotEmpty);
   return showDialog<void>(
@@ -140,7 +143,7 @@ Future<void> showTrackInfo(
           defaultVerticalAlignment: TableCellVerticalAlignment.baseline,
           textBaseline: TextBaseline.alphabetic,
           children: [
-            for (final (k, v) in rows)
+            for (final (k, v, badge) in rows)
               TableRow(
                 children: [
                   Padding(
@@ -152,7 +155,22 @@ Future<void> showTrackInfo(
                   ),
                   Padding(
                     padding: const EdgeInsets.only(bottom: 6),
-                    child: Text(v),
+                    child: badge == null
+                        ? Text(v)
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              Baseline(
+                                baseline: 16,
+                                baselineType: TextBaseline.alphabetic,
+                                child: badge,
+                              ),
+                              const SizedBox(width: 8),
+                              Flexible(child: Text(v)),
+                            ],
+                          ),
                   ),
                 ],
               ),

@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kookbox_client/protocol/protocol.dart';
 import 'package:kookbox_client/skin/minimal/minimal_skin.dart';
+import 'package:kookbox_client/skin/neo_gel/tiles.dart';
 import 'package:kookbox_client/skin/neo_gel/neo_gel_skin.dart';
 import 'package:kookbox_client/skin/registry.dart';
 import 'package:kookbox_client/theme/core_tokens.dart';
@@ -64,6 +66,52 @@ void main() {
     expect(Avatar.parse('cat:teal'), isNull);
     expect(Avatar.parse('bolt'), isNull);
     expect(Avatar.parse(null), isNull);
+  });
+
+  testWidgets(
+    'a badge draws the chosen avatar, else the initial on a stable colour',
+    (tester) async {
+      await pumpSkinned(
+        tester,
+        const Column(
+          children: [
+            AvatarBadge(userId: 'u:ali', avatar: 'bolt:teal', name: 'Ali'),
+            AvatarBadge(userId: 'u:sam', avatar: null, name: 'Sam'),
+            AvatarBadge(userId: 'u:sam', avatar: 'nonsense', name: 'Sam'),
+            AvatarBadge(avatar: null, name: 'Kim'),
+          ],
+        ),
+      );
+      final frames = tester
+          .widgetList<NeoGelAvatar>(find.byType(NeoGelAvatar))
+          .map((w) => w.d)
+          .toList();
+      final defaults = const NeoGelSkin().schema.defaults;
+      expect(frames[0].icon, Icons.bolt);
+      expect(frames[0].colour, defaults[Tk.avatar('teal')]);
+      expect(frames[1].icon, isNull);
+      expect(frames[1].initial, 'S');
+      expect(frames[1].colour, isNot(defaults[Tk.surfaceAlt]));
+      expect(frames[2].colour, frames[1].colour);
+      expect(frames[3].colour, defaults[Tk.surfaceAlt]);
+    },
+  );
+
+  testWidgets('queue entries badge the requester and the recipient', (
+    tester,
+  ) async {
+    final e = QueueEntry(
+      requestedByUserId: 'u:dee',
+      requestedByName: 'Dee',
+      requestedByAvatar: 'mic:pink',
+      dedication: 'hi',
+      dedicatedToUserId: 'u:kim',
+    );
+    expect(requesterBadge(e, 20).avatar, 'mic:pink');
+    expect(requesterBadge(e, 20).name, 'Dee');
+    expect(recipientBadge(e, 20)!.avatar, isNull);
+    expect(recipientBadge(e, 20)!.name, 'kim');
+    expect(recipientBadge(QueueEntry(requestedByUserId: 'u:dee'), 20), isNull);
   });
 
   for (final skin in skinIds) {

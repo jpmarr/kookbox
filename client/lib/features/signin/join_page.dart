@@ -82,7 +82,24 @@ class _JoinPageState extends ConsumerState<JoinPage> {
                   )
                 else ...[
                   if (session.signedIn)
-                    Text('Join as ${session.name}', key: const Key('join-as'))
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AvatarBadge(
+                          userId: session.userId,
+                          avatar: session.avatar,
+                          name: session.name ?? '',
+                          size: 32,
+                        ),
+                        const SizedBox(width: 10),
+                        Flexible(
+                          child: Text(
+                            'Join as ${session.name}',
+                            key: const Key('join-as'),
+                          ),
+                        ),
+                      ],
+                    )
                   else ...[
                     TextField(
                       key: const Key('join-name'),

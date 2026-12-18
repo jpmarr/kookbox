@@ -125,6 +125,7 @@ class _RequestSheetState extends State<_RequestSheet> {
                     child: Row(
                       children: [
                         AvatarBadge(
+                          userId: p.userId,
                           avatar: p.avatar,
                           name: displayName(p),
                           size: 24,

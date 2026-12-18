@@ -74,6 +74,7 @@ Future<void> showMemberSheet(
         context: context,
         builder: (_) => BanDialog(
           name: displayName(person),
+          avatar: person.avatar,
           target: target,
           serverOffsetMs: serverOffsetMs,
         ),
@@ -145,7 +146,12 @@ class MemberSheet extends ConsumerWidget {
           children: [
             Row(
               children: [
-                AvatarBadge(avatar: p.avatar, name: name, size: 60),
+                AvatarBadge(
+                  userId: p.userId,
+                  avatar: p.avatar,
+                  name: name,
+                  size: 60,
+                ),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -227,11 +233,13 @@ class BanDialog extends StatefulWidget {
   const BanDialog({
     super.key,
     required this.name,
+    this.avatar,
     required this.target,
     required this.serverOffsetMs,
   });
 
   final String name;
+  final String? avatar;
   final BanTarget target;
   final int Function() serverOffsetMs;
 
@@ -270,7 +278,18 @@ class _BanDialogState extends State<BanDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text('Ban ${widget.name}'),
+    title: Row(
+      children: [
+        AvatarBadge(
+          userId: widget.target.userId,
+          avatar: widget.avatar,
+          name: widget.name,
+          size: 32,
+        ),
+        const SizedBox(width: 12),
+        Flexible(child: Text('Ban ${widget.name}')),
+      ],
+    ),
     content: RadioGroup<BanLength>(
       groupValue: _length,
       onChanged: (v) => setState(() => _length = v ?? _length),
@@ -447,9 +466,22 @@ class _RoleSheetState extends ConsumerState<RoleSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              '${displayName(widget.person)}: role & permissions',
-              style: text.titleMedium,
+            Row(
+              children: [
+                AvatarBadge(
+                  userId: widget.person.userId,
+                  avatar: widget.person.avatar,
+                  name: displayName(widget.person),
+                  size: 32,
+                ),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Text(
+                    '${displayName(widget.person)}: role & permissions',
+                    style: text.titleMedium,
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
             SegmentedButton<String>(

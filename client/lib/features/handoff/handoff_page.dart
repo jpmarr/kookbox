@@ -208,7 +208,12 @@ class _HandoffPageState extends ConsumerState<HandoffPage> {
         ),
       ],
       _Stage.confirm || _Stage.redeeming => [
-        AvatarBadge(avatar: p!.avatar, name: p.name, size: 72),
+        AvatarBadge(
+          userId: p!.userId,
+          avatar: p.avatar,
+          name: p.name,
+          size: 72,
+        ),
         const SizedBox(height: 12),
         Text(
           'Sign in as ${p.name} on this device?',

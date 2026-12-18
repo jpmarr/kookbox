@@ -11,6 +11,14 @@ String requester(QueueEntry e) {
   return 'requested by ${i < 0 ? 'someone' : id.substring(i + 1)}';
 }
 
+String requesterName(QueueEntry e) {
+  final id = e.requestedByUserId;
+  if (e.hasRequestedByName() && e.requestedByName.trim().isNotEmpty) {
+    return e.requestedByName.trim();
+  }
+  return id.substring(id.indexOf(':') + 1);
+}
+
 String? recipientName(QueueEntry e) {
   final id = e.dedicatedToUserId;
   if (id.isEmpty) return null;

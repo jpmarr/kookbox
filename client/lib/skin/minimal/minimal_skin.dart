@@ -239,11 +239,48 @@ class MinimalSkin extends Skin {
               ),
             ),
           ),
+          ..._entryBadges(
+            e,
+            u * 4,
+            recipient: d.role != TileRole.history,
+            opacity: dim,
+          ),
           SourceBadge(e.track),
           const SizedBox(width: 48),
         ],
       ),
     );
+  }
+
+  List<Widget> _entryBadges(
+    QueueEntry e,
+    double size, {
+    bool recipient = true,
+    double opacity = 1,
+  }) {
+    if (e.requestedByUserId.isEmpty) return const [];
+    final to = recipient && e.dedication.isNotEmpty
+        ? recipientBadge(e, size * .75)
+        : null;
+    return [
+      Opacity(
+        opacity: opacity,
+        child: Tooltip(message: requester(e), child: requesterBadge(e, size)),
+      ),
+      if (to != null)
+        Opacity(
+          opacity: opacity,
+          child: Tooltip(
+            key: const Key('minimal-recipient'),
+            message: 'Dedicated to ${to.name}',
+            child: Padding(
+              padding: EdgeInsets.only(left: size / 6),
+              child: to,
+            ),
+          ),
+        ),
+      SizedBox(width: size / 3),
+    ];
   }
 
   @override
@@ -280,6 +317,7 @@ class MinimalSkin extends Skin {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
+              ..._entryBadges(e, u * 3, recipient: false),
               SourceBadge(e.track),
               const SizedBox(width: 48),
             ],
@@ -330,21 +368,41 @@ class MinimalSkin extends Skin {
             style: d.large ? text.displayMedium : text.headlineSmall,
           ),
           if (e != null) ...[
-            Text(
-              [
-                describeTrack(e.track),
-                requester(e),
-              ].where((s) => s.isNotEmpty).join(' / '),
-              style: TextStyle(color: t.color(Tk.muted)),
+            Row(
+              children: [
+                if (e.requestedByUserId.isNotEmpty) ...[
+                  requesterBadge(e, u * 4),
+                  SizedBox(width: u),
+                ],
+                Flexible(
+                  child: Text(
+                    [
+                      describeTrack(e.track),
+                      requester(e),
+                    ].where((s) => s.isNotEmpty).join(' / '),
+                    style: TextStyle(color: t.color(Tk.muted)),
+                  ),
+                ),
+              ],
             ),
             if (e.dedication.isNotEmpty)
-              Text(
-                recipientName(e) == null
-                    ? '“${e.dedication}”'
-                    : '“${e.dedication}” — for ${recipientName(e)}',
-                maxLines: d.large ? 3 : null,
-                overflow: d.large ? TextOverflow.ellipsis : null,
-                style: const TextStyle(fontStyle: FontStyle.italic),
+              Row(
+                children: [
+                  if (recipientBadge(e, u * 4) case final to?) ...[
+                    to,
+                    SizedBox(width: u),
+                  ],
+                  Flexible(
+                    child: Text(
+                      recipientName(e) == null
+                          ? '“${e.dedication}”'
+                          : '“${e.dedication}” — for ${recipientName(e)}',
+                      maxLines: d.large ? 3 : null,
+                      overflow: d.large ? TextOverflow.ellipsis : null,
+                      style: const TextStyle(fontStyle: FontStyle.italic),
+                    ),
+                  ),
+                ],
               ),
             if (d.poll case final poll?) _pollRow(context, poll),
             if (d.voteFailed) Text('VOTE FAILED', style: _label(t)),
@@ -373,10 +431,20 @@ class MinimalSkin extends Skin {
               emptyColour: t.color(Tk.muted),
             ),
           if (d.transport?.status case final status?)
-            Text(
-              status.toUpperCase(),
-              key: const Key('paused-by'),
-              style: _label(t).copyWith(color: t.color(Tk.onSurface)),
+            Row(
+              children: [
+                if (d.transport?.pausedBy case final by?) ...[
+                  actorBadge(by, u * 3),
+                  SizedBox(width: u),
+                ],
+                Flexible(
+                  child: Text(
+                    status.toUpperCase(),
+                    key: const Key('paused-by'),
+                    style: _label(t).copyWith(color: t.color(Tk.onSurface)),
+                  ),
+                ),
+              ],
             ),
           if (d.transport case final tr? when tr.hasControls)
             Padding(
@@ -564,7 +632,7 @@ class MinimalSkin extends Skin {
       child: Row(
         children: [
           if (actor != null) ...[
-            AvatarBadge(avatar: actor.avatar, name: actor.name, size: u * 4),
+            actorBadge(actor, u * 4),
             SizedBox(width: u * 1.5),
           ],
           Expanded(
@@ -992,7 +1060,7 @@ class MinimalSkin extends Skin {
           ],
           if (actor != null) ...[
             SizedBox(width: u * 1.5),
-            AvatarBadge(avatar: actor.avatar, name: actor.name, size: u * 4),
+            actorBadge(actor, u * 4),
           ],
         ],
       ),

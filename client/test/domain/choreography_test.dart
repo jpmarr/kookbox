@@ -85,6 +85,22 @@ void main() {
     expect(describe(diff(s, s)), isEmpty);
   });
 
+  test('an avatar-only update keeps the running poll quiet', () {
+    final running = entry('a')
+      ..poll = Poll(startedByUserId: 'u:sam', skipUserIds: ['u:sam']);
+    final a = applyEvent(
+      RoomState(roomId: room),
+      snapshotEvent(room, 5, now: entry('np'), queue: [running]),
+    );
+    final b = applyEvent(
+      a,
+      queueEvent(room, 6, [
+        updateOp(running.deepCopy()..requestedByAvatar = 'mic:pink'),
+      ]),
+    );
+    expect(describe(diff(a, b)), ['update a']);
+  });
+
   test('insert, remove and reorder', () {
     final a = seeded('np', ['a', 'b', 'c']);
     final b = applyEvent(

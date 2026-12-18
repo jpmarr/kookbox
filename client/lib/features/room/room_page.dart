@@ -173,8 +173,10 @@ class _RoomViewState extends ConsumerState<_RoomView> {
         : ([
             for (final m in members.values)
               if (m.publicRatings && m.userId != session.userId)
-                (m.userId, m.name),
-          ]..sort((a, b) => a.$2.toLowerCase().compareTo(b.$2.toLowerCase())));
+                ActorData(name: m.name, avatar: m.avatar, userId: m.userId),
+          ]..sort(
+            (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+          ));
     return RoomThemeSync(
       roomId: roomId,
       child: AmbientArtSync(
@@ -317,8 +319,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                                 room.rated(id, stars);
                                 setState(() => _ratingsGen++);
                               },
-                        nameOf: (id) =>
-                            members?[id]?.name ?? view.room.present[id]?.name,
+                        actorOf: (id) => _actor(id, members, view, session),
                         padding: const EdgeInsets.only(bottom: 110),
                         active: tab == 0,
                       ),
@@ -328,6 +329,13 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                           key: ValueKey('library-${session.userId}'),
                           active: tab == 1,
                           raters: raters,
+                          me: session.userId == null
+                              ? null
+                              : ActorData(
+                                  name: session.name ?? 'You',
+                                  avatar: session.avatar,
+                                  userId: session.userId,
+                                ),
                           ratingsGen: _ratingsGen,
                           onRated: session.userId == null ? null : room.rated,
                           send: room.send,
@@ -406,4 +414,18 @@ class _RoomViewState extends ConsumerState<_RoomView> {
       ),
     );
   }
+}
+
+ActorData? _actor(
+  String id,
+  Map<String, RoomMember>? members,
+  RoomView view,
+  SessionState session,
+) {
+  final m = members?[id];
+  final p = view.room.present[id];
+  final name = id == session.userId ? session.name : m?.name ?? p?.name;
+  if (name == null) return null;
+  final avatar = id == session.userId ? session.avatar : m?.avatar ?? p?.avatar;
+  return ActorData(name: name, avatar: avatar, userId: id);
 }

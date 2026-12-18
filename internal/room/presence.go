@@ -115,7 +115,6 @@ func (r *Room) profileChanged(m msgProfileChanged) {
 	r.broadcastMemberChanged(m.user)
 }
 
-// refreshProfile re-renders the visible entries that show the user.
 func (r *Room) refreshProfile(user string) {
 	shown := withHead(r.head, r.upcoming)
 	if r.lastHead != nil && r.lastHead != r.head {

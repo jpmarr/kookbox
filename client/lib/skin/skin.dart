@@ -93,7 +93,7 @@ class TransportData {
 
   final bool paused;
 
-  final String? pausedBy;
+  final ActorData? pausedBy;
   final bool stalled, busy, live;
 
   /// Null hides the play/pause button.
@@ -114,7 +114,7 @@ class TransportData {
       ? null
       : pausedBy == null
       ? 'Paused'
-      : 'Paused by $pausedBy';
+      : 'Paused by ${pausedBy!.name}';
 }
 
 class PollControls {
@@ -159,9 +159,10 @@ class PollData {
 }
 
 class ActorData {
-  const ActorData({required this.name, this.avatar});
+  const ActorData({required this.name, this.avatar, this.userId});
 
   final String name;
+  final String? userId;
 
   /// An avatar key (`icon:colour`); null draws the name's initial.
   final String? avatar;
