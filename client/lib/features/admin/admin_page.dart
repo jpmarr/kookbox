@@ -15,7 +15,6 @@ String adminPath(String roomId, {bool events = false}) => Uri(
   queryParameters: events ? const {'tab': 'events'} : null,
 ).toString();
 
-/// Asks before leaving the admin page with unsaved work; for the route's onExit.
 Future<bool> confirmLeavingAdmin(BuildContext context) async =>
     await _AdminPageState._open?._confirmLeave() ?? true;
 

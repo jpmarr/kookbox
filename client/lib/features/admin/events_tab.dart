@@ -82,7 +82,6 @@ class EventsTab extends ConsumerStatefulWidget {
 
   final String roomId;
 
-  /// Kept true while an open event form has unsaved changes.
   final ValueNotifier<bool>? formDirty;
 
   @override
