@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
 	"github.com/jpmarr/kookbox/internal/gateway"
 	"github.com/jpmarr/kookbox/internal/rules"
 	"github.com/jpmarr/kookbox/internal/store/db"
@@ -133,6 +134,15 @@ func (g *Registry) LibraryChanged() {
 	defer g.mu.RUnlock()
 	for _, r := range g.rooms {
 		r.LibraryChanged()
+	}
+}
+
+// MusicAdded tells every room that tracks were added to the local library.
+func (g *Registry) MusicAdded(added *kookboxv1.MusicAdded) {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	for _, r := range g.rooms {
+		r.MusicAdded(added)
 	}
 }
 

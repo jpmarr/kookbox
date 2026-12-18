@@ -61,6 +61,17 @@ func (q *Queries) GetLocalFile(ctx context.Context, path string) (GetLocalFileRo
 	return i, err
 }
 
+const hasLocalFiles = `-- name: HasLocalFiles :one
+SELECT EXISTS (SELECT 1 FROM local_files)
+`
+
+func (q *Queries) HasLocalFiles(ctx context.Context) (bool, error) {
+	row := q.db.QueryRowContext(ctx, hasLocalFiles)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listAlbumFiles = `-- name: ListAlbumFiles :many
 SELECT lf.path, lf.has_picture
 FROM tracks t

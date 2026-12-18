@@ -464,12 +464,17 @@ class _PlayQueueState extends State<PlayQueue>
     final now = _serverNow;
     final banned = self != null && now != null && bannedNow(_room, self, now);
     final by = _room.pausedBy;
+    final byName = _room.pausedByName;
     return TransportData(
       paused: _room.paused,
       pausedBy: by == null
           ? null
           : widget.actorOf?.call(by) ??
-                (by == self ? ActorData(name: 'you', userId: by) : null),
+                (by == self
+                    ? ActorData(name: 'you', userId: by)
+                    : byName == null
+                    ? null
+                    : ActorData(name: byName, userId: by)),
       pausedBySelf: by != null && by == self,
       stalled: _room.stalled,
       busy: _toggling,

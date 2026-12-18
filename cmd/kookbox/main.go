@@ -23,8 +23,10 @@ import (
 	"time"
 	_ "time/tzdata"
 
+	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
 	"github.com/jpmarr/kookbox/internal/auth"
 	"github.com/jpmarr/kookbox/internal/gateway"
+	"github.com/jpmarr/kookbox/internal/library"
 	"github.com/jpmarr/kookbox/internal/mixer"
 	"github.com/jpmarr/kookbox/internal/room"
 	"github.com/jpmarr/kookbox/internal/source"
@@ -163,6 +165,10 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	stopLibrary, err := startLibrary(ctx, logger, st, func() {
 		if r := rooms.Load(); r != nil {
 			r.LibraryChanged()
+		}
+	}, func(a library.Additions) {
+		if r := rooms.Load(); r != nil {
+			r.MusicAdded(&kookboxv1.MusicAdded{Tracks: uint32(a.Tracks), Album: a.Album, Artist: a.Artist})
 		}
 	})
 	if err != nil {

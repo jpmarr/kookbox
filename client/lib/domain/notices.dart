@@ -35,6 +35,7 @@ class ToastNotice extends Notice {
     this.detail,
     this.actorId,
     this.actorName,
+    this.actorAvatar,
     this.vote,
     this.tag,
   });
@@ -44,6 +45,7 @@ class ToastNotice extends Notice {
   final String? detail;
   final String? actorId;
   final String? actorName;
+  final String? actorAvatar;
 
   /// The entry whose running poll this toast offers a vote on.
   final QueueEntry? vote;
@@ -55,11 +57,12 @@ class ToastNotice extends Notice {
 }
 
 class StatusNotice extends Notice {
-  const StatusNotice(this.glyph, {this.label, this.actorId});
+  const StatusNotice(this.glyph, {this.label, this.actorId, this.actorName});
 
   final StatusGlyph glyph;
   final String? label;
   final String? actorId;
+  final String? actorName;
 
   @override
   String toString() => 'Status($glyph, $label, $actorId)';
@@ -186,7 +189,7 @@ List<Notice> noticesFor(RoomState before, Event event, NoticeContext ctx) {
       final e = _entry(before, p.entryId);
       if (e == null || p.poll.startedByUserId == ctx.self) return const [];
       final started = e.deepCopy()..poll = p.poll;
-      final starter = ctx.nameOf(p.poll.startedByUserId);
+      final starter = ctx.nameOf(p.poll.startedByUserId, p.poll.startedByName);
       final runs = [
         TextRun(starter, strong: true),
         const TextRun(' wants to skip '),
@@ -231,11 +234,11 @@ List<Notice> noticesFor(RoomState before, Event event, NoticeContext ctx) {
       ];
     case Event_Body.banned:
       final ban = event.banned.ban;
-      return [_ban(before, ban.target, ban.byUserId, true, ctx)];
+      return [_ban(before, ban.target, ban.byUserId, ban.byName, true, ctx)];
     case Event_Body.unbanned:
       final u = event.unbanned;
       if (u.byUserId.isEmpty) return const [];
-      return [_ban(before, u.target, u.byUserId, false, ctx)];
+      return [_ban(before, u.target, u.byUserId, u.byName, false, ctx)];
     case Event_Body.transportChanged:
       final t = event.transportChanged;
       return [
@@ -243,6 +246,7 @@ List<Notice> noticesFor(RoomState before, Event event, NoticeContext ctx) {
           t.paused ? StatusGlyph.pause : StatusGlyph.play,
           label: t.via.isEmpty ? null : _via(t.via),
           actorId: t.byUserId,
+          actorName: _nonEmpty(t.byName),
         ),
       ];
     case Event_Body.volumeChanged:
@@ -254,8 +258,13 @@ List<Notice> noticesFor(RoomState before, Event event, NoticeContext ctx) {
               ? '${v.volume} %'
               : '${v.volume} % ${_via(v.via)}',
           actorId: v.byUserId,
+          actorName: _nonEmpty(v.byName),
         ),
       ];
+    case Event_Body.presenceChanged:
+      return _presence(before, event.presenceChanged, ctx);
+    case Event_Body.musicAdded:
+      return [_musicAdded(event.musicAdded)];
     case Event_Body.stallChanged:
       return event.stallChanged.stalled
           ? const [StatusNotice(StatusGlyph.stall, label: 'Buffering…')]
@@ -285,7 +294,7 @@ List<Notice> _queueNotices(
     case QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_ERRORED:
       return [for (final (id, e) in removed) _failed(e, id)];
     case QueueChangeReason.QUEUE_CHANGE_REASON_UPCOMING_TRACK_SKIPPED:
-      final name = ctx.nameOf(q.byUserId);
+      final name = ctx.nameOf(q.byUserId, q.byName);
       return [
         for (final (_, e) in removed)
           ToastNotice(
@@ -299,7 +308,7 @@ List<Notice> _queueNotices(
           ),
       ];
     case QueueChangeReason.QUEUE_CHANGE_REASON_DEDICATION_CLEARED:
-      final name = ctx.nameOf(q.byUserId);
+      final name = ctx.nameOf(q.byUserId, q.byName);
       final cleared = [
         for (final op in q.ops)
           if (op.whichOp() == QueueOp_Op.update) op.update.entry,
@@ -387,10 +396,11 @@ ToastNotice _ban(
   RoomState before,
   BanTarget target,
   String byUserId,
+  String byName,
   bool banned,
   NoticeContext ctx,
 ) {
-  final by = ctx.nameOf(byUserId);
+  final by = ctx.nameOf(byUserId, byName);
   final verb = banned ? ' banned ' : ' unbanned ';
   final TextRun what;
   var mine = false;
@@ -411,6 +421,51 @@ ToastNotice _ban(
     kind: mine && banned ? NoticeKind.error : NoticeKind.info,
     actorId: byUserId,
     actorName: by,
+  );
+}
+
+List<Notice> _presence(RoomState before, PresenceChanged p, NoticeContext ctx) {
+  final u = p.user;
+  final id = u.userId;
+  final was = before.present.containsKey(id);
+  if (id.isEmpty || id == ctx.self || p.online == was) return const [];
+  final name = ctx.nameOf(id, u.name);
+  return [
+    ToastNotice(
+      [
+        TextRun(name, strong: true),
+        TextRun(p.online ? ' connected' : ' disconnected'),
+      ],
+      actorId: id,
+      actorName: name,
+      actorAvatar: _nonEmpty(u.avatar),
+      tag: presenceTag(id, online: p.online),
+    ),
+  ];
+}
+
+String presenceTag(String userId, {required bool online}) =>
+    'presence:$userId:${online ? 'on' : 'off'}';
+
+ToastNotice _musicAdded(MusicAdded m) {
+  final n = m.tracks;
+  final count = TextRun(n == 1 ? '1 track' : '$n tracks', strong: true);
+  final album = _nonEmpty(m.album);
+  final artist = _nonEmpty(m.artist);
+  return ToastNotice(
+    [
+      const TextRun('New music: '),
+      count,
+      if (album != null) ...[
+        const TextRun(' from '),
+        TextRun(album, strong: true),
+      ] else if (artist != null) ...[
+        const TextRun(' by '),
+        TextRun(artist, strong: true),
+      ],
+    ],
+    detail: album != null ? artist : null,
+    tag: 'music-added',
   );
 }
 

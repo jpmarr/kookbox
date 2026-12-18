@@ -1,6 +1,7 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -38,6 +39,25 @@ type Result struct {
 	ArtChanged                                 int
 	// Retry lists files that changed while being read.
 	Retry []string
+	// Albums is the net change in tracks per album id; 0 holds tracks without an album.
+	Albums map[int64]AlbumDelta
+}
+
+// AlbumDelta is how many tracks an album gained, negative when it lost them.
+type AlbumDelta struct {
+	Tracks        int
+	Album, Artist string
+}
+
+func (r *Result) album(id int64, d AlbumDelta) {
+	if r.Albums == nil {
+		r.Albums = map[int64]AlbumDelta{}
+	}
+	cur := r.Albums[id]
+	cur.Tracks += d.Tracks
+	cur.Album = cmp.Or(cur.Album, d.Album)
+	cur.Artist = cmp.Or(cur.Artist, d.Artist)
+	r.Albums[id] = cur
 }
 
 // Changed reports whether the scan altered the library.
@@ -104,7 +124,7 @@ func (s *Scanner) PruneOutsideRoots(ctx context.Context) (Result, error) {
 		}
 	}
 	touched := map[int64]bool{}
-	if err := s.removeAll(ctx, outside, touched); err != nil {
+	if err := s.removeAll(ctx, outside, touched, &res); err != nil {
 		return res, err
 	}
 	res.Removed = len(outside)
@@ -121,6 +141,9 @@ func (r *Result) add(o Result) {
 	r.NeedsProbe += o.NeedsProbe
 	r.ArtChanged += o.ArtChanged
 	r.Retry = append(r.Retry, o.Retry...)
+	for id, d := range o.Albums {
+		r.album(id, d)
+	}
 }
 
 func (s *Scanner) rootOf(path string) string { return rootFor(s.roots, path) }
@@ -178,7 +201,7 @@ func (s *Scanner) scanScope(ctx context.Context, root, scope string) (Result, er
 	if err := ctx.Err(); err != nil {
 		return res, err
 	}
-	if err := s.removeAll(ctx, removed, touched); err != nil {
+	if err := s.removeAll(ctx, removed, touched, &res); err != nil {
 		return res, err
 	}
 	res.Removed += len(removed)
@@ -213,15 +236,19 @@ func (s *Scanner) ingest(ctx context.Context, root string, work []string, known 
 		if len(batch) == 0 {
 			return nil
 		}
+		var staged Result
 		err := s.st.InTx(ctx, func(q *db.Queries) error {
 			for _, f := range batch {
-				if err := s.upsert(ctx, q, f, known, cache, touched, res); err != nil {
+				if err := s.upsert(ctx, q, f, known, cache, touched, &staged); err != nil {
 					return err
 				}
 			}
 			return nil
 		})
 		batch = batch[:0]
+		if err == nil {
+			res.add(staged)
+		}
 		return err
 	}
 	for r := range results {
@@ -246,18 +273,23 @@ func (s *Scanner) ingest(ctx context.Context, root string, work []string, known 
 	return flush()
 }
 
-func (s *Scanner) removeAll(ctx context.Context, removed []string, touched map[int64]bool) error {
+func (s *Scanner) removeAll(ctx context.Context, removed []string, touched map[int64]bool, res *Result) error {
 	if len(removed) == 0 {
 		return nil
 	}
-	return s.st.InTx(ctx, func(q *db.Queries) error {
+	var staged Result
+	err := s.st.InTx(ctx, func(q *db.Queries) error {
 		for _, path := range removed {
-			if err := s.remove(ctx, q, path, touched); err != nil {
+			if err := s.remove(ctx, q, path, touched, &staged); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+	if err == nil {
+		res.add(staged)
+	}
+	return err
 }
 
 func drain[T any](ch <-chan T) {
@@ -547,11 +579,12 @@ func (s *Scanner) upsert(ctx context.Context, q *db.Queries, f scanned, known ma
 		res.Updated++
 	} else {
 		res.Added++
+		res.album(album.Int64, AlbumDelta{Tracks: 1, Album: m.Album, Artist: firstNonEmpty(m.AlbumArtist, m.Artist)})
 	}
 	return nil
 }
 
-func (s *Scanner) remove(ctx context.Context, q *db.Queries, path string, touched map[int64]bool) error {
+func (s *Scanner) remove(ctx context.Context, q *db.Queries, path string, touched map[int64]bool, res *Result) error {
 	f, err := q.GetLocalFile(ctx, path)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
@@ -559,13 +592,19 @@ func (s *Scanner) remove(ctx context.Context, q *db.Queries, path string, touche
 	if err != nil {
 		return err
 	}
+	var album int64
 	if t, err := q.GetTrack(ctx, f.TrackID); err == nil && t.AlbumID.Valid {
-		touched[t.AlbumID.Int64] = true
+		album = t.AlbumID.Int64
+		touched[album] = true
 	}
 	if err := q.RemoveTrack(ctx, db.RemoveTrackParams{ID: f.TrackID, Now: s.now().UnixMilli()}); err != nil {
 		return err
 	}
-	return q.DeleteLocalFile(ctx, path)
+	if err := q.DeleteLocalFile(ctx, path); err != nil {
+		return err
+	}
+	res.album(album, AlbumDelta{Tracks: -1})
+	return nil
 }
 
 func (s *Scanner) touchAlbumsIn(ctx context.Context, dir string, touched map[int64]bool) error {

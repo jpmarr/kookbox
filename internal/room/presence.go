@@ -130,13 +130,9 @@ func (r *Room) refreshProfile(user string) {
 }
 
 func (r *Room) broadcastMemberChanged(user string) {
-	ev := &kookboxv1.Event{RoomId: r.cfg.Slug, AtUnixMs: time.Now().UnixMilli(),
-		Body: &kookboxv1.Event_MemberChanged{MemberChanged: &kookboxv1.MemberChanged{UserId: user}}}
-	for sub := range r.subs {
-		if !sub.Deliver(ev) {
-			r.dropSub(sub)
-		}
-	}
+	r.broadcastUnsequenced(func(ev *kookboxv1.Event) {
+		ev.Body = &kookboxv1.Event_MemberChanged{MemberChanged: &kookboxv1.MemberChanged{UserId: user}}
+	}, nil)
 }
 
 func (r *Room) publishPresence(id string, e *presence, online bool) {

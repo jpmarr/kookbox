@@ -70,6 +70,7 @@ message Poll {
   repeated string skip_user_ids = 5;
   // Unspecified while the poll runs.
   PollOutcome outcome = 6;
+  string started_by_name = 7;
 }
 
 message BanTarget {
@@ -84,6 +85,7 @@ message BanInfo {
   BanTarget target = 1;
   optional int64 until_unix_ms = 2;
   string by_user_id = 3;
+  string by_name = 4;
 }
 
 enum Weekday {

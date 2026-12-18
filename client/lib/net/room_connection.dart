@@ -210,6 +210,7 @@ class RoomConnection {
       policyWindows: true,
       progress: true,
       roomEvents: true,
+      musicAdded: true,
     );
     if (resume) {
       join

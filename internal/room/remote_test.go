@@ -205,7 +205,7 @@ func TestBanNeverFetchesARemoteTrack(t *testing.T) {
 			t.Fatalf("ban of a library track from an unavailable source: %v", e)
 		}
 		var info *kookboxv1.BanInfo
-		f.r.do(func() { info = banInfo(f.r.bans[BanTarget{TrackID: 50}]) })
+		f.r.do(func() { info = f.r.banInfo(f.r.bans[BanTarget{TrackID: 50}]) })
 		if got := info.GetTarget().GetTrack(); got.GetSource() != "remote" || got.GetId() != "abc" {
 			t.Fatalf("ban info ref %v", got)
 		}

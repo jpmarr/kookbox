@@ -133,6 +133,19 @@ func (r *Room) Vote(ctx context.Context, p auth.Principal, req *kookboxv1.Vote) 
 	}
 }
 
+func (r *Room) pollProto(p *poll) *kookboxv1.Poll {
+	pp := p.proto()
+	pp.StartedByName = r.nameOf(p.startedBy)
+	return pp
+}
+
+func (r *Room) nameOf(userID string) string {
+	if userID == "" {
+		return ""
+	}
+	return r.cfg.Names(userID)
+}
+
 func (r *Room) render(e *Entry) *kookboxv1.QueueEntry {
 	if e == nil {
 		return nil
@@ -151,7 +164,7 @@ func (r *Room) render(e *Entry) *kookboxv1.QueueEntry {
 		qe.DedicatedToAvatar = &a
 	}
 	if p := r.polls[e.key()]; p != nil {
-		qe.Poll = p.proto()
+		qe.Poll = r.pollProto(p)
 	}
 	return qe
 }
@@ -329,13 +342,13 @@ func (r *Room) startPoll(e *Entry, by string) {
 	p.timer = time.AfterFunc(r.cfg.PollDuration, func() { r.mb.post(msgPollEnd{entry: key, id: id}) })
 	r.polls[key] = p
 	r.publish(func(ev *kookboxv1.Event) {
-		ev.Body = &kookboxv1.Event_PollStarted{PollStarted: &kookboxv1.PollStarted{EntryId: key, Poll: p.proto()}}
+		ev.Body = &kookboxv1.Event_PollStarted{PollStarted: &kookboxv1.PollStarted{EntryId: key, Poll: r.pollProto(p)}}
 	})
 }
 
 func (r *Room) publishPollEnded(key string, p *poll) {
 	r.publish(func(ev *kookboxv1.Event) {
-		ev.Body = &kookboxv1.Event_PollEnded{PollEnded: &kookboxv1.PollEnded{EntryId: key, Poll: p.proto()}}
+		ev.Body = &kookboxv1.Event_PollEnded{PollEnded: &kookboxv1.PollEnded{EntryId: key, Poll: r.pollProto(p)}}
 	})
 }
 

@@ -24,12 +24,23 @@ func (r *Room) publish(body func(*kookboxv1.Event)) {
 	}
 }
 
+// broadcastUnsequenced sends a zero-seq event, kept out of the replay ring, to the subscriptions wants accepts (all when nil).
+func (r *Room) broadcastUnsequenced(body func(*kookboxv1.Event), wants func(gateway.Subscription) bool) {
+	ev := &kookboxv1.Event{RoomId: r.cfg.Slug, AtUnixMs: time.Now().UnixMilli()}
+	body(ev)
+	for sub := range r.subs {
+		if (wants == nil || wants(sub)) && !sub.Deliver(ev) {
+			r.dropSub(sub)
+		}
+	}
+}
+
 func (r *Room) publishQueue(reason kookboxv1.QueueChangeReason, by string, ops []*kookboxv1.QueueOp) {
 	if len(ops) == 0 {
 		return
 	}
 	r.publish(func(ev *kookboxv1.Event) {
-		ev.Body = &kookboxv1.Event_QueueChanged{QueueChanged: &kookboxv1.QueueChanged{Reason: reason, ByUserId: by, Ops: ops}}
+		ev.Body = &kookboxv1.Event_QueueChanged{QueueChanged: &kookboxv1.QueueChanged{Reason: reason, ByUserId: by, ByName: r.nameOf(by), Ops: ops}}
 	})
 }
 

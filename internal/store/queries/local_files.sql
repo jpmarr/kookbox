@@ -46,3 +46,6 @@ WHERE lf.path > @lo AND lf.path < @hi AND t.album_id IS NOT NULL AND t.removed_a
 
 -- name: ListLocalFilePaths :many
 SELECT path FROM local_files ORDER BY path;
+
+-- name: HasLocalFiles :one
+SELECT EXISTS (SELECT 1 FROM local_files);

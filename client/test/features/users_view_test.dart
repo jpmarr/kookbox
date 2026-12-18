@@ -86,7 +86,9 @@ Future<(FakeBrowser, FakeTransport)> openUsers(
   t.pushEvent(online(2, 'u_jo', 'jo'));
   t.pushEvent(online(3, 'u_al', 'Alice'));
   t.pushEvent(online(4, 'dev:owner', 'Olive'));
-  await tester.pump();
+  for (var i = 0; i < 3; i++) {
+    await tester.pump(const Duration(seconds: 3));
+  }
   await tester.tap(find.byTooltip('Users'));
   await tester.pumpAndSettle();
   return (browser, t);

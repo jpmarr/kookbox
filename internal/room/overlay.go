@@ -13,6 +13,7 @@ import (
 
 	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
 	"github.com/jpmarr/kookbox/internal/auth"
+	"github.com/jpmarr/kookbox/internal/gateway"
 	"github.com/jpmarr/kookbox/internal/rules"
 	"github.com/jpmarr/kookbox/internal/theme"
 )
@@ -716,11 +717,7 @@ func (r *Room) zoneName(now time.Time) string {
 }
 
 func (r *Room) broadcastEventsChanged() {
-	ev := &kookboxv1.Event{RoomId: r.cfg.Slug, AtUnixMs: time.Now().UnixMilli(),
-		Body: &kookboxv1.Event_RoomEventsChanged{RoomEventsChanged: &kookboxv1.RoomEventsChanged{}}}
-	for sub := range r.subs {
-		if sub.RoomEvents() && !sub.Deliver(ev) {
-			r.dropSub(sub)
-		}
-	}
+	r.broadcastUnsequenced(func(ev *kookboxv1.Event) {
+		ev.Body = &kookboxv1.Event_RoomEventsChanged{RoomEventsChanged: &kookboxv1.RoomEventsChanged{}}
+	}, gateway.Subscription.RoomEvents)
 }

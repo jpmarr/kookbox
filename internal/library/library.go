@@ -35,8 +35,11 @@ type Options struct {
 	PollInterval      time.Duration
 	ReconcileInterval time.Duration
 	RetryBackoff      time.Duration
-	MaxRetries        int
-	Logger            *slog.Logger
+	// AnnounceQuiet and AnnounceMax bound how long additions gather before Additions reports them.
+	AnnounceQuiet time.Duration
+	AnnounceMax   time.Duration
+	MaxRetries    int
+	Logger        *slog.Logger
 
 	watcher watcher
 }
@@ -52,6 +55,8 @@ func (o *Options) defaults() {
 	set(&o.PollInterval, 30*time.Second)
 	set(&o.ReconcileInterval, time.Hour)
 	set(&o.RetryBackoff, 2*time.Second)
+	set(&o.AnnounceQuiet, 15*time.Second)
+	set(&o.AnnounceMax, 2*time.Minute)
 	if o.MaxRetries <= 0 {
 		o.MaxRetries = 5
 	}
@@ -69,6 +74,7 @@ type Library struct {
 	scanner    *Scanner
 	log        *slog.Logger
 	changes    chan Changed
+	announce   *announcer
 	ready      chan struct{}
 	configured []string
 	pruned     bool
@@ -103,6 +109,7 @@ func New(st *store.Store, opts Options) (*Library, error) {
 		scanner:    NewScanner(st, opts.Roots, opts.Logger),
 		log:        opts.Logger,
 		changes:    make(chan Changed, 1),
+		announce:   newAnnouncer(opts.AnnounceQuiet, opts.AnnounceMax),
 		ready:      make(chan struct{}),
 	}, nil
 }
@@ -147,6 +154,7 @@ func (l *Library) prune(ctx context.Context) {
 		return
 	}
 	l.pruned = true
+	l.announce.add(res.Albums)
 	if res.Removed > 0 {
 		l.log.Info("library: removed tracks outside the configured roots", "count", res.Removed)
 	}
@@ -157,6 +165,10 @@ func (l *Library) prune(ctx context.Context) {
 
 // Changes delivers coalesced change summaries, at most one per ChangeWindow. Unread summaries are merged.
 func (l *Library) Changes() <-chan Changed { return l.changes }
+
+// Additions delivers what was newly added, once additions stop arriving. Unread summaries are merged.
+// The initial reconcile of an empty library is not reported.
+func (l *Library) Additions() <-chan Additions { return l.announce.out }
 
 // Ready is closed once the initial reconcile of every root has finished.
 func (l *Library) Ready() <-chan struct{} { return l.ready }
@@ -174,6 +186,7 @@ type follower struct {
 	pending   map[string]time.Time
 	retries   map[string]retry
 	wakeProbe chan struct{}
+	silent    bool
 }
 
 func signal(ch chan struct{}) {
@@ -195,6 +208,7 @@ func (l *Library) Run(ctx context.Context) error {
 			l.timer.Stop()
 		}
 		l.mu.Unlock()
+		l.announce.stop()
 	}()
 
 	l.prune(ctx)
@@ -213,7 +227,9 @@ func (l *Library) Run(ctx context.Context) error {
 	}
 
 	l.prune(ctx)
+	f.silent = !l.hasFiles(ctx)
 	f.scan(ctx, true, l.opts.Roots)
+	f.silent = false
 	close(l.ready)
 	signal(f.wakeProbe)
 
@@ -293,6 +309,9 @@ func (f *follower) scan(ctx context.Context, full bool, scopes []string) Result 
 	l := f.l
 	start := time.Now()
 	res, err := l.scanner.Scan(ctx, scopes...)
+	if !f.silent {
+		l.announce.add(res.Albums)
+	}
 	if err != nil {
 		if ctx.Err() == nil {
 			l.log.Error("library: scan failed", "err", err)
@@ -321,6 +340,11 @@ func (f *follower) scan(ctx context.Context, full bool, scopes []string) Result 
 		signal(f.wakeProbe)
 	}
 	return res
+}
+
+func (l *Library) hasFiles(ctx context.Context) bool {
+	has, err := l.scanner.st.HasLocalFiles(ctx)
+	return err != nil || has
 }
 
 func (l *Library) emit(c Changed) {

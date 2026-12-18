@@ -713,7 +713,9 @@ type JoinRoom struct {
 	PolicyWindows bool                   `protobuf:"varint,4,opt,name=policy_windows,json=policyWindows,proto3" json:"policy_windows,omitempty"`
 	Progress      bool                   `protobuf:"varint,5,opt,name=progress,proto3" json:"progress,omitempty"`
 	// Opts in to RoomEventsChanged.
-	RoomEvents    bool `protobuf:"varint,6,opt,name=room_events,json=roomEvents,proto3" json:"room_events,omitempty"`
+	RoomEvents bool `protobuf:"varint,6,opt,name=room_events,json=roomEvents,proto3" json:"room_events,omitempty"`
+	// Opts in to MusicAdded.
+	MusicAdded    bool `protobuf:"varint,7,opt,name=music_added,json=musicAdded,proto3" json:"music_added,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -786,6 +788,13 @@ func (x *JoinRoom) GetProgress() bool {
 func (x *JoinRoom) GetRoomEvents() bool {
 	if x != nil {
 		return x.RoomEvents
+	}
+	return false
+}
+
+func (x *JoinRoom) GetMusicAdded() bool {
+	if x != nil {
+		return x.MusicAdded
 	}
 	return false
 }
@@ -3954,7 +3963,7 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"listCharts\x123\n" +
 	"\tget_chart\x18\x1e \x01(\v2\x14.kookbox.v1.GetChartH\x00R\bgetChart\x12H\n" +
 	"\x10clear_dedication\x18\x1f \x01(\v2\x1b.kookbox.v1.ClearDedicationH\x00R\x0fclearDedicationB\x06\n" +
-	"\x04kind\"\xb8\x01\n" +
+	"\x04kind\"\xd9\x01\n" +
 	"\bJoinRoom\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x14\n" +
 	"\x05epoch\x18\x02 \x01(\tR\x05epoch\x12\x19\n" +
@@ -3962,7 +3971,9 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\x0epolicy_windows\x18\x04 \x01(\bR\rpolicyWindows\x12\x1a\n" +
 	"\bprogress\x18\x05 \x01(\bR\bprogress\x12\x1f\n" +
 	"\vroom_events\x18\x06 \x01(\bR\n" +
-	"roomEvents\"\xfb\x01\n" +
+	"roomEvents\x12\x1f\n" +
+	"\vmusic_added\x18\a \x01(\bR\n" +
+	"musicAdded\"\xfb\x01\n" +
 	"\aRequest\x12\x1e\n" +
 	"\n" +
 	"dedication\x18\x01 \x01(\tR\n" +

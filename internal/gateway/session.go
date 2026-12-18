@@ -391,7 +391,7 @@ func (s *session) join(id string, j *kookboxv1.JoinRoom) {
 			s.roomSlug.Store(nil)
 		}
 	}()
-	sub := &subscription{s: s, commandID: id, answered: make(chan bool, 1), policyWindows: j.GetPolicyWindows(), progress: j.GetProgress(), roomEvents: j.GetRoomEvents()}
+	sub := &subscription{s: s, commandID: id, answered: make(chan bool, 1), policyWindows: j.GetPolicyWindows(), progress: j.GetProgress(), roomEvents: j.GetRoomEvents(), musicAdded: j.GetMusicAdded()}
 	room.Join(sub, j.GetEpoch(), j.GetLastSeq())
 
 	timer := time.NewTimer(joinTimeout)
@@ -447,6 +447,7 @@ type subscription struct {
 	policyWindows bool
 	progress      bool
 	roomEvents    bool
+	musicAdded    bool
 
 	mu    sync.Mutex
 	state int
@@ -477,6 +478,8 @@ func (sub *subscription) PolicyWindows() bool { return sub.policyWindows }
 func (sub *subscription) Progress() bool { return sub.progress }
 
 func (sub *subscription) RoomEvents() bool { return sub.roomEvents }
+
+func (sub *subscription) MusicAdded() bool { return sub.musicAdded }
 
 func (sub *subscription) Joined(ok *kookboxv1.JoinRoomResult, e *kookboxv1.Error) bool {
 	sub.mu.Lock()

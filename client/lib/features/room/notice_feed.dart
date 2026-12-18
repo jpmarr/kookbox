@@ -15,6 +15,7 @@ import '../../ui/toast_queue.dart';
 
 const _echoWindow = Duration(seconds: 10);
 const _membersRefresh = Duration(seconds: 30);
+const _returnWindow = Duration(seconds: 60);
 
 /// Turns live room events into toasts and status flashes; it draws nothing itself.
 class RoomNoticeFeed extends ConsumerStatefulWidget {
@@ -45,6 +46,10 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
   final _heard = <String, String>{};
   final _heardAvatar = <String, String?>{};
   DateTime? _membersAt;
+  String _epoch = '';
+  Map<String, PresentUser> _roster = const {};
+  Set<String> _returning = {};
+  DateTime? _returningUntil;
   late final ToastQueue _toasts;
   late final ToastInset _inset;
 
@@ -92,11 +97,13 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
   void _onView(RoomView? prev, RoomView next) {
     _reconcileOffers(next);
     _learnNames(next.room);
+    _trackRoster(next.room);
     final event = next.event;
     if (prev == null ||
         event == null ||
         next.replayed ||
-        next.status != LinkStatus.live) {
+        next.status != LinkStatus.live ||
+        _returned(event)) {
       return;
     }
     final ctx = _context(next);
@@ -111,13 +118,35 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
                 StatusData(
                   glyph: n.glyph,
                   label: n.label,
-                  actor: _actor(n.actorId, null),
+                  actor: _actor(n.actorId, n.actorName),
                 ),
               );
         case RetractNotice():
           _retract(n.tag);
       }
     }
+  }
+
+  void _trackRoster(RoomState room) {
+    final epoch = room.epoch;
+    if (epoch.isEmpty) return;
+    if (epoch != _epoch) {
+      if (_epoch.isNotEmpty) {
+        _returning = {..._roster.keys};
+        _returningUntil = clock.now().add(_returnWindow);
+      }
+      _epoch = epoch;
+    }
+    _roster = room.present;
+  }
+
+  /// Whether [event] is someone from before a server restart coming back.
+  bool _returned(Event event) {
+    if (event.whichBody() != Event_Body.presenceChanged) return false;
+    final p = event.presenceChanged;
+    final until = _returningUntil;
+    if (!p.online || until == null || clock.now().isAfter(until)) return false;
+    return _returning.remove(p.user.userId);
   }
 
   void _reconcileOffers(RoomView view) {
@@ -147,6 +176,7 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
     for (final e in live) {
       heard(e.requestedByUserId, e.requestedByName);
       heard(e.dedicatedToUserId, e.dedicatedToName);
+      if (e.hasPoll()) heard(e.poll.startedByUserId, e.poll.startedByName);
     }
     _learnAvatars(live, fresh: true);
     _learnAvatars([for (final p in room.played) p.entry], fresh: false);
@@ -202,7 +232,7 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
         n.runs,
         kind: n.kind,
         detail: n.detail,
-        actor: _actor(n.actorId, n.actorName),
+        actor: _actor(n.actorId, n.actorName, n.actorAvatar),
         tag: tag,
         actions: offer == null
             ? const []
@@ -223,7 +253,7 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
     );
   }
 
-  ActorData? _actor(String? userId, String? name) {
+  ActorData? _actor(String? userId, String? name, [String? fallbackAvatar]) {
     if (userId == null || userId.isEmpty) return null;
     final session = ref.read(sessionProvider);
     if (userId == session.userId) {
@@ -237,7 +267,8 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
     final present = ref.read(roomProvider(widget.roomId)).room.present[userId];
     if (m == null && present == null) _refreshMembers();
     final known = m?.name ?? present?.name ?? _heard[userId] ?? name;
-    final avatar = m?.avatar ?? present?.avatar ?? _heardAvatar[userId];
+    final avatar =
+        m?.avatar ?? present?.avatar ?? _heardAvatar[userId] ?? fallbackAvatar;
     return ActorData(
       name: known == null || known.isEmpty ? 'Someone' : known,
       avatar: avatar == null || avatar.isEmpty ? null : avatar,

@@ -554,6 +554,7 @@ type Poll struct {
 	SkipUserIds     []string               `protobuf:"bytes,5,rep,name=skip_user_ids,json=skipUserIds,proto3" json:"skip_user_ids,omitempty"`
 	// Unspecified while the poll runs.
 	Outcome       PollOutcome `protobuf:"varint,6,opt,name=outcome,proto3,enum=kookbox.v1.PollOutcome" json:"outcome,omitempty"`
+	StartedByName string      `protobuf:"bytes,7,opt,name=started_by_name,json=startedByName,proto3" json:"started_by_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -628,6 +629,13 @@ func (x *Poll) GetOutcome() PollOutcome {
 		return x.Outcome
 	}
 	return PollOutcome_POLL_OUTCOME_UNSPECIFIED
+}
+
+func (x *Poll) GetStartedByName() string {
+	if x != nil {
+		return x.StartedByName
+	}
+	return ""
 }
 
 type BanTarget struct {
@@ -718,6 +726,7 @@ type BanInfo struct {
 	Target        *BanTarget             `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
 	UntilUnixMs   *int64                 `protobuf:"varint,2,opt,name=until_unix_ms,json=untilUnixMs,proto3,oneof" json:"until_unix_ms,omitempty"`
 	ByUserId      string                 `protobuf:"bytes,3,opt,name=by_user_id,json=byUserId,proto3" json:"by_user_id,omitempty"`
+	ByName        string                 `protobuf:"bytes,4,opt,name=by_name,json=byName,proto3" json:"by_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -769,6 +778,13 @@ func (x *BanInfo) GetUntilUnixMs() int64 {
 func (x *BanInfo) GetByUserId() string {
 	if x != nil {
 		return x.ByUserId
+	}
+	return ""
+}
+
+func (x *BanInfo) GetByName() string {
+	if x != nil {
+		return x.ByName
 	}
 	return ""
 }
@@ -1520,7 +1536,7 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"\x12_requested_by_nameB\x14\n" +
 	"\x12_dedicated_to_nameB\x16\n" +
 	"\x14_requested_by_avatarB\x16\n" +
-	"\x14_dedicated_to_avatar\"\xf6\x01\n" +
+	"\x14_dedicated_to_avatar\"\x9e\x02\n" +
 	"\x04Poll\x12+\n" +
 	"\x12started_by_user_id\x18\x01 \x01(\tR\x0fstartedByUserId\x12%\n" +
 	"\x0fends_at_unix_ms\x18\x02 \x01(\x03R\fendsAtUnixMs\x12\x1f\n" +
@@ -1528,16 +1544,18 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"durationMs\x12\"\n" +
 	"\rkeep_user_ids\x18\x04 \x03(\tR\vkeepUserIds\x12\"\n" +
 	"\rskip_user_ids\x18\x05 \x03(\tR\vskipUserIds\x121\n" +
-	"\aoutcome\x18\x06 \x01(\x0e2\x17.kookbox.v1.PollOutcomeR\aoutcome\"^\n" +
+	"\aoutcome\x18\x06 \x01(\x0e2\x17.kookbox.v1.PollOutcomeR\aoutcome\x12&\n" +
+	"\x0fstarted_by_name\x18\a \x01(\tR\rstartedByName\"^\n" +
 	"\tBanTarget\x12\x19\n" +
 	"\auser_id\x18\x01 \x01(\tH\x00R\x06userId\x12,\n" +
 	"\x05track\x18\x02 \x01(\v2\x14.kookbox.v1.TrackRefH\x00R\x05trackB\b\n" +
-	"\x06target\"\x91\x01\n" +
+	"\x06target\"\xaa\x01\n" +
 	"\aBanInfo\x12-\n" +
 	"\x06target\x18\x01 \x01(\v2\x15.kookbox.v1.BanTargetR\x06target\x12'\n" +
 	"\runtil_unix_ms\x18\x02 \x01(\x03H\x00R\vuntilUnixMs\x88\x01\x01\x12\x1c\n" +
 	"\n" +
-	"by_user_id\x18\x03 \x01(\tR\bbyUserIdB\x10\n" +
+	"by_user_id\x18\x03 \x01(\tR\bbyUserId\x12\x17\n" +
+	"\aby_name\x18\x04 \x01(\tR\x06byNameB\x10\n" +
 	"\x0e_until_unix_ms\":\n" +
 	"\n" +
 	"PolicySpec\x12,\n" +

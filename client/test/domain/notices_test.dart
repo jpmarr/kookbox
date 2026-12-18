@@ -537,4 +537,154 @@ void main() {
     expect(ctx.nameOf('u_x'), 'Someone');
     expect(ctx.nameOf(''), 'Someone');
   });
+
+  group('presence', () {
+    Event presence(
+      String id,
+      bool online, {
+      String name = '',
+      String avatar = '',
+    }) => ev(
+      (e) => e.presenceChanged = PresenceChanged(
+        user: PresentUser(userId: id, name: name, avatar: avatar),
+        online: online,
+      ),
+    );
+    RoomState withPresent(List<String> ids) => RoomState(
+      roomId: 'main',
+      epoch: 'e1',
+      present: {for (final id in ids) id: PresentUser(userId: id)},
+    );
+
+    test('arrivals and departures name the user and carry the avatar', () {
+      final on = notices(
+        withPresent([]),
+        presence('u_kim', true, name: 'Kim', avatar: 'star:kim'),
+      );
+      expect(texts(on), ['**Kim** connected']);
+      final t = on.single as ToastNotice;
+      expect(t.actorAvatar, 'star:kim');
+      expect(t.tag, presenceTag('u_kim', online: true));
+
+      final off = notices(withPresent(['u_ali']), presence('u_ali', false));
+      expect(texts(off), ['**Ali** disconnected']);
+      expect((off.single as ToastNotice).tag, isNot(t.tag));
+    });
+
+    test('profile updates and my own presence are silent', () {
+      expect(notices(withPresent(['u_ali']), presence('u_ali', true)), isEmpty);
+      expect(notices(withPresent([]), presence(me, true)), isEmpty);
+      expect(notices(withPresent([]), presence('u_kim', false)), isEmpty);
+    });
+  });
+
+  group('new music', () {
+    List<String> said(MusicAdded m) =>
+        texts(notices(room(), ev((e) => e.musicAdded = m)));
+
+    test('names the album, else the artist, else just the count', () {
+      final album =
+          notices(
+                room(),
+                ev(
+                  (e) => e.musicAdded = MusicAdded(
+                    tracks: 12,
+                    album: 'Parklife',
+                    artist: 'Blur',
+                  ),
+                ),
+              ).single
+              as ToastNotice;
+      expect(album.runs.join(), 'New music: **12 tracks** from **Parklife**');
+      expect(album.detail, 'Blur');
+      expect(album.actorId, isNull);
+      expect(said(MusicAdded(tracks: 3, artist: 'Blur')), [
+        'New music: **3 tracks** by **Blur**',
+      ]);
+      expect(said(MusicAdded(tracks: 1)), ['New music: **1 track**']);
+    });
+  });
+
+  group('names from the event', () {
+    test('every actor-bearing event falls back to its own name', () {
+      const stranger = 'u_gone';
+      final skip = notices(
+        room(queue: [entry('a', title: 'Dreams')]),
+        ev(
+          (e) => e.queueChanged = QueueChanged(
+            reason:
+                QueueChangeReason.QUEUE_CHANGE_REASON_UPCOMING_TRACK_SKIPPED,
+            byUserId: stranger,
+            byName: 'Gone',
+            ops: [QueueOp(remove: QueueRemove(entryId: 'a'))],
+          ),
+        ),
+      );
+      expect(texts(skip), ['**Gone** skipped **Dreams**']);
+
+      final started = notices(
+        room(queue: [entry('a', title: 'Dreams')]),
+        ev(
+          (e) => e.pollStarted = PollStarted(
+            entryId: 'a',
+            poll: poll(by: stranger)..startedByName = 'Gone',
+          ),
+        ),
+      );
+      expect(texts(started).single, startsWith('**Gone** wants to skip'));
+
+      final banned = notices(
+        room(),
+        ev(
+          (e) => e.banned = Banned(
+            ban: BanInfo(
+              target: BanTarget(userId: 'u_ali'),
+              byUserId: stranger,
+              byName: 'Gone',
+            ),
+          ),
+        ),
+      );
+      expect(texts(banned), ['**Gone** banned **Ali**']);
+
+      final unbanned = notices(
+        room(),
+        ev(
+          (e) => e.unbanned = Unbanned(
+            target: BanTarget(userId: 'u_ali'),
+            byUserId: stranger,
+            byName: 'Gone',
+          ),
+        ),
+      );
+      expect(texts(unbanned), ['**Gone** unbanned **Ali**']);
+
+      final paused =
+          notices(
+                room(),
+                ev(
+                  (e) => e.transportChanged = TransportChanged(
+                    paused: true,
+                    byUserId: stranger,
+                    byName: 'Gone',
+                  ),
+                ),
+              ).single
+              as StatusNotice;
+      expect(paused.actorName, 'Gone');
+      final volume =
+          notices(
+                room(),
+                ev(
+                  (e) => e.volumeChanged = VolumeChanged(
+                    volume: 40,
+                    byUserId: stranger,
+                    byName: 'Gone',
+                  ),
+                ),
+              ).single
+              as StatusNotice;
+      expect(volume.actorName, 'Gone');
+    });
+  });
 }

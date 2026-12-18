@@ -225,4 +225,82 @@ void main() {
     expect(find.byKey(const Key('toast-action-Keep')), findsNothing);
     expect(find.text('Sam banned you'), findsOneWidget);
   });
+
+  group('presence', () {
+    Event presence(int seq, String id, bool online) => at(
+      seq,
+      (e) => e.presenceChanged = PresenceChanged(
+        user: PresentUser(
+          userId: id,
+          name: id == 'u_kim' ? 'Kim' : 'Zed',
+          avatar: 'rocket_launch:green',
+        ),
+        online: online,
+      ),
+    );
+
+    Future<void> showAndClear(WidgetTester tester) async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+    }
+
+    testWidgets('a departure toasts with the avatar from the event', (
+      tester,
+    ) async {
+      final t = await liveRoom(tester);
+      t.pushEvent(presence(2, 'u_kim', true));
+      await showAndClear(tester);
+      expect(find.text('Kim connected'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      t.pushEvent(presence(3, 'u_kim', false));
+      await showAndClear(tester);
+      expect(find.text('Kim disconnected'), findsOneWidget);
+      final toast = find
+          .ancestor(
+            of: find.text('Kim disconnected'),
+            matching: find.byType(Row),
+          )
+          .last;
+      expect(
+        find.descendant(of: toast, matching: find.byIcon(Icons.rocket_launch)),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('after a server restart, returning users come back quietly', (
+      tester,
+    ) async {
+      final t = await liveRoom(tester);
+      t.pushEvent(presence(2, 'u_kim', true));
+      await showAndClear(tester);
+      await tester.pump(const Duration(seconds: 11));
+      t.pushEvent(
+        Event(
+          roomId: 'main',
+          seq: Int64(1),
+          snapshot: Snapshot(epoch: 'e2'),
+        ),
+      );
+      await tester.pump();
+      t.pushEvent(presence(2, 'u_kim', true));
+      await showAndClear(tester);
+      expect(find.text('Kim connected'), findsNothing);
+      t.pushEvent(presence(3, 'u_zed', true));
+      await showAndClear(tester);
+      expect(find.text('Zed connected'), findsOneWidget);
+    });
+  });
+
+  testWidgets('new music toasts', (tester) async {
+    final t = await liveRoom(tester);
+    t.pushEvent(
+      Event(
+        roomId: 'main',
+        musicAdded: MusicAdded(tracks: 12, album: 'Parklife', artist: 'Blur'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(rich('New music: 12 tracks from Parklife'), findsOneWidget);
+  });
 }

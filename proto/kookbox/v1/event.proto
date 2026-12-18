@@ -37,6 +37,8 @@ message Event {
     RoomEventsChanged room_events_changed = 28;
     // Per-connection: zero seq, not replayed; sent to a listener on a resumed join.
     MyRating my_rating = 29;
+    // Zero seq, not replayed; only for clients that set JoinRoom.music_added.
+    MusicAdded music_added = 30;
   }
 }
 
@@ -75,6 +77,13 @@ message MemberChanged {
 }
 
 message RoomEventsChanged {}
+
+// Tracks newly in the local library; album and artist are set when they all share one.
+message MusicAdded {
+  uint32 tracks = 1;
+  string album = 2;
+  string artist = 3;
+}
 
 message ThemeChanged {
   ResolvedTheme theme = 1;
@@ -119,6 +128,7 @@ message QueueChanged {
   QueueChangeReason reason = 1;
   string by_user_id = 2;
   repeated QueueOp ops = 3;
+  string by_name = 4;
 }
 
 message QueueOp {
@@ -180,6 +190,7 @@ message TransportChanged {
   string by_user_id = 2;
   // Set when the change was made outside kookbox, e.g. "spotify"; by_user_id is then empty.
   string via = 3;
+  string by_name = 4;
 }
 
 message VolumeChanged {
@@ -187,6 +198,7 @@ message VolumeChanged {
   string by_user_id = 2;
   // Set when the change was made outside kookbox, e.g. "spotify"; by_user_id is then empty.
   string via = 3;
+  string by_name = 4;
 }
 
 message StallChanged {
@@ -227,6 +239,7 @@ message Banned {
 message Unbanned {
   BanTarget target = 1;
   string by_user_id = 2;
+  string by_name = 3;
 }
 
 // What the user's quota policies allow now, for clients that asked on JoinRoom.

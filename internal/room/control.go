@@ -256,7 +256,7 @@ func (r *Room) assertTransport() {
 
 func (r *Room) publishTransport(by, via string) {
 	r.publish(func(ev *kookboxv1.Event) {
-		ev.Body = &kookboxv1.Event_TransportChanged{TransportChanged: &kookboxv1.TransportChanged{Paused: r.paused, ByUserId: by, Via: via}}
+		ev.Body = &kookboxv1.Event_TransportChanged{TransportChanged: &kookboxv1.TransportChanged{Paused: r.paused, ByUserId: by, Via: via, ByName: r.nameOf(by)}}
 	})
 }
 
@@ -330,7 +330,7 @@ func (r *Room) setVolume(m msgVolume) error {
 	r.player.SetVolume(r.volume)
 	m.reply <- nil
 	r.publish(func(ev *kookboxv1.Event) {
-		ev.Body = &kookboxv1.Event_VolumeChanged{VolumeChanged: &kookboxv1.VolumeChanged{Volume: uint32(r.volume), ByUserId: m.by}}
+		ev.Body = &kookboxv1.Event_VolumeChanged{VolumeChanged: &kookboxv1.VolumeChanged{Volume: uint32(r.volume), ByUserId: m.by, ByName: r.nameOf(m.by)}}
 	})
 	return nil
 }
@@ -381,7 +381,7 @@ func (r *Room) ban(ctx context.Context, m msgBan) error {
 	}
 	m.reply <- nil
 	r.publish(func(ev *kookboxv1.Event) {
-		ev.Body = &kookboxv1.Event_Banned{Banned: &kookboxv1.Banned{Ban: banInfo(b)}}
+		ev.Body = &kookboxv1.Event_Banned{Banned: &kookboxv1.Banned{Ban: r.banInfo(b)}}
 	})
 	if head == nil && len(queued) == 0 {
 		return nil
@@ -454,10 +454,10 @@ func (r *Room) expiredBans() []BanTarget {
 
 func (r *Room) lifted(targets []BanTarget, by string) {
 	for _, t := range targets {
-		info := banInfo(r.bans[t])
+		info := r.banInfo(r.bans[t])
 		delete(r.bans, t)
 		r.publish(func(ev *kookboxv1.Event) {
-			ev.Body = &kookboxv1.Event_Unbanned{Unbanned: &kookboxv1.Unbanned{Target: info.GetTarget(), ByUserId: by}}
+			ev.Body = &kookboxv1.Event_Unbanned{Unbanned: &kookboxv1.Unbanned{Target: info.GetTarget(), ByUserId: by, ByName: r.nameOf(by)}}
 		})
 	}
 	r.armBanTimer()
@@ -652,8 +652,8 @@ func (r *Room) publishStall(entryID string, pos *uint64) {
 	})
 }
 
-func banInfo(b Ban) *kookboxv1.BanInfo {
-	info := &kookboxv1.BanInfo{ByUserId: b.By}
+func (r *Room) banInfo(b Ban) *kookboxv1.BanInfo {
+	info := &kookboxv1.BanInfo{ByUserId: b.By, ByName: r.nameOf(b.By)}
 	if b.Target.UserID != "" {
 		info.Target = &kookboxv1.BanTarget{Target: &kookboxv1.BanTarget_UserId{UserId: b.Target.UserID}}
 	} else {
@@ -683,7 +683,7 @@ func (r *Room) activeBans() []*kookboxv1.BanInfo {
 	slices.SortFunc(targets, compareTargets)
 	out := make([]*kookboxv1.BanInfo, len(targets))
 	for i, t := range targets {
-		out[i] = banInfo(r.bans[t])
+		out[i] = r.banInfo(r.bans[t])
 	}
 	return out
 }

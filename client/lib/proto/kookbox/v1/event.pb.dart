@@ -43,6 +43,7 @@ enum Event_Body {
   memberChanged,
   roomEventsChanged,
   myRating,
+  musicAdded,
   notSet
 }
 
@@ -71,6 +72,7 @@ class Event extends $pb.GeneratedMessage {
     MemberChanged? memberChanged,
     RoomEventsChanged? roomEventsChanged,
     MyRating? myRating,
+    MusicAdded? musicAdded,
   }) {
     final result = Event._();
     if (roomId != null) result.roomId = roomId;
@@ -96,6 +98,7 @@ class Event extends $pb.GeneratedMessage {
     if (memberChanged != null) result.memberChanged = memberChanged;
     if (roomEventsChanged != null) result.roomEventsChanged = roomEventsChanged;
     if (myRating != null) result.myRating = myRating;
+    if (musicAdded != null) result.musicAdded = musicAdded;
     return result;
   }
 
@@ -129,6 +132,7 @@ class Event extends $pb.GeneratedMessage {
     27: Event_Body.memberChanged,
     28: Event_Body.roomEventsChanged,
     29: Event_Body.myRating,
+    30: Event_Body.musicAdded,
     0: Event_Body.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -155,7 +159,8 @@ class Event extends $pb.GeneratedMessage {
       26,
       27,
       28,
-      29
+      29,
+      30
     ])
     ..aOS(1, _omitFieldNames ? '' : 'roomId')
     ..a<$fixnum.Int64>(2, _omitFieldNames ? '' : 'seq', $pb.PbFieldType.OU6,
@@ -201,6 +206,8 @@ class Event extends $pb.GeneratedMessage {
         subBuilder: RoomEventsChanged.$_createMessage)
     ..aOM<MyRating>(29, _omitFieldNames ? '' : 'myRating',
         subBuilder: MyRating.$_createMessage)
+    ..aOM<MusicAdded>(30, _omitFieldNames ? '' : 'musicAdded',
+        subBuilder: MusicAdded.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -243,6 +250,7 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(27)
   @$pb.TagNumber(28)
   @$pb.TagNumber(29)
+  @$pb.TagNumber(30)
   Event_Body whichBody() => _Event_BodyByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -264,6 +272,7 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(27)
   @$pb.TagNumber(28)
   @$pb.TagNumber(29)
+  @$pb.TagNumber(30)
   void clearBody() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -518,6 +527,18 @@ class Event extends $pb.GeneratedMessage {
   void clearMyRating() => $_clearField(29);
   @$pb.TagNumber(29)
   MyRating ensureMyRating() => $_ensure(22);
+
+  /// Zero seq, not replayed; only for clients that set JoinRoom.music_added.
+  @$pb.TagNumber(30)
+  MusicAdded get musicAdded => $_getN(23);
+  @$pb.TagNumber(30)
+  set musicAdded(MusicAdded value) => $_setField(30, value);
+  @$pb.TagNumber(30)
+  $core.bool hasMusicAdded() => $_has(23);
+  @$pb.TagNumber(30)
+  void clearMusicAdded() => $_clearField(30);
+  @$pb.TagNumber(30)
+  MusicAdded ensureMusicAdded() => $_ensure(23);
 }
 
 /// The enclosing Event's seq is the boundary: the next event is seq + 1.
@@ -965,6 +986,86 @@ class RoomEventsChanged extends $pb.GeneratedMessage {
   static RoomEventsChanged? _defaultInstance;
 }
 
+/// Tracks newly in the local library; album and artist are set when they all share one.
+class MusicAdded extends $pb.GeneratedMessage {
+  factory MusicAdded({
+    $core.int? tracks,
+    $core.String? album,
+    $core.String? artist,
+  }) {
+    final result = MusicAdded._();
+    if (tracks != null) result.tracks = tracks;
+    if (album != null) result.album = album;
+    if (artist != null) result.artist = artist;
+    return result;
+  }
+
+  MusicAdded._();
+
+  factory MusicAdded.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      MusicAdded()..mergeFromBuffer(data, registry);
+  factory MusicAdded.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      MusicAdded()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'MusicAdded',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: MusicAdded.$_createMessage)
+    ..aI(1, _omitFieldNames ? '' : 'tracks', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(2, _omitFieldNames ? '' : 'album')
+    ..aOS(3, _omitFieldNames ? '' : 'artist')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MusicAdded clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MusicAdded copyWith(void Function(MusicAdded) updates) =>
+      super.copyWith((message) => updates(message as MusicAdded)) as MusicAdded;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use MusicAdded() / MusicAdded.new instead')
+  static MusicAdded create() => MusicAdded._();
+  static $pb.GeneratedMessage $_createMessage() => MusicAdded._();
+  @$core.override
+  MusicAdded createEmptyInstance() => MusicAdded._();
+  @$core.pragma('dart2js:noInline')
+  static MusicAdded getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<MusicAdded>(MusicAdded.$_createMessage);
+  static MusicAdded? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get tracks => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set tracks($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasTracks() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearTracks() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get album => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set album($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasAlbum() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearAlbum() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get artist => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set artist($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasArtist() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearArtist() => $_clearField(3);
+}
+
 class ThemeChanged extends $pb.GeneratedMessage {
   factory ThemeChanged({
     $0.ResolvedTheme? theme,
@@ -1243,11 +1344,13 @@ class QueueChanged extends $pb.GeneratedMessage {
     QueueChangeReason? reason,
     $core.String? byUserId,
     $core.Iterable<QueueOp>? ops,
+    $core.String? byName,
   }) {
     final result = QueueChanged._();
     if (reason != null) result.reason = reason;
     if (byUserId != null) result.byUserId = byUserId;
     if (ops != null) result.ops.addAll(ops);
+    if (byName != null) result.byName = byName;
     return result;
   }
 
@@ -1269,6 +1372,7 @@ class QueueChanged extends $pb.GeneratedMessage {
     ..aOS(2, _omitFieldNames ? '' : 'byUserId')
     ..pPM<QueueOp>(3, _omitFieldNames ? '' : 'ops',
         subBuilder: QueueOp.$_createMessage)
+    ..aOS(4, _omitFieldNames ? '' : 'byName')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1313,6 +1417,15 @@ class QueueChanged extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(3)
   $pb.PbList<QueueOp> get ops => $_getList(2);
+
+  @$pb.TagNumber(4)
+  $core.String get byName => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set byName($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasByName() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearByName() => $_clearField(4);
 }
 
 enum QueueOp_Op { insert, remove, move, update, notSet }
@@ -2038,11 +2151,13 @@ class TransportChanged extends $pb.GeneratedMessage {
     $core.bool? paused,
     $core.String? byUserId,
     $core.String? via,
+    $core.String? byName,
   }) {
     final result = TransportChanged._();
     if (paused != null) result.paused = paused;
     if (byUserId != null) result.byUserId = byUserId;
     if (via != null) result.via = via;
+    if (byName != null) result.byName = byName;
     return result;
   }
 
@@ -2062,6 +2177,7 @@ class TransportChanged extends $pb.GeneratedMessage {
     ..aOB(1, _omitFieldNames ? '' : 'paused')
     ..aOS(2, _omitFieldNames ? '' : 'byUserId')
     ..aOS(3, _omitFieldNames ? '' : 'via')
+    ..aOS(4, _omitFieldNames ? '' : 'byName')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2113,6 +2229,15 @@ class TransportChanged extends $pb.GeneratedMessage {
   $core.bool hasVia() => $_has(2);
   @$pb.TagNumber(3)
   void clearVia() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get byName => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set byName($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasByName() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearByName() => $_clearField(4);
 }
 
 class VolumeChanged extends $pb.GeneratedMessage {
@@ -2120,11 +2245,13 @@ class VolumeChanged extends $pb.GeneratedMessage {
     $core.int? volume,
     $core.String? byUserId,
     $core.String? via,
+    $core.String? byName,
   }) {
     final result = VolumeChanged._();
     if (volume != null) result.volume = volume;
     if (byUserId != null) result.byUserId = byUserId;
     if (via != null) result.via = via;
+    if (byName != null) result.byName = byName;
     return result;
   }
 
@@ -2144,6 +2271,7 @@ class VolumeChanged extends $pb.GeneratedMessage {
     ..aI(1, _omitFieldNames ? '' : 'volume', fieldType: $pb.PbFieldType.OU3)
     ..aOS(2, _omitFieldNames ? '' : 'byUserId')
     ..aOS(3, _omitFieldNames ? '' : 'via')
+    ..aOS(4, _omitFieldNames ? '' : 'byName')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2195,6 +2323,15 @@ class VolumeChanged extends $pb.GeneratedMessage {
   $core.bool hasVia() => $_has(2);
   @$pb.TagNumber(3)
   void clearVia() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get byName => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set byName($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasByName() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearByName() => $_clearField(4);
 }
 
 class StallChanged extends $pb.GeneratedMessage {
@@ -2596,10 +2733,12 @@ class Unbanned extends $pb.GeneratedMessage {
   factory Unbanned({
     $0.BanTarget? target,
     $core.String? byUserId,
+    $core.String? byName,
   }) {
     final result = Unbanned._();
     if (target != null) result.target = target;
     if (byUserId != null) result.byUserId = byUserId;
+    if (byName != null) result.byName = byName;
     return result;
   }
 
@@ -2619,6 +2758,7 @@ class Unbanned extends $pb.GeneratedMessage {
     ..aOM<$0.BanTarget>(1, _omitFieldNames ? '' : 'target',
         subBuilder: $0.BanTarget.$_createMessage)
     ..aOS(2, _omitFieldNames ? '' : 'byUserId')
+    ..aOS(3, _omitFieldNames ? '' : 'byName')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2660,6 +2800,15 @@ class Unbanned extends $pb.GeneratedMessage {
   $core.bool hasByUserId() => $_has(1);
   @$pb.TagNumber(2)
   void clearByUserId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get byName => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set byName($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasByName() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearByName() => $_clearField(3);
 }
 
 /// What the user's quota policies allow now, for clients that asked on JoinRoom.

@@ -63,6 +63,7 @@ class RoomState {
     List<QueueEntry> queue = const [],
     this.paused = false,
     this.pausedBy,
+    this.pausedByName,
     this.volume,
     this.stalled = false,
     List<BanInfo> bans = const [],
@@ -91,6 +92,7 @@ class RoomState {
 
   /// Who paused the room, when that pause was seen live; a snapshot clears it.
   final String? pausedBy;
+  final String? pausedByName;
   final int? volume;
   final bool stalled;
   final List<BanInfo> bans;
@@ -131,6 +133,7 @@ class RoomState {
     Int64? Function()? startsAt,
     bool? paused,
     String? Function()? pausedBy,
+    String? Function()? pausedByName,
     int? volume,
     bool? stalled,
     List<BanInfo>? bans,
@@ -152,6 +155,7 @@ class RoomState {
     queue: queue ?? this.queue,
     paused: paused ?? this.paused,
     pausedBy: pausedBy != null ? pausedBy() : this.pausedBy,
+    pausedByName: pausedByName != null ? pausedByName() : this.pausedByName,
     volume: volume ?? this.volume,
     stalled: stalled ?? this.stalled,
     bans: bans ?? this.bans,
@@ -282,7 +286,9 @@ RoomState applyEvent(RoomState state, Event event) {
   }
 
   if (event.whichBody()
-      case Event_Body.memberChanged || Event_Body.roomEventsChanged) {
+      case Event_Body.memberChanged ||
+          Event_Body.roomEventsChanged ||
+          Event_Body.musicAdded) {
     return state;
   }
 
@@ -419,6 +425,10 @@ RoomState applyEvent(RoomState state, Event event) {
         seq: event.seq,
         paused: t.paused,
         pausedBy: () => t.paused && t.byUserId.isNotEmpty ? t.byUserId : null,
+        pausedByName: () =>
+            t.paused && t.byUserId.isNotEmpty && t.byName.isNotEmpty
+            ? t.byName
+            : null,
       );
     case Event_Body.volumeChanged:
       return state._with(seq: event.seq, volume: event.volumeChanged.volume);

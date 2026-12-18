@@ -207,6 +207,7 @@ type (
 	msgPlayer  struct{ ev PlayerEvent }
 	msgLibrary struct{}
 	msgArt     struct{}
+	msgMusic   struct{ added *kookboxv1.MusicAdded }
 	msgGrace   struct{ gen int }
 	msgBackoff struct{}
 	msgFunc    struct {
@@ -510,6 +511,9 @@ func (r *Room) LibraryChanged() { r.mb.post(msgLibrary{}) }
 // ArtChanged tells the room that artwork was stored for some tracks.
 func (r *Room) ArtChanged() { r.mb.post(msgArt{}) }
 
+// MusicAdded tells the room's listeners that tracks were added to the local library.
+func (r *Room) MusicAdded(added *kookboxv1.MusicAdded) { r.mb.post(msgMusic{added}) }
+
 func rpcError(code kookboxv1.ErrorCode, detail string) *kookboxv1.Error {
 	return &kookboxv1.Error{Code: code, Detail: detail}
 }
@@ -728,6 +732,10 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 		return r.libraryChanged(ctx)
 	case msgArt:
 		r.refreshArt(ctx)
+	case msgMusic:
+		r.broadcastUnsequenced(func(ev *kookboxv1.Event) {
+			ev.Body = &kookboxv1.Event_MusicAdded{MusicAdded: m.added}
+		}, gateway.Subscription.MusicAdded)
 	case msgGrace:
 		if m.gen == r.graceGen && r.head == nil {
 			if r.announced != "" {

@@ -16,7 +16,7 @@ import (
 
 const pruneTimeout = 30 * time.Second
 
-func startLibrary(ctx context.Context, logger *slog.Logger, st *store.Store, onChange func()) (stop func(), err error) {
+func startLibrary(ctx context.Context, logger *slog.Logger, st *store.Store, onChange func(), onAdded func(library.Additions)) (stop func(), err error) {
 	var roots []string
 	for _, r := range filepath.SplitList(os.Getenv("KOOKBOX_MUSIC")) {
 		if strings.TrimSpace(r) != "" {
@@ -55,6 +55,10 @@ func startLibrary(ctx context.Context, logger *slog.Logger, st *store.Store, onC
 			case <-lib.Changes():
 				if onChange != nil {
 					onChange()
+				}
+			case a := <-lib.Additions():
+				if onAdded != nil {
+					onAdded(a)
 				}
 			}
 		}

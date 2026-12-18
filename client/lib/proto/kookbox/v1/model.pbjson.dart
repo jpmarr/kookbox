@@ -268,6 +268,7 @@ const Poll$json = {
       '6': '.kookbox.v1.PollOutcome',
       '10': 'outcome'
     },
+    {'1': 'started_by_name', '3': 7, '4': 1, '5': 9, '10': 'startedByName'},
   ],
 };
 
@@ -277,7 +278,8 @@ final $typed_data.Uint8List pollDescriptor = $convert.base64Decode(
     'VuZHNfYXRfdW5peF9tcxgCIAEoA1IMZW5kc0F0VW5peE1zEh8KC2R1cmF0aW9uX21zGAMgASgN'
     'UgpkdXJhdGlvbk1zEiIKDWtlZXBfdXNlcl9pZHMYBCADKAlSC2tlZXBVc2VySWRzEiIKDXNraX'
     'BfdXNlcl9pZHMYBSADKAlSC3NraXBVc2VySWRzEjEKB291dGNvbWUYBiABKA4yFy5rb29rYm94'
-    'LnYxLlBvbGxPdXRjb21lUgdvdXRjb21l');
+    'LnYxLlBvbGxPdXRjb21lUgdvdXRjb21lEiYKD3N0YXJ0ZWRfYnlfbmFtZRgHIAEoCVINc3Rhcn'
+    'RlZEJ5TmFtZQ==');
 
 @$core.Deprecated('Use banTargetDescriptor instead')
 const BanTarget$json = {
@@ -326,6 +328,7 @@ const BanInfo$json = {
       '17': true
     },
     {'1': 'by_user_id', '3': 3, '4': 1, '5': 9, '10': 'byUserId'},
+    {'1': 'by_name', '3': 4, '4': 1, '5': 9, '10': 'byName'},
   ],
   '8': [
     {'1': '_until_unix_ms'},
@@ -336,7 +339,8 @@ const BanInfo$json = {
 final $typed_data.Uint8List banInfoDescriptor = $convert.base64Decode(
     'CgdCYW5JbmZvEi0KBnRhcmdldBgBIAEoCzIVLmtvb2tib3gudjEuQmFuVGFyZ2V0UgZ0YXJnZX'
     'QSJwoNdW50aWxfdW5peF9tcxgCIAEoA0gAUgt1bnRpbFVuaXhNc4gBARIcCgpieV91c2VyX2lk'
-    'GAMgASgJUghieVVzZXJJZEIQCg5fdW50aWxfdW5peF9tcw==');
+    'GAMgASgJUghieVVzZXJJZBIXCgdieV9uYW1lGAQgASgJUgZieU5hbWVCEAoOX3VudGlsX3VuaX'
+    'hfbXM=');
 
 @$core.Deprecated('Use policySpecDescriptor instead')
 const PolicySpec$json = {

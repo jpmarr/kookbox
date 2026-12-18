@@ -625,6 +625,8 @@ type subscriber struct {
 	windows       []*kookboxv1.PolicyWindow
 	eventsChanged int
 	noRoomEvents  bool
+	music         bool
+	musicAdded    []*kookboxv1.MusicAdded
 	theme         *kookboxv1.ResolvedTheme
 	user          string
 	display       int64
@@ -644,6 +646,7 @@ func (s *subscriber) ReplayBudget() int   { return s.budget }
 func (s *subscriber) PolicyWindows() bool { return s.policy }
 func (s *subscriber) Progress() bool      { return s.progress }
 func (s *subscriber) RoomEvents() bool    { return !s.noRoomEvents }
+func (s *subscriber) MusicAdded() bool    { return s.music }
 
 func (s *subscriber) Joined(ok *kookboxv1.JoinRoomResult, err *kookboxv1.Error) bool {
 	s.mu.Lock()
@@ -677,6 +680,13 @@ func (s *subscriber) Deliver(ev *kookboxv1.Event) bool {
 			s.fail("my rating with seq %d to display %d", ev.GetSeq(), s.display)
 		}
 		s.myRatings = append(s.myRatings, mr)
+		return true
+	}
+	if ma := ev.GetMusicAdded(); ma != nil {
+		if ev.GetSeq() != 0 || !s.music {
+			s.fail("music added with seq %d to a subscriber that wants it: %v", ev.GetSeq(), s.music)
+		}
+		s.musicAdded = append(s.musicAdded, ma)
 		return true
 	}
 	if ev.GetRoomEventsChanged() != nil {

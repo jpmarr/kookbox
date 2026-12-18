@@ -520,6 +520,7 @@ class JoinRoom extends $pb.GeneratedMessage {
     $core.bool? policyWindows,
     $core.bool? progress,
     $core.bool? roomEvents,
+    $core.bool? musicAdded,
   }) {
     final result = JoinRoom._();
     if (roomId != null) result.roomId = roomId;
@@ -528,6 +529,7 @@ class JoinRoom extends $pb.GeneratedMessage {
     if (policyWindows != null) result.policyWindows = policyWindows;
     if (progress != null) result.progress = progress;
     if (roomEvents != null) result.roomEvents = roomEvents;
+    if (musicAdded != null) result.musicAdded = musicAdded;
     return result;
   }
 
@@ -551,6 +553,7 @@ class JoinRoom extends $pb.GeneratedMessage {
     ..aOB(4, _omitFieldNames ? '' : 'policyWindows')
     ..aOB(5, _omitFieldNames ? '' : 'progress')
     ..aOB(6, _omitFieldNames ? '' : 'roomEvents')
+    ..aOB(7, _omitFieldNames ? '' : 'musicAdded')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -627,6 +630,16 @@ class JoinRoom extends $pb.GeneratedMessage {
   $core.bool hasRoomEvents() => $_has(5);
   @$pb.TagNumber(6)
   void clearRoomEvents() => $_clearField(6);
+
+  /// Opts in to MusicAdded.
+  @$pb.TagNumber(7)
+  $core.bool get musicAdded => $_getBF(6);
+  @$pb.TagNumber(7)
+  set musicAdded($core.bool value) => $_setBool(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasMusicAdded() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearMusicAdded() => $_clearField(7);
 }
 
 enum Request_Target { track, album, notSet }

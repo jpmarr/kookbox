@@ -234,6 +234,15 @@ const Event$json = {
       '9': 0,
       '10': 'myRating'
     },
+    {
+      '1': 'music_added',
+      '3': 30,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.MusicAdded',
+      '9': 0,
+      '10': 'musicAdded'
+    },
   ],
   '8': [
     {'1': 'body'},
@@ -266,7 +275,8 @@ final $typed_data.Uint8List eventDescriptor = $convert.base64Decode(
     '94LnYxLk1lbWJlckNoYW5nZWRIAFINbWVtYmVyQ2hhbmdlZBJPChNyb29tX2V2ZW50c19jaGFu'
     'Z2VkGBwgASgLMh0ua29va2JveC52MS5Sb29tRXZlbnRzQ2hhbmdlZEgAUhFyb29tRXZlbnRzQ2'
     'hhbmdlZBIzCglteV9yYXRpbmcYHSABKAsyFC5rb29rYm94LnYxLk15UmF0aW5nSABSCG15UmF0'
-    'aW5nQgYKBGJvZHk=');
+    'aW5nEjkKC211c2ljX2FkZGVkGB4gASgLMhYua29va2JveC52MS5NdXNpY0FkZGVkSABSCm11c2'
+    'ljQWRkZWRCBgoEYm9keQ==');
 
 @$core.Deprecated('Use snapshotDescriptor instead')
 const Snapshot$json = {
@@ -434,6 +444,21 @@ const RoomEventsChanged$json = {
 final $typed_data.Uint8List roomEventsChangedDescriptor =
     $convert.base64Decode('ChFSb29tRXZlbnRzQ2hhbmdlZA==');
 
+@$core.Deprecated('Use musicAddedDescriptor instead')
+const MusicAdded$json = {
+  '1': 'MusicAdded',
+  '2': [
+    {'1': 'tracks', '3': 1, '4': 1, '5': 13, '10': 'tracks'},
+    {'1': 'album', '3': 2, '4': 1, '5': 9, '10': 'album'},
+    {'1': 'artist', '3': 3, '4': 1, '5': 9, '10': 'artist'},
+  ],
+};
+
+/// Descriptor for `MusicAdded`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List musicAddedDescriptor = $convert.base64Decode(
+    'CgpNdXNpY0FkZGVkEhYKBnRyYWNrcxgBIAEoDVIGdHJhY2tzEhQKBWFsYnVtGAIgASgJUgVhbG'
+    'J1bRIWCgZhcnRpc3QYAyABKAlSBmFydGlzdA==');
+
 @$core.Deprecated('Use themeChangedDescriptor instead')
 const ThemeChanged$json = {
   '1': 'ThemeChanged',
@@ -565,6 +590,7 @@ const QueueChanged$json = {
       '6': '.kookbox.v1.QueueOp',
       '10': 'ops'
     },
+    {'1': 'by_name', '3': 4, '4': 1, '5': 9, '10': 'byName'},
   ],
 };
 
@@ -572,7 +598,7 @@ const QueueChanged$json = {
 final $typed_data.Uint8List queueChangedDescriptor = $convert.base64Decode(
     'CgxRdWV1ZUNoYW5nZWQSNQoGcmVhc29uGAEgASgOMh0ua29va2JveC52MS5RdWV1ZUNoYW5nZV'
     'JlYXNvblIGcmVhc29uEhwKCmJ5X3VzZXJfaWQYAiABKAlSCGJ5VXNlcklkEiUKA29wcxgDIAMo'
-    'CzITLmtvb2tib3gudjEuUXVldWVPcFIDb3Bz');
+    'CzITLmtvb2tib3gudjEuUXVldWVPcFIDb3BzEhcKB2J5X25hbWUYBCABKAlSBmJ5TmFtZQ==');
 
 @$core.Deprecated('Use queueOpDescriptor instead')
 const QueueOp$json = {
@@ -789,13 +815,15 @@ const TransportChanged$json = {
     {'1': 'paused', '3': 1, '4': 1, '5': 8, '10': 'paused'},
     {'1': 'by_user_id', '3': 2, '4': 1, '5': 9, '10': 'byUserId'},
     {'1': 'via', '3': 3, '4': 1, '5': 9, '10': 'via'},
+    {'1': 'by_name', '3': 4, '4': 1, '5': 9, '10': 'byName'},
   ],
 };
 
 /// Descriptor for `TransportChanged`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List transportChangedDescriptor = $convert.base64Decode(
     'ChBUcmFuc3BvcnRDaGFuZ2VkEhYKBnBhdXNlZBgBIAEoCFIGcGF1c2VkEhwKCmJ5X3VzZXJfaW'
-    'QYAiABKAlSCGJ5VXNlcklkEhAKA3ZpYRgDIAEoCVIDdmlh');
+    'QYAiABKAlSCGJ5VXNlcklkEhAKA3ZpYRgDIAEoCVIDdmlhEhcKB2J5X25hbWUYBCABKAlSBmJ5'
+    'TmFtZQ==');
 
 @$core.Deprecated('Use volumeChangedDescriptor instead')
 const VolumeChanged$json = {
@@ -804,13 +832,15 @@ const VolumeChanged$json = {
     {'1': 'volume', '3': 1, '4': 1, '5': 13, '10': 'volume'},
     {'1': 'by_user_id', '3': 2, '4': 1, '5': 9, '10': 'byUserId'},
     {'1': 'via', '3': 3, '4': 1, '5': 9, '10': 'via'},
+    {'1': 'by_name', '3': 4, '4': 1, '5': 9, '10': 'byName'},
   ],
 };
 
 /// Descriptor for `VolumeChanged`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List volumeChangedDescriptor = $convert.base64Decode(
     'Cg1Wb2x1bWVDaGFuZ2VkEhYKBnZvbHVtZRgBIAEoDVIGdm9sdW1lEhwKCmJ5X3VzZXJfaWQYAi'
-    'ABKAlSCGJ5VXNlcklkEhAKA3ZpYRgDIAEoCVIDdmlh');
+    'ABKAlSCGJ5VXNlcklkEhAKA3ZpYRgDIAEoCVIDdmlhEhcKB2J5X25hbWUYBCABKAlSBmJ5TmFt'
+    'ZQ==');
 
 @$core.Deprecated('Use stallChangedDescriptor instead')
 const StallChanged$json = {
@@ -935,13 +965,15 @@ const Unbanned$json = {
       '10': 'target'
     },
     {'1': 'by_user_id', '3': 2, '4': 1, '5': 9, '10': 'byUserId'},
+    {'1': 'by_name', '3': 3, '4': 1, '5': 9, '10': 'byName'},
   ],
 };
 
 /// Descriptor for `Unbanned`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List unbannedDescriptor = $convert.base64Decode(
     'CghVbmJhbm5lZBItCgZ0YXJnZXQYASABKAsyFS5rb29rYm94LnYxLkJhblRhcmdldFIGdGFyZ2'
-    'V0EhwKCmJ5X3VzZXJfaWQYAiABKAlSCGJ5VXNlcklk');
+    'V0EhwKCmJ5X3VzZXJfaWQYAiABKAlSCGJ5VXNlcklkEhcKB2J5X25hbWUYAyABKAlSBmJ5TmFt'
+    'ZQ==');
 
 @$core.Deprecated('Use policyWindowDescriptor instead')
 const PolicyWindow$json = {

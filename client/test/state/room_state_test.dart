@@ -452,14 +452,20 @@ void main() {
         ev(
           6,
           Event(
-            transportChanged: TransportChanged(paused: true, byUserId: 'amy'),
+            transportChanged: TransportChanged(
+              paused: true,
+              byUserId: 'amy',
+              byName: 'Amy',
+            ),
           ),
         ),
       );
       expect(s.pausedBy, 'amy');
+      expect(s.pausedByName, 'Amy');
       final resynced = applyEvent(s, snap(7, 'e1'));
       expect(resynced.paused, isTrue);
       expect(resynced.pausedBy, isNull);
+      expect(resynced.pausedByName, isNull);
       s = applyEvent(
         s,
         ev(
@@ -471,6 +477,7 @@ void main() {
       );
       expect(s.paused, isFalse);
       expect(s.pausedBy, isNull);
+      expect(s.pausedByName, isNull);
     });
   });
 

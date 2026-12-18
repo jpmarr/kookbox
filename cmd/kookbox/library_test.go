@@ -23,7 +23,7 @@ func TestStartLibraryScansAndStops(t *testing.T) {
 	}
 	defer st.Close()
 
-	stop, err := startLibrary(context.Background(), discard(), st, nil)
+	stop, err := startLibrary(context.Background(), discard(), st, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestStartLibraryWithoutRootsHidesLocalTracks(t *testing.T) {
 
 	t.Setenv("KOOKBOX_MUSIC", "")
 	changed := 0
-	stop, err := startLibrary(context.Background(), discard(), st, func() { changed++ })
+	stop, err := startLibrary(context.Background(), discard(), st, func() { changed++ }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

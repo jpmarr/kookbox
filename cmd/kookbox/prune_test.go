@@ -59,7 +59,7 @@ func boot(t *testing.T, st *store.Store, music string, until func(*cueRecorder) 
 		if r := reg.Load(); r != nil {
 			r.LibraryChanged()
 		}
-	})
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

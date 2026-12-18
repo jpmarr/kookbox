@@ -44,6 +44,8 @@ message JoinRoom {
   bool progress = 5;
   // Opts in to RoomEventsChanged.
   bool room_events = 6;
+  // Opts in to MusicAdded.
+  bool music_added = 7;
 }
 
 message Request {
