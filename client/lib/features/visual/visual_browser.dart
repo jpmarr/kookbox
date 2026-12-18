@@ -104,6 +104,9 @@ class _SilentAudio implements AudioOutput {
   set volume(double value) {}
 
   @override
+  void prime(String url) {}
+
+  @override
   void stop() {}
 
   @override

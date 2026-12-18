@@ -5,16 +5,14 @@ import '../../skin/skin.dart';
 import '../../theme/core_tokens.dart';
 import '../../theme/server_theme.dart';
 
-/// Turns live room events into sound cues; replays, snapshots and catch-up stay silent.
 class DisplayCues {
   DisplayCues(this.player, this.skins);
 
   final SoundCuePlayer player;
   final Map<String, Skin> skins;
   final _seenEvents = <String>{};
-  String? _armedTrack;
+  final _armedTracks = <String>[];
 
-  /// Marks the event already active when the page opens as heard.
   void seed(RoomView view) {
     final active = view.room.theme?.activeEventId ?? '';
     if (active.isNotEmpty) _seenEvents.add(active);
@@ -31,7 +29,7 @@ class DisplayCues {
         ev.whichBody() != Event_Body.snapshot;
     if (!fresh) {
       if (activeEvent.isNotEmpty) _seenEvents.add(activeEvent);
-      if (ev?.whichBody() == Event_Body.snapshot) _armedTrack = null;
+      if (ev?.whichBody() == Event_Body.snapshot) _armedTracks.clear();
       return;
     }
     switch (ev.whichBody()) {
@@ -44,7 +42,8 @@ class DisplayCues {
       case Event_Body.pollEnded:
         _fire(SoundSlot.pollEnd, theme);
       case Event_Body.trackChanged when ev.trackChanged.entry.id.isNotEmpty:
-        _armedTrack = ev.trackChanged.entry.id;
+        _armedTracks.add(ev.trackChanged.entry.id);
+        if (_armedTracks.length > 4) _armedTracks.removeAt(0);
       case Event_Body.themeChanged
           when activeEvent.isNotEmpty && _seenEvents.add(activeEvent):
         _fire(SoundSlot.event, theme);
@@ -53,10 +52,11 @@ class DisplayCues {
     }
   }
 
-  /// The entry the room hears now; plays the track cue once it reaches the announced track.
+  /// Plays an armed track cue once the room hears that entry.
   void onHeard(String? entryId, ResolvedTheme? theme) {
-    if (entryId == null || entryId != _armedTrack) return;
-    _armedTrack = null;
+    final i = entryId == null ? -1 : _armedTracks.indexOf(entryId);
+    if (i < 0) return;
+    _armedTracks.removeRange(0, i + 1);
     _fire(SoundSlot.track, theme);
   }
 

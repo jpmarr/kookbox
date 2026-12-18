@@ -394,9 +394,32 @@ class _WebAudio implements AudioOutput {
   set volume(double value) => _el.volume = value.clamp(0, 1);
 
   @override
+  void prime(String url) {
+    if (!_el.isConnected) web.document.body?.append(_el);
+    _el
+      ..muted = true
+      ..src = url;
+    unawaited(
+      _el.play().toDart.then(
+        (_) {
+          if (!_el.muted) return;
+          _el
+            ..pause()
+            ..muted = false;
+        },
+        onError: (Object _) {
+          _el.muted = false;
+        },
+      ),
+    );
+  }
+
+  @override
   Future<void> play(String url) async {
     if (!_el.isConnected) web.document.body?.append(_el);
-    _el.src = url;
+    _el
+      ..muted = false
+      ..src = url;
     try {
       await _el.play().toDart;
     } catch (e) {

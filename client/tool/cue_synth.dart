@@ -180,7 +180,6 @@ Uint8List wav(Int16List pcm) {
   return Uint8List.fromList([...b.buffer.asUint8List(), ...data]);
 }
 
-/// Every bundled cue sound as 16-bit mono PCM, keyed by its token value.
 Map<String, Int16List> synthesiseCues() => {
   'chime': _normalise(_chime(), -6),
   'ding': _normalise(_ding(), -6),

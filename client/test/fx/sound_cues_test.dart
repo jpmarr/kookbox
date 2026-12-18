@@ -106,6 +106,50 @@ void main() {
     },
   );
 
+  test(
+    'a blocked cue primes the element inside the unlocking gesture',
+    () async {
+      out().refuse = PlaybackBlocked();
+      player.play(
+        SoundSlot.request,
+        tokens({Tk.sound(SoundSlot.request): 'pop'}),
+      );
+      await pumpEventQueue();
+      browser.gesture();
+      expect(out().primed, ['assets/assets/sounds/chime.wav']);
+    },
+  );
+
+  test(
+    'a display player primes on the first gesture without blocking cues',
+    () async {
+      final display = SoundCuePlayer(browser, primeOnGesture: true, id: 'd');
+      final t = tokens({Tk.sound(SoundSlot.request): 'pop'});
+      display.play(SoundSlot.request, t);
+      await pumpEventQueue();
+      expect(browser.otherAudio['d']!.played, hasLength(1));
+      browser.gesture();
+      expect(browser.otherAudio['d']!.primed, hasLength(1));
+      expect(browser.gestures, isEmpty);
+    },
+  );
+
+  test('muting stops a cue already playing', () {
+    final stops = out().stops;
+    player.muted = true;
+    expect(out().stops, stops + 1);
+  });
+
+  test('a zero volume plays nothing', () async {
+    player.play(
+      SoundSlot.request,
+      tokens({Tk.sound(SoundSlot.request): 'pop', Tk.soundVolume: 0.0}),
+    );
+    player.preview('pop', 0);
+    await pumpEventQueue();
+    expect(out().played, isEmpty);
+  });
+
   test('other playback errors are swallowed', () async {
     out().refuse = StateError('aborted');
     player.play(
@@ -127,7 +171,7 @@ void main() {
       'assets/assets/sounds/ding.wav',
       'assets/assets/sounds/chime.wav',
     ]);
-    expect(out().stops, 3);
+    expect(out().stops, 4);
   });
 
   test('dispose releases the audio and any gesture listener', () async {

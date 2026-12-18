@@ -102,6 +102,17 @@ void main() {
     expect(played(), ['whoosh']);
   });
 
+  test('track cues wait in order while the speaker lags', () async {
+    await send(view(Event(trackChanged: TrackChanged(entry: entry('t2')))));
+    await send(view(Event(trackChanged: TrackChanged(entry: entry('t3')))));
+    cues.onHeard('t2', _theme());
+    await pumpEventQueue();
+    browser.monotonicMs += 5000;
+    cues.onHeard('t3', _theme());
+    await pumpEventQueue();
+    expect(played(), ['whoosh', 'whoosh']);
+  });
+
   test('a snapshot disarms a pending track cue', () async {
     await send(view(Event(trackChanged: TrackChanged(entry: entry('t2')))));
     await send(view(Event(snapshot: Snapshot())));

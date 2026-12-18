@@ -1,3 +1,4 @@
+import 'package:fixnum/fixnum.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/fx/sound_cues.dart';
 import 'package:kookbox_client/protocol/protocol.dart' as pb;
@@ -62,6 +63,49 @@ void main() {
     await tester.tap(find.byKey(const Key('toggle-cues')));
     await tester.pump();
     expect(browser.settings.containsKey('kookbox.cues'), isFalse);
+  });
+
+  testWidgets('the track cue waits for an anchored speaker', (tester) async {
+    final browser = await openDisplay(tester);
+    final t = browser.transports.last;
+    t.pushEvent(
+      themeEvent(2, tokens: {'sound.track': pb.TokenValue(choice: 'whoosh')}),
+    );
+    t.pushEvent(
+      pb.Event(
+        roomId: 'main',
+        seq: Int64(3),
+        trackChanged: pb.TrackChanged(entry: entry('t2', title: 'Next')),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(browser.otherAudio[cueAudioId]!.played, isEmpty);
+  });
+
+  testWidgets('without a speaker the track cue follows the room', (
+    tester,
+  ) async {
+    final browser = await openDisplay(
+      tester,
+      setUp: (b) => b.settings['kookbox.speaker'] = 'off',
+    );
+    final t = browser.transports.last;
+    t.pushEvent(
+      themeEvent(2, tokens: {'sound.track': pb.TokenValue(choice: 'whoosh')}),
+    );
+    t.pushEvent(
+      pb.Event(
+        roomId: 'main',
+        seq: Int64(3),
+        trackChanged: pb.TrackChanged(entry: entry('t2', title: 'Next')),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(browser.otherAudio[cueAudioId]!.played, [
+      'assets/assets/sounds/whoosh.wav',
+    ]);
   });
 
   testWidgets('a stored mute holds across page loads', (tester) async {

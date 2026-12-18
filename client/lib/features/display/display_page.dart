@@ -139,7 +139,11 @@ class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
       unawaited(_speaker.start());
     }
     final query = browser.base.queryParameters;
-    _cuePlayer = SoundCuePlayer(browser, debug: query['cuedebug'] == '1');
+    _cuePlayer = SoundCuePlayer(
+      browser,
+      debug: query['cuedebug'] == '1',
+      primeOnGesture: true,
+    );
     _cues = DisplayCues(_cuePlayer, ref.read(skinRegistryProvider))
       ..seed(ref.read(roomProvider(widget.roomId)));
     _cuesOn
@@ -219,7 +223,11 @@ class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
   }
 
   void _heardChanged(RoomView view, Heard heard) {
-    _cues.onHeard(heard.entry?.id, view.room.theme);
+    if (_speaker.value == SpeakerStatus.off ||
+        _speaker.value == SpeakerStatus.blocked ||
+        _speaker.anchored.value) {
+      _cues.onHeard(heard.entry?.id, view.room.theme);
+    }
     final first = !_heardSeen;
     if (!first && heard.entry?.id == _heard?.id) return;
     _heardSeen = true;

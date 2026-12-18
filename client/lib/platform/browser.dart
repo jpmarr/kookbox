@@ -26,6 +26,9 @@ abstract interface class AudioOutput {
   void stop();
   set volume(double value);
 
+  /// Starts and stops [url] silently; call inside a user gesture.
+  void prime(String url);
+
   /// Seconds of the current stream played out, or null without one.
   double? get positionSeconds;
   Stream<AudioEvent> get events;
