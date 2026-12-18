@@ -218,6 +218,11 @@ void main() {
       await frames(tester, const Duration(milliseconds: 50));
       final snow = host(tester).underGame!.children.whereType<SnowField>();
       expect(snow.single.p.count, FxCounts.snow(FxLevel.full));
+      await frames(tester, const Duration(seconds: 3));
+      expect(
+        host(tester).particles,
+        lessThanOrEqualTo(FxCounts.cap(FxLevel.full)),
+      );
     });
 
     testWidgets('taps pass through both layers', (tester) async {

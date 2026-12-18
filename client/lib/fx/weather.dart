@@ -18,7 +18,8 @@ int weatherReserve(Iterable<FxSlot> slots, FxLevel level) => slots.fold(
       switch (slot) {
         FxSlot.snow => FxCounts.snow(level),
         FxSlot.petals => FxCounts.petals(level),
-        FxSlot.fireworks => FxCounts.rockets(level) * FxCounts.sparks(level),
+        FxSlot.fireworks =>
+          2 * FxCounts.rockets(level) * FxCounts.sparks(level),
         _ => 0,
       },
 );

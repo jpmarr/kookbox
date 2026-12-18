@@ -145,7 +145,9 @@ It is the 2008 feel in a 2026 form: dark, lit by the album, with gel kept for th
       - that were never shown before;
       - at most 3 per push, staggered.
     - Nothing plays on a catch-up push, or while the queue's tab is hidden (`PlayQueue.active`). `FxScope.busOf(context)` returns null when Flame FX are off or the skin doesn't use them (`Skin.flameFx`), and callers then use the widget fallbacks.
-  - **Budget.** `FxCounts` sets per-effect counts for lite and full. One `FxBudget` caps live particles across both layers (400 at lite, 1200 at full); weather claims its share first and the one-shots get what is left.
+  - **Budget.** `FxCounts` sets per-effect counts for lite and full. One `FxBudget` caps live particles across both layers (400 at lite, 1200 at full).
+    - Weather gets a reserved share, which includes room for two overlapping firework bursts per rocket. One-shots get what is left.
+    - One-shots already in flight when weather starts can push the total past the cap for a couple of seconds. That is the price of never starving the weather.
   - **Demo.** `/fx` (debug, or `KOOKBOX_DEMOS=true`) fires every cue: tap to fire, plus weather, level, stress and slow-mo switches, and a frame HUD that logs `fx-perf …` every 5 s using the auto-detect criteria.
     - `?autoplay=1` cycles through the cues.
     - `?stress=1` starts the stress loop.
