@@ -328,44 +328,40 @@ func (s *session) handle(cmd *kookboxv1.Command) {
 			return &kookboxv1.Result{Outcome: &kookboxv1.Result_SetTrackSeasons{SetTrackSeasons: ok}}
 		})
 	case *kookboxv1.Command_Search:
-		if s.g.cfg.Searcher == nil {
-			s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "search is not available"))
+		if s.unavailable(id, s.g.cfg.Searcher == nil, "search is not available") {
 			return
 		}
-		ctx, cancel := context.WithTimeout(s.cmdCtx, commandTimeout)
-		ok, e := s.g.cfg.Searcher.Search(ctx, s.principal, s.joinedRoom(), kind.Search)
-		cancel()
-		if res := failure(id, e, ok == nil); res != nil {
-			s.reply(res)
-			return
-		}
-		s.reply(&kookboxv1.Result{CommandId: id, Outcome: &kookboxv1.Result_Search{Search: ok}})
+		serviceCommand(s, id, kind.Search, s.g.cfg.Searcher.Search, func(ok *kookboxv1.SearchResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_Search{Search: ok}}
+		})
 	case *kookboxv1.Command_Browse:
-		if s.g.cfg.Browser == nil {
-			s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "browsing is not available"))
+		if s.unavailable(id, s.g.cfg.Browser == nil, "browsing is not available") {
 			return
 		}
-		ctx, cancel := context.WithTimeout(s.cmdCtx, commandTimeout)
-		ok, e := s.g.cfg.Browser.Browse(ctx, s.principal, s.joinedRoom(), kind.Browse)
-		cancel()
-		if res := failure(id, e, ok == nil); res != nil {
-			s.reply(res)
-			return
-		}
-		s.reply(&kookboxv1.Result{CommandId: id, Outcome: &kookboxv1.Result_Browse{Browse: ok}})
+		serviceCommand(s, id, kind.Browse, s.g.cfg.Browser.Browse, func(ok *kookboxv1.BrowseResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_Browse{Browse: ok}}
+		})
 	case *kookboxv1.Command_Rate:
-		if s.g.cfg.Rater == nil {
-			s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "rating is not available"))
+		if s.unavailable(id, s.g.cfg.Rater == nil, "rating is not available") {
 			return
 		}
-		ctx, cancel := context.WithTimeout(s.cmdCtx, commandTimeout)
-		ok, e := s.g.cfg.Rater.Rate(ctx, s.principal, s.joinedRoom(), kind.Rate)
-		cancel()
-		if res := failure(id, e, ok == nil); res != nil {
-			s.reply(res)
+		serviceCommand(s, id, kind.Rate, s.g.cfg.Rater.Rate, func(ok *kookboxv1.RateResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_Rate{Rate: ok}}
+		})
+	case *kookboxv1.Command_ListCharts:
+		if s.unavailable(id, s.g.cfg.Charter == nil, "charts are not available") {
 			return
 		}
-		s.reply(&kookboxv1.Result{CommandId: id, Outcome: &kookboxv1.Result_Rate{Rate: ok}})
+		serviceCommand(s, id, kind.ListCharts, s.g.cfg.Charter.ListCharts, func(ok *kookboxv1.ListChartsResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_ListCharts{ListCharts: ok}}
+		})
+	case *kookboxv1.Command_GetChart:
+		if s.unavailable(id, s.g.cfg.Charter == nil, "charts are not available") {
+			return
+		}
+		serviceCommand(s, id, kind.GetChart, s.g.cfg.Charter.GetChart, func(ok *kookboxv1.GetChartResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_GetChart{GetChart: ok}}
+		})
 	default:
 		s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown command"))
 	}
@@ -512,6 +508,29 @@ func roomCommand[Req, Res any](s *session, id string, req *Req,
 	}
 	ctx, cancel := context.WithTimeout(s.cmdCtx, commandTimeout)
 	ok, e := call(s.room, ctx, s.principal, req)
+	cancel()
+	if res := failure(id, e, ok == nil); res != nil {
+		s.reply(res)
+		return
+	}
+	res := result(ok)
+	res.CommandId = id
+	s.reply(res)
+}
+
+func (s *session) unavailable(id string, missing bool, detail string) bool {
+	if missing {
+		s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, detail))
+	}
+	return missing
+}
+
+// serviceCommand runs a command answered outside the room actor, passing the joined room's slug or "".
+func serviceCommand[Req, Res any](s *session, id string, req *Req,
+	call func(context.Context, auth.Principal, string, *Req) (*Res, *kookboxv1.Error),
+	result func(*Res) *kookboxv1.Result) {
+	ctx, cancel := context.WithTimeout(s.cmdCtx, commandTimeout)
+	ok, e := call(ctx, s.principal, s.joinedRoom(), req)
 	cancel()
 	if res := failure(id, e, ok == nil); res != nil {
 		s.reply(res)

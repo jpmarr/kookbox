@@ -76,6 +76,34 @@ class SearchFilter extends $pb.ProtobufEnum {
   const SearchFilter._(super.value, super.name);
 }
 
+class ChartEntity extends $pb.ProtobufEnum {
+  static const ChartEntity CHART_ENTITY_UNSPECIFIED =
+      ChartEntity._(0, _omitEnumNames ? '' : 'CHART_ENTITY_UNSPECIFIED');
+  static const ChartEntity CHART_ENTITY_TRACK =
+      ChartEntity._(1, _omitEnumNames ? '' : 'CHART_ENTITY_TRACK');
+  static const ChartEntity CHART_ENTITY_USER =
+      ChartEntity._(2, _omitEnumNames ? '' : 'CHART_ENTITY_USER');
+  static const ChartEntity CHART_ENTITY_ALBUM =
+      ChartEntity._(3, _omitEnumNames ? '' : 'CHART_ENTITY_ALBUM');
+  static const ChartEntity CHART_ENTITY_ARTIST =
+      ChartEntity._(4, _omitEnumNames ? '' : 'CHART_ENTITY_ARTIST');
+
+  static const $core.List<ChartEntity> values = <ChartEntity>[
+    CHART_ENTITY_UNSPECIFIED,
+    CHART_ENTITY_TRACK,
+    CHART_ENTITY_USER,
+    CHART_ENTITY_ALBUM,
+    CHART_ENTITY_ARTIST,
+  ];
+
+  static final $core.List<ChartEntity?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 4);
+  static ChartEntity? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const ChartEntity._(super.value, super.name);
+}
+
 class SearchGroupStatus extends $pb.ProtobufEnum {
   static const SearchGroupStatus SEARCH_GROUP_STATUS_UNSPECIFIED =
       SearchGroupStatus._(

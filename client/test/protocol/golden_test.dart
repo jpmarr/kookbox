@@ -273,6 +273,74 @@ Map<String, Envelope> goldens() => {
       browse: Browse(filter: SearchFilter.SEARCH_FILTER_RATED, ratedBy: 'u2'),
     ),
   ),
+  'command_list_charts': command(Command(id: 'c17', listCharts: ListCharts())),
+  'result_ok_list_charts': result(
+    Result(
+      commandId: 'c17',
+      listCharts: ListChartsResult(
+        charts: [
+          ChartInfo(
+            id: 'top-requesters',
+            name: 'All Time Highest Requesters',
+            entity: ChartEntity.CHART_ENTITY_USER,
+            drillTo: ['user-requests'],
+          ),
+          ChartInfo(
+            id: 'user-requests',
+            name: "{0}'s Requests",
+            entity: ChartEntity.CHART_ENTITY_TRACK,
+            parent: ChartEntity.CHART_ENTITY_USER,
+          ),
+        ],
+      ),
+    ),
+  ),
+  'command_get_chart': command(
+    Command(
+      id: 'c18',
+      getChart: GetChart(chartId: 'user-requests', parentId: 'u-ä'),
+    ),
+  ),
+  'result_ok_get_chart': result(
+    Result(
+      commandId: 'c18',
+      getChart: GetChartResult(
+        chart: ChartInfo(
+          id: 'user-requests',
+          name: "{0}'s Requests",
+          entity: ChartEntity.CHART_ENTITY_TRACK,
+          parent: ChartEntity.CHART_ENTITY_USER,
+        ),
+        title: "Zoë's Requests",
+        entries: [
+          ChartEntry(
+            rank: 1,
+            id: '1',
+            name: 'Jóga',
+            detail: 'Björk — Homogenic',
+            caption: '3 requests',
+            value: 3,
+            track: TrackRef(source: 'local', id: '1'),
+          ),
+          ChartEntry(
+            rank: 1,
+            id: '2',
+            name: 'Hunter',
+            caption: '3 requests',
+            value: 3,
+            track: TrackRef(source: 'spotify', id: 'spotify:track:x'),
+          ),
+          ChartEntry(
+            rank: 3,
+            id: 'u2',
+            name: 'Narky',
+            caption: 'Narky is shedding, on average, 0.005 tears per second',
+            value: 0.005,
+          ),
+        ],
+      ),
+    ),
+  ),
   'result_ok_search_rated': result(
     Result(
       commandId: 'c15',

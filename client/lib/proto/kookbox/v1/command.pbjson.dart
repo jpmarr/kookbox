@@ -51,6 +51,24 @@ final $typed_data.Uint8List searchFilterDescriptor = $convert.base64Decode(
     'UkNIX0ZJTFRFUl9PTkVfU1RBUhADEhsKF1NFQVJDSF9GSUxURVJfVFdPX1NUQVJTEAQSHQoZU0'
     'VBUkNIX0ZJTFRFUl9USFJFRV9TVEFSUxAF');
 
+@$core.Deprecated('Use chartEntityDescriptor instead')
+const ChartEntity$json = {
+  '1': 'ChartEntity',
+  '2': [
+    {'1': 'CHART_ENTITY_UNSPECIFIED', '2': 0},
+    {'1': 'CHART_ENTITY_TRACK', '2': 1},
+    {'1': 'CHART_ENTITY_USER', '2': 2},
+    {'1': 'CHART_ENTITY_ALBUM', '2': 3},
+    {'1': 'CHART_ENTITY_ARTIST', '2': 4},
+  ],
+};
+
+/// Descriptor for `ChartEntity`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List chartEntityDescriptor = $convert.base64Decode(
+    'CgtDaGFydEVudGl0eRIcChhDSEFSVF9FTlRJVFlfVU5TUEVDSUZJRUQQABIWChJDSEFSVF9FTl'
+    'RJVFlfVFJBQ0sQARIVChFDSEFSVF9FTlRJVFlfVVNFUhACEhYKEkNIQVJUX0VOVElUWV9BTEJV'
+    'TRADEhcKE0NIQVJUX0VOVElUWV9BUlRJU1QQBA==');
+
 @$core.Deprecated('Use searchGroupStatusDescriptor instead')
 const SearchGroupStatus$json = {
   '1': 'SearchGroupStatus',
@@ -259,6 +277,24 @@ const Command$json = {
       '9': 0,
       '10': 'rate'
     },
+    {
+      '1': 'list_charts',
+      '3': 29,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.ListCharts',
+      '9': 0,
+      '10': 'listCharts'
+    },
+    {
+      '1': 'get_chart',
+      '3': 30,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.GetChart',
+      '9': 0,
+      '10': 'getChart'
+    },
   ],
   '8': [
     {'1': 'kind'},
@@ -285,7 +321,9 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     '9kZWxldGVSb29tRXZlbnQSRgoQbGlzdF9yb29tX2V2ZW50cxgZIAEoCzIaLmtvb2tib3gudjEu'
     'TGlzdFJvb21FdmVudHNIAFIObGlzdFJvb21FdmVudHMSSQoRc2V0X3RyYWNrX3NlYXNvbnMYGi'
     'ABKAsyGy5rb29rYm94LnYxLlNldFRyYWNrU2Vhc29uc0gAUg9zZXRUcmFja1NlYXNvbnMSJgoE'
-    'cmF0ZRgbIAEoCzIQLmtvb2tib3gudjEuUmF0ZUgAUgRyYXRlQgYKBGtpbmQ=');
+    'cmF0ZRgbIAEoCzIQLmtvb2tib3gudjEuUmF0ZUgAUgRyYXRlEjkKC2xpc3RfY2hhcnRzGB0gAS'
+    'gLMhYua29va2JveC52MS5MaXN0Q2hhcnRzSABSCmxpc3RDaGFydHMSMwoJZ2V0X2NoYXJ0GB4g'
+    'ASgLMhQua29va2JveC52MS5HZXRDaGFydEgAUghnZXRDaGFydEIGCgRraW5k');
 
 @$core.Deprecated('Use joinRoomDescriptor instead')
 const JoinRoom$json = {
@@ -580,6 +618,140 @@ const Skip$json = {
 /// Descriptor for `Skip`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List skipDescriptor =
     $convert.base64Decode('CgRTa2lwEhkKCGVudHJ5X2lkGAEgASgJUgdlbnRyeUlk');
+
+@$core.Deprecated('Use listChartsDescriptor instead')
+const ListCharts$json = {
+  '1': 'ListCharts',
+};
+
+/// Descriptor for `ListCharts`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List listChartsDescriptor =
+    $convert.base64Decode('CgpMaXN0Q2hhcnRz');
+
+@$core.Deprecated('Use listChartsResultDescriptor instead')
+const ListChartsResult$json = {
+  '1': 'ListChartsResult',
+  '2': [
+    {
+      '1': 'charts',
+      '3': 1,
+      '4': 3,
+      '5': 11,
+      '6': '.kookbox.v1.ChartInfo',
+      '10': 'charts'
+    },
+  ],
+};
+
+/// Descriptor for `ListChartsResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List listChartsResultDescriptor = $convert.base64Decode(
+    'ChBMaXN0Q2hhcnRzUmVzdWx0Ei0KBmNoYXJ0cxgBIAMoCzIVLmtvb2tib3gudjEuQ2hhcnRJbm'
+    'ZvUgZjaGFydHM=');
+
+@$core.Deprecated('Use getChartDescriptor instead')
+const GetChart$json = {
+  '1': 'GetChart',
+  '2': [
+    {'1': 'chart_id', '3': 1, '4': 1, '5': 9, '10': 'chartId'},
+    {'1': 'parent_id', '3': 2, '4': 1, '5': 9, '10': 'parentId'},
+  ],
+};
+
+/// Descriptor for `GetChart`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List getChartDescriptor = $convert.base64Decode(
+    'CghHZXRDaGFydBIZCghjaGFydF9pZBgBIAEoCVIHY2hhcnRJZBIbCglwYXJlbnRfaWQYAiABKA'
+    'lSCHBhcmVudElk');
+
+@$core.Deprecated('Use getChartResultDescriptor instead')
+const GetChartResult$json = {
+  '1': 'GetChartResult',
+  '2': [
+    {
+      '1': 'chart',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.ChartInfo',
+      '10': 'chart'
+    },
+    {'1': 'title', '3': 2, '4': 1, '5': 9, '10': 'title'},
+    {
+      '1': 'entries',
+      '3': 3,
+      '4': 3,
+      '5': 11,
+      '6': '.kookbox.v1.ChartEntry',
+      '10': 'entries'
+    },
+  ],
+};
+
+/// Descriptor for `GetChartResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List getChartResultDescriptor = $convert.base64Decode(
+    'Cg5HZXRDaGFydFJlc3VsdBIrCgVjaGFydBgBIAEoCzIVLmtvb2tib3gudjEuQ2hhcnRJbmZvUg'
+    'VjaGFydBIUCgV0aXRsZRgCIAEoCVIFdGl0bGUSMAoHZW50cmllcxgDIAMoCzIWLmtvb2tib3gu'
+    'djEuQ2hhcnRFbnRyeVIHZW50cmllcw==');
+
+@$core.Deprecated('Use chartInfoDescriptor instead')
+const ChartInfo$json = {
+  '1': 'ChartInfo',
+  '2': [
+    {'1': 'id', '3': 1, '4': 1, '5': 9, '10': 'id'},
+    {'1': 'name', '3': 2, '4': 1, '5': 9, '10': 'name'},
+    {
+      '1': 'entity',
+      '3': 3,
+      '4': 1,
+      '5': 14,
+      '6': '.kookbox.v1.ChartEntity',
+      '10': 'entity'
+    },
+    {
+      '1': 'parent',
+      '3': 4,
+      '4': 1,
+      '5': 14,
+      '6': '.kookbox.v1.ChartEntity',
+      '10': 'parent'
+    },
+    {'1': 'drill_to', '3': 5, '4': 3, '5': 9, '10': 'drillTo'},
+  ],
+};
+
+/// Descriptor for `ChartInfo`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List chartInfoDescriptor = $convert.base64Decode(
+    'CglDaGFydEluZm8SDgoCaWQYASABKAlSAmlkEhIKBG5hbWUYAiABKAlSBG5hbWUSLwoGZW50aX'
+    'R5GAMgASgOMhcua29va2JveC52MS5DaGFydEVudGl0eVIGZW50aXR5Ei8KBnBhcmVudBgEIAEo'
+    'DjIXLmtvb2tib3gudjEuQ2hhcnRFbnRpdHlSBnBhcmVudBIZCghkcmlsbF90bxgFIAMoCVIHZH'
+    'JpbGxUbw==');
+
+@$core.Deprecated('Use chartEntryDescriptor instead')
+const ChartEntry$json = {
+  '1': 'ChartEntry',
+  '2': [
+    {'1': 'rank', '3': 1, '4': 1, '5': 13, '10': 'rank'},
+    {'1': 'id', '3': 2, '4': 1, '5': 9, '10': 'id'},
+    {'1': 'name', '3': 3, '4': 1, '5': 9, '10': 'name'},
+    {'1': 'detail', '3': 4, '4': 1, '5': 9, '10': 'detail'},
+    {'1': 'caption', '3': 5, '4': 1, '5': 9, '10': 'caption'},
+    {'1': 'value', '3': 6, '4': 1, '5': 1, '10': 'value'},
+    {
+      '1': 'track',
+      '3': 7,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.TrackRef',
+      '10': 'track'
+    },
+  ],
+};
+
+/// Descriptor for `ChartEntry`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List chartEntryDescriptor = $convert.base64Decode(
+    'CgpDaGFydEVudHJ5EhIKBHJhbmsYASABKA1SBHJhbmsSDgoCaWQYAiABKAlSAmlkEhIKBG5hbW'
+    'UYAyABKAlSBG5hbWUSFgoGZGV0YWlsGAQgASgJUgZkZXRhaWwSGAoHY2FwdGlvbhgFIAEoCVIH'
+    'Y2FwdGlvbhIUCgV2YWx1ZRgGIAEoAVIFdmFsdWUSKgoFdHJhY2sYByABKAsyFC5rb29rYm94Ln'
+    'YxLlRyYWNrUmVmUgV0cmFjaw==');
 
 @$core.Deprecated('Use voteDescriptor instead')
 const Vote$json = {
@@ -907,6 +1079,24 @@ const Result$json = {
       '9': 0,
       '10': 'rate'
     },
+    {
+      '1': 'list_charts',
+      '3': 30,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.ListChartsResult',
+      '9': 0,
+      '10': 'listCharts'
+    },
+    {
+      '1': 'get_chart',
+      '3': 31,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.GetChartResult',
+      '9': 0,
+      '10': 'getChart'
+    },
   ],
   '8': [
     {'1': 'outcome'},
@@ -936,7 +1126,10 @@ final $typed_data.Uint8List resultDescriptor = $convert.base64Decode(
     'bGlzdF9yb29tX2V2ZW50cxgaIAEoCzIgLmtvb2tib3gudjEuTGlzdFJvb21FdmVudHNSZXN1bH'
     'RIAFIObGlzdFJvb21FdmVudHMSTwoRc2V0X3RyYWNrX3NlYXNvbnMYGyABKAsyIS5rb29rYm94'
     'LnYxLlNldFRyYWNrU2Vhc29uc1Jlc3VsdEgAUg9zZXRUcmFja1NlYXNvbnMSLAoEcmF0ZRgcIA'
-    'EoCzIWLmtvb2tib3gudjEuUmF0ZVJlc3VsdEgAUgRyYXRlQgkKB291dGNvbWU=');
+    'EoCzIWLmtvb2tib3gudjEuUmF0ZVJlc3VsdEgAUgRyYXRlEj8KC2xpc3RfY2hhcnRzGB4gASgL'
+    'Mhwua29va2JveC52MS5MaXN0Q2hhcnRzUmVzdWx0SABSCmxpc3RDaGFydHMSOQoJZ2V0X2NoYX'
+    'J0GB8gASgLMhoua29va2JveC52MS5HZXRDaGFydFJlc3VsdEgAUghnZXRDaGFydEIJCgdvdXRj'
+    'b21l');
 
 @$core.Deprecated('Use joinRoomResultDescriptor instead')
 const JoinRoomResult$json = {

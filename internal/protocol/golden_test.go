@@ -228,6 +228,25 @@ func goldens() map[string]*kookboxv1.Envelope {
 		"command_browse_rated": command(&kookboxv1.Command{Id: "c16", Kind: &kookboxv1.Command_Browse{
 			Browse: &kookboxv1.Browse{Filter: kookboxv1.SearchFilter_SEARCH_FILTER_RATED, RatedBy: "u2"},
 		}}),
+		"command_list_charts": command(&kookboxv1.Command{Id: "c17", Kind: &kookboxv1.Command_ListCharts{ListCharts: &kookboxv1.ListCharts{}}}),
+		"result_ok_list_charts": result(&kookboxv1.Result{CommandId: "c17", Outcome: &kookboxv1.Result_ListCharts{
+			ListCharts: &kookboxv1.ListChartsResult{Charts: []*kookboxv1.ChartInfo{
+				{Id: "top-requesters", Name: "All Time Highest Requesters", Entity: kookboxv1.ChartEntity_CHART_ENTITY_USER, DrillTo: []string{"user-requests"}},
+				{Id: "user-requests", Name: "{0}'s Requests", Entity: kookboxv1.ChartEntity_CHART_ENTITY_TRACK, Parent: kookboxv1.ChartEntity_CHART_ENTITY_USER},
+			}},
+		}}),
+		"command_get_chart": command(&kookboxv1.Command{Id: "c18", Kind: &kookboxv1.Command_GetChart{
+			GetChart: &kookboxv1.GetChart{ChartId: "user-requests", ParentId: "u-ä"},
+		}}),
+		"result_ok_get_chart": result(&kookboxv1.Result{CommandId: "c18", Outcome: &kookboxv1.Result_GetChart{GetChart: &kookboxv1.GetChartResult{
+			Chart: &kookboxv1.ChartInfo{Id: "user-requests", Name: "{0}'s Requests", Entity: kookboxv1.ChartEntity_CHART_ENTITY_TRACK, Parent: kookboxv1.ChartEntity_CHART_ENTITY_USER},
+			Title: "Zoë's Requests",
+			Entries: []*kookboxv1.ChartEntry{
+				{Rank: 1, Id: "1", Name: "Jóga", Detail: "Björk — Homogenic", Caption: "3 requests", Value: 3, Track: &kookboxv1.TrackRef{Source: "local", Id: "1"}},
+				{Rank: 1, Id: "2", Name: "Hunter", Caption: "3 requests", Value: 3, Track: &kookboxv1.TrackRef{Source: "spotify", Id: "spotify:track:x"}},
+				{Rank: 3, Id: "u2", Name: "Narky", Caption: "Narky is shedding, on average, 0.005 tears per second", Value: 0.005},
+			},
+		}}}),
 		"result_ok_search_rated": result(&kookboxv1.Result{CommandId: "c15", Outcome: &kookboxv1.Result_Search{
 			Search: &kookboxv1.SearchResult{Groups: []*kookboxv1.SearchGroup{
 				{Source: "library", Label: "Library", Status: kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_OK, Tracks: []*kookboxv1.Track{

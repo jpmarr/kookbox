@@ -160,6 +160,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	searcher := &sourceSearcher{lib: local.New(st, ""), cat: cat, access: authn.Access(), roomID: authn.RoomID, users: st, cache: newSearchCache()}
 	opts.searcher, opts.browser = searcher, searcher
 	opts.rater = &rater{st: st, access: authn.Access(), roomID: authn.RoomID, log: logger, now: time.Now}
+	opts.charter = &charter{st: st, access: authn.Access(), log: logger}
 	opts.art = authn.MemberGate(newSourceSet(st, cat.sources...).serveArt(logger))
 
 	ln, err := net.Listen("tcp", addr)
@@ -205,6 +206,7 @@ type options struct {
 	searcher        gateway.Searcher
 	browser         gateway.Browser
 	rater           *rater
+	charter         gateway.Charter
 	art             http.Handler
 	spotify         http.Handler
 	auth            *auth.Service
@@ -270,6 +272,7 @@ func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway
 		Searcher:       opts.searcher,
 		Browser:        opts.browser,
 		Rater:          opts.rater.service(),
+		Charter:        opts.charter,
 		Projector:      opts.rater.projectorFunc(),
 		Auth:           authn,
 		Revocations:    revocations,

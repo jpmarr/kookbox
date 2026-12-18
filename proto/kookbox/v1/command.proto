@@ -27,6 +27,8 @@ message Command {
     ListRoomEvents list_room_events = 25;
     SetTrackSeasons set_track_seasons = 26;
     Rate rate = 27;
+    ListCharts list_charts = 29;
+    GetChart get_chart = 30;
   }
 }
 
@@ -147,6 +149,53 @@ message Skip {
   string entry_id = 1;
 }
 
+message ListCharts {}
+
+message ListChartsResult {
+  repeated ChartInfo charts = 1;
+}
+
+// Drill-down charts (those with a parent) need parent_id: a user id, or a track's library id.
+message GetChart {
+  string chart_id = 1;
+  string parent_id = 2;
+}
+
+message GetChartResult {
+  ChartInfo chart = 1;
+  // The chart's name with the parent's name filled in.
+  string title = 2;
+  repeated ChartEntry entries = 3;
+}
+
+enum ChartEntity {
+  CHART_ENTITY_UNSPECIFIED = 0;
+  CHART_ENTITY_TRACK = 1;
+  CHART_ENTITY_USER = 2;
+  CHART_ENTITY_ALBUM = 3;
+  CHART_ENTITY_ARTIST = 4;
+}
+
+// An unspecified parent marks a top-level chart. An entry opens each drill_to chart with itself as the parent.
+message ChartInfo {
+  string id = 1;
+  string name = 2;
+  ChartEntity entity = 3;
+  ChartEntity parent = 4;
+  repeated string drill_to = 5;
+}
+
+// Equal values share a rank. id is the user id, or the library id of a track, album or artist.
+message ChartEntry {
+  uint32 rank = 1;
+  string id = 2;
+  string name = 3;
+  string detail = 4;
+  string caption = 5;
+  double value = 6;
+  TrackRef track = 7;
+}
+
 // The first vote on an entry opens its poll and must be a skip.
 message Vote {
   string entry_id = 1;
@@ -217,6 +266,8 @@ message Result {
     ListRoomEventsResult list_room_events = 26;
     SetTrackSeasonsResult set_track_seasons = 27;
     RateResult rate = 28;
+    ListChartsResult list_charts = 30;
+    GetChartResult get_chart = 31;
   }
 }
 

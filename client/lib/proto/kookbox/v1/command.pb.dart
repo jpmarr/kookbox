@@ -41,6 +41,8 @@ enum Command_Kind {
   listRoomEvents,
   setTrackSeasons,
   rate,
+  listCharts,
+  getChart,
   notSet
 }
 
@@ -65,6 +67,8 @@ class Command extends $pb.GeneratedMessage {
     ListRoomEvents? listRoomEvents,
     SetTrackSeasons? setTrackSeasons,
     Rate? rate,
+    ListCharts? listCharts,
+    GetChart? getChart,
   }) {
     final result = Command._();
     if (id != null) result.id = id;
@@ -86,6 +90,8 @@ class Command extends $pb.GeneratedMessage {
     if (listRoomEvents != null) result.listRoomEvents = listRoomEvents;
     if (setTrackSeasons != null) result.setTrackSeasons = setTrackSeasons;
     if (rate != null) result.rate = rate;
+    if (listCharts != null) result.listCharts = listCharts;
+    if (getChart != null) result.getChart = getChart;
     return result;
   }
 
@@ -117,6 +123,8 @@ class Command extends $pb.GeneratedMessage {
     25: Command_Kind.listRoomEvents,
     26: Command_Kind.setTrackSeasons,
     27: Command_Kind.rate,
+    29: Command_Kind.listCharts,
+    30: Command_Kind.getChart,
     0: Command_Kind.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -141,7 +149,9 @@ class Command extends $pb.GeneratedMessage {
       24,
       25,
       26,
-      27
+      27,
+      29,
+      30
     ])
     ..aOS(1, _omitFieldNames ? '' : 'id')
     ..aOM<JoinRoom>(10, _omitFieldNames ? '' : 'joinRoom',
@@ -180,6 +190,10 @@ class Command extends $pb.GeneratedMessage {
         subBuilder: SetTrackSeasons.$_createMessage)
     ..aOM<Rate>(27, _omitFieldNames ? '' : 'rate',
         subBuilder: Rate.$_createMessage)
+    ..aOM<ListCharts>(29, _omitFieldNames ? '' : 'listCharts',
+        subBuilder: ListCharts.$_createMessage)
+    ..aOM<GetChart>(30, _omitFieldNames ? '' : 'getChart',
+        subBuilder: GetChart.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -220,6 +234,8 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(25)
   @$pb.TagNumber(26)
   @$pb.TagNumber(27)
+  @$pb.TagNumber(29)
+  @$pb.TagNumber(30)
   Command_Kind whichKind() => _Command_KindByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -239,6 +255,8 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(25)
   @$pb.TagNumber(26)
   @$pb.TagNumber(27)
+  @$pb.TagNumber(29)
+  @$pb.TagNumber(30)
   void clearKind() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -447,6 +465,28 @@ class Command extends $pb.GeneratedMessage {
   void clearRate() => $_clearField(27);
   @$pb.TagNumber(27)
   Rate ensureRate() => $_ensure(18);
+
+  @$pb.TagNumber(29)
+  ListCharts get listCharts => $_getN(19);
+  @$pb.TagNumber(29)
+  set listCharts(ListCharts value) => $_setField(29, value);
+  @$pb.TagNumber(29)
+  $core.bool hasListCharts() => $_has(19);
+  @$pb.TagNumber(29)
+  void clearListCharts() => $_clearField(29);
+  @$pb.TagNumber(29)
+  ListCharts ensureListCharts() => $_ensure(19);
+
+  @$pb.TagNumber(30)
+  GetChart get getChart => $_getN(20);
+  @$pb.TagNumber(30)
+  set getChart(GetChart value) => $_setField(30, value);
+  @$pb.TagNumber(30)
+  $core.bool hasGetChart() => $_has(20);
+  @$pb.TagNumber(30)
+  void clearGetChart() => $_clearField(30);
+  @$pb.TagNumber(30)
+  GetChart ensureGetChart() => $_ensure(20);
 }
 
 /// An empty epoch or a zero last_seq asks for a Snapshot.
@@ -1469,6 +1509,476 @@ class Skip extends $pb.GeneratedMessage {
   void clearEntryId() => $_clearField(1);
 }
 
+class ListCharts extends $pb.GeneratedMessage {
+  factory ListCharts() => ListCharts._();
+
+  ListCharts._();
+
+  factory ListCharts.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListCharts()..mergeFromBuffer(data, registry);
+  factory ListCharts.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListCharts()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ListCharts',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: ListCharts.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListCharts clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListCharts copyWith(void Function(ListCharts) updates) =>
+      super.copyWith((message) => updates(message as ListCharts)) as ListCharts;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ListCharts() / ListCharts.new instead')
+  static ListCharts create() => ListCharts._();
+  static $pb.GeneratedMessage $_createMessage() => ListCharts._();
+  @$core.override
+  ListCharts createEmptyInstance() => ListCharts._();
+  @$core.pragma('dart2js:noInline')
+  static ListCharts getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ListCharts>(ListCharts.$_createMessage);
+  static ListCharts? _defaultInstance;
+}
+
+class ListChartsResult extends $pb.GeneratedMessage {
+  factory ListChartsResult({
+    $core.Iterable<ChartInfo>? charts,
+  }) {
+    final result = ListChartsResult._();
+    if (charts != null) result.charts.addAll(charts);
+    return result;
+  }
+
+  ListChartsResult._();
+
+  factory ListChartsResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListChartsResult()..mergeFromBuffer(data, registry);
+  factory ListChartsResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListChartsResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ListChartsResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: ListChartsResult.$_createMessage)
+    ..pPM<ChartInfo>(1, _omitFieldNames ? '' : 'charts',
+        subBuilder: ChartInfo.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListChartsResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListChartsResult copyWith(void Function(ListChartsResult) updates) =>
+      super.copyWith((message) => updates(message as ListChartsResult))
+          as ListChartsResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ListChartsResult() / ListChartsResult.new instead')
+  static ListChartsResult create() => ListChartsResult._();
+  static $pb.GeneratedMessage $_createMessage() => ListChartsResult._();
+  @$core.override
+  ListChartsResult createEmptyInstance() => ListChartsResult._();
+  @$core.pragma('dart2js:noInline')
+  static ListChartsResult getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ListChartsResult>(
+          ListChartsResult.$_createMessage);
+  static ListChartsResult? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<ChartInfo> get charts => $_getList(0);
+}
+
+/// Drill-down charts (those with a parent) need parent_id: a user id, or a track's library id.
+class GetChart extends $pb.GeneratedMessage {
+  factory GetChart({
+    $core.String? chartId,
+    $core.String? parentId,
+  }) {
+    final result = GetChart._();
+    if (chartId != null) result.chartId = chartId;
+    if (parentId != null) result.parentId = parentId;
+    return result;
+  }
+
+  GetChart._();
+
+  factory GetChart.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetChart()..mergeFromBuffer(data, registry);
+  factory GetChart.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetChart()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GetChart',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: GetChart.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'chartId')
+    ..aOS(2, _omitFieldNames ? '' : 'parentId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetChart clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetChart copyWith(void Function(GetChart) updates) =>
+      super.copyWith((message) => updates(message as GetChart)) as GetChart;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use GetChart() / GetChart.new instead')
+  static GetChart create() => GetChart._();
+  static $pb.GeneratedMessage $_createMessage() => GetChart._();
+  @$core.override
+  GetChart createEmptyInstance() => GetChart._();
+  @$core.pragma('dart2js:noInline')
+  static GetChart getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<GetChart>(GetChart.$_createMessage);
+  static GetChart? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get chartId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set chartId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasChartId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearChartId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get parentId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set parentId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasParentId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearParentId() => $_clearField(2);
+}
+
+class GetChartResult extends $pb.GeneratedMessage {
+  factory GetChartResult({
+    ChartInfo? chart,
+    $core.String? title,
+    $core.Iterable<ChartEntry>? entries,
+  }) {
+    final result = GetChartResult._();
+    if (chart != null) result.chart = chart;
+    if (title != null) result.title = title;
+    if (entries != null) result.entries.addAll(entries);
+    return result;
+  }
+
+  GetChartResult._();
+
+  factory GetChartResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetChartResult()..mergeFromBuffer(data, registry);
+  factory GetChartResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetChartResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GetChartResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: GetChartResult.$_createMessage)
+    ..aOM<ChartInfo>(1, _omitFieldNames ? '' : 'chart',
+        subBuilder: ChartInfo.$_createMessage)
+    ..aOS(2, _omitFieldNames ? '' : 'title')
+    ..pPM<ChartEntry>(3, _omitFieldNames ? '' : 'entries',
+        subBuilder: ChartEntry.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetChartResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetChartResult copyWith(void Function(GetChartResult) updates) =>
+      super.copyWith((message) => updates(message as GetChartResult))
+          as GetChartResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use GetChartResult() / GetChartResult.new instead')
+  static GetChartResult create() => GetChartResult._();
+  static $pb.GeneratedMessage $_createMessage() => GetChartResult._();
+  @$core.override
+  GetChartResult createEmptyInstance() => GetChartResult._();
+  @$core.pragma('dart2js:noInline')
+  static GetChartResult getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<GetChartResult>(
+          GetChartResult.$_createMessage);
+  static GetChartResult? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  ChartInfo get chart => $_getN(0);
+  @$pb.TagNumber(1)
+  set chart(ChartInfo value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasChart() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearChart() => $_clearField(1);
+  @$pb.TagNumber(1)
+  ChartInfo ensureChart() => $_ensure(0);
+
+  /// The chart's name with the parent's name filled in.
+  @$pb.TagNumber(2)
+  $core.String get title => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set title($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasTitle() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearTitle() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $pb.PbList<ChartEntry> get entries => $_getList(2);
+}
+
+/// An unspecified parent marks a top-level chart. An entry opens each drill_to chart with itself as the parent.
+class ChartInfo extends $pb.GeneratedMessage {
+  factory ChartInfo({
+    $core.String? id,
+    $core.String? name,
+    ChartEntity? entity,
+    ChartEntity? parent,
+    $core.Iterable<$core.String>? drillTo,
+  }) {
+    final result = ChartInfo._();
+    if (id != null) result.id = id;
+    if (name != null) result.name = name;
+    if (entity != null) result.entity = entity;
+    if (parent != null) result.parent = parent;
+    if (drillTo != null) result.drillTo.addAll(drillTo);
+    return result;
+  }
+
+  ChartInfo._();
+
+  factory ChartInfo.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ChartInfo()..mergeFromBuffer(data, registry);
+  factory ChartInfo.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ChartInfo()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ChartInfo',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: ChartInfo.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'id')
+    ..aOS(2, _omitFieldNames ? '' : 'name')
+    ..aE<ChartEntity>(3, _omitFieldNames ? '' : 'entity',
+        enumValues: ChartEntity.values)
+    ..aE<ChartEntity>(4, _omitFieldNames ? '' : 'parent',
+        enumValues: ChartEntity.values)
+    ..pPS(5, _omitFieldNames ? '' : 'drillTo')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChartInfo clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChartInfo copyWith(void Function(ChartInfo) updates) =>
+      super.copyWith((message) => updates(message as ChartInfo)) as ChartInfo;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ChartInfo() / ChartInfo.new instead')
+  static ChartInfo create() => ChartInfo._();
+  static $pb.GeneratedMessage $_createMessage() => ChartInfo._();
+  @$core.override
+  ChartInfo createEmptyInstance() => ChartInfo._();
+  @$core.pragma('dart2js:noInline')
+  static ChartInfo getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ChartInfo>(ChartInfo.$_createMessage);
+  static ChartInfo? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get id => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set id($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get name => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set name($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasName() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearName() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  ChartEntity get entity => $_getN(2);
+  @$pb.TagNumber(3)
+  set entity(ChartEntity value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasEntity() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearEntity() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  ChartEntity get parent => $_getN(3);
+  @$pb.TagNumber(4)
+  set parent(ChartEntity value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasParent() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearParent() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $pb.PbList<$core.String> get drillTo => $_getList(4);
+}
+
+/// Equal values share a rank. id is the user id, or the library id of a track, album or artist.
+class ChartEntry extends $pb.GeneratedMessage {
+  factory ChartEntry({
+    $core.int? rank,
+    $core.String? id,
+    $core.String? name,
+    $core.String? detail,
+    $core.String? caption,
+    $core.double? value,
+    $0.TrackRef? track,
+  }) {
+    final result = ChartEntry._();
+    if (rank != null) result.rank = rank;
+    if (id != null) result.id = id;
+    if (name != null) result.name = name;
+    if (detail != null) result.detail = detail;
+    if (caption != null) result.caption = caption;
+    if (value != null) result.value = value;
+    if (track != null) result.track = track;
+    return result;
+  }
+
+  ChartEntry._();
+
+  factory ChartEntry.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ChartEntry()..mergeFromBuffer(data, registry);
+  factory ChartEntry.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ChartEntry()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ChartEntry',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: ChartEntry.$_createMessage)
+    ..aI(1, _omitFieldNames ? '' : 'rank', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(2, _omitFieldNames ? '' : 'id')
+    ..aOS(3, _omitFieldNames ? '' : 'name')
+    ..aOS(4, _omitFieldNames ? '' : 'detail')
+    ..aOS(5, _omitFieldNames ? '' : 'caption')
+    ..aD(6, _omitFieldNames ? '' : 'value')
+    ..aOM<$0.TrackRef>(7, _omitFieldNames ? '' : 'track',
+        subBuilder: $0.TrackRef.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChartEntry clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChartEntry copyWith(void Function(ChartEntry) updates) =>
+      super.copyWith((message) => updates(message as ChartEntry)) as ChartEntry;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ChartEntry() / ChartEntry.new instead')
+  static ChartEntry create() => ChartEntry._();
+  static $pb.GeneratedMessage $_createMessage() => ChartEntry._();
+  @$core.override
+  ChartEntry createEmptyInstance() => ChartEntry._();
+  @$core.pragma('dart2js:noInline')
+  static ChartEntry getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ChartEntry>(ChartEntry.$_createMessage);
+  static ChartEntry? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get rank => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set rank($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasRank() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearRank() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get id => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set id($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get name => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set name($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasName() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearName() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get detail => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set detail($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasDetail() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearDetail() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get caption => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set caption($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasCaption() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearCaption() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.double get value => $_getN(5);
+  @$pb.TagNumber(6)
+  set value($core.double value) => $_setDouble(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasValue() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearValue() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $0.TrackRef get track => $_getN(6);
+  @$pb.TagNumber(7)
+  set track($0.TrackRef value) => $_setField(7, value);
+  @$pb.TagNumber(7)
+  $core.bool hasTrack() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearTrack() => $_clearField(7);
+  @$pb.TagNumber(7)
+  $0.TrackRef ensureTrack() => $_ensure(6);
+}
+
 /// The first vote on an entry opens its poll and must be a skip.
 class Vote extends $pb.GeneratedMessage {
   factory Vote({
@@ -2039,6 +2549,8 @@ enum Result_Outcome {
   listRoomEvents,
   setTrackSeasons,
   rate,
+  listCharts,
+  getChart,
   notSet
 }
 
@@ -2064,6 +2576,8 @@ class Result extends $pb.GeneratedMessage {
     ListRoomEventsResult? listRoomEvents,
     SetTrackSeasonsResult? setTrackSeasons,
     RateResult? rate,
+    ListChartsResult? listCharts,
+    GetChartResult? getChart,
   }) {
     final result = Result._();
     if (commandId != null) result.commandId = commandId;
@@ -2086,6 +2600,8 @@ class Result extends $pb.GeneratedMessage {
     if (listRoomEvents != null) result.listRoomEvents = listRoomEvents;
     if (setTrackSeasons != null) result.setTrackSeasons = setTrackSeasons;
     if (rate != null) result.rate = rate;
+    if (listCharts != null) result.listCharts = listCharts;
+    if (getChart != null) result.getChart = getChart;
     return result;
   }
 
@@ -2118,6 +2634,8 @@ class Result extends $pb.GeneratedMessage {
     26: Result_Outcome.listRoomEvents,
     27: Result_Outcome.setTrackSeasons,
     28: Result_Outcome.rate,
+    30: Result_Outcome.listCharts,
+    31: Result_Outcome.getChart,
     0: Result_Outcome.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -2143,7 +2661,9 @@ class Result extends $pb.GeneratedMessage {
       25,
       26,
       27,
-      28
+      28,
+      30,
+      31
     ])
     ..aOS(1, _omitFieldNames ? '' : 'commandId')
     ..aOM<Error>(10, _omitFieldNames ? '' : 'error',
@@ -2184,6 +2704,10 @@ class Result extends $pb.GeneratedMessage {
         subBuilder: SetTrackSeasonsResult.$_createMessage)
     ..aOM<RateResult>(28, _omitFieldNames ? '' : 'rate',
         subBuilder: RateResult.$_createMessage)
+    ..aOM<ListChartsResult>(30, _omitFieldNames ? '' : 'listCharts',
+        subBuilder: ListChartsResult.$_createMessage)
+    ..aOM<GetChartResult>(31, _omitFieldNames ? '' : 'getChart',
+        subBuilder: GetChartResult.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2225,6 +2749,8 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(26)
   @$pb.TagNumber(27)
   @$pb.TagNumber(28)
+  @$pb.TagNumber(30)
+  @$pb.TagNumber(31)
   Result_Outcome whichOutcome() => _Result_OutcomeByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -2245,6 +2771,8 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(26)
   @$pb.TagNumber(27)
   @$pb.TagNumber(28)
+  @$pb.TagNumber(30)
+  @$pb.TagNumber(31)
   void clearOutcome() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -2464,6 +2992,28 @@ class Result extends $pb.GeneratedMessage {
   void clearRate() => $_clearField(28);
   @$pb.TagNumber(28)
   RateResult ensureRate() => $_ensure(19);
+
+  @$pb.TagNumber(30)
+  ListChartsResult get listCharts => $_getN(20);
+  @$pb.TagNumber(30)
+  set listCharts(ListChartsResult value) => $_setField(30, value);
+  @$pb.TagNumber(30)
+  $core.bool hasListCharts() => $_has(20);
+  @$pb.TagNumber(30)
+  void clearListCharts() => $_clearField(30);
+  @$pb.TagNumber(30)
+  ListChartsResult ensureListCharts() => $_ensure(20);
+
+  @$pb.TagNumber(31)
+  GetChartResult get getChart => $_getN(21);
+  @$pb.TagNumber(31)
+  set getChart(GetChartResult value) => $_setField(31, value);
+  @$pb.TagNumber(31)
+  $core.bool hasGetChart() => $_has(21);
+  @$pb.TagNumber(31)
+  void clearGetChart() => $_clearField(31);
+  @$pb.TagNumber(31)
+  GetChartResult ensureGetChart() => $_ensure(21);
 }
 
 /// resumed: missed events follow; otherwise a Snapshot follows.
