@@ -297,3 +297,25 @@ func TestPasskeysMigrationKeepsAuthEvents(t *testing.T) {
 		t.Errorf("device kept a deleted passkey: %v %v", linked, err)
 	}
 }
+
+func TestSpotifyClientIDMigrationKeepsTheLink(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "k.db")
+	old, err := open(ctx, path, migrationsUpTo(t, 13))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.DB.ExecContext(ctx, `UPDATE spotify_account SET refresh_token = x'01', generation = 3 WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	_ = old.Close()
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	acct, err := s.GetSpotifyAccount(ctx)
+	if err != nil || acct.RefreshToken == nil || acct.Generation != 3 || acct.ClientID != "" || acct.LinkedClientID != "" {
+		t.Fatalf("account %+v %v", acct, err)
+	}
+}

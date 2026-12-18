@@ -244,15 +244,17 @@ type ShuffleBag struct {
 }
 
 type SpotifyAccount struct {
-	ID           int64
-	Generation   int64
-	RefreshToken []byte
-	Scope        string
-	LinkedBy     sql.NullString
-	ConsentedAt  sql.NullInt64
-	RelinkNeeded int64
-	QuotaUntil   int64
-	TermsAck     string
+	ID             int64
+	Generation     int64
+	RefreshToken   []byte
+	Scope          string
+	LinkedBy       sql.NullString
+	ConsentedAt    sql.NullInt64
+	RelinkNeeded   int64
+	QuotaUntil     int64
+	TermsAck       string
+	ClientID       string
+	LinkedClientID string
 }
 
 type SpotifyOauthPending struct {

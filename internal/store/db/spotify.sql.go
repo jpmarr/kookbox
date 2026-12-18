@@ -19,6 +19,15 @@ func (q *Queries) AckSpotifyTerms(ctx context.Context, termsAck string) error {
 	return err
 }
 
+const clearRoomSpotifyDevices = `-- name: ClearRoomSpotifyDevices :exec
+UPDATE room_spotify SET enabled = 0, device_id = '', device_name = ''
+`
+
+func (q *Queries) ClearRoomSpotifyDevices(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, clearRoomSpotifyDevices)
+	return err
+}
+
 const deleteSpotifyPending = `-- name: DeleteSpotifyPending :exec
 DELETE FROM spotify_oauth_pending
 `
@@ -64,7 +73,7 @@ func (q *Queries) GetRoomSpotify(ctx context.Context, roomID int64) (RoomSpotify
 }
 
 const getSpotifyAccount = `-- name: GetSpotifyAccount :one
-SELECT id, generation, refresh_token, scope, linked_by, consented_at, relink_needed, quota_until, terms_ack FROM spotify_account WHERE id = 1
+SELECT id, generation, refresh_token, scope, linked_by, consented_at, relink_needed, quota_until, terms_ack, client_id, linked_client_id FROM spotify_account WHERE id = 1
 `
 
 func (q *Queries) GetSpotifyAccount(ctx context.Context) (SpotifyAccount, error) {
@@ -80,6 +89,8 @@ func (q *Queries) GetSpotifyAccount(ctx context.Context) (SpotifyAccount, error)
 		&i.RelinkNeeded,
 		&i.QuotaUntil,
 		&i.TermsAck,
+		&i.ClientID,
+		&i.LinkedClientID,
 	)
 	return i, err
 }
@@ -113,16 +124,17 @@ func (q *Queries) InsertSpotifyPending(ctx context.Context, arg InsertSpotifyPen
 const linkSpotifyAccount = `-- name: LinkSpotifyAccount :execrows
 UPDATE spotify_account
 SET refresh_token = ?1, scope = ?2, linked_by = ?3, consented_at = ?4,
-    relink_needed = 0, quota_until = 0, generation = generation + 1
-WHERE id = 1 AND generation = ?5
+    linked_client_id = ?5, relink_needed = 0, quota_until = 0, generation = generation + 1
+WHERE id = 1 AND generation = ?6
 `
 
 type LinkSpotifyAccountParams struct {
-	RefreshToken []byte
-	Scope        string
-	LinkedBy     sql.NullString
-	ConsentedAt  sql.NullInt64
-	Generation   int64
+	RefreshToken   []byte
+	Scope          string
+	LinkedBy       sql.NullString
+	ConsentedAt    sql.NullInt64
+	LinkedClientID string
+	Generation     int64
 }
 
 func (q *Queries) LinkSpotifyAccount(ctx context.Context, arg LinkSpotifyAccountParams) (int64, error) {
@@ -131,6 +143,7 @@ func (q *Queries) LinkSpotifyAccount(ctx context.Context, arg LinkSpotifyAccount
 		arg.Scope,
 		arg.LinkedBy,
 		arg.ConsentedAt,
+		arg.LinkedClientID,
 		arg.Generation,
 	)
 	if err != nil {
@@ -187,6 +200,15 @@ DELETE FROM spotify_oauth_pending WHERE created_at < ?1
 
 func (q *Queries) PruneSpotifyPending(ctx context.Context, before int64) error {
 	_, err := q.db.ExecContext(ctx, pruneSpotifyPending, before)
+	return err
+}
+
+const setSpotifyClientID = `-- name: SetSpotifyClientID :exec
+UPDATE spotify_account SET client_id = ?1 WHERE id = 1
+`
+
+func (q *Queries) SetSpotifyClientID(ctx context.Context, clientID string) error {
+	_, err := q.db.ExecContext(ctx, setSpotifyClientID, clientID)
 	return err
 }
 

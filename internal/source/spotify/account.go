@@ -51,6 +51,7 @@ var (
 	ErrNoActiveDevice  = errors.New("spotify: no active device")
 	ErrLinkExpired     = errors.New("spotify: link attempt expired or unknown")
 	ErrScope           = errors.New("spotify: the playback scopes were not granted")
+	ErrNotConfigured   = errors.New("spotify: no client ID")
 )
 
 // Queries is the persistence the account needs.
@@ -70,7 +71,8 @@ type Queries interface {
 
 // Config configures the account.
 type Config struct {
-	ClientID    string
+	// ClientID returns the current client ID, or "" while Spotify isn't set up.
+	ClientID    func() string
 	RedirectURI string
 	Key         seal.Key
 	Queries     Queries
@@ -112,6 +114,9 @@ func NewAccount(cfg Config) *Account {
 	if now == nil {
 		now = time.Now
 	}
+	if cfg.ClientID == nil {
+		cfg.ClientID = func() string { return "" }
+	}
 	tr := cfg.Transport
 	if tr == nil {
 		tr = http.DefaultTransport
@@ -121,6 +126,7 @@ func NewAccount(cfg Config) *Account {
 
 // Status is the host-facing link state.
 type Status struct {
+	Configured   bool
 	Linked       bool
 	RelinkNeeded bool
 	// ExtraScopes lists grants beyond Scopes, which the host should revoke.
@@ -139,8 +145,9 @@ func (a *Account) Status(ctx context.Context) (Status, error) {
 		return Status{}, err
 	}
 	st := Status{
+		Configured:   a.cfg.ClientID() != "",
 		Linked:       row.RefreshToken != nil,
-		RelinkNeeded: row.RelinkNeeded != 0,
+		RelinkNeeded: row.RelinkNeeded != 0 || a.otherApp(row),
 		TermsAcked:   row.TermsAck == TermsVersion,
 		TermsVersion: TermsVersion,
 	}
@@ -157,6 +164,11 @@ func (a *Account) Status(ctx context.Context) (Status, error) {
 	return st, nil
 }
 
+// otherApp reports a token issued to a different client ID than the current one.
+func (a *Account) otherApp(row db.SpotifyAccount) bool {
+	return row.RefreshToken != nil && row.LinkedClientID != "" && row.LinkedClientID != a.cfg.ClientID()
+}
+
 // AckTerms records that the host has read the current terms.
 func (a *Account) AckTerms(ctx context.Context) error {
 	return a.cfg.Queries.AckSpotifyTerms(ctx, TermsVersion)
@@ -164,6 +176,10 @@ func (a *Account) AckTerms(ctx context.Context) error {
 
 // BeginLink starts a consent attempt bound to one signed-in device and returns the Spotify authorize URL.
 func (a *Account) BeginLink(ctx context.Context, userID, deviceID string) (string, error) {
+	clientID := a.cfg.ClientID()
+	if clientID == "" {
+		return "", ErrNotConfigured
+	}
 	now := a.now()
 	if err := a.cfg.Queries.PruneSpotifyPending(ctx, now.Add(-pendingTTL).UnixMilli()); err != nil {
 		return "", err
@@ -186,7 +202,7 @@ func (a *Account) BeginLink(ctx context.Context, userID, deviceID string) (strin
 	}
 	sum := sha256.Sum256([]byte(verifier))
 	q := url.Values{
-		"client_id":             {a.cfg.ClientID},
+		"client_id":             {clientID},
 		"response_type":         {"code"},
 		"redirect_uri":          {a.cfg.RedirectURI},
 		"scope":                 {Scopes},
@@ -199,6 +215,10 @@ func (a *Account) BeginLink(ctx context.Context, userID, deviceID string) (strin
 
 // CompleteLink finishes a consent attempt. The state is consumed whether or not the link succeeds.
 func (a *Account) CompleteLink(ctx context.Context, state, code, userID, deviceID string) error {
+	clientID := a.cfg.ClientID()
+	if clientID == "" {
+		return ErrNotConfigured
+	}
 	p, err := a.cfg.Queries.TakeSpotifyPending(ctx, state)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrLinkExpired
@@ -224,7 +244,7 @@ func (a *Account) CompleteLink(ctx context.Context, state, code, userID, deviceI
 		"grant_type":    {"authorization_code"},
 		"code":          {code},
 		"redirect_uri":  {a.cfg.RedirectURI},
-		"client_id":     {a.cfg.ClientID},
+		"client_id":     {clientID},
 		"code_verifier": {string(verifier)},
 	})
 	if err != nil {
@@ -243,8 +263,9 @@ func (a *Account) CompleteLink(ctx context.Context, state, code, userID, deviceI
 		defer a.mu.Unlock()
 		n, err := a.cfg.Queries.LinkSpotifyAccount(ctx, db.LinkSpotifyAccountParams{
 			RefreshToken: sealed, Scope: tok.scope, Generation: p.Generation,
-			LinkedBy:    sql.NullString{String: userID, Valid: true},
-			ConsentedAt: sql.NullInt64{Int64: a.now().UnixMilli(), Valid: true},
+			LinkedBy:       sql.NullString{String: userID, Valid: true},
+			ConsentedAt:    sql.NullInt64{Int64: a.now().UnixMilli(), Valid: true},
+			LinkedClientID: clientID,
 		})
 		if err != nil {
 			return err
@@ -274,13 +295,22 @@ func (a *Account) Unlink(ctx context.Context) error {
 	if _, err := a.cfg.Queries.UnlinkSpotifyAccount(ctx); err != nil {
 		return err
 	}
-	a.mu.Lock()
-	a.access, a.expiry = "", time.Time{}
-	a.mu.Unlock()
+	a.Forget()
 	return a.cfg.Queries.DeleteSpotifyPending(ctx)
 }
 
+// Forget drops the cached access token, for callers that unlink in their own transaction.
+func (a *Account) Forget() {
+	a.mu.Lock()
+	a.access, a.expiry = "", time.Time{}
+	a.mu.Unlock()
+}
+
 func (a *Account) token(ctx context.Context) (string, error) {
+	clientID := a.cfg.ClientID()
+	if clientID == "" {
+		return "", ErrNotConfigured
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	row, err := a.cfg.Queries.GetSpotifyAccount(ctx)
@@ -291,7 +321,7 @@ func (a *Account) token(ctx context.Context) (string, error) {
 	case row.RefreshToken == nil:
 		a.access = ""
 		return "", ErrNotLinked
-	case row.RelinkNeeded != 0:
+	case row.RelinkNeeded != 0, a.otherApp(row):
 		return "", ErrRelink
 	case row.QuotaUntil > a.now().UnixMilli():
 		return "", ErrQuota
@@ -301,7 +331,7 @@ func (a *Account) token(ctx context.Context) (string, error) {
 	}
 	refresh, err := a.cfg.Key.Open(row.RefreshToken, refreshAD)
 	if err != nil {
-		a.log.Error("spotify: stored token unreadable (was KOOKBOX_SECRET_KEY changed?); link Spotify again", "err", err)
+		a.log.Error("spotify: stored token unreadable (was KOOKBOX_SECRET_KEY or secret.key changed?); link Spotify again", "err", err)
 		if err := a.cfg.Queries.MarkSpotifyRelink(ctx, row.Generation); err != nil {
 			return "", err
 		}
@@ -313,7 +343,7 @@ func (a *Account) token(ctx context.Context) (string, error) {
 	tok, err := a.exchange(ctx, url.Values{
 		"grant_type":    {"refresh_token"},
 		"refresh_token": {string(refresh)},
-		"client_id":     {a.cfg.ClientID},
+		"client_id":     {clientID},
 	})
 	var te *tokenError
 	if errors.As(err, &te) && te.code == "invalid_grant" {

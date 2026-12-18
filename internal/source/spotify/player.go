@@ -657,7 +657,7 @@ func isTransient(err error) bool {
 	if err == nil {
 		return false
 	}
-	for _, e := range []error{ErrNotLinked, ErrRelink, ErrQuota, ErrPremiumRequired, ErrNoActiveDevice, ErrScope} {
+	for _, e := range []error{ErrNotLinked, ErrRelink, ErrQuota, ErrPremiumRequired, ErrNoActiveDevice, ErrScope, ErrNotConfigured} {
 		if errors.Is(err, e) {
 			return false
 		}

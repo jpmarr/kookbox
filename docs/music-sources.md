@@ -92,7 +92,8 @@ type Sink interface { Name() string; Run(ctx, subscribe Subscribe) error }
   The 10-result search cap is documented but not yet enforced.
 - **Implementation (2026-12-17):**
   - The server owner links through the web, with a callback at `/api/spotify/callback` (`KOOKBOX_SPOTIFY_REDIRECT_URI`; Spotify accepts only HTTPS or a loopback IP).
-  - The refresh token is sealed with AES-256-GCM using `KOOKBOX_SECRET_KEY`.
+  - The refresh token is sealed with AES-256-GCM using `KOOKBOX_SECRET_KEY`, or else `<data>/secret.key`, which is generated on first start (mode 600, written to a temp file and linked into place so racing starts agree).
+  - The server owner enters the client ID in the Spotify sheet (`PUT /api/spotify/client`). It is stored in `spotify_account.client_id` and used at once. `KOOKBOX_SPOTIFY_CLIENT_ID` overrides it and makes it read-only. Changing it unlinks in the same transaction as the update, bumping the generation so a consent already under way for the old app can't be installed. Each link records the client ID it was issued to (`linked_client_id`). A token issued to a different app than the current one needs linking again.
   - One room at a time drives the account's Connect device.
   - Search fetches limit=10 pages.
   - Search and track lookups send no `market`: `market=from_token` needs the `user-read-private` scope, which Kookbox does not request. Spotify still applies the account's country. A track unavailable there can appear in search and then fail at play, and the room skips it.
@@ -104,7 +105,7 @@ type Sink interface { Name() string; Run(ctx, subscribe Subscribe) error }
   - A device that refuses volume changes is paused while the room is muted. Its first moments can still be heard if a track starts while muted.
   - `NO_ACTIVE_DEVICE` and `PREMIUM_REQUIRED` during playback make Spotify unavailable in the room until the host chooses the device again.
   - Requested Spotify tracks are fetched as pending rows. They join the library only when the request is accepted (see [Merged search](#merged-search-and-adding-to-the-library)).
-  - Without `KOOKBOX_SPOTIFY_CLIENT_ID`, Spotify tracks already in the library can't be requested.
+  - Without a client ID, Spotify tracks already in the library can't be requested, and the room reports "Spotify isn't set up on this server".
 - **Risks the user accepted (2026-12-17); re-check after 7 Jan 2027:**
   - **Policy III.5** ("Do not create any product or service which is integrated with streams or any other content from another service"): rooms still mix Spotify with local and Navidrome tracks, using hard cuts.
   - **Terms IV.3.1.1** (no persistent databases of Spotify Content): requested Spotify tracks stay in the library permanently.

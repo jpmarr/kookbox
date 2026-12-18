@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -40,6 +41,7 @@ type spotifyService struct {
 	log        *slog.Logger
 	timings    spotify.Timings
 	stopWithin time.Duration
+	stored     atomic.Pointer[string]
 
 	// held refuses every start while the account's credentials change.
 	held    atomic.Bool
@@ -70,15 +72,24 @@ var (
 	_ deviceRouter  = (*spotifyService)(nil)
 )
 
-func newSpotifyService(cfg *spotifyEnv, st *store.Store, authn spotifyAuth, perms func(int64) rules.Permissions, logger *slog.Logger) *spotifyService {
+func newSpotifyService(ctx context.Context, cfg *spotifyEnv, st *store.Store, authn spotifyAuth, perms func(int64) rules.Permissions, logger *slog.Logger) (*spotifyService, error) {
+	row, err := st.GetSpotifyAccount(ctx)
+	if err != nil {
+		return nil, err
+	}
 	s := &spotifyService{env: cfg, st: st, auth: authn, perms: perms, log: logger,
 		players: map[*spotifyPlayer]struct{}{}, faults: map[string]string{}, stopWithin: 8 * time.Second}
+	s.stored.Store(&row.ClientID)
 	s.acct = spotify.NewAccount(spotify.Config{
-		ClientID: cfg.clientID, RedirectURI: cfg.redirect.String(), Key: cfg.key, Queries: st.Queries, Logger: logger,
+		ClientID: s.clientID, RedirectURI: cfg.redirect.String(), Key: cfg.key, Queries: st.Queries, Logger: logger,
 		AccountsURL: cfg.accountsURL, APIURL: cfg.apiURL, ImageURL: cfg.imageURL, LinkGuard: s.withPlaybackStopped,
 	})
 	s.Source = spotify.NewSource(s.acct)
-	return s
+	return s, nil
+}
+
+func (s *spotifyService) clientID() string {
+	return cmp.Or(s.env.clientID, *s.stored.Load())
 }
 
 func (s *spotifyService) Admit(ctx context.Context, roomID int64, src, id string) (int64, error) {
@@ -109,6 +120,9 @@ func (s *spotifyService) Playable(ctx context.Context, roomID int64, src string)
 func (s *spotifyService) roomDevice(ctx context.Context, roomID int64) (string, error) {
 	if s.held.Load() {
 		return "", &room.UnavailableError{Reason: "the host is changing the Spotify link"}
+	}
+	if s.clientID() == "" {
+		return "", errNotSetUp
 	}
 	rs, err := s.st.GetRoomSpotify(ctx, roomID)
 	switch {
@@ -148,6 +162,7 @@ func (s *spotifyService) unavailable(err error) error {
 		spotify.ErrPremiumRequired: "the host's Spotify account needs Premium",
 		spotify.ErrNoActiveDevice:  "the room's Spotify device is offline",
 		spotify.ErrScope:           "the host needs to link Spotify again",
+		spotify.ErrNotConfigured:   errNotSetUp.Reason,
 	}
 	for e, reason := range reasons {
 		if errors.Is(err, e) {
@@ -162,7 +177,9 @@ func (s *spotifyService) roomID(ctx context.Context, slug string) (int64, error)
 	return s.auth.RoomID(ctx, slug)
 }
 
-// spotifyOff stands in when Spotify isn't configured, so tracks admitted earlier can't be requested.
+var errNotSetUp = &room.UnavailableError{Reason: "Spotify isn't set up on this server"}
+
+// spotifyOff stands in when there is no Spotify service, so tracks admitted earlier can't be requested.
 type spotifyOff struct{}
 
 func (spotifyOff) Admit(context.Context, int64, string, string) (int64, error) {
@@ -171,7 +188,7 @@ func (spotifyOff) Admit(context.Context, int64, string, string) (int64, error) {
 
 func (spotifyOff) Playable(_ context.Context, _ int64, src string) error {
 	if src == spotify.ID {
-		return &room.UnavailableError{Reason: "Spotify isn't set up on this server"}
+		return errNotSetUp
 	}
 	return nil
 }
@@ -289,6 +306,7 @@ func (s *spotifyService) handler() http.Handler {
 	mux.HandleFunc("POST /api/spotify/link", s.owner(s.serveLink))
 	mux.HandleFunc("POST /api/spotify/terms", s.owner(s.serveTerms))
 	mux.HandleFunc("DELETE /api/spotify", s.owner(s.serveUnlink))
+	mux.HandleFunc("PUT /api/spotify/client", s.owner(s.serveClient))
 	mux.HandleFunc("GET "+spotifyCallbackPath, s.serveCallback)
 	mux.HandleFunc("GET /api/rooms/{room}/spotify", s.inRoom(s.serveRoom))
 	mux.HandleFunc("GET /api/rooms/{room}/spotify/devices", s.inRoom(s.serveDevices))
@@ -391,18 +409,21 @@ func (s *spotifyService) inRoom(h func(http.ResponseWriter, *http.Request, auth.
 }
 
 type spotifyStatusJSON struct {
-	Linked       bool     `json:"linked"`
-	RelinkNeeded bool     `json:"relinkNeeded"`
-	ExtraScopes  []string `json:"extraScopes"`
-	ConsentedAt  *int64   `json:"consentedAt"`
-	ExpiresAt    *int64   `json:"expiresAt"`
-	QuotaUntil   *int64   `json:"quotaUntil"`
-	TermsAcked   bool     `json:"termsAcked"`
-	TermsVersion string   `json:"termsVersion"`
-	PolicyURL    string   `json:"policyUrl"`
-	RedirectURI  string   `json:"redirectUri"`
-	LinkHere     bool     `json:"linkHere"`
-	LinkFrom     string   `json:"linkFrom"`
+	Configured      bool     `json:"configured"`
+	ClientID        string   `json:"clientId"`
+	ClientIDFromEnv bool     `json:"clientIdFromEnv"`
+	Linked          bool     `json:"linked"`
+	RelinkNeeded    bool     `json:"relinkNeeded"`
+	ExtraScopes     []string `json:"extraScopes"`
+	ConsentedAt     *int64   `json:"consentedAt"`
+	ExpiresAt       *int64   `json:"expiresAt"`
+	QuotaUntil      *int64   `json:"quotaUntil"`
+	TermsAcked      bool     `json:"termsAcked"`
+	TermsVersion    string   `json:"termsVersion"`
+	PolicyURL       string   `json:"policyUrl"`
+	RedirectURI     string   `json:"redirectUri"`
+	LinkHere        bool     `json:"linkHere"`
+	LinkFrom        string   `json:"linkFrom"`
 }
 
 func origin(u *url.URL) string {
@@ -425,6 +446,7 @@ func (s *spotifyService) serveStatus(w http.ResponseWriter, r *http.Request, _ a
 		return
 	}
 	writeAPI(w, http.StatusOK, spotifyStatusJSON{
+		Configured: st.Configured, ClientID: s.clientID(), ClientIDFromEnv: s.env.clientID != "",
 		Linked: st.Linked, RelinkNeeded: st.RelinkNeeded, ExtraScopes: append([]string{}, st.ExtraScopes...),
 		ConsentedAt: millis(st.ConsentedAt), ExpiresAt: millis(st.ExpiresAt), QuotaUntil: millis(st.QuotaUntil),
 		TermsAcked: st.TermsAcked, TermsVersion: st.TermsVersion, PolicyURL: spotify.PolicyURL,
@@ -437,8 +459,15 @@ func (s *spotifyService) serveLink(w http.ResponseWriter, r *http.Request, p aut
 		writeAPIError(w, http.StatusConflict, fmt.Sprintf("open Kookbox at %s to link Spotify", origin(s.linkFrom())))
 		return
 	}
+	// A client ID change bumps the generation under holding, so no attempt can start on the old app after it.
+	s.holding.Lock()
+	defer s.holding.Unlock()
 	st, err := s.acct.Status(r.Context())
-	if err == nil && !st.TermsAcked {
+	switch {
+	case err == nil && !st.Configured:
+		writeAPIError(w, http.StatusConflict, "enter a Spotify client ID first")
+		return
+	case err == nil && !st.TermsAcked:
 		writeAPIError(w, http.StatusConflict, "acknowledge the Spotify terms first")
 		return
 	}
@@ -494,22 +523,7 @@ func (s *spotifyService) serveTerms(w http.ResponseWriter, r *http.Request, _ au
 
 func (s *spotifyService) serveUnlink(w http.ResponseWriter, r *http.Request, p auth.Principal) {
 	err := s.withPlaybackStopped(r.Context(), func() error {
-		if err := s.acct.Unlink(r.Context()); err != nil {
-			return err
-		}
-		return s.st.InTx(r.Context(), func(q *db.Queries) error {
-			rows, err := q.ListRoomSpotify(r.Context())
-			if err != nil {
-				return err
-			}
-			for _, rs := range rows {
-				rs.Enabled, rs.DeviceID, rs.DeviceName = 0, "", ""
-				if err := q.UpsertRoomSpotify(r.Context(), db.UpsertRoomSpotifyParams(rs)); err != nil {
-					return err
-				}
-			}
-			return nil
-		})
+		return s.unlinkAll(r.Context(), nil)
 	})
 	switch {
 	case errors.Is(err, errStillPlaying):
@@ -527,7 +541,80 @@ func (s *spotifyService) serveUnlink(w http.ResponseWriter, r *http.Request, p a
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// unlinkAll forgets the token, consent attempts and every room's device, in one transaction with also.
+func (s *spotifyService) unlinkAll(ctx context.Context, also func(q *db.Queries) error) error {
+	err := s.st.InTx(ctx, func(q *db.Queries) error {
+		if _, err := q.UnlinkSpotifyAccount(ctx); err != nil {
+			return err
+		}
+		if err := q.DeleteSpotifyPending(ctx); err != nil {
+			return err
+		}
+		if err := q.ClearRoomSpotifyDevices(ctx); err != nil {
+			return err
+		}
+		if also != nil {
+			return also(q)
+		}
+		return nil
+	})
+	if err == nil {
+		s.acct.Forget()
+	}
+	return err
+}
+
+var spotifyClientIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+func (s *spotifyService) serveClient(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	if s.env.clientID != "" {
+		writeAPIError(w, http.StatusConflict, "the client ID is set by KOOKBOX_SPOTIFY_CLIENT_ID on the server")
+		return
+	}
+	var in struct {
+		ClientID *string `json:"clientId"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil || in.ClientID == nil {
+		writeAPIError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+	id := strings.ToLower(strings.TrimSpace(*in.ClientID))
+	if id != "" && !spotifyClientIDPattern.MatchString(id) {
+		writeAPIError(w, http.StatusBadRequest, "a Spotify client ID is 32 letters and digits, from your app's page at developer.spotify.com")
+		return
+	}
+	if id == *s.stored.Load() {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	err := s.withPlaybackStopped(r.Context(), func() error {
+		if id == *s.stored.Load() {
+			return nil
+		}
+		if err := s.unlinkAll(r.Context(), func(q *db.Queries) error { return q.SetSpotifyClientID(r.Context(), id) }); err != nil {
+			return err
+		}
+		s.stored.Store(&id)
+		return nil
+	})
+	switch {
+	case errors.Is(err, errStillPlaying):
+		writeAPIError(w, http.StatusServiceUnavailable, "Spotify playback couldn't be stopped, so the client ID is unchanged; try again")
+		return
+	case err != nil:
+		s.log.Error("spotify client id", "err", err)
+		writeAPIError(w, http.StatusInternalServerError, "something went wrong")
+		return
+	}
+	s.mu.Lock()
+	clear(s.faults)
+	s.mu.Unlock()
+	s.log.Info("spotify client id changed", "user", p.UserID, "configured", id != "")
+	w.WriteHeader(http.StatusNoContent)
+}
+
 type roomSpotifyJSON struct {
+	Configured bool    `json:"configured"`
 	Available  bool    `json:"available"`
 	Reason     string  `json:"reason,omitempty"`
 	CanManage  bool    `json:"canManage"`
@@ -538,7 +625,7 @@ type roomSpotifyJSON struct {
 }
 
 func (s *spotifyService) serveRoom(w http.ResponseWriter, r *http.Request, p auth.Principal, roomID int64) {
-	out := roomSpotifyJSON{Available: true, CanManage: s.perms(roomID).Allows(p.UserID, rules.ManageRoom) || p.ServerOwner}
+	out := roomSpotifyJSON{Configured: s.clientID() != "", Available: true, CanManage: s.perms(roomID).Allows(p.UserID, rules.ManageRoom) || p.ServerOwner}
 	err := s.Playable(r.Context(), roomID, spotify.ID)
 	var ue *room.UnavailableError
 	switch {
@@ -617,7 +704,7 @@ func (s *spotifyService) serveSetRoom(w http.ResponseWriter, r *http.Request, p 
 	defer s.holding.Unlock()
 	if in.Enabled != nil && *in.Enabled {
 		st, err := s.acct.Status(r.Context())
-		if err != nil || !st.Linked || !st.TermsAcked {
+		if err != nil || !st.Configured || !st.Linked || !st.TermsAcked {
 			writeAPIError(w, http.StatusConflict, "link Spotify and acknowledge its terms first")
 			return
 		}

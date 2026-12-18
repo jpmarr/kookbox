@@ -39,6 +39,7 @@ func (q *memQueries) LinkSpotifyAccount(_ context.Context, p db.LinkSpotifyAccou
 		return 0, nil
 	}
 	q.acct.RefreshToken, q.acct.Scope, q.acct.LinkedBy, q.acct.ConsentedAt = p.RefreshToken, p.Scope, p.LinkedBy, p.ConsentedAt
+	q.acct.LinkedClientID = p.LinkedClientID
 	q.acct.RelinkNeeded, q.acct.QuotaUntil = 0, 0
 	q.acct.Generation++
 	return 1, nil
@@ -220,7 +221,7 @@ func newFixture(t *testing.T) *fixture {
 	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
 	fx := &fixture{f: f, q: q, now: &now}
 	fx.a = NewAccount(Config{
-		ClientID: "client", RedirectURI: "http://127.0.0.1:8080/api/spotify/callback", Key: key, Queries: q,
+		ClientID: func() string { return "client" }, RedirectURI: "http://127.0.0.1:8080/api/spotify/callback", Key: key, Queries: q,
 		AccountsURL: f.srv.URL + "/accounts", APIURL: f.srv.URL + "/v1", ImageURL: f.srv.URL + "/image",
 		Now: func() time.Time { return *fx.now },
 	})
