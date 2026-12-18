@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Opens /display full screen at login. See docs/guides/display-kiosk.md. Replace YOU with your macOS user name. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.kookbox.kiosk</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/bin/sh</string>
+		<string>-c</string>
+		<string>until /usr/bin/curl -fs http://localhost:8080/healthz >/dev/null; do sleep 2; done; exec "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --user-data-dir="/Users/YOU/Library/Application Support/kookbox-kiosk" --no-first-run --kiosk --autoplay-policy=no-user-gesture-required http://localhost:8080/display</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+</dict>
+</plist>

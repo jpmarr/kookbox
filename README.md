@@ -7,6 +7,8 @@ A self-hosted group jukebox. A room keeps playing a no-repeat shuffle of its lib
 
 Start with [docs/architecture.md](docs/architecture.md). Then read the [legacy spec](docs/legacy-spec.md), [music sources & playback](docs/music-sources.md), the [client](docs/client.md), the [roadmap](docs/roadmap.md) and the [ADRs](docs/adr/).
 
+Setting up a home server: [HTTPS](docs/guides/https.md) (Tailscale Serve or Caddy), [a Mac host](docs/guides/mac-host.md), [a display kiosk](docs/guides/display-kiosk.md) and [Snapcast speakers](docs/guides/speakers-snapcast.md).
+
 Development
 -----------
 
@@ -84,7 +86,7 @@ Then open http://localhost:8080. The compose file builds the image from this che
 - `--profile navidrome` adds Navidrome over the same music folder, published on 127.0.0.1:4533 only, because its first visitor creates the admin user. Create its admin user and an API key under **Players & API keys**, then set `KOOKBOX_SUBSONIC=navidrome=http://navidrome:4533` and `KOOKBOX_SUBSONIC_NAVIDROME_API_KEY`.
 - The sound-card sink works on Linux only: uncomment `devices: [/dev/snd]`. The image's user is already in the `audio` group.
 - On Docker Desktop, file-change events from the Mac's music folder may not reach the container. kookbox also rescans hourly.
-- For HTTPS (needed for passkeys anywhere but localhost), put Tailscale Serve or Caddy in front and set `KOOKBOX_PUBLIC_URL` to the https address.
+- For HTTPS (phones need it to stay signed in), put Tailscale Serve or Caddy in front, and publish kookbox on loopback only with `KOOKBOX_PORT=127.0.0.1:8080`. See [docs/guides/https.md](docs/guides/https.md).
 
 Releases: pushing a tag `vX.Y.Z` (or `vX.Y.Z-rc.N` for a prerelease) builds the client, embeds it, and attaches static linux/darwin binaries with `SHA256SUMS` to a GitHub release. It also pushes the multi-arch image to GHCR, tagged `X.Y.Z`, `X.Y` and `latest`; prereleases get only `X.Y.Z-rc.N`. Running the workflow by hand builds everything without publishing. The first push creates the GHCR package as private, and the repository owner makes it public in the package settings.
 
@@ -121,8 +123,10 @@ A link lasts 180 days, and the sheet reminds you to link again before it expires
 brew install snapcast                                   # or: apt install snapserver snapclient
 snapserver -c deploy/snapserver.conf                    # a "kookbox" source on 127.0.0.1:4953
 KOOKBOX_MUSIC=~/Music KOOKBOX_SINKS="main=snapcast://127.0.0.1:4953" bin/kookbox   # needs ffmpeg on PATH
-snapclient --host <server>                              # on each speaker; Snapdroid on Android
+snapclient tcp://<server>:1704                          # on each speaker; Snapdroid on Android
 ```
+
+Setting up speakers that keep running: [docs/guides/speakers-snapcast.md](docs/guides/speakers-snapcast.md).
 
 - Each room needs its own `source` line (its own port and `name`) in `snapserver.conf`.
 - kookbox logs the stream's status and connected client count from snapserver's JSON-RPC port (1705). Set `?control=off` to skip this.
