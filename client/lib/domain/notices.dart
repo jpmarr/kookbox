@@ -22,6 +22,8 @@ String plainText(List<TextRun> runs) => runs.map((r) => r.text).join();
 
 enum NoticeKind { info, error, vote }
 
+enum NoticeTopic { request, vote, skip, newMusic, presence }
+
 enum StatusGlyph { play, pause, volume, stall }
 
 sealed class Notice {
@@ -38,6 +40,7 @@ class ToastNotice extends Notice {
     this.actorAvatar,
     this.vote,
     this.tag,
+    this.topic,
   });
 
   final List<TextRun> runs;
@@ -51,6 +54,8 @@ class ToastNotice extends Notice {
   final QueueEntry? vote;
 
   final String? tag;
+
+  final NoticeTopic? topic;
 
   @override
   String toString() => 'Toast(${runs.join()}, $kind, $detail)';
@@ -75,6 +80,14 @@ class RetractNotice extends Notice {
 
   @override
   String toString() => 'Retract($tag)';
+}
+
+bool toastAllowed(ToastNotice n, Set<NoticeTopic> muted) {
+  final topic = n.topic;
+  if (topic == null || n.kind == NoticeKind.error || n.vote != null) {
+    return true;
+  }
+  return !muted.contains(topic);
 }
 
 String pollTag(String entryId) => 'poll:$entryId';
@@ -177,6 +190,7 @@ List<Notice> noticesFor(RoomState before, Event event, NoticeContext ctx) {
             ],
             actorId: p.byUserId,
             actorName: ctx.nameOf(p.byUserId, p.byName),
+            topic: NoticeTopic.skip,
           ),
         ],
         QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_ERRORED => [
@@ -205,6 +219,7 @@ List<Notice> noticesFor(RoomState before, Event event, NoticeContext ctx) {
           actorName: starter,
           vote: offer ? started : null,
           tag: pollTag(p.entryId),
+          topic: NoticeTopic.vote,
         ),
       ];
     case Event_Body.pollVote:
@@ -230,15 +245,28 @@ List<Notice> noticesFor(RoomState before, Event event, NoticeContext ctx) {
           kind: NoticeKind.vote,
           detail: detail,
           tag: '${pollTag(p.entryId)}:end',
+          topic: NoticeTopic.vote,
         ),
       ];
     case Event_Body.banned:
       final ban = event.banned.ban;
-      return [_ban(before, ban.target, ban.byUserId, ban.byName, true, ctx)];
+      return [
+        _ban(
+          before,
+          ban.target,
+          ban.targetName,
+          ban.byUserId,
+          ban.byName,
+          true,
+          ctx,
+        ),
+      ];
     case Event_Body.unbanned:
       final u = event.unbanned;
       if (u.byUserId.isEmpty) return const [];
-      return [_ban(before, u.target, u.byUserId, u.byName, false, ctx)];
+      return [
+        _ban(before, u.target, u.targetName, u.byUserId, u.byName, false, ctx),
+      ];
     case Event_Body.transportChanged:
       final t = event.transportChanged;
       return [
@@ -305,6 +333,7 @@ List<Notice> _queueNotices(
             ],
             actorId: q.byUserId,
             actorName: name,
+            topic: NoticeTopic.skip,
           ),
       ];
     case QueueChangeReason.QUEUE_CHANGE_REASON_DEDICATION_CLEARED:
@@ -325,6 +354,7 @@ List<Notice> _queueNotices(
               ],
               actorId: q.byUserId,
               actorName: name,
+              topic: NoticeTopic.request,
             ),
       ];
     default:
@@ -354,6 +384,7 @@ ToastNotice _request(String user, List<QueueEntry> entries, NoticeContext ctx) {
   ];
   final tail = forMe ? const [TextRun(' to you')] : const <TextRun>[];
   final dedication = _dedicationLine(first, ctx);
+  final topic = forMe ? null : NoticeTopic.request;
   if (entries.length == 1) {
     return ToastNotice(
       [...head, _title(first), ...tail],
@@ -361,6 +392,7 @@ ToastNotice _request(String user, List<QueueEntry> entries, NoticeContext ctx) {
       actorId: user,
       actorName: name,
       tag: dedication == null ? null : dedicationTag(first.id),
+      topic: topic,
     );
   }
   final albums = {for (final e in entries) e.track.album};
@@ -379,6 +411,7 @@ ToastNotice _request(String user, List<QueueEntry> entries, NoticeContext ctx) {
     tag: dedication == null ? null : dedicationTag(first.id),
     actorId: user,
     actorName: name,
+    topic: topic,
   );
 }
 
@@ -395,6 +428,7 @@ String? _dedicationLine(QueueEntry e, NoticeContext ctx) {
 ToastNotice _ban(
   RoomState before,
   BanTarget target,
+  String targetName,
   String byUserId,
   String byName,
   bool banned,
@@ -407,7 +441,10 @@ ToastNotice _ban(
   switch (target.whichTarget()) {
     case BanTarget_Target.userId:
       mine = target.userId == ctx.self;
-      what = TextRun(mine ? 'you' : ctx.nameOf(target.userId), strong: !mine);
+      what = TextRun(
+        mine ? 'you' : ctx.nameOf(target.userId, targetName),
+        strong: !mine,
+      );
     case BanTarget_Target.track:
       final t = _track(before, target.track);
       what = t == null || t.title.isEmpty
@@ -440,6 +477,7 @@ List<Notice> _presence(RoomState before, PresenceChanged p, NoticeContext ctx) {
       actorName: name,
       actorAvatar: _nonEmpty(u.avatar),
       tag: presenceTag(id, online: p.online),
+      topic: NoticeTopic.presence,
     ),
   ];
 }
@@ -466,6 +504,7 @@ ToastNotice _musicAdded(MusicAdded m) {
     ],
     detail: album != null ? artist : null,
     tag: 'music-added',
+    topic: NoticeTopic.newMusic,
   );
 }
 

@@ -15,6 +15,7 @@ import '../../theme/core_tokens.dart';
 import '../../ui/avatar.dart';
 import 'avatar_editor.dart';
 import 'devices_sheet.dart';
+import 'toast_prefs_section.dart';
 
 enum MemberAction {
   chart,
@@ -743,6 +744,7 @@ class _ProfileSheetState extends ConsumerState<ProfileSheet> {
             value: _publicRatings,
             onChanged: (v) => setState(() => _publicRatings = v),
           ),
+          const ToastPrefsSection(),
           if (_error != null)
             Text(
               _error!,

@@ -1013,6 +1013,7 @@ const Unbanned$json = {
     },
     {'1': 'by_user_id', '3': 2, '4': 1, '5': 9, '10': 'byUserId'},
     {'1': 'by_name', '3': 3, '4': 1, '5': 9, '10': 'byName'},
+    {'1': 'target_name', '3': 4, '4': 1, '5': 9, '10': 'targetName'},
   ],
 };
 
@@ -1020,7 +1021,7 @@ const Unbanned$json = {
 final $typed_data.Uint8List unbannedDescriptor = $convert.base64Decode(
     'CghVbmJhbm5lZBItCgZ0YXJnZXQYASABKAsyFS5rb29rYm94LnYxLkJhblRhcmdldFIGdGFyZ2'
     'V0EhwKCmJ5X3VzZXJfaWQYAiABKAlSCGJ5VXNlcklkEhcKB2J5X25hbWUYAyABKAlSBmJ5TmFt'
-    'ZQ==');
+    'ZRIfCgt0YXJnZXRfbmFtZRgEIAEoCVIKdGFyZ2V0TmFtZQ==');
 
 @$core.Deprecated('Use policyWindowDescriptor instead')
 const PolicyWindow$json = {

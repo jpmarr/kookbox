@@ -727,6 +727,7 @@ type BanInfo struct {
 	UntilUnixMs   *int64                 `protobuf:"varint,2,opt,name=until_unix_ms,json=untilUnixMs,proto3,oneof" json:"until_unix_ms,omitempty"`
 	ByUserId      string                 `protobuf:"bytes,3,opt,name=by_user_id,json=byUserId,proto3" json:"by_user_id,omitempty"`
 	ByName        string                 `protobuf:"bytes,4,opt,name=by_name,json=byName,proto3" json:"by_name,omitempty"`
+	TargetName    string                 `protobuf:"bytes,5,opt,name=target_name,json=targetName,proto3" json:"target_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -785,6 +786,13 @@ func (x *BanInfo) GetByUserId() string {
 func (x *BanInfo) GetByName() string {
 	if x != nil {
 		return x.ByName
+	}
+	return ""
+}
+
+func (x *BanInfo) GetTargetName() string {
+	if x != nil {
+		return x.TargetName
 	}
 	return ""
 }
@@ -1549,13 +1557,15 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"\tBanTarget\x12\x19\n" +
 	"\auser_id\x18\x01 \x01(\tH\x00R\x06userId\x12,\n" +
 	"\x05track\x18\x02 \x01(\v2\x14.kookbox.v1.TrackRefH\x00R\x05trackB\b\n" +
-	"\x06target\"\xaa\x01\n" +
+	"\x06target\"\xcb\x01\n" +
 	"\aBanInfo\x12-\n" +
 	"\x06target\x18\x01 \x01(\v2\x15.kookbox.v1.BanTargetR\x06target\x12'\n" +
 	"\runtil_unix_ms\x18\x02 \x01(\x03H\x00R\vuntilUnixMs\x88\x01\x01\x12\x1c\n" +
 	"\n" +
 	"by_user_id\x18\x03 \x01(\tR\bbyUserId\x12\x17\n" +
-	"\aby_name\x18\x04 \x01(\tR\x06byNameB\x10\n" +
+	"\aby_name\x18\x04 \x01(\tR\x06byName\x12\x1f\n" +
+	"\vtarget_name\x18\x05 \x01(\tR\n" +
+	"targetNameB\x10\n" +
 	"\x0e_until_unix_ms\":\n" +
 	"\n" +
 	"PolicySpec\x12,\n" +

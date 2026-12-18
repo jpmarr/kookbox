@@ -2856,11 +2856,13 @@ class Unbanned extends $pb.GeneratedMessage {
     $0.BanTarget? target,
     $core.String? byUserId,
     $core.String? byName,
+    $core.String? targetName,
   }) {
     final result = Unbanned._();
     if (target != null) result.target = target;
     if (byUserId != null) result.byUserId = byUserId;
     if (byName != null) result.byName = byName;
+    if (targetName != null) result.targetName = targetName;
     return result;
   }
 
@@ -2881,6 +2883,7 @@ class Unbanned extends $pb.GeneratedMessage {
         subBuilder: $0.BanTarget.$_createMessage)
     ..aOS(2, _omitFieldNames ? '' : 'byUserId')
     ..aOS(3, _omitFieldNames ? '' : 'byName')
+    ..aOS(4, _omitFieldNames ? '' : 'targetName')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2931,6 +2934,15 @@ class Unbanned extends $pb.GeneratedMessage {
   $core.bool hasByName() => $_has(2);
   @$pb.TagNumber(3)
   void clearByName() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get targetName => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set targetName($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasTargetName() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearTargetName() => $_clearField(4);
 }
 
 /// What the user's quota policies allow now, for clients that asked on JoinRoom.

@@ -11,6 +11,7 @@ import '../../skin/skin.dart';
 import '../../state/api.dart';
 import '../../state/providers.dart';
 import '../../state/room_state.dart';
+import '../../state/toast_prefs.dart';
 import '../../ui/toast_queue.dart';
 
 const _echoWindow = Duration(seconds: 10);
@@ -107,10 +108,13 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
       return;
     }
     final ctx = _context(next);
+    final muted = widget.spectator
+        ? const <NoticeTopic>{}
+        : ref.read(toastPrefsProvider);
     for (final n in noticesFor(prev.room, event, ctx)) {
       switch (n) {
         case ToastNotice():
-          _toast(n, ctx);
+          if (toastAllowed(n, muted)) _toast(n, ctx);
         case StatusNotice():
           ref
               .read(statusFlashProvider)

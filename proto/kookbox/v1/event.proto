@@ -251,6 +251,7 @@ message Unbanned {
   BanTarget target = 1;
   string by_user_id = 2;
   string by_name = 3;
+  string target_name = 4;
 }
 
 // What the user's quota policies allow now, for clients that asked on JoinRoom.

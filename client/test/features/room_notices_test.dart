@@ -4,23 +4,26 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/platform/browser.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
+import 'package:kookbox_client/state/toast_prefs.dart';
 
 import '../support/app.dart';
 import '../support/fakes.dart';
 
 Finder rich(String text) => find.text(text, findRichText: true);
 
-Future<FakeTransport> liveRoom(WidgetTester tester) async {
+Future<FakeTransport> liveRoom(WidgetTester tester, {String? muted}) async {
   final browser = await pumpApp(
     tester,
-    setUp: (b) =>
-        b.handlers['GET /api/rooms/main/members'] = (_) =>
-            const ApiResponse(200, {
-              'members': [
-                {'userId': 'u_ali', 'name': 'Ali', 'avatar': 'favorite:pink'},
-                {'userId': 'u_sam', 'name': 'Sam', 'avatar': null},
-              ],
-            }),
+    setUp: (b) {
+      if (muted != null) b.settings[toastPrefsSetting] = muted;
+      b.handlers['GET /api/rooms/main/members'] = (_) =>
+          const ApiResponse(200, {
+            'members': [
+              {'userId': 'u_ali', 'name': 'Ali', 'avatar': 'favorite:pink'},
+              {'userId': 'u_sam', 'name': 'Sam', 'avatar': null},
+            ],
+          });
+    },
   );
   await tester.pumpAndSettle();
   final t = browser.transports.single;
@@ -265,6 +268,18 @@ void main() {
         find.descendant(of: toast, matching: find.byIcon(Icons.rocket_launch)),
         findsOneWidget,
       );
+    });
+
+    testWidgets('muted connect toasts stay quiet; other toasts still show', (
+      tester,
+    ) async {
+      final t = await liveRoom(tester, muted: 'presence');
+      t.pushEvent(presence(2, 'u_kim', true));
+      await showAndClear(tester);
+      expect(find.text('Kim connected'), findsNothing);
+      t.pushEvent(at(3, (e) => e.musicAdded = MusicAdded(tracks: 2)));
+      await showAndClear(tester);
+      expect(rich('New music: 2 tracks'), findsOneWidget);
     });
 
     testWidgets('after a server restart, returning users come back quietly', (

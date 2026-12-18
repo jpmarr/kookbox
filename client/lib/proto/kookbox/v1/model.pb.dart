@@ -724,12 +724,14 @@ class BanInfo extends $pb.GeneratedMessage {
     $fixnum.Int64? untilUnixMs,
     $core.String? byUserId,
     $core.String? byName,
+    $core.String? targetName,
   }) {
     final result = BanInfo._();
     if (target != null) result.target = target;
     if (untilUnixMs != null) result.untilUnixMs = untilUnixMs;
     if (byUserId != null) result.byUserId = byUserId;
     if (byName != null) result.byName = byName;
+    if (targetName != null) result.targetName = targetName;
     return result;
   }
 
@@ -751,6 +753,7 @@ class BanInfo extends $pb.GeneratedMessage {
     ..aInt64(2, _omitFieldNames ? '' : 'untilUnixMs')
     ..aOS(3, _omitFieldNames ? '' : 'byUserId')
     ..aOS(4, _omitFieldNames ? '' : 'byName')
+    ..aOS(5, _omitFieldNames ? '' : 'targetName')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -810,6 +813,15 @@ class BanInfo extends $pb.GeneratedMessage {
   $core.bool hasByName() => $_has(3);
   @$pb.TagNumber(4)
   void clearByName() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get targetName => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set targetName($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasTargetName() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearTargetName() => $_clearField(5);
 }
 
 class PolicySpec extends $pb.GeneratedMessage {
