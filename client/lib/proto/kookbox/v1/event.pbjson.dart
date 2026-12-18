@@ -352,12 +352,29 @@ const Snapshot$json = {
       '6': '.kookbox.v1.PresentUser',
       '10': 'present'
     },
+    {
+      '1': 'idle_at_stream_pos_ms',
+      '3': 13,
+      '4': 1,
+      '5': 4,
+      '9': 4,
+      '10': 'idleAtStreamPosMs',
+      '17': true
+    },
+    {
+      '1': 'idle_after_entry_id',
+      '3': 14,
+      '4': 1,
+      '5': 9,
+      '10': 'idleAfterEntryId'
+    },
   ],
   '8': [
     {'1': '_now_playing_starts_at_stream_pos_ms'},
     {'1': '_now_playing_my_rating'},
     {'1': '_volume'},
     {'1': '_now_playing_progress'},
+    {'1': '_idle_at_stream_pos_ms'},
   ],
 };
 
@@ -373,9 +390,11 @@ final $typed_data.Uint8List snapshotDescriptor = $convert.base64Decode(
     'JhbnMSSwoUbm93X3BsYXlpbmdfcHJvZ3Jlc3MYCiABKAsyFC5rb29rYm94LnYxLlByb2dyZXNz'
     'SANSEm5vd1BsYXlpbmdQcm9ncmVzc4gBARIvCgV0aGVtZRgLIAEoCzIZLmtvb2tib3gudjEuUm'
     'Vzb2x2ZWRUaGVtZVIFdGhlbWUSMQoHcHJlc2VudBgMIAMoCzIXLmtvb2tib3gudjEuUHJlc2Vu'
-    'dFVzZXJSB3ByZXNlbnRCJgokX25vd19wbGF5aW5nX3N0YXJ0c19hdF9zdHJlYW1fcG9zX21zQh'
-    'gKFl9ub3dfcGxheWluZ19teV9yYXRpbmdCCQoHX3ZvbHVtZUIXChVfbm93X3BsYXlpbmdfcHJv'
-    'Z3Jlc3M=');
+    'dFVzZXJSB3ByZXNlbnQSNQoVaWRsZV9hdF9zdHJlYW1fcG9zX21zGA0gASgESARSEWlkbGVBdF'
+    'N0cmVhbVBvc01ziAEBEi0KE2lkbGVfYWZ0ZXJfZW50cnlfaWQYDiABKAlSEGlkbGVBZnRlckVu'
+    'dHJ5SWRCJgokX25vd19wbGF5aW5nX3N0YXJ0c19hdF9zdHJlYW1fcG9zX21zQhgKFl9ub3dfcG'
+    'xheWluZ19teV9yYXRpbmdCCQoHX3ZvbHVtZUIXChVfbm93X3BsYXlpbmdfcHJvZ3Jlc3NCGAoW'
+    'X2lkbGVfYXRfc3RyZWFtX3Bvc19tcw==');
 
 @$core.Deprecated('Use presentUserDescriptor instead')
 const PresentUser$json = {

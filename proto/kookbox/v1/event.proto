@@ -27,7 +27,8 @@ message Event {
     Unbanned unbanned = 22;
     // Per-connection: zero seq, not replayed; always the complete map.
     PolicyWindow policy_window = 23;
-    // Per-connection: zero seq, not replayed; only for clients that set JoinRoom.progress.
+    // Per-connection: zero seq; only for clients that set JoinRoom.progress. A resumed join
+    // re-sends recent ones in their place among the replayed events.
     ProgressChanged progress_changed = 24;
     ThemeChanged theme_changed = 25;
     PresenceChanged presence_changed = 26;
@@ -56,6 +57,9 @@ message Snapshot {
   ResolvedTheme theme = 11;
   // Users with a connection open, or whose last one closed within the reconnect grace.
   repeated PresentUser present = 12;
+  // Nothing is playing: where the stream went idle, and the entry it went idle after.
+  optional uint64 idle_at_stream_pos_ms = 13;
+  string idle_after_entry_id = 14;
 }
 
 message PresentUser {

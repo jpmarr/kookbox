@@ -241,6 +241,16 @@ List<ProgressPoint> _appendPoint(
 
 List<ProgressPoint> _seedTimeline(RoomState old, Snapshot s) {
   if (!s.hasNowPlaying()) {
+    final last = old.timeline.lastOrNull?.entry;
+    if (old.epoch == s.epoch &&
+        s.hasIdleAtStreamPosMs() &&
+        last != null &&
+        last.id == s.idleAfterEntryId) {
+      return _appendPoint(
+        old.timeline,
+        ProgressPoint(entry: null, atStreamPosMs: s.idleAtStreamPosMs.toInt()),
+      );
+    }
     final known =
         old.epoch == s.epoch && old.timeline.lastOrNull?.entry == null;
     return known && old.timeline.isNotEmpty

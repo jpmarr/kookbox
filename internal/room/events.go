@@ -81,8 +81,10 @@ func (r *Room) publishTrackEnding(ending *kookboxv1.TrackEnding) {
 		r.announced = r.head.key()
 		tc.Entry = r.render(r.head)
 		tc.StartsAtStreamPosMs = r.headPos
+		r.idlePos, r.idleAfter = nil, ""
 	} else {
 		tc.StartsAtStreamPosMs, r.endedPos = r.endedPos, nil
+		r.idlePos, r.idleAfter = tc.StartsAtStreamPosMs, ending.GetEntryId()
 		r.progress, r.progressOf = nil, ""
 	}
 	r.publish(func(ev *kookboxv1.Event) { ev.Body = &kookboxv1.Event_TrackChanged{TrackChanged: tc} })
@@ -101,6 +103,8 @@ func (r *Room) snapshot() *kookboxv1.Event {
 		if r.progress != nil && now.key() == r.progressOf {
 			s.NowPlayingProgress = r.progress
 		}
+	} else if r.idlePos != nil {
+		s.IdleAtStreamPosMs, s.IdleAfterEntryId = r.idlePos, r.idleAfter
 	}
 	for _, e := range r.upcoming {
 		s.Queue = append(s.Queue, r.render(e))
@@ -126,25 +130,30 @@ func (r *Room) join(sub gateway.Subscription, epoch string, lastSeq uint64) {
 		return
 	}
 	var replay []*kookboxv1.Event
-	resumed := epoch == r.epoch && lastSeq > 0 && lastSeq <= r.seq && r.seq-lastSeq <= uint64(max(sub.ReplayBudget(), 0))
+	var cps []checkpoint
+	resumed := epoch == r.epoch && lastSeq > 0 && lastSeq <= r.seq
 	if resumed {
 		replay, resumed = r.replayFrom(lastSeq)
+		if sub.Progress() {
+			cps = r.checkpointsFrom(lastSeq)
+		}
+		resumed = resumed && len(replay)+len(cps) <= max(sub.ReplayBudget(), 0)
 	}
 	if !sub.Joined(&kookboxv1.JoinRoomResult{Epoch: r.epoch, Seq: r.seq, Resumed: resumed}, nil) {
 		return
 	}
 	if !resumed {
-		replay = []*kookboxv1.Event{r.snapshot()}
+		replay, cps = []*kookboxv1.Event{r.snapshot()}, nil
 	}
-	for _, ev := range replay {
-		if !sub.Deliver(ev) {
-			return
-		}
+	if !r.deliverReplay(sub, replay, cps) {
+		return
 	}
 	r.subs[sub] = struct{}{}
 	r.connected(sub)
 	if resumed {
-		r.sendProgress(sub, r.progressEvent())
+		if len(cps) == 0 || cps[len(cps)-1].progress != r.progress {
+			r.sendProgress(sub, r.progressEvent())
+		}
 		r.sendMyRating(sub)
 	}
 	r.sendWindow(sub, true, time.Now())
@@ -154,6 +163,7 @@ func (r *Room) join(sub gateway.Subscription, epoch string, lastSeq uint64) {
 func (r *Room) resync() {
 	r.epoch = newEpoch()
 	r.ring = r.ring[:0]
+	r.checkpoints = r.checkpoints[:0]
 	ev := r.snapshot()
 	for sub := range r.subs {
 		if !sub.Deliver(ev) {
@@ -163,15 +173,41 @@ func (r *Room) resync() {
 	r.refreshWindows()
 }
 
+// deliverReplay interleaves the checkpoints among the replayed events in the order live clients saw them.
+func (r *Room) deliverReplay(sub gateway.Subscription, replay []*kookboxv1.Event, cps []checkpoint) bool {
+	for _, ev := range replay {
+		for len(cps) > 0 && cps[0].seq < ev.Seq {
+			if !sub.Deliver(r.progressChanged(cps[0].entryID, cps[0].progress)) {
+				return false
+			}
+			cps = cps[1:]
+		}
+		if !sub.Deliver(ev) {
+			return false
+		}
+	}
+	for _, c := range cps {
+		if !sub.Deliver(r.progressChanged(c.entryID, c.progress)) {
+			return false
+		}
+	}
+	return true
+}
+
 func (r *Room) progressEvent() *kookboxv1.Event {
 	if r.progress == nil {
 		return nil
 	}
+	return r.progressChanged(r.progressOf, r.progress)
+}
+
+func (r *Room) progressChanged(entryID string, p *kookboxv1.Progress) *kookboxv1.Event {
 	return &kookboxv1.Event{RoomId: r.cfg.Slug, AtUnixMs: time.Now().UnixMilli(), Body: &kookboxv1.Event_ProgressChanged{
-		ProgressChanged: &kookboxv1.ProgressChanged{EntryId: r.progressOf, Progress: r.progress}}}
+		ProgressChanged: &kookboxv1.ProgressChanged{EntryId: entryID, Progress: p}}}
 }
 
 func (r *Room) broadcastProgress() {
+	r.recordCheckpoint()
 	pe := r.progressEvent()
 	for sub := range r.subs {
 		r.sendProgress(sub, pe)

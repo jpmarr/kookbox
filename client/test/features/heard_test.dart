@@ -363,4 +363,45 @@ void main() {
     expect(s.at(49000), ('a', 49000));
     expect(s.at(50000), (null, null));
   });
+
+  Event idleSnap({int? at, String after = ''}) => Event(
+    roomId: room,
+    seq: Int64(80),
+    snapshot: Snapshot(
+      epoch: 'e1',
+      idleAtStreamPosMs: at == null ? null : Int64(at),
+      idleAfterEntryId: after,
+    ),
+  );
+
+  test('an idle resync that missed going idle keeps the heard track', () {
+    final s = Script(snap(now: song('a'), startsAt: 0));
+    s.state = applyEvent(s.state, idleSnap(at: 50000, after: 'a'));
+    expect(s.at(49000), ('a', 49000));
+    expect(s.at(50000), (null, null));
+  });
+
+  test('an idle resync that missed a whole track goes idle at once', () {
+    final s = Script(snap(now: song('a'), startsAt: 0));
+    s.state = applyEvent(s.state, idleSnap(at: 50000, after: 'b'));
+    expect(s.at(49000), (null, null));
+  });
+
+  test('an idle resync without a position goes idle at once', () {
+    final s = Script(snap(now: song('a'), startsAt: 0));
+    s.state = applyEvent(s.state, idleSnap());
+    expect(s.at(49000), (null, null));
+  });
+
+  test('progress replayed on a resume lands before the next track', () {
+    final s = Script(snap(now: song('a'), startsAt: 0));
+    s
+      ..progress('a', 5000, 5000, running: false)
+      ..progress('a', 8000, 5000)
+      ..track(song('b'), 20000)
+      ..progress('b', 20000, 0);
+    expect(s.at(7000), ('a', 5000));
+    expect(s.at(10000), ('a', 7000));
+    expect(s.at(21000), ('b', 1000));
+  });
 }

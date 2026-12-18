@@ -930,10 +930,115 @@ func TestProgressIsOptInAndResentOnResume(t *testing.T) {
 		checkModel(t, r, old)
 
 		st := stateOf(t, r)
-		back := &subscriber{progress: true}
+		back := &subscriber{progress: true, budget: 100}
 		join(t, r, back, st.epoch, st.seq)
 		if got := progressEvents(back); !slices.Equal(got, []string{id + "@5000:3500:false"}) {
 			t.Fatalf("progress on resume %v", got)
+		}
+	})
+}
+
+func timelineOf(sub *subscriber) []string {
+	sub.mu.Lock()
+	defer sub.mu.Unlock()
+	var out []string
+	for _, ev := range sub.events {
+		if p := ev.GetProgressChanged(); p != nil {
+			out = append(out, fmt.Sprintf("P %s@%d", p.GetEntryId(), p.GetProgress().GetAtStreamPosMs()))
+		} else if tc := ev.GetTrackChanged(); tc != nil {
+			out = append(out, fmt.Sprintf("T %s@%d", tc.GetEntry().GetId(), tc.GetStartsAtStreamPosMs()))
+		}
+	}
+	return out
+}
+
+func TestResumeReplaysProgressAmongTheEvents(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, _, _ := scripted(t, 5, 2)
+		x := startCued(t, r, p)
+		mark := stateOf(t, r)
+		p.send(PlayerEvent{Kind: Paused, EntryID: x, Pos: 5 * time.Second, Elapsed: 3500 * time.Millisecond, OnStream: true})
+		p.send(PlayerEvent{Kind: Resumed, EntryID: x, Pos: 8 * time.Second, Elapsed: 3500 * time.Millisecond, OnStream: true})
+		stateOf(t, r)
+		y := p.lastCue()
+		p.send(PlayerEvent{Kind: Ended, EntryID: x, Pos: 10 * time.Second, Elapsed: 5500 * time.Millisecond, OnStream: true})
+		p.send(PlayerEvent{Kind: Started, EntryID: y, Pos: 10 * time.Second, OnStream: true})
+		stateOf(t, r)
+
+		back := &subscriber{progress: true, budget: 100}
+		join(t, r, back, mark.epoch, mark.seq)
+		want := []string{"P " + x + "@5000", "P " + x + "@8000", "P " + x + "@10000", "T " + y + "@10000", "P " + y + "@10000"}
+		if got := timelineOf(back); !back.result.GetResumed() || !slices.Equal(got, want) {
+			t.Fatalf("resumed %v: %v, want %v", back.result.GetResumed(), got, want)
+		}
+
+		plain := &subscriber{budget: 100}
+		join(t, r, plain, mark.epoch, mark.seq)
+		if got := progressEvents(plain); got != nil {
+			t.Fatalf("progress for a client that did not ask: %v", got)
+		}
+
+		tight := &subscriber{progress: true, budget: len(back.events) - 4}
+		join(t, r, tight, mark.epoch, mark.seq)
+		if tight.result.GetResumed() {
+			t.Fatal("checkpoints not counted against the replay budget")
+		}
+	})
+}
+
+func TestCheckpointsKeepAMinuteOfTheStream(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, _, _ := scripted(t, 5, 2)
+		x := startCued(t, r, p)
+		for s := 10; s <= 100; s += 10 {
+			kind := Paused
+			if s%20 == 0 {
+				kind = Resumed
+			}
+			p.send(PlayerEvent{Kind: kind, EntryID: x, Pos: time.Duration(s) * time.Second, Elapsed: time.Duration(s) * time.Second, OnStream: true})
+		}
+		var kept []uint64
+		r.do(func() {
+			for _, c := range r.checkpoints {
+				kept = append(kept, c.progress.AtStreamPosMs)
+			}
+		})
+		if want := []uint64{40000, 50000, 60000, 70000, 80000, 90000, 100000}; !slices.Equal(kept, want) {
+			t.Fatalf("kept %v, want %v", kept, want)
+		}
+		r.do(r.resync)
+		r.do(func() { kept = []uint64{uint64(len(r.checkpoints))} })
+		if kept[0] != 0 {
+			t.Fatalf("%d checkpoints survived a resync", kept[0])
+		}
+	})
+}
+
+func TestIdleSnapshotSaysWhereTheStreamWentIdle(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, p, _, sub := scripted(t, 1, 0)
+		id := startCued(t, r, p)
+		playing := &subscriber{}
+		join(t, r, playing, "", 0)
+		if s := playing.events[0].GetSnapshot(); s.IdleAtStreamPosMs != nil {
+			t.Fatalf("idle position while playing: %v", s)
+		}
+		p.send(PlayerEvent{Kind: Ended, EntryID: id, Pos: 6 * time.Second, OnStream: true})
+		stateOf(t, r)
+		grace := &subscriber{}
+		join(t, r, grace, "", 0)
+		if s := grace.events[0].GetSnapshot(); s.IdleAtStreamPosMs != nil {
+			t.Fatalf("idle position during the end grace: %v", s)
+		}
+		time.Sleep(2 * DefaultEndGrace)
+		synctest.Wait()
+		tcs := sub.trackChanges()
+		idle := tcs[len(tcs)-1].GetTrackChanged()
+		late := &subscriber{}
+		join(t, r, late, "", 0)
+		s := late.events[0].GetSnapshot()
+		if idle.Entry != nil || s.IdleAtStreamPosMs == nil || s.GetIdleAtStreamPosMs() != idle.GetStartsAtStreamPosMs() || s.GetIdleAfterEntryId() != id {
+			t.Fatalf("idle snapshot %v after %v", s, idle)
 		}
 	})
 }

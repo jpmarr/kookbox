@@ -449,7 +449,8 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(23)
   PolicyWindow ensurePolicyWindow() => $_ensure(16);
 
-  /// Per-connection: zero seq, not replayed; only for clients that set JoinRoom.progress.
+  /// Per-connection: zero seq; only for clients that set JoinRoom.progress. A resumed join
+  /// re-sends recent ones in their place among the replayed events.
   @$pb.TagNumber(24)
   ProgressChanged get progressChanged => $_getN(17);
   @$pb.TagNumber(24)
@@ -535,6 +536,8 @@ class Snapshot extends $pb.GeneratedMessage {
     Progress? nowPlayingProgress,
     $0.ResolvedTheme? theme,
     $core.Iterable<PresentUser>? present,
+    $fixnum.Int64? idleAtStreamPosMs,
+    $core.String? idleAfterEntryId,
   }) {
     final result = Snapshot._();
     if (epoch != null) result.epoch = epoch;
@@ -552,6 +555,8 @@ class Snapshot extends $pb.GeneratedMessage {
       result.nowPlayingProgress = nowPlayingProgress;
     if (theme != null) result.theme = theme;
     if (present != null) result.present.addAll(present);
+    if (idleAtStreamPosMs != null) result.idleAtStreamPosMs = idleAtStreamPosMs;
+    if (idleAfterEntryId != null) result.idleAfterEntryId = idleAfterEntryId;
     return result;
   }
 
@@ -591,6 +596,10 @@ class Snapshot extends $pb.GeneratedMessage {
         subBuilder: $0.ResolvedTheme.$_createMessage)
     ..pPM<PresentUser>(12, _omitFieldNames ? '' : 'present',
         subBuilder: PresentUser.$_createMessage)
+    ..a<$fixnum.Int64>(
+        13, _omitFieldNames ? '' : 'idleAtStreamPosMs', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aOS(14, _omitFieldNames ? '' : 'idleAfterEntryId')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -711,6 +720,25 @@ class Snapshot extends $pb.GeneratedMessage {
   /// Users with a connection open, or whose last one closed within the reconnect grace.
   @$pb.TagNumber(12)
   $pb.PbList<PresentUser> get present => $_getList(11);
+
+  /// Nothing is playing: where the stream went idle, and the entry it went idle after.
+  @$pb.TagNumber(13)
+  $fixnum.Int64 get idleAtStreamPosMs => $_getI64(12);
+  @$pb.TagNumber(13)
+  set idleAtStreamPosMs($fixnum.Int64 value) => $_setInt64(12, value);
+  @$pb.TagNumber(13)
+  $core.bool hasIdleAtStreamPosMs() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearIdleAtStreamPosMs() => $_clearField(13);
+
+  @$pb.TagNumber(14)
+  $core.String get idleAfterEntryId => $_getSZ(13);
+  @$pb.TagNumber(14)
+  set idleAfterEntryId($core.String value) => $_setString(13, value);
+  @$pb.TagNumber(14)
+  $core.bool hasIdleAfterEntryId() => $_has(13);
+  @$pb.TagNumber(14)
+  void clearIdleAfterEntryId() => $_clearField(14);
 }
 
 class PresentUser extends $pb.GeneratedMessage {

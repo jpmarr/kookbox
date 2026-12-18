@@ -148,6 +148,10 @@ type Room struct {
 	progress   *kookboxv1.Progress
 	progressOf string
 	endedPos   *uint64
+	// checkpoints is the progress recently broadcast for entries on the stream, for resumed joins.
+	checkpoints []checkpoint
+	idlePos     *uint64
+	idleAfter   string
 	// streamPaused is the player's confirmed transport; paused is the requested one.
 	streamPaused bool
 	unsaved      int64

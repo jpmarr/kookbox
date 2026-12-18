@@ -430,7 +430,8 @@ type Event_PolicyWindow struct {
 }
 
 type Event_ProgressChanged struct {
-	// Per-connection: zero seq, not replayed; only for clients that set JoinRoom.progress.
+	// Per-connection: zero seq; only for clients that set JoinRoom.progress. A resumed join
+	// re-sends recent ones in their place among the replayed events.
 	ProgressChanged *ProgressChanged `protobuf:"bytes,24,opt,name=progress_changed,json=progressChanged,proto3,oneof"`
 }
 
@@ -513,9 +514,12 @@ type Snapshot struct {
 	NowPlayingProgress *Progress      `protobuf:"bytes,10,opt,name=now_playing_progress,json=nowPlayingProgress,proto3,oneof" json:"now_playing_progress,omitempty"`
 	Theme              *ResolvedTheme `protobuf:"bytes,11,opt,name=theme,proto3" json:"theme,omitempty"`
 	// Users with a connection open, or whose last one closed within the reconnect grace.
-	Present       []*PresentUser `protobuf:"bytes,12,rep,name=present,proto3" json:"present,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Present []*PresentUser `protobuf:"bytes,12,rep,name=present,proto3" json:"present,omitempty"`
+	// Nothing is playing: where the stream went idle, and the entry it went idle after.
+	IdleAtStreamPosMs *uint64 `protobuf:"varint,13,opt,name=idle_at_stream_pos_ms,json=idleAtStreamPosMs,proto3,oneof" json:"idle_at_stream_pos_ms,omitempty"`
+	IdleAfterEntryId  string  `protobuf:"bytes,14,opt,name=idle_after_entry_id,json=idleAfterEntryId,proto3" json:"idle_after_entry_id,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Snapshot) Reset() {
@@ -630,6 +634,20 @@ func (x *Snapshot) GetPresent() []*PresentUser {
 		return x.Present
 	}
 	return nil
+}
+
+func (x *Snapshot) GetIdleAtStreamPosMs() uint64 {
+	if x != nil && x.IdleAtStreamPosMs != nil {
+		return *x.IdleAtStreamPosMs
+	}
+	return 0
+}
+
+func (x *Snapshot) GetIdleAfterEntryId() string {
+	if x != nil {
+		return x.IdleAfterEntryId
+	}
+	return ""
 }
 
 type PresentUser struct {
@@ -2292,7 +2310,7 @@ const file_kookbox_v1_event_proto_rawDesc = "" +
 	"\x0emember_changed\x18\x1b \x01(\v2\x19.kookbox.v1.MemberChangedH\x00R\rmemberChanged\x12O\n" +
 	"\x13room_events_changed\x18\x1c \x01(\v2\x1d.kookbox.v1.RoomEventsChangedH\x00R\x11roomEventsChanged\x123\n" +
 	"\tmy_rating\x18\x1d \x01(\v2\x14.kookbox.v1.MyRatingH\x00R\bmyRatingB\x06\n" +
-	"\x04body\"\x9f\x05\n" +
+	"\x04body\"\x9f\x06\n" +
 	"\bSnapshot\x12\x14\n" +
 	"\x05epoch\x18\x01 \x01(\tR\x05epoch\x127\n" +
 	"\vnow_playing\x18\x02 \x01(\v2\x16.kookbox.v1.QueueEntryR\n" +
@@ -2307,11 +2325,14 @@ const file_kookbox_v1_event_proto_rawDesc = "" +
 	"\x14now_playing_progress\x18\n" +
 	" \x01(\v2\x14.kookbox.v1.ProgressH\x03R\x12nowPlayingProgress\x88\x01\x01\x12/\n" +
 	"\x05theme\x18\v \x01(\v2\x19.kookbox.v1.ResolvedThemeR\x05theme\x121\n" +
-	"\apresent\x18\f \x03(\v2\x17.kookbox.v1.PresentUserR\apresentB&\n" +
+	"\apresent\x18\f \x03(\v2\x17.kookbox.v1.PresentUserR\apresent\x125\n" +
+	"\x15idle_at_stream_pos_ms\x18\r \x01(\x04H\x04R\x11idleAtStreamPosMs\x88\x01\x01\x12-\n" +
+	"\x13idle_after_entry_id\x18\x0e \x01(\tR\x10idleAfterEntryIdB&\n" +
 	"$_now_playing_starts_at_stream_pos_msB\x18\n" +
 	"\x16_now_playing_my_ratingB\t\n" +
 	"\a_volumeB\x17\n" +
-	"\x15_now_playing_progress\"R\n" +
+	"\x15_now_playing_progressB\x18\n" +
+	"\x16_idle_at_stream_pos_ms\"R\n" +
 	"\vPresentUser\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
