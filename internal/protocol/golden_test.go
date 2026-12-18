@@ -75,6 +75,18 @@ func goldens() map[string]*kookboxv1.Envelope {
 		Queue:                         []*kookboxv1.QueueEntry{entry("e2", "u-2", 2), entry("e3", "", 3)},
 	}}
 
+	idle := roomEvent(11)
+	idle.Body = &kookboxv1.Event_Snapshot{Snapshot: &kookboxv1.Snapshot{
+		Epoch: "ep-ä",
+		Idle: &kookboxv1.IdleBoundary{
+			AtStreamPosMs: uint64(bigInt),
+			Ending: &kookboxv1.TrackEnding{EntryId: "e1", Reason: kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_SKIPPED,
+				ByUserId: "u-1", ByName: "Amy", ElapsedMs: proto.Uint32(12000)},
+			Entry:    entry("e1", "u-1", 1),
+			Progress: &kookboxv1.Progress{AtStreamPosMs: 183000, ElapsedMs: 5000, AtUnixMs: bigInt},
+		},
+	}}
+
 	tc := roomEvent(7)
 	tc.Body = &kookboxv1.Event_TrackChanged{TrackChanged: &kookboxv1.TrackChanged{
 		Entry:               entry("e2", "u-2", 2),
@@ -292,6 +304,7 @@ func goldens() map[string]*kookboxv1.Envelope {
 			Error: &kookboxv1.Error{Code: kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, Source: "subsonic"},
 		}}),
 		"event_snapshot":             event(snap),
+		"event_snapshot_idle":        event(idle),
 		"event_track_changed":        event(tc),
 		"event_track_changed_filler": event(tcFiller),
 		"event_queue_changed":        event(qc),
