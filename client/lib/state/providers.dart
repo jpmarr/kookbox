@@ -384,6 +384,8 @@ class Room extends Notifier<RoomView> {
   }
 
   Future<Result> send(Command cmd) => _conn.send(cmd);
+
+  void retryNow() => _conn.retryNow();
 }
 
 final roomProvider = NotifierProvider.autoDispose

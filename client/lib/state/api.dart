@@ -234,6 +234,14 @@ class SpotifyDevice {
   final bool active;
 }
 
+class RoomMember {
+  const RoomMember({required this.userId, required this.name, this.avatar});
+
+  final String userId;
+  final String name;
+  final String? avatar;
+}
+
 class KookboxApi {
   KookboxApi(this._browser);
 
@@ -330,6 +338,19 @@ class KookboxApi {
             name: r['name'] as String? ?? '',
             avatar: r['avatar'] as String?,
             createdAt: parseTime(r['createdAt']),
+          ),
+    ];
+  }
+
+  Future<List<RoomMember>> members(String room) async {
+    final b = (await _call('GET', '${_room(room)}/members')).body;
+    return [
+      for (final m in b['members'] as List? ?? const [])
+        if (m is Map)
+          RoomMember(
+            userId: m['userId'] as String? ?? '',
+            name: m['name'] as String? ?? '',
+            avatar: m['avatar'] as String?,
           ),
     ];
   }
@@ -535,6 +556,16 @@ final roomSpotifyProvider = FutureProvider.autoDispose
         return await ref.read(apiProvider).roomSpotify(room);
       } on ApiError {
         return null;
+      }
+    });
+
+final roomMembersProvider = FutureProvider.autoDispose
+    .family<Map<String, RoomMember>, String>((ref, room) async {
+      try {
+        final members = await ref.read(apiProvider).members(room);
+        return {for (final m in members) m.userId: m};
+      } on ApiError {
+        return const {};
       }
     });
 

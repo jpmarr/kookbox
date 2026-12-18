@@ -48,6 +48,8 @@ type PlayerEvent struct {
 	Elapsed  time.Duration
 	OnStream bool
 	Err      error
+	// At is when the player emitted the event; the room stamps it if unset.
+	At time.Time
 }
 
 // PlayerFactory starts a room's player. emit must not block. stop releases the player.

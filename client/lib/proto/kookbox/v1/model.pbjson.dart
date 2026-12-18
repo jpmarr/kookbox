@@ -358,3 +358,67 @@ final $typed_data.Uint8List policyRuleDescriptor = $convert.base64Decode(
     'gCUgpxdW90YUNvdW50iAEBEjUKFHF1b3RhX3dpbmRvd19taW51dGVzGAYgASgNSANSEnF1b3Rh'
     'V2luZG93TWludXRlc4gBAUIOCgxfZnJvbV9taW51dGVCDAoKX3RvX21pbnV0ZUIOCgxfcXVvdG'
     'FfY291bnRCFwoVX3F1b3RhX3dpbmRvd19taW51dGVz');
+
+@$core.Deprecated('Use tokenValueDescriptor instead')
+const TokenValue$json = {
+  '1': 'TokenValue',
+  '2': [
+    {'1': 'color', '3': 1, '4': 1, '5': 9, '9': 0, '10': 'color'},
+    {'1': 'number', '3': 2, '4': 1, '5': 1, '9': 0, '10': 'number'},
+    {'1': 'choice', '3': 3, '4': 1, '5': 9, '9': 0, '10': 'choice'},
+    {'1': 'flag', '3': 4, '4': 1, '5': 8, '9': 0, '10': 'flag'},
+  ],
+  '8': [
+    {'1': 'value'},
+  ],
+};
+
+/// Descriptor for `TokenValue`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List tokenValueDescriptor = $convert.base64Decode(
+    'CgpUb2tlblZhbHVlEhYKBWNvbG9yGAEgASgJSABSBWNvbG9yEhgKBm51bWJlchgCIAEoAUgAUg'
+    'ZudW1iZXISGAoGY2hvaWNlGAMgASgJSABSBmNob2ljZRIUCgRmbGFnGAQgASgISABSBGZsYWdC'
+    'BwoFdmFsdWU=');
+
+@$core.Deprecated('Use resolvedThemeDescriptor instead')
+const ResolvedTheme$json = {
+  '1': 'ResolvedTheme',
+  '2': [
+    {'1': 'skin_id', '3': 1, '4': 1, '5': 9, '10': 'skinId'},
+    {
+      '1': 'tokens',
+      '3': 2,
+      '4': 3,
+      '5': 11,
+      '6': '.kookbox.v1.ResolvedTheme.TokensEntry',
+      '10': 'tokens'
+    },
+    {'1': 'fx', '3': 3, '4': 3, '5': 9, '10': 'fx'},
+    {'1': 'active_event_id', '3': 4, '4': 1, '5': 9, '10': 'activeEventId'},
+  ],
+  '3': [ResolvedTheme_TokensEntry$json],
+};
+
+@$core.Deprecated('Use resolvedThemeDescriptor instead')
+const ResolvedTheme_TokensEntry$json = {
+  '1': 'TokensEntry',
+  '2': [
+    {'1': 'key', '3': 1, '4': 1, '5': 9, '10': 'key'},
+    {
+      '1': 'value',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.TokenValue',
+      '10': 'value'
+    },
+  ],
+  '7': {'7': true},
+};
+
+/// Descriptor for `ResolvedTheme`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List resolvedThemeDescriptor = $convert.base64Decode(
+    'Cg1SZXNvbHZlZFRoZW1lEhcKB3NraW5faWQYASABKAlSBnNraW5JZBI9CgZ0b2tlbnMYAiADKA'
+    'syJS5rb29rYm94LnYxLlJlc29sdmVkVGhlbWUuVG9rZW5zRW50cnlSBnRva2VucxIOCgJmeBgD'
+    'IAMoCVICZngSJgoPYWN0aXZlX2V2ZW50X2lkGAQgASgJUg1hY3RpdmVFdmVudElkGlEKC1Rva2'
+    'Vuc0VudHJ5EhAKA2tleRgBIAEoCVIDa2V5EiwKBXZhbHVlGAIgASgLMhYua29va2JveC52MS5U'
+    'b2tlblZhbHVlUgV2YWx1ZToCOAE=');

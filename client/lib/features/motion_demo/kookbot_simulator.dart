@@ -193,7 +193,15 @@ class KookbotSimulator {
   List<Event Function()> _advance() {
     final next = state.queue.first;
     return [
-      () => _event((e) => e.trackChanged = TrackChanged(entry: next)),
+      () => _event(
+        (e) => e.trackChanged = TrackChanged(
+          entry: next,
+          previous: switch (state.nowPlaying) {
+            final now? => TrackEnding(entryId: now.id),
+            null => null,
+          },
+        ),
+      ),
       () => _queue([QueueOp(remove: QueueRemove(entryId: next.id))]),
     ];
   }

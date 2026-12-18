@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../domain/notices.dart';
+import '../domain/room_strip.dart';
 import '../motion/frame_clock.dart';
 import '../motion/motion_scope.dart';
 import '../theme/core_tokens.dart';
@@ -208,3 +210,27 @@ class HeroProgress extends StatelessWidget {
     );
   }
 }
+
+IconData statusGlyphIcon(StatusGlyph g) => switch (g) {
+  StatusGlyph.play => Icons.play_arrow_rounded,
+  StatusGlyph.pause => Icons.pause_rounded,
+  StatusGlyph.volume => Icons.volume_up_rounded,
+  StatusGlyph.stall => Icons.hourglass_top_rounded,
+};
+
+IconData stripIconData(StripIcon i) => switch (i) {
+  StripIcon.offline => Icons.wifi_off_rounded,
+  StripIcon.banned => Icons.block,
+  StripIcon.timer => Icons.timer_outlined,
+  StripIcon.open => Icons.all_inclusive,
+  StripIcon.closed => Icons.lock_clock,
+};
+
+TextSpan runsSpan(List<TextRun> runs, TextStyle base, TextStyle strong) =>
+    TextSpan(
+      style: base,
+      children: [
+        for (final r in runs)
+          TextSpan(text: r.text, style: r.strong ? strong : null),
+      ],
+    );

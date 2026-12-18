@@ -174,6 +174,15 @@ const Command$json = {
       '9': 0,
       '10': 'setRoomTimeZone'
     },
+    {
+      '1': 'update_room_theme',
+      '3': 21,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.UpdateRoomTheme',
+      '9': 0,
+      '10': 'updateRoomTheme'
+    },
   ],
   '8': [
     {'1': 'kind'},
@@ -192,7 +201,9 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     '8ua29va2JveC52MS5CYW5IAFIDYmFuEikKBXVuYmFuGBIgASgLMhEua29va2JveC52MS5VbmJh'
     'bkgAUgV1bmJhbhI2CgpzZXRfcG9saWN5GBMgASgLMhUua29va2JveC52MS5TZXRQb2xpY3lIAF'
     'IJc2V0UG9saWN5EkoKEnNldF9yb29tX3RpbWVfem9uZRgUIAEoCzIbLmtvb2tib3gudjEuU2V0'
-    'Um9vbVRpbWVab25lSABSD3NldFJvb21UaW1lWm9uZUIGCgRraW5k');
+    'Um9vbVRpbWVab25lSABSD3NldFJvb21UaW1lWm9uZRJJChF1cGRhdGVfcm9vbV90aGVtZRgVIA'
+    'EoCzIbLmtvb2tib3gudjEuVXBkYXRlUm9vbVRoZW1lSABSD3VwZGF0ZVJvb21UaGVtZUIGCgRr'
+    'aW5k');
 
 @$core.Deprecated('Use joinRoomDescriptor instead')
 const JoinRoom$json = {
@@ -544,6 +555,15 @@ const Result$json = {
       '9': 0,
       '10': 'setRoomTimeZone'
     },
+    {
+      '1': 'update_room_theme',
+      '3': 22,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.UpdateRoomThemeResult',
+      '9': 0,
+      '10': 'updateRoomTheme'
+    },
   ],
   '8': [
     {'1': 'outcome'},
@@ -564,7 +584,9 @@ final $typed_data.Uint8List resultDescriptor = $convert.base64Decode(
     '5CYW5SZXN1bHRIAFIDYmFuEi8KBXVuYmFuGBMgASgLMhcua29va2JveC52MS5VbmJhblJlc3Vs'
     'dEgAUgV1bmJhbhI8CgpzZXRfcG9saWN5GBQgASgLMhsua29va2JveC52MS5TZXRQb2xpY3lSZX'
     'N1bHRIAFIJc2V0UG9saWN5ElAKEnNldF9yb29tX3RpbWVfem9uZRgVIAEoCzIhLmtvb2tib3gu'
-    'djEuU2V0Um9vbVRpbWVab25lUmVzdWx0SABSD3NldFJvb21UaW1lWm9uZUIJCgdvdXRjb21l');
+    'djEuU2V0Um9vbVRpbWVab25lUmVzdWx0SABSD3NldFJvb21UaW1lWm9uZRJPChF1cGRhdGVfcm'
+    '9vbV90aGVtZRgWIAEoCzIhLmtvb2tib3gudjEuVXBkYXRlUm9vbVRoZW1lUmVzdWx0SABSD3Vw'
+    'ZGF0ZVJvb21UaGVtZUIJCgdvdXRjb21l');
 
 @$core.Deprecated('Use joinRoomResultDescriptor instead')
 const JoinRoomResult$json = {
@@ -667,6 +689,29 @@ const SetRoomTimeZoneResult$json = {
 /// Descriptor for `SetRoomTimeZoneResult`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List setRoomTimeZoneResultDescriptor =
     $convert.base64Decode('ChVTZXRSb29tVGltZVpvbmVSZXN1bHQ=');
+
+@$core.Deprecated('Use updateRoomThemeDescriptor instead')
+const UpdateRoomTheme$json = {
+  '1': 'UpdateRoomTheme',
+  '2': [
+    {'1': 'skin_id', '3': 1, '4': 1, '5': 9, '10': 'skinId'},
+    {'1': 'tokens_json', '3': 2, '4': 1, '5': 9, '10': 'tokensJson'},
+  ],
+};
+
+/// Descriptor for `UpdateRoomTheme`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List updateRoomThemeDescriptor = $convert.base64Decode(
+    'Cg9VcGRhdGVSb29tVGhlbWUSFwoHc2tpbl9pZBgBIAEoCVIGc2tpbklkEh8KC3Rva2Vuc19qc2'
+    '9uGAIgASgJUgp0b2tlbnNKc29u');
+
+@$core.Deprecated('Use updateRoomThemeResultDescriptor instead')
+const UpdateRoomThemeResult$json = {
+  '1': 'UpdateRoomThemeResult',
+};
+
+/// Descriptor for `UpdateRoomThemeResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List updateRoomThemeResultDescriptor =
+    $convert.base64Decode('ChVVcGRhdGVSb29tVGhlbWVSZXN1bHQ=');
 
 @$core.Deprecated('Use searchResultDescriptor instead')
 const SearchResult$json = {

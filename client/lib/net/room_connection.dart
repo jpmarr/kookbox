@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:clock/clock.dart';
 import 'package:fixnum/fixnum.dart';
 
 import '../platform/browser.dart';
@@ -24,17 +25,25 @@ class RoomView {
     this.status,
     this.room, {
     this.serverOffsetMs,
-    this.replay = false,
+    this.replayed = false,
+    this.event,
+    this.retryAtLocalMs,
   });
 
   final LinkStatus status;
   final RoomState room;
 
-  /// The room changed by an event the server replayed on a rejoin.
-  final bool replay;
+  /// Whether [room] came from an event the server replayed on a join.
+  final bool replayed;
 
   /// Server clock minus local clock, from fresh events; null until one arrives.
   final int? serverOffsetMs;
+
+  /// The event that produced [room]; null when only the status changed.
+  final Event? event;
+
+  /// Local time of the next automatic reconnect attempt.
+  final int? retryAtLocalMs;
 
   int? serverNow(int localNowMs) =>
       serverOffsetMs == null ? null : localNowMs + serverOffsetMs!;
@@ -76,7 +85,7 @@ class RoomConnection {
     Backoff? backoff,
     this.timeout = const Duration(seconds: 10),
     int Function()? localNow,
-  }) : _localNow = localNow ?? (() => DateTime.now().millisecondsSinceEpoch),
+  }) : _localNow = localNow ?? (() => clock.now().millisecondsSinceEpoch),
        _backoff = backoff ?? Backoff(),
        _view = RoomView(LinkStatus.connecting, RoomState(roomId: roomId)) {
     _wakeups = wakeups?.listen((_) => _wake());
@@ -96,6 +105,7 @@ class RoomConnection {
   StreamSubscription<Uint8List>? _frames;
   StreamSubscription<void>? _wakeups;
   Timer? _retry;
+  int? _retryAt;
   Timer? _joinTimer;
   String? _joinId;
   Int64? _joinTarget;
@@ -120,13 +130,20 @@ class RoomConnection {
     _ => false,
   };
 
-  void _set(LinkStatus status, [RoomState? room, bool replay = false]) {
+  void _set(
+    LinkStatus status, [
+    RoomState? room,
+    bool replayed = false,
+    Event? event,
+  ]) {
     if (_disposed) return;
     _view = RoomView(
       status,
       room ?? _view.room,
       serverOffsetMs: _freshOffset ?? _view.serverOffsetMs,
-      replay: replay,
+      replayed: replayed,
+      event: event,
+      retryAtLocalMs: _retry?.isActive ?? false ? _retryAt : null,
     );
     onChange(_view);
   }
@@ -136,6 +153,7 @@ class RoomConnection {
     _retry?.cancel();
     _retry = null;
     _opening = true;
+    if (_view.retryAtLocalMs != null) _set(_view.status);
     final AuthCheck auth;
     try {
       auth = await authenticate().timeout(timeout);
@@ -258,9 +276,9 @@ class RoomConnection {
     _awaitingSnapshot = false;
     if (isSnapshot) _resync = false;
     if (isSnapshot || next.seq >= _joinTarget!) {
-      _goLive(next, !fresh);
+      _goLive(next, !fresh, ev);
     } else if (_view.status == LinkStatus.live) {
-      _set(LinkStatus.live, next, !fresh);
+      _set(LinkStatus.live, next, true, ev);
     } else {
       _view = RoomView(
         _view.status,
@@ -270,10 +288,10 @@ class RoomConnection {
     }
   }
 
-  void _goLive([RoomState? room, bool replay = false]) {
+  void _goLive([RoomState? room, bool replayed = false, Event? event]) {
     _joinTimer?.cancel();
     _backoff.reset();
-    _set(LinkStatus.live, room, replay);
+    _set(LinkStatus.live, room, replayed, event);
   }
 
   void _drop(Transport t, {bool retryNow = false}) {
@@ -311,9 +329,15 @@ class RoomConnection {
 
   void _scheduleRetry() {
     if (_disposed || _terminal) return;
-    _set(LinkStatus.reconnecting);
     _retry?.cancel();
-    _retry = Timer(_backoff.next(), start);
+    final delay = _backoff.next();
+    _retryAt = _localNow() + delay.inMilliseconds;
+    _retry = Timer(delay, start);
+    _set(LinkStatus.reconnecting);
+  }
+
+  void retryNow() {
+    if (_retry?.isActive ?? false) start();
   }
 
   // A socket can look open after the device sleeps; rejoining on it proves it.

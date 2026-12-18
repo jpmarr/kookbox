@@ -322,7 +322,7 @@ func (r *Room) ban(ctx context.Context, m msgBan) error {
 	r.dropped(head, queued)
 	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_BANNED, b.By, removeOps(queued))
 	if head != nil {
-		r.publishTrack()
+		r.publishTrackRemoved(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_BANNED, b.By)
 	}
 	if err := r.refill(ctx); err != nil {
 		return err
@@ -449,6 +449,9 @@ func (r *Room) loadControls(ctx context.Context) error {
 	if r.volume, err = r.cfg.Store.Volume(ctx, r.cfg.ID); err != nil {
 		return err
 	}
+	if err := r.loadTheme(ctx); err != nil {
+		return err
+	}
 	r.player.SetVolume(r.volume)
 	if r.paused {
 		r.player.Pause()
@@ -506,11 +509,18 @@ func (r *Room) stall(ev PlayerEvent) bool {
 	return true
 }
 
-func (r *Room) beginProgress(entryID string) {
+func (r *Room) beginProgress(entryID string, at time.Time) {
 	r.endedPos, r.progress, r.progressOf = nil, nil, ""
 	if r.playingPos != nil {
-		r.progress, r.progressOf = &kookboxv1.Progress{AtStreamPosMs: *r.playingPos, Running: !r.streamPaused, AtUnixMs: time.Now().UnixMilli()}, entryID
+		r.progress, r.progressOf = &kookboxv1.Progress{AtStreamPosMs: *r.playingPos, Running: !r.streamPaused, AtUnixMs: at.UnixMilli()}, entryID
 	}
+}
+
+func eventTime(ev PlayerEvent) time.Time {
+	if ev.At.IsZero() {
+		return time.Now()
+	}
+	return ev.At
 }
 
 func (r *Room) progressed(ev PlayerEvent) {
@@ -522,7 +532,7 @@ func (r *Room) progressed(ev PlayerEvent) {
 		AtStreamPosMs: *pos,
 		ElapsedMs:     uint32(max(ev.Elapsed.Milliseconds(), 0)),
 		Running:       ev.Kind != Ended && !r.streamPaused && !r.stalled,
-		AtUnixMs:      time.Now().UnixMilli(),
+		AtUnixMs:      eventTime(ev).UnixMilli(),
 	}
 	r.broadcastProgress()
 }

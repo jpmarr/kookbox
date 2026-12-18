@@ -114,6 +114,19 @@ func goldens() map[string]*kookboxv1.Envelope {
 		{Permission: "skip", Allowed: true},
 	}}}
 
+	themeChanged := roomEvent(12)
+	themeChanged.Body = &kookboxv1.Event_ThemeChanged{ThemeChanged: &kookboxv1.ThemeChanged{Theme: &kookboxv1.ResolvedTheme{
+		SkinId: "neo-gel",
+		Tokens: map[string]*kookboxv1.TokenValue{
+			"bg.artTint":   {Value: &kookboxv1.TokenValue_Flag{Flag: true}},
+			"brightness":   {Value: &kookboxv1.TokenValue_Choice{Choice: "dark"}},
+			"color.accent": {Value: &kookboxv1.TokenValue_Color{Color: "#FFFF8800"}},
+			"gel.gloss":    {Value: &kookboxv1.TokenValue_Number{Number: 0.75}},
+		},
+		Fx:            []string{"glow", "snow"},
+		ActiveEventId: "christmas",
+	}}}
+
 	return map[string]*kookboxv1.Envelope{
 		"event_policy_window": event(window),
 		"command_join_room_policy_windows": command(&kookboxv1.Command{Id: "c6", Kind: &kookboxv1.Command_JoinRoom{
@@ -143,6 +156,10 @@ func goldens() map[string]*kookboxv1.Envelope {
 			Target:      &kookboxv1.BanTarget{Target: &kookboxv1.BanTarget_Track{Track: &kookboxv1.TrackRef{Source: "local", Id: "t-42"}}},
 			UntilUnixMs: proto.Int64(atMs),
 		}}}),
+		"command_update_room_theme": command(&kookboxv1.Command{Id: "c10", Kind: &kookboxv1.Command_UpdateRoomTheme{
+			UpdateRoomTheme: &kookboxv1.UpdateRoomTheme{SkinId: "neo-gel", TokensJson: `{"color.accent":"#FF8800"}`},
+		}}),
+		"event_theme_changed":    event(themeChanged),
 		"event_banned":           event(banned),
 		"event_progress_changed": event(progress),
 		"command_join_room": command(&kookboxv1.Command{Id: "c1", Kind: &kookboxv1.Command_JoinRoom{

@@ -151,6 +151,41 @@ void main() {
     });
   });
 
+  test('live views carry the event that produced them', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.live(seq: 5);
+      final ev = queueEvent(room, 6, [insertOp(0, entry('r'))]);
+      h.event(ev);
+      expect(h.views.last.event?.queueChanged.ops.single.insert.entry.id, 'r');
+      expect(h.views.last.replayed, isFalse);
+      h.t.serverClose(1006);
+      h.flush();
+      expect(h.views.last.event, isNull);
+    });
+  });
+
+  test('a scheduled retry is visible and retryNow skips the wait', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.live(seq: 5);
+      h.localNow = 1000;
+      h.t.serverClose(1006);
+      h.flush();
+      final retryAt = h.conn.view.retryAtLocalMs;
+      expect(retryAt, isNotNull);
+      expect(retryAt, greaterThanOrEqualTo(1000));
+      expect(h.transports, hasLength(1));
+      h.conn.retryNow();
+      h.flush();
+      expect(h.transports, hasLength(2));
+      expect(h.conn.view.retryAtLocalMs, isNull);
+      h.conn.retryNow();
+      h.flush();
+      expect(h.transports, hasLength(2));
+    });
+  });
+
   test('a resume with nothing missed goes live at once', () {
     fakeAsync((async) {
       final h = Harness(async)..conn.start();
@@ -411,20 +446,19 @@ void main() {
     });
   });
 
-  test('events replayed on a wakeup rejoin are marked as replays', () {
+  test('events replayed on a wakeup rejoin are marked replayed', () {
     fakeAsync((async) {
       final h = Harness(async)..conn.start();
       h.live(seq: 5);
       h.wakeups.add(null);
       h.flush();
       h.joined(epoch: 'e1', seq: 7, resumed: true);
-      h.event(queueEvent(room, 6, [insertOp(0, entry('x'))]));
-      expect(h.views.last.replay, isTrue);
-      h.event(queueEvent(room, 7, [insertOp(0, entry('y'))]));
-      expect(h.views.last.replay, isTrue);
-      h.event(queueEvent(room, 8, [insertOp(0, entry('z'))]));
-      expect(h.views.last.replay, isFalse);
-      expect(h.status, LinkStatus.live);
+      h.views.clear();
+      h.event(queueEvent(room, 6, [insertOp(1, entry('b'))]));
+      h.event(queueEvent(room, 7, [insertOp(2, entry('c'))]));
+      h.event(queueEvent(room, 8, [insertOp(3, entry('d'))]));
+      expect([for (final v in h.views) v.replayed], [true, true, false]);
+      expect(h.views.every((v) => v.status == LinkStatus.live), isTrue);
     });
   });
 

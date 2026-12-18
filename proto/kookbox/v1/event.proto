@@ -29,6 +29,7 @@ message Event {
     PolicyWindow policy_window = 23;
     // Per-connection: zero seq, not replayed; only for clients that set JoinRoom.progress.
     ProgressChanged progress_changed = 24;
+    ThemeChanged theme_changed = 25;
   }
 }
 
@@ -45,6 +46,11 @@ message Snapshot {
   bool stalled = 8;
   repeated BanInfo bans = 9;
   optional Progress now_playing_progress = 10;
+  ResolvedTheme theme = 11;
+}
+
+message ThemeChanged {
+  ResolvedTheme theme = 1;
 }
 
 // Unset starts_at_stream_pos_ms: the track is not on the room stream. Without an entry it is where the stream went idle.
@@ -52,6 +58,18 @@ message TrackChanged {
   QueueEntry entry = 1;
   optional uint64 starts_at_stream_pos_ms = 2;
   optional uint32 my_rating = 3;
+  // How the previously announced entry left the playing slot; unset if nothing was playing.
+  TrackEnding previous = 4;
+}
+
+message TrackEnding {
+  string entry_id = 1;
+  // TRACK_PLAYING_CHANGED when it played out.
+  QueueChangeReason reason = 2;
+  string by_user_id = 3;
+  string by_name = 4;
+  // How much of it played; unset when the stream didn't report it.
+  optional uint32 elapsed_ms = 5;
 }
 
 enum QueueChangeReason {

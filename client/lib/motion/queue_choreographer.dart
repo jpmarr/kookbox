@@ -20,10 +20,14 @@ class QueueChoreographer extends ChangeNotifier {
   final _wins = <String, Poll>{};
   final _cues = <String, PollCue>{};
   var _serial = 0;
+  var _live = true;
 
   Choreography get current => _current;
 
   PollCue? cueFor(String id) => _cues[id];
+
+  /// Whether the latest push was a live change rather than a catch-up.
+  bool get live => _live;
 
   QueueView get view => _current.view;
 
@@ -55,6 +59,7 @@ class QueueChoreographer extends ChangeNotifier {
           e.poll.startedByUserId != poll.startedByUserId ||
           e.poll.endsAtUnixMs != poll.endsAtUnixMs;
     });
+    _live = live;
     _current = c;
     notifyListeners();
   }

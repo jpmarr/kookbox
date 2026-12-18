@@ -45,6 +45,8 @@ class Room {
     QueueChangeReason reason =
         QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_PLAYING_CHANGED,
     String by = '',
+    String byName = '',
+    int? elapsed,
   }) {
     final next = state.queue.firstWhere((e) => e.id == id);
     apply(
@@ -52,22 +54,21 @@ class Room {
         roomId: room,
         seq: Int64(++seq),
         atUnixMs: Int64(at),
-        trackChanged: TrackChanged(entry: next, startsAtStreamPosMs: Int64(at)),
-      ),
-    );
-    progress(id, at: at, elapsed: 0);
-    apply(
-      Event(
-        roomId: room,
-        seq: Int64(++seq),
-        atUnixMs: Int64(at),
-        queueChanged: QueueChanged(
-          reason: reason,
-          byUserId: by,
-          ops: [removeOp(id)],
+        trackChanged: TrackChanged(
+          entry: next,
+          startsAtStreamPosMs: Int64(at),
+          previous: TrackEnding(
+            entryId: state.nowPlaying!.id,
+            reason: reason,
+            byUserId: by,
+            byName: byName,
+            elapsedMs: elapsed,
+          ),
         ),
       ),
     );
+    progress(id, at: at, elapsed: 0);
+    apply(queueEvent(room, ++seq, [removeOp(id)]));
   }
 
   void progress(
@@ -113,8 +114,7 @@ void main() {
 
   test('a track that plays out is recorded as played with its time', () {
     final r = Room(['a', 'b']);
-    r.promote('a', at: 181000);
-    expect(r.state.played, hasLength(1));
+    r.promote('a', at: 181000, elapsed: 180000);
     final p = r.state.played.single;
     expect(p.entry.id, 'np');
     expect(p.elapsedMs, 180000);
@@ -122,27 +122,42 @@ void main() {
     expect(QueueView.of(r.state).history.map((e) => e.id), ['np']);
   });
 
-  test('a skip and a vote say who and how', () {
-    final r = Room(['a', 'b', 'c']);
+  test('the server says who skipped, voted off, banned or failed a track', () {
+    final r = Room(['a', 'b', 'c', 'd']);
     r.promote(
       'a',
       at: 121000,
       reason: QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_SKIPPED,
-      by: 'u:sam',
+      by: 'u_7f3',
+      byName: 'Sam',
+      elapsed: 120000,
     );
     r.promote(
       'b',
       at: 151000,
       reason: QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_VOTED,
-      by: 'u:kim',
+      by: 'u_kim',
     );
-    final [skipped, voted] = r.state.played;
-    expect(skipped.ending, Ending.skipped);
-    expect(skipped.byUserId, 'u:sam');
-    expect(skipped.elapsedMs, 120000);
-    expect(voted.entry.id, 'a');
-    expect(voted.ending, Ending.votedOff);
-    expect(voted.elapsedMs, 30000);
+    var [first, second] = r.state.played;
+    expect(first.ending, Ending.skipped);
+    expect((first.byUserId, first.byName), ('u_7f3', 'Sam'));
+    expect(first.elapsedMs, 120000);
+    expect(second.entry.id, 'a');
+    expect(second.ending, Ending.votedOff);
+    expect(second.elapsedMs, isNull, reason: 'unknown, never estimated');
+
+    r.promote(
+      'c',
+      at: 160000,
+      reason: QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_BANNED,
+    );
+    r.promote(
+      'd',
+      at: 170000,
+      reason: QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_ERRORED,
+    );
+    [first, second] = r.state.played;
+    expect((first.ending, second.ending), (Ending.banned, Ending.failed));
   });
 
   test('only the last two played entries are kept', () {
@@ -153,36 +168,45 @@ void main() {
     expect(r.state.played.map((p) => p.entry.id), ['a', 'b']);
   });
 
-  test('an unrelated queue change does not annotate the last played', () {
+  test('a change without an ending for the playing entry records nothing', () {
     final r = Room(['a', 'b']);
-    r.promote('a', at: 2000);
     r.apply(
       Event(
         roomId: room,
         seq: Int64(++r.seq),
-        queueChanged: QueueChanged(
-          reason: QueueChangeReason.QUEUE_CHANGE_REASON_UPCOMING_TRACK_SKIPPED,
-          byUserId: 'u:sam',
-          ops: [removeOp('b')],
+        trackChanged: TrackChanged(entry: song('a')),
+      ),
+    );
+    r.apply(
+      Event(
+        roomId: room,
+        seq: Int64(++r.seq),
+        trackChanged: TrackChanged(
+          entry: song('b'),
+          previous: TrackEnding(entryId: 'someone-else'),
         ),
       ),
     );
-    expect(r.state.played.single.ending, Ending.played);
+    expect(r.state.played, isEmpty);
   });
 
-  test('going idle records the last track as played', () {
+  test('going idle after a skip keeps how it ended', () {
     final r = Room([]);
     r.apply(
       Event(
         roomId: room,
         seq: Int64(++r.seq),
-        atUnixMs: Int64(11000),
-        trackChanged: TrackChanged(),
+        trackChanged: TrackChanged(
+          previous: TrackEnding(
+            entryId: 'np',
+            reason: QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_SKIPPED,
+            byUserId: 'u:me',
+          ),
+        ),
       ),
     );
-    expect(r.state.played.single.entry.id, 'np');
-    expect(r.state.played.single.elapsedMs, 10000);
-    expect(r.state.endingOf, isNull);
+    expect(r.state.nowPlaying, isNull);
+    expect(r.state.played.single.ending, Ending.skipped);
   });
 
   test('a same-epoch snapshot keeps history; a new epoch clears it', () {

@@ -103,7 +103,7 @@ func mixerPlayers(ctx context.Context, logger *slog.Logger, streams *mixer.Strea
 }
 
 func forwardMixerEvent(e mixer.Event, emit func(room.PlayerEvent)) {
-	ev := room.PlayerEvent{EntryID: e.ItemID, Pos: e.StreamPos.Duration(), Elapsed: e.Elapsed.Duration(), OnStream: true, Err: e.Err}
+	ev := room.PlayerEvent{EntryID: e.ItemID, Pos: e.StreamPos.Duration(), Elapsed: e.Elapsed.Duration(), OnStream: true, Err: e.Err, At: e.At}
 	switch e.Kind {
 	case mixer.Started:
 		ev.Kind = room.Started

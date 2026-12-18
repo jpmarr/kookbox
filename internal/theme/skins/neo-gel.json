@@ -1,0 +1,206 @@
+{
+  "id": "neo-gel",
+  "specs": [
+    {
+      "key": "brightness",
+      "type": "choice",
+      "choices": [
+        "light",
+        "dark"
+      ]
+    },
+    {
+      "key": "color.background",
+      "type": "color"
+    },
+    {
+      "key": "color.backgroundAlt",
+      "type": "color"
+    },
+    {
+      "key": "color.surface",
+      "type": "color"
+    },
+    {
+      "key": "color.surfaceAlt",
+      "type": "color"
+    },
+    {
+      "key": "color.onSurface",
+      "type": "color"
+    },
+    {
+      "key": "color.muted",
+      "type": "color"
+    },
+    {
+      "key": "color.outline",
+      "type": "color"
+    },
+    {
+      "key": "color.accent",
+      "type": "color"
+    },
+    {
+      "key": "color.onAccent",
+      "type": "color"
+    },
+    {
+      "key": "color.danger",
+      "type": "color"
+    },
+    {
+      "key": "color.balloon",
+      "type": "color"
+    },
+    {
+      "key": "color.onBalloon",
+      "type": "color"
+    },
+    {
+      "key": "radius.tile",
+      "type": "number",
+      "min": 0.0,
+      "max": 48.0
+    },
+    {
+      "key": "radius.panel",
+      "type": "number",
+      "min": 0.0,
+      "max": 48.0
+    },
+    {
+      "key": "space.unit",
+      "type": "number",
+      "min": 2.0,
+      "max": 16.0
+    },
+    {
+      "key": "elevation",
+      "type": "number",
+      "min": 0.0,
+      "max": 24.0
+    },
+    {
+      "key": "avatar.red",
+      "type": "color"
+    },
+    {
+      "key": "avatar.orange",
+      "type": "color"
+    },
+    {
+      "key": "avatar.amber",
+      "type": "color"
+    },
+    {
+      "key": "avatar.green",
+      "type": "color"
+    },
+    {
+      "key": "avatar.teal",
+      "type": "color"
+    },
+    {
+      "key": "avatar.blue",
+      "type": "color"
+    },
+    {
+      "key": "avatar.indigo",
+      "type": "color"
+    },
+    {
+      "key": "avatar.pink",
+      "type": "color"
+    },
+    {
+      "key": "gel.gloss",
+      "type": "number",
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "key": "gel.glow",
+      "type": "number",
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "key": "color.keep",
+      "type": "color"
+    },
+    {
+      "key": "color.accentAlt",
+      "type": "color"
+    },
+    {
+      "key": "bg.blob1",
+      "type": "color"
+    },
+    {
+      "key": "bg.blob2",
+      "type": "color"
+    },
+    {
+      "key": "bg.blob3",
+      "type": "color"
+    },
+    {
+      "key": "bg.grain",
+      "type": "number",
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "key": "bg.scanline",
+      "type": "number",
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "key": "bg.artTint",
+      "type": "flag"
+    }
+  ],
+  "defaults": {
+    "brightness": "dark",
+    "color.background": "#FF0D0A1A",
+    "color.backgroundAlt": "#FF1C142C",
+    "color.surface": "#FF1A1428",
+    "color.surfaceAlt": "#FF2A2140",
+    "color.onSurface": "#FFF3EEFA",
+    "color.muted": "#FFA39BB5",
+    "color.outline": "#FF3A3150",
+    "color.accent": "#FFFF4D7A",
+    "color.onAccent": "#FF1A0010",
+    "color.danger": "#FFFF4D6A",
+    "color.balloon": "#FFFFE066",
+    "color.onBalloon": "#FF3B3000",
+    "radius.tile": 14.0,
+    "radius.panel": 22.0,
+    "space.unit": 8.0,
+    "elevation": 8.0,
+    "avatar.red": "#FFE5484D",
+    "avatar.orange": "#FFEF7C22",
+    "avatar.amber": "#FFE9A800",
+    "avatar.green": "#FF4EA533",
+    "avatar.teal": "#FF1F9A92",
+    "avatar.blue": "#FF3E7BFA",
+    "avatar.indigo": "#FF6E56CF",
+    "avatar.pink": "#FFD9468F",
+    "gel.gloss": 0.9,
+    "gel.glow": 0.32,
+    "color.keep": "#FF3DDC84",
+    "color.accentAlt": "#FFFFB04A",
+    "bg.blob1": "#BFC2185B",
+    "bg.blob2": "#80FF7043",
+    "bg.blob3": "#995E35B1",
+    "bg.grain": 1.0,
+    "bg.scanline": 1.0,
+    "bg.artTint": true
+  },
+  "fx": [
+    "glow",
+    "snow"
+  ]
+}

@@ -2,7 +2,9 @@ import 'package:fixnum/fixnum.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/features/room/play_queue.dart';
 import 'package:kookbox_client/motion/fx_level.dart';
+import 'package:kookbox_client/motion/queue_choreographer.dart';
 import 'package:kookbox_client/net/room_connection.dart';
+import 'package:kookbox_client/domain/choreography.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
 import 'package:kookbox_client/skin/neo_gel/poll_pie.dart';
 import 'package:kookbox_client/skin/skin.dart';
@@ -24,23 +26,24 @@ class FeedHost extends StatefulWidget {
 }
 
 class FeedHostState extends State<FeedHost> {
-  late final feed = ValueNotifier(
-    RoomView(LinkStatus.live, widget.initial, serverOffsetMs: 0),
-  );
+  late var view = RoomView(LinkStatus.live, widget.initial, serverOffsetMs: 0);
+  late final choreographer = QueueChoreographer(QueueView.of(widget.initial));
   final sent = <Command>[];
   Error? fail;
   int now = 100000;
 
-  RoomState get state => feed.value.room;
+  RoomState get state => view.room;
 
-  void apply(List<Event> events, {bool replay = false}) {
+  void apply(List<Event> events, {bool replayed = false}) {
     for (final e in events) {
-      feed.value = RoomView(
+      final next = RoomView(
         LinkStatus.live,
-        applyEvent(feed.value.room, e),
+        applyEvent(view.room, e),
         serverOffsetMs: 0,
-        replay: replay,
+        replayed: replayed,
       );
+      choreographer.push(QueueView.of(next.room), live: liveStep(view, next));
+      view = next;
     }
     setState(() {});
   }
@@ -53,14 +56,14 @@ class FeedHostState extends State<FeedHost> {
 
   @override
   void dispose() {
-    feed.dispose();
+    choreographer.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => PlayQueue(
-    view: feed.value,
-    feed: feed,
+    view: view,
+    choreographer: choreographer,
     send: send,
     onFind: (_) {},
     self: self,
@@ -409,7 +412,7 @@ void main() {
           poll: ended(p, PollOutcome.POLL_OUTCOME_VOTED_OFF),
         ),
       ),
-    ], replay: true);
+    ], replayed: true);
     await tester.pump(frame);
     await tester.pump(frame);
     expect(bursts, findsNothing);

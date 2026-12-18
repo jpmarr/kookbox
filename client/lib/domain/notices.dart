@@ -1,0 +1,377 @@
+import '../protocol/protocol.dart';
+import '../state/room_state.dart';
+
+class TextRun {
+  const TextRun(this.text, {this.strong = false});
+
+  final String text;
+  final bool strong;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TextRun && other.text == text && other.strong == strong;
+
+  @override
+  int get hashCode => Object.hash(text, strong);
+
+  @override
+  String toString() => strong ? '**$text**' : text;
+}
+
+String plainText(List<TextRun> runs) => runs.map((r) => r.text).join();
+
+enum NoticeKind { info, error, vote }
+
+enum StatusGlyph { play, pause, volume, stall }
+
+sealed class Notice {
+  const Notice();
+}
+
+class ToastNotice extends Notice {
+  const ToastNotice(
+    this.runs, {
+    this.kind = NoticeKind.info,
+    this.detail,
+    this.actorId,
+    this.actorName,
+    this.vote,
+    this.tag,
+  });
+
+  final List<TextRun> runs;
+  final NoticeKind kind;
+  final String? detail;
+  final String? actorId;
+  final String? actorName;
+
+  /// The entry whose running poll this toast offers a vote on.
+  final QueueEntry? vote;
+
+  final String? tag;
+
+  @override
+  String toString() => 'Toast(${runs.join()}, $kind, $detail)';
+}
+
+class StatusNotice extends Notice {
+  const StatusNotice(this.glyph, {this.label, this.actorId});
+
+  final StatusGlyph glyph;
+  final String? label;
+  final String? actorId;
+
+  @override
+  String toString() => 'Status($glyph, $label, $actorId)';
+}
+
+class RetractNotice extends Notice {
+  const RetractNotice(this.tag);
+
+  final String tag;
+
+  @override
+  String toString() => 'Retract($tag)';
+}
+
+String pollTag(String entryId) => 'poll:$entryId';
+
+class NoticeContext {
+  const NoticeContext({
+    required this.self,
+    required this.serverNowMs,
+    this.names = const {},
+  });
+
+  final String? self;
+  final int serverNowMs;
+
+  final Map<String, String> names;
+
+  String nameOf(String userId, [String fallback = '']) {
+    if (userId.isEmpty) return 'Someone';
+    if (userId == self) return 'You';
+    final known = names[userId]?.trim() ?? '';
+    if (known.isNotEmpty) return known;
+    if (fallback.trim().isNotEmpty) return fallback.trim();
+    return 'Someone';
+  }
+}
+
+bool canJoinVote(QueueEntry e, RoomState state, NoticeContext ctx) {
+  final self = ctx.self;
+  if (self == null || e.locked || !e.hasPoll()) return false;
+  final p = e.poll;
+  if (p.outcome != PollOutcome.POLL_OUTCOME_UNSPECIFIED) return false;
+  if (p.endsAtUnixMs.toInt() <= ctx.serverNowMs) return false;
+  if (p.keepUserIds.contains(self) || p.skipUserIds.contains(self)) {
+    return false;
+  }
+  return !bannedNow(state, self, ctx.serverNowMs);
+}
+
+bool bannedNow(RoomState state, String userId, int serverNowMs) =>
+    activeBan(state, userId, serverNowMs) != null;
+
+BanInfo? activeBan(RoomState state, String userId, int serverNowMs) {
+  for (final b in state.bans) {
+    if (b.target.whichTarget() != BanTarget_Target.userId) continue;
+    if (b.target.userId != userId) continue;
+    if (b.hasUntilUnixMs() && b.untilUnixMs.toInt() <= serverNowMs) continue;
+    return b;
+  }
+  return null;
+}
+
+QueueEntry? _entry(RoomState s, String id) {
+  if (s.nowPlaying?.id == id) return s.nowPlaying;
+  for (final e in s.queue) {
+    if (e.id == id) return e;
+  }
+  for (final p in s.played) {
+    if (p.entry.id == id) return p.entry;
+  }
+  return null;
+}
+
+Track? _track(RoomState s, TrackRef ref) {
+  for (final e in [
+    ?s.nowPlaying,
+    ...s.queue,
+    ...s.played.map((p) => p.entry),
+  ]) {
+    final r = e.track.ref;
+    if (r.source == ref.source && r.id == ref.id) return e.track;
+  }
+  return null;
+}
+
+TextRun _title(QueueEntry? e) => TextRun(
+  e == null || e.track.title.isEmpty ? 'a track' : e.track.title,
+  strong: e != null && e.track.title.isNotEmpty,
+);
+
+String _tally(Poll p) => '${p.keepUserIds.length}–${p.skipUserIds.length}';
+
+List<Notice> noticesFor(RoomState before, Event event, NoticeContext ctx) {
+  switch (event.whichBody()) {
+    case Event_Body.queueChanged:
+      return _queueNotices(before, event.queueChanged, ctx);
+    case Event_Body.trackChanged:
+      final t = event.trackChanged;
+      if (!t.hasPrevious()) return const [];
+      final p = t.previous;
+      final old = _entry(before, p.entryId);
+      return switch (p.reason) {
+        QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_SKIPPED => [
+          ToastNotice(
+            [
+              TextRun(ctx.nameOf(p.byUserId, p.byName), strong: true),
+              const TextRun(' skipped '),
+              _title(old),
+            ],
+            actorId: p.byUserId,
+            actorName: ctx.nameOf(p.byUserId, p.byName),
+          ),
+        ],
+        QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_ERRORED => [
+          _failed(old, p.entryId),
+        ],
+        _ => const [],
+      };
+    case Event_Body.pollStarted:
+      final p = event.pollStarted;
+      final e = _entry(before, p.entryId);
+      if (e == null || p.poll.startedByUserId == ctx.self) return const [];
+      final started = e.deepCopy()..poll = p.poll;
+      final starter = ctx.nameOf(p.poll.startedByUserId);
+      final runs = [
+        TextRun(starter, strong: true),
+        const TextRun(' wants to skip '),
+        _title(e),
+      ];
+      final offer = canJoinVote(started, before, ctx);
+      return [
+        ToastNotice(
+          runs,
+          kind: NoticeKind.vote,
+          detail: offer ? 'Keep it or skip it?' : null,
+          actorId: p.poll.startedByUserId,
+          actorName: starter,
+          vote: offer ? started : null,
+          tag: pollTag(p.entryId),
+        ),
+      ];
+    case Event_Body.pollVote:
+      final v = event.pollVote;
+      return v.userId == ctx.self
+          ? [RetractNotice(pollTag(v.entryId))]
+          : const [];
+    case Event_Body.pollCancelled:
+      return [RetractNotice(pollTag(event.pollCancelled.entryId))];
+    case Event_Body.pollEnded:
+      final p = event.pollEnded;
+      final e = _entry(before, p.entryId);
+      final tally = _tally(p.poll);
+      final (verb, detail) = switch (p.poll.outcome) {
+        PollOutcome.POLL_OUTCOME_VOTED_OFF => (' was voted off', tally),
+        PollOutcome.POLL_OUTCOME_TIED => (' stays', 'Tied $tally'),
+        _ => (' stays', tally),
+      };
+      return [
+        RetractNotice(pollTag(p.entryId)),
+        ToastNotice(
+          [_title(e), TextRun(verb)],
+          kind: NoticeKind.vote,
+          detail: detail,
+          tag: '${pollTag(p.entryId)}:end',
+        ),
+      ];
+    case Event_Body.banned:
+      final ban = event.banned.ban;
+      return [_ban(before, ban.target, ban.byUserId, true, ctx)];
+    case Event_Body.unbanned:
+      final u = event.unbanned;
+      if (u.byUserId.isEmpty) return const [];
+      return [_ban(before, u.target, u.byUserId, false, ctx)];
+    case Event_Body.transportChanged:
+      final t = event.transportChanged;
+      return [
+        StatusNotice(
+          t.paused ? StatusGlyph.pause : StatusGlyph.play,
+          actorId: t.byUserId,
+        ),
+      ];
+    case Event_Body.volumeChanged:
+      final v = event.volumeChanged;
+      return [
+        StatusNotice(
+          StatusGlyph.volume,
+          label: '${v.volume} %',
+          actorId: v.byUserId,
+        ),
+      ];
+    case Event_Body.stallChanged:
+      return event.stallChanged.stalled
+          ? const [StatusNotice(StatusGlyph.stall, label: 'Buffering…')]
+          : const [];
+    default:
+      return const [];
+  }
+}
+
+ToastNotice _failed(QueueEntry? e, String entryId) => ToastNotice(
+  [const TextRun("Couldn't play "), _title(e)],
+  kind: NoticeKind.error,
+  tag: 'failed:$entryId',
+);
+
+List<Notice> _queueNotices(
+  RoomState before,
+  QueueChanged q,
+  NoticeContext ctx,
+) {
+  final removed = [
+    for (final op in q.ops)
+      if (op.whichOp() == QueueOp_Op.remove)
+        (op.remove.entryId, _entry(before, op.remove.entryId)),
+  ];
+  switch (q.reason) {
+    case QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_ERRORED:
+      return [for (final (id, e) in removed) _failed(e, id)];
+    case QueueChangeReason.QUEUE_CHANGE_REASON_UPCOMING_TRACK_SKIPPED:
+      final name = ctx.nameOf(q.byUserId);
+      return [
+        for (final (_, e) in removed)
+          ToastNotice(
+            [
+              TextRun(name, strong: true),
+              const TextRun(' skipped '),
+              _title(e),
+            ],
+            actorId: q.byUserId,
+            actorName: name,
+          ),
+      ];
+    default:
+  }
+  final byRequester = <String, List<QueueEntry>>{};
+  for (final op in q.ops) {
+    if (op.whichOp() != QueueOp_Op.insert) continue;
+    final e = op.insert.entry;
+    if (e.requestedByUserId.isEmpty || e.requestedByUserId == ctx.self) {
+      continue;
+    }
+    (byRequester[e.requestedByUserId] ??= []).add(e);
+  }
+  return [
+    for (final MapEntry(key: user, value: entries) in byRequester.entries)
+      _request(user, entries, ctx),
+  ];
+}
+
+ToastNotice _request(String user, List<QueueEntry> entries, NoticeContext ctx) {
+  final first = entries.first;
+  final name = ctx.nameOf(user, first.requestedByName);
+  final head = [TextRun(name, strong: true), const TextRun(' requested ')];
+  if (entries.length == 1) {
+    final dedication = first.dedication.trim();
+    return ToastNotice(
+      [...head, _title(first)],
+      detail: dedication.isNotEmpty
+          ? '“$dedication”'
+          : _nonEmpty(first.track.artist),
+      actorId: user,
+      actorName: name,
+    );
+  }
+  final albums = {for (final e in entries) e.track.album};
+  final album = albums.length == 1 ? _nonEmpty(albums.single) : null;
+  final dedication = _nonEmpty(first.dedication);
+  return ToastNotice(
+    [
+      ...head,
+      TextRun('${entries.length} tracks'),
+      if (album != null) ...[
+        const TextRun(' from '),
+        TextRun(album, strong: true),
+      ],
+    ],
+    detail: dedication == null ? null : '“$dedication”',
+    actorId: user,
+    actorName: name,
+  );
+}
+
+String? _nonEmpty(String s) => s.trim().isEmpty ? null : s.trim();
+
+ToastNotice _ban(
+  RoomState before,
+  BanTarget target,
+  String byUserId,
+  bool banned,
+  NoticeContext ctx,
+) {
+  final by = ctx.nameOf(byUserId);
+  final verb = banned ? ' banned ' : ' unbanned ';
+  final TextRun what;
+  var mine = false;
+  switch (target.whichTarget()) {
+    case BanTarget_Target.userId:
+      mine = target.userId == ctx.self;
+      what = TextRun(mine ? 'you' : ctx.nameOf(target.userId), strong: !mine);
+    case BanTarget_Target.track:
+      final t = _track(before, target.track);
+      what = t == null || t.title.isEmpty
+          ? const TextRun('a track')
+          : TextRun(t.title, strong: true);
+    case BanTarget_Target.notSet:
+      what = const TextRun('something');
+  }
+  return ToastNotice(
+    [TextRun(by, strong: true), TextRun(verb), what],
+    kind: mine && banned ? NoticeKind.error : NoticeKind.info,
+    actorId: byUserId,
+    actorName: by,
+  );
+}

@@ -102,3 +102,21 @@ message PolicyRule {
   optional uint32 quota_count = 5;
   optional uint32 quota_window_minutes = 6;
 }
+
+// color: #AARRGGBB.
+message TokenValue {
+  oneof value {
+    string color = 1;
+    double number = 2;
+    string choice = 3;
+    bool flag = 4;
+  }
+}
+
+// Skin defaults, then the room theme, then active events by priority. fx is sorted; empty active_event_id: none.
+message ResolvedTheme {
+  string skin_id = 1;
+  map<string, TokenValue> tokens = 2;
+  repeated string fx = 3;
+  string active_event_id = 4;
+}

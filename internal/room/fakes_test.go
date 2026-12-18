@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
 	"github.com/jpmarr/kookbox/internal/auth"
 	"github.com/jpmarr/kookbox/internal/rules"
@@ -36,6 +38,12 @@ type memStore struct {
 	members   map[string]bool
 	charges   []Charge
 	chargeErr error
+
+	themeSkin   string
+	themeTokens []byte
+	themeSet    bool
+	themeErr    error
+	themeSaves  int
 }
 
 func newMemStore(n int, dur time.Duration) *memStore {
@@ -309,6 +317,23 @@ func (m *memStore) SetTimeZone(_ context.Context, _ int64, zone string) error {
 	return nil
 }
 
+func (m *memStore) Theme(context.Context, int64) (string, []byte, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.themeSkin, m.themeTokens, m.themeSet, nil
+}
+
+func (m *memStore) SetTheme(_ context.Context, _ int64, skin string, tokens []byte, _ string, _ time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.themeErr != nil {
+		return m.themeErr
+	}
+	m.themeSkin, m.themeTokens, m.themeSet = skin, tokens, true
+	m.themeSaves++
+	return nil
+}
+
 func (m *memStore) QuotaUses(_ context.Context, _ int64, since time.Time) ([]Charge, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -468,6 +493,7 @@ type subscriber struct {
 	policy   bool
 	progress bool
 	windows  []*kookboxv1.PolicyWindow
+	theme    *kookboxv1.ResolvedTheme
 }
 
 func (s *subscriber) Principal() auth.Principal { return auth.Principal{UserID: "dev:test"} }
@@ -517,6 +543,7 @@ func (s *subscriber) apply(ev *kookboxv1.Event) {
 	if snap := ev.GetSnapshot(); snap != nil {
 		s.lastSeq = ev.GetSeq()
 		s.nowID = snap.GetNowPlaying().GetId()
+		s.theme = snap.GetTheme()
 		s.queue = s.queue[:0]
 		for _, e := range snap.GetQueue() {
 			s.queue = append(s.queue, e.GetId())
@@ -529,6 +556,9 @@ func (s *subscriber) apply(ev *kookboxv1.Event) {
 	s.lastSeq = ev.GetSeq()
 	if tc := ev.GetTrackChanged(); tc != nil {
 		s.nowID = tc.GetEntry().GetId()
+	}
+	if th := ev.GetThemeChanged(); th != nil {
+		s.theme = th.GetTheme()
 	}
 	for _, op := range ev.GetQueueChanged().GetOps() {
 		switch {
@@ -581,6 +611,7 @@ type roomState struct {
 	seq      uint64
 	epoch    string
 	subs     int
+	theme    *kookboxv1.ResolvedTheme
 }
 
 func stateOf(t *testing.T, r *Room) roomState {
@@ -594,7 +625,7 @@ func stateOf(t *testing.T, r *Room) roomState {
 			s.upcoming = append(s.upcoming, e.key())
 			s.kinds = append(s.kinds, e.Kind)
 		}
-		s.seq, s.epoch, s.subs = r.seq, r.epoch, len(r.subs)
+		s.seq, s.epoch, s.subs, s.theme = r.seq, r.epoch, len(r.subs), r.theme.out
 	}) {
 		t.Fatal("room closed")
 	}
@@ -608,6 +639,9 @@ func checkModel(t *testing.T, r *Room, sub *subscriber) {
 	defer sub.mu.Unlock()
 	if sub.modelErr != nil {
 		t.Fatal(sub.modelErr)
+	}
+	if !proto.Equal(sub.theme, st.theme) {
+		t.Fatalf("client theme %v; room theme %v", sub.theme, st.theme)
 	}
 	if sub.nowID != st.head || !slices.Equal(sub.queue, st.upcoming) || sub.lastSeq != st.seq {
 		t.Fatalf("client model now=%s queue=%v seq=%d; room now=%s queue=%v seq=%d",

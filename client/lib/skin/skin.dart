@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../domain/notices.dart';
+import '../domain/room_strip.dart';
 import '../motion/choreographed_queue.dart';
 import '../domain/poll.dart';
 
@@ -12,7 +14,7 @@ import '../theme/tokens.dart';
 
 enum FxSlot { snow, sparkle, glow }
 
-enum ToastKind { info, error }
+typedef ToastKind = NoticeKind;
 
 class QueueTileData {
   const QueueTileData({
@@ -102,11 +104,94 @@ class PollData {
   final PollControls? controls;
 }
 
-class ToastData {
-  const ToastData(this.message, {this.kind = ToastKind.info});
+class ActorData {
+  const ActorData({required this.name, this.avatar});
 
-  final String message;
+  final String name;
+
+  /// An avatar key (`icon:colour`); null draws the name's initial.
+  final String? avatar;
+}
+
+enum ToastActionTone { neutral, keep, skip }
+
+class ToastAction {
+  const ToastAction(
+    this.label,
+    this.onPressed, {
+    this.tone = ToastActionTone.neutral,
+  });
+
+  final String label;
+  final VoidCallback onPressed;
+  final ToastActionTone tone;
+}
+
+class ToastData {
+  ToastData(
+    String message, {
+    this.kind = ToastKind.info,
+    this.detail,
+    this.actor,
+    this.actions = const [],
+    this.tag,
+    this.widgetKey,
+  }) : runs = [TextRun(message)],
+       position = 0,
+       count = 0;
+
+  const ToastData.rich(
+    this.runs, {
+    this.kind = ToastKind.info,
+    this.detail,
+    this.actor,
+    this.actions = const [],
+    this.tag,
+    this.widgetKey,
+    this.position = 0,
+    this.count = 0,
+  });
+
+  final List<TextRun> runs;
   final ToastKind kind;
+  final String? detail;
+  final ActorData? actor;
+  final List<ToastAction> actions;
+
+  /// A newer toast with the same tag replaces this one.
+  final String? tag;
+  final Key? widgetKey;
+
+  /// "[position] of [count]" while more than one toast is queued; 0 hides it.
+  final int position, count;
+
+  String get message => plainText(runs);
+
+  ToastData withCounter(int position, int count) => ToastData.rich(
+    runs,
+    kind: kind,
+    detail: detail,
+    actor: actor,
+    actions: actions,
+    tag: tag,
+    widgetKey: widgetKey,
+    position: position,
+    count: count,
+  );
+
+  ToastData withKey(Key? key) => key == null
+      ? this
+      : ToastData.rich(
+          runs,
+          kind: kind,
+          detail: detail,
+          actor: actor,
+          actions: actions,
+          tag: tag,
+          widgetKey: key,
+          position: position,
+          count: count,
+        );
 }
 
 class TabBarData {
@@ -157,18 +242,20 @@ class ChartRowData {
 }
 
 class StatusData {
-  const StatusData(this.text, {this.actionLabel, this.onAction});
+  const StatusData({required this.glyph, this.label, this.actor});
 
-  final String text;
-  final String? actionLabel;
-  final VoidCallback? onAction;
+  final StatusGlyph glyph;
+  final String? label;
+  final ActorData? actor;
 }
 
+/// The room status strip: connection, ban or quota.
 class QuotaData {
-  const QuotaData({required this.used, required this.limit, this.resetsIn});
+  const QuotaData({required this.line, this.actionLabel, this.onAction});
 
-  final int used, limit;
-  final Duration? resetsIn;
+  final StripLine line;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 }
 
 class HeroData {

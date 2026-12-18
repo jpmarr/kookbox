@@ -879,6 +879,207 @@ class PolicyRule extends $pb.GeneratedMessage {
   void clearQuotaWindowMinutes() => $_clearField(6);
 }
 
+enum TokenValue_Value { color, number, choice, flag, notSet }
+
+/// color: #AARRGGBB.
+class TokenValue extends $pb.GeneratedMessage {
+  factory TokenValue({
+    $core.String? color,
+    $core.double? number,
+    $core.String? choice,
+    $core.bool? flag,
+  }) {
+    final result = TokenValue._();
+    if (color != null) result.color = color;
+    if (number != null) result.number = number;
+    if (choice != null) result.choice = choice;
+    if (flag != null) result.flag = flag;
+    return result;
+  }
+
+  TokenValue._();
+
+  factory TokenValue.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TokenValue()..mergeFromBuffer(data, registry);
+  factory TokenValue.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TokenValue()..mergeFromJson(json, registry);
+
+  static const $core.Map<$core.int, TokenValue_Value> _TokenValue_ValueByTag = {
+    1: TokenValue_Value.color,
+    2: TokenValue_Value.number,
+    3: TokenValue_Value.choice,
+    4: TokenValue_Value.flag,
+    0: TokenValue_Value.notSet
+  };
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'TokenValue',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: TokenValue.$_createMessage)
+    ..oo(0, [1, 2, 3, 4])
+    ..aOS(1, _omitFieldNames ? '' : 'color')
+    ..aD(2, _omitFieldNames ? '' : 'number')
+    ..aOS(3, _omitFieldNames ? '' : 'choice')
+    ..aOB(4, _omitFieldNames ? '' : 'flag')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TokenValue clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TokenValue copyWith(void Function(TokenValue) updates) =>
+      super.copyWith((message) => updates(message as TokenValue)) as TokenValue;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use TokenValue() / TokenValue.new instead')
+  static TokenValue create() => TokenValue._();
+  static $pb.GeneratedMessage $_createMessage() => TokenValue._();
+  @$core.override
+  TokenValue createEmptyInstance() => TokenValue._();
+  @$core.pragma('dart2js:noInline')
+  static TokenValue getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<TokenValue>(TokenValue.$_createMessage);
+  static TokenValue? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
+  @$pb.TagNumber(4)
+  TokenValue_Value whichValue() => _TokenValue_ValueByTag[$_whichOneof(0)]!;
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
+  @$pb.TagNumber(4)
+  void clearValue() => $_clearField($_whichOneof(0));
+
+  @$pb.TagNumber(1)
+  $core.String get color => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set color($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasColor() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearColor() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.double get number => $_getN(1);
+  @$pb.TagNumber(2)
+  set number($core.double value) => $_setDouble(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasNumber() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearNumber() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get choice => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set choice($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasChoice() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearChoice() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.bool get flag => $_getBF(3);
+  @$pb.TagNumber(4)
+  set flag($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasFlag() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearFlag() => $_clearField(4);
+}
+
+/// Skin defaults, then the room theme, then active events by priority. fx is sorted; empty active_event_id: none.
+class ResolvedTheme extends $pb.GeneratedMessage {
+  factory ResolvedTheme({
+    $core.String? skinId,
+    $core.Iterable<$core.MapEntry<$core.String, TokenValue>>? tokens,
+    $core.Iterable<$core.String>? fx,
+    $core.String? activeEventId,
+  }) {
+    final result = ResolvedTheme._();
+    if (skinId != null) result.skinId = skinId;
+    if (tokens != null) result.tokens.addEntries(tokens);
+    if (fx != null) result.fx.addAll(fx);
+    if (activeEventId != null) result.activeEventId = activeEventId;
+    return result;
+  }
+
+  ResolvedTheme._();
+
+  factory ResolvedTheme.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ResolvedTheme()..mergeFromBuffer(data, registry);
+  factory ResolvedTheme.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ResolvedTheme()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ResolvedTheme',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: ResolvedTheme.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'skinId')
+    ..m<$core.String, TokenValue>(2, _omitFieldNames ? '' : 'tokens',
+        entryClassName: 'ResolvedTheme.TokensEntry',
+        keyFieldType: $pb.PbFieldType.OS,
+        valueFieldType: $pb.PbFieldType.OM,
+        valueCreator: TokenValue.$_createMessage,
+        valueDefaultOrMaker: TokenValue.getDefault,
+        packageName: const $pb.PackageName('kookbox.v1'))
+    ..pPS(3, _omitFieldNames ? '' : 'fx')
+    ..aOS(4, _omitFieldNames ? '' : 'activeEventId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ResolvedTheme clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ResolvedTheme copyWith(void Function(ResolvedTheme) updates) =>
+      super.copyWith((message) => updates(message as ResolvedTheme))
+          as ResolvedTheme;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ResolvedTheme() / ResolvedTheme.new instead')
+  static ResolvedTheme create() => ResolvedTheme._();
+  static $pb.GeneratedMessage $_createMessage() => ResolvedTheme._();
+  @$core.override
+  ResolvedTheme createEmptyInstance() => ResolvedTheme._();
+  @$core.pragma('dart2js:noInline')
+  static ResolvedTheme getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ResolvedTheme>(
+          ResolvedTheme.$_createMessage);
+  static ResolvedTheme? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get skinId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set skinId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSkinId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSkinId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $pb.PbMap<$core.String, TokenValue> get tokens => $_getMap(1);
+
+  @$pb.TagNumber(3)
+  $pb.PbList<$core.String> get fx => $_getList(2);
+
+  @$pb.TagNumber(4)
+  $core.String get activeEventId => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set activeEventId($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasActiveEventId() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearActiveEventId() => $_clearField(4);
+}
+
 const $core.bool _omitFieldNames =
     $core.bool.fromEnvironment('protobuf.omit_field_names');
 const $core.bool _omitMessageNames =

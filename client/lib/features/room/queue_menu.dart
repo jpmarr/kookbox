@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../protocol/protocol.dart';
@@ -155,13 +159,39 @@ class QueueTileChrome extends StatefulWidget {
 }
 
 class _QueueTileChromeState extends State<QueueTileChrome> {
-  final _moreKey = GlobalKey();
-  var _hover = false;
+  static var _inside = 0;
 
-  void _openFromMore() {
-    final box = _moreKey.currentContext?.findRenderObject() as RenderBox?;
+  final _moreKey = GlobalKey();
+  final _moreFocus = FocusNode(skipTraversal: true);
+  var _hover = false, _focused = false;
+
+  @override
+  void dispose() {
+    if (_hover) _leave();
+    _moreFocus.dispose();
+    super.dispose();
+  }
+
+  void _enter() {
+    if (kIsWeb && _inside++ == 0) {
+      unawaited(BrowserContextMenu.disableContextMenu());
+    }
+  }
+
+  void _leave() {
+    if (kIsWeb && --_inside == 0) {
+      unawaited(BrowserContextMenu.enableContextMenu());
+    }
+  }
+
+  void _openAt(GlobalKey? key) {
+    final ctx = key?.currentContext ?? context;
+    final box = ctx.findRenderObject() as RenderBox?;
     if (box == null) return;
-    widget.onMenu(box.localToGlobal(box.size.bottomLeft(Offset.zero)));
+    final anchor = key == null
+        ? box.size.centerLeft(Offset.zero)
+        : box.size.bottomLeft(Offset.zero);
+    widget.onMenu(box.localToGlobal(anchor));
   }
 
   @override
@@ -174,16 +204,31 @@ class _QueueTileChromeState extends State<QueueTileChrome> {
         child: child,
       );
     }
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
+    return FocusableActionDetector(
+      shortcuts: const {
+        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.contextMenu): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.f10, shift: true): ActivateIntent(),
+      },
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) => _openAt(null),
+        ),
+      },
+      onShowFocusHighlight: (v) => setState(() => _focused = v),
+      onShowHoverHighlight: (v) {
+        if (v == _hover) return;
+        v ? _enter() : _leave();
+        setState(() => _hover = v);
+      },
       child: GestureDetector(
         onSecondaryTapUp: (d) => widget.onMenu(d.globalPosition),
         onLongPressStart: (d) => widget.onMenu(d.globalPosition),
         child: Stack(
           children: [
             child,
-            if (_hover)
+            if (_hover || _focused)
               Positioned.fill(
                 child: Align(
                   alignment: widget.moreAlignment,
@@ -194,11 +239,12 @@ class _QueueTileChromeState extends State<QueueTileChrome> {
                     ),
                     child: IconButton.filledTonal(
                       key: _moreKey,
+                      focusNode: _moreFocus,
                       tooltip: 'More',
                       iconSize: 18,
                       visualDensity: VisualDensity.compact,
                       icon: const Icon(Icons.more_horiz),
-                      onPressed: _openFromMore,
+                      onPressed: () => _openAt(_moreKey),
                     ),
                   ),
                 ),

@@ -105,6 +105,9 @@ type Store interface {
 	// SetPolicy stores a policy; nil clears it. A member scope fails with ErrNotMember for non-members.
 	SetPolicy(ctx context.Context, roomID int64, scope PolicyScope, perm rules.Permission, p *rules.Policy) error
 	SetTimeZone(ctx context.Context, roomID int64, zone string) error
+	// Theme returns the stored skin and token JSON; ok is false when the room has none.
+	Theme(ctx context.Context, roomID int64) (skin string, tokens []byte, ok bool, err error)
+	SetTheme(ctx context.Context, roomID int64, skin string, tokens []byte, by string, now time.Time) error
 	// QuotaUses returns charges after since, oldest first.
 	QuotaUses(ctx context.Context, roomID int64, since time.Time) ([]Charge, error)
 	Charge(ctx context.Context, roomID int64, c Charge) error

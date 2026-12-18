@@ -3,11 +3,14 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/notices.dart';
+import '../../domain/room_strip.dart';
 import '../../motion/choreographed_queue.dart';
 import '../../motion/motion_profile.dart';
 import '../../protocol/protocol.dart';
 import '../../theme/core_tokens.dart';
 import '../../theme/tokens.dart';
+import '../../ui/avatar.dart';
 import '../../ui/track_info.dart';
 import '../common.dart';
 import '../skin.dart';
@@ -150,8 +153,8 @@ class MinimalSkin extends Skin {
               children: [
                 Text(
                   e.track.title,
-                  maxLines: d.poll == null ? null : 1,
-                  overflow: d.poll == null ? null : TextOverflow.ellipsis,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: (d.large ? text.headlineSmall : text.bodyLarge)
                       ?.copyWith(
                         color: d.role == TileRole.history
@@ -170,8 +173,8 @@ class MinimalSkin extends Skin {
                     if (e.locked) 'locked',
                     if (d.voteFailed) 'vote failed',
                   ].where((s) => s.isNotEmpty).join(' / ').toUpperCase(),
-                  maxLines: d.poll == null ? null : 1,
-                  overflow: d.poll == null ? null : TextOverflow.ellipsis,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: _label(t),
                 ),
                 if (d.poll case final poll? when d.role != TileRole.history)
@@ -186,11 +189,62 @@ class MinimalSkin extends Skin {
   }
 
   @override
+  double tileExtent(TileRole role) => switch (role) {
+    TileRole.history => 56,
+    TileRole.playing => 140,
+    TileRole.queued => 60,
+  };
+
+  Widget _compactPlaying(BuildContext context, PlayingData d, QueueEntry e) {
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    final progress = d.progress;
+    return Container(
+      key: const Key('now-playing-pinned'),
+      color: t.color(Tk.background).withValues(alpha: 1),
+      padding: EdgeInsets.fromLTRB(u * 3, u * 1.5, u * 3, u),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  [
+                    e.track.title,
+                    e.track.artist,
+                  ].where((s) => s.isNotEmpty).join(' / '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              ?SourceLink.of(e.track),
+            ],
+          ),
+          if (progress != null && d.elapsedMs != null)
+            ValueListenableBuilder<double>(
+              valueListenable: progress,
+              builder: (context, v, _) => LinearProgressIndicator(
+                value: v.clamp(0.0, 1.0),
+                minHeight: u / 2,
+                color: t.color(Tk.accent),
+                backgroundColor: t.color(Tk.surfaceAlt),
+              ),
+            ),
+          Divider(height: u, color: t.color(Tk.surfaceAlt)),
+        ],
+      ),
+    );
+  }
+
+  @override
   Widget playingTile(BuildContext context, PlayingData d) {
     final t = context.tokens;
     final u = t.number(Tk.spaceUnit);
     final text = Theme.of(context).textTheme;
     final e = d.entry;
+    if (d.compact && e != null) return _compactPlaying(context, d, e);
     return Container(
       key: e == null ? null : const Key('now-playing'),
       margin: EdgeInsets.fromLTRB(u * 3, u * 3, u * 3, u),
@@ -321,19 +375,57 @@ class MinimalSkin extends Skin {
   Widget toast(BuildContext context, ToastData d) {
     final t = context.tokens;
     final u = t.number(Tk.spaceUnit);
+    final ink = t.color(Tk.onSurface);
+    final sub = [
+      ?d.detail,
+      if (d.count > 1) '${d.position} of ${d.count}',
+    ].join(' / ');
+    final actor = d.actor;
     return Container(
       padding: EdgeInsets.all(u * 2),
       decoration: BoxDecoration(
         color: t.color(Tk.surface),
         border: Border.fromBorderSide(
           _side(t, strong: true).copyWith(
-            color: d.kind == ToastKind.error
-                ? t.color(Tk.danger)
-                : t.color(Tk.onSurface),
+            color: d.kind == ToastKind.error ? t.color(Tk.danger) : ink,
           ),
         ),
       ),
-      child: Text(d.message, style: TextStyle(color: t.color(Tk.onSurface))),
+      child: Row(
+        children: [
+          if (actor != null) ...[
+            AvatarBadge(avatar: actor.avatar, name: actor.name, size: u * 4),
+            SizedBox(width: u * 1.5),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text.rich(
+                  runsSpan(
+                    d.runs,
+                    TextStyle(color: ink),
+                    const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                if (sub.isNotEmpty) Text(sub.toUpperCase(), style: _label(t)),
+              ],
+            ),
+          ),
+          for (final a in d.actions)
+            TextButton(
+              key: Key('toast-action-${a.label}'),
+              onPressed: a.onPressed,
+              style: TextButton.styleFrom(
+                foregroundColor: a.tone == ToastActionTone.skip
+                    ? t.color(Tk.danger)
+                    : ink,
+              ),
+              child: Text(a.label.toUpperCase()),
+            ),
+        ],
+      ),
     );
   }
 
@@ -470,25 +562,29 @@ class MinimalSkin extends Skin {
   Widget statusOverlay(BuildContext context, StatusData d) {
     final t = context.tokens;
     final u = t.number(Tk.spaceUnit);
+    final actor = d.actor;
     return Container(
       color: t.color(Tk.onSurface),
-      padding: EdgeInsets.symmetric(horizontal: u * 3, vertical: u),
+      padding: EdgeInsets.all(u * 2),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: Text(
-              d.text.toUpperCase(),
+          Icon(
+            statusGlyphIcon(d.glyph),
+            color: t.color(Tk.background),
+            size: u * 5,
+          ),
+          if (d.label != null) ...[
+            SizedBox(width: u),
+            Text(
+              d.label!.toUpperCase(),
               style: _label(t).copyWith(color: t.color(Tk.background)),
             ),
-          ),
-          if (d.actionLabel != null)
-            TextButton(
-              onPressed: d.onAction,
-              style: TextButton.styleFrom(
-                foregroundColor: t.color(Tk.background),
-              ),
-              child: Text(d.actionLabel!),
-            ),
+          ],
+          if (actor != null) ...[
+            SizedBox(width: u * 1.5),
+            AvatarBadge(avatar: actor.avatar, name: actor.name, size: u * 4),
+          ],
         ],
       ),
     );
@@ -497,9 +593,32 @@ class MinimalSkin extends Skin {
   @override
   Widget quotaStrip(BuildContext context, QuotaData d) {
     final t = context.tokens;
-    return Text(
-      'REQUESTS ${d.used}/${d.limit}',
-      style: _label(t).copyWith(color: t.color(Tk.onSurface)),
+    final u = t.number(Tk.spaceUnit);
+    final colour = switch (d.line.tone) {
+      StripTone.danger => t.color(Tk.danger),
+      _ => t.color(Tk.onSurface),
+    };
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: u * 2, vertical: u * .5),
+      decoration: BoxDecoration(border: Border(bottom: _side(t))),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text.rich(
+              runsSpan(
+                [
+                  for (final r in d.line.runs)
+                    TextRun(r.text.toUpperCase(), strong: r.strong),
+                ],
+                _label(t).copyWith(color: colour),
+                const TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ),
+          if (d.actionLabel != null)
+            TextButton(onPressed: d.onAction, child: Text(d.actionLabel!)),
+        ],
+      ),
     );
   }
 

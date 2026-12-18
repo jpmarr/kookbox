@@ -187,6 +187,15 @@ const Event$json = {
       '9': 0,
       '10': 'progressChanged'
     },
+    {
+      '1': 'theme_changed',
+      '3': 25,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.ThemeChanged',
+      '9': 0,
+      '10': 'themeChanged'
+    },
   ],
   '8': [
     {'1': 'body'},
@@ -212,8 +221,9 @@ final $typed_data.Uint8List eventDescriptor = $convert.base64Decode(
     'b29rYm94LnYxLkJhbm5lZEgAUgZiYW5uZWQSMgoIdW5iYW5uZWQYFiABKAsyFC5rb29rYm94Ln'
     'YxLlVuYmFubmVkSABSCHVuYmFubmVkEj8KDXBvbGljeV93aW5kb3cYFyABKAsyGC5rb29rYm94'
     'LnYxLlBvbGljeVdpbmRvd0gAUgxwb2xpY3lXaW5kb3cSSAoQcHJvZ3Jlc3NfY2hhbmdlZBgYIA'
-    'EoCzIbLmtvb2tib3gudjEuUHJvZ3Jlc3NDaGFuZ2VkSABSD3Byb2dyZXNzQ2hhbmdlZEIGCgRi'
-    'b2R5');
+    'EoCzIbLmtvb2tib3gudjEuUHJvZ3Jlc3NDaGFuZ2VkSABSD3Byb2dyZXNzQ2hhbmdlZBI/Cg10'
+    'aGVtZV9jaGFuZ2VkGBkgASgLMhgua29va2JveC52MS5UaGVtZUNoYW5nZWRIAFIMdGhlbWVDaG'
+    'FuZ2VkQgYKBGJvZHk=');
 
 @$core.Deprecated('Use snapshotDescriptor instead')
 const Snapshot$json = {
@@ -283,6 +293,14 @@ const Snapshot$json = {
       '10': 'nowPlayingProgress',
       '17': true
     },
+    {
+      '1': 'theme',
+      '3': 11,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.ResolvedTheme',
+      '10': 'theme'
+    },
   ],
   '8': [
     {'1': '_now_playing_starts_at_stream_pos_ms'},
@@ -302,9 +320,30 @@ final $typed_data.Uint8List snapshotDescriptor = $convert.base64Decode(
     'F1c2VkGAYgASgIUgZwYXVzZWQSGwoGdm9sdW1lGAcgASgNSAJSBnZvbHVtZYgBARIYCgdzdGFs'
     'bGVkGAggASgIUgdzdGFsbGVkEicKBGJhbnMYCSADKAsyEy5rb29rYm94LnYxLkJhbkluZm9SBG'
     'JhbnMSSwoUbm93X3BsYXlpbmdfcHJvZ3Jlc3MYCiABKAsyFC5rb29rYm94LnYxLlByb2dyZXNz'
-    'SANSEm5vd1BsYXlpbmdQcm9ncmVzc4gBAUImCiRfbm93X3BsYXlpbmdfc3RhcnRzX2F0X3N0cm'
-    'VhbV9wb3NfbXNCGAoWX25vd19wbGF5aW5nX215X3JhdGluZ0IJCgdfdm9sdW1lQhcKFV9ub3df'
-    'cGxheWluZ19wcm9ncmVzcw==');
+    'SANSEm5vd1BsYXlpbmdQcm9ncmVzc4gBARIvCgV0aGVtZRgLIAEoCzIZLmtvb2tib3gudjEuUm'
+    'Vzb2x2ZWRUaGVtZVIFdGhlbWVCJgokX25vd19wbGF5aW5nX3N0YXJ0c19hdF9zdHJlYW1fcG9z'
+    'X21zQhgKFl9ub3dfcGxheWluZ19teV9yYXRpbmdCCQoHX3ZvbHVtZUIXChVfbm93X3BsYXlpbm'
+    'dfcHJvZ3Jlc3M=');
+
+@$core.Deprecated('Use themeChangedDescriptor instead')
+const ThemeChanged$json = {
+  '1': 'ThemeChanged',
+  '2': [
+    {
+      '1': 'theme',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.ResolvedTheme',
+      '10': 'theme'
+    },
+  ],
+};
+
+/// Descriptor for `ThemeChanged`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List themeChangedDescriptor = $convert.base64Decode(
+    'CgxUaGVtZUNoYW5nZWQSLwoFdGhlbWUYASABKAsyGS5rb29rYm94LnYxLlJlc29sdmVkVGhlbW'
+    'VSBXRoZW1l');
 
 @$core.Deprecated('Use trackChangedDescriptor instead')
 const TrackChanged$json = {
@@ -336,6 +375,14 @@ const TrackChanged$json = {
       '10': 'myRating',
       '17': true
     },
+    {
+      '1': 'previous',
+      '3': 4,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.TrackEnding',
+      '10': 'previous'
+    },
   ],
   '8': [
     {'1': '_starts_at_stream_pos_ms'},
@@ -347,8 +394,46 @@ const TrackChanged$json = {
 final $typed_data.Uint8List trackChangedDescriptor = $convert.base64Decode(
     'CgxUcmFja0NoYW5nZWQSLAoFZW50cnkYASABKAsyFi5rb29rYm94LnYxLlF1ZXVlRW50cnlSBW'
     'VudHJ5EjkKF3N0YXJ0c19hdF9zdHJlYW1fcG9zX21zGAIgASgESABSE3N0YXJ0c0F0U3RyZWFt'
-    'UG9zTXOIAQESIAoJbXlfcmF0aW5nGAMgASgNSAFSCG15UmF0aW5niAEBQhoKGF9zdGFydHNfYX'
-    'Rfc3RyZWFtX3Bvc19tc0IMCgpfbXlfcmF0aW5n');
+    'UG9zTXOIAQESIAoJbXlfcmF0aW5nGAMgASgNSAFSCG15UmF0aW5niAEBEjMKCHByZXZpb3VzGA'
+    'QgASgLMhcua29va2JveC52MS5UcmFja0VuZGluZ1IIcHJldmlvdXNCGgoYX3N0YXJ0c19hdF9z'
+    'dHJlYW1fcG9zX21zQgwKCl9teV9yYXRpbmc=');
+
+@$core.Deprecated('Use trackEndingDescriptor instead')
+const TrackEnding$json = {
+  '1': 'TrackEnding',
+  '2': [
+    {'1': 'entry_id', '3': 1, '4': 1, '5': 9, '10': 'entryId'},
+    {
+      '1': 'reason',
+      '3': 2,
+      '4': 1,
+      '5': 14,
+      '6': '.kookbox.v1.QueueChangeReason',
+      '10': 'reason'
+    },
+    {'1': 'by_user_id', '3': 3, '4': 1, '5': 9, '10': 'byUserId'},
+    {'1': 'by_name', '3': 4, '4': 1, '5': 9, '10': 'byName'},
+    {
+      '1': 'elapsed_ms',
+      '3': 5,
+      '4': 1,
+      '5': 13,
+      '9': 0,
+      '10': 'elapsedMs',
+      '17': true
+    },
+  ],
+  '8': [
+    {'1': '_elapsed_ms'},
+  ],
+};
+
+/// Descriptor for `TrackEnding`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List trackEndingDescriptor = $convert.base64Decode(
+    'CgtUcmFja0VuZGluZxIZCghlbnRyeV9pZBgBIAEoCVIHZW50cnlJZBI1CgZyZWFzb24YAiABKA'
+    '4yHS5rb29rYm94LnYxLlF1ZXVlQ2hhbmdlUmVhc29uUgZyZWFzb24SHAoKYnlfdXNlcl9pZBgD'
+    'IAEoCVIIYnlVc2VySWQSFwoHYnlfbmFtZRgEIAEoCVIGYnlOYW1lEiIKCmVsYXBzZWRfbXMYBS'
+    'ABKA1IAFIJZWxhcHNlZE1ziAEBQg0KC19lbGFwc2VkX21z');
 
 @$core.Deprecated('Use queueChangedDescriptor instead')
 const QueueChanged$json = {

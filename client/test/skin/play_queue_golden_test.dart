@@ -7,7 +7,9 @@ import 'package:fixnum/fixnum.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:kookbox_client/domain/choreography.dart';
 import 'package:kookbox_client/features/room/play_queue.dart';
+import 'package:kookbox_client/motion/queue_choreographer.dart';
 import 'package:kookbox_client/net/room_connection.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
 import 'package:kookbox_client/state/room_state.dart';
@@ -96,6 +98,13 @@ RoomState _state() {
       trackChanged: TrackChanged(
         entry: hill,
         startsAtStreamPosMs: Int64(100000),
+        previous: TrackEnding(
+          entryId: teardrop.id,
+          reason: QueueChangeReason.QUEUE_CHANGE_REASON_TRACK_SKIPPED,
+          byUserId: 'u:sam',
+          byName: 'Sam',
+          elapsedMs: 95000,
+        ),
       ),
     ),
   );
@@ -141,10 +150,14 @@ void main() {
       ..physicalSize = const Size(390, 844)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    final state = _state();
+    final queue = QueueChoreographer(QueueView.of(state));
+    addTearDown(queue.dispose);
     await pumpSkinned(
       tester,
       PlayQueue(
-        view: RoomView(LinkStatus.live, _state(), serverOffsetMs: 0),
+        view: RoomView(LinkStatus.live, state, serverOffsetMs: 0),
+        choreographer: queue,
         send: (_) async => Result(),
         onFind: (_) {},
         clock: () => 200000,

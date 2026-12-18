@@ -240,7 +240,7 @@ func (r *Room) removeEntry(ctx context.Context, e *Entry, charged []Charge) (was
 func (r *Room) entryRemoved(ctx context.Context, e *Entry, wasHead bool, reason kookboxv1.QueueChangeReason, by string) error {
 	r.sweepPolls()
 	if wasHead {
-		r.publishTrack()
+		r.publishTrackRemoved(reason, by)
 	} else {
 		r.publishQueue(reason, by, []*kookboxv1.QueueOp{removeOp(e)})
 	}

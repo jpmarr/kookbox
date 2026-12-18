@@ -10,6 +10,8 @@ import '../theme/tokens.dart';
 import 'registry.dart';
 import 'skin.dart';
 
+export '../ui/toast_host.dart' show showToast, toastVia;
+
 class SkinScope extends ConsumerStatefulWidget {
   const SkinScope({super.key, required this.child});
 
@@ -157,20 +159,4 @@ class _SkinInherited extends InheritedWidget {
 
   @override
   bool updateShouldNotify(_SkinInherited old) => old.data != data;
-}
-
-void showToast(BuildContext context, ToastData data, {Key? key}) =>
-    toastVia(ScaffoldMessenger.of(context), data, key: key);
-
-void toastVia(ScaffoldMessengerState messenger, ToastData data, {Key? key}) {
-  messenger.showSnackBar(
-    SnackBar(
-      key: key,
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      padding: EdgeInsets.zero,
-      behavior: SnackBarBehavior.floating,
-      content: Builder(builder: (context) => context.skin.toast(context, data)),
-    ),
-  );
 }
