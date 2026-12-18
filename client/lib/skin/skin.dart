@@ -284,15 +284,29 @@ class ChartRowData {
   const ChartRowData({
     required this.rank,
     required this.title,
-    required this.subtitle,
-    this.delta = 0,
+    this.subtitle = '',
+    this.leading,
+    this.onTap,
+    this.onMore,
+    this.numeralKey,
+    this.weeping = false,
   });
 
   final int rank;
   final String title, subtitle;
 
-  /// Places moved since the last chart; positive is up.
-  final int delta;
+  /// An avatar or track glyph, already framed by [Skin.avatarFrame].
+  final Widget? leading;
+
+  /// Drills down; null when the entry has nowhere to go.
+  final VoidCallback? onTap;
+  final VoidCallback? onMore;
+
+  /// Put on the rank numeral, so effects can find it.
+  final Key? numeralKey;
+
+  /// A still tear on the numeral, for when effects are off.
+  final bool weeping;
 }
 
 class MemberRowData {
@@ -473,6 +487,8 @@ abstract class Skin {
 
   /// Height of a library row, before text scaling.
   double get libraryRowExtent => 52;
+
+  double get chartRowExtent => 58;
 
   Color voteColour(ThemeTokens t, {required bool keep}) =>
       t.color(keep ? Tk.accent : Tk.danger);

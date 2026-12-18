@@ -391,20 +391,31 @@ class _SkinsDemoPageState extends ConsumerState<SkinsDemoPage> {
                 children: [
                   s.chartRow(
                     context,
-                    const ChartRowData(
+                    ChartRowData(
                       rank: 1,
-                      title: 'Gel Highlights',
-                      subtitle: 'The Specular Band',
-                      delta: 2,
+                      title: 'Ana',
+                      subtitle: '142 requests',
+                      leading: const AvatarBadge(
+                        avatar: 'headphones:teal',
+                        name: 'Ana',
+                        size: 36,
+                      ),
+                      onTap: () {},
                     ),
                   ),
                   s.chartRow(
                     context,
                     const ChartRowData(
                       rank: 2,
-                      title: 'Soft Gradient',
-                      subtitle: 'Noise Floor',
-                      delta: -1,
+                      title: 'Ben',
+                      subtitle:
+                          'Ben is shedding, on average, 0.42 tears per second',
+                      leading: AvatarBadge(
+                        avatar: 'bolt:amber',
+                        name: 'Ben',
+                        size: 36,
+                      ),
+                      weeping: true,
                     ),
                   ),
                 ],

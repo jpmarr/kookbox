@@ -901,34 +901,68 @@ class MinimalSkin extends Skin {
   }
 
   @override
+  double get chartRowExtent => 52;
+
+  @override
   Widget chartRow(BuildContext context, ChartRowData d) {
     final t = context.tokens;
     final u = t.number(Tk.spaceUnit);
-    final delta = switch (d.delta) {
-      0 => '=',
-      > 0 => '+${d.delta}',
-      _ => '${d.delta}',
-    };
-    return Container(
-      padding: EdgeInsets.symmetric(vertical: u),
-      decoration: BoxDecoration(border: Border(bottom: _side(t))),
-      child: Row(
-        children: [
-          SizedBox(
-            width: u * 6,
-            child: Text(
-              d.rank.toString().padLeft(2, '0'),
-              style: const TextStyle(fontSize: 22, fontFeatures: _tabular),
+    return InkWell(
+      onTap: d.onTap,
+      onLongPress: d.onMore,
+      onSecondaryTap: d.onMore,
+      child: Container(
+        height: chartRowExtent,
+        padding: EdgeInsets.symmetric(horizontal: u * 2),
+        decoration: BoxDecoration(border: Border(bottom: _side(t))),
+        child: Row(
+          children: [
+            SizedBox(
+              width: u * 6,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Text(
+                    d.rank.toString().padLeft(2, '0'),
+                    key: d.numeralKey,
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontFeatures: _tabular,
+                    ),
+                  ),
+                  if (d.weeping)
+                    const Positioned(
+                      right: 0,
+                      bottom: 0,
+                      child: Icon(
+                        Icons.water_drop_outlined,
+                        key: Key('chart-tear'),
+                        size: 12,
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-          Expanded(child: Text('${d.title} / ${d.subtitle}')),
-          Text(
-            delta,
-            style: _label(t).copyWith(
-              color: d.delta < 0 ? t.color(Tk.danger) : t.color(Tk.onSurface),
+            if (d.leading case final l?) ...[l, SizedBox(width: u * 2)],
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(d.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  if (d.subtitle.isNotEmpty)
+                    Text(
+                      d.subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _label(t),
+                    ),
+                ],
+              ),
             ),
-          ),
-        ],
+            if (d.onTap != null) const Icon(Icons.chevron_right, size: 18),
+          ],
+        ),
       ),
     );
   }

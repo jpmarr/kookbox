@@ -153,8 +153,8 @@ class _Gallery extends StatelessWidget {
             const ChartRowData(
               rank: 1,
               title: 'Dreams',
-              subtitle: 'Fleetwood Mac',
-              delta: 2,
+              subtitle: '12 requests',
+              weeping: true,
             ),
           ),
           pad(

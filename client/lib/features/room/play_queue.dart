@@ -43,6 +43,7 @@ class PlayQueue extends StatefulWidget {
     required this.choreographer,
     required this.send,
     required this.onFind,
+    this.onChart,
     this.self,
     this.canSkip = false,
     this.canModerateDedications = false,
@@ -62,6 +63,9 @@ class PlayQueue extends StatefulWidget {
   final QueueChoreographer choreographer;
   final Future<Result> Function(Command) send;
   final ValueChanged<String> onFind;
+
+  /// Opens who requested a track.
+  final ValueChanged<TrackRef>? onChart;
   final String? self;
   final bool canSkip, canVote, canTransport, canVolume, canModerateDedications;
 
@@ -276,6 +280,9 @@ class _PlayQueueState extends State<PlayQueue>
           [e.track.artist, e.track.title].where((s) => s.isNotEmpty).join(' '),
         );
         return;
+      case QueueAction.chart:
+        widget.onChart?.call(e.track.ref);
+        return;
       case QueueAction.skip:
         setState(() => _skipping.add(e.id));
         final ok = await _command(
@@ -343,6 +350,7 @@ class _PlayQueueState extends State<PlayQueue>
           e.dedication.isNotEmpty &&
           (e.requestedByUserId == widget.self ||
               _allowed('moderate_dedications', widget.canModerateDedications)),
+      chart: widget.onChart != null && e.track.ref.id.isNotEmpty,
     );
     final picked = await showQueueMenu(
       context,

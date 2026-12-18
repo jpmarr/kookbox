@@ -10,16 +10,26 @@ import '../../ui/track_info.dart';
 import '../../domain/poll.dart';
 import 'queue_text.dart';
 
-enum QueueAction { info, find, skip, voteKeep, voteSkip, clearDedication }
+enum QueueAction {
+  info,
+  find,
+  chart,
+  skip,
+  voteKeep,
+  voteSkip,
+  clearDedication,
+}
 
 List<QueueAction> queueActions({
   required bool played,
   required bool canSkip,
   required VoteOptions votes,
   bool canClearDedication = false,
+  bool chart = false,
 }) => [
   QueueAction.info,
   QueueAction.find,
+  if (chart) QueueAction.chart,
   if (!played && canSkip) QueueAction.skip,
   if (votes.keep) QueueAction.voteKeep,
   if (votes.skip || votes.start) QueueAction.voteSkip,
@@ -29,6 +39,7 @@ List<QueueAction> queueActions({
 String actionLabel(QueueAction a, {required bool polling}) => switch (a) {
   QueueAction.info => 'Information',
   QueueAction.find => 'Find in Library',
+  QueueAction.chart => 'Requests chart',
   QueueAction.skip => 'Skip',
   QueueAction.voteKeep => 'Vote to keep',
   QueueAction.voteSkip => polling ? 'Vote to skip' : 'Start a skip vote',
@@ -38,6 +49,7 @@ String actionLabel(QueueAction a, {required bool polling}) => switch (a) {
 IconData _actionIcon(QueueAction a) => switch (a) {
   QueueAction.info => Icons.info_outline,
   QueueAction.find => Icons.manage_search,
+  QueueAction.chart => Icons.leaderboard_outlined,
   QueueAction.skip => Icons.skip_next,
   QueueAction.voteKeep => Icons.thumb_up_outlined,
   QueueAction.voteSkip => Icons.how_to_vote_outlined,

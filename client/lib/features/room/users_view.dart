@@ -14,10 +14,18 @@ import 'devices_sheet.dart';
 import 'member_sheet.dart';
 
 class UsersView extends ConsumerWidget {
-  const UsersView({super.key, required this.roomId, required this.send});
+  const UsersView({
+    super.key,
+    required this.roomId,
+    required this.send,
+    this.onChart,
+  });
 
   final String roomId;
   final Future<Result> Function(Command) send;
+
+  /// Opens a member's requests.
+  final ValueChanged<String>? onChart;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -45,6 +53,7 @@ class UsersView extends ConsumerWidget {
       person: p,
       send: send,
       serverOffsetMs: () => ref.read(roomProvider(roomId)).serverOffsetMs ?? 0,
+      onChart: p.userId.isEmpty ? null : onChart,
     );
     Widget row(Person p) => KeyedSubtree(
       key: Key('member-${p.userId}'),
