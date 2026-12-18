@@ -1,10 +1,11 @@
 package room
 
 import (
+	"cmp"
 	"context"
 	"math/rand/v2"
-	"reflect"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -44,6 +45,7 @@ type (
 		reply chan *kookboxv1.Error
 	}
 	msgListEvents struct {
+		by    string
 		out   *kookboxv1.ListRoomEventsResult
 		reply chan *kookboxv1.Error
 	}
@@ -104,7 +106,7 @@ func (r *Room) ListRoomEvents(ctx context.Context, p auth.Principal, _ *kookboxv
 		return nil, e
 	}
 	out := &kookboxv1.ListRoomEventsResult{}
-	if e := r.ask(ctx, msgListEvents{out: out, reply: make(chan *kookboxv1.Error, 1)}); e != nil {
+	if e := r.ask(ctx, msgListEvents{by: p.UserID, out: out, reply: make(chan *kookboxv1.Error, 1)}); e != nil {
 		return nil, e
 	}
 	return out, nil
@@ -174,7 +176,7 @@ func storedEvent(pe *kookboxv1.RoomEvent) (StoredEvent, *kookboxv1.Error) {
 	}
 	ev := StoredEvent{
 		ID: pe.GetId(), Name: pe.GetName(), Priority: int(pe.GetPriority()), Enabled: pe.GetEnabled(),
-		Patch: []byte(pe.GetPatchJson()), Fx: slices.Compact(slices.Sorted(slices.Values(pe.GetFx()))),
+		Patch: []byte(cmp.Or(strings.TrimSpace(pe.GetPatchJson()), "{}")), Fx: slices.Compact(slices.Sorted(slices.Values(pe.GetFx()))),
 		SeasonTags: slices.Compact(slices.Sorted(slices.Values(pe.GetSeasonTags()))), SeasonShare: int(pe.GetSeasonShare()),
 	}
 	switch s := pe.GetSchedule().(type) {
@@ -282,10 +284,8 @@ func (r *Room) applyEvents(ctx context.Context, reconcile bool) error {
 	today := theme.Today(now, r.q.loc)
 	gained := slices.ContainsFunc(tags, func(t string) bool { return !slices.Contains(r.ov.tags, t) })
 	changed := reconcile || gained || !slices.Equal(tags, r.ov.tags) || (r.ov.windows && today != r.ov.today)
-	if !reflect.DeepEqual(active, r.theme.events) {
-		r.theme.events = active
-		r.publishTheme()
-	}
+	r.theme.events = active
+	r.publishTheme()
 	r.ov.tags, r.ov.share, r.ov.today = tags, share, today
 	r.armEventTimer(now, next)
 	if !changed {
@@ -335,18 +335,25 @@ func (r *Room) season() Season {
 // widen also replaces the filler after the first seasonKeep.
 func (r *Room) reseason(ctx context.Context, widen bool) error {
 	head, replace, err := r.unseasonable(ctx, widen)
-	if err != nil || (head == nil && len(replace) == 0) {
-		return err
-	}
-	up, added, err := r.redraw(ctx, replace)
 	if err != nil {
 		return err
 	}
-	var removed []*Entry
-	for _, e := range r.upcoming {
-		if replace[e] {
-			removed = append(removed, e)
+	if head != nil || len(replace) > 0 {
+		if err := r.replaceFillers(ctx, head, replace); err != nil {
+			return err
 		}
+	}
+	if err := r.refill(ctx); err != nil {
+		return err
+	}
+	r.recue()
+	return nil
+}
+
+func (r *Room) replaceFillers(ctx context.Context, head *Entry, replace []*Entry) error {
+	up, removed, moved, fresh, err := r.redraw(ctx, replace)
+	if err != nil {
+		return err
 	}
 	c := Change{Removed: removed, Order: withHead(r.head, up)}
 	if head != nil {
@@ -357,9 +364,9 @@ func (r *Room) reseason(ctx context.Context, widen bool) error {
 	}
 	r.dropped(head, removed)
 	r.upcoming = up
-	ops := removeOps(removed)
+	ops := slices.Concat(removeOps(removed), removeOps(moved))
 	for i, e := range up {
-		if added[e] {
+		if fresh[e] {
 			ops = append(ops, insertOp(i, r.render(e)))
 		}
 	}
@@ -367,15 +374,10 @@ func (r *Room) reseason(ctx context.Context, widen bool) error {
 	if head != nil {
 		r.publishTrackRemoved(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_FILLER, "")
 	}
-	if err := r.refill(ctx); err != nil {
-		return err
-	}
-	r.recue()
 	return nil
 }
 
-// A replacement never shares an artist with the request before it.
-func (r *Room) unseasonable(ctx context.Context, widen bool) (head *Entry, replace map[*Entry]bool, err error) {
+func (r *Room) unseasonable(ctx context.Context, widen bool) (head *Entry, replace []*Entry, err error) {
 	fillerHead := r.head != nil && !r.headStarted && r.head.Kind == Filler
 	var ids []int64
 	if fillerHead {
@@ -393,53 +395,75 @@ func (r *Room) unseasonable(ctx context.Context, widen bool) (head *Entry, repla
 	if fillerHead && slices.Contains(out, r.head.Track.ID) {
 		head = r.head
 	}
-	replace = map[*Entry]bool{}
 	fillers := 0
 	for _, e := range r.upcoming {
 		if e.Kind != Filler {
 			continue
 		}
 		if slices.Contains(out, e.Track.ID) || (widen && fillers >= seasonKeep) {
-			replace[e] = true
+			replace = append(replace, e)
 		}
 		fillers++
 	}
 	return head, replace, nil
 }
 
-func (r *Room) redraw(ctx context.Context, replace map[*Entry]bool) (up []*Entry, added map[*Entry]bool, err error) {
-	added = map[*Entry]bool{}
+// redraw swaps each filler in replace for a fresh draw where it stands. A filler that alone keeps two requests
+// by one artist apart is replaced by another artist's track, or by a spare filler moved up, or else kept.
+func (r *Room) redraw(ctx context.Context, replace []*Entry) (up, removed, moved []*Entry, fresh map[*Entry]bool, err error) {
+	up, fresh = slices.Clone(r.upcoming), map[*Entry]bool{}
 	var exclude []int64
-	for _, e := range r.upcoming {
-		if !replace[e] {
+	for _, e := range up {
+		if !slices.Contains(replace, e) {
 			exclude = append(exclude, e.Track.ID)
 		}
 	}
-	prev := r.head
-	for _, e := range r.upcoming {
-		if !replace[e] {
-			up = append(up, e)
-			prev = e
-			continue
-		}
+	playing := r.playingItem()
+	for _, e := range replace {
+		i := slices.Index(up, e)
+		artist, separates := rules.Separates(playing, itemsOf(up), i)
+		separates = separates && !r.cfg.AllowConsecutiveArtists
 		opts := DrawOpts{Eligible: r.cfg.Eligible, ExcludeTracks: exclude, Season: r.season()}
-		if prev != nil && prev.Kind != Filler {
-			opts.ExcludeArtist = prev.Track.ArtistID
+		if separates {
+			opts.ExcludeArtist = artist
 		}
 		t, ok, err := r.cfg.Store.Draw(ctx, r.cfg.ID, opts, time.Now())
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, nil, err
 		}
-		if !ok {
+		var n *Entry
+		switch {
+		case ok:
+			exclude = append(exclude, t.ID)
+			n = &Entry{Track: t, Kind: Filler, CreatedAt: time.Now()}
+			fresh[n] = true
+		case separates:
+			if n = spareFiller(up, replace, artist); n == nil {
+				continue
+			}
+			up = without(up, n)
+			i = slices.Index(up, e)
+			moved = append(moved, n)
+			fresh[n] = true
+		default:
+			up = without(up, e)
+			removed = append(removed, e)
 			continue
 		}
-		exclude = append(exclude, t.ID)
-		n := &Entry{Track: t, Kind: Filler, CreatedAt: time.Now()}
-		up = append(up, n)
-		added[n] = true
-		prev = n
+		up[i] = n
+		removed = append(removed, e)
 	}
-	return up, added, nil
+	return up, removed, moved, fresh, nil
+}
+
+func spareFiller(up, replace []*Entry, artistID int64) *Entry {
+	tail := rules.RequestIndex(itemsOf(up))
+	for _, e := range up[tail:] {
+		if e.Track.ArtistID != artistID && !slices.Contains(replace, e) {
+			return e
+		}
+	}
+	return nil
 }
 
 func (r *Room) putEvent(ctx context.Context, m msgPutEvent) error {
@@ -498,6 +522,10 @@ func (r *Room) deleteEvent(ctx context.Context, m msgDeleteEvent) error {
 }
 
 func (r *Room) listEvents(m msgListEvents) {
+	if e := r.still(m.by, rules.ManageRoom, eventsDenied); e != nil {
+		m.reply <- e
+		return
+	}
 	for _, e := range r.ov.stored {
 		m.out.Events = append(m.out.Events, protoEvent(e))
 	}

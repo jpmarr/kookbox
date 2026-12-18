@@ -73,9 +73,6 @@ func (s *SQLStore) PutEvent(ctx context.Context, roomID int64, e StoredEvent, by
 		Patch: string(e.Patch), Fx: jsonList(e.Fx), SeasonTags: jsonList(e.SeasonTags), SeasonShare: int64(e.SeasonShare),
 		UpdatedAt: now.UnixMilli(), UpdatedBy: sql.NullString{String: by, Valid: by != ""},
 	}
-	if len(p.Patch) == 0 {
-		p.Patch = "{}"
-	}
 	if e.Schedule.Yearly != nil {
 		p.StartMd, p.EndMd = nullMD(e.Schedule.Yearly)
 	} else {

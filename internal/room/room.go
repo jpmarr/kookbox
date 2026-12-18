@@ -646,11 +646,13 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 		m.reply <- r.setPolicy(m)
 	case msgSetTheme:
 		e := r.setTheme(m)
-		m.reply <- e
+		var err error
 		if e == nil {
 			r.compileEvents()
-			return r.applyEvents(ctx, false)
+			err = r.applyEvents(ctx, false)
 		}
+		m.reply <- e
+		return err
 	case msgSetTimeZone:
 		m.reply <- r.setTimeZone(m)
 		return r.applyEvents(ctx, false)

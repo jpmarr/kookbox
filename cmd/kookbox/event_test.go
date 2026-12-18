@@ -21,26 +21,28 @@ func TestEventSwitchesAndRevertsEveryClient(t *testing.T) {
 		base = joinedTheme(t, c)
 	}
 
-	now := time.Now()
 	ev := &kookboxv1.RoomEvent{
 		Id: "flash", Name: "Flash", Enabled: true, PatchJson: `{"color.accent":"#112233"}`, Fx: []string{"snow"},
-		Schedule: &kookboxv1.RoomEvent_Once{Once: &kookboxv1.EventSpan{
-			StartsAtUnixMs: now.Add(300 * time.Millisecond).UnixMilli(), EndsAtUnixMs: now.Add(1500 * time.Millisecond).UnixMilli(),
-		}},
 	}
 	if res := command(t, conns["member"], &kookboxv1.Command{Id: "x", Kind: &kookboxv1.Command_PutRoomEvent{
 		PutRoomEvent: &kookboxv1.PutRoomEvent{Event: ev},
 	}}); res.GetError().GetCode() != deniedCode {
 		t.Fatalf("member scheduled an event: %v", res)
 	}
-	if res := command(t, conns["owner"], &kookboxv1.Command{Id: "e1", Kind: &kookboxv1.Command_PutRoomEvent{
+	now := time.Now()
+	ev.Schedule = &kookboxv1.RoomEvent_Once{Once: &kookboxv1.EventSpan{
+		StartsAtUnixMs: now.Add(300 * time.Millisecond).UnixMilli(), EndsAtUnixMs: now.Add(1500 * time.Millisecond).UnixMilli(),
+	}}
+	send(t, conns["owner"], &kookboxv1.Command{Id: "e1", Kind: &kookboxv1.Command_PutRoomEvent{
 		PutRoomEvent: &kookboxv1.PutRoomEvent{Event: ev},
-	}}); res.GetPutRoomEvent() == nil {
-		t.Fatalf("put event: %v", res)
-	}
+	}})
 
 	for name, c := range conns {
-		on, _ := awaitTheme(t, c, "")
+		id := ""
+		if name == "owner" {
+			id = "e1"
+		}
+		on, _ := awaitTheme(t, c, id)
 		if on.GetActiveEventId() != "flash" || on.GetTokens()["color.accent"].GetColor() != "#FF112233" || len(on.GetFx()) != 1 {
 			t.Fatalf("%s saw %v during the event", name, on)
 		}

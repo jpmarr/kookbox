@@ -42,7 +42,13 @@ Map<String, Object?> themeOverrides(Skin skin, ThemeTokens tokens) => {
 };
 
 /// The room's own token overrides, without any active event's.
-Map<String, Object?> roomOverrides(pb.ResolvedTheme t) =>
-    t.roomTokensJson.isEmpty
-    ? const {}
-    : (jsonDecode(t.roomTokensJson) as Map).cast<String, Object?>();
+Map<String, Object?> roomOverrides(
+  pb.ResolvedTheme t,
+  Map<String, Skin> skins,
+) {
+  if (t.roomTokensJson.isNotEmpty) {
+    return (jsonDecode(t.roomTokensJson) as Map).cast<String, Object?>();
+  }
+  final theme = themeFromProto(t, skins);
+  return themeOverrides(skins[theme.skinId]!, theme.tokens);
+}

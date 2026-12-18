@@ -181,3 +181,35 @@ func TestSQLEventsRoundTrip(t *testing.T) {
 		t.Fatalf("delete again %v %v", ok, err)
 	}
 }
+
+func TestSQLBoostSurvivesACycleRoll(t *testing.T) {
+	st := openStore(t)
+	roomID := createRoom(t, st, "r")
+	ids := addTracks(t, st, 4, time.Second)
+	s := NewSQLStore(st)
+	ctx := context.Background()
+	if _, err := s.Load(ctx, roomID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetTrackSeasons(ctx, roomID, ids[3], []TrackSeason{{Tag: "xmas"}}); err != nil {
+		t.Fatal(err)
+	}
+	boosted := DrawOpts{Season: Season{Today: md(time.July, 1), Tags: []string{"xmas"}, Boost: true}}
+	for cycle := int64(1); cycle <= 3; cycle++ {
+		tr, ok, err := s.Draw(ctx, roomID, boosted, time.Now())
+		if err != nil || !ok || tr.ID != ids[3] {
+			t.Fatalf("cycle %d opened with %v %v %v", cycle, tr.ID, ok, err)
+		}
+		playOut(t, s, roomID, tr)
+		for range 3 {
+			tr, ok, err := s.Draw(ctx, roomID, boosted, time.Now())
+			if err != nil || !ok {
+				t.Fatalf("cycle %d: %v %v", cycle, ok, err)
+			}
+			playOut(t, s, roomID, tr)
+		}
+		if c := cycleOf(t, st, roomID); c != cycle {
+			t.Fatalf("cycle %d, want %d", c, cycle)
+		}
+	}
+}

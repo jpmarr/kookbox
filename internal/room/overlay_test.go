@@ -240,6 +240,12 @@ func TestPutRoomEventValidation(t *testing.T) {
 		if n := len(f.store.events); n != 0 {
 			t.Fatalf("%d events stored after rejected puts", n)
 		}
+		blank := ok()
+		blank.PatchJson = "  "
+		f.mustPutEvent(t, blank)
+		if got := string(f.store.events[0].Patch); got != "{}" {
+			t.Fatalf("blank patch stored as %q", got)
+		}
 	})
 }
 
@@ -347,4 +353,67 @@ func TestSetTrackSeasons(t *testing.T) {
 		}
 		checkModel(t, f.r, f.sub)
 	})
+}
+
+func activeXmas(until time.Duration) func(*memStore) {
+	return func(m *memStore) {
+		m.events = append(m.events, StoredEvent{
+			ID: "xmas", Enabled: true, Patch: []byte(`{}`), SeasonTags: []string{"xmas"},
+			Schedule: theme.Schedule{From: time.Now().Add(-time.Minute), Until: time.Now().Add(until)},
+		})
+	}
+}
+
+func TestSeasonOpeningFillsAnEmptyQueue(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := quotaRoom(t, seasonal("xmas", 2, 3, 4, 5, 6, 7, 8))
+		if up := f.upcomingTracks(t); len(up) != 0 {
+			t.Fatalf("out-of-season library queued %v", up)
+		}
+		ev := onceEvent("xmas", 0, -time.Minute, time.Hour, `{}`)
+		ev.SeasonTags = []string{"xmas"}
+		f.mustPutEvent(t, ev)
+		synctest.Wait()
+		if up := f.upcomingTracks(t); len(up) != 3 {
+			t.Fatalf("queue %v after the season opened", up)
+		}
+		checkModel(t, f.r, f.sub)
+	})
+}
+
+func TestSeasonEndKeepsRequestsByOneArtistApart(t *testing.T) {
+	for name, c := range map[string]struct {
+		seasonal []int64
+		between  int64
+	}{
+		"a spare filler moves up":          {[]int64{2, 3}, 4},
+		"the old filler stays if none can": {[]int64{2, 3, 4}, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := quotaRoom(t, func(m *memStore) {
+					m.remove(7)
+					m.remove(8)
+					m.setArtist(9, 5, 6)
+					seasonal("xmas", c.seasonal...)(m)
+					activeXmas(10 * time.Minute)(m)
+				})
+				for _, id := range []string{"5", "6"} {
+					if _, e := f.r.Request(context.Background(), auth.Principal{UserID: "own"},
+						&kookboxv1.Request{Target: &kookboxv1.Request_Track{Track: &kookboxv1.TrackRef{Source: "local", Id: id}}}); e != nil {
+						t.Fatal(e)
+					}
+				}
+				if up := f.upcomingTracks(t); len(up) < 3 || up[0] != 5 || up[2] != 6 {
+					t.Fatalf("before the season ends %v", up)
+				}
+				after(10 * time.Minute)
+				up := f.upcomingTracks(t)
+				if len(up) < 3 || up[0] != 5 || up[1] != c.between || up[2] != 6 {
+					t.Fatalf("after the season ended %v, want 5, %d, 6", up, c.between)
+				}
+				checkModel(t, f.r, f.sub)
+			})
+		})
+	}
 }

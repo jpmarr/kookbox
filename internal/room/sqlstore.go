@@ -160,19 +160,10 @@ func (s *SQLStore) Draw(ctx context.Context, roomID int64, opts DrawOpts, now ti
 		if err != nil {
 			return err
 		}
-		var (
-			id    int64
-			found bool
-		)
-		if opts.Season.Boost && len(opts.Season.Tags) > 0 {
-			id, found, err = d.pick(ctx, q, cycle, d.tags)
-		}
-		if err == nil && !found {
-			id, found, err = d.pick(ctx, q, cycle, "[]")
-		}
+		id, found, err := d.choose(ctx, q, cycle)
 		if err == nil && !found {
 			if err = d.fill(ctx, q, cycle); err == nil {
-				id, found, err = d.pick(ctx, q, cycle, "[]")
+				id, found, err = d.choose(ctx, q, cycle)
 			}
 		}
 		if err == nil && !found && !narrowed {
@@ -200,6 +191,16 @@ type drawer struct {
 
 func (d drawer) fill(ctx context.Context, q *db.Queries, cycle int64) error {
 	return q.FillBag(ctx, db.FillBagParams{RoomID: d.roomID, Cycle: cycle, Sources: d.sources})
+}
+
+// choose tries the active seasonal tracks first when the draw is boosted.
+func (d drawer) choose(ctx context.Context, q *db.Queries, cycle int64) (int64, bool, error) {
+	if d.opts.Season.Boost && len(d.opts.Season.Tags) > 0 {
+		if id, found, err := d.pick(ctx, q, cycle, d.tags); err != nil || found {
+			return id, found, err
+		}
+	}
+	return d.pick(ctx, q, cycle, "[]")
 }
 
 // pick draws from cycle, marking tracks the Eligible hook rejects as played.
@@ -249,7 +250,7 @@ func (d drawer) roll(ctx context.Context, tx *sql.Tx, q *db.Queries, cycle int64
 		found bool
 	)
 	if err == nil {
-		id, found, err = d.pick(ctx, q, next, "[]")
+		id, found, err = d.choose(ctx, q, next)
 	}
 	if err != nil {
 		return 0, false, err

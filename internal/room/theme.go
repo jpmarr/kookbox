@@ -72,7 +72,6 @@ func (r *Room) setTheme(m msgSetTheme) *kookboxv1.Error {
 		return rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
 	}
 	r.theme.skin, r.theme.tokens = m.skin, m.tokens
-	r.publishTheme()
 	return nil
 }
 
