@@ -146,12 +146,12 @@ class _PiePainter extends CustomPainter {
 
     final total = wedges.fold(0.0, (s, w) => s + math.max(0, w.$1));
     if (total > 0) {
-      final gap = wedges.length > 1 ? _gap : 0.0;
       final blur = MaskFilter.blur(BlurStyle.normal, half * .07);
       var start = -math.pi / 2;
       for (final (w, colour) in wedges) {
         final weight = math.max(0.0, w);
         final sweep = 2 * math.pi * weight / total;
+        final gap = wedges.length > 1 ? math.min(_gap, sweep * .3) : 0.0;
         final arc = sweep - gap;
         if (arc > 0) {
           final r = inner + (outer - inner) * math.min(weight, 1.1);
