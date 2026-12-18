@@ -167,6 +167,7 @@ type Room struct {
 	q quotas
 
 	theme roomTheme
+	ov    overlays
 }
 
 var _ gateway.Room = (*Room)(nil)
@@ -242,6 +243,7 @@ func (r *Room) Run(ctx context.Context) (err error) {
 	defer r.stopPolls()
 	defer r.stopBanTimer()
 	defer r.stopPolicyTimer()
+	defer r.stopEventTimer()
 	defer r.stopPresence()
 	r.player = player
 	r.epoch = newEpoch()
@@ -577,6 +579,9 @@ func (r *Room) restore(ctx context.Context) error {
 	if err := r.loadQuotas(ctx); err != nil {
 		return err
 	}
+	if err := r.loadEvents(ctx); err != nil {
+		return err
+	}
 	r.sweepPolls()
 	r.resync()
 	r.cued = staleCue
@@ -640,9 +645,25 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 	case msgSetPolicy:
 		m.reply <- r.setPolicy(m)
 	case msgSetTheme:
-		m.reply <- r.setTheme(m)
+		e := r.setTheme(m)
+		m.reply <- e
+		if e == nil {
+			r.compileEvents()
+			return r.applyEvents(ctx, false)
+		}
 	case msgSetTimeZone:
 		m.reply <- r.setTimeZone(m)
+		return r.applyEvents(ctx, false)
+	case msgEventTick:
+		return r.eventTick(ctx, m)
+	case msgPutEvent:
+		return r.putEvent(ctx, m)
+	case msgDeleteEvent:
+		return r.deleteEvent(ctx, m)
+	case msgListEvents:
+		r.listEvents(m)
+	case msgSetSeasons:
+		return r.setSeasons(ctx, m)
 	case msgPlayer:
 		switch m.ev.Kind {
 		case Started:
@@ -686,6 +707,9 @@ func (r *Room) load(ctx context.Context) error {
 		return err
 	}
 	if err := r.loadQuotas(ctx); err != nil {
+		return err
+	}
+	if err := r.loadEvents(ctx); err != nil {
 		return err
 	}
 	if err := r.refill(ctx); err != nil {
@@ -868,7 +892,7 @@ func (r *Room) refill(ctx context.Context) error {
 		r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_FILLER, "", ops)
 	}()
 	for len(r.upcoming) < r.cfg.Upcoming {
-		t, ok, err := r.cfg.Store.Draw(ctx, r.cfg.ID, DrawOpts{Eligible: r.cfg.Eligible}, time.Now())
+		t, ok, err := r.cfg.Store.Draw(ctx, r.cfg.ID, DrawOpts{Eligible: r.cfg.Eligible, Season: r.season()}, time.Now())
 		if err != nil || !ok {
 			return err
 		}

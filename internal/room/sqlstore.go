@@ -150,21 +150,29 @@ func sourceLink(source, ref string) string {
 
 // Draw implements Store.
 func (s *SQLStore) Draw(ctx context.Context, roomID int64, opts DrawOpts, now time.Time) (t Track, ok bool, err error) {
-	exclude, err := json.Marshal(append([]int64{}, opts.ExcludeTracks...))
-	if err != nil {
-		return Track{}, false, err
+	d := drawer{
+		roomID: roomID, opts: opts, exclude: jsonIDs(opts.ExcludeTracks), now: now, sources: s.sources,
+		tags: jsonList(opts.Season.Tags), today: int64(opts.Season.Today.Code()),
 	}
-	d := drawer{roomID: roomID, opts: opts, exclude: string(exclude), now: now, sources: s.sources}
 	narrowed := opts.ExcludeArtist != 0 || len(opts.ExcludeTracks) > 0
 	err = s.txExec(ctx, func(tx *sql.Tx, q *db.Queries) error {
 		cycle, err := q.GetRoomCycle(ctx, roomID)
 		if err != nil {
 			return err
 		}
-		id, found, err := d.pick(ctx, q, cycle)
+		var (
+			id    int64
+			found bool
+		)
+		if opts.Season.Boost && len(opts.Season.Tags) > 0 {
+			id, found, err = d.pick(ctx, q, cycle, d.tags)
+		}
+		if err == nil && !found {
+			id, found, err = d.pick(ctx, q, cycle, "[]")
+		}
 		if err == nil && !found {
 			if err = d.fill(ctx, q, cycle); err == nil {
-				id, found, err = d.pick(ctx, q, cycle)
+				id, found, err = d.pick(ctx, q, cycle, "[]")
 			}
 		}
 		if err == nil && !found && !narrowed {
@@ -186,18 +194,21 @@ type drawer struct {
 	exclude string
 	now     time.Time
 	sources string
+	tags    string
+	today   int64
 }
 
 func (d drawer) fill(ctx context.Context, q *db.Queries, cycle int64) error {
 	return q.FillBag(ctx, db.FillBagParams{RoomID: d.roomID, Cycle: cycle, Sources: d.sources})
 }
 
-// pick draws from cycle, marking tracks the Eligible hook rejects as played.
-func (d drawer) pick(ctx context.Context, q *db.Queries, cycle int64) (int64, bool, error) {
+// pick draws from cycle, only from tracks tagged with one of only unless it is "[]", marking tracks the
+// Eligible hook rejects as played.
+func (d drawer) pick(ctx context.Context, q *db.Queries, cycle int64, only string) (int64, bool, error) {
 	for {
 		id, err := q.DrawFiller(ctx, db.DrawFillerParams{
 			RoomID: d.roomID, Cycle: cycle, ExcludeArtist: d.opts.ExcludeArtist, ExcludeTracks: d.exclude, Now: d.now.UnixMilli(),
-			Sources: d.sources,
+			Sources: d.sources, SeasonTags: d.tags, Today: d.today, OnlyTags: only,
 		})
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
@@ -215,11 +226,15 @@ func (d drawer) pick(ctx context.Context, q *db.Queries, cycle int64) (int64, bo
 
 // roll starts the next cycle once the current one is used up, undoing it when nothing in the new cycle is eligible.
 func (d drawer) roll(ctx context.Context, tx *sql.Tx, q *db.Queries, cycle int64) (int64, bool, error) {
-	undrawn, err := q.CountUndrawn(ctx, db.CountUndrawnParams{RoomID: d.roomID, Cycle: cycle, Now: d.now.UnixMilli(), Sources: d.sources})
+	undrawn, err := q.CountUndrawn(ctx, db.CountUndrawnParams{
+		RoomID: d.roomID, Cycle: cycle, Now: d.now.UnixMilli(), Sources: d.sources, SeasonTags: d.tags, Today: d.today,
+	})
 	if err != nil || undrawn > 0 {
 		return 0, false, err
 	}
-	if live, err := q.CountBag(ctx, db.CountBagParams{RoomID: d.roomID, Cycle: cycle, Now: d.now.UnixMilli(), Sources: d.sources}); err != nil || live == 0 {
+	if live, err := q.CountBag(ctx, db.CountBagParams{
+		RoomID: d.roomID, Cycle: cycle, Now: d.now.UnixMilli(), Sources: d.sources, SeasonTags: d.tags, Today: d.today,
+	}); err != nil || live == 0 {
 		return 0, false, err
 	}
 	if _, err := tx.ExecContext(ctx, "SAVEPOINT roll"); err != nil {
@@ -235,7 +250,7 @@ func (d drawer) roll(ctx context.Context, tx *sql.Tx, q *db.Queries, cycle int64
 		found bool
 	)
 	if err == nil {
-		id, found, err = d.pick(ctx, q, next)
+		id, found, err = d.pick(ctx, q, next, "[]")
 	}
 	if err != nil {
 		return 0, false, err

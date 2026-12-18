@@ -208,6 +208,42 @@ const Command$json = {
       '9': 0,
       '10': 'browse'
     },
+    {
+      '1': 'put_room_event',
+      '3': 23,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.PutRoomEvent',
+      '9': 0,
+      '10': 'putRoomEvent'
+    },
+    {
+      '1': 'delete_room_event',
+      '3': 24,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.DeleteRoomEvent',
+      '9': 0,
+      '10': 'deleteRoomEvent'
+    },
+    {
+      '1': 'list_room_events',
+      '3': 25,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.ListRoomEvents',
+      '9': 0,
+      '10': 'listRoomEvents'
+    },
+    {
+      '1': 'set_track_seasons',
+      '3': 26,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.SetTrackSeasons',
+      '9': 0,
+      '10': 'setTrackSeasons'
+    },
   ],
   '8': [
     {'1': 'kind'},
@@ -228,7 +264,13 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     'IJc2V0UG9saWN5EkoKEnNldF9yb29tX3RpbWVfem9uZRgUIAEoCzIbLmtvb2tib3gudjEuU2V0'
     'Um9vbVRpbWVab25lSABSD3NldFJvb21UaW1lWm9uZRJJChF1cGRhdGVfcm9vbV90aGVtZRgVIA'
     'EoCzIbLmtvb2tib3gudjEuVXBkYXRlUm9vbVRoZW1lSABSD3VwZGF0ZVJvb21UaGVtZRIsCgZi'
-    'cm93c2UYFiABKAsyEi5rb29rYm94LnYxLkJyb3dzZUgAUgZicm93c2VCBgoEa2luZA==');
+    'cm93c2UYFiABKAsyEi5rb29rYm94LnYxLkJyb3dzZUgAUgZicm93c2USQAoOcHV0X3Jvb21fZX'
+    'ZlbnQYFyABKAsyGC5rb29rYm94LnYxLlB1dFJvb21FdmVudEgAUgxwdXRSb29tRXZlbnQSSQoR'
+    'ZGVsZXRlX3Jvb21fZXZlbnQYGCABKAsyGy5rb29rYm94LnYxLkRlbGV0ZVJvb21FdmVudEgAUg'
+    '9kZWxldGVSb29tRXZlbnQSRgoQbGlzdF9yb29tX2V2ZW50cxgZIAEoCzIaLmtvb2tib3gudjEu'
+    'TGlzdFJvb21FdmVudHNIAFIObGlzdFJvb21FdmVudHMSSQoRc2V0X3RyYWNrX3NlYXNvbnMYGi'
+    'ABKAsyGy5rb29rYm94LnYxLlNldFRyYWNrU2Vhc29uc0gAUg9zZXRUcmFja1NlYXNvbnNCBgoE'
+    'a2luZA==');
 
 @$core.Deprecated('Use joinRoomDescriptor instead')
 const JoinRoom$json = {
@@ -732,6 +774,42 @@ const Result$json = {
       '9': 0,
       '10': 'browse'
     },
+    {
+      '1': 'put_room_event',
+      '3': 24,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.PutRoomEventResult',
+      '9': 0,
+      '10': 'putRoomEvent'
+    },
+    {
+      '1': 'delete_room_event',
+      '3': 25,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.DeleteRoomEventResult',
+      '9': 0,
+      '10': 'deleteRoomEvent'
+    },
+    {
+      '1': 'list_room_events',
+      '3': 26,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.ListRoomEventsResult',
+      '9': 0,
+      '10': 'listRoomEvents'
+    },
+    {
+      '1': 'set_track_seasons',
+      '3': 27,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.SetTrackSeasonsResult',
+      '9': 0,
+      '10': 'setTrackSeasons'
+    },
   ],
   '8': [
     {'1': 'outcome'},
@@ -755,7 +833,13 @@ final $typed_data.Uint8List resultDescriptor = $convert.base64Decode(
     'djEuU2V0Um9vbVRpbWVab25lUmVzdWx0SABSD3NldFJvb21UaW1lWm9uZRJPChF1cGRhdGVfcm'
     '9vbV90aGVtZRgWIAEoCzIhLmtvb2tib3gudjEuVXBkYXRlUm9vbVRoZW1lUmVzdWx0SABSD3Vw'
     'ZGF0ZVJvb21UaGVtZRIyCgZicm93c2UYFyABKAsyGC5rb29rYm94LnYxLkJyb3dzZVJlc3VsdE'
-    'gAUgZicm93c2VCCQoHb3V0Y29tZQ==');
+    'gAUgZicm93c2USRgoOcHV0X3Jvb21fZXZlbnQYGCABKAsyHi5rb29rYm94LnYxLlB1dFJvb21F'
+    'dmVudFJlc3VsdEgAUgxwdXRSb29tRXZlbnQSTwoRZGVsZXRlX3Jvb21fZXZlbnQYGSABKAsyIS'
+    '5rb29rYm94LnYxLkRlbGV0ZVJvb21FdmVudFJlc3VsdEgAUg9kZWxldGVSb29tRXZlbnQSTAoQ'
+    'bGlzdF9yb29tX2V2ZW50cxgaIAEoCzIgLmtvb2tib3gudjEuTGlzdFJvb21FdmVudHNSZXN1bH'
+    'RIAFIObGlzdFJvb21FdmVudHMSTwoRc2V0X3RyYWNrX3NlYXNvbnMYGyABKAsyIS5rb29rYm94'
+    'LnYxLlNldFRyYWNrU2Vhc29uc1Jlc3VsdEgAUg9zZXRUcmFja1NlYXNvbnNCCQoHb3V0Y29tZQ'
+    '==');
 
 @$core.Deprecated('Use joinRoomResultDescriptor instead')
 const JoinRoomResult$json = {
@@ -881,6 +965,124 @@ const UpdateRoomThemeResult$json = {
 /// Descriptor for `UpdateRoomThemeResult`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List updateRoomThemeResultDescriptor =
     $convert.base64Decode('ChVVcGRhdGVSb29tVGhlbWVSZXN1bHQ=');
+
+@$core.Deprecated('Use putRoomEventDescriptor instead')
+const PutRoomEvent$json = {
+  '1': 'PutRoomEvent',
+  '2': [
+    {
+      '1': 'event',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.RoomEvent',
+      '10': 'event'
+    },
+  ],
+};
+
+/// Descriptor for `PutRoomEvent`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List putRoomEventDescriptor = $convert.base64Decode(
+    'CgxQdXRSb29tRXZlbnQSKwoFZXZlbnQYASABKAsyFS5rb29rYm94LnYxLlJvb21FdmVudFIFZX'
+    'ZlbnQ=');
+
+@$core.Deprecated('Use putRoomEventResultDescriptor instead')
+const PutRoomEventResult$json = {
+  '1': 'PutRoomEventResult',
+};
+
+/// Descriptor for `PutRoomEventResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List putRoomEventResultDescriptor =
+    $convert.base64Decode('ChJQdXRSb29tRXZlbnRSZXN1bHQ=');
+
+@$core.Deprecated('Use deleteRoomEventDescriptor instead')
+const DeleteRoomEvent$json = {
+  '1': 'DeleteRoomEvent',
+  '2': [
+    {'1': 'id', '3': 1, '4': 1, '5': 9, '10': 'id'},
+  ],
+};
+
+/// Descriptor for `DeleteRoomEvent`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List deleteRoomEventDescriptor =
+    $convert.base64Decode('Cg9EZWxldGVSb29tRXZlbnQSDgoCaWQYASABKAlSAmlk');
+
+@$core.Deprecated('Use deleteRoomEventResultDescriptor instead')
+const DeleteRoomEventResult$json = {
+  '1': 'DeleteRoomEventResult',
+};
+
+/// Descriptor for `DeleteRoomEventResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List deleteRoomEventResultDescriptor =
+    $convert.base64Decode('ChVEZWxldGVSb29tRXZlbnRSZXN1bHQ=');
+
+@$core.Deprecated('Use listRoomEventsDescriptor instead')
+const ListRoomEvents$json = {
+  '1': 'ListRoomEvents',
+};
+
+/// Descriptor for `ListRoomEvents`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List listRoomEventsDescriptor =
+    $convert.base64Decode('Cg5MaXN0Um9vbUV2ZW50cw==');
+
+@$core.Deprecated('Use listRoomEventsResultDescriptor instead')
+const ListRoomEventsResult$json = {
+  '1': 'ListRoomEventsResult',
+  '2': [
+    {
+      '1': 'events',
+      '3': 1,
+      '4': 3,
+      '5': 11,
+      '6': '.kookbox.v1.RoomEvent',
+      '10': 'events'
+    },
+    {'1': 'active_ids', '3': 2, '4': 3, '5': 9, '10': 'activeIds'},
+  ],
+};
+
+/// Descriptor for `ListRoomEventsResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List listRoomEventsResultDescriptor = $convert.base64Decode(
+    'ChRMaXN0Um9vbUV2ZW50c1Jlc3VsdBItCgZldmVudHMYASADKAsyFS5rb29rYm94LnYxLlJvb2'
+    '1FdmVudFIGZXZlbnRzEh0KCmFjdGl2ZV9pZHMYAiADKAlSCWFjdGl2ZUlkcw==');
+
+@$core.Deprecated('Use setTrackSeasonsDescriptor instead')
+const SetTrackSeasons$json = {
+  '1': 'SetTrackSeasons',
+  '2': [
+    {
+      '1': 'track',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.TrackRef',
+      '10': 'track'
+    },
+    {
+      '1': 'seasons',
+      '3': 2,
+      '4': 3,
+      '5': 11,
+      '6': '.kookbox.v1.TrackSeason',
+      '10': 'seasons'
+    },
+  ],
+};
+
+/// Descriptor for `SetTrackSeasons`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List setTrackSeasonsDescriptor = $convert.base64Decode(
+    'Cg9TZXRUcmFja1NlYXNvbnMSKgoFdHJhY2sYASABKAsyFC5rb29rYm94LnYxLlRyYWNrUmVmUg'
+    'V0cmFjaxIxCgdzZWFzb25zGAIgAygLMhcua29va2JveC52MS5UcmFja1NlYXNvblIHc2Vhc29u'
+    'cw==');
+
+@$core.Deprecated('Use setTrackSeasonsResultDescriptor instead')
+const SetTrackSeasonsResult$json = {
+  '1': 'SetTrackSeasonsResult',
+};
+
+/// Descriptor for `SetTrackSeasonsResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List setTrackSeasonsResultDescriptor =
+    $convert.base64Decode('ChVTZXRUcmFja1NlYXNvbnNSZXN1bHQ=');
 
 @$core.Deprecated('Use searchResultDescriptor instead')
 const SearchResult$json = {

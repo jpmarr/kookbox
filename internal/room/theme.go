@@ -31,7 +31,10 @@ type roomTheme struct {
 	out    *kookboxv1.ResolvedTheme
 }
 
-func (t *roomTheme) resolve() { t.out = theme.Resolve(t.skin, t.tokens, t.events) }
+func (t *roomTheme) resolve() {
+	t.out = theme.Resolve(t.skin, t.tokens, t.events)
+	t.out.RoomTokensJson = string(theme.MarshalTokens(t.tokens))
+}
 
 // UpdateRoomTheme replaces the room's skin and token overrides; any invalid token rejects the whole update.
 func (r *Room) UpdateRoomTheme(ctx context.Context, p auth.Principal, req *kookboxv1.UpdateRoomTheme) (*kookboxv1.UpdateRoomThemeResult, *kookboxv1.Error) {

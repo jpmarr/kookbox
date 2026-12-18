@@ -44,12 +44,16 @@ type memStore struct {
 	themeSet    bool
 	themeErr    error
 	themeSaves  int
+
+	events   []StoredEvent
+	eventErr error
+	seasons  map[int64][]TrackSeason
 }
 
 func newMemStore(n int, dur time.Duration) *memStore {
 	m := &memStore{tracks: map[int64]Track{}, removed: map[int64]bool{}, cycle: 1, bag: map[int64]int64{},
 		drawn: map[int64]bool{}, reserve: map[int64]int64{}, albums: map[int64]int64{},
-		bans: map[BanTarget]Ban{}, volume: 50, members: map[string]bool{},
+		bans: map[BanTarget]Ban{}, volume: 50, members: map[string]bool{}, seasons: map[int64][]TrackSeason{},
 		policies: PolicySet{Room: map[rules.Permission]rules.Policy{}, Roles: map[rules.Role]map[rules.Permission]rules.Policy{},
 			Members: map[string]map[rules.Permission]rules.Policy{}}}
 	for _, p := range rules.QuotaPermissions {
@@ -160,11 +164,43 @@ func (m *memStore) AlbumTracks(_ context.Context, source string, albumID int64) 
 	return out, nil
 }
 
+func (m *memStore) inSeason(id int64, s Season) bool {
+	ss := m.seasons[id]
+	if len(ss) == 0 {
+		return true
+	}
+	for _, ts := range ss {
+		if (ts.Tag != "" && slices.Contains(s.Tags, ts.Tag)) || (ts.Window != nil && ts.Window.Contains(s.Today)) {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *memStore) tagged(id int64, tags []string) bool {
+	for _, ts := range m.seasons[id] {
+		if ts.Tag != "" && slices.Contains(tags, ts.Tag) {
+			return true
+		}
+	}
+	return false
+}
+
 func (m *memStore) candidate(opts DrawOpts, now time.Time) (int64, bool) {
+	if opts.Season.Boost && len(opts.Season.Tags) > 0 {
+		if id, ok := m.pick(opts, now, opts.Season.Tags); ok {
+			return id, true
+		}
+	}
+	return m.pick(opts, now, nil)
+}
+
+func (m *memStore) pick(opts DrawOpts, now time.Time, only []string) (int64, bool) {
 	var ids []int64
 	for id, c := range m.bag {
 		if c == m.cycle && !m.drawn[id] && m.reserve[id] == 0 && m.live(id) && !m.queued(id) && !m.banned(id, now) &&
-			(opts.ExcludeArtist == 0 || m.tracks[id].ArtistID != opts.ExcludeArtist) && !slices.Contains(opts.ExcludeTracks, id) {
+			(opts.ExcludeArtist == 0 || m.tracks[id].ArtistID != opts.ExcludeArtist) && !slices.Contains(opts.ExcludeTracks, id) &&
+			m.inSeason(id, opts.Season) && (only == nil || m.tagged(id, only)) {
 			ids = append(ids, id)
 		}
 	}
@@ -190,7 +226,7 @@ func (m *memStore) Draw(_ context.Context, _ int64, opts DrawOpts, now time.Time
 	}
 	live := false
 	for id, c := range m.bag {
-		if c == m.cycle && m.live(id) && !m.banned(id, now) {
+		if c == m.cycle && m.live(id) && !m.banned(id, now) && m.inSeason(id, opts.Season) {
 			if !m.drawn[id] {
 				return Track{}, false, nil
 			}
@@ -726,4 +762,71 @@ func notPlaying(t *testing.T, r *Room, a, b int64) int64 {
 		return b
 	}
 	return a
+}
+
+func (m *memStore) Events(context.Context, int64) ([]StoredEvent, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.events), m.eventErr
+}
+
+func (m *memStore) PutEvent(_ context.Context, _ int64, e StoredEvent, _ string, _ time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.eventErr != nil {
+		return m.eventErr
+	}
+	m.events = slices.DeleteFunc(m.events, func(x StoredEvent) bool { return x.ID == e.ID })
+	m.events = append(m.events, e)
+	return nil
+}
+
+func (m *memStore) DeleteEvent(_ context.Context, _ int64, id string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := len(m.events)
+	m.events = slices.DeleteFunc(m.events, func(x StoredEvent) bool { return x.ID == id })
+	return len(m.events) < n, m.eventErr
+}
+
+func (m *memStore) SetTrackSeasons(_ context.Context, _, trackID int64, seasons []TrackSeason) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(seasons) == 0 {
+		delete(m.seasons, trackID)
+	} else {
+		m.seasons[trackID] = slices.Clone(seasons)
+	}
+	return nil
+}
+
+func (m *memStore) TrackSeasons(_ context.Context, _, trackID int64) ([]TrackSeason, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.seasons[trackID]), nil
+}
+
+func (m *memStore) HasSeasonWindows(context.Context, int64) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, ss := range m.seasons {
+		for _, ts := range ss {
+			if ts.Window != nil {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+func (m *memStore) OutOfSeason(_ context.Context, _ int64, ids []int64, s Season) ([]int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []int64
+	for _, id := range ids {
+		if !m.inSeason(id, s) {
+			out = append(out, id)
+		}
+	}
+	return out, nil
 }

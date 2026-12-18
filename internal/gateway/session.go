@@ -311,6 +311,22 @@ func (s *session) handle(cmd *kookboxv1.Command) {
 		roomCommand(s, id, kind.UpdateRoomTheme, Room.UpdateRoomTheme, func(ok *kookboxv1.UpdateRoomThemeResult) *kookboxv1.Result {
 			return &kookboxv1.Result{Outcome: &kookboxv1.Result_UpdateRoomTheme{UpdateRoomTheme: ok}}
 		})
+	case *kookboxv1.Command_PutRoomEvent:
+		roomCommand(s, id, kind.PutRoomEvent, Room.PutRoomEvent, func(ok *kookboxv1.PutRoomEventResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_PutRoomEvent{PutRoomEvent: ok}}
+		})
+	case *kookboxv1.Command_DeleteRoomEvent:
+		roomCommand(s, id, kind.DeleteRoomEvent, Room.DeleteRoomEvent, func(ok *kookboxv1.DeleteRoomEventResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_DeleteRoomEvent{DeleteRoomEvent: ok}}
+		})
+	case *kookboxv1.Command_ListRoomEvents:
+		roomCommand(s, id, kind.ListRoomEvents, Room.ListRoomEvents, func(ok *kookboxv1.ListRoomEventsResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_ListRoomEvents{ListRoomEvents: ok}}
+		})
+	case *kookboxv1.Command_SetTrackSeasons:
+		roomCommand(s, id, kind.SetTrackSeasons, Room.SetTrackSeasons, func(ok *kookboxv1.SetTrackSeasonsResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_SetTrackSeasons{SetTrackSeasons: ok}}
+		})
 	case *kookboxv1.Command_Search:
 		if s.g.cfg.Searcher == nil {
 			s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "search is not available"))

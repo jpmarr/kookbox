@@ -257,6 +257,10 @@ type Command struct {
 	//	*Command_SetRoomTimeZone
 	//	*Command_UpdateRoomTheme
 	//	*Command_Browse
+	//	*Command_PutRoomEvent
+	//	*Command_DeleteRoomEvent
+	//	*Command_ListRoomEvents
+	//	*Command_SetTrackSeasons
 	Kind          isCommand_Kind `protobuf_oneof:"kind"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -423,6 +427,42 @@ func (x *Command) GetBrowse() *Browse {
 	return nil
 }
 
+func (x *Command) GetPutRoomEvent() *PutRoomEvent {
+	if x != nil {
+		if x, ok := x.Kind.(*Command_PutRoomEvent); ok {
+			return x.PutRoomEvent
+		}
+	}
+	return nil
+}
+
+func (x *Command) GetDeleteRoomEvent() *DeleteRoomEvent {
+	if x != nil {
+		if x, ok := x.Kind.(*Command_DeleteRoomEvent); ok {
+			return x.DeleteRoomEvent
+		}
+	}
+	return nil
+}
+
+func (x *Command) GetListRoomEvents() *ListRoomEvents {
+	if x != nil {
+		if x, ok := x.Kind.(*Command_ListRoomEvents); ok {
+			return x.ListRoomEvents
+		}
+	}
+	return nil
+}
+
+func (x *Command) GetSetTrackSeasons() *SetTrackSeasons {
+	if x != nil {
+		if x, ok := x.Kind.(*Command_SetTrackSeasons); ok {
+			return x.SetTrackSeasons
+		}
+	}
+	return nil
+}
+
 type isCommand_Kind interface {
 	isCommand_Kind()
 }
@@ -479,6 +519,22 @@ type Command_Browse struct {
 	Browse *Browse `protobuf:"bytes,22,opt,name=browse,proto3,oneof"`
 }
 
+type Command_PutRoomEvent struct {
+	PutRoomEvent *PutRoomEvent `protobuf:"bytes,23,opt,name=put_room_event,json=putRoomEvent,proto3,oneof"`
+}
+
+type Command_DeleteRoomEvent struct {
+	DeleteRoomEvent *DeleteRoomEvent `protobuf:"bytes,24,opt,name=delete_room_event,json=deleteRoomEvent,proto3,oneof"`
+}
+
+type Command_ListRoomEvents struct {
+	ListRoomEvents *ListRoomEvents `protobuf:"bytes,25,opt,name=list_room_events,json=listRoomEvents,proto3,oneof"`
+}
+
+type Command_SetTrackSeasons struct {
+	SetTrackSeasons *SetTrackSeasons `protobuf:"bytes,26,opt,name=set_track_seasons,json=setTrackSeasons,proto3,oneof"`
+}
+
 func (*Command_JoinRoom) isCommand_Kind() {}
 
 func (*Command_Request) isCommand_Kind() {}
@@ -504,6 +560,14 @@ func (*Command_SetRoomTimeZone) isCommand_Kind() {}
 func (*Command_UpdateRoomTheme) isCommand_Kind() {}
 
 func (*Command_Browse) isCommand_Kind() {}
+
+func (*Command_PutRoomEvent) isCommand_Kind() {}
+
+func (*Command_DeleteRoomEvent) isCommand_Kind() {}
+
+func (*Command_ListRoomEvents) isCommand_Kind() {}
+
+func (*Command_SetTrackSeasons) isCommand_Kind() {}
 
 // An empty epoch or a zero last_seq asks for a Snapshot.
 // policy_windows: the client understands PolicyWindow events.
@@ -1592,6 +1656,10 @@ type Result struct {
 	//	*Result_SetRoomTimeZone
 	//	*Result_UpdateRoomTheme
 	//	*Result_Browse
+	//	*Result_PutRoomEvent
+	//	*Result_DeleteRoomEvent
+	//	*Result_ListRoomEvents
+	//	*Result_SetTrackSeasons
 	Outcome       isResult_Outcome `protobuf_oneof:"outcome"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1767,6 +1835,42 @@ func (x *Result) GetBrowse() *BrowseResult {
 	return nil
 }
 
+func (x *Result) GetPutRoomEvent() *PutRoomEventResult {
+	if x != nil {
+		if x, ok := x.Outcome.(*Result_PutRoomEvent); ok {
+			return x.PutRoomEvent
+		}
+	}
+	return nil
+}
+
+func (x *Result) GetDeleteRoomEvent() *DeleteRoomEventResult {
+	if x != nil {
+		if x, ok := x.Outcome.(*Result_DeleteRoomEvent); ok {
+			return x.DeleteRoomEvent
+		}
+	}
+	return nil
+}
+
+func (x *Result) GetListRoomEvents() *ListRoomEventsResult {
+	if x != nil {
+		if x, ok := x.Outcome.(*Result_ListRoomEvents); ok {
+			return x.ListRoomEvents
+		}
+	}
+	return nil
+}
+
+func (x *Result) GetSetTrackSeasons() *SetTrackSeasonsResult {
+	if x != nil {
+		if x, ok := x.Outcome.(*Result_SetTrackSeasons); ok {
+			return x.SetTrackSeasons
+		}
+	}
+	return nil
+}
+
 type isResult_Outcome interface {
 	isResult_Outcome()
 }
@@ -1827,6 +1931,22 @@ type Result_Browse struct {
 	Browse *BrowseResult `protobuf:"bytes,23,opt,name=browse,proto3,oneof"`
 }
 
+type Result_PutRoomEvent struct {
+	PutRoomEvent *PutRoomEventResult `protobuf:"bytes,24,opt,name=put_room_event,json=putRoomEvent,proto3,oneof"`
+}
+
+type Result_DeleteRoomEvent struct {
+	DeleteRoomEvent *DeleteRoomEventResult `protobuf:"bytes,25,opt,name=delete_room_event,json=deleteRoomEvent,proto3,oneof"`
+}
+
+type Result_ListRoomEvents struct {
+	ListRoomEvents *ListRoomEventsResult `protobuf:"bytes,26,opt,name=list_room_events,json=listRoomEvents,proto3,oneof"`
+}
+
+type Result_SetTrackSeasons struct {
+	SetTrackSeasons *SetTrackSeasonsResult `protobuf:"bytes,27,opt,name=set_track_seasons,json=setTrackSeasons,proto3,oneof"`
+}
+
 func (*Result_Error) isResult_Outcome() {}
 
 func (*Result_JoinRoom) isResult_Outcome() {}
@@ -1854,6 +1974,14 @@ func (*Result_SetRoomTimeZone) isResult_Outcome() {}
 func (*Result_UpdateRoomTheme) isResult_Outcome() {}
 
 func (*Result_Browse) isResult_Outcome() {}
+
+func (*Result_PutRoomEvent) isResult_Outcome() {}
+
+func (*Result_DeleteRoomEvent) isResult_Outcome() {}
+
+func (*Result_ListRoomEvents) isResult_Outcome() {}
+
+func (*Result_SetTrackSeasons) isResult_Outcome() {}
 
 // resumed: missed events follow; otherwise a Snapshot follows.
 type JoinRoomResult struct {
@@ -2345,6 +2473,344 @@ func (*UpdateRoomThemeResult) Descriptor() ([]byte, []int) {
 	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{28}
 }
 
+// Creates or replaces the event with the same id; patch_json is validated strictly against the room's skin.
+type PutRoomEvent struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Event         *RoomEvent             `protobuf:"bytes,1,opt,name=event,proto3" json:"event,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PutRoomEvent) Reset() {
+	*x = PutRoomEvent{}
+	mi := &file_kookbox_v1_command_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PutRoomEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PutRoomEvent) ProtoMessage() {}
+
+func (x *PutRoomEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_command_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PutRoomEvent.ProtoReflect.Descriptor instead.
+func (*PutRoomEvent) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *PutRoomEvent) GetEvent() *RoomEvent {
+	if x != nil {
+		return x.Event
+	}
+	return nil
+}
+
+type PutRoomEventResult struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PutRoomEventResult) Reset() {
+	*x = PutRoomEventResult{}
+	mi := &file_kookbox_v1_command_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PutRoomEventResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PutRoomEventResult) ProtoMessage() {}
+
+func (x *PutRoomEventResult) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_command_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PutRoomEventResult.ProtoReflect.Descriptor instead.
+func (*PutRoomEventResult) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{30}
+}
+
+type DeleteRoomEvent struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteRoomEvent) Reset() {
+	*x = DeleteRoomEvent{}
+	mi := &file_kookbox_v1_command_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteRoomEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteRoomEvent) ProtoMessage() {}
+
+func (x *DeleteRoomEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_command_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteRoomEvent.ProtoReflect.Descriptor instead.
+func (*DeleteRoomEvent) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *DeleteRoomEvent) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type DeleteRoomEventResult struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteRoomEventResult) Reset() {
+	*x = DeleteRoomEventResult{}
+	mi := &file_kookbox_v1_command_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteRoomEventResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteRoomEventResult) ProtoMessage() {}
+
+func (x *DeleteRoomEventResult) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_command_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteRoomEventResult.ProtoReflect.Descriptor instead.
+func (*DeleteRoomEventResult) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{32}
+}
+
+type ListRoomEvents struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListRoomEvents) Reset() {
+	*x = ListRoomEvents{}
+	mi := &file_kookbox_v1_command_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListRoomEvents) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListRoomEvents) ProtoMessage() {}
+
+func (x *ListRoomEvents) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_command_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListRoomEvents.ProtoReflect.Descriptor instead.
+func (*ListRoomEvents) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{33}
+}
+
+type ListRoomEventsResult struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Events        []*RoomEvent           `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
+	ActiveIds     []string               `protobuf:"bytes,2,rep,name=active_ids,json=activeIds,proto3" json:"active_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListRoomEventsResult) Reset() {
+	*x = ListRoomEventsResult{}
+	mi := &file_kookbox_v1_command_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListRoomEventsResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListRoomEventsResult) ProtoMessage() {}
+
+func (x *ListRoomEventsResult) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_command_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListRoomEventsResult.ProtoReflect.Descriptor instead.
+func (*ListRoomEventsResult) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *ListRoomEventsResult) GetEvents() []*RoomEvent {
+	if x != nil {
+		return x.Events
+	}
+	return nil
+}
+
+func (x *ListRoomEventsResult) GetActiveIds() []string {
+	if x != nil {
+		return x.ActiveIds
+	}
+	return nil
+}
+
+// Replaces a track's seasons in this room; none makes it play all year.
+type SetTrackSeasons struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Track         *TrackRef              `protobuf:"bytes,1,opt,name=track,proto3" json:"track,omitempty"`
+	Seasons       []*TrackSeason         `protobuf:"bytes,2,rep,name=seasons,proto3" json:"seasons,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetTrackSeasons) Reset() {
+	*x = SetTrackSeasons{}
+	mi := &file_kookbox_v1_command_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetTrackSeasons) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetTrackSeasons) ProtoMessage() {}
+
+func (x *SetTrackSeasons) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_command_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetTrackSeasons.ProtoReflect.Descriptor instead.
+func (*SetTrackSeasons) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *SetTrackSeasons) GetTrack() *TrackRef {
+	if x != nil {
+		return x.Track
+	}
+	return nil
+}
+
+func (x *SetTrackSeasons) GetSeasons() []*TrackSeason {
+	if x != nil {
+		return x.Seasons
+	}
+	return nil
+}
+
+type SetTrackSeasonsResult struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetTrackSeasonsResult) Reset() {
+	*x = SetTrackSeasonsResult{}
+	mi := &file_kookbox_v1_command_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetTrackSeasonsResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetTrackSeasonsResult) ProtoMessage() {}
+
+func (x *SetTrackSeasonsResult) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_command_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetTrackSeasonsResult.ProtoReflect.Descriptor instead.
+func (*SetTrackSeasonsResult) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{36}
+}
+
 // Non-merged searches also fill tracks, total and page from their single group.
 type SearchResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -2358,7 +2824,7 @@ type SearchResult struct {
 
 func (x *SearchResult) Reset() {
 	*x = SearchResult{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[29]
+	mi := &file_kookbox_v1_command_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2370,7 +2836,7 @@ func (x *SearchResult) String() string {
 func (*SearchResult) ProtoMessage() {}
 
 func (x *SearchResult) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[29]
+	mi := &file_kookbox_v1_command_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2383,7 +2849,7 @@ func (x *SearchResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchResult.ProtoReflect.Descriptor instead.
 func (*SearchResult) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{29}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *SearchResult) GetTracks() []*Track {
@@ -2430,7 +2896,7 @@ type SearchGroup struct {
 
 func (x *SearchGroup) Reset() {
 	*x = SearchGroup{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[30]
+	mi := &file_kookbox_v1_command_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2442,7 +2908,7 @@ func (x *SearchGroup) String() string {
 func (*SearchGroup) ProtoMessage() {}
 
 func (x *SearchGroup) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[30]
+	mi := &file_kookbox_v1_command_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2455,7 +2921,7 @@ func (x *SearchGroup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchGroup.ProtoReflect.Descriptor instead.
 func (*SearchGroup) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{30}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *SearchGroup) GetSource() string {
@@ -2514,7 +2980,7 @@ type Error struct {
 
 func (x *Error) Reset() {
 	*x = Error{}
-	mi := &file_kookbox_v1_command_proto_msgTypes[31]
+	mi := &file_kookbox_v1_command_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2526,7 +2992,7 @@ func (x *Error) String() string {
 func (*Error) ProtoMessage() {}
 
 func (x *Error) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_command_proto_msgTypes[31]
+	mi := &file_kookbox_v1_command_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2539,7 +3005,7 @@ func (x *Error) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Error.ProtoReflect.Descriptor instead.
 func (*Error) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{31}
+	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *Error) GetCode() ErrorCode {
@@ -2575,7 +3041,7 @@ var File_kookbox_v1_command_proto protoreflect.FileDescriptor
 const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\n" +
 	"\x18kookbox/v1/command.proto\x12\n" +
-	"kookbox.v1\x1a\x16kookbox/v1/model.proto\"\xcb\x05\n" +
+	"kookbox.v1\x1a\x16kookbox/v1/model.proto\"\xeb\a\n" +
 	"\aCommand\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x123\n" +
 	"\tjoin_room\x18\n" +
@@ -2593,7 +3059,11 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"set_policy\x18\x13 \x01(\v2\x15.kookbox.v1.SetPolicyH\x00R\tsetPolicy\x12J\n" +
 	"\x12set_room_time_zone\x18\x14 \x01(\v2\x1b.kookbox.v1.SetRoomTimeZoneH\x00R\x0fsetRoomTimeZone\x12I\n" +
 	"\x11update_room_theme\x18\x15 \x01(\v2\x1b.kookbox.v1.UpdateRoomThemeH\x00R\x0fupdateRoomTheme\x12,\n" +
-	"\x06browse\x18\x16 \x01(\v2\x12.kookbox.v1.BrowseH\x00R\x06browseB\x06\n" +
+	"\x06browse\x18\x16 \x01(\v2\x12.kookbox.v1.BrowseH\x00R\x06browse\x12@\n" +
+	"\x0eput_room_event\x18\x17 \x01(\v2\x18.kookbox.v1.PutRoomEventH\x00R\fputRoomEvent\x12I\n" +
+	"\x11delete_room_event\x18\x18 \x01(\v2\x1b.kookbox.v1.DeleteRoomEventH\x00R\x0fdeleteRoomEvent\x12F\n" +
+	"\x10list_room_events\x18\x19 \x01(\v2\x1a.kookbox.v1.ListRoomEventsH\x00R\x0elistRoomEvents\x12I\n" +
+	"\x11set_track_seasons\x18\x1a \x01(\v2\x1b.kookbox.v1.SetTrackSeasonsH\x00R\x0fsetTrackSeasonsB\x06\n" +
 	"\x04kind\"\x97\x01\n" +
 	"\bJoinRoom\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x14\n" +
@@ -2670,7 +3140,7 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\x05scopeB\b\n" +
 	"\x06change\".\n" +
 	"\x0fSetRoomTimeZone\x12\x1b\n" +
-	"\ttime_zone\x18\x01 \x01(\tR\btimeZone\"\xd5\x06\n" +
+	"\ttime_zone\x18\x01 \x01(\tR\btimeZone\"\x8d\t\n" +
 	"\x06Result\x12\x1d\n" +
 	"\n" +
 	"command_id\x18\x01 \x01(\tR\tcommandId\x12)\n" +
@@ -2690,7 +3160,11 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"set_policy\x18\x14 \x01(\v2\x1b.kookbox.v1.SetPolicyResultH\x00R\tsetPolicy\x12P\n" +
 	"\x12set_room_time_zone\x18\x15 \x01(\v2!.kookbox.v1.SetRoomTimeZoneResultH\x00R\x0fsetRoomTimeZone\x12O\n" +
 	"\x11update_room_theme\x18\x16 \x01(\v2!.kookbox.v1.UpdateRoomThemeResultH\x00R\x0fupdateRoomTheme\x122\n" +
-	"\x06browse\x18\x17 \x01(\v2\x18.kookbox.v1.BrowseResultH\x00R\x06browseB\t\n" +
+	"\x06browse\x18\x17 \x01(\v2\x18.kookbox.v1.BrowseResultH\x00R\x06browse\x12F\n" +
+	"\x0eput_room_event\x18\x18 \x01(\v2\x1e.kookbox.v1.PutRoomEventResultH\x00R\fputRoomEvent\x12O\n" +
+	"\x11delete_room_event\x18\x19 \x01(\v2!.kookbox.v1.DeleteRoomEventResultH\x00R\x0fdeleteRoomEvent\x12L\n" +
+	"\x10list_room_events\x18\x1a \x01(\v2 .kookbox.v1.ListRoomEventsResultH\x00R\x0elistRoomEvents\x12O\n" +
+	"\x11set_track_seasons\x18\x1b \x01(\v2!.kookbox.v1.SetTrackSeasonsResultH\x00R\x0fsetTrackSeasonsB\t\n" +
 	"\aoutcome\"R\n" +
 	"\x0eJoinRoomResult\x12\x14\n" +
 	"\x05epoch\x18\x01 \x01(\tR\x05epoch\x12\x10\n" +
@@ -2713,7 +3187,22 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\askin_id\x18\x01 \x01(\tR\x06skinId\x12\x1f\n" +
 	"\vtokens_json\x18\x02 \x01(\tR\n" +
 	"tokensJson\"\x17\n" +
-	"\x15UpdateRoomThemeResult\"\x94\x01\n" +
+	"\x15UpdateRoomThemeResult\";\n" +
+	"\fPutRoomEvent\x12+\n" +
+	"\x05event\x18\x01 \x01(\v2\x15.kookbox.v1.RoomEventR\x05event\"\x14\n" +
+	"\x12PutRoomEventResult\"!\n" +
+	"\x0fDeleteRoomEvent\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\x17\n" +
+	"\x15DeleteRoomEventResult\"\x10\n" +
+	"\x0eListRoomEvents\"d\n" +
+	"\x14ListRoomEventsResult\x12-\n" +
+	"\x06events\x18\x01 \x03(\v2\x15.kookbox.v1.RoomEventR\x06events\x12\x1d\n" +
+	"\n" +
+	"active_ids\x18\x02 \x03(\tR\tactiveIds\"p\n" +
+	"\x0fSetTrackSeasons\x12*\n" +
+	"\x05track\x18\x01 \x01(\v2\x14.kookbox.v1.TrackRefR\x05track\x121\n" +
+	"\aseasons\x18\x02 \x03(\v2\x17.kookbox.v1.TrackSeasonR\aseasons\"\x17\n" +
+	"\x15SetTrackSeasonsResult\"\x94\x01\n" +
 	"\fSearchResult\x12)\n" +
 	"\x06tracks\x18\x01 \x03(\v2\x11.kookbox.v1.TrackR\x06tracks\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\rR\x05total\x12\x12\n" +
@@ -2770,7 +3259,7 @@ func file_kookbox_v1_command_proto_rawDescGZIP() []byte {
 }
 
 var file_kookbox_v1_command_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_kookbox_v1_command_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
+var file_kookbox_v1_command_proto_msgTypes = make([]protoimpl.MessageInfo, 40)
 var file_kookbox_v1_command_proto_goTypes = []any{
 	(BrowseKind)(0),               // 0: kookbox.v1.BrowseKind
 	(SearchFilter)(0),             // 1: kookbox.v1.SearchFilter
@@ -2805,15 +3294,25 @@ var file_kookbox_v1_command_proto_goTypes = []any{
 	(*SetRoomTimeZoneResult)(nil), // 30: kookbox.v1.SetRoomTimeZoneResult
 	(*UpdateRoomTheme)(nil),       // 31: kookbox.v1.UpdateRoomTheme
 	(*UpdateRoomThemeResult)(nil), // 32: kookbox.v1.UpdateRoomThemeResult
-	(*SearchResult)(nil),          // 33: kookbox.v1.SearchResult
-	(*SearchGroup)(nil),           // 34: kookbox.v1.SearchGroup
-	(*Error)(nil),                 // 35: kookbox.v1.Error
-	(*TrackRef)(nil),              // 36: kookbox.v1.TrackRef
-	(*AlbumRef)(nil),              // 37: kookbox.v1.AlbumRef
-	(*Track)(nil),                 // 38: kookbox.v1.Track
-	(VoteChoice)(0),               // 39: kookbox.v1.VoteChoice
-	(*BanTarget)(nil),             // 40: kookbox.v1.BanTarget
-	(*PolicySpec)(nil),            // 41: kookbox.v1.PolicySpec
+	(*PutRoomEvent)(nil),          // 33: kookbox.v1.PutRoomEvent
+	(*PutRoomEventResult)(nil),    // 34: kookbox.v1.PutRoomEventResult
+	(*DeleteRoomEvent)(nil),       // 35: kookbox.v1.DeleteRoomEvent
+	(*DeleteRoomEventResult)(nil), // 36: kookbox.v1.DeleteRoomEventResult
+	(*ListRoomEvents)(nil),        // 37: kookbox.v1.ListRoomEvents
+	(*ListRoomEventsResult)(nil),  // 38: kookbox.v1.ListRoomEventsResult
+	(*SetTrackSeasons)(nil),       // 39: kookbox.v1.SetTrackSeasons
+	(*SetTrackSeasonsResult)(nil), // 40: kookbox.v1.SetTrackSeasonsResult
+	(*SearchResult)(nil),          // 41: kookbox.v1.SearchResult
+	(*SearchGroup)(nil),           // 42: kookbox.v1.SearchGroup
+	(*Error)(nil),                 // 43: kookbox.v1.Error
+	(*TrackRef)(nil),              // 44: kookbox.v1.TrackRef
+	(*AlbumRef)(nil),              // 45: kookbox.v1.AlbumRef
+	(*Track)(nil),                 // 46: kookbox.v1.Track
+	(VoteChoice)(0),               // 47: kookbox.v1.VoteChoice
+	(*BanTarget)(nil),             // 48: kookbox.v1.BanTarget
+	(*PolicySpec)(nil),            // 49: kookbox.v1.PolicySpec
+	(*RoomEvent)(nil),             // 50: kookbox.v1.RoomEvent
+	(*TrackSeason)(nil),           // 51: kookbox.v1.TrackSeason
 }
 var file_kookbox_v1_command_proto_depIdxs = []int32{
 	5,  // 0: kookbox.v1.Command.join_room:type_name -> kookbox.v1.JoinRoom
@@ -2829,44 +3328,56 @@ var file_kookbox_v1_command_proto_depIdxs = []int32{
 	19, // 10: kookbox.v1.Command.set_room_time_zone:type_name -> kookbox.v1.SetRoomTimeZone
 	31, // 11: kookbox.v1.Command.update_room_theme:type_name -> kookbox.v1.UpdateRoomTheme
 	8,  // 12: kookbox.v1.Command.browse:type_name -> kookbox.v1.Browse
-	36, // 13: kookbox.v1.Request.track:type_name -> kookbox.v1.TrackRef
-	37, // 14: kookbox.v1.Request.album:type_name -> kookbox.v1.AlbumRef
-	1,  // 15: kookbox.v1.Search.filter:type_name -> kookbox.v1.SearchFilter
-	9,  // 16: kookbox.v1.Browse.node:type_name -> kookbox.v1.BrowseNode
-	1,  // 17: kookbox.v1.Browse.filter:type_name -> kookbox.v1.SearchFilter
-	0,  // 18: kookbox.v1.BrowseNode.kind:type_name -> kookbox.v1.BrowseKind
-	11, // 19: kookbox.v1.BrowseResult.nodes:type_name -> kookbox.v1.LibraryNode
-	38, // 20: kookbox.v1.BrowseResult.tracks:type_name -> kookbox.v1.Track
-	9,  // 21: kookbox.v1.LibraryNode.ref:type_name -> kookbox.v1.BrowseNode
-	37, // 22: kookbox.v1.LibraryNode.album:type_name -> kookbox.v1.AlbumRef
-	39, // 23: kookbox.v1.Vote.choice:type_name -> kookbox.v1.VoteChoice
-	40, // 24: kookbox.v1.Ban.target:type_name -> kookbox.v1.BanTarget
-	40, // 25: kookbox.v1.Unban.target:type_name -> kookbox.v1.BanTarget
-	41, // 26: kookbox.v1.SetPolicy.spec:type_name -> kookbox.v1.PolicySpec
-	35, // 27: kookbox.v1.Result.error:type_name -> kookbox.v1.Error
-	21, // 28: kookbox.v1.Result.join_room:type_name -> kookbox.v1.JoinRoomResult
-	22, // 29: kookbox.v1.Result.request:type_name -> kookbox.v1.RequestResult
-	33, // 30: kookbox.v1.Result.search:type_name -> kookbox.v1.SearchResult
-	23, // 31: kookbox.v1.Result.skip:type_name -> kookbox.v1.SkipResult
-	24, // 32: kookbox.v1.Result.vote:type_name -> kookbox.v1.VoteResult
-	25, // 33: kookbox.v1.Result.set_transport:type_name -> kookbox.v1.SetTransportResult
-	26, // 34: kookbox.v1.Result.set_volume:type_name -> kookbox.v1.SetVolumeResult
-	27, // 35: kookbox.v1.Result.ban:type_name -> kookbox.v1.BanResult
-	28, // 36: kookbox.v1.Result.unban:type_name -> kookbox.v1.UnbanResult
-	29, // 37: kookbox.v1.Result.set_policy:type_name -> kookbox.v1.SetPolicyResult
-	30, // 38: kookbox.v1.Result.set_room_time_zone:type_name -> kookbox.v1.SetRoomTimeZoneResult
-	32, // 39: kookbox.v1.Result.update_room_theme:type_name -> kookbox.v1.UpdateRoomThemeResult
-	10, // 40: kookbox.v1.Result.browse:type_name -> kookbox.v1.BrowseResult
-	38, // 41: kookbox.v1.SearchResult.tracks:type_name -> kookbox.v1.Track
-	34, // 42: kookbox.v1.SearchResult.groups:type_name -> kookbox.v1.SearchGroup
-	38, // 43: kookbox.v1.SearchGroup.tracks:type_name -> kookbox.v1.Track
-	2,  // 44: kookbox.v1.SearchGroup.status:type_name -> kookbox.v1.SearchGroupStatus
-	3,  // 45: kookbox.v1.Error.code:type_name -> kookbox.v1.ErrorCode
-	46, // [46:46] is the sub-list for method output_type
-	46, // [46:46] is the sub-list for method input_type
-	46, // [46:46] is the sub-list for extension type_name
-	46, // [46:46] is the sub-list for extension extendee
-	0,  // [0:46] is the sub-list for field type_name
+	33, // 13: kookbox.v1.Command.put_room_event:type_name -> kookbox.v1.PutRoomEvent
+	35, // 14: kookbox.v1.Command.delete_room_event:type_name -> kookbox.v1.DeleteRoomEvent
+	37, // 15: kookbox.v1.Command.list_room_events:type_name -> kookbox.v1.ListRoomEvents
+	39, // 16: kookbox.v1.Command.set_track_seasons:type_name -> kookbox.v1.SetTrackSeasons
+	44, // 17: kookbox.v1.Request.track:type_name -> kookbox.v1.TrackRef
+	45, // 18: kookbox.v1.Request.album:type_name -> kookbox.v1.AlbumRef
+	1,  // 19: kookbox.v1.Search.filter:type_name -> kookbox.v1.SearchFilter
+	9,  // 20: kookbox.v1.Browse.node:type_name -> kookbox.v1.BrowseNode
+	1,  // 21: kookbox.v1.Browse.filter:type_name -> kookbox.v1.SearchFilter
+	0,  // 22: kookbox.v1.BrowseNode.kind:type_name -> kookbox.v1.BrowseKind
+	11, // 23: kookbox.v1.BrowseResult.nodes:type_name -> kookbox.v1.LibraryNode
+	46, // 24: kookbox.v1.BrowseResult.tracks:type_name -> kookbox.v1.Track
+	9,  // 25: kookbox.v1.LibraryNode.ref:type_name -> kookbox.v1.BrowseNode
+	45, // 26: kookbox.v1.LibraryNode.album:type_name -> kookbox.v1.AlbumRef
+	47, // 27: kookbox.v1.Vote.choice:type_name -> kookbox.v1.VoteChoice
+	48, // 28: kookbox.v1.Ban.target:type_name -> kookbox.v1.BanTarget
+	48, // 29: kookbox.v1.Unban.target:type_name -> kookbox.v1.BanTarget
+	49, // 30: kookbox.v1.SetPolicy.spec:type_name -> kookbox.v1.PolicySpec
+	43, // 31: kookbox.v1.Result.error:type_name -> kookbox.v1.Error
+	21, // 32: kookbox.v1.Result.join_room:type_name -> kookbox.v1.JoinRoomResult
+	22, // 33: kookbox.v1.Result.request:type_name -> kookbox.v1.RequestResult
+	41, // 34: kookbox.v1.Result.search:type_name -> kookbox.v1.SearchResult
+	23, // 35: kookbox.v1.Result.skip:type_name -> kookbox.v1.SkipResult
+	24, // 36: kookbox.v1.Result.vote:type_name -> kookbox.v1.VoteResult
+	25, // 37: kookbox.v1.Result.set_transport:type_name -> kookbox.v1.SetTransportResult
+	26, // 38: kookbox.v1.Result.set_volume:type_name -> kookbox.v1.SetVolumeResult
+	27, // 39: kookbox.v1.Result.ban:type_name -> kookbox.v1.BanResult
+	28, // 40: kookbox.v1.Result.unban:type_name -> kookbox.v1.UnbanResult
+	29, // 41: kookbox.v1.Result.set_policy:type_name -> kookbox.v1.SetPolicyResult
+	30, // 42: kookbox.v1.Result.set_room_time_zone:type_name -> kookbox.v1.SetRoomTimeZoneResult
+	32, // 43: kookbox.v1.Result.update_room_theme:type_name -> kookbox.v1.UpdateRoomThemeResult
+	10, // 44: kookbox.v1.Result.browse:type_name -> kookbox.v1.BrowseResult
+	34, // 45: kookbox.v1.Result.put_room_event:type_name -> kookbox.v1.PutRoomEventResult
+	36, // 46: kookbox.v1.Result.delete_room_event:type_name -> kookbox.v1.DeleteRoomEventResult
+	38, // 47: kookbox.v1.Result.list_room_events:type_name -> kookbox.v1.ListRoomEventsResult
+	40, // 48: kookbox.v1.Result.set_track_seasons:type_name -> kookbox.v1.SetTrackSeasonsResult
+	50, // 49: kookbox.v1.PutRoomEvent.event:type_name -> kookbox.v1.RoomEvent
+	50, // 50: kookbox.v1.ListRoomEventsResult.events:type_name -> kookbox.v1.RoomEvent
+	44, // 51: kookbox.v1.SetTrackSeasons.track:type_name -> kookbox.v1.TrackRef
+	51, // 52: kookbox.v1.SetTrackSeasons.seasons:type_name -> kookbox.v1.TrackSeason
+	46, // 53: kookbox.v1.SearchResult.tracks:type_name -> kookbox.v1.Track
+	42, // 54: kookbox.v1.SearchResult.groups:type_name -> kookbox.v1.SearchGroup
+	46, // 55: kookbox.v1.SearchGroup.tracks:type_name -> kookbox.v1.Track
+	2,  // 56: kookbox.v1.SearchGroup.status:type_name -> kookbox.v1.SearchGroupStatus
+	3,  // 57: kookbox.v1.Error.code:type_name -> kookbox.v1.ErrorCode
+	58, // [58:58] is the sub-list for method output_type
+	58, // [58:58] is the sub-list for method input_type
+	58, // [58:58] is the sub-list for extension type_name
+	58, // [58:58] is the sub-list for extension extendee
+	0,  // [0:58] is the sub-list for field type_name
 }
 
 func init() { file_kookbox_v1_command_proto_init() }
@@ -2889,6 +3400,10 @@ func file_kookbox_v1_command_proto_init() {
 		(*Command_SetRoomTimeZone)(nil),
 		(*Command_UpdateRoomTheme)(nil),
 		(*Command_Browse)(nil),
+		(*Command_PutRoomEvent)(nil),
+		(*Command_DeleteRoomEvent)(nil),
+		(*Command_ListRoomEvents)(nil),
+		(*Command_SetTrackSeasons)(nil),
 	}
 	file_kookbox_v1_command_proto_msgTypes[2].OneofWrappers = []any{
 		(*Request_Track)(nil),
@@ -2918,15 +3433,19 @@ func file_kookbox_v1_command_proto_init() {
 		(*Result_SetRoomTimeZone)(nil),
 		(*Result_UpdateRoomTheme)(nil),
 		(*Result_Browse)(nil),
+		(*Result_PutRoomEvent)(nil),
+		(*Result_DeleteRoomEvent)(nil),
+		(*Result_ListRoomEvents)(nil),
+		(*Result_SetTrackSeasons)(nil),
 	}
-	file_kookbox_v1_command_proto_msgTypes[31].OneofWrappers = []any{}
+	file_kookbox_v1_command_proto_msgTypes[39].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kookbox_v1_command_proto_rawDesc), len(file_kookbox_v1_command_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   32,
+			NumMessages:   40,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

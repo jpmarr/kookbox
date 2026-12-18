@@ -22,6 +22,10 @@ message Command {
     SetRoomTimeZone set_room_time_zone = 20;
     UpdateRoomTheme update_room_theme = 21;
     Browse browse = 22;
+    PutRoomEvent put_room_event = 23;
+    DeleteRoomEvent delete_room_event = 24;
+    ListRoomEvents list_room_events = 25;
+    SetTrackSeasons set_track_seasons = 26;
   }
 }
 
@@ -178,6 +182,10 @@ message Result {
     SetRoomTimeZoneResult set_room_time_zone = 21;
     UpdateRoomThemeResult update_room_theme = 22;
     BrowseResult browse = 23;
+    PutRoomEventResult put_room_event = 24;
+    DeleteRoomEventResult delete_room_event = 25;
+    ListRoomEventsResult list_room_events = 26;
+    SetTrackSeasonsResult set_track_seasons = 27;
   }
 }
 
@@ -217,6 +225,34 @@ message UpdateRoomTheme {
 }
 
 message UpdateRoomThemeResult {}
+
+// Creates or replaces the event with the same id; patch_json is validated strictly against the room's skin.
+message PutRoomEvent {
+  RoomEvent event = 1;
+}
+
+message PutRoomEventResult {}
+
+message DeleteRoomEvent {
+  string id = 1;
+}
+
+message DeleteRoomEventResult {}
+
+message ListRoomEvents {}
+
+message ListRoomEventsResult {
+  repeated RoomEvent events = 1;
+  repeated string active_ids = 2;
+}
+
+// Replaces a track's seasons in this room; none makes it play all year.
+message SetTrackSeasons {
+  TrackRef track = 1;
+  repeated TrackSeason seasons = 2;
+}
+
+message SetTrackSeasonsResult {}
 
 // Non-merged searches also fill tracks, total and page from their single group.
 message SearchResult {
