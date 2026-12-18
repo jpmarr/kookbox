@@ -73,7 +73,7 @@ func (q *Queries) HasLocalFiles(ctx context.Context) (bool, error) {
 }
 
 const listAlbumFiles = `-- name: ListAlbumFiles :many
-SELECT lf.path, lf.has_picture
+SELECT lf.path, lf.has_picture, lf.size, lf.mtime_ns
 FROM tracks t
 JOIN local_files lf ON lf.track_id = t.id
 WHERE t.album_id = ? AND t.removed_at IS NULL
@@ -83,6 +83,8 @@ ORDER BY ifnull(t.disc_no, 0), ifnull(t.track_no, 0), lf.path
 type ListAlbumFilesRow struct {
 	Path       string
 	HasPicture int64
+	Size       int64
+	MtimeNs    int64
 }
 
 func (q *Queries) ListAlbumFiles(ctx context.Context, albumID sql.NullInt64) ([]ListAlbumFilesRow, error) {
@@ -94,7 +96,12 @@ func (q *Queries) ListAlbumFiles(ctx context.Context, albumID sql.NullInt64) ([]
 	items := []ListAlbumFilesRow{}
 	for rows.Next() {
 		var i ListAlbumFilesRow
-		if err := rows.Scan(&i.Path, &i.HasPicture); err != nil {
+		if err := rows.Scan(
+			&i.Path,
+			&i.HasPicture,
+			&i.Size,
+			&i.MtimeNs,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

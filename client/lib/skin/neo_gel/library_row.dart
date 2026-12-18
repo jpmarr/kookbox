@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/core_tokens.dart';
+import '../../ui/source_badge.dart';
 import '../skin.dart';
 import '../skin_scope.dart';
 import '../star_rater.dart';
@@ -88,12 +91,72 @@ class NeoGelLibraryRow extends StatelessWidget {
           LibraryRowKind.loose ||
           LibraryRowKind.track:
         return LayoutBuilder(
-          builder: (context, c) => _item(context, compact: c.maxWidth < 480),
+          builder: (context, c) => _item(context, c.maxWidth),
         );
     }
   }
 
-  Widget _item(BuildContext context, {required bool compact}) {
+  double _textWidth(BuildContext context, String text, TextStyle style) =>
+      TextPainter.computeWidth(
+        text: TextSpan(
+          text: text,
+          style: DefaultTextStyle.of(context).style
+              .merge(style)
+              .merge(
+                TextStyle(
+                  fontWeight: MediaQuery.boldTextOf(context)
+                      ? FontWeight.bold
+                      : null,
+                  letterSpacing: MediaQuery.maybeLetterSpacingOverrideOf(
+                    context,
+                  ),
+                  wordSpacing: MediaQuery.maybeWordSpacingOverrideOf(context),
+                ),
+              ),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      );
+
+  double _pillsWidth(
+    BuildContext context,
+    List<(String, Color, IconData?)> statuses,
+  ) => statuses.fold(
+    0.0,
+    (w, s) =>
+        w +
+        23 +
+        (s.$3 == null ? 0 : 14) +
+        _textWidth(context, s.$1, figtree(10.5, 750, s.$2)),
+  );
+
+  double _titleReserve(BuildContext context) =>
+      96 * MediaQuery.textScalerOf(context).scale(14) / 14;
+
+  bool _requestFits(BuildContext context, double maxWidth) {
+    if (!d.requestable) return true;
+    final request =
+        6 +
+        math.max(
+          56.0,
+          _textWidth(context, 'Request', figtree(12.5, 750, Colors.white)) + 28,
+        );
+    final fixed =
+        20.0 +
+        20 * d.depth +
+        2 +
+        16 +
+        42 +
+        (d.stars > 0 ? 48 : 0) +
+        (d.sourceBadge != null ? 2 * spotifyMinSize : 0) +
+        (d.menu ? 52 : 0);
+    return maxWidth - fixed - request >= _titleReserve(context);
+  }
+
+  Widget _item(BuildContext context, double maxWidth) {
+    final compact = maxWidth < 480;
+    final iconRequest = compact || !_requestFits(context, maxWidth);
     final t = context.tokens;
     final muted = glassWhite(t, .58);
     final banned = d.banned != null;
@@ -118,7 +181,7 @@ class NeoGelLibraryRow extends StatelessWidget {
       if (d.queued case final q?) (q, t.color(NgTk.keep), Icons.queue_music),
       if (d.banned case final b?) (b, t.color(Tk.danger), Icons.block),
     ];
-    final subtitle = compact && statuses.isNotEmpty
+    Widget? subtitle(bool fold) => fold && statuses.isNotEmpty
         ? Text.rich(
             TextSpan(
               children:
@@ -171,27 +234,41 @@ class NeoGelLibraryRow extends StatelessWidget {
                   SizedBox(width: 32, child: Center(child: leading)),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          d.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: figtree(
-                            top || isTrack ? 14 : 13.5,
-                            top ? 700 : 600,
-                            titleColour,
-                          ),
-                        ),
-                        ?subtitle,
-                      ],
+                    child: LayoutBuilder(
+                      builder: (context, inner) {
+                        final fold =
+                            compact ||
+                            _pillsWidth(context, statuses) >
+                                inner.maxWidth - _titleReserve(context);
+                        return Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    d.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: figtree(
+                                      top || isTrack ? 14 : 13.5,
+                                      top ? 700 : 600,
+                                      titleColour,
+                                    ),
+                                  ),
+                                  ?subtitle(fold),
+                                ],
+                              ),
+                            ),
+                            if (!fold)
+                              for (final (label, colour, icon) in statuses)
+                                _Pill(label, colour, icon: icon),
+                          ],
+                        );
+                      },
                     ),
                   ),
-                  if (!compact)
-                    for (final (label, colour, icon) in statuses)
-                      _Pill(label, colour, icon: icon),
                   if (d.stars > 0)
                     StarRater(
                       key: const Key('row-stars'),
@@ -209,7 +286,7 @@ class NeoGelLibraryRow extends StatelessWidget {
                     _RequestButton(
                       onPressed: d.onRequest,
                       hint: d.requestHint,
-                      compact: compact,
+                      compact: iconRequest,
                     ),
                   ],
                   if (d.menu && !compact) const SizedBox(width: 52),

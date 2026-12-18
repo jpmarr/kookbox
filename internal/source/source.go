@@ -37,10 +37,11 @@ type TrackRef struct {
 	ID     string
 }
 
-// ArtRef identifies artwork within one source.
+// ArtRef identifies artwork within one source. Rev changes the URL when the image changes under the same ID.
 type ArtRef struct {
 	Source string
 	ID     string
+	Rev    string
 }
 
 // Path is the server URL that proxies this artwork, or "" for no artwork.
@@ -48,7 +49,11 @@ func (r *ArtRef) Path() string {
 	if r == nil || r.Source == "" || r.ID == "" {
 		return ""
 	}
-	return "/art/" + url.PathEscape(r.Source) + "/" + url.PathEscape(r.ID)
+	p := "/art/" + url.PathEscape(r.Source) + "/" + url.PathEscape(r.ID)
+	if r.Rev != "" {
+		p += "?v=" + url.QueryEscape(r.Rev)
+	}
+	return p
 }
 
 // NodeKind is the type of a browse node.

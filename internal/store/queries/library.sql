@@ -71,7 +71,7 @@ UPDATE tracks SET updated_at = @now, removed_at = @now WHERE id = @id AND remove
 -- name: GetTrackView :one
 SELECT t.id, t.source, t.source_ref, t.title, t.artist_id, t.album_id, t.disc_no, t.track_no, t.duration_ms, t.year,
     t.isrc, t.removed_at, t.admitted, t.art_ref,
-    ar.name AS artist_name, al.title AS album_title, al.art_path AS album_art_path
+    ar.name AS artist_name, al.title AS album_title, al.art_path AS album_art_path, al.art_rev AS album_art_rev
 FROM tracks t
 LEFT JOIN artists ar ON ar.id = t.artist_id
 LEFT JOIN albums al ON al.id = t.album_id
@@ -79,7 +79,7 @@ WHERE t.id = ?;
 
 -- name: ListAlbumTrackViews :many
 SELECT t.id, t.source, t.source_ref, t.title, t.artist_id, t.album_id, t.duration_ms, t.art_ref,
-    ar.name AS artist_name, al.title AS album_title, al.art_path AS album_art_path
+    ar.name AS artist_name, al.title AS album_title, al.art_path AS album_art_path, al.art_rev AS album_art_rev
 FROM tracks t
 LEFT JOIN artists ar ON ar.id = t.artist_id
 LEFT JOIN albums al ON al.id = t.album_id
@@ -87,10 +87,11 @@ WHERE t.album_id = @album_id AND t.source = @source AND t.removed_at IS NULL AND
 ORDER BY ifnull(t.disc_no, 0), ifnull(t.track_no, 0), t.title, t.id;
 
 -- name: SetAlbumArt :execrows
-UPDATE albums SET art_path = @art_path WHERE id = @id AND art_path IS NOT @art_path;
+UPDATE albums SET art_path = @art_path, art_rev = @art_rev
+WHERE id = @id AND (art_path IS NOT @art_path OR art_rev IS NOT @art_rev);
 
 -- name: GetAlbumArt :one
-SELECT art_path FROM albums WHERE id = ?;
+SELECT art_path, art_rev FROM albums WHERE id = ?;
 
 -- name: SetTrackArt :execrows
 UPDATE tracks SET art_ref = @art_ref WHERE id = @id AND art_ref IS NULL AND removed_at IS NULL;

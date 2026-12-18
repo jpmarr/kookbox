@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter/services.dart';
@@ -1174,64 +1175,153 @@ void main() {
     },
   );
 
-  for (final skin in ['neo-gel', 'minimal']) {
-    for (final width in [
-      360.0,
-      if (skin == 'minimal') ...[490.0, 550.0, 640.0],
-    ]) {
-      for (final source in ['spotify', 'local']) {
-        testWidgets(
-          'a deep $skin $source row fits ${width}px with every badge',
-          (tester) async {
-            tester.view.physicalSize = Size(width, 640);
-            tester.view.devicePixelRatio = 1;
-            addTearDown(tester.view.reset);
-            final t =
-                _t(source, 's1', added: DateTime.now().millisecondsSinceEpoch)
-                  ..link = source == 'spotify'
-                      ? 'https://open.spotify.com/track/s1'
-                      : '';
-            await pumpSkinned(
-              tester,
-              MediaQuery.withClampedTextScaling(
-                minScaleFactor: 1.3,
-                maxScaleFactor: 1.3,
-                child: Builder(
-                  builder: (context) => SizedBox(
-                    height: 80,
-                    child: context.skin.libraryRow(
-                      context,
-                      LibraryRowData(
-                        kind: LibraryRowKind.track,
-                        title: 'A rather long track title that goes on',
-                        subtitle: '3m',
-                        depth: 2,
-                        track: t,
-                        queued: 'Requested',
-                        isNew: true,
-                        banned: 'Banned until Mon 8:00 AM',
-                        requestable: true,
-                        onRequest: () {},
-                        sourceBadge: SourceBadge(t),
-                        menu: true,
-                      ),
-                    ),
+  group('row fit', () {
+    setUpAll(() async {
+      final font = File('assets/fonts/Figtree-Variable.ttf').readAsBytesSync();
+      await (FontLoader(
+        'Figtree',
+      )..addFont(Future.value(ByteData.sublistView(font)))).load();
+    });
+
+    Future<void> pumpRow(
+      WidgetTester tester, {
+      required String skin,
+      required double width,
+      required double scale,
+      String source = 'spotify',
+      bool banned = true,
+      bool spaced = false,
+    }) async {
+      tester.view.physicalSize = Size(width, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final t = _t(source, 's1', added: DateTime.now().millisecondsSinceEpoch)
+        ..rating = 3
+        ..link = source == 'spotify' ? 'https://open.spotify.com/track/s1' : '';
+      await pumpSkinned(
+        tester,
+        MediaQuery.withClampedTextScaling(
+          minScaleFactor: scale,
+          maxScaleFactor: scale,
+          child: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQueryData(
+                size: MediaQuery.sizeOf(context),
+                textScaler: MediaQuery.textScalerOf(context),
+                letterSpacingOverride: spaced ? 4 : null,
+                wordSpacingOverride: spaced ? 6 : null,
+              ),
+              child: SizedBox(
+                height: MediaQuery.textScalerOf(context)
+                    .scale(context.skin.libraryRowExtent),
+                child: context.skin.libraryRow(
+                  context,
+                  LibraryRowData(
+                    kind: LibraryRowKind.track,
+                    title: 'A rather long track title that goes on',
+                    subtitle: '3m',
+                    depth: 2,
+                    track: t,
+                    queued: 'Requested',
+                    isNew: true,
+                    banned: banned ? 'Banned until Mon 8:00 AM' : null,
+                    requestable: true,
+                    onRequest: () {},
+                    sourceBadge: SourceBadge(t),
+                    menu: true,
                   ),
                 ),
               ),
-              skin: skin,
+            ),
+          ),
+        ),
+        skin: skin,
+      );
+      await tester.pump();
+    }
+
+    Finder folded() => find.byWidgetPredicate(
+      (w) => w is RichText && w.text.toPlainText().contains(' · '),
+    );
+
+    for (final skin in ['neo-gel', 'minimal']) {
+      for (final scale in [1.3, 2.0]) {
+        for (final width in [360.0, 480.0, 490.0, 550.0, 640.0, 800.0]) {
+          for (final source in ['spotify', 'local']) {
+            testWidgets(
+              'a deep $skin $source row fits ${width}px at ${scale}x with every badge',
+              (tester) async {
+                await pumpRow(
+                  tester,
+                  skin: skin,
+                  width: width,
+                  scale: scale,
+                  source: source,
+                );
+                expect(tester.takeException(), isNull);
+                expect(
+                  find.textContaining(
+                    RegExp('requested', caseSensitive: false),
+                    findRichText: true,
+                  ),
+                  findsOneWidget,
+                );
+              },
             );
-            await tester.pump();
-            expect(tester.takeException(), isNull);
-            expect(
-              find.textContaining(RegExp('requested', caseSensitive: false)),
-              findsOneWidget,
-            );
-          },
-        );
+          }
+        }
       }
     }
-  }
+
+    testWidgets('neo-gel keeps status pills when a wide row has room', (
+      tester,
+    ) async {
+      await pumpRow(
+        tester,
+        skin: 'neo-gel',
+        width: 800,
+        scale: 1,
+        banned: false,
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('Requested'), findsOneWidget);
+      expect(folded(), findsNothing);
+      expect(find.widgetWithText(FilledButton, 'Request'), findsOneWidget);
+    });
+
+    testWidgets('neo-gel folds statuses into the subtitle when pills crowd', (
+      tester,
+    ) async {
+      await pumpRow(tester, skin: 'neo-gel', width: 550, scale: 1.3);
+      expect(tester.takeException(), isNull);
+      expect(folded(), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Request'), findsOneWidget);
+    });
+
+    testWidgets('neo-gel folds statuses under accessibility text spacing', (
+      tester,
+    ) async {
+      await pumpRow(
+        tester,
+        skin: 'neo-gel',
+        width: 800,
+        scale: 1,
+        spaced: true,
+      );
+      expect(tester.takeException(), isNull);
+      expect(folded(), findsOneWidget);
+    });
+
+    testWidgets('neo-gel uses the icon Request button for huge text', (
+      tester,
+    ) async {
+      await pumpRow(tester, skin: 'neo-gel', width: 490, scale: 3);
+      expect(tester.takeException(), isNull);
+      expect(folded(), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Request'), findsNothing);
+      expect(find.byTooltip('Request'), findsOneWidget);
+    });
+  });
 
   testWidgets('a compact artist row without a subtitle has no stray dot', (
     tester,

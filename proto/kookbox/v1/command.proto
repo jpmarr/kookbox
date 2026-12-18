@@ -30,6 +30,7 @@ message Command {
     ListCharts list_charts = 29;
     GetChart get_chart = 30;
     ClearDedication clear_dedication = 31;
+    GetStats get_stats = 32;
   }
 }
 
@@ -176,6 +177,24 @@ message GetChartResult {
   string parent_avatar = 4;
 }
 
+// Counts what happened in the joined room to a track, a library album or artist, or a user's requests.
+// Targets nothing has happened to, including remote tracks the server has never seen, count zero.
+message GetStats {
+  oneof target {
+    TrackRef track = 10;
+    // ALBUM, or ARTIST with an id: its loose tracks and the tracks of its albums, as browsed.
+    BrowseNode node = 11;
+    string user_id = 12;
+  }
+}
+
+message GetStatsResult {
+  uint32 played = 1;
+  uint32 requested = 2;
+  uint32 skipped = 3;
+  uint32 voted_off = 4;
+}
+
 enum ChartEntity {
   CHART_ENTITY_UNSPECIFIED = 0;
   CHART_ENTITY_TRACK = 1;
@@ -279,6 +298,7 @@ message Result {
     ListChartsResult list_charts = 30;
     GetChartResult get_chart = 31;
     ClearDedicationResult clear_dedication = 32;
+    GetStatsResult get_stats = 33;
   }
 }
 

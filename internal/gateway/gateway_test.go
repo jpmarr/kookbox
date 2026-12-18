@@ -770,6 +770,16 @@ func (f *fakeCharter) GetChart(_ context.Context, _ auth.Principal, room string,
 	return &kookboxv1.GetChartResult{Title: "Narky Chart " + q.GetParentId()}, nil
 }
 
+func (f *fakeCharter) GetStats(_ context.Context, _ auth.Principal, room string, q *kookboxv1.GetStats) (*kookboxv1.GetStatsResult, *kookboxv1.Error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.room = room
+	if q.GetUserId() != "u1" {
+		return nil, &kookboxv1.Error{Code: kookboxv1.ErrorCode_ERROR_CODE_INVALID}
+	}
+	return &kookboxv1.GetStatsResult{Played: 1, Requested: 2, Skipped: 3, VotedOff: 4}, nil
+}
+
 func TestCharts(t *testing.T) {
 	list := &kookboxv1.Command{Id: "1", Kind: &kookboxv1.Command_ListCharts{ListCharts: &kookboxv1.ListCharts{}}}
 	_, plain := newServer(t, Config{Hub: fakeHub{"r1": newFakeRoom("r1")}})
@@ -777,6 +787,10 @@ func TestCharts(t *testing.T) {
 	c.send(list)
 	if res := c.result(); res.GetError().GetCode() != kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE {
 		t.Fatalf("without a charter: %v", res)
+	}
+	c.send(&kookboxv1.Command{Id: "1s", Kind: &kookboxv1.Command_GetStats{GetStats: &kookboxv1.GetStats{}}})
+	if res := c.result(); res.GetError().GetCode() != kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE {
+		t.Fatalf("stats without a charter: %v", res)
 	}
 
 	ch := &fakeCharter{}
@@ -805,6 +819,21 @@ func TestCharts(t *testing.T) {
 	}
 	if res := get("4", "nope"); res.GetError().GetCode() != kookboxv1.ErrorCode_ERROR_CODE_INVALID {
 		t.Fatalf("unknown chart %v", res)
+	}
+	stats := func(id, user string) *kookboxv1.Result {
+		c.send(&kookboxv1.Command{Id: id, Kind: &kookboxv1.Command_GetStats{GetStats: &kookboxv1.GetStats{Target: &kookboxv1.GetStats_UserId{UserId: user}}}})
+		for {
+			if res := c.mustRecv().GetResult(); res != nil && res.GetCommandId() == id {
+				return res
+			}
+		}
+	}
+	want := &kookboxv1.GetStatsResult{Played: 1, Requested: 2, Skipped: 3, VotedOff: 4}
+	if res := stats("5", "u1"); !proto.Equal(res.GetGetStats(), want) {
+		t.Fatalf("stats %v", res)
+	}
+	if res := stats("6", "nope"); res.GetError().GetCode() != kookboxv1.ErrorCode_ERROR_CODE_INVALID {
+		t.Fatalf("bad stats target %v", res)
 	}
 	ch.mu.Lock()
 	defer ch.mu.Unlock()

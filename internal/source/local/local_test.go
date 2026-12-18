@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -141,12 +142,25 @@ func TestSearchResolveAndSidecarArt(t *testing.T) {
 		t.Fatalf("search %+v %v", res, err)
 	}
 	hit := res.Tracks[0]
-	if hit.Artist != "David Bowie" || hit.Album != "Low" || hit.Art == nil || hit.Ref.Source != "local" {
-		t.Errorf("hit %+v", hit)
+	if hit.Artist != "David Bowie" || hit.Album != "Low" || hit.Art == nil || hit.Art.Rev == "" || hit.Ref.Source != "local" {
+		t.Fatalf("hit %+v", hit)
 	}
 	tr, err := src.Resolve(ctx, hit.Ref)
 	if err != nil || tr.ISRC != "GBAYE7700001" || tr.Duration != 100*time.Second {
 		t.Fatalf("resolve %+v %v", tr, err)
+	}
+	lib, err := src.SearchLibrary(ctx, LibraryQuery{Text: "bowie speed"}, source.Page{Limit: 5})
+	if err != nil || len(lib.Tracks) != 1 {
+		t.Fatalf("library search %+v %v", lib, err)
+	}
+	album, err := src.Browse(ctx, source.NodeRef{Source: "local", Kind: source.NodeAlbum, ID: tr.Art.ID}, source.Page{Limit: 5})
+	if err != nil || len(album.Tracks) != 1 {
+		t.Fatalf("browse album %+v %v", album, err)
+	}
+	for _, got := range []*source.ArtRef{tr.Art, lib.Tracks[0].Art, album.Tracks[0].Art} {
+		if want := hit.Art.Path(); got == nil || got.Path() != want || !strings.Contains(want, "?v=") {
+			t.Errorf("art %+v, want path %q", got, want)
+		}
 	}
 	r, typ, err := src.Art(ctx, *tr.Art)
 	if err != nil {

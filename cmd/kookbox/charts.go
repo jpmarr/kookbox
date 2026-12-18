@@ -23,6 +23,10 @@ type chartStore interface {
 	Chart(ctx context.Context, roomID int64, chartID, parentID string, loc *time.Location) (store.Chart, string, []store.ChartEntry, error)
 	GetTrackIDBySourceRef(ctx context.Context, arg db.GetTrackIDBySourceRefParams) (int64, error)
 	GetTrack(ctx context.Context, id int64) (db.Track, error)
+	TrackStats(ctx context.Context, roomID, trackID int64) (store.Stats, error)
+	AlbumStats(ctx context.Context, roomID, albumID int64) (store.Stats, error)
+	ArtistStats(ctx context.Context, roomID, artistID int64) (store.Stats, error)
+	UserStats(ctx context.Context, roomID int64, userID string) (store.Stats, error)
 }
 
 type charter struct {
@@ -46,7 +50,7 @@ func chartInfo(c store.Chart) *kookboxv1.ChartInfo {
 
 func (c *charter) joined(ctx context.Context, p auth.Principal, slug string) (db.Room, *kookboxv1.Error) {
 	if slug == "" {
-		return db.Room{}, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "join a room to see charts")
+		return db.Room{}, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "join a room first")
 	}
 	r, err := c.st.GetRoomBySlug(ctx, slug)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -151,4 +155,57 @@ func (c *charter) trackParent(ctx context.Context, ref *kookboxv1.TrackRef) (str
 		return "", searchErr(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")
 	}
 	return strconv.FormatInt(id, 10), nil
+}
+
+// GetStats counts what happened in the joined room to a track, album, artist or user's requests.
+func (c *charter) GetStats(ctx context.Context, p auth.Principal, slug string, q *kookboxv1.GetStats) (*kookboxv1.GetStatsResult, *kookboxv1.Error) {
+	r, e := c.joined(ctx, p, slug)
+	if e != nil {
+		return nil, e
+	}
+	var (
+		st  store.Stats
+		err error
+	)
+	switch t := q.GetTarget().(type) {
+	case *kookboxv1.GetStats_Track:
+		if _, ok := trackTarget(t.Track); !ok {
+			return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown track")
+		}
+		var id int64
+		id, err = c.trackID(ctx, t.Track)
+		switch {
+		case errors.Is(err, sql.ErrNoRows) && t.Track.GetSource() == library.Source:
+			return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown track")
+		case errors.Is(err, sql.ErrNoRows):
+			return &kookboxv1.GetStatsResult{}, nil
+		case err == nil:
+			st, err = c.st.TrackStats(ctx, r.ID, id)
+		}
+	case *kookboxv1.GetStats_Node:
+		id, perr := strconv.ParseInt(t.Node.GetId(), 10, 64)
+		switch kind := t.Node.GetKind(); {
+		case perr != nil || id <= 0:
+			return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown library node")
+		case kind == kookboxv1.BrowseKind_BROWSE_KIND_ALBUM:
+			st, err = c.st.AlbumStats(ctx, r.ID, id)
+		case kind == kookboxv1.BrowseKind_BROWSE_KIND_ARTIST:
+			st, err = c.st.ArtistStats(ctx, r.ID, id)
+		default:
+			return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown library node")
+		}
+	case *kookboxv1.GetStats_UserId:
+		if t.UserId == "" {
+			return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown user")
+		}
+		st, err = c.st.UserStats(ctx, r.ID, t.UserId)
+	default:
+		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "nothing to count")
+	}
+	if err != nil {
+		c.log.Error("stats failed", "err", err)
+		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")
+	}
+	return &kookboxv1.GetStatsResult{Played: uint32(st.Played), Requested: uint32(st.Requested), Skipped: uint32(st.Skipped),
+		VotedOff: uint32(st.VotedOff)}, nil
 }
