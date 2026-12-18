@@ -114,8 +114,12 @@ mixin QueueFx<T extends StatefulWidget> on State<T> {
         ..remove(e.id)
         ..add(e.id);
     }
-    while (_seen.length > 400) {
-      _seen.remove(_seen.first);
+    if (_seen.length > 400) {
+      // Queued requests stay, or an update on one would fly again.
+      final shown = {
+        for (final e in [?view.nowPlaying, ...view.queue]) e.id,
+      };
+      _seen.removeWhere((id) => !shown.contains(id));
     }
     if (_avatars.length > 100) {
       final shown = {for (final e in view.queue) e.id};
