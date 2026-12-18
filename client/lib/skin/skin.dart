@@ -276,12 +276,15 @@ class AvatarData {
     required this.colour,
     required this.initial,
     required this.size,
+    this.image,
   });
 
   final IconData? icon;
   final Color colour;
   final String initial;
   final double size;
+
+  final ImageProvider? image;
 }
 
 class ChartRowData {

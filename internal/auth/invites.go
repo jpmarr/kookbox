@@ -166,6 +166,7 @@ type redeemed struct {
 	stale    bool
 	owner    bool
 	name     string
+	avatar   string
 	mem      member
 }
 
@@ -207,8 +208,8 @@ func (s *Service) Redeem(ctx context.Context, r Redemption) (Joined, error) {
 		return Joined{}, err
 	}
 	s.access.setUser(out.Principal.UserID, out.name, out.owner)
-	if r.Avatar != "" && r.Avatar != s.access.Avatar(out.Principal.UserID) {
-		s.access.setAvatar(out.Principal.UserID, r.Avatar)
+	if out.avatar != "" && out.avatar != s.access.Avatar(out.Principal.UserID) {
+		s.access.setAvatar(out.Principal.UserID, out.avatar)
 		if r.Existing != nil {
 			s.profileChanged(out.Principal.UserID)
 		}
@@ -254,7 +255,17 @@ func (s *Service) redeemTx(ctx context.Context, q *db.Queries, hash []byte, r Re
 	}
 	out.name = name
 	out.Principal.ServerOwner = out.Principal.ServerOwner || out.owner
-	if err := q.UpsertUser(ctx, db.UpsertUserParams{ID: out.Principal.UserID, Name: name, ServerOwner: flag(out.owner), Avatar: nullString(r.Avatar), CreatedAt: now}); err != nil {
+	out.avatar = r.Avatar
+	if who != nil && out.avatar != "" {
+		u, err := q.GetUser(ctx, who.UserID)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if hash, _, ok := splitPicture(u.Avatar.String); ok {
+			out.avatar = pictureAvatar(hash, out.avatar)
+		}
+	}
+	if err := q.UpsertUser(ctx, db.UpsertUserParams{ID: out.Principal.UserID, Name: name, ServerOwner: flag(out.owner), Avatar: nullString(out.avatar), CreatedAt: now}); err != nil {
 		return err
 	}
 	if out.Pending {

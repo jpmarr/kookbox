@@ -277,3 +277,19 @@ TextSpan runsSpan(List<TextRun> runs, TextStyle base, TextStyle strong) =>
           TextSpan(text: r.text, style: r.strong ? strong : null),
       ],
     );
+
+Widget framedPicture(AvatarData d, Widget fallback, {required bool circle}) {
+  final image = d.image;
+  if (image == null) return fallback;
+  final picture = SizedBox.expand(
+    child: Image(
+      image: image,
+      fit: BoxFit.cover,
+      gaplessPlayback: true,
+      frameBuilder: (_, child, frame, sync) =>
+          frame == null && !sync ? Center(child: fallback) : child,
+      errorBuilder: (_, _, _) => Center(child: fallback),
+    ),
+  );
+  return circle ? ClipOval(child: picture) : ClipRect(child: picture);
+}

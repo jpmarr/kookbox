@@ -346,3 +346,11 @@ type User struct {
 	Description   string
 	PublicRatings int64
 }
+
+type UserPicture struct {
+	UserID    string
+	Hash      string
+	Mime      string
+	Data      []byte
+	UpdatedAt int64
+}

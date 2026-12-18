@@ -26,3 +26,28 @@ func avatarJSON(v sql.NullString) *string {
 	}
 	return &v.String
 }
+
+const picturePrefix = "pic:"
+
+func splitPicture(s string) (hash, fallback string, ok bool) {
+	rest, ok := strings.CutPrefix(s, picturePrefix)
+	if !ok {
+		return "", "", false
+	}
+	hash, fallback, _ = strings.Cut(rest, ":")
+	return hash, fallback, hash != ""
+}
+
+func pictureAvatar(hash, fallback string) string {
+	if fallback == "" {
+		return picturePrefix + hash
+	}
+	return picturePrefix + hash + ":" + fallback
+}
+
+func iconAvatar(s string) string {
+	if _, fallback, ok := splitPicture(s); ok {
+		return fallback
+	}
+	return s
+}

@@ -13,9 +13,18 @@ import '../../state/api.dart';
 import '../../state/providers.dart';
 import '../../theme/core_tokens.dart';
 import '../../ui/avatar.dart';
+import 'avatar_editor.dart';
 import 'devices_sheet.dart';
 
-enum MemberAction { chart, editProfile, devices, roles, ban, unban }
+enum MemberAction {
+  chart,
+  editProfile,
+  devices,
+  roles,
+  removePicture,
+  ban,
+  unban,
+}
 
 List<MemberAction> memberActions(
   Person p, {
@@ -26,6 +35,10 @@ List<MemberAction> memberActions(
   if (p.self) MemberAction.editProfile,
   if (p.self && canHandoff) MemberAction.devices,
   if (p.manage?.edit ?? false) MemberAction.roles,
+  if (!p.self &&
+      (p.manage?.edit ?? false) &&
+      Avatar.pictureHash(p.avatar) != null)
+    MemberAction.removePicture,
   if ((p.manage?.ban ?? false) && p.ban == null) MemberAction.ban,
   if ((p.manage?.ban ?? false) && p.ban != null) MemberAction.unban,
 ];
@@ -69,6 +82,8 @@ Future<void> showMemberSheet(
         isScrollControlled: true,
         builder: (_) => RoleSheet(roomId: roomId, person: person),
       );
+    case MemberAction.removePicture:
+      await _removePicture(context, roomId, person);
     case MemberAction.ban:
       final ban = await showDialog<Ban>(
         context: context,
@@ -94,6 +109,50 @@ Future<void> showMemberSheet(
         Command(unban: Unban(target: target)),
         "Could not lift ${displayName(person)}'s ban",
       );
+  }
+}
+
+Future<void> _removePicture(
+  BuildContext context,
+  String roomId,
+  Person person,
+) async {
+  final name = displayName(person);
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text("Remove $name's picture?"),
+      content: Text("$name's icon shows instead. $name can upload a new one."),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('remove-picture-confirm'),
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Remove'),
+        ),
+      ],
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  try {
+    await ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(apiProvider).removeMemberPicture(roomId, person.userId);
+  } catch (e) {
+    if (messenger != null) {
+      toastVia(
+        messenger,
+        ToastData(
+          "Could not remove $name's picture: ${e is ApiError ? e.message : e}",
+          kind: ToastKind.error,
+        ),
+      );
+    }
   }
 }
 
@@ -194,12 +253,8 @@ class MemberSheet extends ConsumerWidget {
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(_icon(a)),
                 title: Text(_label(a)),
-                textColor: a == MemberAction.ban
-                    ? context.tokens.color(Tk.danger)
-                    : null,
-                iconColor: a == MemberAction.ban
-                    ? context.tokens.color(Tk.danger)
-                    : null,
+                textColor: _danger(a) ? context.tokens.color(Tk.danger) : null,
+                iconColor: _danger(a) ? context.tokens.color(Tk.danger) : null,
                 onTap: () => Navigator.pop(context, a),
               ),
           ],
@@ -209,11 +264,15 @@ class MemberSheet extends ConsumerWidget {
   }
 }
 
+bool _danger(MemberAction a) =>
+    a == MemberAction.ban || a == MemberAction.removePicture;
+
 String _label(MemberAction a) => switch (a) {
   MemberAction.chart => 'Requests chart',
   MemberAction.editProfile => 'Edit profile…',
   MemberAction.devices => 'My devices & passkeys',
   MemberAction.roles => 'Role & permissions…',
+  MemberAction.removePicture => 'Remove picture',
   MemberAction.ban => 'Ban…',
   MemberAction.unban => 'Lift ban',
 };
@@ -223,6 +282,7 @@ IconData _icon(MemberAction a) => switch (a) {
   MemberAction.editProfile => Icons.edit_outlined,
   MemberAction.devices => Icons.devices,
   MemberAction.roles => Icons.shield_outlined,
+  MemberAction.removePicture => Icons.hide_image_outlined,
   MemberAction.ban => Icons.block,
   MemberAction.unban => Icons.lock_open,
 };
@@ -572,9 +632,7 @@ class _ProfileSheetState extends ConsumerState<ProfileSheet> {
   late final SessionState _session = ref.read(sessionProvider);
   late final _name = TextEditingController(text: _session.name ?? '');
   late final _description = TextEditingController(text: _session.description);
-  late final Avatar? _wasAvatar = Avatar.parse(_session.avatar);
-  late Avatar? _avatar = _wasAvatar;
-  late final Avatar _shown = _wasAvatar ?? Avatar.random();
+  var _edit = const AvatarEdit();
   late var _publicRatings = _session.publicRatings;
   String? _error;
   bool _busy = false;
@@ -594,27 +652,38 @@ class _ProfileSheetState extends ConsumerState<ProfileSheet> {
     try {
       final name = _name.text.trim();
       final description = _description.text.trim();
-      final unchanged =
-          name == (_session.name ?? '') &&
-          _avatar == _wasAvatar &&
-          description == _session.description &&
-          _publicRatings == _session.publicRatings;
-      if (unchanged) {
+      final newName = name == (_session.name ?? '') ? null : name;
+      final newDescription = description == _session.description
+          ? null
+          : description;
+      final newPublic = _publicRatings == _session.publicRatings
+          ? null
+          : _publicRatings;
+      final profileChanged =
+          newName != null ||
+          _edit.icon != null ||
+          newDescription != null ||
+          newPublic != null;
+      final pictureChanged = _edit.crop != null || _edit.removePicture;
+      if (!profileChanged && !pictureChanged) {
         if (mounted) Navigator.pop(context);
         return;
       }
-      await ref
-          .read(apiProvider)
-          .updateProfile(
-            name: name == (_session.name ?? '') ? null : name,
-            avatar: _avatar == _wasAvatar ? null : _avatar?.key,
-            description: description == _session.description
-                ? null
-                : description,
-            publicRatings: _publicRatings == _session.publicRatings
-                ? null
-                : _publicRatings,
-          );
+      final api = ref.read(apiProvider);
+      await savePicture(
+        _edit,
+        upload: api.setPicture,
+        remove: api.removePicture,
+      );
+      _edit = AvatarEdit(icon: _edit.icon);
+      if (profileChanged) {
+        await api.updateProfile(
+          name: newName,
+          avatar: _edit.icon?.key,
+          description: newDescription,
+          publicRatings: newPublic,
+        );
+      }
       await ref.read(sessionProvider.notifier).refresh();
       if (mounted) Navigator.pop(context);
     } on ApiError catch (e) {
@@ -646,11 +715,13 @@ class _ProfileSheetState extends ConsumerState<ProfileSheet> {
             maxLength: 40,
             decoration: const InputDecoration(labelText: 'Name'),
           ),
-          AvatarPicker(
-            value: _avatar ?? _shown,
-            onChanged: (a) => setState(() => _avatar = a),
+          AvatarEditor(
+            userId: _session.userId,
+            name: _session.name ?? '',
+            current: _session.avatar,
+            onChanged: (e) => setState(() => _edit = e),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 16),
           TextField(
             key: const Key('profile-description'),
             controller: _description,
@@ -682,7 +753,7 @@ class _ProfileSheetState extends ConsumerState<ProfileSheet> {
             alignment: Alignment.centerRight,
             child: FilledButton(
               key: const Key('profile-save'),
-              onPressed: _busy ? null : _save,
+              onPressed: _busy || _edit.pending ? null : _save,
               child: const Text('Save'),
             ),
           ),

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flame/components.dart';
 import 'package:flame/game.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -225,6 +226,28 @@ void main() {
       );
     });
 
+    testWidgets('manual time freezes weather until it is stepped', (
+      tester,
+    ) async {
+      FxGame.manualTime = true;
+      addTearDown(() => FxGame.manualTime = false);
+      await pumpHost(tester, weather: {FxSlot.snow});
+      await frames(tester, const Duration(milliseconds: 50));
+      final snow = host(tester).underGame!.children.whereType<SnowField>();
+      final y = snow.single.p.y[0];
+      await frames(tester, const Duration(seconds: 1));
+      expect(snow.single.p.y[0], y);
+      FxGame.stepAll(1 / 60, 30);
+      expect(snow.single.p.y[0], isNot(y));
+      final ticks = _Ticks();
+      host(tester).underGame!.add(ticks);
+      await frames(tester, const Duration(milliseconds: 200));
+      expect(ticks.isMounted, isTrue);
+      expect(ticks.count, 0);
+      FxGame.stepAll(1 / 60, 3);
+      expect(ticks.count, 3);
+    });
+
     testWidgets('taps pass through both layers', (tester) async {
       var taps = 0;
       await pumpHost(tester, weather: {FxSlot.snow}, onTap: () => taps++);
@@ -298,4 +321,11 @@ void main() {
       );
     });
   });
+}
+
+class _Ticks extends Component {
+  var count = 0;
+
+  @override
+  void update(double dt) => count++;
 }

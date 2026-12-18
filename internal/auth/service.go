@@ -77,6 +77,7 @@ type Service struct {
 	failures      *limiter
 	joins         *limiter
 	actions       *limiter
+	pictureSlot   chan struct{}
 	claims        *limiter
 	handoffs      *limiter
 	passkeyLogins *limiter
@@ -95,6 +96,7 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 		subs: map[int]func(Revocation){}, memberSubs: map[int]func(int64, string){}, profileSubs: map[int]func(string){}, streamKeys: map[int64][]byte{}, streams: map[*streamConn]struct{}{},
 		joinCodes: map[int64]*joinCode{},
 		failures:  newLimiter(30, 10), joins: newLimiter(10, 5), actions: newLimiter(60, 20), claims: newLimiter(60, 30), handoffs: newLimiter(20, 10),
+		pictureSlot:   make(chan struct{}, 2),
 		passkeyLogins: newLimiter(20, 10),
 	}
 	if !cfg.DisablePasskeys {

@@ -67,7 +67,11 @@ func (s *Service) UpdateProfile(ctx context.Context, p Principal, ch ProfileChan
 		if *ch.Avatar != "" && !validAvatar(*ch.Avatar) {
 			return Profile{}, ErrInvalid
 		}
-		avatar = nullString(*ch.Avatar)
+		next := *ch.Avatar
+		if hash, _, ok := splitPicture(u.Avatar.String); ok {
+			next = pictureAvatar(hash, next)
+		}
+		avatar = nullString(next)
 	}
 	if ch.Description != nil {
 		var ok bool

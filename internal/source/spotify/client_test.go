@@ -56,7 +56,7 @@ func TestRefreshBindsALinkFromBeforeClientIDs(t *testing.T) {
 	fx.link(t)
 	fx.q.acct.LinkedClientID = ""
 	*fx.now = fx.now.Add(time.Hour)
-	if _, err := fx.a.token(context.Background()); err != nil || fx.f.refreshes != 1 {
+	if _, _, err := fx.a.token(context.Background()); err != nil || fx.f.refreshes != 1 {
 		t.Fatalf("refresh: %v, refreshes %d", err, fx.f.refreshes)
 	}
 	if fx.q.acct.LinkedClientID != "client" {
