@@ -1851,6 +1851,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('https://kookbox.test/handoff#t=hh'), findsOneWidget);
       expect(find.bySemanticsLabel('Sign-in QR code'), findsOneWidget);
+      expect(find.byKey(const Key('qr-local-only')), findsNothing);
       expect(find.text('Works once, for 1:00'), findsOneWidget);
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Works once, for 0:59'), findsOneWidget);
@@ -1863,4 +1864,33 @@ void main() {
       expect(find.textContaining('Works once, for'), findsOneWidget);
     });
   });
+
+  testWidgets(
+    'a handoff code that names this computer warns that phones cannot open it',
+    (tester) async {
+      final browser = await pumpApp(
+        tester,
+        setUp: (b) => b.on(
+          'POST /api/me/handoff',
+          (_) => ApiResponse(200, {
+            'url': 'http://localhost:8080/handoff#t=hh',
+            'expiresAt': clock
+                .now()
+                .add(const Duration(seconds: 60))
+                .toIso8601String(),
+          }),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await goLive(tester, browser.transports.single);
+      await tester.tap(find.byKey(const Key('room-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add another device'));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byKey(const Key('qr-local-only')), findsOneWidget);
+      expect(find.textContaining('KOOKBOX_JOIN_URL'), findsOneWidget);
+    },
+  );
 }

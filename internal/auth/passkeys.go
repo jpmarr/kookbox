@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net"
+	"net/http"
 	"net/url"
 	"strings"
 	"sync"
@@ -49,7 +50,9 @@ type ceremony struct {
 }
 
 type passkeys struct {
-	wa *webauthn.WebAuthn
+	wa     *webauthn.WebAuthn
+	scheme string
+	host   string
 
 	mu      sync.Mutex
 	pending map[string]ceremony
@@ -78,7 +81,7 @@ func newPasskeys(publicURL string) (*passkeys, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &passkeys{wa: wa, pending: map[string]ceremony{}}, nil
+	return &passkeys{wa: wa, scheme: u.Scheme, host: u.Host, pending: map[string]ceremony{}}, nil
 }
 
 func (p *passkeys) start(userID string, data *webauthn.SessionData, now time.Time) (string, time.Time) {
@@ -168,6 +171,24 @@ func (s *Service) passkeyUser(ctx context.Context, q *db.Queries, userID string)
 
 // PasskeysEnabled reports whether the public URL lets browsers use passkeys here.
 func (s *Service) PasskeysEnabled() bool { return s.passkeys != nil }
+
+func (s *Service) passkeysAt(r *http.Request) bool {
+	if s.passkeys == nil {
+		return false
+	}
+	p := s.passkeys
+	return strings.EqualFold(withPort(r.Host, p.scheme), withPort(p.host, p.scheme))
+}
+
+func withPort(host, scheme string) string {
+	if _, _, err := net.SplitHostPort(host); err == nil {
+		return host
+	}
+	if scheme == "https" {
+		return host + ":443"
+	}
+	return host + ":80"
+}
 
 func (s *Service) passkeyActor(ctx context.Context, q *db.Queries, actor Principal) error {
 	if s.passkeys == nil {

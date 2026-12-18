@@ -125,4 +125,34 @@ void main() {
     );
     expect((light, dark), (surface, ink));
   });
+
+  test('loopback links are recognised', () {
+    for (final (url, want) in [
+      ('http://localhost:8080/join#t=a', true),
+      ('http://LOCALHOST/pair#c=a', true),
+      ('http://127.0.0.1:8080/x', true),
+      ('http://[::1]:8080/x', true),
+      ('https://box.example.ts.net/join#t=a', false),
+      ('http://192.168.1.156:8080/join#t=a', false),
+      ('http://127.example.org/join#t=a', false),
+      ('', false),
+    ]) {
+      expect(isLoopbackLink(url), want, reason: url);
+    }
+  });
+
+  testWidgets('the local-only hint shows only for loopback links', (
+    tester,
+  ) async {
+    Future<void> pump(String url) => tester.pumpWidget(
+      MaterialApp(
+        theme: theme,
+        home: Scaffold(body: LocalOnlyLinkHint(url)),
+      ),
+    );
+    await pump('https://box.example.ts.net/join#t=a');
+    expect(find.byKey(const Key('qr-local-only')), findsNothing);
+    await pump('http://localhost:8080/join#t=a');
+    expect(find.byKey(const Key('qr-local-only')), findsOneWidget);
+  });
 }

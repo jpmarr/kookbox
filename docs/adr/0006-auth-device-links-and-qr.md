@@ -31,6 +31,13 @@ Listeners are friends, family or colleagues joining a room, often from a phone a
 - **Ceremonies:** held in memory for 5 minutes, single use, and capped at 1024 (oldest evicted). A restart drops them. Attestation is `none`, resident keys are required, and user verification is preferred. A signature counter that goes backwards is logged, not refused, because synced passkeys report 0.
 - **Sessions:** a passkey sign-in creates a device session (`devices.passkey_id` records which passkey), with the same existing-session rules as a handoff. Removing a passkey does not sign out devices that used it. Display and dev sessions can't add passkeys. Each user may have at most 20.
 
+## Addendum: join URL (2026-12-18, user decision)
+- **Problem:** QR links were built from `KOOKBOX_PUBLIC_URL`. Its default, `http://localhost:<port>`, keeps passkeys and the Spotify loopback redirect working on the server computer, but a phone that scans it opens its own localhost.
+- **Decision:** `KOOKBOX_JOIN_URL` sets the address used for links other devices open: the owner link and the join, pairing and handoff QR codes. It defaults to the public URL and should be `https://` (Tailscale Serve or Caddy, ADR-0007). The public URL keeps the passkey RP ID and origin.
+- **Passkeys:** they are bound to the public URL's host, so the server offers them (`passkeys` on `/api/me`) only to requests for that host. Devices on the join host sign in with join links and handoffs.
+- **Warnings:** the server logs a warning at startup when the join URL is loopback, or is plain http without insecure cookies. The QR screens say so when the link names this computer.
+- **Rejected:** QR links on the LAN IP over plain http with non-Secure cookies on LAN hosts. It needs no https, but session tokens would cross the LAN in clear, against §4 and ADR-0007.
+
 ## Sources
 - go-webauthn: https://github.com/go-webauthn/webauthn
 - go-webauthn on pkg.go.dev: https://pkg.go.dev/github.com/go-webauthn/webauthn

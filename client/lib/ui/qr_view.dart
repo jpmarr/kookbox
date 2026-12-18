@@ -144,3 +144,38 @@ class QrPainter extends CustomPainter {
       old.module != module ||
       old.finder != finder;
 }
+
+bool isLoopbackLink(String url) {
+  final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+  if (host == 'localhost' || host == '::1') return true;
+  final octets = host.split('.').map(int.tryParse).toList();
+  return octets.length == 4 &&
+      octets.every((o) => o != null && o >= 0 && o <= 255) &&
+      octets.first == 127;
+}
+
+class LocalOnlyLinkHint extends StatelessWidget {
+  const LocalOnlyLinkHint(this.url, {super.key, this.width, this.style});
+
+  final String url;
+  final double? width;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!isLoopbackLink(url)) return const SizedBox.shrink();
+    final base = style ?? Theme.of(context).textTheme.bodySmall;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: SizedBox(
+        width: width,
+        child: Text(
+          "Phones can't open this code. Set KOOKBOX_JOIN_URL.",
+          key: const Key('qr-local-only'),
+          textAlign: TextAlign.center,
+          style: base?.copyWith(color: Theme.of(context).colorScheme.error),
+        ),
+      ),
+    );
+  }
+}

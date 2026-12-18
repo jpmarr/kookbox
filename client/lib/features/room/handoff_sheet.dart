@@ -93,6 +93,7 @@ class _HandoffSheetState extends ConsumerState<HandoffSheet> {
                           semanticLabel: 'Sign-in QR code',
                         ),
                       ),
+                      LocalOnlyLinkHint(h.url, width: 240),
                       const SizedBox(height: 8),
                       SelectableText(
                         h.url,

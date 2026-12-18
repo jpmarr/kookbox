@@ -213,7 +213,7 @@ func TestHandoffEndToEnd(t *testing.T) {
 func TestAdminLinkOnALiveStore(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "kookbox.db")
-	if _, err := adminLink(t.Context(), path, "main", "http://x"); err == nil {
+	if _, err := adminLink(t.Context(), path, "main"); err == nil {
 		t.Fatal("admin link created a database")
 	}
 	st, err := store.Open(t.Context(), path)
@@ -228,11 +228,12 @@ func TestAdminLinkOnALiveStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := adminLink(t.Context(), path, "nope", "http://x"); err == nil {
+	if _, err := adminLink(t.Context(), path, "nope"); err == nil {
 		t.Fatal("admin link for an unknown room")
 	}
 	for _, name := range []string{"First", "Second"} {
-		link, err := adminLink(t.Context(), path, "main", "https://kook.example/")
+		p, err := adminLink(t.Context(), path, "main")
+		link := "https://kook.example" + p
 		if err != nil || !strings.HasPrefix(link, "https://kook.example/join#t=") {
 			t.Fatalf("link %q %v", link, err)
 		}

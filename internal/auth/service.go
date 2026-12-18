@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -42,8 +43,10 @@ type Config struct {
 	TrustedProxies  []netip.Prefix
 	Logger          *slog.Logger
 	Now             func() time.Time
-	// PublicURL prefixes the absolute links put in QR codes. Its host is the passkey relying party ID.
-	PublicURL       string
+	// PublicURL's host is the passkey relying party ID.
+	PublicURL string
+	// JoinURL prefixes the links other devices open from QR codes; empty means PublicURL.
+	JoinURL         string
 	DisablePasskeys bool
 }
 
@@ -182,7 +185,9 @@ func (s *Service) nowNull() sql.NullInt64 {
 
 func nullString(v string) sql.NullString { return sql.NullString{String: v, Valid: v != ""} }
 
-func (s *Service) absURL(path string) string { return strings.TrimSuffix(s.cfg.PublicURL, "/") + path }
+func (s *Service) absURL(path string) string {
+	return strings.TrimSuffix(cmp.Or(s.cfg.JoinURL, s.cfg.PublicURL), "/") + path
+}
 
 func (s *Service) cookieName() string {
 	if s.cfg.InsecureCookies {

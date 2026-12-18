@@ -22,6 +22,7 @@ services:
         required: false
     environment:
       KOOKBOX_PUBLIC_URL: ${KOOKBOX_PUBLIC_URL:-http://localhost:8080}
+      KOOKBOX_JOIN_URL: ${KOOKBOX_JOIN_URL:-}
       TZ: ${TZ:-UTC}
     volumes:
       - kookbox-data:/data
