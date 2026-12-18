@@ -15,19 +15,32 @@ import (
 // SQLStore is the SQLite Store.
 type SQLStore struct {
 	st      *store.Store
-	sources string
+	sources func() string
 }
 
 // NewSQLStore wraps an open store. Tracks from every source are eligible until WithSources narrows them.
-func NewSQLStore(st *store.Store) *SQLStore { return &SQLStore{st: st, sources: "[]"} }
+func NewSQLStore(st *store.Store) *SQLStore {
+	return &SQLStore{st: st, sources: func() string { return "[]" }}
+}
 
 // WithSources limits queue restoration and filler to tracks from the given sources.
 func (s *SQLStore) WithSources(ids []string) *SQLStore {
-	b, err := json.Marshal(ids)
-	if err != nil || len(ids) == 0 {
+	if len(ids) == 0 {
 		panic("room: WithSources needs at least one source")
 	}
-	return &SQLStore{st: s.st, sources: string(b)}
+	return s.WithSourcesFunc(func() []string { return ids })
+}
+
+// WithSourcesFunc is WithSources for a set of sources that can change while rooms run.
+func (s *SQLStore) WithSourcesFunc(ids func() []string) *SQLStore {
+	return &SQLStore{st: s.st, sources: func() string {
+		cur := ids()
+		b, err := json.Marshal(cur)
+		if err != nil || len(cur) == 0 {
+			panic("room: WithSources needs at least one source")
+		}
+		return string(b)
+	}}
 }
 
 var _ Store = (*SQLStore)(nil)
@@ -62,10 +75,10 @@ func (s *SQLStore) Load(ctx context.Context, roomID int64) ([]*Entry, error) {
 		if err != nil {
 			return err
 		}
-		if err := q.FillBag(ctx, db.FillBagParams{RoomID: roomID, Cycle: cycle, Sources: s.sources}); err != nil {
+		if err := q.FillBag(ctx, db.FillBagParams{RoomID: roomID, Cycle: cycle, Sources: s.sources()}); err != nil {
 			return err
 		}
-		gone, err := q.ListGoneQueueEntries(ctx, db.ListGoneQueueEntriesParams{RoomID: roomID, Sources: s.sources})
+		gone, err := q.ListGoneQueueEntries(ctx, db.ListGoneQueueEntriesParams{RoomID: roomID, Sources: s.sources()})
 		if err != nil {
 			return err
 		}
@@ -151,7 +164,7 @@ func sourceLink(source, ref string) string {
 // Draw implements Store.
 func (s *SQLStore) Draw(ctx context.Context, roomID int64, opts DrawOpts, now time.Time) (t Track, ok bool, err error) {
 	d := drawer{
-		roomID: roomID, opts: opts, exclude: jsonIDs(opts.ExcludeTracks), now: now, sources: s.sources,
+		roomID: roomID, opts: opts, exclude: jsonIDs(opts.ExcludeTracks), now: now, sources: s.sources(),
 		tags: jsonList(opts.Season.Tags), today: int64(opts.Season.Today.Code()),
 	}
 	narrowed := opts.ExcludeArtist != 0 || len(opts.ExcludeTracks) > 0
@@ -422,10 +435,10 @@ func (s *SQLStore) Refresh(ctx context.Context, roomID int64) (gone []int64, err
 		if err != nil {
 			return err
 		}
-		if err := q.FillBag(ctx, db.FillBagParams{RoomID: roomID, Cycle: cycle, Sources: s.sources}); err != nil {
+		if err := q.FillBag(ctx, db.FillBagParams{RoomID: roomID, Cycle: cycle, Sources: s.sources()}); err != nil {
 			return err
 		}
-		gone, err = q.ListGoneQueueEntries(ctx, db.ListGoneQueueEntriesParams{RoomID: roomID, Sources: s.sources})
+		gone, err = q.ListGoneQueueEntries(ctx, db.ListGoneQueueEntriesParams{RoomID: roomID, Sources: s.sources()})
 		return err
 	})
 	return gone, err

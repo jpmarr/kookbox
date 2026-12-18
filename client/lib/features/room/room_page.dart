@@ -215,7 +215,10 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                                 title: Text('Room theme'),
                               ),
                             ),
-                          if (spotify != null && (manage || spotify.canManage))
+                          if (session.serverOwner ||
+                              spotify != null &&
+                                  spotify.configured &&
+                                  (manage || spotify.canManage))
                             const PopupMenuItem(
                               value: _MenuItem.spotify,
                               child: ListTile(

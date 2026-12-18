@@ -30,11 +30,11 @@ import (
 
 func TestSpotifyFromEnv(t *testing.T) {
 	cfg, err := spotifyFromEnv(fakeEnv{}.env(), ":8080")
-	if cfg != nil || err != nil {
-		t.Fatalf("no client id: %v, %v", cfg, err)
+	if err != nil || cfg.clientID != "" || cfg.key.Valid() || cfg.redirect.String() != "http://127.0.0.1:8080/api/spotify/callback" {
+		t.Fatalf("no settings: %+v, %v", cfg, err)
 	}
-	if _, err := spotifyFromEnv(fakeEnv{"KOOKBOX_SPOTIFY_CLIENT_ID": "c"}.env(), ":8080"); err == nil || !strings.Contains(err.Error(), "genkey") {
-		t.Fatalf("missing key: %v", err)
+	if cfg, err := spotifyFromEnv(fakeEnv{"KOOKBOX_SPOTIFY_CLIENT_ID": "c"}.env(), ":8080"); err != nil || cfg.clientID != "c" || cfg.key.Valid() {
+		t.Fatalf("client id without key: %+v, %v", cfg, err)
 	}
 	e := fakeEnv{"KOOKBOX_SPOTIFY_CLIENT_ID": "c", "KOOKBOX_SECRET_KEY": seal.GenerateKey()}
 	cfg, err = spotifyFromEnv(e.env(), ":9090")
@@ -181,6 +181,8 @@ func (headerAuth) Authenticate(_ http.ResponseWriter, r *http.Request) (auth.Pri
 		return auth.Principal{}, auth.ErrUnauthenticated
 	case "owner":
 		return auth.Principal{UserID: "owner", DeviceID: "owner-dev", ServerOwner: true}, nil
+	case "display":
+		return auth.Principal{UserID: "owner", DeviceID: "owner-dev", ServerOwner: true, Display: 1}, nil
 	default:
 		return auth.Principal{UserID: u, DeviceID: u + "-dev"}, nil
 	}
@@ -246,7 +248,10 @@ func newSpotifyFixture(t *testing.T) *spotifyFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := newSpotifyService(cfg, st, headerAuth{rooms: map[string]int64{"main": r.ID, "other": other.ID}}, func(int64) rules.Permissions { return testPerms{} }, discard())
+	svc, err := newSpotifyService(t.Context(), cfg, st, headerAuth{rooms: map[string]int64{"main": r.ID, "other": other.ID}}, func(int64) rules.Permissions { return testPerms{} }, discard())
+	if err != nil {
+		t.Fatal(err)
+	}
 	svc.timings = spotify.Timings{StartPoll: 5 * time.Millisecond, StartTimeout: time.Second, MidPoll: 50 * time.Millisecond,
 		StopSettle: 10 * time.Millisecond}
 	svc.stopWithin = 500 * time.Millisecond

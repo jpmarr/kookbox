@@ -130,12 +130,21 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 		go func() { _ = src.Probe(ctx) }()
 		remoteSources = append(remoteSources, src)
 	}
-	var spot *spotifyService
-	if spotifyCfg != nil {
-		spotifyCfg.public, _ = url.Parse(opts.publicURL)
-		spot = newSpotifyService(spotifyCfg, st, authn, authn.Access().ForRoom, logger.With("source", "spotify"))
-		opts.spotify = spot.handler()
+	if !spotifyCfg.key.Valid() {
+		if spotifyCfg.key, err = secretKeyFromDir(dataDir, logger); err != nil {
+			return err
+		}
+	}
+	spotifyCfg.public, _ = url.Parse(opts.publicURL)
+	spot, err := newSpotifyService(ctx, spotifyCfg, st, authn, authn.Access().ForRoom, logger.With("source", "spotify"))
+	if err != nil {
+		return err
+	}
+	opts.spotify = spot.handler()
+	if spot.clientID() != "" {
 		logger.Info("spotify enabled; link it from the room's Spotify settings", "redirect_uri", spotifyCfg.redirect.String())
+	} else {
+		logger.Info("spotify not set up; the server owner can enter a client ID in the room menu under Spotify", "redirect_uri", spotifyCfg.redirect.String())
 	}
 	cat := newCatalog(st, logger, local.New(st, ""), remoteSources, spot)
 	reg, stopRooms, err := startRooms(ctx, logger, st, streams, authn.Access(), authn.UserBanned, cat, spot)

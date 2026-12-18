@@ -164,6 +164,9 @@ class PasskeyCeremony {
 
 class SpotifyStatus {
   const SpotifyStatus({
+    this.configured = true,
+    this.clientId = '',
+    this.clientIdFromEnv = false,
     this.linked = false,
     this.relinkNeeded = false,
     this.extraScopes = const [],
@@ -177,6 +180,11 @@ class SpotifyStatus {
     this.linkFrom = '',
   });
 
+  final bool configured;
+  final String clientId;
+
+  /// Whether KOOKBOX_SPOTIFY_CLIENT_ID sets the client ID, so the app can't change it.
+  final bool clientIdFromEnv;
   final bool linked;
   final bool relinkNeeded;
   final List<String> extraScopes;
@@ -200,6 +208,7 @@ class SpotifyStatus {
 
 class RoomSpotify {
   const RoomSpotify({
+    this.configured = true,
     this.available = false,
     this.reason = '',
     this.canManage = false,
@@ -209,6 +218,7 @@ class RoomSpotify {
     this.deviceName,
   });
 
+  final bool configured;
   final bool available;
   final String reason;
   final bool canManage;
@@ -553,6 +563,9 @@ class KookboxApi {
   Future<SpotifyStatus> spotifyStatus() async {
     final b = (await _call('GET', '/api/spotify')).body;
     return SpotifyStatus(
+      configured: b['configured'] != false,
+      clientId: b['clientId'] as String? ?? '',
+      clientIdFromEnv: b['clientIdFromEnv'] == true,
       linked: b['linked'] == true,
       relinkNeeded: b['relinkNeeded'] == true,
       extraScopes: [
@@ -581,6 +594,10 @@ class KookboxApi {
   Future<void> unlinkSpotify() =>
       _call('DELETE', '/api/spotify', null, const {204});
 
+  /// Saves the Spotify app's client ID; an empty one turns Spotify off. Either unlinks Spotify.
+  Future<void> setSpotifyClientId(String id) =>
+      _call('PUT', '/api/spotify/client', {'clientId': id}, const {204});
+
   /// Null when the server has Spotify switched off.
   Future<RoomSpotify?> roomSpotify(String room) async {
     final res = await _call('GET', '${_room(room)}/spotify', null, const {
@@ -590,6 +607,7 @@ class KookboxApi {
     if (res.status == 404) return null;
     final b = res.body;
     return RoomSpotify(
+      configured: b['configured'] != false,
       available: b['available'] == true,
       reason: b['reason'] as String? ?? '',
       canManage: b['canManage'] == true,
