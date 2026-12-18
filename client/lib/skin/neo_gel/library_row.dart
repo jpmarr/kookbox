@@ -97,15 +97,27 @@ class NeoGelLibraryRow extends StatelessWidget {
   }
 
   double _textWidth(BuildContext context, String text, TextStyle style) =>
-      (TextPainter(
+      TextPainter.computeWidth(
         text: TextSpan(
           text: text,
-          style: DefaultTextStyle.of(context).style.merge(style),
+          style: DefaultTextStyle.of(context).style
+              .merge(style)
+              .merge(
+                TextStyle(
+                  fontWeight: MediaQuery.boldTextOf(context)
+                      ? FontWeight.bold
+                      : null,
+                  letterSpacing: MediaQuery.maybeLetterSpacingOverrideOf(
+                    context,
+                  ),
+                  wordSpacing: MediaQuery.maybeWordSpacingOverrideOf(context),
+                ),
+              ),
         ),
         textDirection: Directionality.of(context),
         textScaler: MediaQuery.textScalerOf(context),
         maxLines: 1,
-      )..layout()).width;
+      );
 
   double _pillsWidth(
     BuildContext context,

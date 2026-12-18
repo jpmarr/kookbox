@@ -1190,6 +1190,7 @@ void main() {
       required double scale,
       String source = 'spotify',
       bool banned = true,
+      bool spaced = false,
     }) async {
       tester.view.physicalSize = Size(width, 640);
       tester.view.devicePixelRatio = 1;
@@ -1203,24 +1204,32 @@ void main() {
           minScaleFactor: scale,
           maxScaleFactor: scale,
           child: Builder(
-            builder: (context) => SizedBox(
-              height: MediaQuery.textScalerOf(context)
-                  .scale(context.skin.libraryRowExtent),
-              child: context.skin.libraryRow(
-                context,
-                LibraryRowData(
-                  kind: LibraryRowKind.track,
-                  title: 'A rather long track title that goes on',
-                  subtitle: '3m',
-                  depth: 2,
-                  track: t,
-                  queued: 'Requested',
-                  isNew: true,
-                  banned: banned ? 'Banned until Mon 8:00 AM' : null,
-                  requestable: true,
-                  onRequest: () {},
-                  sourceBadge: SourceBadge(t),
-                  menu: true,
+            builder: (context) => MediaQuery(
+              data: MediaQueryData(
+                size: MediaQuery.sizeOf(context),
+                textScaler: MediaQuery.textScalerOf(context),
+                letterSpacingOverride: spaced ? 4 : null,
+                wordSpacingOverride: spaced ? 6 : null,
+              ),
+              child: SizedBox(
+                height: MediaQuery.textScalerOf(context)
+                    .scale(context.skin.libraryRowExtent),
+                child: context.skin.libraryRow(
+                  context,
+                  LibraryRowData(
+                    kind: LibraryRowKind.track,
+                    title: 'A rather long track title that goes on',
+                    subtitle: '3m',
+                    depth: 2,
+                    track: t,
+                    queued: 'Requested',
+                    isNew: true,
+                    banned: banned ? 'Banned until Mon 8:00 AM' : null,
+                    requestable: true,
+                    onRequest: () {},
+                    sourceBadge: SourceBadge(t),
+                    menu: true,
+                  ),
                 ),
               ),
             ),
@@ -1287,6 +1296,20 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(folded(), findsOneWidget);
       expect(find.widgetWithText(FilledButton, 'Request'), findsOneWidget);
+    });
+
+    testWidgets('neo-gel folds statuses under accessibility text spacing', (
+      tester,
+    ) async {
+      await pumpRow(
+        tester,
+        skin: 'neo-gel',
+        width: 800,
+        scale: 1,
+        spaced: true,
+      );
+      expect(tester.takeException(), isNull);
+      expect(folded(), findsOneWidget);
     });
 
     testWidgets('neo-gel uses the icon Request button for huge text', (
