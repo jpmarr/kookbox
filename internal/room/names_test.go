@@ -90,10 +90,15 @@ func TestMusicAddedGoesOnlyToClientsThatAsked(t *testing.T) {
 			t.Errorf("seq moved %d -> %d", before, after)
 		}
 		wants.mu.Lock()
-		got := wants.musicAdded
+		got, wantsErr := wants.musicAdded, wants.modelErr
 		wants.mu.Unlock()
-		if len(got) != 1 || got[0].GetAlbum() != "Parklife" || got[0].GetTracks() != 3 {
-			t.Fatalf("got %v", got)
+		if wantsErr != nil || len(got) != 1 || got[0].GetAlbum() != "Parklife" || got[0].GetTracks() != 3 {
+			t.Fatalf("got %v (%v)", got, wantsErr)
+		}
+		f.sub.mu.Lock()
+		defer f.sub.mu.Unlock()
+		if f.sub.modelErr != nil || len(f.sub.musicAdded) != 0 {
+			t.Errorf("a subscriber that did not ask got %v (%v)", f.sub.musicAdded, f.sub.modelErr)
 		}
 	})
 }

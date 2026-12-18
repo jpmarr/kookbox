@@ -168,7 +168,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 		}
 	}, func(a library.Additions) {
 		if r := rooms.Load(); r != nil {
-			r.MusicAdded(&kookboxv1.MusicAdded{Tracks: uint32(a.Tracks), Album: a.Album, Artist: a.Artist})
+			r.MusicAdded(&kookboxv1.MusicAdded{Tracks: uint32(a.Tracks), Album: validUTF8(a.Album), Artist: validUTF8(a.Artist)})
 		}
 	})
 	if err != nil {

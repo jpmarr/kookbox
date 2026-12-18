@@ -230,6 +230,7 @@ func (l *Library) Run(ctx context.Context) error {
 	f.silent = !l.hasFiles(ctx)
 	f.scan(ctx, true, l.opts.Roots)
 	f.silent = false
+	l.announce.release()
 	close(l.ready)
 	signal(f.wakeProbe)
 

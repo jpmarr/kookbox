@@ -47,6 +47,7 @@ type Result struct {
 type AlbumDelta struct {
 	Tracks        int
 	Album, Artist string
+	mixedArtists  bool
 }
 
 func (r *Result) album(id int64, d AlbumDelta) {
@@ -56,7 +57,12 @@ func (r *Result) album(id int64, d AlbumDelta) {
 	cur := r.Albums[id]
 	cur.Tracks += d.Tracks
 	cur.Album = cmp.Or(cur.Album, d.Album)
-	cur.Artist = cmp.Or(cur.Artist, d.Artist)
+	cur.mixedArtists = cur.mixedArtists || d.mixedArtists || (cur.Artist != "" && d.Artist != "" && cur.Artist != d.Artist)
+	if cur.mixedArtists {
+		cur.Artist = ""
+	} else {
+		cur.Artist = cmp.Or(cur.Artist, d.Artist)
+	}
 	r.Albums[id] = cur
 }
 

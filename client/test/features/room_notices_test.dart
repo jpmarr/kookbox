@@ -291,6 +291,38 @@ void main() {
     });
   });
 
+  testWidgets('someone already back in the new snapshot is not silenced', (
+    tester,
+  ) async {
+    final t = await liveRoom(tester);
+    Event kim(int seq, bool online) => at(
+      seq,
+      (e) => e.presenceChanged = PresenceChanged(
+        user: PresentUser(userId: 'u_kim', name: 'Kim'),
+        online: online,
+      ),
+    );
+    t.pushEvent(kim(2, true));
+    await tester.pump(const Duration(seconds: 11));
+    t.pushEvent(
+      Event(
+        roomId: 'main',
+        seq: Int64(1),
+        snapshot: Snapshot(
+          epoch: 'e2',
+          present: [PresentUser(userId: 'u_kim', name: 'Kim')],
+        ),
+      ),
+    );
+    await tester.pump();
+    t.pushEvent(kim(2, false));
+    await tester.pump(const Duration(seconds: 11));
+    t.pushEvent(kim(3, true));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Kim connected'), findsOneWidget);
+  });
+
   testWidgets('new music toasts', (tester) async {
     final t = await liveRoom(tester);
     t.pushEvent(

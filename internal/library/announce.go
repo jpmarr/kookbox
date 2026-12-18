@@ -44,7 +44,7 @@ func summarize(albums map[int64]AlbumDelta) Additions {
 	}
 	out.Artist = gained[0].Artist
 	for _, d := range gained[1:] {
-		if d.Artist != out.Artist {
+		if d.Artist != out.Artist || d.mixedArtists {
 			out.Artist = ""
 			break
 		}
@@ -57,15 +57,27 @@ type announcer struct {
 	quiet, max time.Duration
 	out        chan Additions
 
-	mu      sync.Mutex
-	pending Result
-	gen     int
-	quietT  *time.Timer
-	maxT    *time.Timer
+	mu       sync.Mutex
+	pending  Result
+	held     bool
+	gen      int
+	quietGen int
+	quietT   *time.Timer
+	maxT     *time.Timer
 }
 
+// newAnnouncer starts held: additions gather without a deadline until release.
 func newAnnouncer(quiet, max time.Duration) *announcer {
-	return &announcer{quiet: quiet, max: max, out: make(chan Additions, 1)}
+	return &announcer{quiet: quiet, max: max, out: make(chan Additions, 1), held: true}
+}
+
+func (a *announcer) release() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.held = false
+	if len(a.pending.Albums) > 0 {
+		a.arm()
+	}
 }
 
 func (a *announcer) add(albums map[int64]AlbumDelta) {
@@ -77,19 +89,29 @@ func (a *announcer) add(albums map[int64]AlbumDelta) {
 	for id, d := range albums {
 		a.pending.album(id, d)
 	}
+	if !a.held {
+		a.arm()
+	}
+}
+
+const fromMax = -1
+
+func (a *announcer) arm() {
 	gen := a.gen
 	if a.maxT == nil {
-		a.maxT = time.AfterFunc(a.max, func() { a.flush(gen) })
+		a.maxT = time.AfterFunc(a.max, func() { a.flush(gen, fromMax) })
 	}
 	if a.quietT != nil {
 		a.quietT.Stop()
 	}
-	a.quietT = time.AfterFunc(a.quiet, func() { a.flush(gen) })
+	a.quietGen++
+	quiet := a.quietGen
+	a.quietT = time.AfterFunc(a.quiet, func() { a.flush(gen, quiet) })
 }
 
-func (a *announcer) flush(gen int) {
+func (a *announcer) flush(gen, quiet int) {
 	a.mu.Lock()
-	if gen != a.gen {
+	if gen != a.gen || (quiet != fromMax && quiet != a.quietGen) {
 		a.mu.Unlock()
 		return
 	}

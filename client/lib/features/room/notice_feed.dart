@@ -99,11 +99,11 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
     _learnNames(next.room);
     _trackRoster(next.room);
     final event = next.event;
+    if (event != null && _returned(event)) return;
     if (prev == null ||
         event == null ||
         next.replayed ||
-        next.status != LinkStatus.live ||
-        _returned(event)) {
+        next.status != LinkStatus.live) {
       return;
     }
     final ctx = _context(next);
@@ -132,7 +132,9 @@ class _RoomNoticeFeedState extends ConsumerState<RoomNoticeFeed> {
     if (epoch.isEmpty) return;
     if (epoch != _epoch) {
       if (_epoch.isNotEmpty) {
-        _returning = {..._roster.keys};
+        _returning = _roster.keys
+            .where((id) => !room.present.containsKey(id))
+            .toSet();
         _returningUntil = clock.now().add(_returnWindow);
       }
       _epoch = epoch;

@@ -15,12 +15,13 @@ func TestSummarize(t *testing.T) {
 		albums map[int64]AlbumDelta
 		want   Additions
 	}{
-		{"one album", map[int64]AlbumDelta{1: {3, "Lemonade", "Beyoncé"}}, Additions{3, "Lemonade", "Beyoncé"}},
-		{"one artist", map[int64]AlbumDelta{1: {2, "A", "Bjork"}, 2: {1, "B", "Bjork"}}, Additions{Tracks: 3, Artist: "Bjork"}},
-		{"mixed", map[int64]AlbumDelta{1: {2, "A", "Bjork"}, 2: {1, "B", "Blur"}}, Additions{Tracks: 3}},
-		{"renamed album", map[int64]AlbumDelta{1: {-4, "", ""}, 2: {4, "New", "Blur"}}, Additions{}},
-		{"partly replaced", map[int64]AlbumDelta{1: {-1, "", ""}, 2: {3, "New", "Blur"}}, Additions{2, "New", "Blur"}},
-		{"only removals", map[int64]AlbumDelta{1: {-2, "", ""}}, Additions{}},
+		{"one album", map[int64]AlbumDelta{1: gain(3, "Lemonade", "Beyoncé")}, Additions{3, "Lemonade", "Beyoncé"}},
+		{"one artist", map[int64]AlbumDelta{1: gain(2, "A", "Bjork"), 2: gain(1, "B", "Bjork")}, Additions{Tracks: 3, Artist: "Bjork"}},
+		{"mixed", map[int64]AlbumDelta{1: gain(2, "A", "Bjork"), 2: gain(1, "B", "Blur")}, Additions{Tracks: 3}},
+		{"renamed album", map[int64]AlbumDelta{1: gain(-4, "", ""), 2: gain(4, "New", "Blur")}, Additions{}},
+		{"partly replaced", map[int64]AlbumDelta{1: gain(-1, "", ""), 2: gain(3, "New", "Blur")}, Additions{2, "New", "Blur"}},
+		{"only removals", map[int64]AlbumDelta{1: gain(-2, "", "")}, Additions{}},
+		{"mixed loose tracks", map[int64]AlbumDelta{0: {Tracks: 2, mixedArtists: true}}, Additions{Tracks: 2}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := summarize(tc.albums); got != tc.want {
@@ -28,6 +29,16 @@ func TestSummarize(t *testing.T) {
 			}
 		})
 	}
+}
+
+func gain(n int, album, artist string) AlbumDelta {
+	return AlbumDelta{Tracks: n, Album: album, Artist: artist}
+}
+
+func released(quiet, max time.Duration) *announcer {
+	a := newAnnouncer(quiet, max)
+	a.release()
+	return a
 }
 
 func nextAdditions(t *testing.T, ch <-chan Additions, within time.Duration) (Additions, bool) {
@@ -41,10 +52,10 @@ func nextAdditions(t *testing.T, ch <-chan Additions, within time.Duration) (Add
 }
 
 func TestAnnouncerWaitsForQuiet(t *testing.T) {
-	a := newAnnouncer(80*time.Millisecond, time.Hour)
+	a := released(80*time.Millisecond, time.Hour)
 	defer a.stop()
 	for range 4 {
-		a.add(map[int64]AlbumDelta{1: {1, "Album", "Artist"}})
+		a.add(map[int64]AlbumDelta{1: gain(1, "Album", "Artist")})
 		time.Sleep(30 * time.Millisecond)
 	}
 	if got, ok := nextAdditions(t, a.out, 40*time.Millisecond); ok {
@@ -57,14 +68,14 @@ func TestAnnouncerWaitsForQuiet(t *testing.T) {
 }
 
 func TestAnnouncerCapsTheWait(t *testing.T) {
-	a := newAnnouncer(60*time.Millisecond, 150*time.Millisecond)
+	a := released(60*time.Millisecond, 150*time.Millisecond)
 	defer a.stop()
 	start := time.Now()
 	deadline := start.Add(400 * time.Millisecond)
 	var got Additions
 	var ok bool
 	for time.Now().Before(deadline) && !ok {
-		a.add(map[int64]AlbumDelta{1: {1, "Album", "Artist"}})
+		a.add(map[int64]AlbumDelta{1: gain(1, "Album", "Artist")})
 		got, ok = nextAdditions(t, a.out, 20*time.Millisecond)
 	}
 	if !ok || got.Tracks == 0 {
@@ -76,15 +87,51 @@ func TestAnnouncerCapsTheWait(t *testing.T) {
 }
 
 func TestAnnouncerMergesUnreadSummaries(t *testing.T) {
-	a := newAnnouncer(10*time.Millisecond, time.Hour)
+	a := released(10*time.Millisecond, time.Hour)
 	defer a.stop()
-	a.add(map[int64]AlbumDelta{1: {2, "A", "Blur"}})
+	a.add(map[int64]AlbumDelta{1: gain(2, "A", "Blur")})
 	time.Sleep(60 * time.Millisecond)
-	a.add(map[int64]AlbumDelta{2: {1, "B", "Blur"}})
+	a.add(map[int64]AlbumDelta{2: gain(1, "B", "Blur")})
 	time.Sleep(60 * time.Millisecond)
 	got, ok := nextAdditions(t, a.out, time.Second)
 	if !ok || got != (Additions{Tracks: 3, Artist: "Blur"}) {
 		t.Fatalf("got %+v %v", got, ok)
+	}
+}
+
+func TestLooseTracksByDifferentArtistsAreNotAttributed(t *testing.T) {
+	var r Result
+	r.album(0, gain(1, "", "Blur"))
+	r.album(0, gain(1, "", "Oasis"))
+	r.album(0, gain(1, "", "Blur"))
+	if got := summarize(r.Albums); got != (Additions{Tracks: 3}) {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestHeldAnnouncerWaitsForRelease(t *testing.T) {
+	a := newAnnouncer(10*time.Millisecond, 20*time.Millisecond)
+	defer a.stop()
+	a.add(map[int64]AlbumDelta{1: gain(-3, "", "")})
+	time.Sleep(60 * time.Millisecond)
+	a.add(map[int64]AlbumDelta{2: gain(3, "Moved", "Blur")})
+	a.release()
+	if got, ok := nextAdditions(t, a.out, 200*time.Millisecond); ok {
+		t.Fatalf("a moved collection was announced: %+v", got)
+	}
+}
+
+func TestSupersededQuietTimerDoesNotFlush(t *testing.T) {
+	a := released(time.Hour, time.Hour)
+	defer a.stop()
+	a.add(map[int64]AlbumDelta{1: gain(1, "A", "Blur")})
+	a.mu.Lock()
+	gen, stale := a.gen, a.quietGen
+	a.mu.Unlock()
+	a.add(map[int64]AlbumDelta{1: gain(1, "A", "Blur")})
+	a.flush(gen, stale)
+	if got, ok := nextAdditions(t, a.out, 50*time.Millisecond); ok {
+		t.Fatalf("stale quiet timer flushed %+v", got)
 	}
 }
 
