@@ -138,6 +138,24 @@ func TestPlayLogVoteOffSurvivesRecoveryOnce(t *testing.T) {
 	})
 }
 
+func TestPlayLogSkipSurvivesRecoveryOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := pollRoom(t, Config{})
+		want := f.line(t, EventSkipped, f.head, "amy", "")
+		if e := f.skip("amy", f.head); e != nil {
+			t.Fatal(e)
+		}
+		failNextCommit(f.store)
+		f.p.send(PlayerEvent{Kind: Ended, EntryID: f.head})
+		if st := stateOf(t, f.r); st.head == f.head || f.p.lastCue() == f.head {
+			t.Fatalf("head %s cue %s: the skipped track is back", st.head, f.p.lastCue())
+		}
+		f.startCue(t)
+		wantLog(t, f.store.log(EventSkipped), want)
+		checkModel(t, f.r, f.sub)
+	})
+}
+
 func TestPlayLogRecoveredStartIsLoggedOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r, p, store, _ := scripted(t, 10, 3)

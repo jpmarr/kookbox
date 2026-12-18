@@ -389,16 +389,20 @@ func (r *Room) sweepPolls() {
 	}
 }
 
-// dropVotedOffHead removes a restored head that was voted off before its removal was saved.
-func (r *Room) dropVotedOffHead(ctx context.Context) error {
+// dropLeftHead removes a restored head that was skipped or voted off before its removal was saved.
+func (r *Room) dropLeftHead(ctx context.Context) error {
 	h := r.head
 	if h == nil || r.headStarted {
 		return nil
 	}
-	if p := r.polls[h.key()]; p == nil || p.outcome != rules.VotedOff {
+	events := r.removalEvents(h)
+	if p := r.polls[h.key()]; len(events) == 0 && p != nil && p.outcome == rules.VotedOff {
+		events = []PlayEvent{r.votedOffEvent(h, p.startedBy)}
+	}
+	if len(events) == 0 {
 		return nil
 	}
-	if err := r.commit(ctx, Change{Removed: []*Entry{h}, Order: r.upcoming, Events: []PlayEvent{r.votedOffEvent(h, r.polls[h.key()].startedBy)}}); err != nil {
+	if err := r.commit(ctx, Change{Removed: []*Entry{h}, Order: r.upcoming, Events: events}); err != nil {
 		return err
 	}
 	r.head = nil

@@ -86,11 +86,12 @@ func (c *charter) GetChart(ctx context.Context, p auth.Principal, slug string, q
 		c.log.Error("chart failed", "chart", q.GetChartId(), "err", err)
 		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "")
 	}
-	out := &kookboxv1.GetChartResult{Chart: chartInfo(ch), Title: title, Entries: make([]*kookboxv1.ChartEntry, 0, len(entries))}
+	out := &kookboxv1.GetChartResult{Chart: chartInfo(ch), Title: validUTF8(title), Entries: make([]*kookboxv1.ChartEntry, 0, len(entries))}
 	for _, en := range entries {
-		pe := &kookboxv1.ChartEntry{Rank: uint32(en.Rank), Id: en.ID, Name: en.Name, Detail: en.Detail, Caption: en.Caption, Value: en.Value}
+		pe := &kookboxv1.ChartEntry{Rank: uint32(en.Rank), Id: validUTF8(en.ID), Name: validUTF8(en.Name), Detail: validUTF8(en.Detail),
+			Caption: validUTF8(en.Caption), Value: en.Value}
 		if ch.Entity == store.EntityTrack {
-			pe.Track = &kookboxv1.TrackRef{Source: en.Source, Id: en.Ref}
+			pe.Track = &kookboxv1.TrackRef{Source: en.Source, Id: validUTF8(en.Ref)}
 		}
 		out.Entries = append(out.Entries, pe)
 	}

@@ -114,14 +114,15 @@ func (s *Store) parentName(ctx context.Context, roomID int64, e Entity, id strin
 	case EntityUser:
 		query = `SELECT u.name FROM users u WHERE u.id = :parent AND (
     EXISTS (SELECT 1 FROM memberships m WHERE m.room_id = :room AND m.user_id = u.id)
-    OR EXISTS (SELECT 1 FROM play_events pe WHERE pe.room_id = :room AND (pe.user_id = u.id OR pe.subject_user_id = u.id)))`
+    OR EXISTS (SELECT 1 FROM play_events pe WHERE pe.room_id = :room AND pe.kind <> 'rated'
+        AND (pe.user_id = u.id OR pe.subject_user_id = u.id)))`
 	case EntityTrack:
 		n, err := strconv.ParseInt(id, 10, 64)
 		if err != nil || n <= 0 {
 			return "", ErrBadParent
 		}
 		query = `SELECT t.title FROM tracks t WHERE t.id = :parent AND t.admitted = 1
-    AND EXISTS (SELECT 1 FROM play_events pe WHERE pe.room_id = :room AND pe.track_id = t.id)`
+    AND EXISTS (SELECT 1 FROM play_events pe WHERE pe.room_id = :room AND pe.track_id = t.id AND pe.kind <> 'rated')`
 	default:
 		return "", ErrBadParent
 	}

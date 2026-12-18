@@ -579,10 +579,10 @@ func (r *Room) restore(ctx context.Context) error {
 		}
 	}
 	r.unsaved = 0
-	r.clearSkip()
-	if err := r.dropVotedOffHead(ctx); err != nil {
+	if err := r.dropLeftHead(ctx); err != nil {
 		return err
 	}
+	r.clearSkip()
 	if err := r.loadControls(ctx); err != nil {
 		return err
 	}

@@ -353,7 +353,7 @@ func TestPlayEventsMigrationKeepsRowsAndTextUserIDs(t *testing.T) {
 	if err != nil || len(events) != 2 {
 		t.Fatalf("events %+v, %v", events, err)
 	}
-	if e := events[0]; e.ID != 1 || e.UserID.String != "7" || e.Kind != "requested" || e.Data.String != "{}" {
+	if e := events[0]; e.ID != 1 || e.UserID.String != "7" || e.SubjectUserID.String != "7" || e.Kind != "requested" || e.Data.String != "{}" {
 		t.Errorf("migrated row %+v", e)
 	}
 	if e := events[1]; e.UserID.String != "u-abc" || e.SubjectUserID.String != "u-def" || e.EntryID.Int64 != 9 {

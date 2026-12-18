@@ -123,6 +123,7 @@ func newChartFixture(t *testing.T) *chartFixture {
 	}
 	f.request(t, f.other, f.t5, "eve", f.day1)
 	f.log(t, f.other, "voted_off", f.t5, "amy", "eve", f.day1, nil)
+	f.log(t, f.room, "rated", f.t5, "eve", "eve", f.day1, map[string]any{"stars": 1})
 	return f
 }
 

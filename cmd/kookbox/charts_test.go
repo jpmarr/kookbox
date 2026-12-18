@@ -19,7 +19,7 @@ func TestCharter(t *testing.T) {
 	if _, err := st.DB.ExecContext(ctx, `INSERT INTO users (id, name, created_at) VALUES ('dev:amy', 'Amy', 1)`); err != nil {
 		t.Fatal(err)
 	}
-	local, err := st.UpsertTrack(ctx, db.UpsertTrackParams{Source: "local", SourceRef: "/music/secret/path.mp3", Title: "Alpha", Now: 1})
+	local, err := st.UpsertTrack(ctx, db.UpsertTrackParams{Source: "local", SourceRef: "/music/secret/path.mp3", Title: "Alpha\xff", Now: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestCharter(t *testing.T) {
 		t.Fatalf("chart %v", res)
 	}
 	got := res.GetEntries()[0]
-	if got.GetRank() != 1 || got.GetName() != "Alpha" || got.GetCaption() != "2 requests" || got.GetValue() != 2 ||
+	if got.GetRank() != 1 || got.GetName() != "Alpha\uFFFD" || got.GetCaption() != "2 requests" || got.GetValue() != 2 ||
 		got.GetTrack().GetSource() != "local" || got.GetTrack().GetId() != got.GetId() {
 		t.Errorf("entry %v: local tracks must use the library id, never the file path", got)
 	}

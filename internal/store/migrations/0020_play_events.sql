@@ -12,8 +12,9 @@ CREATE TABLE play_events (
     data TEXT
 ) STRICT;
 
-INSERT INTO play_events (id, room_id, track_id, user_id, kind, at, data)
-SELECT id, room_id, track_id, CAST(user_id AS TEXT), kind, at, data FROM play_events_old;
+INSERT INTO play_events (id, room_id, track_id, user_id, subject_user_id, kind, at, data)
+SELECT id, room_id, track_id, CAST(user_id AS TEXT), CASE kind WHEN 'requested' THEN CAST(user_id AS TEXT) END, kind, at, data
+FROM play_events_old;
 
 DROP TABLE play_events_old;
 
