@@ -6,6 +6,7 @@ import '../../motion/choreographed_queue.dart';
 import '../../motion/fx_level.dart';
 import '../../protocol/protocol.dart';
 import '../../theme/core_tokens.dart';
+import '../../ui/avatar.dart';
 import '../../ui/source_badge.dart';
 import '../../ui/track_info.dart';
 import '../common.dart';
@@ -73,47 +74,15 @@ Widget requesterAvatar(BuildContext context, QueueEntry e, double size) {
       child: Icon(Icons.shuffle, size: size * .5, color: t.color(Tk.onSurface)),
     );
   }
-  final name = e.hasRequestedByName() && e.requestedByName.trim().isNotEmpty
-      ? e.requestedByName.trim()
-      : id.substring(id.indexOf(':') + 1);
-  return _userAvatar(context, id, name, size, requester(e));
+  return Tooltip(message: requester(e), child: requesterBadge(e, size));
 }
 
 Widget? recipientAvatar(BuildContext context, QueueEntry e, double size) {
-  final name = recipientName(e);
-  if (name == null) return null;
+  final badge = recipientBadge(e, size);
+  if (badge == null) return null;
   return KeyedSubtree(
     key: const Key('dedication-recipient'),
-    child: _userAvatar(
-      context,
-      e.dedicatedToUserId,
-      name,
-      size,
-      'Dedicated to $name',
-    ),
-  );
-}
-
-Widget _userAvatar(
-  BuildContext context,
-  String id,
-  String name,
-  double size,
-  String tooltip,
-) {
-  final t = context.tokens;
-  final colour = avatarColourNames[_stableHash(id) % avatarColourNames.length];
-  return Tooltip(
-    message: tooltip,
-    child: context.skin.avatarFrame(
-      context,
-      AvatarData(
-        icon: null,
-        colour: t.color(Tk.avatar(colour)),
-        initial: name.isEmpty ? '?' : name.characters.first.toUpperCase(),
-        size: size,
-      ),
-    ),
+    child: Tooltip(message: 'Dedicated to ${badge.name}', child: badge),
   );
 }
 
@@ -162,9 +131,6 @@ Widget voteFailedBadge(BuildContext context, double scale) {
     ],
   );
 }
-
-int _stableHash(String s) =>
-    s.codeUnits.fold(0, (h, c) => (h * 31 + c) & 0x3fffffff);
 
 class Dedication extends StatelessWidget {
   const Dedication(
@@ -319,6 +285,10 @@ class NeoGelPlayingTile extends StatelessWidget {
                 children: [
                   Icon(Icons.music_off, color: glassWhite(t, .5)),
                   const SizedBox(width: 12),
+                  if (d.transport?.pausedBy case final by?) ...[
+                    actorBadge(by, 22 * scale),
+                    const SizedBox(width: 8),
+                  ],
                   Flexible(
                     child: Text(
                       d.transport?.status ?? 'Nothing playing',
@@ -576,6 +546,10 @@ class NeoGelPlayingTile extends StatelessWidget {
                   color: t.color(NgTk.accentAlt),
                 ),
                 SizedBox(width: 5 * scale),
+                if (d.transport?.pausedBy case final by?) ...[
+                  actorBadge(by, 16 * scale),
+                  SizedBox(width: 5 * scale),
+                ],
                 Flexible(
                   child: Text(
                     status,
@@ -810,8 +784,18 @@ Widget _dedicationMark(
         Icon(Icons.chat_bubble, size: 11 * scale, color: t.color(Tk.balloon)),
         if (to != null)
           Flexible(
-            child: Text(
-              ' for $to',
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  const TextSpan(text: ' for '),
+                  if (recipientBadge(e, 14 * scale) case final badge?)
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: badge,
+                    ),
+                  TextSpan(text: ' $to'),
+                ],
+              ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: figtree(11.5 * scale, 500, muted),

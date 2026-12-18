@@ -59,7 +59,7 @@ class _Host extends StatefulWidget {
   });
 
   final _Server server;
-  final List<(String, String)> raters;
+  final List<ActorData> raters;
   final bool canRate;
   final bool active;
   final RoomState room;
@@ -77,7 +77,7 @@ class _HostState extends State<_Host> {
   late var room = widget.room;
   var live = true;
   late var active = widget.active;
-  late List<(String, String)>? raters = widget.raters;
+  late List<ActorData>? raters = widget.raters;
   var ratingsGen = 0;
   Object? sources = 1;
   final navigations = <(LibraryLocation, bool)>[];
@@ -161,7 +161,7 @@ Future<_Server> _pump(
   String skin = 'neo-gel',
   bool active = true,
   List<Person> recipients = const [],
-  List<(String, String)> raters = const [],
+  List<ActorData> raters = const [],
   bool canRate = false,
 }) async {
   final server = _Server();
@@ -1283,7 +1283,10 @@ void main() {
     });
 
     testWidgets("another listener's public ratings", (tester) async {
-      final server = await _pump(tester, raters: [('u2', 'Ben')]);
+      final server = await _pump(
+        tester,
+        raters: [ActorData(userId: 'u2', name: 'Ben')],
+      );
       server.browse(BrowseResult(nodes: [_artist('1', 'Abba')]));
       await _settle(tester);
       await tester.tap(find.byKey(const Key('filter-rated-by')));
@@ -1441,7 +1444,7 @@ void main() {
     ) async {
       final server = await _pump(
         tester,
-        raters: [('u2', 'Ben')],
+        raters: [ActorData(userId: 'u2', name: 'Ben')],
         location: const LibraryLocation(
           music: true,
           filter: LibraryFilter.rated,

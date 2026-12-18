@@ -180,7 +180,7 @@ It is the 2008 feel in a 2026 form: dark, lit by the album, with gel kept for th
 - It shows now-playing at large scale, the upcoming queue, poll pies, toasts, event FX and the **rotating join QR** ([ADR-0006](adr/0006-auth-device-links-and-qr.md)).
 - It doubles as the **browser speaker**: it plays `/rooms/{id}/stream.mp3`, and starts by itself unless someone pressed "Stop speaker" on that device.
   - Chrome's autoplay policy usually refuses that start. The display then asks for a tap, and any click, touch or key press on the page starts it. Safari always needs the tap.
-  - A kiosk avoids the tap with Chrome's autoplay flag. On macOS: `open -na "Google Chrome" --args --kiosk --autoplay-policy=no-user-gesture-required http://localhost:8080/display`. On a Pi: `chromium --kiosk --autoplay-policy=no-user-gesture-required http://localhost:8080/display`.
+  - A kiosk avoids the tap with Chrome's autoplay flag: see the [display kiosk guide](guides/display-kiosk.md). On a Pi: `chromium --kiosk --autoplay-policy=no-user-gesture-required http://localhost:8080/display`.
   - Chrome's media engagement index can also allow autoplay on a profile that has played media on the site before, so test the kiosk setup with a clean profile.
   - It recovers on its own from stalls, dropped connections, drift of more than 4 s behind live and encoder restarts.
 - It works out which position of the room stream it is playing out (see the stream anchor in [architecture.md](architecture.md)). Now playing and the progress bar follow what people hear, not what the server has just started. Add `?syncdebug=1` to log `display-now-playing <entryId> <performance.now()>` to the console on each change.

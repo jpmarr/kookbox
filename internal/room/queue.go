@@ -42,6 +42,10 @@ func removeOp(e *Entry) *kookboxv1.QueueOp {
 	return &kookboxv1.QueueOp{Op: &kookboxv1.QueueOp_Remove{Remove: &kookboxv1.QueueRemove{EntryId: e.key()}}}
 }
 
+func moveOp(i int, e *Entry) *kookboxv1.QueueOp {
+	return &kookboxv1.QueueOp{Op: &kookboxv1.QueueOp_Move{Move: &kookboxv1.QueueMove{EntryId: e.key(), ToIndex: uint32(i)}}}
+}
+
 func updateOp(qe *kookboxv1.QueueEntry) *kookboxv1.QueueOp {
 	return &kookboxv1.QueueOp{Op: &kookboxv1.QueueOp_Update{Update: &kookboxv1.QueueUpdate{Entry: qe}}}
 }

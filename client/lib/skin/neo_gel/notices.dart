@@ -42,7 +42,7 @@ class NeoGelToast extends StatelessWidget {
       child: Row(
         children: [
           if (actor != null)
-            AvatarBadge(avatar: actor.avatar, name: actor.name, size: 30)
+            actorBadge(actor, 30)
           else
             Icon(
               error
@@ -156,15 +156,7 @@ class NeoGelStatus extends StatelessWidget {
               ),
             ),
             if (actor != null)
-              Positioned(
-                right: 0,
-                bottom: 0,
-                child: AvatarBadge(
-                  avatar: actor.avatar,
-                  name: actor.name,
-                  size: 40,
-                ),
-              ),
+              Positioned(right: 0, bottom: 0, child: actorBadge(actor, 40)),
           ],
         ),
       ),

@@ -351,3 +351,31 @@ func TestPruneDeferredUntilRootsReturn(t *testing.T) {
 		t.Fatalf("deferred prune change %+v", c)
 	}
 }
+
+func TestPruneBeforeRun(t *testing.T) {
+	old, present := tempRoot(t), tempRoot(t)
+	st := openStore(t)
+	write(t, old, fixture.Track{Path: "A/01.mp3", Title: "Stale"})
+	scan(t, NewScanner(st, []string{old}, quiet), old)
+
+	missing := fastOptions(present, newFakeWatcher())
+	missing.Roots = append(missing.Roots, filepath.Join(tempRoot(t), "later"))
+	deferred, err := New(st, missing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deferred.Prune(t.Context()) || len(liveTracks(t, st)) != 1 {
+		t.Fatal("pruned while a root was missing")
+	}
+
+	lib, err := New(st, fastOptions(present, newFakeWatcher()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !lib.Prune(t.Context()) || len(liveTracks(t, st)) != 0 {
+		t.Fatal("did not prune the removed root")
+	}
+	if !lib.Prune(t.Context()) {
+		t.Fatal("a second prune reported not done")
+	}
+}

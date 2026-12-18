@@ -273,9 +273,37 @@ class _ChartsPanelState extends ConsumerState<ChartsPanel> {
     toastVia(messenger, toast);
   }
 
+  final _names = <String, String>{};
+
+  AvatarBadge _userBadge(
+    String id,
+    String name,
+    String avatar,
+    Map<String, RoomMember> who,
+    double size,
+  ) => AvatarBadge(
+    userId: id,
+    avatar: who.containsKey(id) ? who[id]!.avatar : avatar,
+    name: name,
+    size: size,
+  );
+
+  Widget? _titleBadge(
+    ChartPlace place,
+    GetChartResult res,
+    Map<String, RoomMember> who,
+  ) {
+    if (res.chart.parent != ChartEntity.CHART_ENTITY_USER || place.of.isEmpty) {
+      return null;
+    }
+    final name = who[place.of]?.name ?? _names[place.of] ?? '';
+    return _userBadge(place.of, name, res.parentAvatar, who, 26);
+  }
+
   Widget _leading(ChartInfo chart, ChartEntry e, Map<String, RoomMember> who) {
     if (chart.entity == ChartEntity.CHART_ENTITY_USER) {
-      return AvatarBadge(avatar: who[e.id]?.avatar, name: e.name, size: 36);
+      _names[e.id] = e.name;
+      return _userBadge(e.id, e.name, e.avatar, who, 36);
     }
     final t = context.tokens;
     return context.skin.avatarFrame(
@@ -365,6 +393,7 @@ class _ChartsPanelState extends ConsumerState<ChartsPanel> {
       children: [
         _Header(
           title: shown?.$2.title ?? '',
+          badge: shown == null ? null : _titleBadge(shown.$1, shown.$2, who),
           charts: _topLevel.toList(),
           current: shown?.$1.id,
           onPick: (id) => _go(ChartPlace(id)),
@@ -380,6 +409,7 @@ class _ChartsPanelState extends ConsumerState<ChartsPanel> {
 class _Header extends StatelessWidget {
   const _Header({
     required this.title,
+    this.badge,
     required this.charts,
     required this.current,
     required this.onPick,
@@ -388,6 +418,7 @@ class _Header extends StatelessWidget {
   });
 
   final String title;
+  final Widget? badge;
   final List<ChartInfo> charts;
   final String? current;
   final ValueChanged<String> onPick;
@@ -434,6 +465,7 @@ class _Header extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
+                    if (badge case final b?) ...[b, const SizedBox(width: 8)],
                     Expanded(
                       child: Text(
                         title.isEmpty ? 'Charts' : title,

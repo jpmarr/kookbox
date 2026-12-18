@@ -7,6 +7,7 @@ import 'package:fixnum/fixnum.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:kookbox_client/skin/skin.dart';
 import 'package:kookbox_client/domain/choreography.dart';
 import 'package:kookbox_client/features/room/play_queue.dart';
 import 'package:kookbox_client/motion/queue_choreographer.dart';
@@ -17,6 +18,12 @@ import 'package:kookbox_client/state/room_state.dart';
 import '../support/skinned.dart';
 
 const _room = 'main';
+
+const _avatars = {
+  'Dee': 'headphones:teal',
+  'Kim': 'star:pink',
+  'Rob': 'bolt:amber',
+};
 
 QueueEntry _e(
   String id,
@@ -39,9 +46,11 @@ QueueEntry _e(
     ),
     requestedByUserId: by == null ? null : 'u:${by.toLowerCase()}',
     requestedByName: by,
+    requestedByAvatar: _avatars[by],
     dedication: dedication,
     dedicatedToUserId: to == null ? null : 'u:${to.toLowerCase()}',
     dedicatedToName: to,
+    dedicatedToAvatar: _avatars[to],
     locked: locked,
   );
   if (poll != null) e.poll = poll;
@@ -216,7 +225,13 @@ void main() {
           onFind: (_) {},
           canTransport: true,
           canVolume: true,
-          nameOf: (id) => id == 'u:carol' ? 'Carol' : null,
+          actorOf: (id) => id == 'u:carol'
+              ? const ActorData(
+                  name: 'Carol',
+                  avatar: 'piano:indigo',
+                  userId: 'u:carol',
+                )
+              : null,
           clock: () => 200000,
         ),
         skin: skin,

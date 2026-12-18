@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kookbox_client/skin/skin.dart';
 import 'package:kookbox_client/features/motion_demo/kookbot_simulator.dart';
 import 'package:kookbox_client/domain/choreography.dart';
 import 'package:kookbox_client/features/room/play_queue.dart';
@@ -102,7 +103,8 @@ class HostState extends State<Host> {
     canTransport: widget.canTransport,
     canVolume: widget.canVolume,
     onRated: widget.canRate ? (id, stars) => rated.add((id, stars)) : null,
-    nameOf: (id) => id == 'u:amy' ? 'Amy' : null,
+    actorOf: (id) =>
+        id == 'u:amy' ? const ActorData(name: 'Amy', userId: 'u:amy') : null,
     clock: () => now,
   );
 }

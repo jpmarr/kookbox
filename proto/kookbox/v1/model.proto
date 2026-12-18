@@ -43,6 +43,9 @@ message QueueEntry {
   optional string requested_by_name = 8;
   string dedicated_to_user_id = 9;
   optional string dedicated_to_name = 10;
+  // Avatar keys as stored on the user; unset when the user has none.
+  optional string requested_by_avatar = 11;
+  optional string dedicated_to_avatar = 12;
 }
 
 enum VoteChoice {

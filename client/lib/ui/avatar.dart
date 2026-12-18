@@ -2,11 +2,13 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../protocol/protocol.dart';
 import '../skin/common.dart';
 import '../skin/skin.dart';
 import '../skin/skin_scope.dart';
 import '../theme/core_tokens.dart';
 import '../theme/tokens.dart';
+import 'track_info.dart';
 
 const avatarIcons = <String, IconData>{
   'music_note': Icons.music_note,
@@ -69,11 +71,13 @@ class Avatar {
 class AvatarBadge extends StatelessWidget {
   const AvatarBadge({
     super.key,
+    this.userId,
     required this.avatar,
     required this.name,
     this.size = 40,
   });
 
+  final String? userId;
   final String? avatar;
   final String name;
   final double size;
@@ -93,13 +97,45 @@ class AvatarBadge extends StatelessWidget {
         context,
         AvatarData(
           icon: a?.iconData,
-          colour: a?.colorIn(t) ?? t.color(Tk.surfaceAlt),
+          colour: a?.colorIn(t) ?? _fallback(t),
           initial: initial,
           size: size,
         ),
       ),
     );
   }
+
+  Color _fallback(ThemeTokens t) {
+    final id = userId;
+    if (id == null || id.isEmpty) return t.color(Tk.surfaceAlt);
+    return t.color(
+      Tk.avatar(avatarColours[_stableHash(id) % avatarColours.length]),
+    );
+  }
+}
+
+int _stableHash(String s) =>
+    s.codeUnits.fold(0, (h, c) => (h * 31 + c) & 0x3fffffff);
+
+AvatarBadge actorBadge(ActorData a, double size) =>
+    AvatarBadge(userId: a.userId, avatar: a.avatar, name: a.name, size: size);
+
+AvatarBadge requesterBadge(QueueEntry e, double size) => AvatarBadge(
+  userId: e.requestedByUserId,
+  avatar: e.hasRequestedByAvatar() ? e.requestedByAvatar : null,
+  name: requesterName(e),
+  size: size,
+);
+
+AvatarBadge? recipientBadge(QueueEntry e, double size) {
+  final name = recipientName(e);
+  if (name == null) return null;
+  return AvatarBadge(
+    userId: e.dedicatedToUserId,
+    avatar: e.hasDedicatedToAvatar() ? e.dedicatedToAvatar : null,
+    name: name,
+    size: size,
+  );
 }
 
 class AvatarPicker extends StatelessWidget {

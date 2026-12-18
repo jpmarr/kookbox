@@ -331,6 +331,8 @@ class QueueEntry extends $pb.GeneratedMessage {
     $core.String? requestedByName,
     $core.String? dedicatedToUserId,
     $core.String? dedicatedToName,
+    $core.String? requestedByAvatar,
+    $core.String? dedicatedToAvatar,
   }) {
     final result = QueueEntry._();
     if (id != null) result.id = id;
@@ -343,6 +345,8 @@ class QueueEntry extends $pb.GeneratedMessage {
     if (requestedByName != null) result.requestedByName = requestedByName;
     if (dedicatedToUserId != null) result.dedicatedToUserId = dedicatedToUserId;
     if (dedicatedToName != null) result.dedicatedToName = dedicatedToName;
+    if (requestedByAvatar != null) result.requestedByAvatar = requestedByAvatar;
+    if (dedicatedToAvatar != null) result.dedicatedToAvatar = dedicatedToAvatar;
     return result;
   }
 
@@ -371,6 +375,8 @@ class QueueEntry extends $pb.GeneratedMessage {
     ..aOS(8, _omitFieldNames ? '' : 'requestedByName')
     ..aOS(9, _omitFieldNames ? '' : 'dedicatedToUserId')
     ..aOS(10, _omitFieldNames ? '' : 'dedicatedToName')
+    ..aOS(11, _omitFieldNames ? '' : 'requestedByAvatar')
+    ..aOS(12, _omitFieldNames ? '' : 'dedicatedToAvatar')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -487,6 +493,25 @@ class QueueEntry extends $pb.GeneratedMessage {
   $core.bool hasDedicatedToName() => $_has(9);
   @$pb.TagNumber(10)
   void clearDedicatedToName() => $_clearField(10);
+
+  /// Avatar keys as stored on the user; unset when the user has none.
+  @$pb.TagNumber(11)
+  $core.String get requestedByAvatar => $_getSZ(10);
+  @$pb.TagNumber(11)
+  set requestedByAvatar($core.String value) => $_setString(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasRequestedByAvatar() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearRequestedByAvatar() => $_clearField(11);
+
+  @$pb.TagNumber(12)
+  $core.String get dedicatedToAvatar => $_getSZ(11);
+  @$pb.TagNumber(12)
+  set dedicatedToAvatar($core.String value) => $_setString(11, value);
+  @$pb.TagNumber(12)
+  $core.bool hasDedicatedToAvatar() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearDedicatedToAvatar() => $_clearField(12);
 }
 
 /// Clients count down to ends_at_unix_ms; there are no tick events.
