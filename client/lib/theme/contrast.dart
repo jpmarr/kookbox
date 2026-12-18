@@ -112,7 +112,6 @@ class ContrastResult {
   final ContrastPair pair;
   final double ratio;
 
-  /// The theme the ratio was measured under.
   final ThemeTokens tokens;
 
   bool get passes => ratio >= pair.min;
