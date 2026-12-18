@@ -960,7 +960,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 	}
 	r.playing, r.playingPos = ev.EntryID, position(ev)
 	if r.head != nil && r.head.key() == ev.EntryID {
-		r.beginProgress(ev.EntryID, eventTime(ev))
+		r.beginProgress(ev)
 		if r.headStarted {
 			return nil
 		}
@@ -981,7 +981,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 		r.player.Skip(ev.EntryID)
 		return nil
 	}
-	r.beginProgress(ev.EntryID, eventTime(ev))
+	r.beginProgress(ev)
 	e := r.upcoming[idx]
 	up := without(r.upcoming, e)
 	var removed []*Entry

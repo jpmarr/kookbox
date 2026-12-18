@@ -68,6 +68,7 @@ class RoomState {
     List<BanInfo> bans = const [],
     Map<String, PermissionWindow> policy = const {},
     List<ProgressPoint> timeline = const [],
+    this.progress,
     List<PlayedEntry> played = const [],
     this.myRating,
     this.theme,
@@ -107,6 +108,9 @@ class RoomState {
   /// What the room stream carried, by stream position, for listeners who hear it late.
   final List<ProgressPoint> timeline;
 
+  /// The room's latest progress report for its playing entry, on the stream or off it.
+  final ProgressPoint? progress;
+
   /// The last tracks to leave the playing slot, oldest first.
   final List<PlayedEntry> played;
 
@@ -130,6 +134,7 @@ class RoomState {
     List<BanInfo>? bans,
     Map<String, PermissionWindow>? policy,
     List<ProgressPoint>? timeline,
+    ProgressPoint? Function()? progress,
     List<PlayedEntry>? played,
     int? Function()? myRating,
     ResolvedTheme? theme,
@@ -150,6 +155,7 @@ class RoomState {
     bans: bans ?? this.bans,
     policy: policy ?? this.policy,
     timeline: timeline ?? this.timeline,
+    progress: progress != null ? progress() : this.progress,
     played: played ?? this.played,
     myRating: myRating != null ? myRating() : this.myRating,
     theme: theme ?? this.theme,
@@ -160,11 +166,8 @@ class RoomState {
 /// How far into [RoomState.nowPlaying] the room stream was at server time [atUnixMs].
 int? elapsedAt(RoomState state, int atUnixMs) {
   final now = state.nowPlaying;
-  if (now == null) return null;
-  final p = state.timeline.lastWhereOrNull(
-    (p) => p.entry?.id == now.id && p.atUnixMs > 0,
-  );
-  if (p == null) return null;
+  final p = _currentProgress(state);
+  if (now == null || p == null) return null;
   final run = p.running ? max(atUnixMs - p.atUnixMs, 0) : 0;
   final elapsed = p.elapsedMs + run;
   final duration = now.track.durationMs;
@@ -174,20 +177,24 @@ int? elapsedAt(RoomState state, int atUnixMs) {
 bool progressRunning(RoomState state) {
   final now = state.nowPlaying;
   if (now == null || state.paused || state.stalled) return false;
-  final p = state.timeline.lastWhereOrNull(
-    (p) => p.entry?.id == now.id && p.atUnixMs > 0,
-  );
-  return p != null && p.running;
+  return _currentProgress(state)?.running ?? false;
 }
 
-extension<T> on List<T> {
-  T? lastWhereOrNull(bool Function(T) test) {
-    for (var i = length - 1; i >= 0; i--) {
-      if (test(this[i])) return this[i];
-    }
-    return null;
-  }
+ProgressPoint? _currentProgress(RoomState state) {
+  final p = state.progress;
+  final now = state.nowPlaying;
+  return p != null && now != null && p.entry?.id == now.id && p.atUnixMs > 0
+      ? p
+      : null;
 }
+
+ProgressPoint _progressPoint(QueueEntry? entry, Progress g) => ProgressPoint(
+  entry: entry,
+  atStreamPosMs: g.atStreamPosMs.toInt(),
+  elapsedMs: g.elapsedMs,
+  running: g.running,
+  atUnixMs: g.atUnixMs.toInt(),
+);
 
 List<PlayedEntry> _retire(RoomState state, TrackChanged t) {
   final old = state.nowPlaying;
@@ -249,16 +256,9 @@ List<ProgressPoint> _seedTimeline(RoomState old, Snapshot s) {
     );
   }
   if (s.hasNowPlayingProgress()) {
-    final g = s.nowPlayingProgress;
     timeline = _appendPoint(
       timeline,
-      ProgressPoint(
-        entry: s.nowPlaying,
-        atStreamPosMs: g.atStreamPosMs.toInt(),
-        elapsedMs: g.elapsedMs,
-        running: g.running,
-        atUnixMs: g.atUnixMs.toInt(),
-      ),
+      _progressPoint(s.nowPlaying, s.nowPlayingProgress),
     );
   }
   return timeline;
@@ -289,18 +289,18 @@ RoomState applyEvent(RoomState state, Event event) {
     final c = event.progressChanged;
     final at = c.progress.atStreamPosMs.toInt();
     final i = state.timeline.lastIndexWhere((p) => p.entry?.id == c.entryId);
-    if (i < 0 || at < state.timeline.last.atStreamPosMs) return state;
+    final onTimeline = i >= 0 && at >= state.timeline.last.atStreamPosMs;
+    final now = state.nowPlaying;
+    final current = now != null && now.id == c.entryId;
+    if (!onTimeline && !current) return state;
     return state._with(
-      timeline: _appendPoint(
-        state.timeline,
-        ProgressPoint(
-          entry: state.timeline[i].entry,
-          atStreamPosMs: at,
-          elapsedMs: c.progress.elapsedMs,
-          running: c.progress.running,
-          atUnixMs: c.progress.atUnixMs.toInt(),
-        ),
-      ),
+      timeline: onTimeline
+          ? _appendPoint(
+              state.timeline,
+              _progressPoint(state.timeline[i].entry, c.progress),
+            )
+          : null,
+      progress: current ? () => _progressPoint(now, c.progress) : null,
     );
   }
 
@@ -324,6 +324,9 @@ RoomState applyEvent(RoomState state, Event event) {
       bans: s.bans,
       policy: state.policy,
       timeline: _seedTimeline(state, s),
+      progress: np != null && s.hasNowPlayingProgress()
+          ? _progressPoint(np, s.nowPlayingProgress)
+          : null,
       played: state.epoch == s.epoch
           ? [...state.played.where((p) => !live.contains(p.entry.id))]
           : const [],
@@ -352,6 +355,9 @@ RoomState applyEvent(RoomState state, Event event) {
         played: _retire(state, t),
         myRating: () => entry != null && t.hasMyRating() ? t.myRating : null,
         startsAt: () => entry != null ? at : null,
+        progress: () => entry != null && state.progress?.entry?.id == entry.id
+            ? state.progress
+            : null,
         timeline: at == null
             ? const []
             : _appendPoint(

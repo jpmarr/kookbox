@@ -513,12 +513,16 @@ func (r *Room) stall(ev PlayerEvent) bool {
 	return true
 }
 
-func (r *Room) beginProgress(entryID string, at time.Time) {
-	r.endedPos, r.progress, r.progressOf = nil, nil, ""
+func (r *Room) beginProgress(ev PlayerEvent) {
+	r.endedPos = nil
+	p := &kookboxv1.Progress{ElapsedMs: millis(ev.Elapsed), Running: !r.streamPaused, AtUnixMs: eventTime(ev).UnixMilli()}
 	if r.playingPos != nil {
-		r.progress, r.progressOf = &kookboxv1.Progress{AtStreamPosMs: *r.playingPos, Running: !r.streamPaused, AtUnixMs: at.UnixMilli()}, entryID
+		p.AtStreamPosMs = *r.playingPos
 	}
+	r.progress, r.progressOf = p, ev.EntryID
 }
+
+func millis(d time.Duration) uint32 { return uint32(max(d.Milliseconds(), 0)) }
 
 func eventTime(ev PlayerEvent) time.Time {
 	if ev.At.IsZero() {
@@ -528,16 +532,29 @@ func eventTime(ev PlayerEvent) time.Time {
 }
 
 func (r *Room) progressed(ev PlayerEvent) {
-	pos := position(ev)
-	if pos == nil || r.progress == nil || ev.EntryID == "" || ev.EntryID != r.playing || ev.EntryID != r.progressOf {
+	prev := r.progress
+	if prev == nil || r.playing == "" || r.progressOf != r.playing {
 		return
 	}
-	r.progress = &kookboxv1.Progress{
-		AtStreamPosMs: *pos,
-		ElapsedMs:     uint32(max(ev.Elapsed.Milliseconds(), 0)),
-		Running:       ev.Kind != Ended && !r.streamPaused && !r.stalled,
-		AtUnixMs:      eventTime(ev).UnixMilli(),
+	at := eventTime(ev)
+	p := &kookboxv1.Progress{Running: ev.Kind != Ended && !r.streamPaused && !r.stalled, AtUnixMs: at.UnixMilli()}
+	if r.playingPos == nil {
+		// Off the stream (e.g. Spotify Connect): the stream's transport events carry no entry.
+		if ev.EntryID != "" && ev.EntryID != r.playing {
+			return
+		}
+		p.ElapsedMs = prev.ElapsedMs
+		if prev.Running {
+			p.ElapsedMs += millis(at.Sub(time.UnixMilli(prev.AtUnixMs)))
+		}
+	} else {
+		pos := position(ev)
+		if pos == nil || ev.EntryID != r.playing {
+			return
+		}
+		p.AtStreamPosMs, p.ElapsedMs = *pos, millis(ev.Elapsed)
 	}
+	r.progress = p
 	r.broadcastProgress()
 }
 

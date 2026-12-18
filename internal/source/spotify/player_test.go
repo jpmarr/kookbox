@@ -38,6 +38,7 @@ type fakeDevice struct {
 	volumeErr error
 	resumes   int
 	plays     int
+	startAt   time.Duration
 }
 
 func newFakeDevice() *fakeDevice {
@@ -100,7 +101,7 @@ func (d *fakeDevice) Play(_ context.Context, device, uri string) error {
 		})
 		return nil
 	}
-	d.device, d.uri, d.playing, d.base, d.since = device, uri, true, 0, time.Now()
+	d.device, d.uri, d.playing, d.base, d.since = device, uri, true, d.startAt, time.Now()
 	return nil
 }
 
@@ -233,6 +234,18 @@ func TestPlaysToTheEndAndFollowsRelinking(t *testing.T) {
 		t.Fatal("no safety-net pause after the end")
 	}
 	expect(t, ev.next(t, time.Second), room.Started, "e2", nil)
+}
+
+func TestStartedReportsTheDevicesProgress(t *testing.T) {
+	dev := newFakeDevice()
+	dev.startAt = 400 * time.Millisecond
+	p, ev := newTestPlayer(t, dev)
+	p.Cue(item(1))
+	got := ev.next(t, time.Second)
+	expect(t, got, room.Started, "e1", nil)
+	if got.Elapsed < dev.startAt || got.Elapsed >= dev.dur {
+		t.Fatalf("Started elapsed %v, device started at %v", got.Elapsed, dev.startAt)
+	}
 }
 
 func TestSkip(t *testing.T) {

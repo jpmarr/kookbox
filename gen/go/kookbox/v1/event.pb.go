@@ -1784,6 +1784,7 @@ func (x *StallChanged) GetAtStreamPosMs() uint64 {
 }
 
 // At stream position at_stream_pos_ms the item had played elapsed_ms, and advances with the stream while running.
+// For an entry not on the room stream, at_stream_pos_ms is 0 and elapsed_ms advances with at_unix_ms.
 type Progress struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	AtStreamPosMs uint64                 `protobuf:"varint,1,opt,name=at_stream_pos_ms,json=atStreamPosMs,proto3" json:"at_stream_pos_ms,omitempty"`

@@ -505,7 +505,7 @@ func (p *ConnectPlayer) pollStart(ctx context.Context, st *PlayerState, err erro
 		p.duration = time.Duration(st.Item.DurationMS) * time.Millisecond
 		p.progress = time.Duration(st.ProgressMS) * time.Millisecond
 		p.endAt = time.Now().Add(p.duration - p.progress)
-		p.emit(room.Started, nil)
+		p.cfg.Emit(room.PlayerEvent{Kind: room.Started, EntryID: p.cur.EntryID, Elapsed: p.progress})
 		p.mutePaused = p.volume == 0 && p.applyVolume() != nil
 		if p.volume > 0 {
 			_ = p.applyVolume()

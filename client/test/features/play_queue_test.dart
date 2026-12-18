@@ -168,6 +168,56 @@ void main() {
     expect(find.text('UP NEXT'), findsOneWidget);
   });
 
+  testWidgets('a track off the room stream shows its progress', (tester) async {
+    final h = await pumpQueue(tester, seeded([song('sp'), song('b')]));
+    h.apply(
+      Event(
+        roomId: room,
+        seq: Int64(2),
+        trackChanged: TrackChanged(entry: song('sp')),
+      ),
+    );
+    h.apply(
+      Event(
+        roomId: room,
+        progressChanged: ProgressChanged(
+          entryId: 'sp',
+          progress: Progress(
+            elapsedMs: 5000,
+            running: true,
+            atUnixMs: Int64(h.now),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(frame);
+    expect(find.text('Song sp'), findsOneWidget);
+    expect(find.byKey(const Key('track-progress')), findsWidgets);
+    expect(find.text('0:05'), findsOneWidget);
+    expect(find.textContaining('~'), findsOneWidget);
+
+    h.now += 10000;
+    await tester.pump(frame);
+    expect(find.text('0:15'), findsOneWidget);
+
+    h.apply(
+      Event(
+        roomId: room,
+        progressChanged: ProgressChanged(
+          entryId: 'sp',
+          progress: Progress(
+            elapsedMs: 15000,
+            running: false,
+            atUnixMs: Int64(h.now),
+          ),
+        ),
+      ),
+    );
+    h.now += 10000;
+    await tester.pump(frame);
+    expect(find.text('0:15'), findsOneWidget, reason: 'paused');
+  });
+
   testWidgets('a played track says how it ended', (tester) async {
     final h = await pumpQueue(tester, seeded([song('a'), song('b')]));
     h.apply(

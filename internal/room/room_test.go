@@ -829,19 +829,35 @@ func TestProgressAfterPausedStart(t *testing.T) {
 	})
 }
 
-func TestTimerPlayerHasNoProgress(t *testing.T) {
+func TestProgressOffTheStreamFollowsTheClock(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r, p, _, sub := scripted(t, 5, 2)
 		sub.progress = true
 		stateOf(t, r)
 		id := p.lastCue()
-		p.send(PlayerEvent{Kind: Started, EntryID: id})
-		p.send(PlayerEvent{Kind: Paused, EntryID: id})
+		p.send(PlayerEvent{Kind: Started, EntryID: id, Elapsed: 2 * time.Second})
+		time.Sleep(3 * time.Second)
+		p.send(PlayerEvent{Kind: Paused, Pos: 60 * time.Second, OnStream: true})
+		time.Sleep(10 * time.Second)
+		p.send(PlayerEvent{Kind: Resumed, Pos: 60 * time.Second, OnStream: true})
+		time.Sleep(4 * time.Second)
+		p.send(PlayerEvent{Kind: Stalled, EntryID: id})
+		p.send(PlayerEvent{Kind: Paused, EntryID: "other"})
 		stateOf(t, r)
+
+		want := []string{
+			id + "@0:2000:true",
+			id + "@0:5000:false",
+			id + "@0:5000:true",
+			id + "@0:9000:false",
+		}
+		if got := progressEvents(sub); !slices.Equal(got, want) {
+			t.Fatalf("progress events %v, want %v", got, want)
+		}
 		late := &subscriber{}
 		join(t, r, late, "", 0)
-		if late.events[0].GetSnapshot().NowPlayingProgress != nil || progressEvents(sub) != nil {
-			t.Fatal("progress without a stream")
+		if g := late.events[0].GetSnapshot().GetNowPlayingProgress(); g.GetElapsedMs() != 9000 || g.GetRunning() || g.GetAtUnixMs() != time.Now().UnixMilli() {
+			t.Fatalf("snapshot progress %v", g)
 		}
 	})
 }

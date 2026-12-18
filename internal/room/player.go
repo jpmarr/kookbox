@@ -40,7 +40,7 @@ const (
 	Resumed
 )
 
-// PlayerEvent reports a change in what a player is playing. Pos and Elapsed are only meaningful when OnStream is set.
+// PlayerEvent reports a change in what a player is playing. Pos is only meaningful when OnStream is set; Elapsed is how much of the item had played.
 type PlayerEvent struct {
 	Kind     PlayerEventKind
 	EntryID  string

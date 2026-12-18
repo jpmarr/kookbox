@@ -189,6 +189,7 @@ message StallChanged {
 }
 
 // At stream position at_stream_pos_ms the item had played elapsed_ms, and advances with the stream while running.
+// For an entry not on the room stream, at_stream_pos_ms is 0 and elapsed_ms advances with at_unix_ms.
 message Progress {
   uint64 at_stream_pos_ms = 1;
   uint32 elapsed_ms = 2;

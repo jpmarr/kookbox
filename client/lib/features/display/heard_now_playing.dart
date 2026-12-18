@@ -72,7 +72,9 @@ class _HeardNowPlayingState extends State<HeardNowPlaying>
 
   Heard _resolve() {
     final pos = widget.speaker.heardPosMs();
-    if (pos != null) return heardAt(widget.room, pos);
+    if (pos != null && widget.room.timeline.isNotEmpty) {
+      return heardAt(widget.room, pos);
+    }
     final room = widget.room;
     final now = widget.serverNow();
     final elapsed = now == null ? null : elapsedAt(room, now);

@@ -2234,6 +2234,7 @@ class StallChanged extends $pb.GeneratedMessage {
 }
 
 /// At stream position at_stream_pos_ms the item had played elapsed_ms, and advances with the stream while running.
+/// For an entry not on the room stream, at_stream_pos_ms is 0 and elapsed_ms advances with at_unix_ms.
 class Progress extends $pb.GeneratedMessage {
   factory Progress({
     $fixnum.Int64? atStreamPosMs,
