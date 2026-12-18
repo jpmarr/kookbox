@@ -144,6 +144,9 @@ class _RoomViewState extends ConsumerState<_RoomView> {
     final location = _location;
     final tab = location.music ? 1 : (location.users ? 2 : 0);
     final nowPlaying = view.room.nowPlaying;
+    final members = view.room.paused
+        ? ref.watch(roomMembersProvider(roomId)).value
+        : null;
     return RoomThemeSync(
       roomId: roomId,
       child: AmbientArtSync(
@@ -273,6 +276,10 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                         self: session.userId,
                         canSkip: session.may(roomId, 'skip'),
                         canVote: session.may(roomId, 'vote'),
+                        canTransport: session.may(roomId, 'transport'),
+                        canVolume: session.may(roomId, 'volume'),
+                        nameOf: (id) =>
+                            members?[id]?.name ?? view.room.present[id]?.name,
                         padding: const EdgeInsets.only(bottom: 110),
                         active: tab == 0,
                       ),

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/notices.dart' show bannedNow;
 import '../../domain/poll.dart';
 import '../../domain/queue_timing.dart';
 import '../../fx/fx_host.dart';
@@ -21,6 +22,7 @@ import 'queue_menu.dart';
 import 'queue_text.dart';
 import 'queue_view.dart';
 import 'room_shell.dart';
+import 'volume_control.dart';
 import 'vote_swipe.dart';
 
 typedef LocalClock = int Function();
@@ -44,6 +46,9 @@ class PlayQueue extends StatefulWidget {
     this.self,
     this.canSkip = false,
     this.canVote = false,
+    this.canTransport = false,
+    this.canVolume = false,
+    this.nameOf,
     this.padding = EdgeInsets.zero,
     this.clock = _wallClock,
     this.active = true,
@@ -56,7 +61,10 @@ class PlayQueue extends StatefulWidget {
   final Future<Result> Function(Command) send;
   final ValueChanged<String> onFind;
   final String? self;
-  final bool canSkip, canVote;
+  final bool canSkip, canVote, canTransport, canVolume;
+
+  /// A member's display name, or null when unknown.
+  final String? Function(String userId)? nameOf;
   final EdgeInsets padding;
   final LocalClock clock;
 
@@ -77,6 +85,13 @@ class _PlayQueueState extends State<PlayQueue>
   final _bursts = <(int, Offset, Color)>[];
   final _stackKey = GlobalKey();
   final _slotKeys = <String, GlobalKey>{};
+  late final _volume = VolumeControl(
+    (v) => _command(
+      Command(setVolume: SetVolume(volume: v)),
+      'Could not change the volume',
+    ),
+  );
+  var _toggling = false;
   Timer? _deadline;
   var _burstId = 0;
   double? _playingExtent;
@@ -103,6 +118,7 @@ class _PlayQueueState extends State<PlayQueue>
   void initState() {
     super.initState();
     _ticker = createTicker((_) => _tick())..start();
+    _volume.sync(_room.volume);
     fxListen();
   }
 
@@ -111,6 +127,7 @@ class _PlayQueueState extends State<PlayQueue>
     super.didUpdateWidget(old);
     fxListen();
     final next = widget.view;
+    _volume.sync(next.room.volume);
     if (!identical(old.view.room, next.room) ||
         old.view.status != next.status) {
       _reconcile(next);
@@ -144,6 +161,7 @@ class _PlayQueueState extends State<PlayQueue>
     _scroll.dispose();
     _slot.dispose();
     _progress.dispose();
+    _volume.dispose();
     super.dispose();
   }
 
@@ -376,9 +394,42 @@ class _PlayQueueState extends State<PlayQueue>
             progress: _progress,
             poll: poll,
             voteFailed: failed,
+            transport: compact ? null : _transport(),
           ),
         ),
       );
+
+  TransportData _transport() {
+    final self = widget.self;
+    final now = _serverNow;
+    final banned = self != null && now != null && bannedNow(_room, self, now);
+    final by = _room.pausedBy;
+    return TransportData(
+      paused: _room.paused,
+      pausedBy: by == null
+          ? null
+          : by == self
+          ? 'you'
+          : widget.nameOf?.call(by),
+      stalled: _room.stalled,
+      busy: _toggling,
+      onToggle: widget.canTransport && !banned ? _toggle : null,
+      volume: widget.canVolume && !banned ? _volume.shown : null,
+      onVolume: _volume.drag,
+      onVolumeEnd: (v) => unawaited(_volume.end(v)),
+    );
+  }
+
+  Future<void> _toggle() async {
+    if (_toggling) return;
+    final pause = !_room.paused;
+    setState(() => _toggling = true);
+    await _command(
+      Command(setTransport: SetTransport(paused: pause)),
+      pause ? 'Could not pause' : 'Could not resume',
+    );
+    if (mounted) setState(() => _toggling = false);
+  }
 
   Widget _tile(
     BuildContext context,

@@ -214,9 +214,15 @@ class _Delta extends StatelessWidget {
 }
 
 class NeoGelProgress extends StatelessWidget {
-  const NeoGelProgress({super.key, required this.value, this.height = 6});
+  const NeoGelProgress({
+    super.key,
+    required this.value,
+    this.height = 6,
+    this.paused = false,
+  });
 
   final double value, height;
+  final bool paused;
 
   @override
   Widget build(BuildContext context) {
@@ -245,15 +251,20 @@ class NeoGelProgress extends StatelessWidget {
                 height: height,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(height),
-                  gradient: LinearGradient(
-                    colors: [t.color(Tk.accent), t.color(NgTk.accentAlt)],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: t.color(Tk.accent).withValues(alpha: .7),
-                      blurRadius: 12,
-                    ),
-                  ],
+                  color: paused ? glassWhite(t, .4) : null,
+                  gradient: paused
+                      ? null
+                      : LinearGradient(
+                          colors: [t.color(Tk.accent), t.color(NgTk.accentAlt)],
+                        ),
+                  boxShadow: paused
+                      ? null
+                      : [
+                          BoxShadow(
+                            color: t.color(Tk.accent).withValues(alpha: .7),
+                            blurRadius: 12,
+                          ),
+                        ],
                 ),
               ),
               Positioned(

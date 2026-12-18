@@ -57,6 +57,7 @@ class PlayingData {
     this.progress,
     this.poll,
     this.voteFailed = false,
+    this.transport,
   });
 
   final QueueEntry? entry;
@@ -67,6 +68,43 @@ class PlayingData {
   final bool compact;
   final int? elapsedMs;
   final ValueListenable<double>? progress;
+  final TransportData? transport;
+}
+
+class TransportData {
+  const TransportData({
+    required this.paused,
+    this.pausedBy,
+    this.stalled = false,
+    this.busy = false,
+    this.onToggle,
+    this.volume,
+    this.onVolume,
+    this.onVolumeEnd,
+  });
+
+  final bool paused;
+
+  /// Display name of whoever paused, when known.
+  final String? pausedBy;
+  final bool stalled, busy;
+
+  /// Null hides the play/pause button.
+  final VoidCallback? onToggle;
+
+  /// Null hides the volume slider; a null value disables it.
+  final ValueListenable<int?>? volume;
+  final ValueChanged<int>? onVolume, onVolumeEnd;
+
+  bool get hasControls => onToggle != null || volume != null;
+
+  bool get canToggle => onToggle != null && !stalled && !busy;
+
+  String? get status => !paused
+      ? null
+      : pausedBy == null
+      ? 'Paused'
+      : 'Paused by $pausedBy';
 }
 
 class PollControls {
