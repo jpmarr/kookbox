@@ -771,6 +771,7 @@ const ChartEntry$json = {
       '6': '.kookbox.v1.TrackRef',
       '10': 'track'
     },
+    {'1': 'avatar', '3': 8, '4': 1, '5': 9, '10': 'avatar'},
   ],
 };
 
@@ -779,7 +780,7 @@ final $typed_data.Uint8List chartEntryDescriptor = $convert.base64Decode(
     'CgpDaGFydEVudHJ5EhIKBHJhbmsYASABKA1SBHJhbmsSDgoCaWQYAiABKAlSAmlkEhIKBG5hbW'
     'UYAyABKAlSBG5hbWUSFgoGZGV0YWlsGAQgASgJUgZkZXRhaWwSGAoHY2FwdGlvbhgFIAEoCVIH'
     'Y2FwdGlvbhIUCgV2YWx1ZRgGIAEoAVIFdmFsdWUSKgoFdHJhY2sYByABKAsyFC5rb29rYm94Ln'
-    'YxLlRyYWNrUmVmUgV0cmFjaw==');
+    'YxLlRyYWNrUmVmUgV0cmFjaxIWCgZhdmF0YXIYCCABKAlSBmF2YXRhcg==');
 
 @$core.Deprecated('Use voteDescriptor instead')
 const Vote$json = {

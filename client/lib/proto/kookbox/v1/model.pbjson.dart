@@ -204,10 +204,30 @@ const QueueEntry$json = {
       '10': 'dedicatedToName',
       '17': true
     },
+    {
+      '1': 'requested_by_avatar',
+      '3': 11,
+      '4': 1,
+      '5': 9,
+      '9': 2,
+      '10': 'requestedByAvatar',
+      '17': true
+    },
+    {
+      '1': 'dedicated_to_avatar',
+      '3': 12,
+      '4': 1,
+      '5': 9,
+      '9': 3,
+      '10': 'dedicatedToAvatar',
+      '17': true
+    },
   ],
   '8': [
     {'1': '_requested_by_name'},
     {'1': '_dedicated_to_name'},
+    {'1': '_requested_by_avatar'},
+    {'1': '_dedicated_to_avatar'},
   ],
 };
 
@@ -220,7 +240,10 @@ final $typed_data.Uint8List queueEntryDescriptor = $convert.base64Decode(
     'CzIQLmtvb2tib3gudjEuUG9sbFIEcG9sbBIvChFyZXF1ZXN0ZWRfYnlfbmFtZRgIIAEoCUgAUg'
     '9yZXF1ZXN0ZWRCeU5hbWWIAQESLwoUZGVkaWNhdGVkX3RvX3VzZXJfaWQYCSABKAlSEWRlZGlj'
     'YXRlZFRvVXNlcklkEi8KEWRlZGljYXRlZF90b19uYW1lGAogASgJSAFSD2RlZGljYXRlZFRvTm'
-    'FtZYgBAUIUChJfcmVxdWVzdGVkX2J5X25hbWVCFAoSX2RlZGljYXRlZF90b19uYW1l');
+    'FtZYgBARIzChNyZXF1ZXN0ZWRfYnlfYXZhdGFyGAsgASgJSAJSEXJlcXVlc3RlZEJ5QXZhdGFy'
+    'iAEBEjMKE2RlZGljYXRlZF90b19hdmF0YXIYDCABKAlIA1IRZGVkaWNhdGVkVG9BdmF0YXKIAQ'
+    'FCFAoSX3JlcXVlc3RlZF9ieV9uYW1lQhQKEl9kZWRpY2F0ZWRfdG9fbmFtZUIWChRfcmVxdWVz'
+    'dGVkX2J5X2F2YXRhckIWChRfZGVkaWNhdGVkX3RvX2F2YXRhcg==');
 
 @$core.Deprecated('Use pollDescriptor instead')
 const Poll$json = {

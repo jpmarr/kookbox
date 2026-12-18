@@ -23,9 +23,11 @@ QueueEntry entry(String id, String user, int n) {
   if (user.isNotEmpty) {
     e
       ..requestedByUserId = user
+      ..requestedByAvatar = 'music_note:teal'
       ..dedication = 'für dich'
       ..dedicatedToUserId = 'u-bob'
       ..dedicatedToName = 'Bøb'
+      ..dedicatedToAvatar = 'bolt:amber'
       ..locked = true
       ..nonAutoplay = true;
   }
@@ -343,6 +345,7 @@ Map<String, Envelope> goldens() => {
             rank: 3,
             id: 'u2',
             name: 'Narky',
+            avatar: 'pets:pink',
             caption: 'Narky is shedding, on average, 0.005 tears per second',
             value: 0.005,
           ),

@@ -199,6 +199,8 @@ message ChartEntry {
   string caption = 5;
   double value = 6;
   TrackRef track = 7;
+  // User charts only; empty when the user has no avatar.
+  string avatar = 8;
 }
 
 // The first vote on an entry opens its poll and must be a skip.

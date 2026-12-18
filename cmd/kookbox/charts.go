@@ -103,6 +103,9 @@ func (c *charter) GetChart(ctx context.Context, p auth.Principal, slug string, q
 	for _, en := range entries {
 		pe := &kookboxv1.ChartEntry{Rank: uint32(en.Rank), Id: validUTF8(en.ID), Name: validUTF8(en.Name), Detail: validUTF8(en.Detail),
 			Caption: validUTF8(en.Caption), Value: en.Value}
+		if ch.Entity == store.EntityUser {
+			pe.Avatar = c.access.Avatar(en.ID)
+		}
 		if ch.Entity == store.EntityTrack {
 			pe.Track = &kookboxv1.TrackRef{Source: en.Source, Id: validUTF8(en.Ref)}
 		}

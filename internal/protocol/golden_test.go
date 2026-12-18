@@ -37,10 +37,12 @@ func entry(id, user string, n int) *kookboxv1.QueueEntry {
 		RequestedByUserId: user,
 	}
 	if user != "" {
+		e.RequestedByAvatar = proto.String("music_note:teal")
 		e.Dedication = "für dich"
 		e.DedicatedToUserId = "u-bob"
 		bob := "Bøb"
 		e.DedicatedToName = &bob
+		e.DedicatedToAvatar = proto.String("bolt:amber")
 		e.Locked = true
 		e.NonAutoplay = true
 	}
@@ -251,7 +253,7 @@ func goldens() map[string]*kookboxv1.Envelope {
 			Entries: []*kookboxv1.ChartEntry{
 				{Rank: 1, Id: "1", Name: "Jóga", Detail: "Björk — Homogenic", Caption: "3 requests", Value: 3, Track: &kookboxv1.TrackRef{Source: "local", Id: "1"}},
 				{Rank: 1, Id: "2", Name: "Hunter", Caption: "3 requests", Value: 3, Track: &kookboxv1.TrackRef{Source: "spotify", Id: "spotify:track:x"}},
-				{Rank: 3, Id: "u2", Name: "Narky", Caption: "Narky is shedding, on average, 0.005 tears per second", Value: 0.005},
+				{Rank: 3, Id: "u2", Name: "Narky", Avatar: "pets:pink", Caption: "Narky is shedding, on average, 0.005 tears per second", Value: 0.005},
 			},
 		}}}),
 		"result_ok_search_rated": result(&kookboxv1.Result{CommandId: "c15", Outcome: &kookboxv1.Result_Search{

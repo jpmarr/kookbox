@@ -100,6 +100,7 @@ func (r *Room) stopPresence() {
 }
 
 func (r *Room) profileChanged(m msgProfileChanged) {
+	r.refreshProfile(m.user)
 	e := r.present[m.user]
 	if _, member := r.cfg.Permissions.Role(m.user); e == nil && !member {
 		return
@@ -112,6 +113,21 @@ func (r *Room) profileChanged(m msgProfileChanged) {
 		}
 	}
 	r.broadcastMemberChanged(m.user)
+}
+
+// refreshProfile re-renders the visible entries that show the user.
+func (r *Room) refreshProfile(user string) {
+	shown := withHead(r.head, r.upcoming)
+	if r.lastHead != nil && r.lastHead != r.head {
+		shown = append([]*Entry{r.lastHead}, shown...)
+	}
+	var ops []*kookboxv1.QueueOp
+	for _, e := range shown {
+		if e.RequestedBy == user || e.DedicatedTo == user {
+			ops = append(ops, updateOp(r.render(e)))
+		}
+	}
+	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UNSPECIFIED, "", ops)
 }
 
 func (r *Room) broadcastMemberChanged(user string) {
