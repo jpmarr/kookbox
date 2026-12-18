@@ -20,6 +20,12 @@ float hash(vec2 p) {
   return fract(p.x * p.y);
 }
 
+float grainHash(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
 float noise(vec2 p) {
   vec2 i = floor(p);
   vec2 f = fract(p);
@@ -60,8 +66,8 @@ void main() {
   float line = step(mod(frag.y, 3.0), 1.0);
   col *= 1.0 - 0.1 * line * uScan;
 
-  float seed = uDetail > 0.5 ? floor(uTime * 24.0) : 0.0;
-  col += (hash(frag + seed * 1.37) - 0.5) * 0.06 * uGrain;
+  float seed = uDetail > 0.5 ? mod(floor(uTime * 24.0), 113.0) : 0.0;
+  col += (grainHash(frag + seed * vec2(37.17, 59.31)) - 0.5) * 0.06 * uGrain;
 
   fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
