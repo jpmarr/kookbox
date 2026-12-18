@@ -23,7 +23,7 @@ const (
 	// Fillers at the front kept through a season change unless they fall out of season.
 	seasonKeep = 2
 
-	maxTrackSeasons  = 8
+	maxTrackSeasons = 8
 
 	eventRecheck = 24 * time.Hour
 )
