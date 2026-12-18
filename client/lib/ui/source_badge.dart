@@ -23,18 +23,26 @@ String sourceLabel(String source) => switch (source) {
   _ => source,
 };
 
-/// Spotify's own icon, unaltered: white on dark themes, black on light ones.
+Color spotifyMarkColour(Color on) {
+  final l = on.computeLuminance();
+  return 1.05 / (l + .05) > (l + .05) / .05 ? _spotifyWhite : _spotifyBlack;
+}
+
+/// Spotify's own icon, unaltered: white or black, whichever contrasts more with [on].
 class SpotifyMark extends StatelessWidget {
-  const SpotifyMark({super.key, this.size = spotifyMinSize});
+  const SpotifyMark({super.key, this.size = spotifyMinSize, this.on});
 
   final double size;
 
+  final Color? on;
+
   @override
   Widget build(BuildContext context) {
-    final dark = context.tokens.color(Tk.background).computeLuminance() < .5;
     return CustomPaint(
       size: Size.square(size < spotifyMinSize ? spotifyMinSize : size),
-      painter: _SpotifyPainter(dark ? _spotifyWhite : _spotifyBlack),
+      painter: _SpotifyPainter(
+        spotifyMarkColour(on ?? context.tokens.color(Tk.background)),
+      ),
     );
   }
 }
@@ -158,17 +166,19 @@ class SourceBadge extends ConsumerWidget {
         ),
       );
     }
+    void open() => ref.read(browserProvider).openExternal(link);
     return Tooltip(
       message: '$label · Open Spotify',
       child: Semantics(
         button: true,
         link: true,
         label: '$label. Open Spotify',
+        onTap: open,
         child: ExcludeSemantics(
           child: InkWell(
             key: const Key('source-badge'),
             customBorder: const StadiumBorder(),
-            onTap: () => ref.read(browserProvider).openExternal(link),
+            onTap: open,
             child: mark,
           ),
         ),
@@ -188,10 +198,21 @@ class SourceOpenLink extends ConsumerWidget {
   final String link;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => TextButton.icon(
-    key: const Key('source-link'),
-    icon: const SpotifyMark(),
-    label: const Text('Open Spotify'),
-    onPressed: () => ref.read(browserProvider).openExternal(link),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    return TextButton(
+      key: const Key('source-link'),
+      onPressed: () => ref.read(browserProvider).openExternal(link),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SpotifyMark(
+            on: theme.dialogTheme.backgroundColor ?? theme.colorScheme.surface,
+          ),
+          const SizedBox(width: spotifyMinSize / 2),
+          const Text('Open Spotify'),
+        ],
+      ),
+    );
+  }
 }

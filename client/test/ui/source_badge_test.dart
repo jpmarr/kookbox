@@ -1,3 +1,4 @@
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
@@ -123,5 +124,40 @@ void main() {
     expect(find.text('Open Spotify'), findsOneWidget);
     await tester.tap(find.byKey(const Key('source-link')));
     expect(browser.opened, [_link]);
+  });
+
+  test('the mark takes whichever of white or black contrasts more', () {
+    const white = Color(0xFFFFFFFF), black = Color(0xFF000000);
+    expect(spotifyMarkColour(const Color(0xFF0D0A1A)), white);
+    expect(spotifyMarkColour(const Color(0xFFF6F4EF)), black);
+    expect(spotifyMarkColour(const Color(0xFFAAAAAA)), black);
+    expect(spotifyMarkColour(const Color(0xFF555555)), white);
+  });
+
+  testWidgets('a screen reader can open Spotify from the badge', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final browser = await _pump(
+      tester,
+      SourceBadge(_track('spotify', link: _link)),
+    );
+    final node = tester.getSemantics(
+      find.bySemanticsLabel('From Spotify. Open Spotify'),
+    );
+    expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    tester.semantics.tap(find.semantics.byLabel('From Spotify. Open Spotify'));
+    await tester.pump();
+    expect(browser.opened, [_link]);
+    semantics.dispose();
+  });
+
+  testWidgets('the popup link keeps clear space around the mark', (
+    tester,
+  ) async {
+    await _pump(tester, SourceOpenLink.of(_track('spotify', link: _link))!);
+    final mark = tester.getRect(find.byType(SpotifyMark));
+    final text = tester.getRect(find.text('Open Spotify'));
+    expect(text.left - mark.right, greaterThanOrEqualTo(mark.height / 2));
   });
 }

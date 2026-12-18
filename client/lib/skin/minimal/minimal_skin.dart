@@ -233,10 +233,8 @@ class MinimalSkin extends Skin {
               ),
             ),
           ),
-          SourceBadge(
-            e.track,
-            colour: t.color(Tk.muted).withValues(alpha: dim),
-          ),
+          SourceBadge(e.track),
+          const SizedBox(width: 48),
         ],
       ),
     );
@@ -277,6 +275,7 @@ class MinimalSkin extends Skin {
                 ),
               ),
               SourceBadge(e.track),
+              const SizedBox(width: 48),
             ],
           ),
           if (progress != null && d.elapsedMs != null)

@@ -1118,54 +1118,62 @@ void main() {
   );
 
   for (final skin in ['neo-gel', 'minimal']) {
-    testWidgets('a deep $skin track row fits a 360px phone with every badge', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(360, 640);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final t = _t(
-        'spotify',
-        's1',
-        added: DateTime.now().millisecondsSinceEpoch,
-      )..link = 'https://open.spotify.com/track/s1';
-      await pumpSkinned(
-        tester,
-        MediaQuery.withClampedTextScaling(
-          minScaleFactor: 1.3,
-          maxScaleFactor: 1.3,
-          child: Builder(
-            builder: (context) => SizedBox(
-              height: 80,
-              child: context.skin.libraryRow(
-                context,
-                LibraryRowData(
-                  kind: LibraryRowKind.track,
-                  title: 'A rather long track title that goes on',
-                  subtitle: '3m',
-                  depth: 2,
-                  track: t,
-                  queued: 'Requested',
-                  isNew: true,
-                  banned: 'Banned until Mon 8:00 AM',
-                  requestable: true,
-                  onRequest: () {},
-                  sourceBadge: SourceBadge(t),
-                  menu: true,
+    for (final width in [
+      360.0,
+      if (skin == 'minimal') ...[490.0, 550.0, 640.0],
+    ]) {
+      for (final source in ['spotify', 'local']) {
+        testWidgets(
+          'a deep $skin $source row fits ${width}px with every badge',
+          (tester) async {
+            tester.view.physicalSize = Size(width, 640);
+            tester.view.devicePixelRatio = 1;
+            addTearDown(tester.view.reset);
+            final t =
+                _t(source, 's1', added: DateTime.now().millisecondsSinceEpoch)
+                  ..link = source == 'spotify'
+                      ? 'https://open.spotify.com/track/s1'
+                      : '';
+            await pumpSkinned(
+              tester,
+              MediaQuery.withClampedTextScaling(
+                minScaleFactor: 1.3,
+                maxScaleFactor: 1.3,
+                child: Builder(
+                  builder: (context) => SizedBox(
+                    height: 80,
+                    child: context.skin.libraryRow(
+                      context,
+                      LibraryRowData(
+                        kind: LibraryRowKind.track,
+                        title: 'A rather long track title that goes on',
+                        subtitle: '3m',
+                        depth: 2,
+                        track: t,
+                        queued: 'Requested',
+                        isNew: true,
+                        banned: 'Banned until Mon 8:00 AM',
+                        requestable: true,
+                        onRequest: () {},
+                        sourceBadge: SourceBadge(t),
+                        menu: true,
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-        ),
-        skin: skin,
-      );
-      await tester.pump();
-      expect(tester.takeException(), isNull);
-      expect(
-        find.textContaining(RegExp('requested', caseSensitive: false)),
-        findsOneWidget,
-      );
-    });
+              skin: skin,
+            );
+            await tester.pump();
+            expect(tester.takeException(), isNull);
+            expect(
+              find.textContaining(RegExp('requested', caseSensitive: false)),
+              findsOneWidget,
+            );
+          },
+        );
+      }
+    }
   }
 
   testWidgets('a compact artist row without a subtitle has no stray dot', (

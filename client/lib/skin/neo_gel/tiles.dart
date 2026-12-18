@@ -620,10 +620,7 @@ class NeoGelQueueTile extends StatelessWidget {
                     ),
                   ),
                 ),
-                SourceBadge(
-                  e.track,
-                  colour: t.color(Tk.muted).withValues(alpha: dim),
-                ),
+                SourceBadge(e.track, size: spotifyMinSize * scale),
                 const SizedBox(width: 6),
                 if (d.skipping)
                   Icon(
