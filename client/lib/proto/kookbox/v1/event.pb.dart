@@ -41,6 +41,7 @@ enum Event_Body {
   themeChanged,
   presenceChanged,
   memberChanged,
+  roomEventsChanged,
   notSet
 }
 
@@ -67,6 +68,7 @@ class Event extends $pb.GeneratedMessage {
     ThemeChanged? themeChanged,
     PresenceChanged? presenceChanged,
     MemberChanged? memberChanged,
+    RoomEventsChanged? roomEventsChanged,
   }) {
     final result = Event._();
     if (roomId != null) result.roomId = roomId;
@@ -90,6 +92,7 @@ class Event extends $pb.GeneratedMessage {
     if (themeChanged != null) result.themeChanged = themeChanged;
     if (presenceChanged != null) result.presenceChanged = presenceChanged;
     if (memberChanged != null) result.memberChanged = memberChanged;
+    if (roomEventsChanged != null) result.roomEventsChanged = roomEventsChanged;
     return result;
   }
 
@@ -121,6 +124,7 @@ class Event extends $pb.GeneratedMessage {
     25: Event_Body.themeChanged,
     26: Event_Body.presenceChanged,
     27: Event_Body.memberChanged,
+    28: Event_Body.roomEventsChanged,
     0: Event_Body.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -145,7 +149,8 @@ class Event extends $pb.GeneratedMessage {
       24,
       25,
       26,
-      27
+      27,
+      28
     ])
     ..aOS(1, _omitFieldNames ? '' : 'roomId')
     ..a<$fixnum.Int64>(2, _omitFieldNames ? '' : 'seq', $pb.PbFieldType.OU6,
@@ -187,6 +192,8 @@ class Event extends $pb.GeneratedMessage {
         subBuilder: PresenceChanged.$_createMessage)
     ..aOM<MemberChanged>(27, _omitFieldNames ? '' : 'memberChanged',
         subBuilder: MemberChanged.$_createMessage)
+    ..aOM<RoomEventsChanged>(28, _omitFieldNames ? '' : 'roomEventsChanged',
+        subBuilder: RoomEventsChanged.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -227,6 +234,7 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(25)
   @$pb.TagNumber(26)
   @$pb.TagNumber(27)
+  @$pb.TagNumber(28)
   Event_Body whichBody() => _Event_BodyByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -246,6 +254,7 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(25)
   @$pb.TagNumber(26)
   @$pb.TagNumber(27)
+  @$pb.TagNumber(28)
   void clearBody() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -476,6 +485,18 @@ class Event extends $pb.GeneratedMessage {
   void clearMemberChanged() => $_clearField(27);
   @$pb.TagNumber(27)
   MemberChanged ensureMemberChanged() => $_ensure(20);
+
+  /// Zero seq, not replayed: refetch the room's events.
+  @$pb.TagNumber(28)
+  RoomEventsChanged get roomEventsChanged => $_getN(21);
+  @$pb.TagNumber(28)
+  set roomEventsChanged(RoomEventsChanged value) => $_setField(28, value);
+  @$pb.TagNumber(28)
+  $core.bool hasRoomEventsChanged() => $_has(21);
+  @$pb.TagNumber(28)
+  void clearRoomEventsChanged() => $_clearField(28);
+  @$pb.TagNumber(28)
+  RoomEventsChanged ensureRoomEventsChanged() => $_ensure(21);
 }
 
 /// The enclosing Event's seq is the boundary: the next event is seq + 1.
@@ -880,6 +901,47 @@ class MemberChanged extends $pb.GeneratedMessage {
   $core.bool hasUserId() => $_has(0);
   @$pb.TagNumber(1)
   void clearUserId() => $_clearField(1);
+}
+
+class RoomEventsChanged extends $pb.GeneratedMessage {
+  factory RoomEventsChanged() => RoomEventsChanged._();
+
+  RoomEventsChanged._();
+
+  factory RoomEventsChanged.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RoomEventsChanged()..mergeFromBuffer(data, registry);
+  factory RoomEventsChanged.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RoomEventsChanged()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'RoomEventsChanged',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: RoomEventsChanged.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RoomEventsChanged clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RoomEventsChanged copyWith(void Function(RoomEventsChanged) updates) =>
+      super.copyWith((message) => updates(message as RoomEventsChanged))
+          as RoomEventsChanged;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use RoomEventsChanged() / RoomEventsChanged.new instead')
+  static RoomEventsChanged create() => RoomEventsChanged._();
+  static $pb.GeneratedMessage $_createMessage() => RoomEventsChanged._();
+  @$core.override
+  RoomEventsChanged createEmptyInstance() => RoomEventsChanged._();
+  @$core.pragma('dart2js:noInline')
+  static RoomEventsChanged getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<RoomEventsChanged>(
+          RoomEventsChanged.$_createMessage);
+  static RoomEventsChanged? _defaultInstance;
 }
 
 class ThemeChanged extends $pb.GeneratedMessage {

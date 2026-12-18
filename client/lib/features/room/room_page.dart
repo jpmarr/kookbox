@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../net/room_connection.dart';
 import '../../state/api.dart';
 import '../../state/providers.dart';
+import '../admin/admin_page.dart';
 import '../signin/join_waiting.dart';
 import '../signin/signed_out.dart';
 import 'devices_sheet.dart';
@@ -20,7 +21,6 @@ import 'library/library_panel.dart';
 import 'status_strip.dart';
 import 'room_shell.dart';
 import 'spotify_settings.dart';
-import 'theme_settings.dart';
 import 'users_view.dart';
 import '../../ui/room_theme_sync.dart';
 import '../../skin/skin.dart';
@@ -175,7 +175,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                             context,
                             roomId,
                           ),
-                          _MenuItem.theme => showThemeSettings(context, roomId),
+                          _MenuItem.theme => context.go(adminPath(roomId)),
                           _MenuItem.spotify =>
                             showSpotifySettings(context, roomId).then(
                               (_) =>
@@ -212,7 +212,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                               value: _MenuItem.theme,
                               child: ListTile(
                                 leading: Icon(Icons.palette),
-                                title: Text('Room theme'),
+                                title: Text('Theme & events'),
                               ),
                             ),
                           if (session.serverOwner ||

@@ -38,6 +38,8 @@ message JoinRoom {
   uint64 last_seq = 3;
   bool policy_windows = 4;
   bool progress = 5;
+  // Opts in to RoomEventsChanged.
+  bool room_events = 6;
 }
 
 message Request {
@@ -229,6 +231,8 @@ message UpdateRoomThemeResult {}
 // Creates or replaces the event with the same id; patch_json is validated strictly against the room's skin.
 message PutRoomEvent {
   RoomEvent event = 1;
+  // Fails with CONFLICT when the id is taken, instead of replacing that event.
+  bool create_only = 2;
 }
 
 message PutRoomEventResult {}
@@ -241,9 +245,13 @@ message DeleteRoomEventResult {}
 
 message ListRoomEvents {}
 
+// time_zone names the zone the local times use: an IANA name, or a description of the server's own zone.
 message ListRoomEventsResult {
   repeated RoomEvent events = 1;
   repeated string active_ids = 2;
+  string time_zone = 3;
+  // The room's wall clock now, YYYY-MM-DDTHH:MM.
+  string now_local = 4;
 }
 
 // Replaces a track's seasons in this room; none makes it play all year.

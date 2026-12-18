@@ -60,9 +60,9 @@ func TestRoomThemeReachesEveryClient(t *testing.T) {
 		}
 	}
 
-	updateTheme(t, owner, "t1", "minimal", `{"color.accent":"#FF7A45"}`)
+	updateTheme(t, owner, "t1", "minimal", `{"color.accent":"#B3261E"}`)
 	sent, _ := awaitTheme(t, owner, "t1")
-	if sent.GetSkinId() != "minimal" || sent.GetTokens()["color.accent"].GetColor() != "#FFFF7A45" {
+	if sent.GetSkinId() != "minimal" || sent.GetTokens()["color.accent"].GetColor() != "#FFB3261E" {
 		t.Fatalf("owner saw %v", sent)
 	}
 	for name, c := range map[string]*websocket.Conn{"member": member, "display": display} {
@@ -72,7 +72,7 @@ func TestRoomThemeReachesEveryClient(t *testing.T) {
 	}
 
 	if res := command(t, owner, &kookboxv1.Command{Id: "t2", Kind: &kookboxv1.Command_UpdateRoomTheme{
-		UpdateRoomTheme: &kookboxv1.UpdateRoomTheme{SkinId: "minimal", TokensJson: `{"color.accent":"#ff7a45"}`},
+		UpdateRoomTheme: &kookboxv1.UpdateRoomTheme{SkinId: "minimal", TokensJson: `{"color.accent":"#b3261e"}`},
 	}}); res.GetUpdateRoomTheme() == nil {
 		t.Fatalf("identical update: %v", res)
 	}
@@ -105,7 +105,7 @@ func TestRoomThemeReachesEveryClient(t *testing.T) {
 	}
 
 	row, err := s.st.GetRoomTheme(t.Context(), mainRoomID(t, s))
-	if err != nil || row.Skin != "minimal" || row.Tokens != `{"color.accent":"#FFFF7A45"}` {
+	if err != nil || row.Skin != "minimal" || row.Tokens != `{"color.accent":"#FFB3261E"}` {
 		t.Fatalf("stored %+v %v", row, err)
 	}
 	if th := joinedTheme(t, guest.mustDial()); !proto.Equal(th, sent) {

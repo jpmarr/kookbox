@@ -273,7 +273,10 @@ RoomState applyEvent(RoomState state, Event event) {
     );
   }
 
-  if (event.whichBody() == Event_Body.memberChanged) return state;
+  if (event.whichBody()
+      case Event_Body.memberChanged || Event_Body.roomEventsChanged) {
+    return state;
+  }
 
   if (event.whichBody() == Event_Body.progressChanged) {
     if (!state.hasSnapshot) return state;

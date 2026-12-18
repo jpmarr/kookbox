@@ -579,6 +579,8 @@ type JoinRoom struct {
 	LastSeq       uint64                 `protobuf:"varint,3,opt,name=last_seq,json=lastSeq,proto3" json:"last_seq,omitempty"`
 	PolicyWindows bool                   `protobuf:"varint,4,opt,name=policy_windows,json=policyWindows,proto3" json:"policy_windows,omitempty"`
 	Progress      bool                   `protobuf:"varint,5,opt,name=progress,proto3" json:"progress,omitempty"`
+	// Opts in to RoomEventsChanged.
+	RoomEvents    bool `protobuf:"varint,6,opt,name=room_events,json=roomEvents,proto3" json:"room_events,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -644,6 +646,13 @@ func (x *JoinRoom) GetPolicyWindows() bool {
 func (x *JoinRoom) GetProgress() bool {
 	if x != nil {
 		return x.Progress
+	}
+	return false
+}
+
+func (x *JoinRoom) GetRoomEvents() bool {
+	if x != nil {
+		return x.RoomEvents
 	}
 	return false
 }
@@ -2475,8 +2484,10 @@ func (*UpdateRoomThemeResult) Descriptor() ([]byte, []int) {
 
 // Creates or replaces the event with the same id; patch_json is validated strictly against the room's skin.
 type PutRoomEvent struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Event         *RoomEvent             `protobuf:"bytes,1,opt,name=event,proto3" json:"event,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Event *RoomEvent             `protobuf:"bytes,1,opt,name=event,proto3" json:"event,omitempty"`
+	// Fails with CONFLICT when the id is taken, instead of replacing that event.
+	CreateOnly    bool `protobuf:"varint,2,opt,name=create_only,json=createOnly,proto3" json:"create_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2516,6 +2527,13 @@ func (x *PutRoomEvent) GetEvent() *RoomEvent {
 		return x.Event
 	}
 	return nil
+}
+
+func (x *PutRoomEvent) GetCreateOnly() bool {
+	if x != nil {
+		return x.CreateOnly
+	}
+	return false
 }
 
 type PutRoomEventResult struct {
@@ -2670,10 +2688,14 @@ func (*ListRoomEvents) Descriptor() ([]byte, []int) {
 	return file_kookbox_v1_command_proto_rawDescGZIP(), []int{33}
 }
 
+// time_zone names the zone the local times use: an IANA name, or a description of the server's own zone.
 type ListRoomEventsResult struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Events        []*RoomEvent           `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
-	ActiveIds     []string               `protobuf:"bytes,2,rep,name=active_ids,json=activeIds,proto3" json:"active_ids,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Events    []*RoomEvent           `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
+	ActiveIds []string               `protobuf:"bytes,2,rep,name=active_ids,json=activeIds,proto3" json:"active_ids,omitempty"`
+	TimeZone  string                 `protobuf:"bytes,3,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
+	// The room's wall clock now, YYYY-MM-DDTHH:MM.
+	NowLocal      string `protobuf:"bytes,4,opt,name=now_local,json=nowLocal,proto3" json:"now_local,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2720,6 +2742,20 @@ func (x *ListRoomEventsResult) GetActiveIds() []string {
 		return x.ActiveIds
 	}
 	return nil
+}
+
+func (x *ListRoomEventsResult) GetTimeZone() string {
+	if x != nil {
+		return x.TimeZone
+	}
+	return ""
+}
+
+func (x *ListRoomEventsResult) GetNowLocal() string {
+	if x != nil {
+		return x.NowLocal
+	}
+	return ""
 }
 
 // Replaces a track's seasons in this room; none makes it play all year.
@@ -3064,13 +3100,15 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\x11delete_room_event\x18\x18 \x01(\v2\x1b.kookbox.v1.DeleteRoomEventH\x00R\x0fdeleteRoomEvent\x12F\n" +
 	"\x10list_room_events\x18\x19 \x01(\v2\x1a.kookbox.v1.ListRoomEventsH\x00R\x0elistRoomEvents\x12I\n" +
 	"\x11set_track_seasons\x18\x1a \x01(\v2\x1b.kookbox.v1.SetTrackSeasonsH\x00R\x0fsetTrackSeasonsB\x06\n" +
-	"\x04kind\"\x97\x01\n" +
+	"\x04kind\"\xb8\x01\n" +
 	"\bJoinRoom\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x14\n" +
 	"\x05epoch\x18\x02 \x01(\tR\x05epoch\x12\x19\n" +
 	"\blast_seq\x18\x03 \x01(\x04R\alastSeq\x12%\n" +
 	"\x0epolicy_windows\x18\x04 \x01(\bR\rpolicyWindows\x12\x1a\n" +
-	"\bprogress\x18\x05 \x01(\bR\bprogress\"\xca\x01\n" +
+	"\bprogress\x18\x05 \x01(\bR\bprogress\x12\x1f\n" +
+	"\vroom_events\x18\x06 \x01(\bR\n" +
+	"roomEvents\"\xca\x01\n" +
 	"\aRequest\x12\x1e\n" +
 	"\n" +
 	"dedication\x18\x01 \x01(\tR\n" +
@@ -3187,18 +3225,22 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\askin_id\x18\x01 \x01(\tR\x06skinId\x12\x1f\n" +
 	"\vtokens_json\x18\x02 \x01(\tR\n" +
 	"tokensJson\"\x17\n" +
-	"\x15UpdateRoomThemeResult\";\n" +
+	"\x15UpdateRoomThemeResult\"\\\n" +
 	"\fPutRoomEvent\x12+\n" +
-	"\x05event\x18\x01 \x01(\v2\x15.kookbox.v1.RoomEventR\x05event\"\x14\n" +
+	"\x05event\x18\x01 \x01(\v2\x15.kookbox.v1.RoomEventR\x05event\x12\x1f\n" +
+	"\vcreate_only\x18\x02 \x01(\bR\n" +
+	"createOnly\"\x14\n" +
 	"\x12PutRoomEventResult\"!\n" +
 	"\x0fDeleteRoomEvent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"\x17\n" +
 	"\x15DeleteRoomEventResult\"\x10\n" +
-	"\x0eListRoomEvents\"d\n" +
+	"\x0eListRoomEvents\"\x9e\x01\n" +
 	"\x14ListRoomEventsResult\x12-\n" +
 	"\x06events\x18\x01 \x03(\v2\x15.kookbox.v1.RoomEventR\x06events\x12\x1d\n" +
 	"\n" +
-	"active_ids\x18\x02 \x03(\tR\tactiveIds\"p\n" +
+	"active_ids\x18\x02 \x03(\tR\tactiveIds\x12\x1b\n" +
+	"\ttime_zone\x18\x03 \x01(\tR\btimeZone\x12\x1b\n" +
+	"\tnow_local\x18\x04 \x01(\tR\bnowLocal\"p\n" +
 	"\x0fSetTrackSeasons\x12*\n" +
 	"\x05track\x18\x01 \x01(\v2\x14.kookbox.v1.TrackRefR\x05track\x121\n" +
 	"\aseasons\x18\x02 \x03(\v2\x17.kookbox.v1.TrackSeasonR\aseasons\"\x17\n" +

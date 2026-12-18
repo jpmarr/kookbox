@@ -312,6 +312,9 @@ class Session extends Notifier<SessionState> {
 
 final sessionProvider = NotifierProvider<Session, SessionState>(Session.new);
 
+/// Bumped on every successful join, including silent rejoins on a live socket.
+final roomJoinsProvider = Provider.family<Object, String>((ref, _) => Object());
+
 class LinkFragment extends Notifier<String?> {
   LinkFragment(this.key);
 
@@ -366,7 +369,7 @@ class Room extends Notifier<RoomView> {
       connect: () => browser.connect(wsUrl),
       authenticate: _authenticate,
       onChange: _onChange,
-      onJoined: _refreshMembers,
+      onJoined: _onJoined,
       wakeups: browser.wakeups,
       pageHides: browser.pageHides,
     );
@@ -396,6 +399,11 @@ class Room extends Notifier<RoomView> {
   }
 
   void _refreshMembers() => ref.invalidate(roomMembersProvider(roomId));
+
+  void _onJoined() {
+    _refreshMembers();
+    ref.invalidate(roomJoinsProvider(roomId));
+  }
 
   // The WebSocket handshake hides a 401, so check the session before each connect.
   Future<AuthCheck> _authenticate() async {

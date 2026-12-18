@@ -132,13 +132,13 @@ func TestChristmasPackFollowsTheSkinUntilEdited(t *testing.T) {
 
 		ev := f.storedEvent(t, "christmas")
 		f.mustPutEvent(t, &kookboxv1.RoomEvent{Id: "christmas", Name: "Christmas", Priority: 10, Enabled: true,
-			PatchJson: `{"color.accent":"#112233"}`, Fx: []string{"snow"}, SeasonTags: ev.SeasonTags, SeasonShare: uint32(ev.SeasonShare),
+			PatchJson: `{}`, Fx: []string{"snow"}, SeasonTags: ev.SeasonTags, SeasonShare: uint32(ev.SeasonShare),
 			Schedule: yearly(12, 1, 1, 1)})
 		if e := f.setTheme("own", "minimal", `{}`); e != nil {
 			t.Fatal(e)
 		}
 		synctest.Wait()
-		if e := f.storedEvent(t, "christmas"); string(e.Patch) != `{"color.accent":"#112233"}` {
+		if e := f.storedEvent(t, "christmas"); string(e.Patch) != `{}` {
 			t.Fatalf("an edited pack event was replaced: %s", e.Patch)
 		}
 		checkModel(t, f.r, f.sub)

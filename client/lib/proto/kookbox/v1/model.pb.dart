@@ -1250,14 +1250,20 @@ class YearlyWindow extends $pb.GeneratedMessage {
   MonthDay ensureEnd() => $_ensure(1);
 }
 
+/// The local fields are wall-clock YYYY-MM-DDTHH:MM in the room's time zone; when set on a put they win over the
+/// instants. A skipped time resolves to the clock change, a repeated one to its first occurrence. The end is exclusive.
 class EventSpan extends $pb.GeneratedMessage {
   factory EventSpan({
     $fixnum.Int64? startsAtUnixMs,
     $fixnum.Int64? endsAtUnixMs,
+    $core.String? startsLocal,
+    $core.String? endsLocal,
   }) {
     final result = EventSpan._();
     if (startsAtUnixMs != null) result.startsAtUnixMs = startsAtUnixMs;
     if (endsAtUnixMs != null) result.endsAtUnixMs = endsAtUnixMs;
+    if (startsLocal != null) result.startsLocal = startsLocal;
+    if (endsLocal != null) result.endsLocal = endsLocal;
     return result;
   }
 
@@ -1276,6 +1282,8 @@ class EventSpan extends $pb.GeneratedMessage {
       createEmptyInstance: EventSpan.$_createMessage)
     ..aInt64(1, _omitFieldNames ? '' : 'startsAtUnixMs')
     ..aInt64(2, _omitFieldNames ? '' : 'endsAtUnixMs')
+    ..aOS(3, _omitFieldNames ? '' : 'startsLocal')
+    ..aOS(4, _omitFieldNames ? '' : 'endsLocal')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1315,6 +1323,24 @@ class EventSpan extends $pb.GeneratedMessage {
   $core.bool hasEndsAtUnixMs() => $_has(1);
   @$pb.TagNumber(2)
   void clearEndsAtUnixMs() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get startsLocal => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set startsLocal($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasStartsLocal() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearStartsLocal() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get endsLocal => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set endsLocal($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasEndsLocal() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearEndsLocal() => $_clearField(4);
 }
 
 enum RoomEvent_Schedule { once, yearly, notSet }

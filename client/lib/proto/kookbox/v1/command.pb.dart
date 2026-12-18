@@ -422,6 +422,7 @@ class JoinRoom extends $pb.GeneratedMessage {
     $fixnum.Int64? lastSeq,
     $core.bool? policyWindows,
     $core.bool? progress,
+    $core.bool? roomEvents,
   }) {
     final result = JoinRoom._();
     if (roomId != null) result.roomId = roomId;
@@ -429,6 +430,7 @@ class JoinRoom extends $pb.GeneratedMessage {
     if (lastSeq != null) result.lastSeq = lastSeq;
     if (policyWindows != null) result.policyWindows = policyWindows;
     if (progress != null) result.progress = progress;
+    if (roomEvents != null) result.roomEvents = roomEvents;
     return result;
   }
 
@@ -451,6 +453,7 @@ class JoinRoom extends $pb.GeneratedMessage {
         defaultOrMaker: $fixnum.Int64.ZERO)
     ..aOB(4, _omitFieldNames ? '' : 'policyWindows')
     ..aOB(5, _omitFieldNames ? '' : 'progress')
+    ..aOB(6, _omitFieldNames ? '' : 'roomEvents')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -517,6 +520,16 @@ class JoinRoom extends $pb.GeneratedMessage {
   $core.bool hasProgress() => $_has(4);
   @$pb.TagNumber(5)
   void clearProgress() => $_clearField(5);
+
+  /// Opts in to RoomEventsChanged.
+  @$pb.TagNumber(6)
+  $core.bool get roomEvents => $_getBF(5);
+  @$pb.TagNumber(6)
+  set roomEvents($core.bool value) => $_setBool(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasRoomEvents() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearRoomEvents() => $_clearField(6);
 }
 
 enum Request_Target { track, album, notSet }
@@ -2775,9 +2788,11 @@ class UpdateRoomThemeResult extends $pb.GeneratedMessage {
 class PutRoomEvent extends $pb.GeneratedMessage {
   factory PutRoomEvent({
     $0.RoomEvent? event,
+    $core.bool? createOnly,
   }) {
     final result = PutRoomEvent._();
     if (event != null) result.event = event;
+    if (createOnly != null) result.createOnly = createOnly;
     return result;
   }
 
@@ -2796,6 +2811,7 @@ class PutRoomEvent extends $pb.GeneratedMessage {
       createEmptyInstance: PutRoomEvent.$_createMessage)
     ..aOM<$0.RoomEvent>(1, _omitFieldNames ? '' : 'event',
         subBuilder: $0.RoomEvent.$_createMessage)
+    ..aOB(2, _omitFieldNames ? '' : 'createOnly')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2830,6 +2846,16 @@ class PutRoomEvent extends $pb.GeneratedMessage {
   void clearEvent() => $_clearField(1);
   @$pb.TagNumber(1)
   $0.RoomEvent ensureEvent() => $_ensure(0);
+
+  /// Fails with CONFLICT when the id is taken, instead of replacing that event.
+  @$pb.TagNumber(2)
+  $core.bool get createOnly => $_getBF(1);
+  @$pb.TagNumber(2)
+  set createOnly($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasCreateOnly() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearCreateOnly() => $_clearField(2);
 }
 
 class PutRoomEventResult extends $pb.GeneratedMessage {
@@ -3014,14 +3040,19 @@ class ListRoomEvents extends $pb.GeneratedMessage {
   static ListRoomEvents? _defaultInstance;
 }
 
+/// time_zone names the zone the local times use: an IANA name, or a description of the server's own zone.
 class ListRoomEventsResult extends $pb.GeneratedMessage {
   factory ListRoomEventsResult({
     $core.Iterable<$0.RoomEvent>? events,
     $core.Iterable<$core.String>? activeIds,
+    $core.String? timeZone,
+    $core.String? nowLocal,
   }) {
     final result = ListRoomEventsResult._();
     if (events != null) result.events.addAll(events);
     if (activeIds != null) result.activeIds.addAll(activeIds);
+    if (timeZone != null) result.timeZone = timeZone;
+    if (nowLocal != null) result.nowLocal = nowLocal;
     return result;
   }
 
@@ -3041,6 +3072,8 @@ class ListRoomEventsResult extends $pb.GeneratedMessage {
     ..pPM<$0.RoomEvent>(1, _omitFieldNames ? '' : 'events',
         subBuilder: $0.RoomEvent.$_createMessage)
     ..pPS(2, _omitFieldNames ? '' : 'activeIds')
+    ..aOS(3, _omitFieldNames ? '' : 'timeZone')
+    ..aOS(4, _omitFieldNames ? '' : 'nowLocal')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3071,6 +3104,25 @@ class ListRoomEventsResult extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(2)
   $pb.PbList<$core.String> get activeIds => $_getList(1);
+
+  @$pb.TagNumber(3)
+  $core.String get timeZone => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set timeZone($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasTimeZone() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearTimeZone() => $_clearField(3);
+
+  /// The room's wall clock now, YYYY-MM-DDTHH:MM.
+  @$pb.TagNumber(4)
+  $core.String get nowLocal => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set nowLocal($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasNowLocal() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearNowLocal() => $_clearField(4);
 }
 
 /// Replaces a track's seasons in this room; none makes it play all year.

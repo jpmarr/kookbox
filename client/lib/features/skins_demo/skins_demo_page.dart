@@ -15,12 +15,13 @@ import '../../theme/presets.dart';
 import '../../theme/resolver.dart';
 import '../../theme/tokens.dart';
 import '../../ui/avatar.dart';
+import '../admin/preview_fixtures.dart';
 import '../room/queue_view.dart';
 import '../../motion/fx_level.dart';
 import '../../ui/ambient_art.dart';
 
-const roomPresets = <String, String?>{
-  ...themePresets,
+final roomPresets = <String, String?>{
+  ...themePresetsFor(defaultSkinId),
   'Invalid':
       '{"color.accent": "orange", "radius.tile": 99, "sparkle": true, '
       '"gel.gloss": 2}',
@@ -61,61 +62,12 @@ const christmas = {
   ),
 };
 
-QueueEntry _sample(
-  String id,
-  String title,
-  String artist, {
-  String? by,
-  String dedication = '',
-  String art = '',
-}) => QueueEntry(
-  id: id,
-  track: Track(
-    ref: TrackRef(source: 'local', id: id),
-    title: title,
-    artist: artist,
-    album: 'Demo',
-    durationMs: 214000,
-    artUrl: art,
-  ),
-  requestedByUserId: by == null ? null : 'demo:$by',
-  requestedByName: by,
-  dedication: dedication,
-);
+const _covers = {...sampleCovers, 'No art': ''};
 
-const _covers = {
-  'Sunset': 'asset:assets/demo/cover-sunset.png',
-  'Ocean': 'asset:assets/demo/cover-ocean.png',
-  'Citrus': 'asset:assets/demo/cover-citrus.png',
-  'No art': '',
-};
+QueueEntry _playingWith(String art) =>
+    samplePlaying.deepCopy()..track.artUrl = art;
 
-QueueEntry _playingWith(String art) => _sample(
-  'np',
-  'Gel Highlights',
-  'The Specular Band',
-  by: 'Ana',
-  dedication: 'for the night shift',
-  art: art,
-);
-
-final _queue = [
-  _sample(
-    'q1',
-    'Soft Gradient',
-    'Noise Floor',
-    by: 'Ben',
-    art: _covers['Ocean']!,
-  ),
-  _sample('q2', 'Scanline Lullaby', 'CRT Dreams'),
-  _sample(
-    'q3',
-    'Album Art Accent',
-    'Dominant Colour',
-    by: 'Cat',
-    art: _covers['Citrus']!,
-  ),
-];
+final _queue = sampleQueue;
 
 class SkinsDemoPage extends ConsumerStatefulWidget {
   const SkinsDemoPage({super.key});

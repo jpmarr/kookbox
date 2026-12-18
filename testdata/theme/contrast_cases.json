@@ -1,0 +1,106 @@
+[
+  {
+    "name": "black on white",
+    "base": "#FFFFFFFF",
+    "layers": [],
+    "fg": {
+      "color": "#FF000000",
+      "alpha": 1
+    },
+    "ratio": 21.0
+  },
+  {
+    "name": "white on white",
+    "base": "#FFFFFFFF",
+    "layers": [],
+    "fg": {
+      "color": "#FFFFFFFF",
+      "alpha": 1
+    },
+    "ratio": 1.0
+  },
+  {
+    "name": "mid grey on white",
+    "base": "#FFFFFFFF",
+    "layers": [],
+    "fg": {
+      "color": "#FF777777",
+      "alpha": 1
+    },
+    "ratio": 4.478089
+  },
+  {
+    "name": "neo-gel secondary text",
+    "base": "#FF0D0A1A",
+    "layers": [
+      {
+        "color": "#FFF3EEFA",
+        "alpha": 0.12
+      }
+    ],
+    "fg": {
+      "color": "#FFF3EEFA",
+      "alpha": 0.55
+    },
+    "ratio": 5.002378
+  },
+  {
+    "name": "neo-gel dedication",
+    "base": "#FFFFE066",
+    "layers": [],
+    "fg": {
+      "color": "#FF3B3000",
+      "alpha": 1
+    },
+    "ratio": 10.011624
+  },
+  {
+    "name": "a translucent base is judged at its worst",
+    "base": "#800000FF",
+    "layers": [],
+    "fg": {
+      "color": "#FFFFFFFF",
+      "alpha": 1
+    },
+    "ratio": 3.290425
+  },
+  {
+    "name": "two layers",
+    "base": "#FF102030",
+    "layers": [
+      {
+        "color": "#80FF7043",
+        "alpha": 1
+      },
+      {
+        "color": "#FFF3EEFA",
+        "alpha": 0.12
+      }
+    ],
+    "fg": {
+      "color": "#FFF3EEFA",
+      "alpha": 1
+    },
+    "ratio": 4.693325
+  },
+  {
+    "name": "translucent text",
+    "base": "#FFF6F4EF",
+    "layers": [],
+    "fg": {
+      "color": "#80151515",
+      "alpha": 0.5
+    },
+    "ratio": 1.726194
+  },
+  {
+    "name": "balloon fail",
+    "base": "#FFFFB38A",
+    "layers": [],
+    "fg": {
+      "color": "#FFC98A5E",
+      "alpha": 1
+    },
+    "ratio": 1.657441
+  }
+]

@@ -137,9 +137,13 @@ message YearlyWindow {
   MonthDay end = 2;
 }
 
+// The local fields are wall-clock YYYY-MM-DDTHH:MM in the room's time zone; when set on a put they win over the
+// instants. A skipped time resolves to the clock change, a repeated one to its first occurrence. The end is exclusive.
 message EventSpan {
   int64 starts_at_unix_ms = 1;
   int64 ends_at_unix_ms = 2;
+  string starts_local = 3;
+  string ends_local = 4;
 }
 
 // An event overlay. While active, patch_json overrides room tokens (higher priority wins), fx are added, and

@@ -211,5 +211,118 @@
     "glow",
     "petals",
     "snow"
+  ],
+  "contrast": [
+    {
+      "label": "Text on panels",
+      "fg": {
+        "key": "color.onSurface",
+        "alpha": 1.0
+      },
+      "layers": [
+        {
+          "key": "color.onSurface",
+          "alpha": 0.12
+        }
+      ],
+      "base": "color.background",
+      "min": 4.5
+    },
+    {
+      "label": "Secondary text",
+      "fg": {
+        "key": "color.onSurface",
+        "alpha": 0.55
+      },
+      "layers": [
+        {
+          "key": "color.onSurface",
+          "alpha": 0.12
+        }
+      ],
+      "base": "color.background",
+      "min": 4.5
+    },
+    {
+      "label": "Keep votes",
+      "fg": {
+        "key": "color.keep",
+        "alpha": 1.0
+      },
+      "layers": [
+        {
+          "key": "color.onSurface",
+          "alpha": 0.07
+        }
+      ],
+      "base": "color.background",
+      "min": 4.5
+    },
+    {
+      "label": "Skip votes",
+      "fg": {
+        "key": "color.danger",
+        "alpha": 1.0
+      },
+      "layers": [
+        {
+          "key": "color.onSurface",
+          "alpha": 0.07
+        }
+      ],
+      "base": "color.background",
+      "min": 4.5
+    },
+    {
+      "label": "Accent highlights",
+      "fg": {
+        "key": "color.accent",
+        "alpha": 1.0
+      },
+      "layers": [
+        {
+          "key": "color.onSurface",
+          "alpha": 0.12
+        }
+      ],
+      "base": "color.background",
+      "min": 3.0
+    },
+    {
+      "label": "Dedications",
+      "fg": {
+        "key": "color.onBalloon",
+        "alpha": 1.0
+      },
+      "base": "color.balloon",
+      "min": 4.5
+    },
+    {
+      "label": "Buttons",
+      "fg": {
+        "key": "color.onAccent",
+        "alpha": 1.0
+      },
+      "base": "color.accent",
+      "min": 4.5
+    },
+    {
+      "label": "Keep buttons",
+      "fg": {
+        "key": "color.onAccent",
+        "alpha": 1.0
+      },
+      "base": "color.keep",
+      "min": 4.5
+    },
+    {
+      "label": "Skip buttons",
+      "fg": {
+        "key": "color.onAccent",
+        "alpha": 1.0
+      },
+      "base": "color.danger",
+      "min": 4.5
+    }
   ]
 }
