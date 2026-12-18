@@ -11,7 +11,7 @@ brew install snapcast
 snapclient tcp://<server>:1704
 ```
 
-The Mac build plays to the current default output, so pick the speaker in System Settings → Sound. To keep it running, use a LaunchAgent like [mac-host.md](mac-host.md)'s, with `ProgramArguments` set to `/opt/homebrew/bin/snapclient` and `tcp://<server>:1704`, plus `RunAtLoad` and `KeepAlive`.
+The Mac build plays to the current default output, so pick the speaker in System Settings → Sound. To keep it running, use a LaunchAgent like [mac-host.md](mac-host.md)'s, with `ProgramArguments` set to the path from `command -v snapclient` (`/opt/homebrew/bin/snapclient` on Apple silicon, `/usr/local/bin/snapclient` on Intel) and `tcp://<server>:1704`, plus `RunAtLoad` and `KeepAlive`.
 
 ## Linux and Raspberry Pi
 
@@ -26,10 +26,11 @@ Then set the options in `/etc/default/snapclient`:
 SNAPCLIENT_OPTS="--hostID kitchen tcp://<server>:1704"
 ```
 
-Add `--soundcard <name from --list>` to use a card other than the default. Then:
+Add `--soundcard <name from --list>` to use a card other than the default. Snapclient before 0.32 (Debian 12 and 13 ship 0.26 and 0.31) doesn't take the URL form, so use `--host <server>` instead; `snapclient --version` tells you which you have. Then restart it, because the package has already started it with the old options:
 
 ```sh
-sudo systemctl enable --now snapclient
+sudo systemctl enable snapclient
+sudo systemctl restart snapclient
 journalctl -u snapclient -f
 ```
 
@@ -40,7 +41,7 @@ Install **Snapdroid** from Google Play or F-Droid, and add the server's address 
 ## Names, volume and latency
 
 - `--hostID <name>` gives a speaker a stable name. Otherwise it is named after its MAC address.
-- Volume and latency are set per speaker from snapserver's JSON-RPC or Snapweb. Both listen on the server only, so use them there: open Snapweb at `http://127.0.0.1:1780` on the server, or forward the port over SSH. With compose, Snapweb isn't published by default: publish it as `"127.0.0.1:1780:1780"`. If one speaker plays slightly early or late (a Bluetooth or AirPlay hop, for example), give it a latency in milliseconds.
+- Volume and latency are set per speaker through snapserver's control interface (JSON-RPC on port 1705), which Snapweb and Snapdroid use. It has no authentication, so `deploy/snapserver.conf` binds it to the server only, and compose doesn't publish it. To control speakers from a phone, widen `bind_to_address` under `[tcp-control]` on purpose, on a network you trust. If one speaker plays slightly early or late (a Bluetooth or AirPlay hop, for example), give it a latency in milliseconds.
 - Run `snapclient --help` for the full list of options: the available flags differ between builds and platforms.
 
 ## Check it

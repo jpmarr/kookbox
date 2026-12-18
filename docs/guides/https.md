@@ -26,6 +26,7 @@ Settings that go with either setup:
 
 - **Bind kookbox to loopback**, so nothing reaches it around the proxy. For the binary, use `KOOKBOX_ADDR=127.0.0.1:8080`. With compose, use `KOOKBOX_PORT=127.0.0.1:8080` in `deploy/.env`: the container still listens on all its interfaces, and Docker publishes it on loopback only.
 - **`KOOKBOX_TRUSTED_PROXIES`:** the proxy's address, so rate limits apply per client rather than to the proxy. It is `127.0.0.1` when kookbox runs as a binary on the same machine. For Docker, see [Docker](#docker) below.
+- **With compose, apply changes with `docker compose -f deploy/docker-compose.yml up -d`.** That recreates the container with the new `deploy/.env` and port. `docker compose restart` keeps the old ones.
 - **Leave `KOOKBOX_ALLOWED_ORIGINS` unset.** Both proxies pass the original `Host` header through, so the browser's origin matches. Don't configure a proxy to rewrite `Host`: `/ws` would then refuse the connection, and Spotify linking would break.
 
 ## Tailscale Serve
@@ -66,6 +67,7 @@ Caddy proves to Let's Encrypt that you own the domain by writing a DNS record th
    ./caddy validate --config Caddyfile
    ./caddy run --config Caddyfile
    ```
+   On Linux, an ordinary user can't listen on port 443. Allow it once per build with `sudo setcap cap_net_bind_service=+ep ./caddy`, or set `AmbientCapabilities=CAP_NET_BIND_SERVICE` in its systemd unit.
    Caddy keeps its certificates in its data directory (`~/Library/Application Support/Caddy` on a Mac, `~/.local/share/caddy` on Linux) and renews them by itself. To keep it running, give it a LaunchAgent or a systemd unit, like kookbox's in [mac-host.md](mac-host.md).
 5. Set `KOOKBOX_JOIN_URL` (or `KOOKBOX_PUBLIC_URL`) to `https://kookbox.example.com` and `KOOKBOX_TRUSTED_PROXIES=127.0.0.1`, then restart kookbox.
 

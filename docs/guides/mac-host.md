@@ -11,10 +11,11 @@ This runs the kookbox binary as a LaunchAgent: it starts when you log in and res
 2. Get the binary.
    - **From a release:** download `kookbox_<version>_darwin_arm64.tar.gz` (Apple silicon) or `…_darwin_amd64.tar.gz` (Intel), plus `SHA256SUMS`, then:
      ```sh
-     shasum -a 256 -c SHA256SUMS --ignore-missing
-     tar -xzf kookbox_*_darwin_*.tar.gz
-     xattr -d com.apple.quarantine kookbox       # check the sum first; this skips Gatekeeper
-     sudo install -m 755 kookbox /usr/local/bin/kookbox
+     f=kookbox_<version>_darwin_arm64.tar.gz
+     grep " $f\$" SHA256SUMS | shasum -a 256 -c - &&
+       tar -xzf "$f" &&
+       xattr -d com.apple.quarantine kookbox &&     # skips Gatekeeper, so only after the sum matches
+       sudo install -m 755 kookbox /usr/local/bin/kookbox
      ```
    - **From a checkout:** run `make build`, then `sudo install -m 755 bin/kookbox /usr/local/bin/kookbox`.
 3. Create the data and log folders:
@@ -46,7 +47,7 @@ The log holds the single-use owner link and its QR code:
 tail -n 60 ~/Library/Logs/kookbox/kookbox.log
 ```
 
-Open the `on_this_computer` link on this Mac to become the owner here, where passkeys and Spotify linking work. Or scan the QR with your phone (which needs `KOOKBOX_JOIN_URL`). Each start without an owner prints a new link, and earlier ones stop working. If you missed it, or the 30 minutes ran out, run this with the same data folder:
+With `KOOKBOX_JOIN_URL` set, the log line has two links. Open the `on_this_computer` link on this Mac to become the owner here, where passkeys and Spotify linking work, or scan the QR with your phone. Without a separate join URL there is only `url`; open that. Each start without an owner prints a new link, and earlier ones stop working. If you missed it, or the 30 minutes ran out, run this with the same data folder:
 
 ```sh
 KOOKBOX_DATA=~/Library/"Application Support"/kookbox KOOKBOX_JOIN_URL=https://… kookbox admin link

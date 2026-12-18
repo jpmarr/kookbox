@@ -123,7 +123,7 @@ A link lasts 180 days, and the sheet reminds you to link again before it expires
 brew install snapcast                                   # or: apt install snapserver snapclient
 snapserver -c deploy/snapserver.conf                    # a "kookbox" source on 127.0.0.1:4953
 KOOKBOX_MUSIC=~/Music KOOKBOX_SINKS="main=snapcast://127.0.0.1:4953" bin/kookbox   # needs ffmpeg on PATH
-snapclient tcp://<server>:1704                          # on each speaker; Snapdroid on Android
+snapclient tcp://<server>:1704                          # on each speaker (before 0.32: --host <server>); Snapdroid on Android
 ```
 
 Setting up speakers that keep running: [docs/guides/speakers-snapcast.md](docs/guides/speakers-snapcast.md).

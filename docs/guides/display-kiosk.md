@@ -22,13 +22,18 @@ The display stays paired across restarts of the server and the browser for 180 d
 
 ## Remove a display
 
-There is no button for this yet. The server owner can revoke it from a signed-in browser's developer console on the server's address:
+There is no button for this yet. The server owner can revoke it from the developer console of a signed-in browser on the server's address. First list the room's paired displays:
 
 ```js
-const room = 'main';
-const { members } = await (await fetch(`/api/rooms/${room}/members`)).json();
-const d = members.find((m) => m.display);
-for (const dev of d.devices) await fetch(`/api/users/${d.userId}/devices/${dev.id}`, { method: 'DELETE' });
+const { members } = await (await fetch('/api/rooms/main/members')).json();
+console.table(members.filter((m) => m.display).flatMap((m) =>
+  (m.devices ?? []).map((d) => ({ user: m.userId, device: d.id, paired: d.createdAt, lastSeen: d.lastSeenAt }))));
+```
+
+Then revoke the one you mean, using its `user` and `device` values from the table:
+
+```js
+await fetch('/api/users/<user>/devices/<device>', { method: 'DELETE' });   // 204 when done
 ```
 
 The screen drops back to the pairing page. Clearing the screen browser's site data signs it out on that machine only; its device session stays valid until revoked.
@@ -47,7 +52,7 @@ To try it once:
 
 The separate `--user-data-dir` runs a second Chrome alongside your normal one, and keeps the display's sign-in when Chrome restarts. Pair it once as above. ⌘Q leaves kiosk mode.
 
-To start it at login, copy [`deploy/launchd/com.kookbox.kiosk.plist`](../../deploy/launchd/com.kookbox.kiosk.plist) ([on GitHub](https://github.com/jpmarr/kookbox/blob/master/deploy/launchd/com.kookbox.kiosk.plist)) to `~/Library/LaunchAgents/`, replace `YOU`, and load it:
+To start it at login, copy [`deploy/launchd/com.kookbox.kiosk.plist`](../../deploy/launchd/com.kookbox.kiosk.plist) ([on GitHub](https://github.com/jpmarr/kookbox/blob/master/deploy/launchd/com.kookbox.kiosk.plist)) to `~/Library/LaunchAgents/` and replace `YOU`. On a Mac that isn't the server, also replace both `http://localhost:8080` addresses (the health check and the display) with the server's https address. Then load it:
 
 ```sh
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.kookbox.kiosk.plist
@@ -55,7 +60,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.kookbox.kiosk.plist
 
 - The agent waits for kookbox's `/healthz` before opening Chrome, and reopens Chrome if it crashes.
 - ⌘Q quits Chrome until the next login, or until `launchctl kickstart gui/$(id -u)/com.kookbox.kiosk`.
-- To stop it for good, run `launchctl bootout gui/$(id -u)/com.kookbox.kiosk`.
+- To stop it for good, run `launchctl bootout gui/$(id -u)/com.kookbox.kiosk`, then remove the plist from `~/Library/LaunchAgents/`. Otherwise it starts again at the next login.
 - For an unattended screen, turn display sleep off as well: System Settings → Lock Screen → *Turn display off when inactive: Never*, or `sudo pmset -a displaysleep 0`. Also see [mac-host.md](mac-host.md#keep-the-mac-available) for login and sleep.
 
 ## Troubleshooting
