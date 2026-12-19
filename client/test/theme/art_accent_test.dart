@@ -168,6 +168,51 @@ void main() {
     expect(readableAccent(frame, to, skin.contrastPairs), same(frame));
   });
 
+  test('pairs the target passes stay readable when another fails', () {
+    final skin = skins['minimal']!;
+    final from = minimal({
+      Tk.accent: const Color(0xFF0000FF),
+      Tk.onAccent: _white,
+    });
+    final to = minimal({
+      Tk.accent: const Color(0xFFFF0000),
+      Tk.onAccent: _black,
+    });
+    expect(
+      checkContrast(skin.contrastPairs, to).where((r) => !r.passes),
+      isNotEmpty,
+    );
+    for (var i = 1; i < 20; i++) {
+      final frame = ThemeTokens.lerp(from, to, i / 20);
+      final fixed = readableAccent(frame, to, skin.contrastPairs);
+      expect(_buttons(fixed), greaterThanOrEqualTo(textContrast), reason: '$i');
+    }
+  });
+
+  test('the fallback never makes a frame less readable', () {
+    final skin = skins['neo-gel']!;
+    final from = skin.schema.defaults;
+    final to = from.apply(
+      const TokenPatch({
+        Tk.background: _black,
+        Tk.accent: Color(0xFFFF3333),
+        Tk.danger: Color(0xFF009900),
+      }),
+    );
+    int failing(ThemeTokens t) => checkContrast(skin.contrastPairs, t)
+        .where(
+          (r) =>
+              !r.passes &&
+              r.pair.keys.any((k) => k == Tk.accent || k == Tk.onAccent),
+        )
+        .length;
+    for (var i = 1; i < 20; i++) {
+      final frame = ThemeTokens.lerp(from, to, i / 20);
+      final fixed = readableAccent(frame, to, skin.contrastPairs);
+      expect(failing(fixed), lessThanOrEqualTo(failing(frame)), reason: '$i');
+    }
+  });
+
   test('a passing frame is left alone', () {
     final skin = skins['minimal']!;
     final t = on(skin);

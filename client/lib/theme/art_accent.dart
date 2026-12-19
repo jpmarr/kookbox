@@ -20,6 +20,9 @@ List<ContrastPair> _accentChecks(List<ContrastPair> pairs) => [
 bool _passes(ThemeTokens t, List<ContrastPair> checks) =>
     checks.every((p) => p.ratio(t) >= p.min);
 
+int _failures(ThemeTokens t, List<ContrastPair> checks) =>
+    checks.where((p) => p.ratio(t) < p.min).length;
+
 ThemeTokens? _nearestPassing(
   ThemeTokens t,
   Hsl seed,
@@ -73,20 +76,27 @@ ThemeTokens readableAccent(
   ThemeTokens target,
   List<ContrastPair> pairs,
 ) {
-  final checks = _accentChecks(pairs);
-  if (_passes(frame, checks) || !_passes(target, checks)) return frame;
+  final checks = [
+    for (final p in _accentChecks(pairs))
+      if (p.ratio(target) >= p.min) p,
+  ];
+  if (_passes(frame, checks)) return frame;
   final accent = frame.color(Tk.accent);
-  return _nearestPassing(
-        frame,
-        Hsl.from(accent),
-        {frame.color(Tk.onAccent), target.color(Tk.onAccent), _black, _white},
-        checks,
-        alpha: accent.a,
-      ) ??
-      frame.apply(
-        TokenPatch({
-          Tk.accent: target.color(Tk.accent),
-          Tk.onAccent: target.color(Tk.onAccent),
-        }),
-      );
+  final nearest = _nearestPassing(
+    frame,
+    Hsl.from(accent),
+    {frame.color(Tk.onAccent), target.color(Tk.onAccent), _black, _white},
+    checks,
+    alpha: accent.a,
+  );
+  if (nearest != null) return nearest;
+  final fallback = frame.apply(
+    TokenPatch({
+      Tk.accent: target.color(Tk.accent),
+      Tk.onAccent: target.color(Tk.onAccent),
+    }),
+  );
+  return _failures(fallback, checks) < _failures(frame, checks)
+      ? fallback
+      : frame;
 }
