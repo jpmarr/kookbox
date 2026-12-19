@@ -200,7 +200,7 @@ class NeoGelLibraryRow extends StatelessWidget {
       return Row(
         children: [
           if (line != null) Flexible(child: line),
-          for (final tag in d.tags.take(3)) _TagChip(tag),
+          for (final tag in d.tags.take(3)) Flexible(child: _TagChip(tag)),
           if (d.tags.length > 3) _TagChip('+${d.tags.length - 3}'),
         ],
       );
@@ -345,7 +345,12 @@ class _TagChip extends StatelessWidget {
         color: glassWhite(context.tokens, .08),
         borderRadius: BorderRadius.circular(999),
       ),
-      child: Text(tag, style: figtree(10, 650, colour)),
+      child: Text(
+        tag,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: figtree(10, 650, colour),
+      ),
     );
   }
 }

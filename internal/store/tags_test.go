@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"testing"
@@ -122,11 +123,14 @@ func TestRenameMergeAndDeleteRewriteEvents(t *testing.T) {
 	}
 	eventTags := func() string {
 		t.Helper()
-		var tags string
-		if err := l.s.DB.QueryRowContext(ctx, `SELECT season_tags FROM room_events WHERE id = 'xmas'`).Scan(&tags); err != nil {
+		var (
+			tags  string
+			share int
+		)
+		if err := l.s.DB.QueryRowContext(ctx, `SELECT season_tags, season_share FROM room_events WHERE id = 'xmas'`).Scan(&tags, &share); err != nil {
 			t.Fatal(err)
 		}
-		return tags
+		return fmt.Sprintf("%s %d", tags, share)
 	}
 	if err := l.s.CreateTag(ctx, "xmas", true, 1); err != nil {
 		t.Fatal(err)
@@ -144,7 +148,7 @@ func TestRenameMergeAndDeleteRewriteEvents(t *testing.T) {
 	if merged, err := l.s.RenameTag(ctx, "xmas", "christmas"); merged || err != nil {
 		t.Fatalf("rename %v %v", merged, err)
 	}
-	if got := eventTags(); got != `["christmas","party"]` {
+	if got := eventTags(); got != `["christmas","party"] 40` {
 		t.Fatalf("after rename %s", got)
 	}
 	if merged, err := l.s.RenameTag(ctx, "festive", "christmas"); !merged || err != nil {
@@ -163,11 +167,20 @@ func TestRenameMergeAndDeleteRewriteEvents(t *testing.T) {
 	if err := l.s.DeleteTag(ctx, "party"); err != nil {
 		t.Fatal(err)
 	}
-	if got := eventTags(); got != `["christmas"]` {
+	if got := eventTags(); got != `["christmas"] 40` {
 		t.Fatalf("after delete %s", got)
+	}
+	if err := l.s.DeleteTag(ctx, "christmas"); err != nil {
+		t.Fatal(err)
+	}
+	if got := eventTags(); got != `[] 0` {
+		t.Fatalf("after deleting the last tag %s", got)
 	}
 	if _, err := l.s.RenameTag(ctx, "nope", "x"); !errors.Is(err, ErrNoTag) {
 		t.Fatalf("unknown rename: %v", err)
+	}
+	if err := l.s.CreateTag(ctx, "christmas", true, 1); err != nil {
+		t.Fatal(err)
 	}
 	if err := l.s.SetTagSeasonal(ctx, "christmas", false); err != nil || l.tags(t)["christmas"].Seasonal {
 		t.Fatalf("seasonal off: %v", err)

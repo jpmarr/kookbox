@@ -29,7 +29,7 @@ class _Server {
     sent.add(c);
     if (c.hasSearch()) return (_searches..add(Completer())).last.future;
     if (c.hasBrowse()) return (_browses..add(Completer())).last.future;
-    return Future.value(answer?.call(c) ?? Result());
+    return Future.sync(() => answer?.call(c) ?? Result());
   }
 
   List<Command> get searches => sent.where((c) => c.hasSearch()).toList();
@@ -80,7 +80,7 @@ class _HostState extends State<_Host> {
   late var active = widget.active;
   late List<ActorData>? raters = widget.raters;
   var ratingsGen = 0;
-  Event? event;
+  var tagsGen = 0;
   Object? sources = 1;
   final navigations = <(LibraryLocation, bool)>[];
   final history = <int>[];
@@ -96,7 +96,6 @@ class _HostState extends State<_Host> {
       live ? LinkStatus.live : LinkStatus.reconnecting,
       room,
       serverOffsetMs: 0,
-      event: event,
     ),
     location: location,
     onNavigate: (to, {replace = false}) {
@@ -110,6 +109,7 @@ class _HostState extends State<_Host> {
     finder: widget.finder,
     raters: raters,
     ratingsGen: ratingsGen,
+    tagsGen: tagsGen,
     onRated: widget.canRate ? (id, stars) => rated.add((id, stars)) : null,
   );
 }
@@ -1746,6 +1746,53 @@ void main() {
       expect(summary.tagSummary.targets.single.node.id, '7');
     });
 
+    testWidgets('the sheet explains a refused summary', (tester) async {
+      final server = await tagged_(tester);
+      server.answer = (c) => c.hasTagSummary()
+          ? throw CommandError(
+              Error(
+                code: ErrorCode.ERROR_CODE_INVALID,
+                detail: 'more than 5000 tracks',
+              ),
+            )
+          : tagged(c);
+      await _type(tester, 'abba');
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('local', [_t('local', '1', added: 1)]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      await tester.longPress(find.text('local 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('library-action-tags')));
+      await tester.pumpAndSettle();
+      expect(find.text('more than 5000 tracks'), findsOneWidget);
+    });
+
+    testWidgets('long tags fit a phone row', (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final server = await tagged_(tester);
+      await _type(tester, 'abba');
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('local', [
+              _t('local', '1', added: 1)
+                ..tags.addAll([for (var i = 0; i < 5; i++) '$i${'x' * 39}']),
+            ]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      expect(find.text('+2'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('listeners neither select nor tag', (tester) async {
       final server = await tagged_(
         tester,
@@ -1767,14 +1814,20 @@ void main() {
       expect(find.byKey(const Key('library-action-select')), findsNothing);
     });
 
-    testWidgets('a tags change refetches the tags and the listing', (
+    testWidgets('a tags change refetches the tags, listing and search', (
       tester,
     ) async {
       final server = await tagged_(tester);
       final browses = server.browses.length;
-      _host.update(() => _host.event = Event(tagsChanged: TagsChanged()));
+      await _type(tester, 'abba');
+      server.reply(SearchResult());
+      await _settle(tester);
+      _host.update(() => _host.tagsGen++);
       await _settle(tester);
       expect(server.sent.where((c) => c.hasListTags()), hasLength(2));
+      expect(server.searches, hasLength(2));
+      await tester.tap(find.byKey(const Key('search-clear')));
+      await _settle(tester);
       expect(server.browses.length, browses + 1);
     });
   });

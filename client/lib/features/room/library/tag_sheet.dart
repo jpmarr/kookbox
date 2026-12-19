@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/tag_edit.dart';
@@ -68,8 +70,11 @@ class _TagSheetState extends State<TagSheet> {
           for (final c in summary.tagSummary.tags) c.name: c.tracks,
         }, all.listTags.tags.map((t) => t.name));
       });
-    } on ParallelWaitError<dynamic, dynamic> catch (e) {
-      _fail(e.errors);
+    } on ParallelWaitError<
+      (Result?, Result?),
+      (AsyncError?, AsyncError?)
+    > catch (e) {
+      _fail((e.errors.$1 ?? e.errors.$2)?.error);
     }
   }
 
@@ -79,9 +84,6 @@ class _TagSheetState extends State<TagSheet> {
       _saving = false;
       _error = switch (e) {
         CommandError(:final error) when error.detail.isNotEmpty => error.detail,
-        (final CommandError a, _) || (_, final CommandError a)
-            when a.error.detail.isNotEmpty =>
-          a.error.detail,
         _ => 'Could not reach the server',
       };
     });
@@ -110,7 +112,9 @@ class _TagSheetState extends State<TagSheet> {
           ),
         ),
       );
-      if (mounted) Navigator.of(context).pop(res.applyTags.tracks);
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop(res.applyTags.tracks);
+      }
     } catch (e) {
       _fail(e);
     }
@@ -121,99 +125,104 @@ class _TagSheetState extends State<TagSheet> {
     final edit = _edit;
     final theme = Theme.of(context);
     final tracks = edit?.tracks ?? 0;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        0,
-        20,
-        16 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            widget.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleMedium,
-          ),
-          if (edit != null)
+    return SingleChildScrollView(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          0,
+          20,
+          16 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Text(
-              tracks == 1 ? '1 track' : '$tracks tracks',
-              style: theme.textTheme.bodySmall,
+              widget.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium,
             ),
-          const SizedBox(height: 12),
-          if (edit == null && _error == null)
-            const Center(child: CircularProgressIndicator())
-          else if (edit != null) ...[
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(context).height * .45,
+            if (edit != null)
+              Text(
+                tracks == 1 ? '1 track' : '$tracks tracks',
+                style: theme.textTheme.bodySmall,
               ),
-              child: SingleChildScrollView(
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    for (final name in edit.names)
-                      _TagToggle(
-                        name: name,
-                        state: edit[name],
-                        seasonal: _seasonal.contains(name),
-                        onTap: tracks == 0 || _saving
-                            ? null
-                            : () => setState(() => edit.toggle(name)),
-                      ),
-                  ],
-                ),
-              ),
-            ),
             const SizedBox(height: 12),
-            TextField(
-              key: const Key('tag-new'),
-              controller: _name,
-              enabled: tracks > 0 && !_saving,
-              decoration: InputDecoration(
-                labelText: 'New tag',
-                helperText: 'Lowercase letters, digits and dashes',
-                suffixIcon: IconButton(
-                  key: const Key('tag-new-add'),
-                  tooltip: 'Add tag',
-                  icon: const Icon(Icons.add),
-                  onPressed: _create,
+            if (edit == null && _error == null)
+              const Center(child: CircularProgressIndicator())
+            else if (edit != null) ...[
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight:
+                      (MediaQuery.sizeOf(context).height -
+                          MediaQuery.viewInsetsOf(context).bottom) *
+                      .35,
+                ),
+                child: SingleChildScrollView(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final name in edit.names)
+                        _TagToggle(
+                          name: name,
+                          state: edit[name],
+                          seasonal: _seasonal.contains(name),
+                          onTap: tracks == 0 || _saving
+                              ? null
+                              : () => setState(() => edit.toggle(name)),
+                        ),
+                    ],
+                  ),
                 ),
               ),
-              onSubmitted: (_) => _create(),
-            ),
-          ],
-          if (_error case final error?)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                error,
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
-            ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Cancel'),
-              ),
-              const SizedBox(width: 8),
-              FilledButton(
-                key: const Key('tag-apply'),
-                onPressed: edit != null && edit.changed && !_saving
-                    ? _apply
-                    : null,
-                child: const Text('Apply'),
+              const SizedBox(height: 12),
+              TextField(
+                key: const Key('tag-new'),
+                controller: _name,
+                enabled: tracks > 0 && !_saving,
+                decoration: InputDecoration(
+                  labelText: 'New tag',
+                  helperText: 'Lowercase letters, digits and dashes',
+                  suffixIcon: IconButton(
+                    key: const Key('tag-new-add'),
+                    tooltip: 'Add tag',
+                    icon: const Icon(Icons.add),
+                    onPressed: _create,
+                  ),
+                ),
+                onSubmitted: (_) => _create(),
               ),
             ],
-          ),
-        ],
+            if (_error case final error?)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  error,
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+              ),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Cancel'),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  key: const Key('tag-apply'),
+                  onPressed: edit != null && edit.changed && !_saving
+                      ? _apply
+                      : null,
+                  child: const Text('Apply'),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -263,31 +263,44 @@ SELECT s.id, (SELECT id FROM tags WHERE name = :name) FROM (`+sel+`) s`, append(
 // TagSummary reports how many live library tracks the targets cover, and how many of them carry each tag.
 func (s *Store) TagSummary(ctx context.Context, targets []RateTarget) (int, []TagCount, error) {
 	sel, args := selection(targets)
+	rows, err := s.DB.QueryContext(ctx, `WITH sel(id) AS (`+sel+`)
+SELECT NULL, (SELECT count(*) FROM sel)
+UNION ALL
+SELECT g.name, count(*) FROM track_tags tt JOIN tags g ON g.id = tt.tag_id
+WHERE tt.track_id IN (SELECT id FROM sel) GROUP BY g.id
+ORDER BY 1`, args...)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer rows.Close()
 	var (
 		n      int
 		counts = []TagCount{}
 	)
-	err := s.tagTx(ctx, func(tx *sql.Tx, _ *db.Queries) error {
-		var err error
-		if n, err = countSelection(ctx, tx, sel, args); err != nil {
-			return err
+	for rows.Next() {
+		var (
+			name  sql.NullString
+			count int
+		)
+		if err := rows.Scan(&name, &count); err != nil {
+			return 0, nil, err
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT g.name, count(*) FROM track_tags tt JOIN tags g ON g.id = tt.tag_id
-WHERE tt.track_id IN (`+sel+`) GROUP BY g.id ORDER BY g.name`, args...)
-		if err != nil {
-			return err
+		if !name.Valid {
+			n = count
+			continue
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var c TagCount
-			if err := rows.Scan(&c.Name, &c.Tracks); err != nil {
-				return err
-			}
-			counts = append(counts, c)
-		}
-		return rows.Err()
-	})
-	return n, counts, err
+		counts = append(counts, TagCount{Name: name.String, Tracks: count})
+	}
+	if err := rows.Err(); err != nil {
+		return 0, nil, err
+	}
+	switch {
+	case n == 0:
+		return 0, nil, ErrNoTracks
+	case n > MaxTagTracks:
+		return 0, nil, ErrTooManyTracks
+	}
+	return n, counts, nil
 }
 
 // TrackTags returns the tag names of each track, sorted.

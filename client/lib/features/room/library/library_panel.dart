@@ -67,6 +67,7 @@ class LibraryPanel extends StatefulWidget {
     this.raters,
     this.me,
     this.ratingsGen = 0,
+    this.tagsGen = 0,
     this.onRated,
     this.padding = EdgeInsets.zero,
   });
@@ -98,6 +99,9 @@ class LibraryPanel extends StatefulWidget {
 
   /// Bumped when the listener rates outside the panel.
   final int ratingsGen;
+
+  /// Bumped when the library's tags may have changed.
+  final int tagsGen;
 
   /// Records the listener's rating of the playing entry; null hides rating.
   final void Function(String entryId, int stars)? onRated;
@@ -185,8 +189,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
       _treeStale = true;
       _tagsStale = true;
     }
-    if (widget.view.event != old.view.event &&
-        widget.view.event?.whichBody() == Event_Body.tagsChanged) {
+    if (widget.tagsGen != old.tagsGen) {
       _tagsStale = true;
       _ratingsChanged();
     }

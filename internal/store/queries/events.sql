@@ -31,7 +31,10 @@ WHERE g.seasonal = 1 AND s.track_id IN (SELECT value FROM json_each(CAST(@tracks
 SELECT room_id, id, season_tags FROM room_events WHERE season_tags <> '[]';
 
 -- name: SetRoomEventTags :exec
-UPDATE room_events SET season_tags = ? WHERE room_id = ? AND id = ?;
+UPDATE room_events
+SET season_tags = @season_tags,
+    season_share = CASE WHEN @season_tags = '[]' THEN 0 ELSE season_share END
+WHERE room_id = @room_id AND id = @id;
 
 -- name: MarkPackInstalled :execrows
 INSERT INTO room_packs (room_id, pack, installed_at) VALUES (?, ?, ?)

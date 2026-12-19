@@ -243,7 +243,10 @@ func (q *Queries) SetPackManaged(ctx context.Context, arg SetPackManagedParams) 
 }
 
 const setRoomEventTags = `-- name: SetRoomEventTags :exec
-UPDATE room_events SET season_tags = ? WHERE room_id = ? AND id = ?
+UPDATE room_events
+SET season_tags = ?1,
+    season_share = CASE WHEN ?1 = '[]' THEN 0 ELSE season_share END
+WHERE room_id = ?2 AND id = ?3
 `
 
 type SetRoomEventTagsParams struct {
