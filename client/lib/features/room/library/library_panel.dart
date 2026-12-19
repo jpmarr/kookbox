@@ -136,7 +136,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
   List<LibraryTag> _tags = const [];
   var _tagsStale = true;
 
-  /// The artist just opened by a tap, which is already on screen and needs no reveal.
+  /// Opened by a tap, so already on screen and not revealed.
   String? _opened;
 
   /// The tracks picked for tagging, by key; null when not selecting.
