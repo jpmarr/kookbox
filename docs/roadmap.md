@@ -76,7 +76,7 @@ Tags: every card carries an area tag (`server`, `client`, `ux`, `protocol`, `juk
 
 - Jellyfin 12 source
 - Chromecast sink
-- Sonos UPnP spike: desk verdict is conditional go ([report](spikes/sonos-upnp.md)); live test waits on hardware
+- Sonos UPnP spike: go, live-tested on a Sonos Move (S2) ([report](spikes/sonos-upnp.md)); the sink itself is not built yet
 - AirPlay via OwnTone
 - Audius source
 - Apple MusicKit spike (`needs-decision`: $99/yr and terms risk)
