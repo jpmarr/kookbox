@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -31,20 +32,22 @@ type playlistSource interface {
 
 // playlistImporter runs one Spotify playlist import at a time.
 type playlistImporter struct {
-	acct           playlistSource
-	st             *store.Store
-	log            *slog.Logger
-	libraryChanged func()
-	tagsChanged    func()
-	now            func() time.Time
+	acct            playlistSource
+	st              *store.Store
+	log             *slog.Logger
+	libraryChanged  func()
+	listingsChanged func()
+	now             func() time.Time
 
 	mu     sync.Mutex
+	seq    int64
 	job    importJSON
 	cancel context.CancelFunc
 	done   chan struct{}
 }
 
 type importJSON struct {
+	ID       int64    `json:"id"`
 	State    string   `json:"state"`
 	Playlist string   `json:"playlist"`
 	Tags     []string `json:"tags"`
@@ -56,6 +59,8 @@ type importJSON struct {
 	Untagged int      `json:"untagged"`
 	Error    string   `json:"error,omitempty"`
 }
+
+var errImportStore = errors.New("saving imported tracks")
 
 const (
 	importIdle      = "idle"
@@ -125,7 +130,8 @@ func (s *spotifyService) servePlaylists(w http.ResponseWriter, r *http.Request, 
 		Playlists []playlistJSON `json:"playlists"`
 		Total     int            `json:"total"`
 		More      bool           `json:"more"`
-	}{Playlists: []playlistJSON{}, Total: page.Total, More: page.More}
+		Next      int            `json:"next"`
+	}{Playlists: []playlistJSON{}, Total: page.Total, More: page.More, Next: page.Next}
 	for _, p := range page.Playlists {
 		out.Playlists = append(out.Playlists, playlistJSON{
 			ID: p.ID, Name: validUTF8(p.Name), Owner: validUTF8(p.Owner), Collaborative: p.Collaborative, Tracks: p.Tracks, Importable: p.Own,
@@ -158,6 +164,10 @@ func (s *spotifyService) serveImport(w http.ResponseWriter, r *http.Request, p a
 			return
 		}
 	}
+	if s.held.Load() {
+		writeAPIError(w, http.StatusConflict, "Spotify's link is changing; try again in a moment")
+		return
+	}
 	if !s.playlistsReady(w, r) {
 		return
 	}
@@ -179,8 +189,16 @@ func (s *spotifyService) serveImportStatus(w http.ResponseWriter, _ *http.Reques
 	writeAPI(w, http.StatusOK, s.imports.status())
 }
 
-func (s *spotifyService) serveImportCancel(w http.ResponseWriter, _ *http.Request, _ auth.Principal) {
-	s.imports.stop()
+func (s *spotifyService) serveImportCancel(w http.ResponseWriter, r *http.Request, _ auth.Principal) {
+	id, err := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeAPIError(w, http.StatusBadRequest, "say which import to stop")
+		return
+	}
+	if !s.imports.stopJob(id) {
+		writeAPIError(w, http.StatusConflict, "that import isn't running")
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -199,21 +217,27 @@ func (im *playlistImporter) start(pl spotify.Playlist, tags []string, by string)
 		return im.job, false
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	im.job = importJSON{State: importRunning, Playlist: validUTF8(pl.Name), Tags: tags, Total: min(pl.Tracks, maxImportItems)}
+	im.seq++
+	im.job = importJSON{ID: im.seq, State: importRunning, Playlist: validUTF8(pl.Name), Tags: tags, Total: min(pl.Tracks, maxImportItems)}
 	im.cancel, im.done = cancel, make(chan struct{})
 	go im.run(ctx, pl.ID, tags, by, im.done)
 	return im.job, true
 }
 
-// stop cancels a running import and waits for it to finish.
-func (im *playlistImporter) stop() {
+// stop cancels any running import and waits for it to finish.
+func (im *playlistImporter) stop() { im.stopJob(0) }
+
+// stopJob cancels import id (any, for 0) if it is running, and waits for it to finish.
+func (im *playlistImporter) stopJob(id int64) bool {
 	im.mu.Lock()
-	cancel := im.cancel
+	cancel, done := im.cancel, im.done
+	running := cancel != nil && (id == 0 || id == im.job.ID)
 	im.mu.Unlock()
-	if cancel != nil {
+	if running {
 		cancel()
+		<-done
 	}
-	im.wait()
+	return running
 }
 
 func (im *playlistImporter) wait() {
@@ -253,6 +277,8 @@ func (im *playlistImporter) run(ctx context.Context, id string, tags []string, b
 
 func importError(err error) string {
 	switch {
+	case errors.Is(err, errImportStore):
+		return "Saving the imported tracks failed; the tracks so far were kept"
 	case errors.Is(err, spotify.ErrQuota):
 		return "Spotify is resting for the rest of the hour; the tracks so far were kept"
 	case errors.Is(err, spotify.ErrNotOwnPlaylist), errors.Is(err, spotify.ErrPlaylistUnavailable):
@@ -264,6 +290,7 @@ func importError(err error) string {
 }
 
 func (im *playlistImporter) pages(ctx context.Context, id string, tags []string, by string) error {
+	seen := map[int64]bool{}
 	for offset := 0; offset < maxImportItems; {
 		tracks, skipped, more, err := im.acct.PlaylistItems(ctx, id, offset)
 		if err != nil {
@@ -276,15 +303,16 @@ func (im *playlistImporter) pages(ctx context.Context, id string, tags []string,
 		for _, t := range tracks {
 			tid, err := admitPending(ctx, im.st, t)
 			if err != nil {
-				return err
+				return fmt.Errorf("%w: %w", errImportStore, err)
 			}
-			if !slices.Contains(ids, tid) {
+			if !seen[tid] {
+				seen[tid] = true
 				ids = append(ids, tid)
 			}
 		}
 		res, err := im.st.AdmitImported(ctx, ids, by, tags, im.now().UnixMilli())
 		if err != nil {
-			return err
+			return fmt.Errorf("%w: %w", errImportStore, err)
 		}
 		n := len(tracks) + skipped
 		im.update(func(j *importJSON) {
@@ -296,7 +324,7 @@ func (im *playlistImporter) pages(ctx context.Context, id string, tags []string,
 			j.Untagged += res.Untagged
 		})
 		if len(ids) > 0 {
-			im.notify(len(tags) > 0)
+			im.notify()
 		}
 		if !more || n == 0 {
 			return nil
@@ -306,11 +334,11 @@ func (im *playlistImporter) pages(ctx context.Context, id string, tags []string,
 	return nil
 }
 
-func (im *playlistImporter) notify(tagged bool) {
+func (im *playlistImporter) notify() {
 	if im.libraryChanged != nil {
 		im.libraryChanged()
 	}
-	if tagged && im.tagsChanged != nil {
-		im.tagsChanged()
+	if im.listingsChanged != nil {
+		im.listingsChanged()
 	}
 }

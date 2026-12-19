@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/tag_edit.dart';
 import '../../protocol/protocol.dart';
 import '../../state/api.dart';
+import '../../state/providers.dart';
 
 Future<void> showSpotifyImport(
   BuildContext context, {
@@ -43,12 +44,14 @@ class _SpotifyImportSheetState extends ConsumerState<SpotifyImportSheet> {
   final _newTag = TextEditingController();
   final List<SpotifyPlaylist> _playlists = [];
   var _more = false;
+  var _next = 0;
   var _loadingPlaylists = true;
   String? _selected;
   List<String> _knownTags = const [];
   final Set<String> _tags = {};
   PlaylistImport? _import;
   Timer? _poll;
+  var _polling = false;
   var _busy = false;
   String? _error;
 
@@ -77,17 +80,19 @@ class _SpotifyImportSheetState extends ConsumerState<SpotifyImportSheet> {
         _track(current);
       }
     } catch (_) {}
+    if (!mounted) return;
     await Future.wait([_loadPlaylists(), _loadTags()]);
   }
 
   Future<void> _loadPlaylists() async {
     setState(() => _loadingPlaylists = true);
     try {
-      final page = await _api.spotifyPlaylists(offset: _playlists.length);
+      final page = await _api.spotifyPlaylists(offset: _next);
       if (!mounted) return;
       setState(() {
         _playlists.addAll(page.playlists);
-        _more = page.more;
+        _more = page.more && page.next > _next;
+        _next = page.next;
       });
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
@@ -102,7 +107,12 @@ class _SpotifyImportSheetState extends ConsumerState<SpotifyImportSheet> {
     try {
       final res = await send(Command(listTags: ListTags()));
       if (!mounted) return;
-      setState(() => _knownTags = [for (final t in res.listTags.tags) t.name]);
+      setState(
+        () => _knownTags = {
+          for (final t in res.listTags.tags) t.name,
+          ..._knownTags,
+        }.toList(),
+      );
     } catch (_) {}
   }
 
@@ -110,13 +120,18 @@ class _SpotifyImportSheetState extends ConsumerState<SpotifyImportSheet> {
     setState(() => _import = i);
     _poll?.cancel();
     if (!i.running) return;
-    _poll = Timer.periodic(const Duration(seconds: 1), (_) async {
+    _poll = Timer.periodic(const Duration(seconds: 1), (poll) async {
+      if (_polling) return;
+      _polling = true;
       try {
         final next = await _api.spotifyImport();
-        if (!mounted) return;
+        if (!mounted || !poll.isActive || next.id != i.id) return;
         setState(() => _import = next);
-        if (!next.running) _poll?.cancel();
-      } catch (_) {}
+        if (!next.running) poll.cancel();
+      } catch (_) {
+      } finally {
+        _polling = false;
+      }
     });
   }
 
@@ -155,8 +170,9 @@ class _SpotifyImportSheetState extends ConsumerState<SpotifyImportSheet> {
     if (mounted) _track(started);
   });
 
-  Future<void> _cancel() => _run(() async {
-    await _api.cancelSpotifyImport();
+  Future<void> _cancel(int id) => _run(() async {
+    _poll?.cancel();
+    await _api.cancelSpotifyImport(id);
     final now = await _api.spotifyImport();
     if (mounted) _track(now);
   });
@@ -314,6 +330,14 @@ class _SpotifyImportSheetState extends ConsumerState<SpotifyImportSheet> {
             : Icons.lock_outline,
       ),
       title: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      trailing: IconButton(
+        key: Key('spotify-playlist-open-${p.id}'),
+        tooltip: 'Open in Spotify',
+        icon: const Icon(Icons.open_in_new),
+        onPressed: () => ref
+            .read(browserProvider)
+            .openExternal('https://open.spotify.com/playlist/${p.id}'),
+      ),
       subtitle: Text(
         p.importable
             ? (p.collaborative ? '$tracks · collaborative' : tracks)
@@ -359,7 +383,7 @@ class _SpotifyImportSheetState extends ConsumerState<SpotifyImportSheet> {
           if (i.running)
             OutlinedButton(
               key: const Key('spotify-import-cancel'),
-              onPressed: _busy ? null : _cancel,
+              onPressed: _busy ? null : () => _cancel(i.id),
               child: const Text('Stop'),
             )
           else ...[

@@ -536,6 +536,7 @@ void main() {
           )
           ..on('POST /api/spotify/imports', (_) {
             state = {
+              'id': 1,
               'state': 'running',
               'playlist': 'Party',
               'tags': ['party', 'summer'],
@@ -567,6 +568,8 @@ void main() {
         isFalse,
       );
       expect(find.textContaining("Spotify won't share it"), findsOneWidget);
+      await tester.tap(find.byKey(const Key('spotify-playlist-open-theirs')));
+      expect(browser.opened, ['https://open.spotify.com/playlist/theirs']);
       await tester.tap(find.byKey(const Key('spotify-playlist-mine')));
       await tester.tap(find.byKey(const Key('spotify-import-tag-party')));
       await tester.enterText(
@@ -591,6 +594,7 @@ void main() {
       expect(find.text('Read 0 of 150 tracks'), findsOneWidget);
 
       state = {
+        'id': 1,
         'state': 'done',
         'playlist': 'Party',
         'tags': ['party', 'summer'],
@@ -646,6 +650,46 @@ void main() {
         ),
         findsOneWidget,
       );
+    });
+
+    testWidgets('reopening shows a running import, which can be stopped', (
+      tester,
+    ) async {
+      var state = <String, Object?>{
+        'id': 4,
+        'state': 'running',
+        'playlist': 'Party',
+        'total': 300,
+        'done': 100,
+        'added': 90,
+      };
+      final browser = await pumpLinked(
+        tester,
+        playlists: true,
+        more: (b) => b
+          ..on(
+            'GET /api/spotify/imports/current',
+            (_) => ApiResponse(200, state),
+          )
+          ..on(
+            'GET /api/spotify/playlists?offset=0',
+            (_) => const ApiResponse(200, {'playlists': [], 'more': false}),
+          )
+          ..on('DELETE /api/spotify/imports/current?id=4', (_) {
+            state = {...state, 'state': 'cancelled'};
+            return const ApiResponse(204);
+          }),
+      );
+      await tester.tap(find.byKey(const Key('spotify-import')));
+      await tester.pumpAndSettle();
+      expect(find.text('Read 100 of 300 tracks'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('spotify-import-cancel')));
+      await tester.pumpAndSettle();
+      expect(
+        browser.calls,
+        contains('DELETE /api/spotify/imports/current?id=4'),
+      );
+      expect(find.text('Stopped. Added 90.'), findsOneWidget);
     });
   });
 }

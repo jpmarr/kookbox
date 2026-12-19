@@ -19,7 +19,7 @@ import (
 const (
 	maxRetries    = 3
 	maxRetryAfter = 30 * time.Second
-	maxBody       = 1 << 20
+	maxBody       = 4 << 20
 )
 
 // APIError is a Web API failure without a more specific meaning.

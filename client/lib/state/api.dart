@@ -233,16 +233,20 @@ class SpotifyPlaylist {
 }
 
 class SpotifyPlaylistPage {
-  const SpotifyPlaylistPage(this.playlists, {this.more = false});
+  const SpotifyPlaylistPage(this.playlists, {this.more = false, this.next = 0});
 
   final List<SpotifyPlaylist> playlists;
   final bool more;
+
+  /// The offset of the page after this one.
+  final int next;
 }
 
 enum PlaylistImportState { idle, running, done, failed, cancelled }
 
 class PlaylistImport {
   const PlaylistImport({
+    this.id = 0,
     this.state = PlaylistImportState.idle,
     this.playlist = '',
     this.tags = const [],
@@ -256,6 +260,7 @@ class PlaylistImport {
   });
 
   factory PlaylistImport.fromJson(Map<Object?, Object?> m) => PlaylistImport(
+    id: (m['id'] as num?)?.toInt() ?? 0,
     state: PlaylistImportState.values.firstWhere(
       (s) => s.name == m['state'],
       orElse: () => PlaylistImportState.idle,
@@ -274,6 +279,7 @@ class PlaylistImport {
     error: m['error'] as String? ?? '',
   );
 
+  final int id;
   final PlaylistImportState state;
   final String playlist;
   final List<String> tags;
@@ -688,18 +694,22 @@ class KookboxApi {
       'GET',
       '/api/spotify/playlists?offset=$offset',
     )).body;
-    return SpotifyPlaylistPage([
-      for (final p in b['playlists'] as List? ?? const [])
-        if (p is Map)
-          SpotifyPlaylist(
-            id: p['id'] as String? ?? '',
-            name: p['name'] as String? ?? '',
-            owner: p['owner'] as String? ?? '',
-            collaborative: p['collaborative'] == true,
-            tracks: (p['tracks'] as num?)?.toInt() ?? 0,
-            importable: p['importable'] == true,
-          ),
-    ], more: b['more'] == true);
+    return SpotifyPlaylistPage(
+      [
+        for (final p in b['playlists'] as List? ?? const [])
+          if (p is Map)
+            SpotifyPlaylist(
+              id: p['id'] as String? ?? '',
+              name: p['name'] as String? ?? '',
+              owner: p['owner'] as String? ?? '',
+              collaborative: p['collaborative'] == true,
+              tracks: (p['tracks'] as num?)?.toInt() ?? 0,
+              importable: p['importable'] == true,
+            ),
+      ],
+      more: b['more'] == true,
+      next: (b['next'] as num?)?.toInt() ?? 0,
+    );
   }
 
   /// Starts importing a playlist, by id or link, tagging every track with [tags].
@@ -719,8 +729,12 @@ class KookboxApi {
     (await _call('GET', '/api/spotify/imports/current')).body,
   );
 
-  Future<void> cancelSpotifyImport() =>
-      _call('DELETE', '/api/spotify/imports/current', null, const {204});
+  Future<void> cancelSpotifyImport(int id) => _call(
+    'DELETE',
+    '/api/spotify/imports/current?id=$id',
+    null,
+    const {204, 409},
+  );
 
   Future<void> acknowledgeSpotifyTerms() =>
       _call('POST', '/api/spotify/terms', const {}, const {204});

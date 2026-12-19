@@ -225,7 +225,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	opts.rater = &rater{st: st, access: authn.Access(), roomID: authn.RoomID, log: logger, now: time.Now}
 	opts.charter = &charter{st: st, access: authn.Access(), log: logger}
 	opts.tagger = &tagger{st: st, access: authn.Access(), changed: reg.TagsChanged, log: logger, now: time.Now}
-	spot.imports.tagsChanged = reg.TagsChanged
+	spot.imports.listingsChanged = reg.TagsChanged
 	opts.art = authn.MemberGate(newSourceSet(st, cat.sources...).serveArt(logger))
 	opts.pictures = authn.MemberGate(authn.PictureHandler())
 

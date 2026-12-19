@@ -31,8 +31,8 @@ func importTrack(i int) map[string]any {
 	}
 }
 
-// playlistRoutes serve the linked account's own playlist (with an episode at 7 and a repeat of track 0 at 8) and a
-// playlist it only follows.
+// playlistRoutes serve the linked account's own playlist (with an episode at 7, and repeats of track 0 at 8 and of
+// track 5 at 120) and a playlist it only follows.
 func playlistRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/me", func(w http.ResponseWriter, _ *http.Request) {
 		writeAPI(w, http.StatusOK, map[string]any{"id": "me-sp"})
@@ -68,6 +68,8 @@ func playlistRoutes(mux *http.ServeMux) {
 				tr["type"] = "episode"
 			case 8:
 				tr = importTrack(0)
+			case 120:
+				tr = importTrack(5)
 			}
 			items = append(items, map[string]any{"is_local": false, "item": tr})
 		}
@@ -111,9 +113,9 @@ func TestSpotifyPlaylistImport(t *testing.T) {
 	f := newSpotifyFixture(t)
 	f.dev.scope = spotify.Scopes
 	f.link()
-	var libChanges, tagChanges atomic.Int32
+	var libChanges, listChanges atomic.Int32
 	f.svc.imports.libraryChanged = func() { libChanges.Add(1) }
-	f.svc.imports.tagsChanged = func() { tagChanges.Add(1) }
+	f.svc.imports.listingsChanged = func() { listChanges.Add(1) }
 	ctx := t.Context()
 
 	existing, err := admitPending(ctx, f.st, source.Track{Ref: source.TrackRef{Source: spotify.ID, ID: importTrackID(3)}, Title: "Song 3"})
@@ -152,13 +154,19 @@ func TestSpotifyPlaylistImport(t *testing.T) {
 		t.Fatalf("start: %d %v", code, out)
 	}
 	got := f.waitImport()
-	want := map[string]any{"state": "done", "playlist": "Party", "tags": []any{"party", "xmas"}, "total": 150.0, "done": 150.0,
-		"added": 147.0, "existing": 1.0, "skipped": 2.0, "untagged": 0.0}
+	want := map[string]any{"id": 1.0, "state": "done", "playlist": "Party", "tags": []any{"party", "xmas"}, "total": 150.0, "done": 150.0,
+		"added": 146.0, "existing": 1.0, "skipped": 3.0, "untagged": 0.0}
 	if !maps.EqualFunc(got, want, func(a, b any) bool { return fmt.Sprint(a) == fmt.Sprint(b) }) {
 		t.Fatalf("import = %v, want %v", got, want)
 	}
-	if libChanges.Load() != 2 || tagChanges.Load() != 2 {
-		t.Fatalf("notified library %d, tags %d times", libChanges.Load(), tagChanges.Load())
+	if libChanges.Load() != 2 || listChanges.Load() != 2 {
+		t.Fatalf("notified library %d, listings %d times", libChanges.Load(), listChanges.Load())
+	}
+	if code, _, _ := f.call("owner", "DELETE", "/api/spotify/imports/current?id=1", nil); code != http.StatusConflict {
+		t.Fatalf("cancel a finished import: %d", code)
+	}
+	if code, _, _ := f.call("owner", "DELETE", "/api/spotify/imports/current", nil); code != http.StatusBadRequest {
+		t.Fatalf("cancel without an id: %d", code)
 	}
 
 	var autoplay, admitted int
@@ -167,11 +175,11 @@ func TestSpotifyPlaylistImport(t *testing.T) {
 	}
 	var by string
 	if err := f.st.DB.QueryRowContext(ctx, `SELECT admitted, autoplay, added_by FROM tracks WHERE source = 'spotify' AND source_ref = ?`,
-		importTrackID(120)).Scan(&admitted, &autoplay, &by); err != nil || admitted != 1 || autoplay != 1 || by != "owner" {
+		importTrackID(121)).Scan(&admitted, &autoplay, &by); err != nil || admitted != 1 || autoplay != 1 || by != "owner" {
 		t.Fatalf("imported track: admitted %d autoplay %d by %q %v", admitted, autoplay, by, err)
 	}
 	tags, err := f.st.Tags(ctx)
-	if err != nil || len(tags) != 2 || tags[0].Tracks != 148 || tags[1].Tracks != 148 {
+	if err != nil || len(tags) != 2 || tags[0].Tracks != 147 || tags[1].Tracks != 147 {
 		t.Fatalf("tags %+v %v", tags, err)
 	}
 }
@@ -246,4 +254,38 @@ func TestPlaylistImportRunsOneAtATimeAndCancels(t *testing.T) {
 		t.Fatal("import after cancel refused")
 	}
 	im.stop()
+}
+
+func TestPlaylistImportStopsWhenSpotifyIsUnlinked(t *testing.T) {
+	f := newSpotifyFixture(t)
+	started := make(chan struct{})
+	var once sync.Once
+	f.svc.imports.acct = fakePlaylists{items: func(ctx context.Context, _ int) ([]source.Track, int, bool, error) {
+		once.Do(func() { close(started) })
+		<-ctx.Done()
+		return nil, 0, false, ctx.Err()
+	}}
+	f.svc.imports.start(spotify.Playlist{ID: ownPlaylist, Name: "P"}, nil, "owner")
+	<-started
+	if code, out, _ := f.call("owner", "DELETE", "/api/spotify", nil); code != http.StatusNoContent {
+		t.Fatalf("unlink: %d %v", code, out)
+	}
+	if got := f.svc.imports.status(); got.State != importCancelled {
+		t.Fatalf("status %+v", got)
+	}
+}
+
+func TestPlaylistImportReportsStorageFailures(t *testing.T) {
+	st := newSpotifyFixture(t).st
+	im := newPlaylistImporter(fakePlaylists{items: func(context.Context, int) ([]source.Track, int, bool, error) {
+		return pageOf(0, 3), 0, false, nil
+	}}, st, discard(), nil)
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	im.start(spotify.Playlist{ID: ownPlaylist, Name: "P"}, nil, "owner")
+	im.wait()
+	if got := im.status(); got.State != importFailed || got.Error != "Saving the imported tracks failed; the tracks so far were kept" {
+		t.Fatalf("status %+v", got)
+	}
 }

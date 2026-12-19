@@ -57,7 +57,7 @@ func TestPlaylists(t *testing.T) {
 		writeJSON(w, http.StatusOK, map[string]any{"items": []any{mine, collab, followed}, "total": 103, "next": "https://next"})
 	})
 	page, err := fx.a.Playlists(context.Background(), 50)
-	if err != nil || page.Total != 103 || !page.More || len(page.Playlists) != 3 {
+	if err != nil || page.Total != 103 || !page.More || page.Next != 53 || len(page.Playlists) != 3 {
 		t.Fatalf("page = %+v, %v", page, err)
 	}
 	want := []Playlist{
@@ -77,6 +77,18 @@ func TestPlaylistOwnership(t *testing.T) {
 	fx.link(t)
 	handleMe(fx)
 	const mine, theirs, gone, locked = "000000000000000000000a", "000000000000000000000b", "000000000000000000000c", "000000000000000000000d"
+	const joined, notJoined = "000000000000000000000e", "000000000000000000000f"
+	for _, id := range []string{joined, notJoined} {
+		fx.f.handle("GET /playlists/"+id, func(w http.ResponseWriter, _ *http.Request) {
+			writeJSON(w, http.StatusOK, playlistJSON(id, "friend", true, 4))
+		})
+	}
+	fx.f.handle("GET /playlists/"+joined+"/items", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"items": []any{}, "next": nil})
+	})
+	fx.f.handle("GET /playlists/"+notJoined+"/items", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": map[string]any{"status": 403}})
+	})
 	fx.f.handle("GET /playlists/"+mine, func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, playlistJSON(mine, "host", false, 7))
 	})
@@ -89,6 +101,12 @@ func TestPlaylistOwnership(t *testing.T) {
 	ctx := context.Background()
 	if p, err := fx.a.Playlist(ctx, mine); err != nil || !p.Own || p.Tracks != 7 {
 		t.Fatalf("mine = %+v, %v", p, err)
+	}
+	if p, err := fx.a.Playlist(ctx, joined); err != nil || !p.Own {
+		t.Fatalf("joined = %+v, %v", p, err)
+	}
+	if _, err := fx.a.Playlist(ctx, notJoined); !errors.Is(err, ErrNotOwnPlaylist) {
+		t.Fatalf("not joined err = %v", err)
 	}
 	if _, err := fx.a.Playlist(ctx, theirs); !errors.Is(err, ErrNotOwnPlaylist) {
 		t.Fatalf("theirs err = %v", err)

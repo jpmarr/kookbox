@@ -42,11 +42,12 @@ type Playlist struct {
 	Own bool
 }
 
-// PlaylistPage is a page of the linked account's playlists.
+// PlaylistPage is a page of the linked account's playlists; Next is the offset of the page after it.
 type PlaylistPage struct {
 	Playlists []Playlist
 	Total     int
 	More      bool
+	Next      int
 }
 
 // ParsePlaylistRef reads a playlist id from an open.spotify.com link, a spotify:playlist: URI or a bare id.
@@ -116,7 +117,8 @@ func (a *Account) Playlists(ctx context.Context, offset int) (PlaylistPage, erro
 	if _, err := a.call(ctx, http.MethodGet, "/me/playlists", q, nil, &body); err != nil {
 		return PlaylistPage{}, err
 	}
-	out := PlaylistPage{Playlists: make([]Playlist, 0, len(body.Items)), Total: body.Total, More: body.Next != nil}
+	out := PlaylistPage{Playlists: make([]Playlist, 0, len(body.Items)), Total: body.Total,
+		More: body.Next != nil && len(body.Items) > 0, Next: max(0, offset) + len(body.Items)}
 	for _, p := range body.Items {
 		if p.ID != "" {
 			out.Playlists = append(out.Playlists, p.playlist(me))
@@ -142,6 +144,12 @@ func (a *Account) Playlist(ctx context.Context, id string) (Playlist, error) {
 	out := p.playlist(me)
 	if !out.Own {
 		return out, ErrNotOwnPlaylist
+	}
+	if p.Owner.ID != me {
+		q := url.Values{"limit": {"1"}, "additional_types": {"track"}}
+		if _, err := a.call(ctx, http.MethodGet, "/playlists/"+id+"/items", q, nil, nil); err != nil {
+			return out, playlistError(err)
+		}
 	}
 	return out, nil
 }

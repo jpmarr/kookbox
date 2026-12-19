@@ -320,6 +320,7 @@ func (s *spotifyService) withPlaybackStopped(ctx context.Context, f func() error
 	if err := s.recheck(ctx, s.stopWithin); err != nil {
 		return err
 	}
+	s.imports.stop()
 	return f()
 }
 
