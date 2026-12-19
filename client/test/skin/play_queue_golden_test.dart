@@ -194,8 +194,12 @@ void main() {
     );
   }, skip: !Platform.isMacOS);
 
-  for (final skin in ['neo-gel', 'minimal']) {
-    testWidgets('$skin paused room with transport controls', (tester) async {
+  for (final (skin, skip) in [
+    for (final skin in ['neo-gel', 'minimal'])
+      for (final skip in [false, true]) (skin, skip),
+  ]) {
+    testWidgets('$skin paused room with transport controls'
+        '${skip ? ' and skip' : ''}', (tester) async {
       tester.view
         ..physicalSize = const Size(390, 500)
         ..devicePixelRatio = 1;
@@ -246,6 +250,7 @@ void main() {
                   send: (_) async => Result(),
                   canTransport: true,
                   canVolume: true,
+                  canSkip: skip,
                   actorOf: carol,
                   clock: () => 200000,
                   onRequest: () {},
@@ -261,7 +266,9 @@ void main() {
       }
       await expectLater(
         find.byType(MaterialApp),
-        matchesGoldenFile('goldens/${skin.replaceAll('-', '_')}_transport.png'),
+        matchesGoldenFile(
+          'goldens/${skin.replaceAll('-', '_')}_transport${skip ? '_skip' : ''}.png',
+        ),
       );
     }, skip: !Platform.isMacOS);
   }

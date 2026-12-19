@@ -111,8 +111,8 @@ class _VolumeSliderState extends State<VolumeSlider> {
   }
 }
 
-class _ToggleIntent extends Intent {
-  const _ToggleIntent();
+class _PressIntent extends Intent {
+  const _PressIntent();
 }
 
 class TransportToggle extends StatelessWidget {
@@ -122,9 +122,46 @@ class TransportToggle extends StatelessWidget {
   final Widget child;
 
   @override
+  Widget build(BuildContext context) => TransportButton(
+    buttonKey: const Key('transport-toggle'),
+    label: d.paused ? 'Resume the room' : 'Pause the room',
+    onTap: d.canToggle ? d.onToggle : null,
+    child: child,
+  );
+}
+
+class TransportSkip extends StatelessWidget {
+  const TransportSkip({super.key, required this.d, required this.child});
+
+  final TransportData d;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TransportButton(
+    buttonKey: const Key('transport-skip'),
+    label: 'Skip this track',
+    onTap: d.canSkip ? d.onSkip : null,
+    child: child,
+  );
+}
+
+class TransportButton extends StatelessWidget {
+  const TransportButton({
+    super.key,
+    required this.buttonKey,
+    required this.label,
+    required this.onTap,
+    required this.child,
+  });
+
+  final Key buttonKey;
+  final String label;
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
   Widget build(BuildContext context) {
-    final onTap = d.canToggle ? d.onToggle : null;
-    final label = d.paused ? 'Resume the room' : 'Pause the room';
+    final onTap = this.onTap;
     return Tooltip(
       message: label,
       child: Semantics(
@@ -139,12 +176,12 @@ class TransportToggle extends StatelessWidget {
               ? SystemMouseCursors.basic
               : SystemMouseCursors.click,
           shortcuts: const {
-            SingleActivator(LogicalKeyboardKey.enter): _ToggleIntent(),
-            SingleActivator(LogicalKeyboardKey.numpadEnter): _ToggleIntent(),
-            SingleActivator(LogicalKeyboardKey.space): _ToggleIntent(),
+            SingleActivator(LogicalKeyboardKey.enter): _PressIntent(),
+            SingleActivator(LogicalKeyboardKey.numpadEnter): _PressIntent(),
+            SingleActivator(LogicalKeyboardKey.space): _PressIntent(),
           },
           actions: {
-            _ToggleIntent: CallbackAction<_ToggleIntent>(
+            _PressIntent: CallbackAction<_PressIntent>(
               onInvoke: (_) {
                 onTap?.call();
                 return null;
@@ -152,7 +189,7 @@ class TransportToggle extends StatelessWidget {
             ),
           },
           child: GestureDetector(
-            key: const Key('transport-toggle'),
+            key: buttonKey,
             onTap: onTap,
             child: Opacity(opacity: onTap == null ? .5 : 1, child: child),
           ),

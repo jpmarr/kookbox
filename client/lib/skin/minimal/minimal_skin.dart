@@ -502,7 +502,22 @@ class MinimalSkin extends Skin {
                 ),
               ),
             ),
-          if (d.onToggle != null && volume != null) const SizedBox(width: 12),
+          if (d.onToggle != null && d.onSkip != null) const SizedBox(width: 8),
+          if (d.onSkip != null)
+            TransportSkip(
+              d: d,
+              child: Container(
+                width: 44,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: t.color(Tk.surface),
+                  border: Border.all(color: ink, width: 2),
+                ),
+                child: Icon(Icons.skip_next, size: 20, color: ink),
+              ),
+            ),
+          if ((d.onToggle != null || d.onSkip != null) && volume != null)
+            const SizedBox(width: 12),
           if (volume != null)
             Expanded(
               child: ValueListenableBuilder<int?>(

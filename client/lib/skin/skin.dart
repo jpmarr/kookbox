@@ -93,6 +93,8 @@ class TransportData {
     this.onVolume,
     this.onVolumeEnd,
     this.onVolumeCancel,
+    this.onSkip,
+    this.skipReady = false,
   });
 
   final bool paused;
@@ -108,11 +110,17 @@ class TransportData {
   final ValueChanged<int>? onVolume, onVolumeEnd;
   final VoidCallback? onVolumeCancel;
 
-  bool get hasControls => onToggle != null || volume != null;
+  /// Null hides the skip button; [skipReady] false disables it.
+  final VoidCallback? onSkip;
+  final bool skipReady;
+
+  bool get hasControls => onToggle != null || onSkip != null || volume != null;
 
   /// A stall blocks pausing, but never resuming.
   bool get canToggle =>
       onToggle != null && live && !busy && (paused || !stalled);
+
+  bool get canSkip => onSkip != null && live && skipReady;
 
   String? get status => !paused
       ? null
