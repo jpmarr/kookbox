@@ -281,22 +281,18 @@ func (r *Room) followTransport(ev PlayerEvent) {
 	r.progressed(ev)
 }
 
-// yieldTransport pauses the room for a device that has been given something else to play. Just after a command of the
-// room's own, the room's state is sent again instead.
+// yieldTransport pauses the room for a device that has been given something else to play and is already holding.
 func (r *Room) yieldTransport(via string) {
-	switch {
-	case r.paused:
-	case time.Since(r.transportAt) < r.cfg.ExternalSettle:
-		r.assertTransport()
-	default:
-		r.paused = true
-		if f, ok := r.player.(Follower); ok {
-			f.Follow(true)
-		} else {
-			r.player.Pause()
-		}
-		r.publishTransport("", via)
+	if r.paused {
+		return
 	}
+	r.paused = true
+	if f, ok := r.player.(Follower); ok {
+		f.Follow(true)
+	} else {
+		r.player.Pause()
+	}
+	r.publishTransport("", via)
 }
 
 func (r *Room) followVolume(ctx context.Context, ev PlayerEvent) error {

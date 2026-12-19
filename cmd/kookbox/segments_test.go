@@ -192,6 +192,28 @@ func TestSegmentsDeviceToStreamWaitsForTheDevice(t *testing.T) {
 	rec.want(t, room.Started, "a")
 }
 
+func TestSegmentsHoldTheStreamCueAfterATakeover(t *testing.T) {
+	r := &fakeRouter{device: "dev"}
+	p, rec := newTestSegments(t, r, 0)
+	p.Cue(spotifyItem("s"))
+	time.Sleep(20 * time.Millisecond)
+	d := r.player(t)
+	d.emit(room.PlayerEvent{Kind: room.Started, EntryID: "s"})
+	rec.want(t, room.Started, "s")
+	p.Cue(localItem("a", time.Second))
+	d.emit(room.PlayerEvent{Kind: room.Ended, EntryID: "s", Err: room.ErrTakenOver})
+	rec.want(t, room.Ended, "s")
+	rec.want(t, room.Paused, "")
+	select {
+	case ev := <-rec.ch:
+		t.Fatalf("stream played over the host: %+v", ev)
+	case <-time.After(100 * time.Millisecond):
+	}
+	p.Resume()
+	rec.want(t, room.Resumed, "")
+	rec.want(t, room.Started, "a")
+}
+
 func TestSegmentsDeviceUnavailableFailsTheCue(t *testing.T) {
 	r := &fakeRouter{err: errors.New("no device")}
 	p, rec := newTestSegments(t, r, 0)

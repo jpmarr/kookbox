@@ -686,7 +686,7 @@ func TestRepeatedTakeoversNeverBackOff(t *testing.T) {
 	})
 }
 
-func TestTakeoverJustAfterARoomPlayKeepsPlaying(t *testing.T) {
+func TestTakeoverJustAfterARoomPlayStillPauses(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := ctrlRoom(t, nil)
 		if _, e := f.r.SetTransport(context.Background(), auth.Principal{UserID: "amy"}, &kookboxv1.SetTransport{Paused: true}); e != nil {
@@ -698,11 +698,11 @@ func TestTakeoverJustAfterARoomPlayKeepsPlaying(t *testing.T) {
 		}
 		f.p.takeCalls()
 		f.p.send(PlayerEvent{Kind: Ended, EntryID: f.head, Err: ErrTakenOver, Via: "spotify"})
-		if f.snapshot(t).GetPaused() {
-			t.Fatal("a takeover found by the room's own play paused the room")
+		if !f.snapshot(t).GetPaused() {
+			t.Fatal("room playing while the device holds for the host")
 		}
-		if got := f.p.takeCalls(); !slices.Equal(got, []string{"resume"}) {
-			t.Fatalf("player calls %v, want the play sent again", got)
+		if got := f.p.takeCalls(); !slices.Equal(got, []string{"follow true"}) {
+			t.Fatalf("player calls %v", got)
 		}
 	})
 }

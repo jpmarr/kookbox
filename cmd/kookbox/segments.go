@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -287,6 +288,10 @@ func (p *segmentPlayer) event(from side, ev room.PlayerEvent) {
 			p.cue = nil
 		}
 	case room.Ended:
+		if errors.Is(ev.Err, room.ErrTakenOver) && !p.paused {
+			p.paused = true
+			p.stream.Pause()
+		}
 		if p.active == from && p.playing == ev.EntryID {
 			p.active, p.playing = noSide, ""
 			if from == streamSide && p.handover > 0 {

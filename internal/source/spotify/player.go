@@ -17,6 +17,7 @@ var (
 	ErrStartTimeout = errors.New("spotify: the device did not start the track")
 	ErrInterrupted  = fmt.Errorf("spotify: %w", room.ErrTakenOver)
 	ErrLost         = errors.New("spotify: lost contact with the player")
+	ErrStopped      = errors.New("spotify: nothing is playing on the account")
 	errSkipped      = errors.New("spotify: skipped before it started")
 )
 
@@ -273,13 +274,14 @@ func (p *ConnectPlayer) Resume() {
 		}
 		p.believe(p.believed(), true)
 		if !p.mutePaused {
-			p.resume()
+			p.resume(true)
 		}
 	})
 }
 
-// resume restarts our paused track, unless the host has put something else on the device meanwhile.
-func (p *ConnectPlayer) resume() {
+// resume restarts our paused track. If the host has put something else on the device meanwhile, a play pressed in
+// kookbox moves on to the cue; otherwise the host keeps the device.
+func (p *ConnectPlayer) resume(pressed bool) {
 	if err := p.allowed(); err != nil {
 		p.halt(p.event(err))
 		return
@@ -290,7 +292,11 @@ func (p *ConnectPlayer) resume() {
 		return err
 	})
 	if err == nil && (st == nil || st.Item == nil || st.Item.URI != p.uri || st.Device.ID != p.cfg.DeviceID) {
-		p.interrupted(false)
+		if pressed {
+			p.finish(p.event(nil))
+		} else {
+			p.interrupted()
+		}
 		return
 	}
 	p.frozen = 0
@@ -321,7 +327,7 @@ func (p *ConnectPlayer) SetVolume(v int) {
 		case v > 0 && p.mutePaused:
 			p.mutePaused = false
 			if p.ph == playing && !p.paused {
-				p.resume()
+				p.resume(false)
 			}
 		}
 	})
@@ -509,8 +515,11 @@ func (p *ConnectPlayer) poll(ctx context.Context) {
 	case !ours && near:
 		p.halt(p.event(nil))
 		return
+	case st == nil || st.Item == nil:
+		p.finish(p.event(ErrStopped))
+		return
 	case !ours:
-		p.interrupted(true)
+		p.interrupted()
 		return
 	case !known && !st.IsPlaying && near:
 		p.halt(p.event(nil))
@@ -567,7 +576,7 @@ func (p *ConnectPlayer) pollHeld(ctx context.Context, st *PlayerState, err error
 		p.release(ctx, st, progress)
 	case ours && st.IsPlaying:
 	case p.pauseSure && st != nil && st.IsPlaying:
-		p.interrupted(true)
+		p.interrupted()
 	default:
 		if !p.pauseSure {
 			p.pauseSure, p.pausedAt = true, time.Now()
@@ -785,10 +794,10 @@ func (p *ConnectPlayer) event(err error) *room.PlayerEvent {
 	return &room.PlayerEvent{Kind: kind, EntryID: p.cur.EntryID, Err: err}
 }
 
-// interrupted ends the current item because the host put something else on the account. The device is left alone,
-// and unless hold is false the cue waits for Resume.
-func (p *ConnectPlayer) interrupted(hold bool) {
-	if hold && !p.paused {
+// interrupted ends the current item because the host put something else on the account. The device is left alone
+// and the cue waits for Resume.
+func (p *ConnectPlayer) interrupted() {
+	if !p.paused {
 		p.paused, p.pauseSure, p.pausedAt = true, true, time.Now()
 	}
 	ev := p.event(ErrInterrupted)

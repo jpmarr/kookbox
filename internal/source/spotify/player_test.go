@@ -777,12 +777,52 @@ func TestResumeLeavesTheHostsOwnTrack(t *testing.T) {
 	dev.mu.Unlock()
 	p.Cue(item(2))
 	p.Resume()
-	expect(t, ev.next(t, time.Second), room.Ended, "e1", ErrInterrupted)
+	expect(t, ev.next(t, time.Second), room.Ended, "e1", nil)
 	expect(t, ev.next(t, time.Second), room.Started, "e2", nil)
 	dev.mu.Lock()
 	defer dev.mu.Unlock()
 	if dev.resumes != 0 {
 		t.Fatal("resumed the host's track")
+	}
+}
+
+func TestNothingPlayingIsNotATakeover(t *testing.T) {
+	dev := newFakeDevice()
+	dev.dur = 3 * time.Second
+	p, ev := newTestPlayer(t, dev)
+	p.Cue(item(1))
+	expect(t, ev.next(t, time.Second), room.Started, "e1", nil)
+	dev.set(func(d *fakeDevice) { d.uri, d.playing = "", false })
+	end := ev.next(t, 5*time.Second)
+	expect(t, end, room.Ended, "e1", ErrStopped)
+	if errors.Is(end.Err, room.ErrTakenOver) {
+		t.Fatal("an empty account was reported as a takeover")
+	}
+}
+
+func TestUnmuteLeavesTheHostsOwnTrack(t *testing.T) {
+	dev := newFakeDevice()
+	dev.dur = 3 * time.Second
+	p, ev := newTestPlayer(t, dev)
+	p.Cue(item(1))
+	expect(t, ev.next(t, time.Second), room.Started, "e1", nil)
+	dev.mu.Lock()
+	dev.volumeErr = &APIError{Status: 403, Reason: "VOLUME_CONTROL_DISALLOW"}
+	dev.mu.Unlock()
+	p.SetVolume(0)
+	time.Sleep(100 * time.Millisecond)
+	p.Cue(item(2))
+	dev.mu.Lock()
+	dev.uri, dev.playing, dev.since, dev.base = URI(spotifyID(50)), true, time.Now(), 0
+	dev.mu.Unlock()
+	p.SetVolume(50)
+	expect(t, ev.next(t, time.Second), room.Ended, "e1", ErrInterrupted)
+	ev.none(t, 300*time.Millisecond)
+	dev.mu.Lock()
+	uri := dev.uri
+	dev.mu.Unlock()
+	if uri != URI(spotifyID(50)) {
+		t.Fatalf("the cue replaced the host's track with %s", uri)
 	}
 }
 
