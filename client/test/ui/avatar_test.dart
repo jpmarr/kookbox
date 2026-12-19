@@ -8,6 +8,7 @@ import 'package:kookbox_client/skin/neo_gel/tiles.dart';
 import 'package:kookbox_client/skin/neo_gel/neo_gel_skin.dart';
 import 'package:kookbox_client/skin/registry.dart';
 import 'package:kookbox_client/theme/core_tokens.dart';
+import 'package:kookbox_client/theme/retrying_image.dart';
 import 'package:kookbox_client/ui/avatar.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -93,8 +94,7 @@ void main() {
         skin: skin,
       );
       final image = tester.widget<Image>(find.byType(Image)).image;
-      expect(image, isA<NetworkImage>());
-      expect((image as NetworkImage).url, '/avatar/0123456789abcdef');
+      expect(image, const RetryingNetworkImage('/avatar/0123456789abcdef'));
       expect(find.byIcon(Icons.bolt), findsOneWidget);
     });
   }

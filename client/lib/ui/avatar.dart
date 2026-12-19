@@ -7,6 +7,7 @@ import '../skin/common.dart';
 import '../skin/skin.dart';
 import '../skin/skin_scope.dart';
 import '../theme/core_tokens.dart';
+import '../theme/retrying_image.dart';
 import '../theme/tokens.dart';
 import 'track_info.dart';
 
@@ -33,7 +34,8 @@ const avatarColours = avatarColourNames;
 
 const _picturePrefix = 'pic:';
 
-ImageProvider pictureImage(String hash) => NetworkImage('/avatar/$hash');
+ImageProvider pictureImage(String hash) =>
+    RetryingNetworkImage('/avatar/$hash');
 
 class Avatar {
   const Avatar(this.icon, this.colour);
