@@ -463,7 +463,8 @@ class _PlayQueueState extends State<PlayQueue>
     QueueEntry e,
     TileRole role,
     TileLayer layer,
-    bool pinned, {
+    bool pinned,
+    double flash, {
     required Map<String, int> due,
   }) => switch ((layer, role)) {
     (TileLayer.surface, TileRole.playing) => _playingPart(
@@ -476,6 +477,7 @@ class _PlayQueueState extends State<PlayQueue>
       QueueTileData(
         entry: e,
         role: role,
+        flash: flash,
         part: TilePart.surface,
         roomy: role == TileRole.queued,
       ),
@@ -720,8 +722,16 @@ class _PlayQueueState extends State<PlayQueue>
                       pinLimit: _pinLimit,
                       builder: (context, e, role, flash) =>
                           _tile(context, e, role, flash, due: due),
-                      layerBuilder: (context, e, role, layer, pinned) =>
-                          _layer(context, e, role, layer, pinned, due: due),
+                      layerBuilder: (context, e, role, layer, pinned, flash) =>
+                          _layer(
+                            context,
+                            e,
+                            role,
+                            layer,
+                            pinned,
+                            flash,
+                            due: due,
+                          ),
                     ),
                   ],
                 ),

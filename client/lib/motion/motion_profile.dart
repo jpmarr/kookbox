@@ -4,8 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../skin/registry.dart';
 import 'easing.dart';
 
-/// Fractions of a track change: when the leaving content has gone, and
-/// when the transport fades out and back in.
+/// Fractions of a track change: content swap, transport out and back in.
 class AdvanceTiming {
   const AdvanceTiming({
     required this.swap,

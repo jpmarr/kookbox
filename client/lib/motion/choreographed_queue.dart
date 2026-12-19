@@ -30,6 +30,7 @@ typedef QueueLayerBuilder = Widget Function(
   TileRole role,
   TileLayer layer,
   bool pinned,
+  double flash,
 );
 
 /// Tiles flow below the animated heights above them; jumps (reorders, tiles
@@ -131,7 +132,7 @@ class _Advance {
     required this.u,
     required this.reduced,
     required this.leaving,
-  }) {
+  }) : slot = (start.tops[from]!, start.heights[from]!) {
     if (reduced) return;
     playing.partner = played..partner = playing;
     queued.partner = promoted..partner = queued;
@@ -139,12 +140,21 @@ class _Advance {
 
   final String from, to;
   final _Geometry start;
+  final (double, double) slot;
   _Geometry end;
   final Retarget<double> u;
   final bool reduced;
-  final Set<String> leaving;
+  Set<String> leaving;
+  final late = <String>{};
   final playing = MorphGroup(), played = MorphGroup();
   final queued = MorphGroup(), promoted = MorphGroup();
+}
+
+class _Extras {
+  const _Extras(this.entry, this.height, this.opacity);
+
+  final QueueEntry entry;
+  final double height, opacity;
 }
 
 double _seg(double u, double a, double b) =>
@@ -166,6 +176,8 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
   bool _started = false;
   _Advance? _adv;
   bool _advancing = false;
+  _Geometry? _visible;
+  Map<String, double> _leaveTops = const {};
 
   MotionProfile get _p => _motion.profile;
 
@@ -206,7 +218,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
         old.extentsVersion != widget.extentsVersion) {
       if (_adv case final adv?) {
         _land();
-        adv.end = _endGeometry();
+        _retarget(adv, _visible ?? adv.start);
         return;
       }
       // The new extents already apply; start from what was drawn.
@@ -359,23 +371,16 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     Map<String, double>? from,
   }) {
     if (_adv case final adv? when !initial && _absorbs(adv, c)) {
-      _advancing = true;
-      try {
-        _place(c, initial: false);
-      } finally {
-        _advancing = false;
-      }
-      _land();
-      adv.end = _endGeometry();
-      return;
+      return _absorb(adv, c);
     }
+    final visible = _adv == null ? null : _visible;
     _commit();
     if (!initial && widget.layerBuilder != null) {
       if (_advanceIn(c) case (final from, final to)) {
-        return _startAdvance(c, from, to);
+        return _startAdvance(c, from, to, visible ?? _drawnGeometry());
       }
     }
-    final before = _before = from ?? _tops();
+    final before = _before = from ?? visible?.tops ?? _tops();
     try {
       _place(c, initial: initial);
     } finally {
@@ -411,7 +416,6 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     }
   }
 
-  /// A live track change from the playing tile to a queued one.
   (String, String)? _advanceIn(Choreography c) {
     final retire = c.ops.whereType<RetireOp>().firstOrNull;
     final promote = c.ops.whereType<PromoteOp>().firstOrNull;
@@ -431,29 +435,54 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     return (retire.id, promote.id);
   }
 
-  /// Whether [c] leaves the advance's layout as it is, so it can run on.
+  /// Whether [c] keeps the same track change, so it can run on.
   bool _absorbs(_Advance adv, Choreography c) {
-    if (c.ops.any(
-      (o) =>
-          o is RetireOp || o is PromoteOp || o is InsertOp || o is CollapseOp,
-    )) {
+    if (c.ops.any((o) => o is RetireOp || o is PromoteOp || o.historical)) {
       return false;
     }
-    final view = c.view;
-    final history = view.history;
-    final ids = [
-      for (final e in history.skip(
-        math.max(0, history.length - widget.historyLimit),
-      ))
-        e.id,
-      ?view.nowPlaying?.id,
-      for (final e in view.queue) e.id,
-    ];
-    final staying = [
-      for (final id in _flow)
-        if (adv.end.tops.containsKey(id)) id,
-    ];
-    return listEquals(ids, staying) && view.nowPlaying?.id == adv.to;
+    final history = c.view.history;
+    return c.view.nowPlaying?.id == adv.to &&
+        history
+            .skip(math.max(0, history.length - widget.historyLimit))
+            .any((e) => e.id == adv.from);
+  }
+
+  /// Queue edits mid-change: tiles carry on from where they are drawn.
+  void _absorb(_Advance adv, Choreography c) {
+    final visible = _visible ?? adv.start;
+    final before = _tiles.keys.toSet();
+    _leaveTops = visible.tops;
+    _advancing = true;
+    try {
+      _place(c, initial: false);
+    } finally {
+      _advancing = false;
+      _leaveTops = const {};
+    }
+    _land();
+    for (final MapEntry(key: id, value: t) in _tiles.entries) {
+      if (before.contains(id) || t.exiting) continue;
+      adv.late.add(id);
+      t.opacity
+        ..jumpTo(0)
+        ..animateTo(1, duration: _p.standard, curve: _p.fadeCurve);
+    }
+    adv.leaving = {
+      for (final MapEntry(key: id, value: t) in _tiles.entries)
+        if (t.exiting) id,
+    };
+    _retarget(adv, visible);
+  }
+
+  /// Moves the end layout, re-basing the start so no tile jumps.
+  void _retarget(_Advance adv, _Geometry visible) {
+    final end = adv.end = _endGeometry();
+    final g = adv.reduced ? 1.0 : adv.u.value.clamp(0.0, 1.0);
+    for (final MapEntry(key: id, value: to) in end.tops.entries) {
+      final now = visible.tops[id];
+      if (now == null || !adv.start.tops.containsKey(id)) continue;
+      adv.start.tops[id] = g >= 1 ? to : (now - g * to) / (1 - g);
+    }
   }
 
   _Geometry _drawnGeometry() {
@@ -490,13 +519,14 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     return _Geometry(tops, heights, header, y);
   }
 
-  void _startAdvance(Choreography c, String from, String to) {
-    final start = _drawnGeometry();
+  void _startAdvance(Choreography c, String from, String to, _Geometry start) {
+    _leaveTops = start.tops;
     _advancing = true;
     try {
       _place(c, initial: false);
     } finally {
       _advancing = false;
+      _leaveTops = const {};
     }
     _land();
     final leaving = {
@@ -524,7 +554,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
 
   /// Puts every staying tile at its final size, so only the advance moves.
   void _land() {
-    for (final t in _tiles.values) {
+    for (final MapEntry(key: id, value: t) in _tiles.entries) {
       if (t.exiting) {
         t.offset.stop();
         t.scale.stop();
@@ -534,7 +564,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
       t.offset.jumpTo(0);
       t.scale.jumpTo(1);
       t.height.jumpTo(h);
-      t.opacity.jumpTo(1);
+      if (!(_adv?.late.contains(id) ?? false)) t.opacity.jumpTo(1);
       t.floor = h;
       t.fixedTop = null;
     }
@@ -544,6 +574,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     final adv = _adv;
     if (adv == null) return;
     _adv = null;
+    _visible = null;
     adv.u.dispose();
     for (final id in adv.leaving) {
       final t = _tiles[id];
@@ -755,6 +786,10 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     _history.remove(id);
     if (_advancing) {
       if (votedOff && !_p.reduced) _flash(t, 1);
+      t.fixedTop = _leaveTops[id] ?? 0;
+      final shrink = _p.reduced ? Duration.zero : _p.advance;
+      t.height.animateTo(0, duration: shrink);
+      t.opacity.animateTo(0, duration: _p.advance, keepVelocity: false);
       return;
     }
     final p = _p;
@@ -894,15 +929,14 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
   );
 
   Widget _buildAdvance(BuildContext context, _Advance adv) {
-    final layer = widget.layerBuilder!;
     final p = _p;
     final timing = p.timing;
     final u = adv.u.value.clamp(0.0, 1.0);
     final g = adv.reduced ? 1.0 : u;
     final s = adv.start, e = adv.end;
     double top(String id) => switch ((s.tops[id], e.tops[id])) {
+      _ when adv.leaving.contains(id) => _tiles[id]!.fixedTop ?? s.tops[id]!,
       (final a?, final b?) => _lerp(a, b, g),
-      (final a?, null) => a,
       (null, final b?) => b,
       _ => 0,
     };
@@ -916,68 +950,67 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
         .firstOrNull;
     double height(String id) {
       final a = s.heights[id], b = e.heights[id];
-      if (b == null) return _lerp(a ?? 0, 0, g);
+      if (adv.leaving.contains(id)) return _tiles[id]!.height.value;
+      if (b == null) return 0;
       if (a == null) return b;
       if (id != adv.to) return _lerp(a, b, g);
       final grown = _lerp(a, b, p.reveal.transform(g));
       return next == null ? grown : math.min(grown, top(next) - top(id));
     }
 
-    final slotA = (s.tops[adv.from]!, s.heights[adv.from]!);
+    double opacity(String id) {
+      final t = _tiles[id]!;
+      if (adv.leaving.contains(id) || adv.late.contains(id)) {
+        return t.opacity.value;
+      }
+      return s.tops.containsKey(id) ? 1 : u;
+    }
+
+    final slotA = adv.slot;
     final slotB = (e.tops[adv.to]!, e.heights[adv.to]!);
     final ease = KookCurves.outCubic.transform(g);
-    final frameTop = slotA.$1 == slotB.$1
-        ? slotA.$1
-        : _lerp(slotA.$1, slotB.$1, ease);
-    final frameHeight = _lerp(slotA.$2, slotB.$2, ease);
-    final extent = math.max(s.extent, e.extent);
-    _drawn = {for (final id in order) id: top(id)};
-    _publishFrame(frameTop, frameHeight);
+    final frame = Rect.fromLTWH(
+      0,
+      slotA.$1 == slotB.$1 ? slotA.$1 : _lerp(slotA.$1, slotB.$1, ease),
+      0,
+      _lerp(slotA.$2, slotB.$2, ease),
+    );
+    final extent = _lerp(s.extent, e.extent, g);
+    final headerTop = u < .7 ? s.headerTop : e.headerTop;
+    _visible = _Geometry(
+      {for (final id in order) id: top(id)},
+      {for (final id in order) id: math.max(0, height(id))},
+      headerTop,
+      extent,
+    );
+    _drawn = _visible!.tops;
+    _publishFrame(frame.top, frame.height);
 
-    final headerIn = _seg(u, .7, 1);
     final extrasOpacity = u < timing.extrasOut
         ? 1 - u / timing.extrasOut
         : _seg(u, timing.extrasIn, 1);
     final extrasFrom = u < timing.extrasIn;
-    final extrasEntry = _tiles[extrasFrom ? adv.from : adv.to]!.entry;
-    final extrasHeight = extrasFrom ? slotA.$2 : slotB.$2;
-    final from = _tiles[adv.from]!, to = _tiles[adv.to]!;
-    final header = widget.queueHeader;
-
-    Widget frame(bool pinned) =>
-        layer(context, to.entry, TileRole.playing, TileLayer.surface, pinned);
-    Widget extras() => IgnorePointer(
-      child: Opacity(
-        opacity: extrasOpacity,
-        child: OverflowBox(
-          alignment: Alignment.bottomCenter,
-          minHeight: 0,
-          maxHeight: double.infinity,
-          child: layer(
-            context,
-            extrasEntry,
-            TileRole.playing,
-            TileLayer.extras,
-            false,
-          ),
-        ),
-      ),
+    final extras = _Extras(
+      _tiles[extrasFrom ? adv.from : adv.to]!.entry,
+      extrasFrom ? slotA.$2 : slotB.$2,
+      extrasOpacity,
     );
-
+    final from = _tiles[adv.from]!, to = _tiles[adv.to]!;
+    final swap = timing.swap;
     return SizedBox(
       height: extent,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          if (header != null)
+          if (widget.queueHeader case final header?)
             Positioned(
               key: const ValueKey('queue-header'),
-              top: headerIn > 0 ? e.headerTop : s.headerTop,
+              top: headerTop,
               left: 0,
               right: 0,
               height: _headerExtent,
               child: Opacity(
-                opacity: headerIn > 0 ? headerIn : 1 - _seg(u, 0, .3),
+                opacity: u < .7 ? 1 - _seg(u, 0, .3) : _seg(u, .7, 1),
                 child: ClipRect(
                   child: OverflowBox(
                     alignment: Alignment.topCenter,
@@ -996,22 +1029,18 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
                 _tiles[id]!,
                 top: top(id),
                 height: math.max(0, height(id)),
-                opacity: adv.leaving.contains(id)
-                    ? 1 - u
-                    : s.tops.containsKey(id)
-                    ? 1
-                    : u,
+                opacity: opacity(id),
                 clip: true,
                 pinned: false,
                 extent: extent,
               ),
           Positioned(
             key: const ValueKey('now-playing-frame'),
-            top: frameTop,
+            top: frame.top,
             left: 0,
             right: 0,
-            height: frameHeight,
-            child: IgnorePointer(child: frame(false)),
+            height: frame.height,
+            child: _decor(_frame(context, to.entry, pinned: false)),
           ),
           _layered(
             context,
@@ -1019,14 +1048,16 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
             from,
             top: top(adv.from),
             height: height(adv.from),
-            surface: TileRole.history,
-            surfaceHeight: e.heights[adv.from]!,
-            surfaceOpacity: adv.reduced
-                ? u
-                : KookCurves.inOutSine.transform(_seg(u, .35, .9)),
+            surface: (
+              TileRole.history,
+              e.heights[adv.from]!,
+              adv.reduced
+                  ? u
+                  : KookCurves.inOutSine.transform(_seg(u, .35, .9)),
+            ),
             source: (TileRole.playing, s.heights[adv.from]!, adv.playing),
             target: (TileRole.history, e.heights[adv.from]!, adv.played),
-            sourceOpacity: adv.reduced ? 1 - u : 1 - _seg(u, 0, timing.swap),
+            sourceOpacity: adv.reduced ? 1 - u : 1 - _seg(u, 0, swap),
             targetOpacity: adv.reduced ? u : _seg(u, .6, 1),
             morph: adv.reduced ? null : u,
           ),
@@ -1036,69 +1067,40 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
             to,
             top: top(adv.to),
             height: height(adv.to),
-            surface: TileRole.queued,
-            surfaceHeight: s.heights[adv.to]!,
-            surfaceOpacity: adv.reduced ? 1 - u : 1 - _seg(u, 0, .18),
+            surface: (
+              TileRole.queued,
+              s.heights[adv.to]!,
+              adv.reduced ? 1 - u : 1 - _seg(u, 0, .18),
+            ),
             source: (TileRole.queued, s.heights[adv.to]!, adv.queued),
             target: (TileRole.playing, e.heights[adv.to]!, adv.promoted),
-            sourceOpacity: adv.reduced ? 1 - u : 1 - _seg(u, 0, timing.swap),
+            sourceOpacity: adv.reduced ? 1 - u : 1 - _seg(u, 0, swap),
             targetOpacity: adv.reduced ? u : _seg(u, .5, 1),
             morph: adv.reduced ? null : u,
           ),
           Positioned(
             key: const ValueKey('now-playing-extras'),
-            top: frameTop + frameHeight - extrasHeight,
+            top: frame.bottom - extras.height,
             left: 0,
             right: 0,
-            height: extrasHeight,
-            child: extras(),
+            height: extras.height,
+            child: _extras(context, extras),
           ),
           if (widget.pinOffset case final offset?)
             Positioned(
               key: const ValueKey('now-playing-pin'),
-              top: frameTop,
+              top: frame.top,
               left: 0,
               right: 0,
-              height: frameHeight,
+              height: frame.height,
               child: _PinTranslate(
                 offset: offset,
-                top: frameTop,
-                height: frameHeight,
+                top: frame.top,
+                height: frame.height,
                 extent: extent,
                 limit: widget.pinLimit,
                 onlyPinned: true,
-                child: ClipRect(
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      frame(true),
-                      for (final (entry, dy, h) in [
-                        (from.entry, -g * frameHeight, slotA.$2),
-                        (to.entry, (1 - g) * frameHeight, slotB.$2),
-                      ])
-                        Positioned(
-                          top: dy,
-                          left: 0,
-                          right: 0,
-                          height: h,
-                          child: layer(
-                            context,
-                            entry,
-                            TileRole.playing,
-                            TileLayer.ghost,
-                            true,
-                          ),
-                        ),
-                      Positioned(
-                        top: frameHeight - extrasHeight,
-                        left: 0,
-                        right: 0,
-                        height: extrasHeight,
-                        child: extras(),
-                      ),
-                    ],
-                  ),
-                ),
+                child: _advancePin(context, adv, frame, extras, u, g),
               ),
             ),
         ],
@@ -1106,15 +1108,99 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     );
   }
 
+  Widget _advancePin(
+    BuildContext context,
+    _Advance adv,
+    Rect frame,
+    _Extras extras,
+    double u,
+    double g,
+  ) {
+    final outgoing = adv.start.heights[adv.from]!;
+    Widget copy(String id, double top, double height, double opacity) =>
+        Positioned(
+          top: top,
+          left: 0,
+          right: 0,
+          height: height,
+          child: Opacity(
+            opacity: opacity,
+            child: widget.layerBuilder!(
+              context,
+              _tiles[id]!.entry,
+              TileRole.playing,
+              TileLayer.ghost,
+              true,
+              0,
+            ),
+          ),
+        );
+    return ClipRect(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          _decor(_frame(context, _tiles[adv.to]!.entry, pinned: true)),
+          if (adv.reduced) ...[
+            copy(adv.from, 0, outgoing, 1 - u),
+            copy(adv.to, 0, adv.end.heights[adv.to]!, u),
+          ] else ...[
+            copy(adv.from, -g * outgoing, outgoing, 1),
+            copy(adv.to, (1 - g) * outgoing, adv.end.heights[adv.to]!, 1),
+          ],
+          Positioned(
+            top: frame.height - extras.height,
+            left: 0,
+            right: 0,
+            height: extras.height,
+            child: _extras(context, extras),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _frame(
+    BuildContext context,
+    QueueEntry entry, {
+    required bool pinned,
+  }) => widget.layerBuilder!(
+    context,
+    entry,
+    TileRole.playing,
+    TileLayer.surface,
+    pinned,
+    0,
+  );
+
+  Widget _extras(BuildContext context, _Extras extras) => _decor(
+    Opacity(
+      opacity: extras.opacity,
+      child: OverflowBox(
+        alignment: Alignment.bottomCenter,
+        minHeight: 0,
+        maxHeight: double.infinity,
+        child: widget.layerBuilder!(
+          context,
+          extras.entry,
+          TileRole.playing,
+          TileLayer.extras,
+          false,
+          0,
+        ),
+      ),
+    ),
+  );
+
+  static Widget _decor(Widget child) =>
+      IgnorePointer(child: ExcludeFocus(child: child));
+
   Widget _layered(
     BuildContext context,
     String id,
     _Tile t, {
     required double top,
     required double height,
-    required TileRole surface,
-    required double surfaceHeight,
-    required double surfaceOpacity,
+    required (TileRole, double, double) surface,
     required (TileRole, double, MorphGroup) source,
     required (TileRole, double, MorphGroup) target,
     required double sourceOpacity,
@@ -1122,26 +1208,26 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     required double? morph,
   }) {
     final layer = widget.layerBuilder!;
+    final flash = t.flash.value.clamp(0.0, 1.0);
     Widget part(
       (TileRole, double, MorphGroup) at,
       TileLayer kind,
       double opacity,
-    ) => Positioned(
-      top: 0,
-      left: 0,
-      right: 0,
-      height: at.$2,
-      child: IgnorePointer(
-        ignoring: kind == TileLayer.ghost || opacity < .5,
-        child: Opacity(
-          opacity: opacity.clamp(0, 1),
-          child: MorphScope(
-            group: at.$3,
-            child: layer(context, t.entry, at.$1, kind, false),
-          ),
+    ) {
+      final ghost = kind == TileLayer.ghost;
+      Widget child = Opacity(
+        opacity: opacity.clamp(0, 1),
+        child: MorphScope(
+          group: at.$3,
+          child: layer(context, t.entry, at.$1, kind, false, flash),
         ),
-      ),
-    );
+      );
+      child = ghost
+          ? _decor(child)
+          : IgnorePointer(ignoring: opacity < .5, child: child);
+      return Positioned(top: 0, left: 0, right: 0, height: at.$2, child: child);
+    }
+
     return Positioned(
       key: ValueKey('tile-$id'),
       top: top,
@@ -1156,16 +1242,17 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
               top: 0,
               left: 0,
               right: 0,
-              height: surfaceHeight,
-              child: IgnorePointer(
-                child: Opacity(
-                  opacity: surfaceOpacity.clamp(0, 1),
+              height: surface.$2,
+              child: _decor(
+                Opacity(
+                  opacity: surface.$3.clamp(0, 1),
                   child: layer(
                     context,
                     t.entry,
-                    surface,
+                    surface.$1,
                     TileLayer.surface,
                     false,
+                    flash,
                   ),
                 ),
               ),
@@ -1223,7 +1310,6 @@ class _PinTranslate extends StatefulWidget {
   final double top, height, extent, limit;
   final Widget child;
 
-  /// Draws nothing until the list scrolls past [top].
   final bool onlyPinned;
 
   @override

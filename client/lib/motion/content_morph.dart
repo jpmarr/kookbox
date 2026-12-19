@@ -55,7 +55,10 @@ class MorphTag extends SingleChildRenderObjectWidget {
 
   @override
   RenderMorphTag createRenderObject(BuildContext context) =>
-      RenderMorphTag(slot, chars, MorphScope.of(context), alpha: alpha);
+      RenderMorphTag(slot, chars, _group(context), alpha: alpha);
+
+  MorphGroup? _group(BuildContext context) =>
+      chars == 0 ? null : MorphScope.of(context);
 
   @override
   void updateRenderObject(BuildContext context, RenderMorphTag renderObject) =>
@@ -63,7 +66,7 @@ class MorphTag extends SingleChildRenderObjectWidget {
         ..slot = slot
         ..alpha = alpha
         ..chars = chars
-        ..group = MorphScope.of(context);
+        ..group = _group(context);
 }
 
 class RenderMorphTag extends RenderProxyBox {
@@ -140,14 +143,31 @@ class RenderMorphTag extends RenderProxyBox {
     return at.intersect(Offset.zero & size);
   }
 
-  /// The part that moves, in local coordinates.
   Rect get moving => _chars == null ? Offset.zero & size : _range(_chars!);
 
-  /// The drawn width of the whole text, so a follower can track its end.
+  double get lineHeight {
+    final p = _paragraph;
+    if (p == null || !p.hasSize || p.text.toPlainText().isEmpty) {
+      return moving.height;
+    }
+    return _range(1).height;
+  }
+
   double get textWidth {
     final p = _paragraph;
     if (p == null) return size.width;
     return _range(p.text.toPlainText().length).width;
+  }
+
+  /// Whether the text is one whole line, so scaling it matches the other end.
+  bool get plainLine {
+    final p = _paragraph;
+    if (p == null || !p.hasSize) return true;
+    if (p.didExceedMaxLines) return false;
+    final boxes = p.getBoxesForSelection(
+      TextSelection(baseOffset: 0, extentOffset: p.text.toPlainText().length),
+    );
+    return boxes.map((b) => b.top.round()).toSet().length <= 1;
   }
 
   bool get _hidden => _group?._pairs(_slot) ?? false;
@@ -244,6 +264,8 @@ class RenderMorphLayer extends RenderBox {
       moves[slot] = Morph(
         from: _rect(a, a.moving),
         to: _rect(b, b.moving),
+        fromLine: a.lineHeight,
+        toLine: b.lineHeight,
         fromWidth: slot == MorphSlot.title ? a.textWidth : 0,
         toWidth: slot == MorphSlot.title ? b.textWidth : 0,
         fromAlpha: a.alpha,
@@ -252,38 +274,56 @@ class RenderMorphLayer extends RenderBox {
     }
     final placed = placeMorphs(moves, k);
     for (final MapEntry(key: slot, value: at) in placed.entries) {
-      final a = _from[slot]!;
+      final a = _from[slot]!, b = _to[slot]!;
       final m = moves[slot]!;
-      final local = a.moving;
-      final transform = Matrix4.translationValues(at.dx, at.dy, 0)
-        ..scaleByDouble(at.scale, at.scale, 1, 1)
-        ..translateByDouble(-local.left, -local.top, 0, 1);
       final alpha = ui.lerpDouble(m.fromAlpha, m.toAlpha, k)!;
-      context.pushOpacity(
-        offset,
-        (alpha.clamp(0.0, 1.0) * 255).round(),
-        (c, o) => c.pushTransform(
-          needsCompositing,
-          o,
-          transform,
-          (c, o) => a.paintMoving(c, o),
-        ),
-      );
+      if (a.plainLine && b.plainLine) {
+        _paintAt(context, offset, a, at.dx, at.dy, at.scale, alpha);
+        continue;
+      }
+      final toScale = m.toLine <= 0 ? 1.0 : at.scale * m.fromLine / m.toLine;
+      _paintAt(context, offset, a, at.dx, at.dy, at.scale, alpha * (1 - k));
+      _paintAt(context, offset, b, at.dx, at.dy, toScale, alpha * k);
     }
+  }
+
+  void _paintAt(
+    PaintingContext context,
+    Offset offset,
+    RenderMorphTag tag,
+    double dx,
+    double dy,
+    double scale,
+    double alpha,
+  ) {
+    final local = tag.moving;
+    final transform = Matrix4.translationValues(dx, dy, 0)
+      ..scaleByDouble(scale, scale, 1, 1)
+      ..translateByDouble(-local.left, -local.top, 0, 1);
+    context.pushOpacity(
+      offset,
+      (alpha.clamp(0.0, 1.0) * 255).round(),
+      (c, o) =>
+          c.pushTransform(needsCompositing, o, transform, tag.paintMoving),
+    );
   }
 }
 
 class Morph {
-  const Morph({
+  Morph({
     required this.from,
     required this.to,
+    double? fromLine,
+    double? toLine,
     this.fromWidth = 0,
     this.toWidth = 0,
     this.fromAlpha = 1,
     this.toAlpha = 1,
-  });
+  }) : fromLine = fromLine ?? from.height,
+       toLine = toLine ?? to.height;
 
   final Rect from, to;
+  final double fromLine, toLine;
   final double fromWidth, toWidth, fromAlpha, toAlpha;
 }
 
@@ -297,9 +337,7 @@ Map<MorphSlot, ({double dx, double dy, double scale})> placeMorphs(
     out[slot] = (
       dx: ui.lerpDouble(m.from.left, m.to.left, k)!,
       dy: ui.lerpDouble(m.from.top, m.to.top, k)!,
-      scale: m.from.height <= 0
-          ? 1
-          : ui.lerpDouble(1, m.to.height / m.from.height, k)!,
+      scale: m.fromLine <= 0 ? 1 : ui.lerpDouble(1, m.toLine / m.fromLine, k)!,
     );
   }
   final title = moves[MorphSlot.title], t = out[MorphSlot.title];

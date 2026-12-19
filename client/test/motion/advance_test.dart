@@ -84,7 +84,7 @@ void main() {
                 builder: (_, e, role, flash) =>
                     DemoTile(entry: e, role: role, flash: flash),
                 layerBuilder: layers
-                    ? (_, e, role, layer, _) => Layer(e, role, layer)
+                    ? (_, e, role, layer, _, _) => Layer(e, role, layer)
                     : null,
               ),
             ),
@@ -246,6 +246,61 @@ void main() {
     expect(advancing(tester), isTrue);
   });
 
+  testWidgets('the server refill after a change keeps it running smoothly', (
+    tester,
+  ) async {
+    await tester.pumpWidget(queue());
+    await warm(tester, 3);
+    push(track('d'));
+    push(queueEvent('main', ++seq, [removeOp('d')]));
+    await tester.pump();
+    await tester.pump(frame * 3);
+    var before = {
+      for (final id in ['e', 'f', 'g']) id: tile(tester, id).top,
+    };
+    push(
+      queueEvent('main', ++seq, [insertOp(s.queue.length, entry('refill'))]),
+    );
+    push(queueEvent('main', ++seq, [insertOp(1, entry('req'))]));
+    var frames = 0;
+    while (advancing(tester)) {
+      await tester.pump(frame);
+      if (!advancing(tester)) break;
+      frames++;
+      for (final id in ['e', 'f', 'g']) {
+        final y = tile(tester, id).top;
+        expect((y - before[id]!).abs(), lessThan(12), reason: '$id jumped');
+        before[id] = y;
+      }
+    }
+    expect(frames, greaterThan(15), reason: 'the refill did not cut it short');
+    await settle(tester);
+    final v = c.view;
+    final live = [
+      for (final e in v.history) e.id,
+      v.nowPlaying!.id,
+      for (final e in v.queue) e.id,
+    ];
+    final ys = {for (final id in live) id: tile(tester, id).top};
+    expect([...live]..sort((a, b) => ys[a]!.compareTo(ys[b]!)), live);
+  });
+
+  testWidgets('a change mid-way starts from where the tiles are drawn', (
+    tester,
+  ) async {
+    await tester.pumpWidget(queue());
+    await warm(tester, 3);
+    push(track('d'));
+    push(queueEvent('main', ++seq, [removeOp('d')]));
+    await tester.pump();
+    await tester.pump(frame * 12);
+    final before = tile(tester, 'g').top;
+    push(track('e'));
+    push(queueEvent('main', ++seq, [removeOp('e')]));
+    await tester.pump();
+    expect(tile(tester, 'g').top, closeTo(before, 12));
+  });
+
   testWidgets('a second change mid-way lands every tile in order', (
     tester,
   ) async {
@@ -300,14 +355,50 @@ void main() {
     expect(advancing(tester), isFalse);
   });
 
+  testWidgets('an empty artist is not tagged; a cut-off title is no line', (
+    tester,
+  ) async {
+    final group = MorphGroup()..partner = MorphGroup();
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: MorphScope(
+          group: group,
+          child: Column(
+            children: [
+              const MorphTag(
+                slot: MorphSlot.artist,
+                chars: 0,
+                child: Text('4:00'),
+              ),
+              SizedBox(
+                width: 40,
+                child: MorphTag(
+                  slot: MorphSlot.title,
+                  child: Text(
+                    'A rather long title',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(group[MorphSlot.artist], isNull);
+    expect(group[MorphSlot.title]!.plainLine, isFalse);
+  });
+
   group('placeMorphs', () {
-    const title = Morph(
+    final title = Morph(
       from: Rect.fromLTWH(100, 20, 200, 24),
       to: Rect.fromLTWH(40, 4, 60, 12),
       fromWidth: 200,
       toWidth: 60,
     );
-    const artist = Morph(
+    final artist = Morph(
       from: Rect.fromLTWH(100, 50, 80, 16),
       to: Rect.fromLTWH(110, 4, 40, 8),
     );
@@ -340,10 +431,7 @@ void main() {
 
     test('a degenerate source rect does not scale to infinity', () {
       final at = placeMorphs({
-        MorphSlot.art: const Morph(
-          from: Rect.zero,
-          to: Rect.fromLTWH(0, 0, 9, 9),
-        ),
+        MorphSlot.art: Morph(from: Rect.zero, to: Rect.fromLTWH(0, 0, 9, 9)),
       }, .5);
       expect(at[MorphSlot.art]!.scale, 1);
       expect(math.max(0, at[MorphSlot.art]!.dx), 0);
