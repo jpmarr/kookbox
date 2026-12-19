@@ -346,6 +346,25 @@ void main() {
       expect(t.rowOf((await row)!), 2);
     });
 
+    test('a seek over rows that have since moved shows the new rows', () async {
+      final s = _Server();
+      final t = LibraryTree(s.browse);
+      t.load(t.rows.single as LoaderRow);
+      await s.reply(
+        BrowseResult(nodes: [_artist('1', 'Abba'), _artist('3', 'Cure')]),
+      );
+      final row = t.seek('B');
+      await s.reply(
+        BrowseResult(
+          nodes: [_artist('2', 'Blur'), _artist('3', 'Cure')],
+          offset: 1,
+          matched: true,
+        ),
+      );
+      expect((await row)?.title, 'Blur');
+      expect(_rows(t), ['Abba', 'Blur', 'Cure']);
+    });
+
     test('reveal opens the unknown artist without seeking', () async {
       final s = _Server();
       final t = LibraryTree(s.browse);

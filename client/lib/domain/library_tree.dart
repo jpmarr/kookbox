@@ -71,7 +71,8 @@ class _Branch {
   final failed = <int>{};
   int? total;
 
-  /// Rows already loaded win over the window so they stay identical; returns the row now at [offset].
+  /// Rows already loaded keep their object when the window has the same item there; returns the row now at
+  /// [offset].
   Object? insert(int offset, List<Object> items, bool more) {
     final end = offset + items.length;
     final touching = segments
@@ -80,9 +81,14 @@ class _Branch {
     final start = [offset, for (final s in touching) s.start].reduce(_min);
     final last = [end, for (final s in touching) s.end].reduce(_max);
     final merged = List<Object?>.filled(last - start, null);
-    merged.setAll(offset - start, items);
     for (final s in touching) {
       merged.setAll(s.start - start, s.items);
+    }
+    for (var i = 0; i < items.length; i++) {
+      final had = merged[offset - start + i];
+      if (had == null || !_same(had, items[i])) {
+        merged[offset - start + i] = items[i];
+      }
     }
     final kept = items.isEmpty ? null : merged[offset - start];
     segments
@@ -98,6 +104,12 @@ class _Branch {
     return kept;
   }
 }
+
+bool _same(Object a, Object b) => switch ((a, b)) {
+  (LibraryNode a, LibraryNode b) => nodeKey(a.ref) == nodeKey(b.ref),
+  (Track a, Track b) => a.ref.source == b.ref.source && a.ref.id == b.ref.id,
+  _ => false,
+};
 
 int _min(int a, int b) => a < b ? a : b;
 int _max(int a, int b) => a > b ? a : b;
