@@ -125,9 +125,42 @@ func TestDisplayPairingJoinCodeAndApproval(t *testing.T) {
 	}
 }
 
+func (s *identityServer) selfPairDisplay(d *device) *device {
+	s.t.Helper()
+	u, _ := url.Parse(s.srv.URL)
+	before := s.newDevice()
+	before.userID = d.userID
+	before.client.Jar.SetCookies(u, d.client.Jar.Cookies(u))
+	var out struct{ Room string }
+	if code := d.call(http.MethodPost, "/api/display/pair/self", map[string]any{"room": "main", "as": d.userID, "force": true}, &out); code != http.StatusOK || out.Room != "main" {
+		s.t.Fatalf("self pair: %d %+v", code, out)
+	}
+	if code := before.call(http.MethodGet, "/api/me/devices", nil, nil); code != http.StatusUnauthorized {
+		s.t.Fatalf("personal session after self pairing: %d", code)
+	}
+	return d
+}
+
+var pairings = []struct {
+	name string
+	pair func(s *identityServer, by *device) *device
+}{
+	{"qr", (*identityServer).pairDisplay},
+	{"self", (*identityServer).selfPairDisplay},
+}
+
 func TestDisplayIsReadOnlyOverTheGateway(t *testing.T) {
-	s := startIdentityServer(t)
-	kiosk := s.pairDisplay(s.owner)
+	for _, p := range pairings {
+		t.Run(p.name, func(t *testing.T) {
+			s := startIdentityServer(t)
+			s.assertReadOnlyDisplay(p.pair(s, s.join(s.owner.invite("moderator"), "Mo")))
+		})
+	}
+}
+
+func (s *identityServer) assertReadOnlyDisplay(kiosk *device) {
+	t := s.t
+	t.Helper()
 	conn := kiosk.mustDial()
 	if res := joinRoom(t, conn, "j", "other"); res.GetError().GetCode() != deniedCode {
 		t.Fatalf("display joined another room: %v", res)
@@ -245,9 +278,18 @@ func TestAdminLinkOnALiveStore(t *testing.T) {
 }
 
 func TestBanningThePairerDisconnectsTheDisplay(t *testing.T) {
-	s := startIdentityServer(t)
-	mod := s.join(s.owner.invite("moderator"), "Mo")
-	kiosk := s.pairDisplay(mod)
+	for _, p := range pairings {
+		t.Run(p.name, func(t *testing.T) {
+			s := startIdentityServer(t)
+			mod := s.join(s.owner.invite("moderator"), "Mo")
+			s.assertBanEndsDisplay(mod, p.pair(s, mod))
+		})
+	}
+}
+
+func (s *identityServer) assertBanEndsDisplay(mod, kiosk *device) {
+	t := s.t
+	t.Helper()
 	conn := kiosk.mustDial()
 	if res := joinRoom(t, conn, "j", "main"); res.GetJoinRoom() == nil {
 		t.Fatalf("display join: %v", res)
@@ -269,5 +311,40 @@ func TestBanningThePairerDisconnectsTheDisplay(t *testing.T) {
 	}
 	if code := kiosk.call(http.MethodGet, "/api/me", nil, nil); code != http.StatusUnauthorized {
 		t.Errorf("display of a banned pairer: %d", code)
+	}
+}
+
+func TestSelfPairDisplayEndToEnd(t *testing.T) {
+	s := startIdentityServer(t)
+	lis := s.join(s.owner.invite("listener"), "Lee")
+	if code := lis.call(http.MethodPost, "/api/display/pair/self", map[string]any{"room": "main", "as": lis.userID, "force": true}, nil); code != http.StatusForbidden {
+		t.Errorf("listener self paired: %d", code)
+	}
+	var conflict struct {
+		LastSignIn bool `json:"lastSignIn"`
+	}
+	if code := s.owner.call(http.MethodPost, "/api/display/pair/self", map[string]any{"room": "main", "as": s.owner.userID}, &conflict); code != http.StatusConflict || !conflict.LastSignIn {
+		t.Fatalf("unforced last sign-in: %d %+v", code, conflict)
+	}
+	personal := s.owner.mustDial()
+	joinRoom(t, personal, "j", "main")
+	kiosk := s.selfPairDisplay(s.owner)
+	for {
+		if _, _, err := personal.Read(t.Context()); err != nil {
+			if code := websocket.CloseStatus(err); code != 4003 {
+				t.Fatalf("personal connection close status %d (%v)", code, err)
+			}
+			break
+		}
+	}
+	var me struct {
+		Display *struct{ Room string } `json:"display"`
+	}
+	if code := kiosk.call(http.MethodGet, "/api/me", nil, &me); code != http.StatusOK || me.Display == nil || me.Display.Room != "main" {
+		t.Fatalf("me after self pairing: %d %+v", code, me)
+	}
+	conn := kiosk.mustDial()
+	if res := joinRoom(t, conn, "j", "main"); res.GetJoinRoom() == nil {
+		t.Fatalf("display join: %v", res)
 	}
 }
