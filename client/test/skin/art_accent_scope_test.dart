@@ -8,6 +8,7 @@ import 'package:kookbox_client/theme/art_accent.dart';
 import 'package:kookbox_client/theme/art_palette.dart';
 import 'package:kookbox_client/theme/contrast.dart';
 import 'package:kookbox_client/theme/core_tokens.dart';
+import 'package:kookbox_client/theme/presets.dart';
 import 'package:kookbox_client/theme/resolver.dart';
 import 'package:kookbox_client/theme/tokens.dart';
 import 'package:material_ui/material_ui.dart';
@@ -148,6 +149,29 @@ void main() {
         compositeRatio(t.color(Tk.accent), const [], (t.color(Tk.onAccent), 1)),
         greaterThanOrEqualTo(textContrast),
       );
+      clock.advance(step);
+      await tester.pump();
+    }
+  });
+
+  testWidgets('a preset change without art keeps accent text readable', (
+    tester,
+  ) async {
+    await pump(tester, flag: false);
+    final skin = container.read(activeSkinProvider);
+    final pairs = [
+      for (final p in skin.contrastPairs)
+        if (p.fg.key == Tk.accent) p,
+    ];
+    container
+        .read(localThemeInputProvider.notifier)
+        .set(ThemeInput(roomJson: themePresetsFor(skin.id)['Lagoon']));
+    await tester.pump();
+    final step = MotionProfile.neoGel.themeTween ~/ 10;
+    for (var i = 0; i < 12; i++) {
+      for (final r in checkContrast(pairs, SkinScope.of(ctx).tokens)) {
+        expect(r.passes, isTrue, reason: 'frame $i: $r');
+      }
       clock.advance(step);
       await tester.pump();
     }

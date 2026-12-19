@@ -65,7 +65,6 @@ class _SkinScopeState extends ConsumerState<SkinScope> {
   List<Color> _art = const [];
   ({ThemeTokens tokens, List<Color> art, Skin skin})? _accentKey;
   ThemeTokens? _accented;
-  bool _artTarget = false, _guard = false;
 
   ThemeTokens _target(ResolvedTheme theme, Skin skin) {
     if (theme.tokens[Tk.artAccent] != true ||
@@ -108,18 +107,13 @@ class _SkinScopeState extends ConsumerState<SkinScope> {
     final motion = MotionScope.of(context).profile;
     final level = motion.reduced ? FxLevel.off : ref.watch(fxLevelProvider);
     final target = _target(theme, skin);
-    final art = target != theme.tokens;
     final tween = _tween!;
-    if (target != tween.target) {
-      _guard = art || _artTarget || (_guard && tween.isAnimating);
-    }
-    _artTarget = art;
     tween.retarget(target, motion);
     return ValueListenableBuilder(
       valueListenable: tween,
       child: widget.child,
       builder: (context, frame, child) {
-        final tokens = _guard && frame != tween.target
+        final tokens = frame != tween.target
             ? readableAccent(frame, tween.target, skin.contrastPairs)
             : frame;
         return _SkinInherited(

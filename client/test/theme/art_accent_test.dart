@@ -118,7 +118,7 @@ void main() {
     for (final (from, to) in [
       (
         minimal({Tk.accent: const Color(0xFFFF0000), Tk.onAccent: _black}),
-        minimal({Tk.accent: const Color(0xFF00A000), Tk.onAccent: _black}),
+        minimal({Tk.accent: const Color(0xFF006000), Tk.onAccent: _white}),
       ),
       (
         minimal({
@@ -158,6 +158,14 @@ void main() {
       final fixed = readableAccent(frame, to, skin.contrastPairs);
       expect(fixed.color(Tk.accent).a, closeTo(frame.color(Tk.accent).a, 1e-6));
     }
+  });
+
+  test('frames towards a failing target are left alone', () {
+    final skin = skins['minimal']!;
+    final from = on(skin);
+    final to = from.apply(const TokenPatch({Tk.accent: Color(0xFFFF6666)}));
+    final frame = ThemeTokens.lerp(from, to, .9);
+    expect(readableAccent(frame, to, skin.contrastPairs), same(frame));
   });
 
   test('a passing frame is left alone', () {

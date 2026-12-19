@@ -26,7 +26,7 @@ func TestBuiltinChristmasPack(t *testing.T) {
 	}
 	s, _ := Builtin().Skin("neo-gel")
 	patch, errs := s.Validate(p.Variants["neo-gel"].Patch)
-	if len(errs) > 0 || patch["gel.frost"].Number != 1 || patch["bg.artTint"].Flag || patch["color.accent"].Str != "#FFFF4058" {
+	if len(errs) > 0 || patch["gel.frost"].Number != 1 || patch["bg.artTint"].Flag || patch["color.accent"].Str != "#FFFF4F65" {
 		t.Fatalf("neo-gel patch %v %v", patch, errs)
 	}
 	for _, skin := range []string{"neo-gel", "minimal"} {

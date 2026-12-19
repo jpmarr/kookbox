@@ -293,7 +293,7 @@
         "alpha": 1.0
       },
       "base": "color.background",
-      "min": 3.0
+      "min": 4.5
     },
     {
       "label": "Skip votes",

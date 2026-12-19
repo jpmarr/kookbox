@@ -109,12 +109,12 @@ func TestEventStartsAndRevertsDuringSession(t *testing.T) {
 func TestOverlappingEventsMergeByPriority(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := quotaRoom(t, nil)
-		f.mustPutEvent(t, onceEvent("low", 1, time.Minute, 30*time.Minute, `{"color.accent":"#FF0000","radius.tile":4}`, "snow"))
+		f.mustPutEvent(t, onceEvent("low", 1, time.Minute, 30*time.Minute, `{"color.accent":"#FF6666","radius.tile":4}`, "snow"))
 		f.mustPutEvent(t, onceEvent("high", 5, 10*time.Minute, 20*time.Minute, `{"color.accent":"#66CCFF"}`, "glow"))
 
 		after(5 * time.Minute)
 		th := f.lastTheme(t)
-		if th.GetActiveEventId() != "low" || token(th, "color.accent") != "#FFFF0000" {
+		if th.GetActiveEventId() != "low" || token(th, "color.accent") != "#FFFF6666" {
 			t.Fatalf("low only: %v", th)
 		}
 		after(10 * time.Minute)
@@ -125,7 +125,7 @@ func TestOverlappingEventsMergeByPriority(t *testing.T) {
 		}
 		after(10 * time.Minute)
 		th = f.lastTheme(t)
-		if th.GetActiveEventId() != "low" || token(th, "color.accent") != "#FFFF0000" || !slices.Equal(th.GetFx(), []string{"snow"}) {
+		if th.GetActiveEventId() != "low" || token(th, "color.accent") != "#FFFF6666" || !slices.Equal(th.GetFx(), []string{"snow"}) {
 			t.Fatalf("low again: %v", th)
 		}
 		checkModel(t, f.r, f.sub)

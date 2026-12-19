@@ -161,7 +161,6 @@ class NeoGelSkin extends Skin {
       fg: ContrastLayer(Tk.accent),
       layers: _panel,
       base: Tk.background,
-      min: uiContrast,
     ),
     ContrastPair(
       'Dedications',

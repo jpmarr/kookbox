@@ -7,26 +7,14 @@ import 'tokens.dart';
 const _black = Color(0xFF000000);
 const _white = Color(0xFFFFFFFF);
 
-List<ContrastPair> _accentChecks(
-  List<ContrastPair> pairs, {
-  bool asText = false,
-}) => [
+List<ContrastPair> _accentChecks(List<ContrastPair> pairs) => [
   const ContrastPair(
     'Buttons',
     fg: ContrastLayer(Tk.onAccent),
     base: Tk.accent,
   ),
   for (final p in pairs)
-    if (p.keys.any((k) => k == Tk.accent || k == Tk.onAccent))
-      asText && p.fg.key == Tk.accent && p.min < textContrast
-          ? ContrastPair(
-              p.label,
-              fg: p.fg,
-              base: p.base,
-              layers: p.layers,
-              min: textContrast,
-            )
-          : p,
+    if (p.keys.any((k) => k == Tk.accent || k == Tk.onAccent)) p,
 ];
 
 bool _passes(ThemeTokens t, List<ContrastPair> checks) =>
@@ -76,7 +64,7 @@ ThemeTokens artAccented(
         t.color(Tk.onAccent),
         _black,
         _white,
-      }, _accentChecks(pairs, asText: true)) ??
+      }, _accentChecks(pairs)) ??
       t;
 }
 
@@ -86,7 +74,7 @@ ThemeTokens readableAccent(
   List<ContrastPair> pairs,
 ) {
   final checks = _accentChecks(pairs);
-  if (_passes(frame, checks)) return frame;
+  if (_passes(frame, checks) || !_passes(target, checks)) return frame;
   final accent = frame.color(Tk.accent);
   return _nearestPassing(
         frame,

@@ -40,7 +40,7 @@ func TestChristmasPackInstallsAndRevertsToTheRoomDefault(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := christmasRoom(t, nil)
 		th := f.snapshot(t).GetTheme()
-		if th.GetActiveEventId() != "christmas" || token(th, "color.accent") != "#FFFF4058" || token(th, "gel.frost") != 1.0 ||
+		if th.GetActiveEventId() != "christmas" || token(th, "color.accent") != "#FFFF4F65" || token(th, "gel.frost") != 1.0 ||
 			len(th.GetFx()) != 1 || th.GetFx()[0] != "snow" {
 			t.Fatalf("on Jan 1 %v", th)
 		}
