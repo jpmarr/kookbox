@@ -404,25 +404,6 @@
       "min": 4.5
     },
     {
-      "label": "Now playing label",
-      "fg": {
-        "key": "color.accent",
-        "alpha": 1.0,
-        "mix": {
-          "key": "color.onSurface",
-          "t": 0.45
-        }
-      },
-      "layers": [
-        {
-          "key": "color.onSurface",
-          "alpha": 0.12
-        }
-      ],
-      "base": "color.background",
-      "min": 4.5
-    },
-    {
       "label": "Secondary highlights",
       "fg": {
         "key": "color.accentAlt",

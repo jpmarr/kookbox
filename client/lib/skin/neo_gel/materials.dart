@@ -28,8 +28,6 @@ abstract final class NgTk {
   static const artTint = 'bg.artTint';
 }
 
-const nowPlayingLabel = ContrastLayer(Tk.accent, 1, (Tk.onSurface, .45));
-
 ContrastLayer pillLabel(String key) =>
     ContrastLayer(key, 1, (Tk.onSurface, .3));
 

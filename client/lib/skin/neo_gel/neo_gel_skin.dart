@@ -198,12 +198,6 @@ class NeoGelSkin extends Skin {
       base: Tk.surfaceAlt,
     ),
     ContrastPair(
-      'Now playing label',
-      fg: nowPlayingLabel,
-      layers: _panel,
-      base: Tk.background,
-    ),
-    ContrastPair(
       'Secondary highlights',
       fg: ContrastLayer(NgTk.accentAlt),
       layers: _panel,

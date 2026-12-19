@@ -294,9 +294,9 @@ class _Pill extends StatelessWidget {
       margin: const EdgeInsets.only(left: 6),
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
-        color: colour.withValues(alpha: .16),
+        color: colour.withValues(alpha: colour.a * .16),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: colour.withValues(alpha: .55)),
+        border: Border.all(color: colour.withValues(alpha: colour.a * .55)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

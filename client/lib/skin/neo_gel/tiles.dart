@@ -509,7 +509,7 @@ class NeoGelPlayingTile extends StatelessWidget {
           style: figtree(
             10.5 * scale,
             700,
-            nowPlayingLabel.color(t),
+            Color.lerp(t.color(Tk.accent), t.color(Tk.onSurface), .45)!,
           ).copyWith(letterSpacing: 1.5 * scale),
         ),
         SizedBox(height: 3 * scale),
