@@ -62,8 +62,10 @@ func (s *Service) Me(ctx context.Context, p Principal) (Me, error) {
 		}
 		me.CanHandoff = d.Dev == 0 && !d.DisplayRoomID.Valid
 		me.Passkeys = me.CanHandoff && s.PasskeysEnabled()
-		if me.PasskeyCount, err = s.st.CountUserPasskeys(ctx, p.UserID); err != nil {
-			return Me{}, err
+		if me.Passkeys {
+			if me.PasskeyCount, err = s.countConfirmedPasskeys(ctx, s.st.Queries, p.UserID); err != nil {
+				return Me{}, err
+			}
 		}
 	}
 	if p.Display != 0 {

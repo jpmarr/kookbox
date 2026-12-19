@@ -150,6 +150,7 @@ type Passkey struct {
 	Name              string
 	CreatedAt         int64
 	LastUsedAt        sql.NullInt64
+	RpID              sql.NullString
 }
 
 type PermissionOverride struct {

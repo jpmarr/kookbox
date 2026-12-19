@@ -219,6 +219,11 @@ void main() {
             (_) => const ApiResponse(200, {
               'passkeys': [
                 {'id': 'pk1', 'name': 'iCloud Keychain'},
+                {
+                  'id': 'pk9',
+                  'name': 'Old laptop',
+                  'otherAddress': 'localhost',
+                },
               ],
             }),
           );
@@ -241,6 +246,10 @@ void main() {
       expect(find.byKey(const Key('revoke-d1')), findsNothing);
       expect(find.byKey(const Key('revoke-d2')), findsOneWidget);
       expect(find.text('iCloud Keychain'), findsOneWidget);
+      expect(
+        find.text("Made for localhost · can't sign in here"),
+        findsOneWidget,
+      );
     });
 
     testWidgets('adds a passkey with a prefetched ceremony', (tester) async {

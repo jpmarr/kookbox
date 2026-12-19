@@ -33,6 +33,8 @@ type Passkey struct {
 	CreatedAt  time.Time  `json:"createdAt"`
 	LastUsedAt *time.Time `json:"lastUsedAt"`
 	BackedUp   bool       `json:"backedUp"`
+	// OtherAddress is the host the passkey was made for, when it can't sign in here.
+	OtherAddress string `json:"otherAddress,omitempty"`
 }
 
 // PasskeyCeremony carries WebAuthn options for the browser; Ceremony goes back with the browser's response.
@@ -144,8 +146,11 @@ func credentialOf(row db.Passkey) webauthn.Credential {
 	}
 }
 
-func passkeyOf(row db.Passkey) Passkey {
+func passkeyOf(row db.Passkey, rpID string) Passkey {
 	pk := Passkey{ID: row.ID, Name: row.Name, CreatedAt: time.UnixMilli(row.CreatedAt), BackedUp: credentialOf(row).Flags.BackupState}
+	if row.RpID.Valid && row.RpID.String != rpID {
+		pk.OtherAddress = row.RpID.String
+	}
 	if row.LastUsedAt.Valid {
 		t := time.UnixMilli(row.LastUsedAt.Int64)
 		pk.LastUsedAt = &t
@@ -171,6 +176,17 @@ func (s *Service) passkeyUser(ctx context.Context, q *db.Queries, userID string)
 
 // PasskeysEnabled reports whether the public URL lets browsers use passkeys here.
 func (s *Service) PasskeysEnabled() bool { return s.passkeys != nil }
+
+func (s *Service) rpID() string {
+	if s.passkeys == nil {
+		return ""
+	}
+	return s.passkeys.wa.Config.RPID
+}
+
+func (s *Service) countConfirmedPasskeys(ctx context.Context, q *db.Queries, userID string) (int64, error) {
+	return q.CountConfirmedPasskeys(ctx, db.CountConfirmedPasskeysParams{UserID: userID, RpID: sql.NullString{String: s.rpID(), Valid: true}})
+}
 
 func (s *Service) passkeysAt(r *http.Request) bool {
 	if s.passkeys == nil {
@@ -286,12 +302,12 @@ func (s *Service) FinishPasskeyRegistration(ctx context.Context, actor Principal
 			ID: newID("pk_"), UserID: actor.UserID, CredentialID: cred.ID, PublicKey: cred.PublicKey,
 			AttestationType: cred.AttestationType, AttestationFormat: cred.AttestationFormat, Aaguid: cred.Authenticator.AAGUID,
 			SignCount: int64(cred.Authenticator.SignCount), Flags: int64(cred.Flags.MsgpByte()), Transports: strings.Join(transports, ","),
-			Name: name, CreatedAt: s.now().UnixMilli(),
+			Name: name, CreatedAt: s.now().UnixMilli(), RpID: sql.NullString{String: s.rpID(), Valid: true},
 		}
 		if err := q.InsertPasskey(ctx, db.InsertPasskeyParams{
 			ID: row.ID, UserID: row.UserID, CredentialID: row.CredentialID, PublicKey: row.PublicKey,
 			AttestationType: row.AttestationType, AttestationFormat: row.AttestationFormat, Aaguid: row.Aaguid,
-			SignCount: row.SignCount, Flags: row.Flags, Transports: row.Transports, Name: row.Name, CreatedAt: row.CreatedAt,
+			SignCount: row.SignCount, Flags: row.Flags, Transports: row.Transports, Name: row.Name, CreatedAt: row.CreatedAt, RpID: row.RpID,
 		}); err != nil {
 			if strings.Contains(err.Error(), "UNIQUE constraint failed: passkeys.credential_id") {
 				return ErrPasskeyInvalid
@@ -303,7 +319,7 @@ func (s *Service) FinishPasskeyRegistration(ctx context.Context, actor Principal
 	if err != nil {
 		return Passkey{}, err
 	}
-	return passkeyOf(row), nil
+	return passkeyOf(row, s.rpID()), nil
 }
 
 // ListPasskeys lists the actor's passkeys.
@@ -320,7 +336,7 @@ func (s *Service) ListPasskeys(ctx context.Context, actor Principal) ([]Passkey,
 	}
 	out := make([]Passkey, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, passkeyOf(r))
+		out = append(out, passkeyOf(r, s.rpID()))
 	}
 	return out, nil
 }
@@ -430,7 +446,7 @@ func (s *Service) PasskeySignIn(ctx context.Context, ceremonyID string, response
 		}
 		pkID, err := q.UsePasskey(ctx, db.UsePasskeyParams{
 			SignCount: int64(cred.Authenticator.SignCount), Flags: int64(cred.Flags.MsgpByte()), Now: s.nowNull(),
-			CredentialID: cred.ID, UserID: u.ID,
+			CredentialID: cred.ID, UserID: u.ID, RpID: sql.NullString{String: s.rpID(), Valid: true},
 		})
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrPasskeyInvalid

@@ -521,7 +521,7 @@ func (s *Service) keepsAWayIn(ctx context.Context, q *db.Queries, userID string)
 		return err
 	}
 	if s.PasskeysEnabled() {
-		n, err := q.CountUserPasskeys(ctx, userID)
+		n, err := s.countConfirmedPasskeys(ctx, q, userID)
 		if err != nil || n > 0 {
 			return err
 		}

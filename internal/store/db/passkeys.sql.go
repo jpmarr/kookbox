@@ -10,12 +10,17 @@ import (
 	"database/sql"
 )
 
-const countUserPasskeys = `-- name: CountUserPasskeys :one
-SELECT count(*) FROM passkeys WHERE user_id = ?1
+const countConfirmedPasskeys = `-- name: CountConfirmedPasskeys :one
+SELECT count(*) FROM passkeys WHERE user_id = ?1 AND rp_id = ?2
 `
 
-func (q *Queries) CountUserPasskeys(ctx context.Context, userID string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countUserPasskeys, userID)
+type CountConfirmedPasskeysParams struct {
+	UserID string
+	RpID   sql.NullString
+}
+
+func (q *Queries) CountConfirmedPasskeys(ctx context.Context, arg CountConfirmedPasskeysParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countConfirmedPasskeys, arg.UserID, arg.RpID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -39,8 +44,8 @@ func (q *Queries) DeletePasskey(ctx context.Context, arg DeletePasskeyParams) (i
 }
 
 const insertPasskey = `-- name: InsertPasskey :exec
-INSERT INTO passkeys (id, user_id, credential_id, public_key, attestation_type, attestation_format, aaguid, sign_count, flags, transports, name, created_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+INSERT INTO passkeys (id, user_id, credential_id, public_key, attestation_type, attestation_format, aaguid, sign_count, flags, transports, name, created_at, rp_id)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
 `
 
 type InsertPasskeyParams struct {
@@ -56,6 +61,7 @@ type InsertPasskeyParams struct {
 	Transports        string
 	Name              string
 	CreatedAt         int64
+	RpID              sql.NullString
 }
 
 func (q *Queries) InsertPasskey(ctx context.Context, arg InsertPasskeyParams) error {
@@ -72,12 +78,13 @@ func (q *Queries) InsertPasskey(ctx context.Context, arg InsertPasskeyParams) er
 		arg.Transports,
 		arg.Name,
 		arg.CreatedAt,
+		arg.RpID,
 	)
 	return err
 }
 
 const listUserPasskeys = `-- name: ListUserPasskeys :many
-SELECT id, user_id, credential_id, public_key, attestation_type, attestation_format, aaguid, sign_count, flags, transports, name, created_at, last_used_at FROM passkeys WHERE user_id = ?1 ORDER BY created_at
+SELECT id, user_id, credential_id, public_key, attestation_type, attestation_format, aaguid, sign_count, flags, transports, name, created_at, last_used_at, rp_id FROM passkeys WHERE user_id = ?1 ORDER BY created_at
 `
 
 func (q *Queries) ListUserPasskeys(ctx context.Context, userID string) ([]Passkey, error) {
@@ -103,6 +110,7 @@ func (q *Queries) ListUserPasskeys(ctx context.Context, userID string) ([]Passke
 			&i.Name,
 			&i.CreatedAt,
 			&i.LastUsedAt,
+			&i.RpID,
 		); err != nil {
 			return nil, err
 		}
@@ -150,8 +158,8 @@ func (q *Queries) SetDevicePasskey(ctx context.Context, arg SetDevicePasskeyPara
 }
 
 const usePasskey = `-- name: UsePasskey :one
-UPDATE passkeys SET sign_count = ?1, flags = ?2, last_used_at = ?3
-WHERE credential_id = ?4 AND user_id = ?5
+UPDATE passkeys SET sign_count = ?1, flags = ?2, last_used_at = ?3, rp_id = ?4
+WHERE credential_id = ?5 AND user_id = ?6 AND (rp_id IS NULL OR rp_id = ?4)
 RETURNING id
 `
 
@@ -159,6 +167,7 @@ type UsePasskeyParams struct {
 	SignCount    int64
 	Flags        int64
 	Now          sql.NullInt64
+	RpID         sql.NullString
 	CredentialID []byte
 	UserID       string
 }
@@ -168,6 +177,7 @@ func (q *Queries) UsePasskey(ctx context.Context, arg UsePasskeyParams) (string,
 		arg.SignCount,
 		arg.Flags,
 		arg.Now,
+		arg.RpID,
 		arg.CredentialID,
 		arg.UserID,
 	)
