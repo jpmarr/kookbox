@@ -120,7 +120,7 @@ Future<void> _confirmLastSignIn(
       title: const Text('This is your only way in'),
       content: Text(
         'No other device or passkey can sign in to your account. Once this '
-        'browser becomes a display, you will lose access to it'
+        'browser becomes a display, you will lose access to your account'
         '${ways.isEmpty ? '' : ' unless you ${ways.join(' or ')} first'}.',
       ),
       actions: [
