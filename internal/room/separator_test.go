@@ -331,6 +331,17 @@ func TestRequestSeparatorTakesAQueuedFillerForTheGap(t *testing.T) {
 	})
 }
 
+func TestRequestSeparatorReclaimsASpareMovedIntoAGap(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, _, sub := storedRoomOf(t, "ABABCBX", "f7 r1 f2 r3 r4 f5 f6", 6, func(*memStore) {})
+		wantQueue(t, r, sub, "rA1 fB2 rA3 rB4 fC5 fB6")
+		mustAsk(t, r, trackReq(2))
+		wantQueue(t, r, sub, "rA1 fB6 rA3 rB4 fC5 rB2")
+		wantOps(t, sub, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UPCOMING_REPLACED_WITH_REQUEST, "remove move")
+		wantOps(t, sub, kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_REQUESTED, "move insert")
+	})
+}
+
 func TestLoadReplacesAGoneSeparator(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r, _, _, sub := storedRoom(t, "XBCAADE", "f1 r4 f2 r5 f3", func(s *memStore) { s.remove(2) })

@@ -75,6 +75,7 @@ type requestPlan struct {
 type fill struct {
 	entry     *Entry
 	gapArtist int64
+	spare     bool
 }
 
 // gap is the slot just before entry before, which needs a filler not by artist; joined is the dropped request that held it, if any.
@@ -233,8 +234,8 @@ func (r *Room) fillGaps(ctx context.Context, p *requestPlan, after *rules.Item) 
 			p.replacedOps.move(i, sep)
 		} else {
 			p.replacedOps.insert(i, sep)
-			p.fills = append(p.fills, fill{entry: sep, gapArtist: gaps[k].artist})
 		}
+		p.fills = append(p.fills, fill{entry: sep, gapArtist: gaps[k].artist, spare: spare})
 	}
 	return nil
 }
@@ -422,15 +423,20 @@ func (r *Room) place(ctx context.Context, p *requestPlan, after *rules.Item, e *
 	idx := pl.Index
 	if pl.NeedSeparator {
 		sep, err := r.separator(ctx, p, e.Track.ArtistID)
+		moved := false
 		if err == nil && sep == nil {
-			sep, err = r.donorSeparator(ctx, p, e.Track.ArtistID)
+			sep, moved, err = r.donorSeparator(ctx, p, e.Track.ArtistID)
 		}
 		if err != nil {
 			return err
 		}
 		if sep != nil {
 			p.up = inserted(p.up, idx, sep)
-			p.requestedOps.insert(idx, sep)
+			if moved {
+				p.requestedOps.move(idx, sep)
+			} else {
+				p.requestedOps.insert(idx, sep)
+			}
 			idx++
 		}
 	}
@@ -440,8 +446,9 @@ func (r *Room) place(ctx context.Context, p *requestPlan, after *rules.Item, e *
 	return nil
 }
 
-// donorSeparator frees a separator drawn into a gap, not by artist, by refilling its gap with a fresh draw or a trailing filler.
-func (r *Room) donorSeparator(ctx context.Context, p *requestPlan, artist int64) (*Entry, error) {
+// donorSeparator frees a gap's separator, not by artist, by refilling its gap with a fresh draw or a trailing filler;
+// moved reports the separator is a queued spare, so it must be moved rather than inserted.
+func (r *Room) donorSeparator(ctx context.Context, p *requestPlan, artist int64) (sep *Entry, moved bool, err error) {
 	for len(p.fills) > 0 {
 		f := p.fills[0]
 		p.fills = p.fills[1:]
@@ -450,7 +457,7 @@ func (r *Room) donorSeparator(ctx context.Context, p *requestPlan, artist int64)
 		}
 		sub, err := r.separator(ctx, p, f.gapArtist)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		kind := opInsert
 		if sub == nil {
@@ -462,9 +469,9 @@ func (r *Room) donorSeparator(ctx context.Context, p *requestPlan, artist int64)
 		p.up = without(p.up, sub)
 		p.up[slices.Index(p.up, f.entry)] = sub
 		p.replacedOps.swap(f.entry, sub, kind)
-		return f.entry, nil
+		return f.entry, f.spare, nil
 	}
-	return nil, nil
+	return nil, false, nil
 }
 
 func trailingFiller(up []*Entry, notArtist int64) *Entry {
