@@ -391,9 +391,11 @@ class HeroData {
     this.progress,
     this.poll,
     this.voteFailed = false,
+    this.part = TilePart.full,
   });
 
   final QueueEntry? entry;
+  final TilePart part;
   final int? elapsedMs;
   final int durationMs;
   final ValueListenable<double>? progress;

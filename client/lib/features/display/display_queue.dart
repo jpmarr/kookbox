@@ -45,8 +45,10 @@ class _DisplayQueueState extends State<DisplayQueue> with QueueFx {
   final _bursts = <(int, Offset, Color)>[];
   final _stackKey = GlobalKey();
   final _slotKeys = <String, GlobalKey>{};
+  final _heroExtents = <String, double>{};
+  final _ended = ValueNotifier<double>(1);
   var _burstId = 0;
-  double? _heroExtent;
+  var _extentsVersion = 0;
 
   @override
   QueueChoreographer get fxChoreographer => widget.choreographer;
@@ -73,6 +75,7 @@ class _DisplayQueueState extends State<DisplayQueue> with QueueFx {
   @override
   void dispose() {
     fxDispose();
+    _ended.dispose();
     super.dispose();
   }
 
@@ -122,32 +125,83 @@ class _DisplayQueueState extends State<DisplayQueue> with QueueFx {
         builder(context, spectatorPoll(poll), failed),
   );
 
-  Widget _hero(QueueEntry e, {bool effects = true}) => _polled(
+  Widget _hero(
+    QueueEntry e, {
+    bool effects = true,
+    TilePart part = TilePart.full,
+  }) => _polled(
     e,
     effects: effects,
-    (context, poll, failed) => Padding(
+    (context, poll, failed) => _heroPart(e, part, poll: poll, failed: failed),
+  );
+
+  Widget _heroPart(
+    QueueEntry e,
+    TilePart part, {
+    PollData? poll,
+    bool failed = false,
+  }) {
+    final elapsed = widget.elapsedMs;
+    final current = widget.choreographer.view.nowPlaying?.id == e.id;
+    return Padding(
       padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
       child: context.skin.displayHero(
         context,
         HeroData(
           entry: e,
-          elapsedMs: widget.elapsedMs,
+          part: part,
+          elapsedMs: current || elapsed == null ? elapsed : e.track.durationMs,
           durationMs: e.track.durationMs,
-          progress: widget.progress,
+          progress: current ? widget.progress : _ended,
           poll: poll,
           voteFailed: failed,
         ),
       ),
+    );
+  }
+
+  Widget _layer(
+    BuildContext context,
+    QueueEntry e,
+    TileRole role,
+    TileLayer layer,
+    double flash,
+    Map<String, int> due,
+  ) => switch ((layer, role)) {
+    (TileLayer.surface, TileRole.playing) => _heroPart(e, TilePart.surface),
+    (TileLayer.surface, _) => context.skin.queueTile(
+      context,
+      QueueTileData(entry: e, role: role, flash: flash, part: TilePart.surface),
     ),
-  );
+    (TileLayer.extras, _) => _heroPart(e, TilePart.extras),
+    (TileLayer.content, _) => _tile(
+      context,
+      e,
+      role,
+      0,
+      due,
+      part: TilePart.content,
+    ),
+    (TileLayer.ghost, _) => _tile(
+      context,
+      e,
+      role,
+      0,
+      due,
+      part: TilePart.content,
+      live: false,
+    ),
+  };
 
   Widget _tile(
     BuildContext context,
     QueueEntry e,
     TileRole role,
     double flash,
-    Map<String, int> due,
-  ) {
+    Map<String, int> due, {
+    TilePart part = TilePart.full,
+    bool live = true,
+  }) {
     final skin = context.skin;
     final Widget child;
     switch (role) {
@@ -161,36 +215,40 @@ class _DisplayQueueState extends State<DisplayQueue> with QueueFx {
             entry: e,
             role: role,
             flash: flash,
+            part: part,
             detail: played == null ? 'played' : playedText(played).$1,
           ),
         );
       case TileRole.playing:
-        child = _hero(e);
+        child = _hero(e, effects: live, part: part);
       case TileRole.queued:
         final at = due[e.id];
         final clock = at == null ? null : widget.timeOf?.call(at);
         child = _polled(
           e,
+          effects: live,
           (context, poll, failed) => skin.queueTile(
             context,
             QueueTileData(
               entry: e,
               role: role,
               flash: flash,
+              part: part,
               detail: clock == null ? null : '~$clock',
               poll: poll,
               voteFailed: failed,
-              avatarAnchor: fxAvatar(e.id),
+              avatarAnchor: live ? fxAvatar(e.id) : null,
             ),
           ),
         );
     }
-    return OverflowBox(
+    final box = OverflowBox(
       alignment: Alignment.topCenter,
       minHeight: 0,
       maxHeight: double.infinity,
       child: child,
     );
+    return live ? box : IgnorePointer(child: ExcludeSemantics(child: box));
   }
 
   @override
@@ -212,36 +270,24 @@ class _DisplayQueueState extends State<DisplayQueue> with QueueFx {
           gap: 4,
           historyExtent: skin.tileExtent(TileRole.history),
           queuedExtent: skin.tileExtent(TileRole.queued),
-          extentOf: (e, role) => role == TileRole.queued && pollRunning(e)
-              ? skin.tileExtent(TileRole.queued) + skin.spectatorPollExtent
-              : null,
-          playingExtent: _heroExtent ?? 220,
+          extentOf: (e, role) => switch (role) {
+            TileRole.playing => _heroExtents[e.id],
+            TileRole.queued when pollRunning(e) =>
+              skin.tileExtent(TileRole.queued) + skin.spectatorPollExtent,
+            _ => null,
+          },
+          extentsVersion: _extentsVersion,
+          playingExtent: 220,
           queueHeader: SectionLabel(
             empty ? 'Up next · nothing queued' : 'Up next',
           ),
           queueHeaderExtent: 40,
           builder: (context, e, role, flash) =>
               _tile(context, e, role, flash, due),
+          layerBuilder: (context, e, role, layer, _, flash) =>
+              _layer(context, e, role, layer, flash, due),
         ),
-        if (hero != null)
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: Offstage(
-              child: TickerMode(
-                enabled: false,
-                child: SizeReporter(
-                  onHeight: (h) {
-                    if (_heroExtent == null || (h - _heroExtent!).abs() > .5) {
-                      setState(() => _heroExtent = h);
-                    }
-                  },
-                  child: _hero(hero, effects: false),
-                ),
-              ),
-            ),
-          ),
+        if (hero != null) _measure(hero),
         for (final (id, at, colour) in _bursts)
           Positioned(
             key: ValueKey('burst-$id'),
@@ -264,6 +310,36 @@ class _DisplayQueueState extends State<DisplayQueue> with QueueFx {
       ],
     );
   }
+
+  Widget _measure(QueueEntry e) => Positioned(
+    key: ValueKey('measure-${e.id}'),
+    top: 0,
+    left: 0,
+    right: 0,
+    child: Offstage(
+      child: ExcludeFocus(
+        child: TickerMode(
+          enabled: false,
+          child: SizeReporter(
+            onHeight: (h) {
+              final was = _heroExtents[e.id];
+              if (was != null && (h - was).abs() <= .5) return;
+              final v = widget.choreographer.view;
+              setState(() {
+                _heroExtents[e.id] = h;
+                _heroExtents.removeWhere(
+                  (id, _) =>
+                      id != v.nowPlaying?.id && !v.queue.any((q) => q.id == id),
+                );
+                _extentsVersion++;
+              });
+            },
+            child: _hero(e, effects: false),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// A display can't vote, so its pies carry no vote controls.

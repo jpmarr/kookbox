@@ -2,10 +2,12 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../motion/content_morph.dart';
 import '../../protocol/protocol.dart';
 import '../../theme/core_tokens.dart';
 import '../../ui/source_badge.dart';
 import '../../ui/track_info.dart';
+import '../common.dart';
 import '../skin.dart';
 import '../skin_scope.dart';
 import 'controls.dart';
@@ -40,26 +42,36 @@ class NeoGelHero extends StatelessWidget {
         ),
       );
     }
-    return LayoutBuilder(
-      builder: (context, box) => GelSurface(
-        key: const Key('display-hero'),
-        kind: GelKind.glass,
-        radius: 21,
-        glow: 1,
-        blur: true,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
+    final part = d.part;
+    Widget surface(Widget child) => GelSurface(
+      key: part == TilePart.full ? const Key('display-hero') : null,
+      kind: GelKind.glass,
+      radius: 21,
+      glow: 1,
+      blur: true,
+      child: child,
+    );
+    if (part == TilePart.surface) return surface(const SizedBox.expand());
+    final progress = _progress(context);
+    final body = LayoutBuilder(
+      builder: (context, box) => Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            partOf(
+              part.content,
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  ArtThumb(
-                    track: e.track,
-                    size: math.min(158, box.maxWidth * .24),
-                    radius: 14,
+                  MorphTag(
+                    slot: MorphSlot.art,
+                    child: ArtThumb(
+                      track: e.track,
+                      size: math.min(158, box.maxWidth * .24),
+                      radius: 14,
+                    ),
                   ),
                   const SizedBox(width: 19),
                   Expanded(child: _details(context, e)),
@@ -67,12 +79,13 @@ class NeoGelHero extends StatelessWidget {
                   avatarOrPie(context, e, 58, poll: d.poll),
                 ],
               ),
-              ?_progress(context),
-            ],
-          ),
+            ),
+            if (progress != null) partOf(part.extras, progress),
+          ],
         ),
       ),
     );
+    return part == TilePart.full ? surface(body) : body;
   }
 
   Widget _details(BuildContext context, QueueEntry e) {
@@ -90,19 +103,26 @@ class NeoGelHero extends StatelessWidget {
           ).copyWith(letterSpacing: 1.8),
         ),
         const SizedBox(height: 5),
-        Text(
-          e.track.title,
-          key: const Key('hero-title'),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: figtree(38, 800, t.color(Tk.onSurface), height: 1.05),
+        MorphTag(
+          slot: MorphSlot.title,
+          child: Text(
+            e.track.title,
+            key: const Key('hero-title'),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: figtree(38, 800, t.color(Tk.onSurface), height: 1.05),
+          ),
         ),
         const SizedBox(height: 6),
-        Text(
-          describeTrack(e.track),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: figtree(18, 500, glassWhite(t, .68)),
+        MorphTag(
+          slot: MorphSlot.artist,
+          chars: e.track.artist.length,
+          child: Text(
+            describeTrack(e.track),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: figtree(18, 500, glassWhite(t, .68)),
+          ),
         ),
         const SizedBox(height: 4),
         Row(
