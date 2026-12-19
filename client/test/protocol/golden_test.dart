@@ -369,6 +369,13 @@ Map<String, Envelope> goldens() => {
             caption: '3 requests',
             value: 3,
             track: TrackRef(source: 'local', id: '1'),
+            trackInfo: Track(
+              ref: TrackRef(source: 'local', id: '1'),
+              title: 'Jóga',
+              artist: 'Björk',
+              album: 'Homogenic',
+              artUrl: '/art/local/7?v=r1',
+            ),
           ),
           ChartEntry(
             rank: 1,

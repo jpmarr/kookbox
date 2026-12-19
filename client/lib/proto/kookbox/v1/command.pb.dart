@@ -2372,6 +2372,7 @@ class ChartEntry extends $pb.GeneratedMessage {
     $core.double? value,
     $0.TrackRef? track,
     $core.String? avatar,
+    $0.Track? trackInfo,
   }) {
     final result = ChartEntry._();
     if (rank != null) result.rank = rank;
@@ -2382,6 +2383,7 @@ class ChartEntry extends $pb.GeneratedMessage {
     if (value != null) result.value = value;
     if (track != null) result.track = track;
     if (avatar != null) result.avatar = avatar;
+    if (trackInfo != null) result.trackInfo = trackInfo;
     return result;
   }
 
@@ -2407,6 +2409,8 @@ class ChartEntry extends $pb.GeneratedMessage {
     ..aOM<$0.TrackRef>(7, _omitFieldNames ? '' : 'track',
         subBuilder: $0.TrackRef.$_createMessage)
     ..aOS(8, _omitFieldNames ? '' : 'avatar')
+    ..aOM<$0.Track>(9, _omitFieldNames ? '' : 'trackInfo',
+        subBuilder: $0.Track.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2503,6 +2507,18 @@ class ChartEntry extends $pb.GeneratedMessage {
   $core.bool hasAvatar() => $_has(7);
   @$pb.TagNumber(8)
   void clearAvatar() => $_clearField(8);
+
+  /// Track charts only.
+  @$pb.TagNumber(9)
+  $0.Track get trackInfo => $_getN(8);
+  @$pb.TagNumber(9)
+  set trackInfo($0.Track value) => $_setField(9, value);
+  @$pb.TagNumber(9)
+  $core.bool hasTrackInfo() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearTrackInfo() => $_clearField(9);
+  @$pb.TagNumber(9)
+  $0.Track ensureTrackInfo() => $_ensure(8);
 }
 
 /// The first vote on an entry opens its poll and must be a skip.

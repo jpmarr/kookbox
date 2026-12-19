@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/core_tokens.dart';
 import 'skin.dart';
+import 'skin_scope.dart';
 
 class PaintedKnob extends SliderComponentShape {
   const PaintedKnob(this.size, this.draw);
@@ -111,8 +113,8 @@ class _VolumeSliderState extends State<VolumeSlider> {
   }
 }
 
-class _ToggleIntent extends Intent {
-  const _ToggleIntent();
+class _PressIntent extends Intent {
+  const _PressIntent();
 }
 
 class TransportToggle extends StatelessWidget {
@@ -122,9 +124,53 @@ class TransportToggle extends StatelessWidget {
   final Widget child;
 
   @override
+  Widget build(BuildContext context) => TransportButton(
+    buttonKey: const Key('transport-toggle'),
+    label: d.paused ? 'Resume the room' : 'Pause the room',
+    onTap: d.canToggle ? d.onToggle : null,
+    child: child,
+  );
+}
+
+class TransportSkip extends StatelessWidget {
+  const TransportSkip({super.key, required this.d, required this.child});
+
+  final TransportData d;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TransportButton(
+    buttonKey: const Key('transport-skip'),
+    label: 'Skip this track',
+    onTap: d.canSkip ? d.onSkip : null,
+    child: child,
+  );
+}
+
+class TransportButton extends StatefulWidget {
+  const TransportButton({
+    super.key,
+    required this.buttonKey,
+    required this.label,
+    required this.onTap,
+    required this.child,
+  });
+
+  final Key buttonKey;
+  final String label;
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  State<TransportButton> createState() => _TransportButtonState();
+}
+
+class _TransportButtonState extends State<TransportButton> {
+  var _focused = false;
+
+  @override
   Widget build(BuildContext context) {
-    final onTap = d.canToggle ? d.onToggle : null;
-    final label = d.paused ? 'Resume the room' : 'Pause the room';
+    final onTap = widget.onTap, label = widget.label;
     return Tooltip(
       message: label,
       child: Semantics(
@@ -135,16 +181,17 @@ class TransportToggle extends StatelessWidget {
         excludeSemantics: true,
         child: FocusableActionDetector(
           enabled: onTap != null,
+          onShowFocusHighlight: (v) => setState(() => _focused = v),
           mouseCursor: onTap == null
               ? SystemMouseCursors.basic
               : SystemMouseCursors.click,
           shortcuts: const {
-            SingleActivator(LogicalKeyboardKey.enter): _ToggleIntent(),
-            SingleActivator(LogicalKeyboardKey.numpadEnter): _ToggleIntent(),
-            SingleActivator(LogicalKeyboardKey.space): _ToggleIntent(),
+            SingleActivator(LogicalKeyboardKey.enter): _PressIntent(),
+            SingleActivator(LogicalKeyboardKey.numpadEnter): _PressIntent(),
+            SingleActivator(LogicalKeyboardKey.space): _PressIntent(),
           },
           actions: {
-            _ToggleIntent: CallbackAction<_ToggleIntent>(
+            _PressIntent: CallbackAction<_PressIntent>(
               onInvoke: (_) {
                 onTap?.call();
                 return null;
@@ -152,9 +199,33 @@ class TransportToggle extends StatelessWidget {
             ),
           },
           child: GestureDetector(
-            key: const Key('transport-toggle'),
+            key: widget.buttonKey,
             onTap: onTap,
-            child: Opacity(opacity: onTap == null ? .5 : 1, child: child),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Opacity(opacity: onTap == null ? .5 : 1, child: widget.child),
+                if (_focused)
+                  Positioned.fill(
+                    left: -3,
+                    top: -3,
+                    right: -3,
+                    bottom: -3,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        key: const Key('transport-focus'),
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: context.tokens.color(Tk.onSurface),
+                            width: 2,
+                          ),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

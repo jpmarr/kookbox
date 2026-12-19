@@ -8,10 +8,16 @@ import '../transport_parts.dart';
 import 'materials.dart';
 
 class NeoGelTransportBar extends StatelessWidget {
-  const NeoGelTransportBar(this.d, {super.key, this.scale = 1});
+  const NeoGelTransportBar(
+    this.d, {
+    super.key,
+    this.scale = 1,
+    this.compact = false,
+  });
 
   final TransportData d;
   final double scale;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -25,36 +31,35 @@ class NeoGelTransportBar extends StatelessWidget {
           if (d.onToggle != null)
             TransportToggle(
               d: d,
-              child: SizedBox(
-                width: 46 * scale,
-                height: 32 * scale,
-                child: GelSurface(
-                  kind: GelKind.candy,
-                  radius: 16 * scale,
-                  tint: d.paused ? t.color(Tk.accent) : glassWhite(t, .3),
-                  child: Center(
-                    child: Icon(
-                      d.paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
-                      size: 20 * scale,
-                      color: t.color(Tk.onAccent),
-                    ),
-                  ),
-                ),
+              child: _button(
+                t,
+                d.paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                d.paused ? t.color(Tk.accent) : glassWhite(t, .3),
               ),
             ),
-          if (d.onToggle != null && volume != null) SizedBox(width: 12 * scale),
+          if (d.onToggle != null && d.onSkip != null)
+            SizedBox(width: 8 * scale),
+          if (d.onSkip != null)
+            TransportSkip(
+              d: d,
+              child: _button(t, Icons.skip_next_rounded, glassWhite(t, .3)),
+            ),
+          if ((d.onToggle != null || d.onSkip != null) && volume != null)
+            SizedBox(width: 12 * scale),
           if (volume != null)
             Expanded(
               child: ValueListenableBuilder<int?>(
                 valueListenable: volume,
                 builder: (context, v, _) => Row(
                   children: [
-                    Icon(
-                      volumeIcon(v),
-                      size: 18 * scale,
-                      color: glassWhite(t, .7),
-                    ),
-                    SizedBox(width: 8 * scale),
+                    if (!compact) ...[
+                      Icon(
+                        volumeIcon(v),
+                        size: 18 * scale,
+                        color: glassWhite(t, .7),
+                      ),
+                      SizedBox(width: 8 * scale),
+                    ],
                     Expanded(
                       child: VolumeSlider(
                         d: d,
@@ -63,15 +68,16 @@ class NeoGelTransportBar extends StatelessWidget {
                         theme: _sliderTheme(context, t),
                       ),
                     ),
-                    SizedBox(
-                      width: 30 * scale,
-                      child: Text(
-                        v == null ? '–' : '$v',
-                        key: const Key('volume-value'),
-                        textAlign: TextAlign.right,
-                        style: figtree(12 * scale, 750, glassWhite(t, .85)),
+                    if (!compact)
+                      SizedBox(
+                        width: 30 * scale,
+                        child: Text(
+                          v == null ? '–' : '$v',
+                          key: const Key('volume-value'),
+                          textAlign: TextAlign.right,
+                          style: figtree(12 * scale, 750, glassWhite(t, .85)),
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -80,6 +86,19 @@ class NeoGelTransportBar extends StatelessWidget {
       ),
     );
   }
+
+  Widget _button(ThemeTokens t, IconData icon, Color tint) => SizedBox(
+    width: 46 * scale,
+    height: 32 * scale,
+    child: GelSurface(
+      kind: GelKind.candy,
+      radius: 16 * scale,
+      tint: tint,
+      child: Center(
+        child: Icon(icon, size: 20 * scale, color: t.color(Tk.onAccent)),
+      ),
+    ),
+  );
 
   SliderThemeData _sliderTheme(BuildContext context, ThemeTokens t) {
     final ink = t.color(Tk.onSurface);
@@ -119,6 +138,8 @@ class NeoGelTransportBar extends StatelessWidget {
   }
 }
 
+const _compactWidth = 320.0;
+
 class NeoGelDock extends StatelessWidget {
   const NeoGelDock(this.d, {super.key});
 
@@ -150,7 +171,19 @@ class NeoGelDock extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
       child: Row(
         children: [
-          Expanded(child: NeoGelTransportBar(transport, scale: 1.2)),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, c) {
+                final compact =
+                    transport.onSkip != null && c.maxWidth < _compactWidth;
+                return NeoGelTransportBar(
+                  transport,
+                  scale: compact ? 1 : 1.2,
+                  compact: compact,
+                );
+              },
+            ),
+          ),
           const SizedBox(width: 12),
           request,
         ],

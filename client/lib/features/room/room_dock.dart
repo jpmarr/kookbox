@@ -52,6 +52,7 @@ class RoomDock extends StatefulWidget {
     this.actorOf,
     this.canTransport = false,
     this.canVolume = false,
+    this.canSkip = false,
     this.clock = _wallClock,
   });
 
@@ -60,7 +61,7 @@ class RoomDock extends StatefulWidget {
   final VoidCallback onRequest;
   final String? self;
   final ActorLookup? actorOf;
-  final bool canTransport, canVolume;
+  final bool canTransport, canVolume, canSkip;
   final int Function() clock;
 
   @override
@@ -75,7 +76,7 @@ class _RoomDockState extends State<RoomDock> {
       tag: 'volume-error',
     ),
   );
-  var _toggling = false;
+  var _toggling = false, _skipping = false;
   Timer? _banEnds;
 
   RoomState get _room => widget.view.room;
@@ -130,6 +131,17 @@ class _RoomDockState extends State<RoomDock> {
     if (mounted) setState(() => _toggling = false);
   }
 
+  Future<void> _skip() async {
+    final entry = _room.nowPlaying;
+    if (entry == null || _skipping) return;
+    setState(() => _skipping = true);
+    await _command(
+      Command(skip: Skip(entryId: entry.id)),
+      'Could not skip ${entry.track.title}',
+    );
+    if (mounted) setState(() => _skipping = false);
+  }
+
   /// Rebuilds when a timed ban lifts, so the controls come back on their own.
   bool _banned() {
     _banEnds?.cancel();
@@ -152,7 +164,8 @@ class _RoomDockState extends State<RoomDock> {
     final banned = _banned();
     final toggle = widget.canTransport && !banned;
     final volume = widget.canVolume && !banned;
-    if (!toggle && !volume) return null;
+    final skip = widget.canSkip && !banned;
+    if (!toggle && !volume && !skip) return null;
     final status = pauseStatus(
       _room,
       self: widget.self,
@@ -170,6 +183,11 @@ class _RoomDockState extends State<RoomDock> {
       onVolume: _volume.drag,
       onVolumeEnd: (v) => unawaited(_volume.end(v)),
       onVolumeCancel: _volume.cancel,
+      onSkip: skip ? _skip : null,
+      skipReady:
+          _room.nowPlaying != null &&
+          !_skipping &&
+          _room.allows('skip', fallback: widget.canSkip),
     );
   }
 

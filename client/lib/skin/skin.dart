@@ -10,9 +10,11 @@ import '../fx/fx_cue.dart';
 export '../domain/poll.dart' show PollPhase;
 import '../motion/motion_profile.dart';
 import '../protocol/protocol.dart';
+import '../theme/art_palette.dart';
 import '../theme/core_tokens.dart';
 import '../theme/contrast.dart';
 import '../theme/tokens.dart';
+import 'skin_scope.dart';
 
 enum FxSlot { snow, sparkle, glow, petals, fireworks }
 
@@ -100,6 +102,8 @@ class TransportData {
     this.onVolume,
     this.onVolumeEnd,
     this.onVolumeCancel,
+    this.onSkip,
+    this.skipReady = false,
   });
 
   final bool paused;
@@ -115,11 +119,17 @@ class TransportData {
   final ValueChanged<int>? onVolume, onVolumeEnd;
   final VoidCallback? onVolumeCancel;
 
-  bool get hasControls => onToggle != null || volume != null;
+  /// Null hides the skip button; [skipReady] false disables it.
+  final VoidCallback? onSkip;
+  final bool skipReady;
+
+  bool get hasControls => onToggle != null || onSkip != null || volume != null;
 
   /// A stall blocks pausing, but never resuming.
   bool get canToggle =>
       onToggle != null && live && !busy && (paused || !stalled);
+
+  bool get canSkip => onSkip != null && live && skipReady;
 
   String? get status => !paused
       ? null
@@ -303,6 +313,7 @@ class ChartRowData {
     required this.title,
     this.subtitle = '',
     this.leading,
+    this.sourceBadge,
     this.onTap,
     this.onMore,
     this.numeralKey,
@@ -312,8 +323,9 @@ class ChartRowData {
   final int rank;
   final String title, subtitle;
 
-  /// An avatar or track glyph, already framed by [Skin.avatarFrame].
+  /// An avatar framed by [Skin.avatarFrame], or a track's [Skin.trackArt].
   final Widget? leading;
+  final Widget? sourceBadge;
   final VoidCallback? onTap;
   final VoidCallback? onMore;
 
@@ -545,6 +557,24 @@ abstract class Skin {
   Widget tabBar(BuildContext context, TabBarData d);
   Widget balloon(BuildContext context, BalloonData d);
   Widget avatarFrame(BuildContext context, AvatarData d);
+
+  Widget trackArt(BuildContext context, Track track, double size) =>
+      avatarFrame(
+        context,
+        AvatarData(
+          icon: Icons.music_note,
+          colour: context.tokens.color(Tk.avatar('blue')),
+          initial: '',
+          size: size,
+          image: track.artUrl.isEmpty
+              ? null
+              : ResizeImage.resizeIfNeeded(
+                  (size * 3).round(),
+                  null,
+                  artImage(track.artUrl),
+                ),
+        ),
+      );
   Widget chartRow(BuildContext context, ChartRowData d);
   Widget memberRow(BuildContext context, MemberRowData d);
   Widget libraryRow(BuildContext context, LibraryRowData d);

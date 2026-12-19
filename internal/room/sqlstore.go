@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/jpmarr/kookbox/internal/library"
@@ -98,8 +97,8 @@ func (s *SQLStore) Load(ctx context.Context, roomID int64) ([]*Entry, []int64, e
 				Track: Track{
 					ID: r.TrackID, Source: r.Source, SourceRef: canonicalRef(r.Source, r.SourceRef), Title: r.Title,
 					ArtistID: r.ArtistID.Int64, Artist: r.ArtistName.String, Album: r.AlbumTitle.String,
-					Duration: time.Duration(r.DurationMs) * time.Millisecond, Link: sourceLink(r.Source, r.SourceRef),
-					ArtID: artID(r.Source, r.ArtRef, r.AlbumID, r.AlbumArtPath), ArtRev: artRev(r.Source, r.AlbumArtRev),
+					Duration: time.Duration(r.DurationMs) * time.Millisecond, Link: store.SourceLink(r.Source, r.SourceRef),
+					ArtID: store.TrackArtID(r.Source, r.ArtRef, r.AlbumID, r.AlbumArtPath), ArtRev: store.TrackArtRev(r.Source, r.AlbumArtRev),
 				},
 				Kind:        Kind(r.Kind),
 				RequestedBy: r.RequestedBy.String,
@@ -131,8 +130,8 @@ func track(ctx context.Context, q *db.Queries, id int64) (Track, error) {
 	return Track{
 		ID: v.ID, Source: v.Source, SourceRef: canonicalRef(v.Source, v.SourceRef), Title: v.Title,
 		ArtistID: v.ArtistID.Int64, Artist: v.ArtistName.String, Album: v.AlbumTitle.String,
-		Duration: time.Duration(v.DurationMs) * time.Millisecond, Link: sourceLink(v.Source, v.SourceRef),
-		ArtID: artID(v.Source, v.ArtRef, v.AlbumID, v.AlbumArtPath), ArtRev: artRev(v.Source, v.AlbumArtRev),
+		Duration: time.Duration(v.DurationMs) * time.Millisecond, Link: store.SourceLink(v.Source, v.SourceRef),
+		ArtID: store.TrackArtID(v.Source, v.ArtRef, v.AlbumID, v.AlbumArtPath), ArtRev: store.TrackArtRev(v.Source, v.AlbumArtRev),
 		Pending: v.Admitted == 0,
 	}, nil
 }
@@ -152,30 +151,6 @@ func canonicalRef(source, ref string) string {
 		return ""
 	}
 	return ref
-}
-
-func artID(source string, ref sql.NullString, albumID sql.NullInt64, albumArt sql.NullString) string {
-	if source == library.Source {
-		if albumID.Valid && albumArt.Valid {
-			return strconv.FormatInt(albumID.Int64, 10)
-		}
-		return ""
-	}
-	return ref.String
-}
-
-func artRev(source string, rev sql.NullString) string {
-	if source == library.Source {
-		return rev.String
-	}
-	return ""
-}
-
-func sourceLink(source, ref string) string {
-	if source == "spotify" {
-		return "https://open.spotify.com/track/" + ref
-	}
-	return ""
 }
 
 // Draw implements Store.
@@ -310,8 +285,8 @@ func (s *SQLStore) AlbumTracks(ctx context.Context, source string, albumID int64
 		out[i] = Track{
 			ID: r.ID, Source: r.Source, SourceRef: canonicalRef(r.Source, r.SourceRef), Title: r.Title,
 			ArtistID: r.ArtistID.Int64, Artist: r.ArtistName.String, Album: r.AlbumTitle.String,
-			Duration: time.Duration(r.DurationMs) * time.Millisecond, Link: sourceLink(r.Source, r.SourceRef),
-			ArtID: artID(r.Source, r.ArtRef, r.AlbumID, r.AlbumArtPath), ArtRev: artRev(r.Source, r.AlbumArtRev),
+			Duration: time.Duration(r.DurationMs) * time.Millisecond, Link: store.SourceLink(r.Source, r.SourceRef),
+			ArtID: store.TrackArtID(r.Source, r.ArtRef, r.AlbumID, r.AlbumArtPath), ArtRev: store.TrackArtRev(r.Source, r.AlbumArtRev),
 		}
 	}
 	return out, nil

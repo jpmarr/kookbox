@@ -264,7 +264,8 @@ func goldens() map[string]*kookboxv1.Envelope {
 			Title:        "Zoë's Requests",
 			ParentAvatar: "mic:indigo",
 			Entries: []*kookboxv1.ChartEntry{
-				{Rank: 1, Id: "1", Name: "Jóga", Detail: "Björk — Homogenic", Caption: "3 requests", Value: 3, Track: &kookboxv1.TrackRef{Source: "local", Id: "1"}},
+				{Rank: 1, Id: "1", Name: "Jóga", Detail: "Björk — Homogenic", Caption: "3 requests", Value: 3, Track: &kookboxv1.TrackRef{Source: "local", Id: "1"},
+					TrackInfo: &kookboxv1.Track{Ref: &kookboxv1.TrackRef{Source: "local", Id: "1"}, Title: "Jóga", Artist: "Björk", Album: "Homogenic", ArtUrl: "/art/local/7?v=r1"}},
 				{Rank: 1, Id: "2", Name: "Hunter", Caption: "3 requests", Value: 3, Track: &kookboxv1.TrackRef{Source: "spotify", Id: "spotify:track:x"}},
 				{Rank: 3, Id: "u2", Name: "Narky", Avatar: "pets:pink", Caption: "Narky is shedding, on average, 0.005 tears per second", Value: 0.005},
 			},

@@ -103,6 +103,7 @@ class NeoGelChartRow extends StatelessWidget {
                         ],
                       ),
                     ),
+                    ?d.sourceBadge,
                     if (d.onTap != null)
                       Padding(
                         padding: const EdgeInsets.only(right: 10),
