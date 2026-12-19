@@ -474,8 +474,12 @@ void main() {
         );
         expect(identical(tile.evaluate().single, element), isTrue);
         expect(tester.getTopLeft(tile).dy, closeTo(rest, 1));
-        expect(tester.getSize(tile).height, lessThan(full * .7));
-        expect(find.byKey(const Key('star-rater')), findsNothing);
+        expect(tester.getSize(tile).height, lessThan(full * .8));
+        expect(
+          find.byKey(const Key('star-rater')).hitTestable(),
+          findsNothing,
+          reason: 'folded controls take no taps',
+        );
         expect(
           find.descendant(
             of: tile,
@@ -503,7 +507,13 @@ void main() {
           tester
               .hitTestOnBinding(below)
               .path
-              .any((e) => e.target == tester.renderObject(tile)),
+              .any(
+                (e) =>
+                    e.target ==
+                    tester.renderObject(
+                      find.byKey(const Key('now-playing-strip')),
+                    ),
+              ),
           isFalse,
           reason: 'the queue shows, and takes taps, below the strip',
         );
@@ -632,7 +642,7 @@ void main() {
       expect(find.byKey(const Key('star-rater')), findsOneWidget);
     });
 
-    testWidgets('$skin: scrolled, the new track slides up inside the pin', (
+    testWidgets('$skin: scrolled, a track change swaps the strip in place', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(400, 600);
@@ -663,18 +673,12 @@ void main() {
       expect(pin, findsOneWidget);
       Finder inPin(String text) =>
           find.descendant(of: pin, matching: find.textContaining(text));
-      expect(inPin('Song np'), findsWidgets);
+      expect(inPin('Song np'), findsNothing);
       expect(inPin('Song q0'), findsWidgets);
-      final shown = tester.getRect(
-        find.descendant(of: pin, matching: find.byType(ClipRect)).first,
-      );
-      expect(shown.top, closeTo(rest - (skin == 'neo-gel' ? 8 : 0), 30));
-      final rising = tester.getTopLeft(inPin('Song q0').first).dy;
-      await tester.pump(frame * 4);
       expect(
         tester.getTopLeft(inPin('Song q0').first).dy,
-        lessThan(rising),
-        reason: 'the incoming content slides up inside the frame',
+        lessThan(rest + 60),
+        reason: 'the new track shows in the strip at the top',
       );
       await settle(tester);
       expect(pin, findsNothing);

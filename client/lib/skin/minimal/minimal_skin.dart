@@ -409,7 +409,7 @@ class MinimalSkin extends Skin {
     final c = d.collapse.clamp(0.0, 1.0);
     Widget content(Widget w) => partOf(part.content, w);
     Widget extras(Widget w) => partOf(part.extras, w);
-    final tile = DecoratedBox(
+    return DecoratedBox(
       decoration: backing,
       child: Container(
         key: e == null || part != TilePart.full
@@ -421,15 +421,12 @@ class MinimalSkin extends Skin {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            folded(
-              c,
-              content(
-                Row(
-                  children: [
-                    Text('NOW PLAYING', style: _label(t)),
-                    if (e != null) SourceBadge(e.track),
-                  ],
-                ),
+            content(
+              Row(
+                children: [
+                  folded(c, Text('NOW PLAYING', style: _label(t))),
+                  if (e != null) SourceBadge(e.track),
+                ],
               ),
             ),
             content(
@@ -546,7 +543,6 @@ class MinimalSkin extends Skin {
         ),
       ),
     );
-    return topAligned(c, tile);
   }
 
   Widget _transportBar(

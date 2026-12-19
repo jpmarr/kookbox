@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -13,6 +14,7 @@ import '../../motion/motion_scope.dart';
 import '../../motion/queue_choreographer.dart';
 import '../../net/room_connection.dart';
 import '../../protocol/protocol.dart';
+import '../../skin/common.dart';
 import '../../skin/skin.dart';
 import '../../skin/skin_scope.dart';
 import '../../state/room_state.dart';
@@ -87,7 +89,6 @@ class _PlayQueueState extends State<PlayQueue>
   final _pinOffset = ValueNotifier<double>(0);
   final _pinnedNow = ValueNotifier<bool>(false);
   final _collapse = ValueNotifier<double>(0);
-  static const _collapseRange = 130.0;
   final _commented = <String, double>{};
   var _extentsVersion = 0;
   final _progress = ValueNotifier<double>(0);
@@ -178,12 +179,12 @@ class _PlayQueueState extends State<PlayQueue>
   void _onScroll() {
     final at = (_scroll.hasClients ? _scroll.offset : 0.0) - widget.padding.top;
     _pinOffset.value = at;
-    final past = switch (_slot.value) {
-      (final top, _) => at - top,
-      null => 0.0,
+    final (past, range) = switch (_slot.value) {
+      (final top, final height) => (at - top, math.max(130.0, height - 90)),
+      null => (0.0, 1.0),
     };
     _pinnedNow.value = _slot.value != null && past > 0;
-    _collapse.value = (past / _collapseRange).clamp(0.0, 1.0);
+    _collapse.value = (past / range).clamp(0.0, 1.0);
   }
 
   int? get _elapsed {
@@ -422,34 +423,20 @@ class _PlayQueueState extends State<PlayQueue>
     QueueEntry e, {
     bool effects = true,
     TilePart part = TilePart.full,
+    double collapse = 0,
   }) => _polled(
     e,
     effects: effects,
-    builder: (context, poll, failed) => ListenableBuilder(
-      listenable: Listenable.merge([_pinnedNow, _collapse]),
-      builder: (context, _) {
-        final collapse = effects ? _collapse.value : 0.0;
-        final tile = _playingPart(
-          e,
-          part,
-          pinned: _pinnedNow.value && effects,
-          collapse: collapse,
-          poll: poll,
-          failed: failed,
-        );
-        return GestureDetector(
-          key: const Key('now-playing-strip'),
-          behavior: HitTestBehavior.translucent,
-          onTap: collapse <= 0
-              ? null
-              : () => _scroll.animateTo(
-                  0,
-                  duration: MotionScope.of(context).profile.standard,
-                  curve: MotionScope.of(context).profile.move,
-                ),
-          child: tile,
-        );
-      },
+    builder: (context, poll, failed) => ValueListenableBuilder<bool>(
+      valueListenable: _pinnedNow,
+      builder: (context, pinned, _) => _playingPart(
+        e,
+        part,
+        pinned: pinned && effects,
+        collapse: collapse,
+        poll: poll,
+        failed: failed,
+      ),
     ),
   );
 
@@ -528,6 +515,7 @@ class _PlayQueueState extends State<PlayQueue>
       due: due,
       part: TilePart.content,
       live: false,
+      collapse: pinned ? _collapse.value : 0,
     ),
   };
 
@@ -572,6 +560,44 @@ class _PlayQueueState extends State<PlayQueue>
     required Map<String, int> due,
     TilePart part = TilePart.full,
     bool live = true,
+    double collapse = 0,
+  }) {
+    if (role == TileRole.playing && live) {
+      return ValueListenableBuilder<double>(
+        valueListenable: _collapse,
+        builder: (context, c, _) => _tileBody(
+          context,
+          e,
+          role,
+          flash,
+          due: due,
+          part: part,
+          live: live,
+          collapse: c,
+        ),
+      );
+    }
+    return _tileBody(
+      context,
+      e,
+      role,
+      flash,
+      due: due,
+      part: part,
+      live: live,
+      collapse: collapse,
+    );
+  }
+
+  Widget _tileBody(
+    BuildContext context,
+    QueueEntry e,
+    TileRole role,
+    double flash, {
+    required Map<String, int> due,
+    required TilePart part,
+    required bool live,
+    required double collapse,
   }) {
     final skin = context.skin;
     final List<String> notes;
@@ -601,7 +627,7 @@ class _PlayQueueState extends State<PlayQueue>
         );
       case TileRole.playing:
         notes = _notes(e);
-        child = _playing(e, effects: live, part: part);
+        child = _playing(e, effects: live, part: part, collapse: collapse);
       case TileRole.queued:
         final at = due[e.id];
         final clock = at == null ? null : _clockText(at);
@@ -655,7 +681,7 @@ class _PlayQueueState extends State<PlayQueue>
       onVote: (choice) => _vote(e, choice),
       child: child,
     );
-    return QueueTileChrome(
+    final chrome = QueueTileChrome(
       key: ValueKey('chrome-${e.id}'),
       notes: notes,
       moreAlignment: role == TileRole.playing
@@ -666,9 +692,26 @@ class _PlayQueueState extends State<PlayQueue>
         alignment: Alignment.topCenter,
         minHeight: 0,
         maxHeight: double.infinity,
+        fit: collapse > 0 ? OverflowBoxFit.deferToChild : OverflowBoxFit.max,
         child: role == TileRole.queued && e.dedication.isNotEmpty
             ? SizeReporter(onHeight: (h) => _sized(e.id, h), child: child)
             : child,
+      ),
+    );
+    if (role != TileRole.playing) return chrome;
+    return topAligned(
+      collapse,
+      GestureDetector(
+        key: const Key('now-playing-strip'),
+        behavior: HitTestBehavior.translucent,
+        onTap: collapse <= 0
+            ? null
+            : () => _scroll.animateTo(
+                0,
+                duration: MotionScope.of(context).profile.standard,
+                curve: MotionScope.of(context).profile.move,
+              ),
+        child: chrome,
       ),
     );
   }

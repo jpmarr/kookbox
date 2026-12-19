@@ -1139,60 +1139,16 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
                 height: frame.height,
                 extent: extent,
                 onlyPinned: true,
-                child: _advancePin(context, adv, frame, extras, u, g),
+                child: widget.layerBuilder!(
+                  context,
+                  _tiles[adv.to]!.entry,
+                  TileRole.playing,
+                  TileLayer.ghost,
+                  true,
+                  0,
+                ),
               ),
             ),
-        ],
-      ),
-    );
-  }
-
-  Widget _advancePin(
-    BuildContext context,
-    _Advance adv,
-    Rect frame,
-    _Extras extras,
-    double u,
-    double g,
-  ) {
-    final outgoing = adv.start.heights[adv.from]!;
-    Widget copy(String id, double top, double height, double opacity) =>
-        Positioned(
-          top: top,
-          left: 0,
-          right: 0,
-          height: height,
-          child: Opacity(
-            opacity: opacity,
-            child: widget.layerBuilder!(
-              context,
-              _tiles[id]!.entry,
-              TileRole.playing,
-              TileLayer.ghost,
-              true,
-              0,
-            ),
-          ),
-        );
-    return ClipRect(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          _decor(_frame(context, _tiles[adv.to]!.entry, pinned: true)),
-          if (adv.reduced) ...[
-            copy(adv.from, 0, outgoing, 1 - u),
-            copy(adv.to, 0, adv.end.heights[adv.to]!, u),
-          ] else ...[
-            copy(adv.from, -g * outgoing, outgoing, 1),
-            copy(adv.to, (1 - g) * outgoing, adv.end.heights[adv.to]!, 1),
-          ],
-          Positioned(
-            top: frame.height - extras.height,
-            left: 0,
-            right: 0,
-            height: extras.height,
-            child: _extras(context, extras),
-          ),
         ],
       ),
     );

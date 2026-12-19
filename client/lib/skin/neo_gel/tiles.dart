@@ -346,6 +346,7 @@ class NeoGelPlayingTile extends StatelessWidget {
     final t = context.tokens;
     final part = d.part;
     final c = d.collapse.clamp(0.0, 1.0);
+    final full = art;
     art = lerpDouble(art, 40 * scale, c)!;
     final bar = _progress(e);
     final elapsed = d.elapsedMs ?? 0, duration = e.track.durationMs;
@@ -390,6 +391,7 @@ class NeoGelPlayingTile extends StatelessWidget {
                   child: ArtThumb(
                     track: e.track,
                     size: art,
+                    decodeSize: full,
                     radius: 14 * scale,
                   ),
                 ),
@@ -403,19 +405,23 @@ class NeoGelPlayingTile extends StatelessWidget {
                 if (d.poll case final poll? when c > 0)
                   Padding(
                     padding: EdgeInsets.only(left: 8 * scale),
-                    child: Opacity(
-                      opacity: c,
-                      child: avatarOrPie(
-                        context,
-                        e,
-                        28 * scale,
-                        poll: PollData(
-                          keep: poll.keep,
-                          skip: poll.skip,
-                          remaining: poll.remaining,
-                          phase: poll.phase,
-                          presence: poll.presence,
-                          animate: false,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      widthFactor: c,
+                      child: Opacity(
+                        opacity: c,
+                        child: avatarOrPie(
+                          context,
+                          e,
+                          28 * scale,
+                          poll: PollData(
+                            keep: poll.keep,
+                            skip: poll.skip,
+                            remaining: poll.remaining,
+                            phase: poll.phase,
+                            presence: poll.presence,
+                            animate: false,
+                          ),
                         ),
                       ),
                     ),
@@ -481,11 +487,10 @@ class NeoGelPlayingTile extends StatelessWidget {
         ],
       ),
     );
-    final tile = Padding(
+    return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       child: part == TilePart.full ? surface(body) : body,
     );
-    return topAligned(c, tile);
   }
 
   Widget? _rater(BuildContext context, double scale) {
