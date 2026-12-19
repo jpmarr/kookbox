@@ -72,10 +72,9 @@ type requestPlan struct {
 	fills        []fill
 }
 
-// fill is a separator drawn into a gap by artist.
 type fill struct {
-	entry  *Entry
-	artist int64
+	entry     *Entry
+	gapArtist int64
 }
 
 // gap is the slot just before entry before, which needs a filler not by artist; joined is the dropped request that held it, if any.
@@ -234,7 +233,7 @@ func (r *Room) fillGaps(ctx context.Context, p *requestPlan, after *rules.Item) 
 			p.replacedOps.move(i, sep)
 		} else {
 			p.replacedOps.insert(i, sep)
-			p.fills = append(p.fills, fill{entry: sep, artist: gaps[k].artist})
+			p.fills = append(p.fills, fill{entry: sep, gapArtist: gaps[k].artist})
 		}
 	}
 	return nil
@@ -449,13 +448,13 @@ func (r *Room) donorSeparator(ctx context.Context, p *requestPlan, artist int64)
 		if f.entry.Track.ArtistID == artist {
 			continue
 		}
-		sub, err := r.separator(ctx, p, f.artist)
+		sub, err := r.separator(ctx, p, f.gapArtist)
 		if err != nil {
 			return nil, err
 		}
 		kind := opInsert
 		if sub == nil {
-			sub, kind = trailingFiller(p.up, f.artist), opMove
+			sub, kind = trailingFiller(p.up, f.gapArtist), opMove
 		}
 		if sub == nil {
 			continue
