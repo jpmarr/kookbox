@@ -1117,8 +1117,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 
 func (r *Room) ended(ctx context.Context, ev PlayerEvent) error {
 	takenOver := errors.Is(ev.Err, ErrTakenOver)
-	wasPlaying := r.playing == ev.EntryID
-	if wasPlaying {
+	if r.playing == ev.EntryID {
 		r.progressed(ev)
 		r.clearStall(r.playing)
 		r.playing, r.playingPos = "", nil
@@ -1133,9 +1132,7 @@ func (r *Room) ended(ctx context.Context, ev PlayerEvent) error {
 	switch {
 	case takenOver:
 		r.log.Info("playback taken over outside kookbox; pausing", "entry", ev.EntryID, "via", ev.Via)
-		if wasPlaying {
-			r.yieldTransport(ev.Via)
-		}
+		r.yieldTransport(ev.Via)
 	case ev.Err != nil:
 		r.failures++
 		r.log.Warn("track ended with an error", "entry", ev.EntryID, "err", ev.Err)
