@@ -634,7 +634,7 @@ class _PlayQueueState extends State<PlayQueue>
     return QueueTileChrome(
       key: ValueKey('chrome-${e.id}'),
       notes: notes,
-      moreAlignment: role == TileRole.playing
+      moreAlignment: role == TileRole.playing || e.dedication.isNotEmpty
           ? Alignment.topRight
           : Alignment.centerRight,
       quiet: pollRunning(e),
