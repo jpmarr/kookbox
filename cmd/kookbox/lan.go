@@ -13,7 +13,7 @@ func (o options) join() string {
 	if o.joinURL != "" {
 		return o.joinURL
 	}
-	if !isLocalhost(o.publicURL) || o.lanIP == nil {
+	if !isLocalhost(o.publicURL) || o.lanIP == nil || o.inDocker {
 		return o.publicURL
 	}
 	ip, ok := o.lanIP()
@@ -26,6 +26,9 @@ func (o options) join() string {
 func lanAddr(addr string) (port string, lookup func() (netip.Addr, bool)) {
 	host, port, _ := net.SplitHostPort(addr)
 	port = cmp.Or(port, "8080")
+	if strings.EqualFold(host, "localhost") {
+		host = "127.0.0.1"
+	}
 	if ip, err := netip.ParseAddr(strings.Trim(host, "[]")); err == nil && !ip.IsUnspecified() {
 		return port, func() (netip.Addr, bool) { return ip.Unmap(), !ip.IsLoopback() }
 	}
@@ -61,12 +64,12 @@ func detectLANIP() (netip.Addr, bool) {
 	return netip.Addr{}, false
 }
 
-func logJoin(log *slog.Logger, o options, inDocker bool) {
+func logJoin(log *slog.Logger, o options) {
 	if os.Getenv("KOOKBOX_INSECURE_COOKIES") != "" {
 		log.Warn("KOOKBOX_INSECURE_COOKIES is no longer used; remove it")
 	}
 	join := o.join()
-	if isLocalhost(join) || (inDocker && o.joinURL == "" && isLocalhost(o.publicURL)) {
+	if isLocalhost(join) {
 		log.Warn("phones can't reach this address; set KOOKBOX_JOIN_URL to http://<this computer's LAN IP>:<port>", "url", join)
 		return
 	}

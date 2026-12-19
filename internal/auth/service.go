@@ -193,13 +193,26 @@ func (s *Service) absURL(path string) string {
 	return strings.TrimSuffix(origin, "/") + path
 }
 
-func sessionToken(r *http.Request) (string, bool) {
+func hasSessionCookie(r *http.Request) bool {
+	_, err := r.Cookie(sessionCookie)
+	_, legacyErr := r.Cookie(legacyCookie)
+	return err == nil || legacyErr == nil
+}
+
+// cookieSession uses the first session cookie that is still valid, so a stale one can't hide a good legacy one.
+func (s *Service) cookieSession(w http.ResponseWriter, r *http.Request, now time.Time) (Principal, error) {
+	err := ErrUnauthenticated
 	for _, name := range []string{sessionCookie, legacyCookie} {
-		if c, err := r.Cookie(name); err == nil {
-			return c.Value, true
+		c, cerr := r.Cookie(name)
+		if cerr != nil {
+			continue
+		}
+		var p Principal
+		if p, err = s.session(w, r, c.Value, now); !errors.Is(err, ErrUnauthenticated) {
+			return p, err
 		}
 	}
-	return "", false
+	return Principal{}, err
 }
 
 func (s *Service) setCookie(w http.ResponseWriter, r *http.Request, value string, maxAge int) {
@@ -282,8 +295,7 @@ func (s *Service) DeviceActive(id string) bool {
 
 // Authenticate identifies the request's device session, sliding its expiry and refreshing the cookie on w.
 func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Principal, error) {
-	raw, ok := sessionToken(r)
-	if !ok {
+	if !hasSessionCookie(r) {
 		return s.devName(r)
 	}
 	ip := ClientIP(r, s.cfg.TrustedProxies)
@@ -291,7 +303,7 @@ func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Principa
 	if s.failures.blocked(ip, now) {
 		return Principal{}, ErrRateLimited
 	}
-	p, err := s.session(w, r, raw, now)
+	p, err := s.cookieSession(w, r, now)
 	if errors.Is(err, ErrUnauthenticated) && !errors.Is(err, errDisplayLapsed) {
 		s.failures.allow(ip, now)
 	}
@@ -330,7 +342,7 @@ func (s *Service) session(w http.ResponseWriter, r *http.Request, raw string, no
 			return Principal{}, errDisplayLapsed
 		}
 	}
-	if _, err := r.Cookie(sessionCookie); err != nil || now.Sub(time.UnixMilli(row.LastSeenAt)) >= slideEvery {
+	if c, err := r.Cookie(sessionCookie); err != nil || c.Value != raw || now.Sub(time.UnixMilli(row.LastSeenAt)) >= slideEvery {
 		n, err := s.st.TouchDevice(ctx, db.TouchDeviceParams{Now: now.UnixMilli(), ExpiresAt: now.Add(sessionTTL).UnixMilli(), ID: row.ID})
 		if err != nil {
 			return Principal{}, err

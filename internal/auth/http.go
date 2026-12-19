@@ -181,11 +181,10 @@ func (s *Service) RoomID(ctx context.Context, slug string) (int64, error) {
 }
 
 func (s *Service) optional(w http.ResponseWriter, r *http.Request) (*Principal, error) {
-	raw, ok := sessionToken(r)
-	if !ok {
+	if !hasSessionCookie(r) {
 		return nil, nil
 	}
-	p, err := s.session(w, r, raw, s.now())
+	p, err := s.cookieSession(w, r, s.now())
 	if errors.Is(err, ErrUnauthenticated) {
 		return nil, nil
 	}

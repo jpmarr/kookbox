@@ -122,8 +122,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	if opts.devAuth {
 		logger.Warn("dev auth enabled: anyone can sign in with any name and owns every room")
 	}
-	_, err = os.Stat("/.dockerenv")
-	logJoin(logger, opts, err == nil)
+	logJoin(logger, opts)
 	authn, err := auth.New(ctx, auth.Config{
 		Store: st, DevAuth: opts.devAuth, TrustedProxies: opts.trustedProxies, Logger: logger,
 		PublicURL: opts.publicURL, JoinURL: opts.join, DisablePasskeys: opts.disablePasskeys,
@@ -275,6 +274,7 @@ type options struct {
 	devProxy        *url.URL
 	allowedOrigins  []string
 	lanIP           func() (netip.Addr, bool)
+	inDocker        bool
 	port            string
 	forceBootstrap  bool
 	disablePasskeys bool
@@ -292,6 +292,8 @@ func optionsFromEnv(addr string) (options, error) {
 		joinURL:         os.Getenv("KOOKBOX_JOIN_URL"),
 	}
 	opts.port, opts.lanIP = lanAddr(addr)
+	_, err := os.Stat("/.dockerenv")
+	opts.inDocker = err == nil
 	if opts.publicURL == "" {
 		opts.publicURL = "http://localhost:" + opts.port
 	}

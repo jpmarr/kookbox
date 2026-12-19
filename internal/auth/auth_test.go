@@ -637,6 +637,15 @@ func TestSessionCookie(t *testing.T) {
 		t.Errorf("legacy cookie not expired: %+v", got)
 	}
 
+	req := httptest.NewRequest(http.MethodGet, "/api/me", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "stale"})
+	req.AddCookie(&http.Cookie{Name: legacyCookie, Value: session})
+	rec = httptest.NewRecorder()
+	f.h.ServeHTTP(rec, req)
+	if c := byName(rec.Result().Cookies())[sessionCookie]; c == nil || c.Value != session || !strings.Contains(rec.Body.String(), "Olive") {
+		t.Errorf("stale cookie hid a valid legacy one: %s %+v", rec.Body, rec.Result().Cookies())
+	}
+
 	got = byName(send(http.MethodDelete, "/api/session", &http.Cookie{Name: legacyCookie, Value: session}, ""))
 	if got[sessionCookie] == nil || got[sessionCookie].MaxAge >= 0 || got[legacyCookie] == nil || got[legacyCookie].MaxAge >= 0 {
 		t.Errorf("sign-out left a cookie: %+v", got)

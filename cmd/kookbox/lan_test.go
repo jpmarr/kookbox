@@ -21,6 +21,7 @@ func TestJoin(t *testing.T) {
 		{"none found", options{publicURL: local, lanIP: none, port: "8080"}, local},
 		{"explicit wins", options{publicURL: local, joinURL: "https://box.example.ts.net", lanIP: found, port: "8080"}, "https://box.example.ts.net"},
 		{"reachable public URL wins", options{publicURL: "http://10.0.0.5:8080", lanIP: found, port: "8080"}, "http://10.0.0.5:8080"},
+		{"docker can't see the LAN", options{publicURL: local, lanIP: found, port: "8080", inDocker: true}, local},
 	} {
 		if got := c.o.join(); got != c.want {
 			t.Errorf("%s: join %q, want %q", c.name, got, c.want)
@@ -43,6 +44,7 @@ func TestLANAddr(t *testing.T) {
 	}{
 		"192.168.1.9:9000": {"9000", "192.168.1.9", true},
 		"127.0.0.1:8080":   {"8080", "127.0.0.1", false},
+		"localhost:8080":   {"8080", "127.0.0.1", false},
 	} {
 		port, lookup := lanAddr(addr)
 		ip, ok := lookup()
@@ -64,17 +66,16 @@ func TestLogJoin(t *testing.T) {
 	local := "http://localhost:8080"
 	t.Setenv("KOOKBOX_INSECURE_COOKIES", "1")
 	for _, c := range []struct {
-		o      options
-		docker bool
-		want   []string
+		o    options
+		want []string
 	}{
-		{options{publicURL: local, lanIP: ip, port: "8080"}, false, []string{"no longer used", "phones on your network open http://192.168.1.20:8080"}},
-		{options{publicURL: local, lanIP: none, port: "8080"}, false, []string{"set KOOKBOX_JOIN_URL"}},
-		{options{publicURL: local, lanIP: ip, port: "8080"}, true, []string{"set KOOKBOX_JOIN_URL"}},
-		{options{publicURL: local, joinURL: "http://192.168.1.20:8080"}, true, []string{"open http://192.168.1.20:8080"}},
+		{options{publicURL: local, lanIP: ip, port: "8080"}, []string{"no longer used", "phones on your network open http://192.168.1.20:8080"}},
+		{options{publicURL: local, lanIP: none, port: "8080"}, []string{"set KOOKBOX_JOIN_URL"}},
+		{options{publicURL: local, lanIP: ip, port: "8080", inDocker: true}, []string{"set KOOKBOX_JOIN_URL"}},
+		{options{publicURL: local, joinURL: "http://192.168.1.20:8080", inDocker: true}, []string{"open http://192.168.1.20:8080"}},
 	} {
 		var out strings.Builder
-		logJoin(slog.New(slog.NewTextHandler(&out, nil)), c.o, c.docker)
+		logJoin(slog.New(slog.NewTextHandler(&out, nil)), c.o)
 		for _, want := range c.want {
 			if !strings.Contains(out.String(), want) {
 				t.Errorf("%+v: log %q lacks %q", c.o, out.String(), want)
