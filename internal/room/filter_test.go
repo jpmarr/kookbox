@@ -146,3 +146,42 @@ func TestRetaggingPrunesFillerOutsideTheFilter(t *testing.T) {
 		checkModel(t, f.r, f.sub)
 	})
 }
+
+func TestWidens(t *testing.T) {
+	for _, c := range []struct {
+		old, next TagFilter
+		want      bool
+	}{
+		{TagFilter{}, TagFilter{}, false},
+		{TagFilter{}, TagFilter{Only: []string{"a"}}, false},
+		{TagFilter{Only: []string{"a"}}, TagFilter{}, true},
+		{TagFilter{Only: []string{"a"}}, TagFilter{Only: []string{"a", "b"}}, true},
+		{TagFilter{Only: []string{"a", "b"}}, TagFilter{Only: []string{"a"}}, false},
+		{TagFilter{Never: []string{"a"}}, TagFilter{}, true},
+		{TagFilter{}, TagFilter{Never: []string{"a"}}, false},
+	} {
+		if got := widens(c.old, c.next); got != c.want {
+			t.Errorf("widens(%v, %v) = %v", c.old, c.next, got)
+		}
+	}
+}
+
+func TestNarrowingTagFilterKeepsFillerThatStillFits(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := quotaRoomN(t, nil, 5)
+		up, before := f.upcomingTracks(t), stateOf(t, f.r).upcoming
+		f.setFilter(t, nil, nil)
+		if now := stateOf(t, f.r).upcoming; !slices.Equal(now, before) {
+			t.Fatalf("an unchanged filter redrew the queue: %v -> %v", before, now)
+		}
+		f.store.mu.Lock()
+		f.store.tags[up[4]] = []string{"loud"}
+		f.store.mu.Unlock()
+		f.setFilter(t, nil, []string{"loud"})
+		now := stateOf(t, f.r).upcoming
+		if !slices.Equal(now[:4], before[:4]) || slices.Contains(f.upcomingTracks(t), up[4]) {
+			t.Fatalf("narrowing touched filler that still fits or kept the excluded one: %v -> %v", before, now)
+		}
+		checkModel(t, f.r, f.sub)
+	})
+}

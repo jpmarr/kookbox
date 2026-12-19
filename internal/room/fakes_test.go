@@ -48,13 +48,14 @@ type memStore struct {
 	themeErr    error
 	themeSaves  int
 
-	events   []StoredEvent
-	eventErr error
-	packs    map[string]bool
-	tags     map[int64][]string
-	seasonal map[string]bool
-	filter   TagFilter
-	known    map[string]bool
+	events     []StoredEvent
+	eventErr   error
+	packs      map[string]bool
+	tags       map[int64][]string
+	seasonal   map[string]bool
+	filter     TagFilter
+	known      map[string]bool
+	setFilters int
 }
 
 func newMemStore(n int, dur time.Duration) *memStore {
@@ -991,18 +992,22 @@ func (m *memStore) TagFilter(context.Context, int64) (TagFilter, error) {
 	return TagFilter{Only: slices.Clone(m.filter.Only), Never: slices.Clone(m.filter.Never)}, nil
 }
 
-func (m *memStore) SetTagFilter(_ context.Context, _ int64, f TagFilter) error {
+func (m *memStore) SetTagFilter(ctx context.Context, roomID int64, f TagFilter, s Season, skip []string, now time.Time) (TagFilter, int, error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	if m.known != nil {
 		for _, t := range slices.Concat(f.Only, f.Never) {
 			if !m.known[t] {
-				return ErrUnknownTag{Tag: t}
+				m.mu.Unlock()
+				return TagFilter{}, 0, ErrUnknownTag{Tag: t}
 			}
 		}
 	}
+	old := m.filter
 	m.filter = f
-	return nil
+	m.setFilters++
+	m.mu.Unlock()
+	n, err := m.FilterMatches(ctx, roomID, s, skip, now)
+	return old, n, err
 }
 
 func (m *memStore) FilterMatches(_ context.Context, _ int64, s Season, skip []string, now time.Time) (int, error) {

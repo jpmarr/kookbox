@@ -517,6 +517,35 @@ void main() {
       expect(find.byKey(const Key('filler-never-loud')), findsOneWidget);
     });
 
+    testWidgets('a failed tag list says so and retries', (tester) async {
+      wide(tester);
+      final browser = await openAdmin(
+        tester,
+        at: '/admin/main?tab=filler',
+        filter: pb.RoomTagFilterResult(matching: 2),
+      );
+      final t = browser.transports.single;
+      t.answer = (c) => c.hasListTags()
+          ? pb.Result(
+              error: pb.Error(
+                code: pb.ErrorCode.ERROR_CODE_UNAVAILABLE,
+                detail: 'down',
+              ),
+            )
+          : c.hasGetRoomTagFilter()
+          ? pb.Result(getRoomTagFilter: pb.RoomTagFilterResult(matching: 2))
+          : null;
+      t.pushEvent(pb.Event(roomId: 'main', tagsChanged: pb.TagsChanged()));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('filler-tags-failed')), findsOneWidget);
+      t.answer = (c) => c.hasListTags()
+          ? pb.Result(listTags: pb.ListTagsResult(tags: tags))
+          : null;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('filler-tags-failed')), findsNothing);
+    });
+
     testWidgets('refetches on tag and event changes, keeping a draft', (
       tester,
     ) async {
@@ -532,7 +561,9 @@ void main() {
       await tester.pumpAndSettle();
       t.pushEvent(pb.Event(roomId: 'main', tagsChanged: pb.TagsChanged()));
       await tester.pumpAndSettle();
-      expect(t.sent.where((c) => c.hasGetRoomTagFilter()).length, before + 2);
+      t.pushEvent(pb.Event(roomId: 'main', unbanned: pb.Unbanned()));
+      await tester.pumpAndSettle();
+      expect(t.sent.where((c) => c.hasGetRoomTagFilter()).length, before + 3);
       expect(find.byKey(const Key('filler-only-kids')), findsOneWidget);
     });
   });

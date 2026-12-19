@@ -159,8 +159,9 @@ type Store interface {
 	// Unfit splits off the tracks a seasonal tag holds back and those the room's tag filter keeps out.
 	Unfit(ctx context.Context, roomID int64, trackIDs []int64, s Season) (outOfSeason, filtered []int64, err error)
 	TagFilter(ctx context.Context, roomID int64) (TagFilter, error)
-	// SetTagFilter fails with ErrUnknownTag, naming the tag, when a tag doesn't exist.
-	SetTagFilter(ctx context.Context, roomID int64, f TagFilter) error
+	// SetTagFilter returns the filter it replaced and FilterMatches for the new one; it fails with ErrUnknownTag
+	// when a tag doesn't exist.
+	SetTagFilter(ctx context.Context, roomID int64, f TagFilter, s Season, skipSources []string, now time.Time) (old TagFilter, matching int, err error)
 	// FilterMatches counts the library tracks the room could draw as filler, ignoring the shuffle cycle and queue.
 	FilterMatches(ctx context.Context, roomID int64, s Season, skipSources []string, now time.Time) (int, error)
 	// QuotaUses returns charges after since, oldest first.

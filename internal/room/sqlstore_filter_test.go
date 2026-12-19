@@ -10,7 +10,7 @@ import (
 
 func setFilter(t *testing.T, s *SQLStore, roomID int64, f TagFilter) {
 	t.Helper()
-	if err := s.SetTagFilter(context.Background(), roomID, f); err != nil {
+	if _, _, err := s.SetTagFilter(context.Background(), roomID, f, Season{}, nil, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -148,7 +148,7 @@ func TestSQLTagFilterRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	tagTracks(t, st, "rock", false, ids[0])
 	tagTracks(t, st, "loud", false, ids[0])
-	err := s.SetTagFilter(ctx, roomID, TagFilter{Only: []string{"rock", "nope"}})
+	_, _, err := s.SetTagFilter(ctx, roomID, TagFilter{Only: []string{"rock", "nope"}}, Season{}, nil, time.Now())
 	var unknown ErrUnknownTag
 	if !errors.As(err, &unknown) || unknown.Tag != "nope" {
 		t.Fatalf("unknown tag: %v", err)
@@ -157,8 +157,12 @@ func TestSQLTagFilterRoundTrip(t *testing.T) {
 		t.Fatalf("failed set left %v %v", f, err)
 	}
 	setFilter(t, s, roomID, TagFilter{Only: []string{"rock"}, Never: []string{"loud"}})
+	old, n, err := s.SetTagFilter(ctx, roomID, TagFilter{Only: []string{"rock"}}, Season{}, nil, time.Now())
+	if err != nil || !slices.Equal(old.Never, []string{"loud"}) || n != 1 {
+		t.Fatalf("replaced %v matching %d: %v", old, n, err)
+	}
 	f, err := s.TagFilter(ctx, roomID)
-	if err != nil || !slices.Equal(f.Only, []string{"rock"}) || !slices.Equal(f.Never, []string{"loud"}) {
+	if err != nil || !slices.Equal(f.Only, []string{"rock"}) || len(f.Never) != 0 {
 		t.Fatalf("filter %v %v", f, err)
 	}
 }

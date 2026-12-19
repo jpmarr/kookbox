@@ -22,7 +22,11 @@ final roomTagFilterProvider = FutureProvider.autoDispose
       if (!live) return Completer<pb.RoomTagFilterResult>().future;
       ref.listen(roomProvider(roomId), (_, next) {
         switch (next.event?.whichBody()) {
-          case pb.Event_Body.tagsChanged || pb.Event_Body.roomEventsChanged:
+          case pb.Event_Body.tagsChanged ||
+              pb.Event_Body.roomEventsChanged ||
+              pb.Event_Body.banned ||
+              pb.Event_Body.unbanned ||
+              pb.Event_Body.musicAdded:
             ref.invalidateSelf();
           default:
         }
@@ -159,11 +163,11 @@ class _FillerTabState extends ConsumerState<FillerTab> {
         _ => const Center(child: CircularProgressIndicator()),
       };
     }
-    final known = ref.watch(libraryTagsProvider(roomId)).value ?? const [];
-    return _body(known);
+    final tags = ref.watch(libraryTagsProvider(roomId));
+    return _body(tags.value ?? const [], tagsFailed: tags.hasError);
   }
 
-  Widget _body(List<pb.LibraryTag> known) {
+  Widget _body(List<pb.LibraryTag> known, {required bool tagsFailed}) {
     final muted = context.tokens.color(Tk.onSurface).withValues(alpha: .65);
     final seasonal = {
       for (final t in known)
@@ -183,6 +187,21 @@ class _FillerTabState extends ConsumerState<FillerTab> {
           'draws; requests are never filtered.',
           style: TextStyle(color: muted),
         ),
+        if (tagsFailed)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Row(
+              key: const Key('filler-tags-failed'),
+              children: [
+                const Expanded(child: Text("Couldn't load the library tags")),
+                TextButton(
+                  onPressed: () =>
+                      ref.invalidate(libraryTagsProvider(widget.roomId)),
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
+          ),
         const SizedBox(height: 16),
         _list(
           FilterList.only,
@@ -203,9 +222,9 @@ class _FillerTabState extends ConsumerState<FillerTab> {
         ),
         const SizedBox(height: 12),
         Text(
-          'Events only bring in tracks this filter allows. To let a seasonal '
-          "event's tracks play, add its tag to the list above; they still "
-          'wait for the event.',
+          'Events only bring in tracks this filter allows, and Never always '
+          "wins. When Only play is in use, add a seasonal event's tag to it "
+          'to let its tracks play while the event is on.',
           style: TextStyle(color: muted, fontSize: 13),
         ),
         const SizedBox(height: 16),

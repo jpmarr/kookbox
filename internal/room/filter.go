@@ -92,7 +92,14 @@ func (r *Room) getTagFilter(m msgGetTagFilter) {
 		m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
 		return
 	}
-	m.reply <- r.fillFilter(m.ctx, m.out, f)
+	n, err := r.cfg.Store.FilterMatches(m.ctx, r.cfg.ID, Season{Tags: r.ov.tags}, r.unplayable(m.ctx), time.Now())
+	if err != nil {
+		r.log.Error("counting tag filter matches", "err", err)
+		m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
+		return
+	}
+	fillFilter(m.out, f, n)
+	m.reply <- nil
 }
 
 func (r *Room) setTagFilter(ctx context.Context, m msgSetTagFilter) error {
@@ -105,7 +112,8 @@ func (r *Room) setTagFilter(ctx context.Context, m msgSetTagFilter) error {
 		return nil
 	}
 	var unknown ErrUnknownTag
-	switch err := r.cfg.Store.SetTagFilter(m.ctx, r.cfg.ID, m.filter); {
+	old, matching, err := r.cfg.Store.SetTagFilter(m.ctx, r.cfg.ID, m.filter, Season{Tags: r.ov.tags}, r.unplayable(ctx), time.Now())
+	switch {
 	case errors.As(err, &unknown):
 		m.reply <- invalidErr("there is no library tag " + unknown.Tag)
 		return nil
@@ -114,19 +122,20 @@ func (r *Room) setTagFilter(ctx context.Context, m msgSetTagFilter) error {
 		m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
 		return nil
 	}
-	m.reply <- r.fillFilter(m.ctx, m.out, m.filter)
+	fillFilter(m.out, m.filter, matching)
+	m.reply <- nil
 	r.broadcastUnsequenced(func(ev *kookboxv1.Event) {
 		ev.Body = &kookboxv1.Event_TagsChanged{TagsChanged: &kookboxv1.TagsChanged{}}
 	}, gateway.Subscription.Tags)
-	return r.reseason(ctx, true, true)
+	return r.reseason(ctx, widens(old, m.filter), true)
 }
 
-func (r *Room) fillFilter(ctx context.Context, out *kookboxv1.RoomTagFilterResult, f TagFilter) *kookboxv1.Error {
-	n, err := r.cfg.Store.FilterMatches(ctx, r.cfg.ID, Season{Tags: r.ov.tags}, r.unplayable(ctx), time.Now())
-	if err != nil {
-		r.log.Error("counting tag filter matches", "err", err)
-		return rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
-	}
-	out.Only, out.Never, out.Matching = slices.Sorted(slices.Values(f.Only)), slices.Sorted(slices.Values(f.Never)), uint32(n)
-	return nil
+// widens reports whether next can let in a track old kept out.
+func widens(old, next TagFilter) bool {
+	gained := len(old.Only) > 0 && (len(next.Only) == 0 || slices.ContainsFunc(next.Only, func(t string) bool { return !slices.Contains(old.Only, t) }))
+	return gained || slices.ContainsFunc(old.Never, func(t string) bool { return !slices.Contains(next.Never, t) })
+}
+
+func fillFilter(out *kookboxv1.RoomTagFilterResult, f TagFilter, matching int) {
+	out.Only, out.Never, out.Matching = slices.Sorted(slices.Values(f.Only)), slices.Sorted(slices.Values(f.Never)), uint32(matching)
 }

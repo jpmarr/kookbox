@@ -228,6 +228,7 @@ class _AdminPageState extends ConsumerState<AdminPage> {
                                           formDirty: _formDirty,
                                         ),
                                         AdminTab.filler => FillerTab(
+                                          key: ValueKey(roomId),
                                           roomId: roomId,
                                           dirty: _fillerDirty,
                                         ),

@@ -152,7 +152,11 @@ func (s *SQLStore) Unfit(ctx context.Context, roomID int64, trackIDs []int64, se
 
 // TagFilter implements Store.
 func (s *SQLStore) TagFilter(ctx context.Context, roomID int64) (TagFilter, error) {
-	rows, err := s.st.ListRoomTagFilter(ctx, roomID)
+	return tagFilter(ctx, s.st.Queries, roomID)
+}
+
+func tagFilter(ctx context.Context, q *db.Queries, roomID int64) (TagFilter, error) {
+	rows, err := q.ListRoomTagFilter(ctx, roomID)
 	f := TagFilter{Only: []string{}, Never: []string{}}
 	for _, r := range rows {
 		if r.Exclude != 0 {
@@ -165,8 +169,12 @@ func (s *SQLStore) TagFilter(ctx context.Context, roomID int64) (TagFilter, erro
 }
 
 // SetTagFilter implements Store.
-func (s *SQLStore) SetTagFilter(ctx context.Context, roomID int64, f TagFilter) error {
-	return s.tx(ctx, func(q *db.Queries) error {
+func (s *SQLStore) SetTagFilter(ctx context.Context, roomID int64, f TagFilter, season Season, skipSources []string, now time.Time) (old TagFilter, matching int, err error) {
+	err = s.tx(ctx, func(q *db.Queries) error {
+		var err error
+		if old, err = tagFilter(ctx, q, roomID); err != nil {
+			return err
+		}
 		if err := q.ClearRoomTagFilter(ctx, roomID); err != nil {
 			return err
 		}
@@ -181,13 +189,19 @@ func (s *SQLStore) SetTagFilter(ctx context.Context, roomID int64, f TagFilter) 
 				}
 			}
 		}
-		return nil
+		matching, err = s.filterMatches(ctx, q, roomID, season, skipSources, now)
+		return err
 	})
+	return old, matching, err
 }
 
 // FilterMatches implements Store.
 func (s *SQLStore) FilterMatches(ctx context.Context, roomID int64, season Season, skipSources []string, now time.Time) (int, error) {
-	n, err := s.st.CountRoomFilterMatches(ctx, db.CountRoomFilterMatchesParams{
+	return s.filterMatches(ctx, s.st.Queries, roomID, season, skipSources, now)
+}
+
+func (s *SQLStore) filterMatches(ctx context.Context, q *db.Queries, roomID int64, season Season, skipSources []string, now time.Time) (int, error) {
+	n, err := q.CountRoomFilterMatches(ctx, db.CountRoomFilterMatchesParams{
 		RoomID: roomID, Now: now.UnixMilli(), Sources: s.sources(), SkipSources: jsonList(skipSources), SeasonTags: jsonList(season.Tags),
 	})
 	return int(n), err
