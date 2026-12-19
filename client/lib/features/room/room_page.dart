@@ -217,7 +217,11 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                           ),
                           _MenuItem.theme => context.go(adminPath(roomId)),
                           _MenuItem.spotify =>
-                            showSpotifySettings(context, roomId).then(
+                            showSpotifySettings(
+                              context,
+                              roomId,
+                              send: room.send,
+                            ).then(
                               (_) =>
                                   ref.invalidate(roomSpotifyProvider(roomId)),
                             ),

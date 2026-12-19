@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -88,6 +89,8 @@ type fakeConnect struct {
 	// progress, if set, replaces the fixed 1 s position; volume is reported when set.
 	progress func() int64
 	volume   *int
+	// scope, if set, replaces the playback-only grant.
+	scope string
 }
 
 func (d *fakeConnect) record(s string) {
@@ -163,8 +166,10 @@ func fakeSpotifyAPI(t *testing.T, dev *fakeConnect) *httptest.Server {
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /accounts/api/token", func(w http.ResponseWriter, _ *http.Request) {
-		writeAPI(w, http.StatusOK, map[string]any{"access_token": "access", "refresh_token": "refresh", "expires_in": 3600,
-			"scope": "user-read-playback-state user-modify-playback-state"})
+		dev.mu.Lock()
+		scope := cmp.Or(dev.scope, spotify.RequiredScopes)
+		dev.mu.Unlock()
+		writeAPI(w, http.StatusOK, map[string]any{"access_token": "access", "refresh_token": "refresh", "expires_in": 3600, "scope": scope})
 	})
 	mux.HandleFunc("GET /v1/tracks/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if r.PathValue("id") != testTrackID {
@@ -180,6 +185,7 @@ func fakeSpotifyAPI(t *testing.T, dev *fakeConnect) *httptest.Server {
 		writeAPI(w, http.StatusOK, map[string]any{"devices": []any{map[string]any{"id": "dev-1", "name": "Mac", "type": "Computer"}}})
 	})
 	dev.routes(mux)
+	playlistRoutes(mux)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv

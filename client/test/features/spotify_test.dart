@@ -5,6 +5,7 @@ import 'package:kookbox_client/protocol/protocol.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/app.dart';
+import '../support/fakes.dart';
 
 const _link = 'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT';
 
@@ -450,6 +451,245 @@ void main() {
       await tester.tap(find.byKey(const Key('room-menu')));
       await tester.pumpAndSettle();
       expect(find.text('Spotify'), findsNothing);
+    });
+
+    Future<FakeBrowser> pumpLinked(
+      WidgetTester tester, {
+      required bool playlists,
+      void Function(FakeBrowser b)? more,
+    }) async {
+      final browser = await pumpApp(
+        tester,
+        setUp: (b) {
+          b
+            ..serverOwner = true
+            ..on(
+              'GET /api/rooms/main/spotify',
+              (_) => const ApiResponse(200, {'configured': true}),
+            )
+            ..on(
+              'GET /api/spotify',
+              (_) => ApiResponse(200, {
+                'configured': true,
+                'clientId': '0123456789abcdef0123456789abcdef',
+                'linked': true,
+                'termsAcked': true,
+                'linkHere': true,
+                'playlistsGranted': playlists,
+              }),
+            )
+            ..on(
+              'GET /api/rooms/main/spotify/devices',
+              (_) => const ApiResponse(200, {'devices': []}),
+            );
+          more?.call(b);
+        },
+      );
+      await tester.pumpAndSettle();
+      await goLive(tester, browser.transports.single);
+      await tester.tap(find.byKey(const Key('room-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Spotify'));
+      await tester.pumpAndSettle();
+      return browser;
+    }
+
+    testWidgets('a link without playlist access asks to link again', (
+      tester,
+    ) async {
+      await pumpLinked(tester, playlists: false);
+      expect(find.byKey(const Key('spotify-playlists-relink')), findsOneWidget);
+      expect(find.byKey(const Key('spotify-import')), findsNothing);
+    });
+
+    testWidgets('the owner imports an own playlist with tags', (tester) async {
+      var state = <String, Object?>{'state': 'idle'};
+      final browser = await pumpLinked(
+        tester,
+        playlists: true,
+        more: (b) => b
+          ..on(
+            'GET /api/spotify/imports/current',
+            (_) => ApiResponse(200, state),
+          )
+          ..on(
+            'GET /api/spotify/playlists?offset=0',
+            (_) => const ApiResponse(200, {
+              'playlists': [
+                {
+                  'id': 'mine',
+                  'name': 'Party',
+                  'owner': 'Me',
+                  'tracks': 150,
+                  'importable': true,
+                },
+                {
+                  'id': 'theirs',
+                  'name': 'Hits',
+                  'owner': 'Friend',
+                  'tracks': 20,
+                  'importable': false,
+                },
+              ],
+              'more': false,
+            }),
+          )
+          ..on('POST /api/spotify/imports', (_) {
+            state = {
+              'id': 1,
+              'state': 'running',
+              'playlist': 'Party',
+              'tags': ['party', 'summer'],
+              'total': 150,
+              'done': 0,
+            };
+            return ApiResponse(202, state);
+          }),
+      );
+      final t = browser.transports.single;
+      t.answer = (c) => c.hasListTags()
+          ? Result(
+              listTags: ListTagsResult(
+                tags: [LibraryTag(name: 'party', tracks: 5)],
+              ),
+            )
+          : null;
+      await tester.tap(find.byKey(const Key('spotify-import')));
+      await tester.pumpAndSettle();
+
+      ButtonStyleButton start() => tester.widget<ButtonStyleButton>(
+        find.byKey(const Key('spotify-import-start')),
+      );
+      expect(start().onPressed, isNull);
+      expect(
+        tester
+            .widget<ListTile>(find.byKey(const Key('spotify-playlist-theirs')))
+            .enabled,
+        isFalse,
+      );
+      expect(find.textContaining("Spotify won't share it"), findsOneWidget);
+      await tester.tap(find.byKey(const Key('spotify-playlist-open-theirs')));
+      expect(browser.opened, ['https://open.spotify.com/playlist/theirs']);
+      await tester.tap(find.byKey(const Key('spotify-playlist-mine')));
+      await tester.tap(find.byKey(const Key('spotify-import-tag-party')));
+      await tester.enterText(
+        find.byKey(const Key('spotify-import-new-tag')),
+        'Summer!',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('spotify-import-tag-summer')),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(find.byKey(const Key('spotify-import-start')));
+      await tester.tap(find.byKey(const Key('spotify-import-start')));
+      await tester.pumpAndSettle();
+      expect(browser.bodies['POST /api/spotify/imports'], [
+        {
+          'playlist': 'mine',
+          'tags': ['party', 'summer'],
+        },
+      ]);
+      expect(find.text('Read 0 of 150 tracks'), findsOneWidget);
+
+      state = {
+        'id': 1,
+        'state': 'done',
+        'playlist': 'Party',
+        'tags': ['party', 'summer'],
+        'total': 150,
+        'done': 150,
+        'added': 147,
+        'existing': 1,
+        'skipped': 2,
+      };
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Imported. Added 147, 1 already in the library, 2 skipped.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('spotify-import-cancel')), findsNothing);
+    });
+
+    testWidgets('a pasted link the server refuses shows why', (tester) async {
+      await pumpLinked(
+        tester,
+        playlists: true,
+        more: (b) => b
+          ..on(
+            'GET /api/spotify/imports/current',
+            (_) => const ApiResponse(200, {'state': 'idle'}),
+          )
+          ..on(
+            'GET /api/spotify/playlists?offset=0',
+            (_) => const ApiResponse(200, {'playlists': [], 'more': false}),
+          )
+          ..on(
+            'POST /api/spotify/imports',
+            (_) => const ApiResponse(422, {
+              'error': 'Spotify only lets Kookbox read playlists this account owns or collaborates on.',
+            }),
+          ),
+      );
+      await tester.tap(find.byKey(const Key('spotify-import')));
+      await tester.pumpAndSettle();
+      expect(find.text('This account has no playlists.'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('spotify-import-link')),
+        'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M',
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('spotify-import-start')));
+      await tester.tap(find.byKey(const Key('spotify-import-start')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Spotify only lets Kookbox read playlists this account owns or collaborates on.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('reopening shows a running import, which can be stopped', (
+      tester,
+    ) async {
+      var state = <String, Object?>{
+        'id': 4,
+        'state': 'running',
+        'playlist': 'Party',
+        'total': 300,
+        'done': 100,
+        'added': 90,
+      };
+      final browser = await pumpLinked(
+        tester,
+        playlists: true,
+        more: (b) => b
+          ..on(
+            'GET /api/spotify/imports/current',
+            (_) => ApiResponse(200, state),
+          )
+          ..on(
+            'GET /api/spotify/playlists?offset=0',
+            (_) => const ApiResponse(200, {'playlists': [], 'more': false}),
+          )
+          ..on('DELETE /api/spotify/imports/current?id=4', (_) {
+            state = {...state, 'state': 'cancelled'};
+            return const ApiResponse(204);
+          }),
+      );
+      await tester.tap(find.byKey(const Key('spotify-import')));
+      await tester.pumpAndSettle();
+      expect(find.text('Read 100 of 300 tracks'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('spotify-import-cancel')));
+      await tester.pumpAndSettle();
+      expect(
+        browser.calls,
+        contains('DELETE /api/spotify/imports/current?id=4'),
+      );
+      expect(find.text('Stopped. Added 90.'), findsOneWidget);
     });
   });
 }

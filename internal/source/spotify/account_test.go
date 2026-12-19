@@ -111,8 +111,22 @@ func TestScopeChecks(t *testing.T) {
 	fx.f.scope = Scopes + " streaming user-read-email"
 	fx.link(t)
 	st, _ := fx.a.Status(context.Background())
-	if strings.Join(st.ExtraScopes, " ") != "streaming user-read-email" {
-		t.Fatalf("ExtraScopes = %v", st.ExtraScopes)
+	if strings.Join(st.ExtraScopes, " ") != "streaming user-read-email" || !st.PlaylistsGranted {
+		t.Fatalf("status = %+v", st)
+	}
+}
+
+func TestPlaybackOnlyLinkStillWorks(t *testing.T) {
+	fx := newFixture(t)
+	fx.f.scope = RequiredScopes
+	fx.link(t)
+	*fx.now = fx.now.Add(time.Hour)
+	if _, _, err := fx.a.token(context.Background()); err != nil {
+		t.Fatalf("token err = %v", err)
+	}
+	st, _ := fx.a.Status(context.Background())
+	if !st.Linked || st.RelinkNeeded || st.PlaylistsGranted || len(st.ExtraScopes) != 0 {
+		t.Fatalf("status = %+v", st)
 	}
 }
 
