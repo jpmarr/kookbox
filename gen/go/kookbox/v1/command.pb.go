@@ -2161,7 +2161,9 @@ type ChartEntry struct {
 	Value   float64                `protobuf:"fixed64,6,opt,name=value,proto3" json:"value,omitempty"`
 	Track   *TrackRef              `protobuf:"bytes,7,opt,name=track,proto3" json:"track,omitempty"`
 	// User charts only; empty when the user has no avatar.
-	Avatar        string `protobuf:"bytes,8,opt,name=avatar,proto3" json:"avatar,omitempty"`
+	Avatar string `protobuf:"bytes,8,opt,name=avatar,proto3" json:"avatar,omitempty"`
+	// Track charts only.
+	TrackInfo     *Track `protobuf:"bytes,9,opt,name=track_info,json=trackInfo,proto3" json:"track_info,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2250,6 +2252,13 @@ func (x *ChartEntry) GetAvatar() string {
 		return x.Avatar
 	}
 	return ""
+}
+
+func (x *ChartEntry) GetTrackInfo() *Track {
+	if x != nil {
+		return x.TrackInfo
+	}
+	return nil
 }
 
 // The first vote on an entry opens its poll and must be a skip.
@@ -5585,7 +5594,7 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12/\n" +
 	"\x06entity\x18\x03 \x01(\x0e2\x17.kookbox.v1.ChartEntityR\x06entity\x12/\n" +
 	"\x06parent\x18\x04 \x01(\x0e2\x17.kookbox.v1.ChartEntityR\x06parent\x12\x19\n" +
-	"\bdrill_to\x18\x05 \x03(\tR\adrillTo\"\xd0\x01\n" +
+	"\bdrill_to\x18\x05 \x03(\tR\adrillTo\"\x82\x02\n" +
 	"\n" +
 	"ChartEntry\x12\x12\n" +
 	"\x04rank\x18\x01 \x01(\rR\x04rank\x12\x0e\n" +
@@ -5595,7 +5604,9 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\acaption\x18\x05 \x01(\tR\acaption\x12\x14\n" +
 	"\x05value\x18\x06 \x01(\x01R\x05value\x12*\n" +
 	"\x05track\x18\a \x01(\v2\x14.kookbox.v1.TrackRefR\x05track\x12\x16\n" +
-	"\x06avatar\x18\b \x01(\tR\x06avatar\"Q\n" +
+	"\x06avatar\x18\b \x01(\tR\x06avatar\x120\n" +
+	"\n" +
+	"track_info\x18\t \x01(\v2\x11.kookbox.v1.TrackR\ttrackInfo\"Q\n" +
 	"\x04Vote\x12\x19\n" +
 	"\bentry_id\x18\x01 \x01(\tR\aentryId\x12.\n" +
 	"\x06choice\x18\x02 \x01(\x0e2\x16.kookbox.v1.VoteChoiceR\x06choice\"&\n" +
@@ -5974,62 +5985,63 @@ var file_kookbox_v1_command_proto_depIdxs = []int32{
 	2,   // 50: kookbox.v1.ChartInfo.entity:type_name -> kookbox.v1.ChartEntity
 	2,   // 51: kookbox.v1.ChartInfo.parent:type_name -> kookbox.v1.ChartEntity
 	77,  // 52: kookbox.v1.ChartEntry.track:type_name -> kookbox.v1.TrackRef
-	80,  // 53: kookbox.v1.Vote.choice:type_name -> kookbox.v1.VoteChoice
-	81,  // 54: kookbox.v1.Ban.target:type_name -> kookbox.v1.BanTarget
-	81,  // 55: kookbox.v1.Unban.target:type_name -> kookbox.v1.BanTarget
-	82,  // 56: kookbox.v1.SetPolicy.spec:type_name -> kookbox.v1.PolicySpec
-	76,  // 57: kookbox.v1.Result.error:type_name -> kookbox.v1.Error
-	32,  // 58: kookbox.v1.Result.join_room:type_name -> kookbox.v1.JoinRoomResult
-	33,  // 59: kookbox.v1.Result.request:type_name -> kookbox.v1.RequestResult
-	74,  // 60: kookbox.v1.Result.search:type_name -> kookbox.v1.SearchResult
-	34,  // 61: kookbox.v1.Result.skip:type_name -> kookbox.v1.SkipResult
-	37,  // 62: kookbox.v1.Result.vote:type_name -> kookbox.v1.VoteResult
-	38,  // 63: kookbox.v1.Result.set_transport:type_name -> kookbox.v1.SetTransportResult
-	39,  // 64: kookbox.v1.Result.set_volume:type_name -> kookbox.v1.SetVolumeResult
-	40,  // 65: kookbox.v1.Result.ban:type_name -> kookbox.v1.BanResult
-	41,  // 66: kookbox.v1.Result.unban:type_name -> kookbox.v1.UnbanResult
-	42,  // 67: kookbox.v1.Result.set_policy:type_name -> kookbox.v1.SetPolicyResult
-	43,  // 68: kookbox.v1.Result.set_room_time_zone:type_name -> kookbox.v1.SetRoomTimeZoneResult
-	45,  // 69: kookbox.v1.Result.update_room_theme:type_name -> kookbox.v1.UpdateRoomThemeResult
-	11,  // 70: kookbox.v1.Result.browse:type_name -> kookbox.v1.BrowseResult
-	47,  // 71: kookbox.v1.Result.put_room_event:type_name -> kookbox.v1.PutRoomEventResult
-	49,  // 72: kookbox.v1.Result.delete_room_event:type_name -> kookbox.v1.DeleteRoomEventResult
-	51,  // 73: kookbox.v1.Result.list_room_events:type_name -> kookbox.v1.ListRoomEventsResult
-	53,  // 74: kookbox.v1.Result.set_track_seasons:type_name -> kookbox.v1.SetTrackSeasonsResult
-	14,  // 75: kookbox.v1.Result.rate:type_name -> kookbox.v1.RateResult
-	17,  // 76: kookbox.v1.Result.list_charts:type_name -> kookbox.v1.ListChartsResult
-	19,  // 77: kookbox.v1.Result.get_chart:type_name -> kookbox.v1.GetChartResult
-	36,  // 78: kookbox.v1.Result.clear_dedication:type_name -> kookbox.v1.ClearDedicationResult
-	21,  // 79: kookbox.v1.Result.get_stats:type_name -> kookbox.v1.GetStatsResult
-	55,  // 80: kookbox.v1.Result.list_tags:type_name -> kookbox.v1.ListTagsResult
-	58,  // 81: kookbox.v1.Result.create_tag:type_name -> kookbox.v1.CreateTagResult
-	61,  // 82: kookbox.v1.Result.apply_tags:type_name -> kookbox.v1.ApplyTagsResult
-	63,  // 83: kookbox.v1.Result.tag_summary:type_name -> kookbox.v1.TagSummaryResult
-	66,  // 84: kookbox.v1.Result.rename_tag:type_name -> kookbox.v1.RenameTagResult
-	68,  // 85: kookbox.v1.Result.delete_tag:type_name -> kookbox.v1.DeleteTagResult
-	70,  // 86: kookbox.v1.Result.set_tag_seasonal:type_name -> kookbox.v1.SetTagSeasonalResult
-	73,  // 87: kookbox.v1.Result.get_room_tag_filter:type_name -> kookbox.v1.RoomTagFilterResult
-	73,  // 88: kookbox.v1.Result.set_room_tag_filter:type_name -> kookbox.v1.RoomTagFilterResult
-	83,  // 89: kookbox.v1.PutRoomEvent.event:type_name -> kookbox.v1.RoomEvent
-	83,  // 90: kookbox.v1.ListRoomEventsResult.events:type_name -> kookbox.v1.RoomEvent
-	77,  // 91: kookbox.v1.SetTrackSeasons.track:type_name -> kookbox.v1.TrackRef
-	84,  // 92: kookbox.v1.SetTrackSeasons.seasons:type_name -> kookbox.v1.TrackSeason
-	56,  // 93: kookbox.v1.ListTagsResult.tags:type_name -> kookbox.v1.LibraryTag
-	77,  // 94: kookbox.v1.TagTarget.track:type_name -> kookbox.v1.TrackRef
-	10,  // 95: kookbox.v1.TagTarget.node:type_name -> kookbox.v1.BrowseNode
-	59,  // 96: kookbox.v1.ApplyTags.targets:type_name -> kookbox.v1.TagTarget
-	59,  // 97: kookbox.v1.TagSummary.targets:type_name -> kookbox.v1.TagTarget
-	64,  // 98: kookbox.v1.TagSummaryResult.tags:type_name -> kookbox.v1.TagCount
-	79,  // 99: kookbox.v1.SearchResult.tracks:type_name -> kookbox.v1.Track
-	75,  // 100: kookbox.v1.SearchResult.groups:type_name -> kookbox.v1.SearchGroup
-	79,  // 101: kookbox.v1.SearchGroup.tracks:type_name -> kookbox.v1.Track
-	3,   // 102: kookbox.v1.SearchGroup.status:type_name -> kookbox.v1.SearchGroupStatus
-	4,   // 103: kookbox.v1.Error.code:type_name -> kookbox.v1.ErrorCode
-	104, // [104:104] is the sub-list for method output_type
-	104, // [104:104] is the sub-list for method input_type
-	104, // [104:104] is the sub-list for extension type_name
-	104, // [104:104] is the sub-list for extension extendee
-	0,   // [0:104] is the sub-list for field type_name
+	79,  // 53: kookbox.v1.ChartEntry.track_info:type_name -> kookbox.v1.Track
+	80,  // 54: kookbox.v1.Vote.choice:type_name -> kookbox.v1.VoteChoice
+	81,  // 55: kookbox.v1.Ban.target:type_name -> kookbox.v1.BanTarget
+	81,  // 56: kookbox.v1.Unban.target:type_name -> kookbox.v1.BanTarget
+	82,  // 57: kookbox.v1.SetPolicy.spec:type_name -> kookbox.v1.PolicySpec
+	76,  // 58: kookbox.v1.Result.error:type_name -> kookbox.v1.Error
+	32,  // 59: kookbox.v1.Result.join_room:type_name -> kookbox.v1.JoinRoomResult
+	33,  // 60: kookbox.v1.Result.request:type_name -> kookbox.v1.RequestResult
+	74,  // 61: kookbox.v1.Result.search:type_name -> kookbox.v1.SearchResult
+	34,  // 62: kookbox.v1.Result.skip:type_name -> kookbox.v1.SkipResult
+	37,  // 63: kookbox.v1.Result.vote:type_name -> kookbox.v1.VoteResult
+	38,  // 64: kookbox.v1.Result.set_transport:type_name -> kookbox.v1.SetTransportResult
+	39,  // 65: kookbox.v1.Result.set_volume:type_name -> kookbox.v1.SetVolumeResult
+	40,  // 66: kookbox.v1.Result.ban:type_name -> kookbox.v1.BanResult
+	41,  // 67: kookbox.v1.Result.unban:type_name -> kookbox.v1.UnbanResult
+	42,  // 68: kookbox.v1.Result.set_policy:type_name -> kookbox.v1.SetPolicyResult
+	43,  // 69: kookbox.v1.Result.set_room_time_zone:type_name -> kookbox.v1.SetRoomTimeZoneResult
+	45,  // 70: kookbox.v1.Result.update_room_theme:type_name -> kookbox.v1.UpdateRoomThemeResult
+	11,  // 71: kookbox.v1.Result.browse:type_name -> kookbox.v1.BrowseResult
+	47,  // 72: kookbox.v1.Result.put_room_event:type_name -> kookbox.v1.PutRoomEventResult
+	49,  // 73: kookbox.v1.Result.delete_room_event:type_name -> kookbox.v1.DeleteRoomEventResult
+	51,  // 74: kookbox.v1.Result.list_room_events:type_name -> kookbox.v1.ListRoomEventsResult
+	53,  // 75: kookbox.v1.Result.set_track_seasons:type_name -> kookbox.v1.SetTrackSeasonsResult
+	14,  // 76: kookbox.v1.Result.rate:type_name -> kookbox.v1.RateResult
+	17,  // 77: kookbox.v1.Result.list_charts:type_name -> kookbox.v1.ListChartsResult
+	19,  // 78: kookbox.v1.Result.get_chart:type_name -> kookbox.v1.GetChartResult
+	36,  // 79: kookbox.v1.Result.clear_dedication:type_name -> kookbox.v1.ClearDedicationResult
+	21,  // 80: kookbox.v1.Result.get_stats:type_name -> kookbox.v1.GetStatsResult
+	55,  // 81: kookbox.v1.Result.list_tags:type_name -> kookbox.v1.ListTagsResult
+	58,  // 82: kookbox.v1.Result.create_tag:type_name -> kookbox.v1.CreateTagResult
+	61,  // 83: kookbox.v1.Result.apply_tags:type_name -> kookbox.v1.ApplyTagsResult
+	63,  // 84: kookbox.v1.Result.tag_summary:type_name -> kookbox.v1.TagSummaryResult
+	66,  // 85: kookbox.v1.Result.rename_tag:type_name -> kookbox.v1.RenameTagResult
+	68,  // 86: kookbox.v1.Result.delete_tag:type_name -> kookbox.v1.DeleteTagResult
+	70,  // 87: kookbox.v1.Result.set_tag_seasonal:type_name -> kookbox.v1.SetTagSeasonalResult
+	73,  // 88: kookbox.v1.Result.get_room_tag_filter:type_name -> kookbox.v1.RoomTagFilterResult
+	73,  // 89: kookbox.v1.Result.set_room_tag_filter:type_name -> kookbox.v1.RoomTagFilterResult
+	83,  // 90: kookbox.v1.PutRoomEvent.event:type_name -> kookbox.v1.RoomEvent
+	83,  // 91: kookbox.v1.ListRoomEventsResult.events:type_name -> kookbox.v1.RoomEvent
+	77,  // 92: kookbox.v1.SetTrackSeasons.track:type_name -> kookbox.v1.TrackRef
+	84,  // 93: kookbox.v1.SetTrackSeasons.seasons:type_name -> kookbox.v1.TrackSeason
+	56,  // 94: kookbox.v1.ListTagsResult.tags:type_name -> kookbox.v1.LibraryTag
+	77,  // 95: kookbox.v1.TagTarget.track:type_name -> kookbox.v1.TrackRef
+	10,  // 96: kookbox.v1.TagTarget.node:type_name -> kookbox.v1.BrowseNode
+	59,  // 97: kookbox.v1.ApplyTags.targets:type_name -> kookbox.v1.TagTarget
+	59,  // 98: kookbox.v1.TagSummary.targets:type_name -> kookbox.v1.TagTarget
+	64,  // 99: kookbox.v1.TagSummaryResult.tags:type_name -> kookbox.v1.TagCount
+	79,  // 100: kookbox.v1.SearchResult.tracks:type_name -> kookbox.v1.Track
+	75,  // 101: kookbox.v1.SearchResult.groups:type_name -> kookbox.v1.SearchGroup
+	79,  // 102: kookbox.v1.SearchGroup.tracks:type_name -> kookbox.v1.Track
+	3,   // 103: kookbox.v1.SearchGroup.status:type_name -> kookbox.v1.SearchGroupStatus
+	4,   // 104: kookbox.v1.Error.code:type_name -> kookbox.v1.ErrorCode
+	105, // [105:105] is the sub-list for method output_type
+	105, // [105:105] is the sub-list for method input_type
+	105, // [105:105] is the sub-list for extension type_name
+	105, // [105:105] is the sub-list for extension extendee
+	0,   // [0:105] is the sub-list for field type_name
 }
 
 func init() { file_kookbox_v1_command_proto_init() }

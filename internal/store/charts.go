@@ -45,6 +45,8 @@ type ChartEntry struct {
 	Detail  string
 	Caption string
 	Value   float64
+	// Track charts only.
+	Artist, Album, ArtID, ArtRev, Link string
 }
 
 type chartQuery struct {
@@ -185,7 +187,8 @@ func trackCounts(kind string, byParent bool, caption func(int) string) func(cont
 	if byParent {
 		cond = " AND pe.user_id = :parent"
 	}
-	query := `SELECT t.id, t.source, t.source_ref, t.title, coalesce(ar.name, ''), coalesce(al.title, ''), count(*) AS n
+	query := `SELECT t.id, t.source, t.source_ref, t.title, coalesce(ar.name, ''), coalesce(al.title, ''),
+    t.art_ref, t.album_id, al.art_path, al.art_rev, count(*) AS n
 FROM play_events pe JOIN tracks t ON t.id = pe.track_id
 LEFT JOIN artists ar ON ar.id = t.artist_id LEFT JOIN albums al ON al.id = t.album_id
 WHERE pe.room_id = :room AND pe.kind = :kind AND t.admitted = 1` + cond + `
@@ -201,16 +204,19 @@ GROUP BY t.id ORDER BY n DESC, t.title, t.id LIMIT :lim`
 		for rows.Next() {
 			var e ChartEntry
 			var id int64
-			var artist, album string
+			var artRef, artPath, artRev sql.NullString
+			var albumID sql.NullInt64
 			var n int
-			if err := rows.Scan(&id, &e.Source, &e.Ref, &e.Name, &artist, &album, &n); err != nil {
+			if err := rows.Scan(&id, &e.Source, &e.Ref, &e.Name, &e.Artist, &e.Album, &artRef, &albumID, &artPath, &artRev, &n); err != nil {
 				return nil, err
 			}
 			e.ID = strconv.FormatInt(id, 10)
+			e.Link = SourceLink(e.Source, e.Ref)
 			if e.Source == localSource {
 				e.Ref = e.ID
 			}
-			e.Detail = joinNonEmpty(" — ", artist, album)
+			e.ArtID, e.ArtRev = TrackArtID(e.Source, artRef, albumID, artPath), TrackArtRev(e.Source, artRev)
+			e.Detail = joinNonEmpty(" — ", e.Artist, e.Album)
 			e.Value, e.Caption = float64(n), caption(n)
 			out = append(out, e)
 		}

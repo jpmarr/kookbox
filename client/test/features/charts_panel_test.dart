@@ -13,6 +13,7 @@ import 'package:kookbox_client/motion/fx_level.dart';
 import 'package:kookbox_client/net/room_connection.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
 import 'package:kookbox_client/state/api.dart';
+import 'package:kookbox_client/ui/source_badge.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/skinned.dart';
@@ -128,11 +129,13 @@ Future<_Server> _pump(
   LibraryLocation location = const LibraryLocation(charts: true),
   FxLevel fx = FxLevel.off,
   bool reduced = false,
+  String skin = 'neo-gel',
 }) async {
   final server = _Server();
   await pumpSkinned(
     tester,
     _Host(server: server, location: location),
+    skin: skin,
     fx: fx,
     reduced: reduced,
     overrides: [
@@ -156,6 +159,28 @@ Future<void> _settle(WidgetTester tester) async {
     await tester.pump(const Duration(milliseconds: 50));
   }
 }
+
+ChartEntry _track(int rank, String source, String art) {
+  final ref = TrackRef(source: source, id: 't$rank');
+  return ChartEntry(
+    rank: rank,
+    id: 't$rank',
+    name: 'Song $rank',
+    detail: 'Artist — Album',
+    track: ref,
+    trackInfo: Track(
+      ref: ref,
+      title: 'Song $rank',
+      artist: 'Artist',
+      album: 'Album',
+      artUrl: art,
+      link: source == 'spotify' ? 'https://open.spotify.com/track/t$rank' : '',
+    ),
+  );
+}
+
+Finder _inRow(int row, Finder f) =>
+    find.descendant(of: find.byKey(Key('chart-row-$row')), matching: f);
 
 double _dx(WidgetTester tester, int row) =>
     tester.getTopLeft(find.byKey(Key('chart-row-$row'))).dx;
@@ -553,5 +578,65 @@ void main() {
     _host(tester).update(() => _host(tester).live = true);
     await tester.pump();
     expect(server.pending.single.$1.chartId, 'top-requesters');
+  });
+
+  for (final skin in ['neo-gel', 'minimal']) {
+    testWidgets('$skin: track rows show album art, else a placeholder', (
+      tester,
+    ) async {
+      final server = await _pump(
+        tester,
+        skin: skin,
+        location: const LibraryLocation(
+          charts: true,
+          chart: ChartPlace(userRequestsChart, of: 'u1'),
+        ),
+      );
+      server.reply(
+        _chart(userRequestsChart, "Amy's Requests", [
+          _track(1, 'local', 'asset:assets/demo/cover-sunset.png'),
+          _track(2, 'local', ''),
+          _track(3, 'spotify', 'https://art.invalid/x.jpg'),
+        ]),
+      );
+      await _settle(tester);
+
+      final art = tester.widget<Image>(_inRow(0, find.byType(Image)));
+      expect(
+        (art.image as ResizeImage).imageProvider,
+        const AssetImage('assets/demo/cover-sunset.png'),
+      );
+      expect(_inRow(1, find.byType(Image)), findsNothing);
+      expect(_inRow(1, find.byIcon(Icons.music_note)), findsOneWidget);
+
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)),
+      );
+      await tester.pump();
+      expect(
+        _inRow(2, find.byIcon(Icons.music_note)),
+        findsOneWidget,
+        reason: 'art still loading or failed shows the placeholder',
+      );
+
+      expect(_inRow(0, find.byType(SourceBadge)), findsOneWidget);
+      expect(_inRow(2, find.byType(SourceBadge)), findsOneWidget);
+    });
+  }
+
+  testWidgets('user rows keep their avatars and no source badge', (
+    tester,
+  ) async {
+    final server = await _pump(
+      tester,
+      location: const LibraryLocation(
+        charts: true,
+        chart: ChartPlace('top-requesters'),
+      ),
+    );
+    server.reply(_chart('top-requesters', 'Top', [_user(1, 'u1', 'Amy')]));
+    await _settle(tester);
+    expect(_inRow(0, find.byType(SourceBadge)), findsNothing);
+    expect(_inRow(0, find.byType(Image)), findsNothing);
   });
 }

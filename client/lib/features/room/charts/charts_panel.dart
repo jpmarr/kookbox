@@ -15,6 +15,7 @@ import '../../../skin/skin_scope.dart';
 import '../../../state/api.dart';
 import '../../../theme/core_tokens.dart';
 import '../../../ui/avatar.dart';
+import '../../../ui/source_badge.dart';
 import '../queue_menu.dart';
 import 'chart_list.dart';
 
@@ -305,6 +306,9 @@ class _ChartsPanelState extends ConsumerState<ChartsPanel> {
       _names[e.id] = e.name;
       return _userBadge(e.id, e.name, e.avatar, who, 36);
     }
+    if (e.hasTrackInfo()) {
+      return context.skin.trackArt(context, e.trackInfo, 36);
+    }
     final t = context.tokens;
     return context.skin.avatarFrame(
       context,
@@ -334,6 +338,7 @@ class _ChartsPanelState extends ConsumerState<ChartsPanel> {
       title: e.name,
       subtitle: subtitle.join(' · '),
       leading: _leading(chart, e, who),
+      sourceBadge: e.hasTrackInfo() ? SourceBadge(e.trackInfo) : null,
       onTap: open,
       onMore: more,
       numeralKey: narky && i < _criers ? _numerals[i] : null,

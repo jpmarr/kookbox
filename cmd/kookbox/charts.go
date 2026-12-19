@@ -14,6 +14,7 @@ import (
 	"github.com/jpmarr/kookbox/internal/library"
 	"github.com/jpmarr/kookbox/internal/room"
 	"github.com/jpmarr/kookbox/internal/rules"
+	"github.com/jpmarr/kookbox/internal/source"
 	"github.com/jpmarr/kookbox/internal/store"
 	"github.com/jpmarr/kookbox/internal/store/db"
 )
@@ -115,6 +116,8 @@ func (c *charter) GetChart(ctx context.Context, p auth.Principal, slug string, q
 		}
 		if ch.Entity == store.EntityTrack {
 			pe.Track = &kookboxv1.TrackRef{Source: en.Source, Id: validUTF8(en.Ref)}
+			pe.TrackInfo = &kookboxv1.Track{Ref: pe.Track, Title: pe.Name, Artist: validUTF8(en.Artist), Album: validUTF8(en.Album),
+				ArtUrl: (&source.ArtRef{Source: en.Source, ID: en.ArtID, Rev: en.ArtRev}).Path(), Link: en.Link}
 		}
 		out.Entries = append(out.Entries, pe)
 	}

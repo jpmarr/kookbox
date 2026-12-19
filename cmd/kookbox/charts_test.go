@@ -55,8 +55,14 @@ func TestCharter(t *testing.T) {
 		got.GetTrack().GetSource() != "local" || got.GetTrack().GetId() != got.GetId() {
 		t.Errorf("entry %v: local tracks must use the library id, never the file path", got)
 	}
+	if info := got.GetTrackInfo(); info.GetArtUrl() != "" || info.GetTitle() != got.GetName() || info.GetRef().GetId() != got.GetId() {
+		t.Errorf("local track without art: %v", info)
+	}
 	remote, err := st.UpsertTrack(ctx, db.UpsertTrackParams{Source: "spotify", SourceRef: "sp1", Title: "Beta", Now: 1})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB.ExecContext(ctx, `UPDATE tracks SET art_ref = 'a/b c' WHERE id = ?`, remote); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.AppendPlayEvent(ctx, db.AppendPlayEventParams{RoomID: room.ID, TrackID: sql.NullInt64{Int64: remote, Valid: true},
@@ -70,11 +76,21 @@ func TestCharter(t *testing.T) {
 			t.Errorf("track-requesters by %v: %v, %v", ref, byRef, e)
 		}
 	}
+	mine, e := c.GetChart(ctx, amy, "main", &kookboxv1.GetChart{ChartId: "user-requests", ParentId: "dev:amy"})
+	if e != nil {
+		t.Fatal(e)
+	}
+	for _, en := range mine.GetEntries() {
+		if info := en.GetTrackInfo(); en.GetTrack().GetSource() == "spotify" &&
+			(info.GetArtUrl() != "/art/spotify/a%2Fb%20c" || info.GetLink() != "https://open.spotify.com/track/sp1") {
+			t.Errorf("remote track info %v", info)
+		}
+	}
 	if _, err := svc.UpdateProfile(ctx, amy, auth.ProfileChange{Avatar: new("star:teal")}); err != nil {
 		t.Fatal(err)
 	}
 	users, e := c.GetChart(ctx, amy, "main", &kookboxv1.GetChart{ChartId: "top-requesters"})
-	if e != nil || len(users.GetEntries()) != 1 || users.GetEntries()[0].GetTrack() != nil || users.GetEntries()[0].GetAvatar() != "star:teal" {
+	if e != nil || len(users.GetEntries()) != 1 || users.GetEntries()[0].GetTrack() != nil || users.GetEntries()[0].GetTrackInfo() != nil || users.GetEntries()[0].GetAvatar() != "star:teal" {
 		t.Errorf("user chart %v, %v", users, e)
 	}
 	drill, e := c.GetChart(ctx, amy, "main", &kookboxv1.GetChart{ChartId: "user-requests", ParentId: "dev:amy"})
