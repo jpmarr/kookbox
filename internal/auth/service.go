@@ -193,7 +193,6 @@ func (s *Service) absURL(path string) string {
 	return strings.TrimSuffix(origin, "/") + path
 }
 
-// sessionToken reads the session cookie, falling back to the legacy name.
 func sessionToken(r *http.Request) (string, bool) {
 	for _, name := range []string{sessionCookie, legacyCookie} {
 		if c, err := r.Cookie(name); err == nil {
@@ -203,7 +202,6 @@ func sessionToken(r *http.Request) (string, bool) {
 	return "", false
 }
 
-// setCookie sets the session cookie, Secure only over https, and expires any legacy one.
 func (s *Service) setCookie(w http.ResponseWriter, r *http.Request, value string, maxAge int) {
 	if w == nil {
 		return

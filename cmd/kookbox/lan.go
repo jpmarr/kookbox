@@ -9,8 +9,6 @@ import (
 	"strings"
 )
 
-// join is the origin other devices open: KOOKBOX_JOIN_URL, else a public URL they can reach, else this computer's
-// LAN address.
 func (o options) join() string {
 	if o.joinURL != "" {
 		return o.joinURL
@@ -25,7 +23,6 @@ func (o options) join() string {
 	return "http://" + net.JoinHostPort(ip.String(), o.port)
 }
 
-// lanAddr returns the listen port and a lookup of this computer's private IPv4 address. A bind to one IP is that address.
 func lanAddr(addr string) (port string, lookup func() (netip.Addr, bool)) {
 	host, port, _ := net.SplitHostPort(addr)
 	port = cmp.Or(port, "8080")
@@ -35,9 +32,8 @@ func lanAddr(addr string) (port string, lookup func() (netip.Addr, bool)) {
 	return port, detectLANIP
 }
 
-// detectLANIP takes the default route's source address (a UDP dial sends nothing), else the first private IPv4 on
-// an interface that is up.
 func detectLANIP() (netip.Addr, bool) {
+	// A UDP dial sends nothing; it only picks the default route's source address.
 	if c, err := net.Dial("udp4", "192.0.2.1:9"); err == nil {
 		ap, err := netip.ParseAddrPort(c.LocalAddr().String())
 		_ = c.Close()
