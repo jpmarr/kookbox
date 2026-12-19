@@ -89,7 +89,10 @@ void main() {
     final browser = await pumpApp(tester, at: '/admin/main');
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('admin-forbidden')), findsOneWidget);
-    await goLive(tester, browser.transports.single);
+    await tester.tap(find.byKey(const Key('admin-to-room')));
+    await tester.pumpAndSettle();
+    await goLive(tester, browser.transports.last);
+    expect(find.byKey(const Key('admin-forbidden')), findsNothing);
   });
 
   testWidgets('room managers without server ownership can edit', (

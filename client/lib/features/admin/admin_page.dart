@@ -190,10 +190,18 @@ class _AdminPageState extends ConsumerState<AdminPage> {
           child: Column(
             children: [
               header('Admin', narrow: true),
-              const Expanded(
-                child: Center(
-                  key: Key('admin-forbidden'),
-                  child: Text("You can't manage this room"),
+              Expanded(
+                child: Column(
+                  key: const Key('admin-forbidden'),
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Text("You can't manage this room"),
+                    TextButton(
+                      key: const Key('admin-to-room'),
+                      onPressed: () => context.go(roomPath),
+                      child: const Text('Go to the room'),
+                    ),
+                  ],
                 ),
               ),
             ],
