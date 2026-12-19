@@ -272,17 +272,19 @@ function renderProposed(L, s, ms) {
   const order = exiting === null ? En.order : [exiting, ...En.order];
   const top = (id) => (id === exiting ? S.top[id] : lerp(S.top[id], En.top[id], u));
   const tiles = order.map((id) => {
-    const t = { id, top: top(id), h: S.h[id], opacity: 1, scale: 1, layers: layerOps(S.role[id]) };
+    const t = { id, top: top(id), h: S.h[id], opacity: 1, scale: 1, layers: layerOps(S.role[id]), card: S.role[id] === 'p' ? 0 : 1 };
     if (id === exiting) {
       t.h = lerp(L.H, 0, u); t.opacity = 1 - u;
     } else if (id === s) {
       const k = seg(u, 0, L.contentSwap);
       t.h = lerp(S.h[s], L.H, u);
       t.layers = { h: k, q: 0, p: 1 - k };
+      t.card = E.inOutSine(seg(u, .3, 1));
     } else if (id === s + 1) {
       const room = top(s + 2) - top(s + 1);
       t.h = Math.min(lerp(S.h[id], En.h[id], L.grow(u)), room);
       t.layers = { h: 0, q: 1 - seg(u, 0, L.contentSwap), p: seg(u, L.contentSwap * .75, L.contentSwap * 1.75) };
+      t.card = 1 - seg(u, 0, .18);
     }
     return t;
   });
@@ -389,7 +391,7 @@ function renderLane(ls, s, ms) {
     ts.el.style.transform = t.scale === 1 ? '' : `scale(${t.scale})`;
     for (const k of ['h', 'q', 'p']) if (ts.ly[k]) ts.ly[k].style.opacity = t.layers[k] ?? 0;
     if (ts.card) ts.card.classList.toggle('playing-card', L.kind === 'current' && t.role === 'p');
-    if (ts.card && L.kind === 'proposed') ts.card.style.opacity = 1 - (t.layers.p ?? 0);
+    if (ts.card && L.kind === 'proposed') ts.card.style.opacity = t.card;
     if (ts.ly.p) ts.ly.p.style.setProperty('--prog', r.prog ?? 0);
   }
   ls.tiles.forEach((ts, id) => { if (!seen.has(id)) ts.el.style.display = 'none'; });
