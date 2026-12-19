@@ -10,6 +10,7 @@ import '../../theme/art_palette.dart';
 import '../../theme/core_tokens.dart';
 import '../../theme/tokens.dart';
 import '../skin_scope.dart';
+import 'blob_motion.dart';
 import 'materials.dart';
 
 List<Color> blobColours(ThemeTokens t, List<Color> art) {
@@ -34,6 +35,7 @@ class _NeoGelBackgroundState extends ConsumerState<NeoGelBackground>
     with SingleTickerProviderStateMixin {
   final _time = ClockTime();
   final _shader = OwnedShader();
+  final _motion = BlobMotion();
   late final _blend = AnimationController(vsync: this);
   List<Color> _from = const [], _to = const [];
   List<Color> _art = const [];
@@ -90,6 +92,7 @@ class _NeoGelBackgroundState extends ConsumerState<NeoGelBackground>
                   widget.tokens,
                   Listenable.merge([_time, _blend]),
                   _time,
+                  _motion,
                   () => _current,
                   level == FxLevel.full,
                 ),
@@ -105,6 +108,7 @@ class _ShaderBackground extends CustomPainter {
     this.t,
     Listenable repaint,
     this.time,
+    this.motion,
     this.blobs,
     this.full,
   ) : super(repaint: repaint);
@@ -112,6 +116,7 @@ class _ShaderBackground extends CustomPainter {
   final ui.FragmentShader shader;
   final ThemeTokens t;
   final ValueListenable<double> time;
+  final BlobMotion motion;
   final List<Color> Function() blobs;
   final bool full;
 
@@ -132,7 +137,16 @@ class _ShaderBackground extends CustomPainter {
     shader
       ..setFloat(i++, t.number(NgTk.grain))
       ..setFloat(i++, t.number(NgTk.scanline))
-      ..setFloat(i, full ? 1 : 0);
+      ..setFloat(i++, full ? 1 : 0);
+    final frame = motion.sample(time.value, size.aspectRatio);
+    for (final c in frame.centres) {
+      shader
+        ..setFloat(i++, c.dx)
+        ..setFloat(i++, c.dy);
+    }
+    for (final r in frame.radii) {
+      shader.setFloat(i++, r);
+    }
     canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
   }
 
@@ -148,20 +162,14 @@ class _StaticBackground extends CustomPainter {
   final ThemeTokens t;
   final List<Color> Function() blobs;
 
-  static const _centres = [
-    Alignment(-.85, -.95),
-    Alignment(1.05, -.2),
-    Alignment(-.3, 1.1),
-  ];
-  static const _radii = [.6, .5, .65];
-
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
     canvas.drawRect(rect, Paint()..color = t.color(Tk.background));
+    final home = BlobMotion.home(size.aspectRatio);
     for (final (i, c) in blobs().indexed) {
-      final centre = _centres[i].alongSize(size);
-      final r = size.shortestSide * _radii[i];
+      final centre = home[i] * size.height;
+      final r = BlobMotion.radii[i] * 2.6 * size.height;
       canvas.drawCircle(
         centre,
         r,
