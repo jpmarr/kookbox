@@ -83,40 +83,6 @@ func TestPasskeyRecordsItsRelyingParty(t *testing.T) {
 	}
 }
 
-func TestLastSignInCountsOnlyConfirmedPasskeys(t *testing.T) {
-	f := newPasskeyFixture(t)
-	owner, cookie := f.owner()
-	pk := f.register(owner, newAuthenticator(t), "Laptop")
-	for _, c := range []struct {
-		name        string
-		rp          any
-		want        error
-		unconfirmed bool
-	}{
-		{"confirmed", testRP, nil, false},
-		{"unknown", nil, errLastSignInUnconfirmed, true},
-		{"other host", "elsewhere.test", errLastSignIn, false},
-	} {
-		f.setRPID(pk.ID, c.rp)
-		err := f.svc.keepsAWayIn(t.Context(), f.st.Queries, owner.UserID)
-		if !errors.Is(err, c.want) || errors.Is(err, errLastSignInUnconfirmed) != c.unconfirmed {
-			t.Errorf("%s: %v", c.name, err)
-		}
-		if c.want == nil {
-			continue
-		}
-		rec := f.do(http.MethodPost, "/api/display/pair/self", cookie, `{"room":"main","as":"`+owner.UserID+`"}`)
-		var body map[string]any
-		if json.Unmarshal(rec.Body.Bytes(), &body) != nil || rec.Code != http.StatusConflict || body["lastSignIn"] != true || body["unconfirmedPasskeys"] != c.unconfirmed {
-			t.Errorf("%s over http: %d %s", c.name, rec.Code, rec.Body)
-		}
-	}
-	f.register(owner, newAuthenticator(t), "Phone")
-	if err := f.svc.keepsAWayIn(t.Context(), f.st.Queries, owner.UserID); err != nil {
-		t.Errorf("mixed set: %v", err)
-	}
-}
-
 func TestPasskeysAfterAHostSwitch(t *testing.T) {
 	f := newPasskeyFixture(t)
 	owner, cookie := f.owner()
@@ -140,9 +106,6 @@ func TestPasskeysAfterAHostSwitch(t *testing.T) {
 	}
 	if n := count(moved); n != 0 {
 		t.Errorf("count after switch %d", n)
-	}
-	if _, err := moved.svc.SelfPairDisplay(t.Context(), owner, f.room, owner.UserID, false); !errors.Is(err, errLastSignIn) {
-		t.Errorf("orphaned passkey kept a way in: %v", err)
 	}
 	pks, err := moved.svc.ListPasskeys(t.Context(), owner)
 	if err != nil || len(pks) != 1 || pks[0].ID != pk.ID || pks[0].OtherAddress != testRP {

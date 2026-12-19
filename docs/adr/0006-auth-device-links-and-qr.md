@@ -38,11 +38,9 @@ Listeners are friends, family or colleagues joining a room, often from a phone a
 - **Warnings:** the server logs a warning at startup when the join URL is loopback, or is plain http without insecure cookies. The QR screens say so when the link names this computer.
 - **Rejected:** QR links on the LAN IP over plain http with non-Secure cookies on LAN hosts. It needs no https, but session tokens would cross the LAN in clear, against §4 and ADR-0007.
 
-## Addendum: self-pairing a display (2026-12-19, user decision)
-- **Problem:** an owner signed in on the browser by the speakers had to approve that browser's pairing code from a second device. The approval proved nothing extra, because the approver was the same person on the same browser.
-- **Decision:** `POST /api/display/pair/self {room, as, force}` turns the caller's own browser into a display of the room in one transaction. It creates the same display principal as QR pairing (a *Display · \<room\>* listener with a device bound to the room, `PairedBy` = the caller), so it is still revoked when the pairer is banned or loses Invite. It then revokes the caller's personal device session and sets the display cookie. No pairing row is written.
-- **Checks:** the same as approving a pairing. The caller needs Invite and a grant cap of at least listener, and must not be banned; these are rechecked inside the transaction. Display sessions and dev-name identities are refused. `as` must name the signed-in user (409 otherwise). The device must still be the caller's own live, personal session. Rate limits are the per-user action limit plus the per-IP claim limit. The audit records `display_paired` (`self: true`) and `device_revoked`.
-- **Last way in:** unless `force` is set, the call refuses with 409 `lastSignIn` when the account has no other live device and no passkey (counted only when passkeys are enabled). The client asks for a second confirm before forcing.
+## Addendum: Open display (2026-12-19, user decision)
+- **Problem:** turning a signed-in browser into a display (self-pairing) signed the person out of that browser and of any installed app sharing its cookies. The display page can't change the room, so giving up the sign-in bought nothing.
+- **Decision:** self-pairing is removed. *Open display* opens `/display?room=<id>` with the member's own session; the page renders for any member of that room. `POST /api/rooms/{room}/join-code` also serves a member who may invite (Invite and a grant cap of at least listener). The room keeps one current code; a new one is minted under the asking member's invite right. Pairing by code is unchanged for dedicated screens.
 
 ## Sources
 - go-webauthn: https://github.com/go-webauthn/webauthn

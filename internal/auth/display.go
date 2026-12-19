@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -145,14 +144,14 @@ func (s *Service) UpdateJoinSettings(ctx context.Context, actor Principal, roomI
 	return nil
 }
 
-// JoinCode returns the join link the display actor shows for its room, minting a new one when due.
+// JoinCode returns the join link shown on the room's display, minting a new one when due.
 func (s *Service) JoinCode(ctx context.Context, actor Principal, roomID int64) (JoinCode, error) {
-	if actor.Display == 0 || actor.Display != roomID {
+	if actor.Display != 0 && actor.Display != roomID {
 		return JoinCode{}, ErrForbidden
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	d, err := s.liveDisplayDevice(ctx, actor, roomID)
+	issuer, err := s.joinCodeIssuer(ctx, actor, roomID)
 	if err != nil {
 		return JoinCode{}, err
 	}
@@ -175,9 +174,9 @@ func (s *Service) JoinCode(ctx context.Context, actor Principal, roomID int64) (
 	}
 	var c *joinCode
 	if set.Mode == ModeFrozen {
-		c, err = s.frozenCode(ctx, roomID, d.PairedBy.String)
+		c, err = s.frozenCode(ctx, roomID, issuer)
 	} else {
-		c, err = s.rotatingCode(ctx, roomID, d.PairedBy.String)
+		c, err = s.rotatingCode(ctx, roomID, issuer)
 	}
 	if err != nil {
 		return JoinCode{}, err
@@ -190,6 +189,18 @@ func (s *Service) JoinCode(ctx context.Context, actor Principal, roomID int64) (
 	exp := c.expiresAt
 	out.URL, out.ExpiresAt = s.absURL(JoinPath(c.raw)), &exp
 	return out, nil
+}
+
+func (s *Service) joinCodeIssuer(ctx context.Context, actor Principal, roomID int64) (string, error) {
+	if actor.Display != 0 {
+		d, err := s.liveDisplayDevice(ctx, actor, roomID)
+		return d.PairedBy.String, err
+	}
+	ok, err := s.issuerStillMay(ctx, s.st.Queries, roomID, actor.UserID, rules.RoleListener)
+	if err == nil && !ok {
+		err = ErrForbidden
+	}
+	return actor.UserID, err
 }
 
 func (s *Service) liveDisplayDevice(ctx context.Context, actor Principal, roomID int64) (db.GetDeviceRow, error) {
@@ -422,10 +433,10 @@ func (s *Service) claimPairingTx(ctx context.Context, q *db.Queries, row db.Pair
 	if ok, err := s.issuerStillMay(ctx, q, j.RoomID, row.ApprovedBy.String, rules.RoleListener); err != nil || !ok {
 		return "", errors.Join(err, ErrInviteInvalid)
 	}
-	return s.createDisplayTx(ctx, q, row.ApprovedBy.String, j, nil)
+	return s.createDisplayTx(ctx, q, row.ApprovedBy.String, j)
 }
 
-func (s *Service) createDisplayTx(ctx context.Context, q *db.Queries, pairedBy string, j *Joined, detail map[string]any) (string, error) {
+func (s *Service) createDisplayTx(ctx context.Context, q *db.Queries, pairedBy string, j *Joined) (string, error) {
 	room, err := q.GetRoomByID(ctx, j.RoomID)
 	if err != nil {
 		return "", err
@@ -445,95 +456,7 @@ func (s *Service) createDisplayTx(ctx context.Context, q *db.Queries, pairedBy s
 	if err != nil {
 		return "", err
 	}
-	if detail == nil {
-		detail = map[string]any{}
-	}
-	detail["device"] = j.Principal.DeviceID
-	return name, s.audit(ctx, q, "display_paired", pairedBy, j.Principal.UserID, j.RoomID, detail)
-}
-
-var (
-	errLastSignIn            = fmt.Errorf("%w: this is the last way to sign in to the account", ErrConflict)
-	errLastSignInUnconfirmed = fmt.Errorf("%w; the account's passkeys have not signed in at this address yet", errLastSignIn)
-)
-
-// SelfPairDisplay swaps the actor's own session for a display of roomID that the actor paired.
-func (s *Service) SelfPairDisplay(ctx context.Context, actor Principal, roomID int64, as string, force bool) (Joined, error) {
-	if actor.Display != 0 || actor.DeviceID == "" {
-		return Joined{}, ErrForbidden
-	}
-	if as != actor.UserID {
-		return Joined{}, errSignedInChanged
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.authorize(ctx, actor, roomID, rules.Invite); err != nil {
-		return Joined{}, err
-	}
-	j := Joined{RoomID: roomID}
-	var name string
-	err := s.st.InTx(ctx, func(q *db.Queries) error {
-		if err := s.ownLiveDevice(ctx, q, actor); err != nil {
-			return err
-		}
-		if ok, err := s.issuerStillMay(ctx, q, roomID, actor.UserID, rules.RoleListener); err != nil || !ok {
-			return errors.Join(err, ErrForbidden)
-		}
-		if !force {
-			if err := s.keepsAWayIn(ctx, q, actor.UserID); err != nil {
-				return err
-			}
-		}
-		var err error
-		if name, err = s.createDisplayTx(ctx, q, actor.UserID, &j, map[string]any{"self": true}); err != nil {
-			return err
-		}
-		n, err := q.RevokeDevice(ctx, db.RevokeDeviceParams{Now: s.nowNull(), ID: actor.DeviceID})
-		if err != nil {
-			return err
-		}
-		if n == 0 {
-			return ErrUnauthenticated
-		}
-		return s.audit(ctx, q, "device_revoked", actor.UserID, actor.UserID, roomID, map[string]any{"device": actor.DeviceID, "reason": "turned into a display"})
-	})
-	if err != nil {
-		return Joined{}, err
-	}
-	s.publish(Revocation{DeviceID: actor.DeviceID, UserID: actor.UserID})
-	s.displayJoined(j, name)
-	return j, nil
-}
-
-func (s *Service) ownLiveDevice(ctx context.Context, q *db.Queries, actor Principal) error {
-	d, err := q.GetDevice(ctx, actor.DeviceID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return ErrUnauthenticated
-	}
-	if err != nil {
-		return err
-	}
-	if d.UserID != actor.UserID || d.DisplayRoomID.Valid || d.RevokedAt.Valid || d.ExpiresAt <= s.now().UnixMilli() {
-		return ErrUnauthenticated
-	}
-	return nil
-}
-
-func (s *Service) keepsAWayIn(ctx context.Context, q *db.Queries, userID string) error {
-	devices, err := q.ListUserDevices(ctx, db.ListUserDevicesParams{UserID: userID, Now: s.now().UnixMilli()})
-	if err != nil || len(devices) > 1 {
-		return err
-	}
-	if s.PasskeysEnabled() {
-		n, err := s.countConfirmedPasskeys(ctx, q, userID)
-		if err != nil || n > 0 {
-			return err
-		}
-		if n, err = q.CountUnconfirmedPasskeys(ctx, userID); err != nil || n > 0 {
-			return cmp.Or(err, errLastSignInUnconfirmed)
-		}
-	}
-	return errLastSignIn
+	return name, s.audit(ctx, q, "display_paired", pairedBy, j.Principal.UserID, j.RoomID, map[string]any{"device": j.Principal.DeviceID})
 }
 
 func displayName(room string) string {

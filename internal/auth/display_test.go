@@ -164,8 +164,13 @@ func TestDisplayRestrictedOverHTTP(t *testing.T) {
 			t.Errorf("%s %s: %d %s", c.method, c.path, rec.Code, rec.Body)
 		}
 	}
-	if rec := f.do(http.MethodPost, "/api/rooms/main/join-code", ownerCookie, "{}"); rec.Code != http.StatusForbidden {
-		t.Errorf("owner minted a join code: %d", rec.Code)
+	var code JoinCode
+	if rec := f.do(http.MethodPost, "/api/rooms/main/join-code", ownerCookie, "{}"); rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &code) != nil || code.URL == "" {
+		t.Errorf("owner's open display got no join code: %d %s", rec.Code, rec.Body)
+	}
+	_, lisCookie := f.join(f.invite(owner, f.room, rules.RoleListener), "Lee")
+	if rec := f.do(http.MethodPost, "/api/rooms/main/join-code", lisCookie, "{}"); rec.Code != http.StatusForbidden {
+		t.Errorf("listener minted a join code: %d", rec.Code)
 	}
 	rec := f.do(http.MethodGet, "/api/me", cookie, "")
 	var me Me
