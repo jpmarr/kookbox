@@ -28,13 +28,12 @@ var ErrPasskeyInvalid = errors.New("auth: passkey not recognised")
 
 // Passkey is a registered passkey as its owner sees it.
 type Passkey struct {
-	ID         string     `json:"id"`
-	Name       string     `json:"name"`
-	CreatedAt  time.Time  `json:"createdAt"`
-	LastUsedAt *time.Time `json:"lastUsedAt"`
-	BackedUp   bool       `json:"backedUp"`
-	// OtherAddress is the host the passkey was made for, when it can't sign in here.
-	OtherAddress string `json:"otherAddress,omitempty"`
+	ID           string     `json:"id"`
+	Name         string     `json:"name"`
+	CreatedAt    time.Time  `json:"createdAt"`
+	LastUsedAt   *time.Time `json:"lastUsedAt"`
+	BackedUp     bool       `json:"backedUp"`
+	OtherAddress string     `json:"otherAddress,omitempty"`
 }
 
 // PasskeyCeremony carries WebAuthn options for the browser; Ceremony goes back with the browser's response.
@@ -184,8 +183,10 @@ func (s *Service) rpID() string {
 	return s.passkeys.wa.Config.RPID
 }
 
+func (s *Service) knownRPID() sql.NullString { return sql.NullString{String: s.rpID(), Valid: true} }
+
 func (s *Service) countConfirmedPasskeys(ctx context.Context, q *db.Queries, userID string) (int64, error) {
-	return q.CountConfirmedPasskeys(ctx, db.CountConfirmedPasskeysParams{UserID: userID, RpID: sql.NullString{String: s.rpID(), Valid: true}})
+	return q.CountConfirmedPasskeys(ctx, db.CountConfirmedPasskeysParams{UserID: userID, RpID: s.knownRPID()})
 }
 
 func (s *Service) passkeysAt(r *http.Request) bool {
@@ -302,7 +303,7 @@ func (s *Service) FinishPasskeyRegistration(ctx context.Context, actor Principal
 			ID: newID("pk_"), UserID: actor.UserID, CredentialID: cred.ID, PublicKey: cred.PublicKey,
 			AttestationType: cred.AttestationType, AttestationFormat: cred.AttestationFormat, Aaguid: cred.Authenticator.AAGUID,
 			SignCount: int64(cred.Authenticator.SignCount), Flags: int64(cred.Flags.MsgpByte()), Transports: strings.Join(transports, ","),
-			Name: name, CreatedAt: s.now().UnixMilli(), RpID: sql.NullString{String: s.rpID(), Valid: true},
+			Name: name, CreatedAt: s.now().UnixMilli(), RpID: s.knownRPID(),
 		}
 		if err := q.InsertPasskey(ctx, db.InsertPasskeyParams{
 			ID: row.ID, UserID: row.UserID, CredentialID: row.CredentialID, PublicKey: row.PublicKey,
@@ -446,7 +447,7 @@ func (s *Service) PasskeySignIn(ctx context.Context, ceremonyID string, response
 		}
 		pkID, err := q.UsePasskey(ctx, db.UsePasskeyParams{
 			SignCount: int64(cred.Authenticator.SignCount), Flags: int64(cred.Flags.MsgpByte()), Now: s.nowNull(),
-			CredentialID: cred.ID, UserID: u.ID, RpID: sql.NullString{String: s.rpID(), Valid: true},
+			CredentialID: cred.ID, UserID: u.ID, RpID: s.knownRPID(),
 		})
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrPasskeyInvalid
