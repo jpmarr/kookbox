@@ -191,7 +191,6 @@ func (s *Service) JoinCode(ctx context.Context, actor Principal, roomID int64) (
 	return out, nil
 }
 
-// joinCodeIssuer is the user whose invite right a join code rides on: a display's pairer, or the member asking.
 func (s *Service) joinCodeIssuer(ctx context.Context, actor Principal, roomID int64) (string, error) {
 	if actor.Display != 0 {
 		d, err := s.liveDisplayDevice(ctx, actor, roomID)

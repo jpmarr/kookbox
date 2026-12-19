@@ -40,7 +40,7 @@ Listeners are friends, family or colleagues joining a room, often from a phone a
 
 ## Addendum: Open display (2026-12-19, user decision)
 - **Problem:** turning a signed-in browser into a display (self-pairing) signed the person out of that browser and of any installed app sharing its cookies. The display page can't change the room, so giving up the sign-in bought nothing.
-- **Decision:** self-pairing is removed. *Open display* opens `/display?room=<id>` with the member's own session; the page renders for any member of that room. `POST /api/rooms/{room}/join-code` also serves a member who may invite (Invite and a grant cap of at least listener), with that member as the code's issuer. Pairing by code is unchanged for dedicated screens.
+- **Decision:** self-pairing is removed. *Open display* opens `/display?room=<id>` with the member's own session; the page renders for any member of that room. `POST /api/rooms/{room}/join-code` also serves a member who may invite (Invite and a grant cap of at least listener). The room keeps one current code; a new one is minted under the asking member's invite right. Pairing by code is unchanged for dedicated screens.
 
 ## Sources
 - go-webauthn: https://github.com/go-webauthn/webauthn
