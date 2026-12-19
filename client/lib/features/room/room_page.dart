@@ -7,6 +7,7 @@ import '../../protocol/protocol.dart' show Event_Body;
 import '../../state/api.dart';
 import '../../state/providers.dart';
 import '../admin/admin_page.dart';
+import '../display/self_pair_dialog.dart';
 import '../signin/join_waiting.dart';
 import '../signin/signed_out.dart';
 import 'devices_sheet.dart';
@@ -200,11 +201,24 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                   actions: [
                     if (session.may(roomId, 'invite'))
                       JoinRequestsButton(roomId: roomId),
-                    IconButton(
-                      tooltip: 'Display',
-                      icon: const Icon(Icons.tv),
-                      onPressed: () => context.go('/display'),
-                    ),
+                    if (maySelfPair(session, roomId))
+                      IconButton(
+                        key: const Key('self-pair'),
+                        tooltip: 'Turn this browser into a display',
+                        icon: const Icon(Icons.tv),
+                        onPressed: () => turnIntoDisplay(
+                          context,
+                          ref,
+                          roomId,
+                          session.room(roomId)?.name ?? roomId,
+                        ),
+                      )
+                    else
+                      IconButton(
+                        tooltip: 'Display',
+                        icon: const Icon(Icons.tv),
+                        onPressed: () => context.go('/display'),
+                      ),
                     if (session.canHandoff || manage)
                       PopupMenuButton<_MenuItem>(
                         key: const Key('room-menu'),

@@ -13,7 +13,9 @@ void redirectWhenSignedOut(
 ) {
   ref.listen(roomProvider(roomId).select((v) => v.status), (_, status) {
     if (status != LinkStatus.unauthorized) return;
-    ref.read(sessionProvider.notifier).signedOutByServer();
+    final session = ref.read(sessionProvider.notifier);
+    if (session.becomingDisplay) return;
+    session.signedOutByServer();
     context.go(
       Uri(
         path: '/signin',

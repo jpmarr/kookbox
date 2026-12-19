@@ -313,6 +313,59 @@ class Session extends Notifier<SessionState> {
   }
 
   void signedOutByServer() => state = SessionState(devAuth: state.devAuth);
+
+  bool _becomingDisplay = false;
+
+  /// While set, a revoked room connection is the swap to a display, not a
+  /// sign-out.
+  bool get becomingDisplay => _becomingDisplay;
+
+  /// Turns this browser into a display of [room]. Throws [ApiError]; a 409
+  /// whose body has `lastSignIn` refuses to revoke the account's last way in
+  /// unless [force] is set.
+  Future<void> becomeDisplay(String room, {bool force = false}) async {
+    _becomingDisplay = true;
+    try {
+      final ApiResponse res;
+      try {
+        res = await _browser.api('POST', '/api/display/pair/self', {
+          'room': room,
+          'as': state.userId ?? '',
+          'force': force,
+        });
+      } catch (_) {
+        if (await _isDisplayOf(room)) return;
+        rethrow;
+      }
+      if (res.status >= 500 && await _isDisplayOf(room)) return;
+      if (res.status != 200) {
+        if (res.status == 409 && res.body['lastSignIn'] != true) {
+          await _quietRefresh();
+        }
+        throw ApiError(res.status, apiErrorMessage(res), res.body);
+      }
+      if (!await _isDisplayOf(room, attempts: 3)) {
+        throw ApiError(
+          401,
+          "This browser didn't keep the display sign-in. Reload and pair "
+          'it with a code instead.',
+        );
+      }
+    } finally {
+      _becomingDisplay = false;
+    }
+  }
+
+  Future<bool> _isDisplayOf(String room, {int attempts = 1}) async {
+    for (var attempt = 0; attempt < attempts; attempt++) {
+      if (attempt > 0) await Future<void>.delayed(const Duration(seconds: 1));
+      try {
+        final status = await refresh();
+        if (status == 200 || status == 401) break;
+      } catch (_) {}
+    }
+    return state.displayRoom == room;
+  }
 }
 
 final sessionProvider = NotifierProvider<Session, SessionState>(Session.new);
