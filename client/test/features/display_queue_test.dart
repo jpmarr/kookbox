@@ -203,5 +203,44 @@ void main() {
       expect(after.height, greaterThan(before.height + 10));
       expect(last, closeTo(after.height, 1));
     });
+
+    testWidgets('$skin: reduced motion lands on the new hero from the start', (
+      tester,
+    ) async {
+      final h = await pumpDisplayQueue(
+        tester,
+        [
+          song('a')
+            ..dedication =
+                'For everyone on the third floor who stayed late to ship the '
+                'release and then stayed later still to fix what it broke.',
+        ],
+        skin: skin,
+        reduced: true,
+      );
+      h.change('np', 'a');
+      await tester.pump();
+      final first = tester.getSize(nowPlayingFrame).height;
+      await settle(tester);
+      final settled = tester.getSize(find.byKey(const ValueKey('tile-a')));
+      expect(first, closeTo(settled.height, 1));
+    });
+
+    testWidgets('$skin: emptying the queue leaves the header where it lands', (
+      tester,
+    ) async {
+      final h = await pumpDisplayQueue(tester, [song('a')], skin: skin);
+      h.change('np', 'a');
+      await tester.pump();
+      final header = find.byKey(const ValueKey('queue-header'));
+      var last = 0.0;
+      while (nowPlayingFrame.evaluate().isNotEmpty) {
+        last = tester.getTopLeft(header).dy;
+        await tester.pump(frame);
+      }
+      await settle(tester);
+      expect(find.text('UP NEXT · NOTHING QUEUED'), findsOneWidget);
+      expect(tester.getTopLeft(header).dy, closeTo(last, .5));
+    });
   }
 }

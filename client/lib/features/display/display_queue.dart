@@ -259,7 +259,8 @@ class _DisplayQueueState extends State<DisplayQueue> with QueueFx {
         ? const <String, int>{}
         : dueTimes(widget.view.room, now);
     final hero = widget.choreographer.view.nowPlaying;
-    final empty = widget.choreographer.view.queue.isEmpty;
+    final next = widget.choreographer.view.queue.firstOrNull;
+    final empty = next == null;
     return Stack(
       key: _stackKey,
       clipBehavior: Clip.none,
@@ -288,6 +289,7 @@ class _DisplayQueueState extends State<DisplayQueue> with QueueFx {
               _layer(context, e, role, layer, flash, due),
         ),
         if (hero != null) _measure(hero),
+        if (next != null) _measure(next),
         for (final (id, at, colour) in _bursts)
           Positioned(
             key: ValueKey('burst-$id'),

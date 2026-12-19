@@ -544,11 +544,11 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
       heights[id] = h;
       y += h + widget.gap;
     }
-    if (tops.isNotEmpty) y -= widget.gap;
     if (header == null) {
       header = y;
       y += _headerExtent;
     }
+    if (tops.isNotEmpty) y -= widget.gap;
     return _Geometry(tops, heights, header, y);
   }
 
