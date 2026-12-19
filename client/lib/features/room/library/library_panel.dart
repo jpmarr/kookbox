@@ -21,6 +21,7 @@ import '../../../ui/wall_clock.dart';
 import '../queue_menu.dart';
 import 'library_actions.dart';
 import 'search_results.dart';
+import 'tag_sheet.dart';
 
 /// Asks the Music tab to search for a query now, even one it already shows.
 class LibraryFinder extends ChangeNotifier {
@@ -40,12 +41,15 @@ class LibraryPermissions {
     this.requestAlbum = false,
     this.lock = false,
     this.ban = false,
+    this.tags = false,
   });
 
-  final bool request, requestAlbum, lock, ban;
+  final bool request, requestAlbum, lock, ban, tags;
 }
 
-enum _Action { request, requestAlbum, rate, ban, unban, info }
+enum _Action { request, requestAlbum, rate, tags, select, ban, unban, info }
+
+const _maxTagTargets = 500;
 
 class LibraryPanel extends StatefulWidget {
   const LibraryPanel({
@@ -125,6 +129,11 @@ class _LibraryPanelState extends State<LibraryPanel> {
   var _pendingSearch = false, _pendingReveal = false;
   LibraryMarks? _marks;
   Object? _marksFor;
+  List<LibraryTag> _tags = const [];
+  var _tagsStale = true;
+
+  /// The tracks picked for tagging, by key; null when not selecting.
+  Map<String, Track>? _selection;
 
   bool get _live => widget.view.status == LinkStatus.live;
   ListingFilter get _listing => widget.location.listing;
@@ -172,7 +181,16 @@ class _LibraryPanelState extends State<LibraryPanel> {
       if (_search.active) _search.refreshWhenLive = true;
       _treeStale = true;
     }
-    if (_live && old.view.status != LinkStatus.live) _treeStale = true;
+    if (_live && old.view.status != LinkStatus.live) {
+      _treeStale = true;
+      _tagsStale = true;
+    }
+    if (widget.view.event != old.view.event &&
+        widget.view.event?.whichBody() == Event_Body.tagsChanged) {
+      _tagsStale = true;
+      _ratingsChanged();
+    }
+    if (!widget.permissions.tags) _selection = null;
     if (widget.ratingsGen != old.ratingsGen) _ratingsChanged();
     final raters = widget.raters;
     if (loc.ratedBy.isNotEmpty &&
@@ -188,6 +206,64 @@ class _LibraryPanelState extends State<LibraryPanel> {
     if (_searching) _pendingSearch = true;
   }
 
+  Future<void> _loadTags() async {
+    try {
+      final res = await widget.send(Command(listTags: ListTags()));
+      if (!mounted) return;
+      setState(() => _tags = res.listTags.tags);
+      final tag = widget.location.tag;
+      if (tag.isNotEmpty && !_tags.any((t) => t.name == tag)) _setTag('');
+    } catch (_) {
+      _tagsStale = true;
+    }
+  }
+
+  void _setTag(String tag) {
+    if (tag == _listing.tag) return;
+    _debounce?.cancel();
+    widget.onNavigate(
+      widget.location.copyWith(
+        tag: tag,
+        query: _controller.text,
+        artist: () => null,
+      ),
+    );
+  }
+
+  bool get _canTag => widget.permissions.tags && _live;
+
+  void _select(Track t) {
+    final selection = _selection ??= {};
+    final key = trackKey(t);
+    if (selection.remove(key) == null) {
+      if (selection.length >= _maxTagTargets) {
+        _toast('Tag at most $_maxTagTargets tracks at once', error: true);
+        return;
+      }
+      selection[key] = t;
+    }
+    _redraw();
+  }
+
+  Future<void> _editTags(
+    String title,
+    List<TagTarget> targets, {
+    bool selection = false,
+  }) async {
+    if (targets.isEmpty) return;
+    final n = await showTagSheet(
+      context,
+      send: widget.send,
+      targets: targets,
+      title: title,
+    );
+    if (n == null || !mounted) return;
+    if (selection && _selection != null) setState(() => _selection = {});
+    _toast(
+      n == 1 ? 'Updated the tags of 1 track' : 'Updated the tags of $n tracks',
+    );
+  }
+
   void _dropRater() {
     final loc = widget.location;
     if (!mounted || loc.ratedBy.isEmpty) return;
@@ -197,6 +273,10 @@ class _LibraryPanelState extends State<LibraryPanel> {
   /// Runs what changed while the tab was hidden or offline.
   void _catchUp() {
     if (!_live || !widget.active) return;
+    if (_tagsStale) {
+      _tagsStale = false;
+      unawaited(_loadTags());
+    }
     if (_treeStale) {
       _treeStale = false;
       _tree.reset();
@@ -309,7 +389,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
 
   void _setFilter(LibraryFilter filter, {String? ratedBy}) {
     final by = filter.byRating ? ratedBy ?? _listing.ratedBy : '';
-    if (ListingFilter(filter, by) == _listing) return;
+    if (ListingFilter(filter, by, _listing.tag) == _listing) return;
     _debounce?.cancel();
     widget.onNavigate(
       widget.location.copyWith(
@@ -571,6 +651,10 @@ class _LibraryPanelState extends State<LibraryPanel> {
   List<_Action> _trackActions(Track t, LibraryMarks marks) => [
     if (_requestHint(t, marks) == null) _Action.request,
     if (_canRate && t.hasAddedUnixMs()) _Action.rate,
+    if (_canTag && t.hasAddedUnixMs()) ...[
+      _Action.tags,
+      if (_selection == null) _Action.select,
+    ],
     if (widget.permissions.ban && _live && t.hasAddedUnixMs())
       marks.ban(t) == null ? _Action.ban : _Action.unban,
     _Action.info,
@@ -613,6 +697,8 @@ class _LibraryPanelState extends State<LibraryPanel> {
                 _Action.request => Icons.playlist_add,
                 _Action.requestAlbum => Icons.library_add,
                 _Action.rate => Icons.star_outline_rounded,
+                _Action.tags => Icons.sell_outlined,
+                _Action.select => Icons.checklist,
                 _Action.ban => Icons.block,
                 _Action.unban => Icons.lock_open,
                 _Action.info => Icons.info_outline,
@@ -621,6 +707,8 @@ class _LibraryPanelState extends State<LibraryPanel> {
                 _Action.request => 'Request…',
                 _Action.requestAlbum => 'Request whole album',
                 _Action.rate => 'Rate…',
+                _Action.tags => 'Tags…',
+                _Action.select => 'Select for tagging',
                 _Action.ban => 'Ban track…',
                 _Action.unban => 'Lift ban',
                 _Action.info => 'Information',
@@ -644,6 +732,13 @@ class _LibraryPanelState extends State<LibraryPanel> {
           track: track,
           node: album,
         );
+      case _Action.tags:
+        await _editTags(title, [
+          if (track != null) TagTarget(track: track.ref),
+          if (album != null) TagTarget(node: album.ref),
+        ]);
+      case _Action.select when track != null:
+        _select(track);
       case _Action.ban when track != null:
         await _ban(track);
       case _Action.unban when track != null:
@@ -691,7 +786,13 @@ class _LibraryPanelState extends State<LibraryPanel> {
         sourceBadge: SourceBadge(t),
         menu: true,
         othersRating: _listing.ratedBy.isNotEmpty,
-        onTap: () => _treeFocus.requestFocus(),
+        tags: t.tags,
+        selected: _selection == null || !t.hasAddedUnixMs()
+            ? null
+            : _selection!.containsKey(trackKey(t)),
+        onTap: _selection != null && t.hasAddedUnixMs()
+            ? () => _select(t)
+            : () => _treeFocus.requestFocus(),
       ),
     );
     return QueueTileChrome(
@@ -731,6 +832,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
           if (node.hasAlbum() && widget.permissions.requestAlbum && _live)
             _Action.requestAlbum,
           if (_canRate && node.ref.id.isNotEmpty) _Action.rate,
+          if (_canTag && node.ref.id.isNotEmpty) _Action.tags,
         ];
         final row = skin.libraryRow(
           context,
@@ -870,6 +972,89 @@ class _LibraryPanelState extends State<LibraryPanel> {
     );
   }
 
+  Widget _tagRail() {
+    final names = [
+      for (final t in _tags) t.name,
+      if (_listing.tag.isNotEmpty && !_tags.any((t) => t.name == _listing.tag))
+        _listing.tag,
+    ];
+    final seasonal = {
+      for (final t in _tags)
+        if (t.seasonal) t.name,
+    };
+    return SizedBox(
+      height: 44,
+      child: ListView(
+        key: const Key('tag-rail'),
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+        children: [
+          for (final name in names)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                key: Key('tag-$name'),
+                avatar: seasonal.contains(name)
+                    ? const Icon(Icons.celebration_outlined, size: 16)
+                    : null,
+                label: Text(name),
+                tooltip: seasonal.contains(name)
+                    ? 'Seasonal: plays only while an event names it'
+                    : null,
+                selected: _listing.tag == name,
+                onSelected: _live ? (on) => _setTag(on ? name : '') : null,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _selectionBar(Map<String, Track> selection) {
+    final n = selection.length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+      child: Row(
+        key: const Key('selection-bar'),
+        children: [
+          Expanded(
+            child: Text(
+              n == 0
+                  ? 'Tap tracks to select them'
+                  : n == 1
+                  ? '1 track selected'
+                  : '$n tracks selected',
+            ),
+          ),
+          if (n > 0)
+            TextButton(
+              key: const Key('selection-clear'),
+              onPressed: () => setState(selection.clear),
+              child: const Text('Clear'),
+            ),
+          FilledButton.icon(
+            key: const Key('selection-tags'),
+            onPressed: n > 0 && _live
+                ? () => _editTags(
+                    n == 1 ? selection.values.single.title : '$n tracks',
+                    [for (final t in selection.values) TagTarget(track: t.ref)],
+                    selection: true,
+                  )
+                : null,
+            icon: const Icon(Icons.sell_outlined),
+            label: const Text('Tags…'),
+          ),
+          IconButton(
+            key: const Key('selection-done'),
+            tooltip: 'Stop selecting',
+            icon: const Icon(Icons.close),
+            onPressed: () => setState(() => _selection = null),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final marks = _currentMarks;
@@ -892,6 +1077,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
       _shownRows = null;
       body = Center(
         child: Text(switch (_listing.filter) {
+          _ when _listing.tag.isNotEmpty => 'No tracks tagged ${_listing.tag}',
           LibraryFilter.all => 'The library is empty',
           LibraryFilter.recent => 'Nothing added in the last week',
           _ when _listing.ratedBy.isNotEmpty => 'No tracks rated like that',
@@ -933,6 +1119,20 @@ class _LibraryPanelState extends State<LibraryPanel> {
                 onPressed: () => widget.onHistory(1),
               ),
               const SizedBox(width: 4),
+              if (widget.permissions.tags)
+                IconButton(
+                  key: const Key('library-select'),
+                  tooltip: _selection == null
+                      ? 'Select tracks to tag'
+                      : 'Stop selecting',
+                  isSelected: _selection != null,
+                  icon: const Icon(Icons.checklist),
+                  onPressed: _live
+                      ? () => setState(
+                          () => _selection = _selection == null ? {} : null,
+                        )
+                      : null,
+                ),
               Expanded(
                 child: TextField(
                   key: const Key('search'),
@@ -1001,6 +1201,8 @@ class _LibraryPanelState extends State<LibraryPanel> {
             ],
           ),
         ),
+        if (_tags.isNotEmpty || _listing.tag.isNotEmpty) _tagRail(),
+        if (_selection case final selection?) _selectionBar(selection),
         if (error != null && searching)
           ListTile(
             title: Text(

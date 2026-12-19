@@ -80,6 +80,7 @@ class _HostState extends State<_Host> {
   late var active = widget.active;
   late List<ActorData>? raters = widget.raters;
   var ratingsGen = 0;
+  Event? event;
   Object? sources = 1;
   final navigations = <(LibraryLocation, bool)>[];
   final history = <int>[];
@@ -95,6 +96,7 @@ class _HostState extends State<_Host> {
       live ? LinkStatus.live : LinkStatus.reconnecting,
       room,
       serverOffsetMs: 0,
+      event: event,
     ),
     location: location,
     onNavigate: (to, {replace = false}) {
@@ -1579,6 +1581,201 @@ void main() {
       _host.update(() => _host.ratingsGen++);
       await _frames(tester);
       expect(server.searches, hasLength(2));
+    });
+  });
+
+  group('tags', () {
+    const owner = LibraryPermissions(request: true, tags: true);
+
+    Result tagged(Command c) => c.hasListTags()
+        ? Result(
+            listTags: ListTagsResult(
+              tags: [
+                LibraryTag(name: 'christmas', seasonal: true, tracks: 3),
+                LibraryTag(name: 'party', tracks: 5),
+              ],
+            ),
+          )
+        : c.hasTagSummary()
+        ? Result(
+            tagSummary: TagSummaryResult(
+              tracks: 2,
+              tags: [TagCount(name: 'party', tracks: 1)],
+            ),
+          )
+        : c.hasApplyTags()
+        ? Result(applyTags: ApplyTagsResult(tracks: 2))
+        : Result();
+
+    Future<_Server> tagged_(
+      WidgetTester tester, {
+      LibraryPermissions permissions = owner,
+      LibraryLocation location = const LibraryLocation(music: true),
+    }) async {
+      final server = _Server()..answer = tagged;
+      await pumpSkinned(
+        tester,
+        _Host(
+          key: _key,
+          server: server,
+          room: _room(),
+          permissions: permissions,
+          location: location,
+        ),
+      );
+      await _settle(tester);
+      return server;
+    }
+
+    testWidgets('the rail filters the listing by a tag', (tester) async {
+      final server = await tagged_(tester);
+      expect(server.sent.where((c) => c.hasListTags()), hasLength(1));
+      expect(find.byKey(const Key('tag-christmas')), findsOneWidget);
+      expect(server.browses.single.browse.hasTag(), isFalse);
+
+      await tester.tap(find.byKey(const Key('tag-party')));
+      await _settle(tester);
+      expect(_host.location.tag, 'party');
+      expect(server.browses.last.browse.tag, 'party');
+
+      await _type(tester, 'abba');
+      expect(server.searches.last.search.tag, 'party');
+
+      await tester.tap(find.byKey(const Key('tag-party')));
+      await _settle(tester);
+      expect(_host.location.tag, '');
+    });
+
+    testWidgets('a tag that no longer exists drops from the listing', (
+      tester,
+    ) async {
+      await tagged_(
+        tester,
+        location: const LibraryLocation(music: true, tag: 'gone'),
+      );
+      await _settle(tester);
+      expect(_host.location.tag, '');
+      expect(_host.navigations.last.$2, isFalse);
+    });
+
+    testWidgets('rows show their tags', (tester) async {
+      final server = await tagged_(tester);
+      await _type(tester, 'abba');
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('local', [
+              _t('local', '1', added: 1)..tags.addAll(['party', 'disco']),
+            ]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      expect(find.text('party'), findsWidgets);
+      expect(find.text('disco'), findsOneWidget);
+    });
+
+    testWidgets('owners tag a selection through the tri-state sheet', (
+      tester,
+    ) async {
+      final server = await tagged_(tester);
+      await _type(tester, 'abba');
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('local', [
+              _t('local', '1', added: 1),
+              _t('local', '2', added: 1),
+            ]),
+          ],
+        ),
+      );
+      await _settle(tester);
+
+      await tester.tap(find.byKey(const Key('library-select')));
+      await tester.pump();
+      expect(find.byKey(const Key('selection-bar')), findsOneWidget);
+      await tester.tap(find.text('local 1'));
+      await tester.tap(find.text('local 2'));
+      await tester.pump();
+      expect(find.text('2 tracks selected'), findsOneWidget);
+      expect(server.sent.where((c) => c.hasRequest()), isEmpty);
+
+      await tester.tap(find.byKey(const Key('selection-tags')));
+      await tester.pumpAndSettle();
+      final summary = server.sent.lastWhere((c) => c.hasTagSummary());
+      expect(summary.tagSummary.targets.map((t) => t.track.id), ['1', '2']);
+      expect(find.byTooltip('Some tracks have party'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('tag-toggle-party')));
+      await tester.tap(find.byKey(const Key('tag-toggle-christmas')));
+      await tester.enterText(find.byKey(const Key('tag-new')), 'Road Trip!');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('tag-apply')));
+      await tester.pumpAndSettle();
+
+      final apply = server.sent.lastWhere((c) => c.hasApplyTags()).applyTags;
+      expect(apply.add, ['christmas', 'party', 'road-trip']);
+      expect(apply.remove, isEmpty);
+      expect(apply.targets, hasLength(2));
+      expect(find.text('0 tracks selected'), findsNothing);
+      expect(find.text('Tap tracks to select them'), findsOneWidget);
+    });
+
+    testWidgets('the row menu tags an album', (tester) async {
+      final server = _Server()..answer = tagged;
+      await pumpSkinned(
+        tester,
+        _Host(key: _key, server: server, room: _room(), permissions: owner),
+      );
+      await _settle(tester);
+      server.browse(BrowseResult(nodes: [_artist('1', 'Abba')]));
+      await _settle(tester);
+      await _open(
+        tester,
+        server,
+        'Abba',
+        BrowseResult(nodes: [_album('7', 'Gold')]),
+      );
+      await tester.longPress(find.text('Gold'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('library-action-tags')));
+      await tester.pumpAndSettle();
+      final summary = server.sent.lastWhere((c) => c.hasTagSummary());
+      expect(summary.tagSummary.targets.single.node.id, '7');
+    });
+
+    testWidgets('listeners neither select nor tag', (tester) async {
+      final server = await tagged_(
+        tester,
+        permissions: const LibraryPermissions(request: true),
+      );
+      expect(find.byKey(const Key('library-select')), findsNothing);
+      await _type(tester, 'abba');
+      server.reply(
+        SearchResult(
+          groups: [
+            _g('local', [_t('local', '1', added: 1)]),
+          ],
+        ),
+      );
+      await _settle(tester);
+      await tester.longPress(find.text('local 1'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('library-action-tags')), findsNothing);
+      expect(find.byKey(const Key('library-action-select')), findsNothing);
+    });
+
+    testWidgets('a tags change refetches the tags and the listing', (
+      tester,
+    ) async {
+      final server = await tagged_(tester);
+      final browses = server.browses.length;
+      _host.update(() => _host.event = Event(tagsChanged: TagsChanged()));
+      await _settle(tester);
+      expect(server.sent.where((c) => c.hasListTags()), hasLength(2));
+      expect(server.browses.length, browses + 1);
     });
   });
 }

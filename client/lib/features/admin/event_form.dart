@@ -18,6 +18,7 @@ import '../../theme/resolver.dart';
 import 'admin_ui.dart';
 import 'contrast_panel.dart';
 import 'events_tab.dart';
+import 'tags_tab.dart';
 import 'theme_preview.dart';
 import 'theme_tab.dart' show encodeOverrides;
 import 'token_controls.dart';
@@ -524,12 +525,41 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
           controller: _tags,
           enabled: !_saving,
           decoration: const InputDecoration(
-            labelText: 'Seasonal track tags',
+            labelText: 'Library tags',
             helperText:
-                'Tracks with these tags join the mix while the event is on',
+                'Seasonal tracks with these tags play only while the event is on; '
+                'the share boosts every track with them',
           ),
           onChanged: (_) => _edit(() {}),
         ),
+        if (ref.watch(libraryTagsProvider(widget.roomId)).value
+            case final known? when known.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Wrap(
+              key: const Key('event-tag-suggestions'),
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final t in known)
+                  if (!_tagList.contains(t.name))
+                    ActionChip(
+                      key: Key('event-tag-${t.name}'),
+                      avatar: Icon(
+                        t.seasonal ? Icons.celebration_outlined : Icons.add,
+                        size: 16,
+                      ),
+                      label: Text(t.name),
+                      onPressed: _saving
+                          ? null
+                          : () => _edit(
+                              () =>
+                                  _tags.text = [..._tagList, t.name].join(', '),
+                            ),
+                    ),
+              ],
+            ),
+          ),
         if (_tagList.isNotEmpty)
           Row(
             children: [

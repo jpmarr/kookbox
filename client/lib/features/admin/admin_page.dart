@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -9,21 +11,31 @@ import '../../theme/core_tokens.dart';
 import '../../ui/room_theme_sync.dart';
 import '../signin/signed_out.dart';
 import 'events_tab.dart';
+import 'tags_tab.dart';
 import 'theme_tab.dart';
 
-String adminPath(String roomId, {bool events = false}) => Uri(
+enum AdminTab {
+  theme,
+  events,
+  tags;
+
+  static AdminTab parse(String? s) =>
+      values.where((t) => t.name == s).firstOrNull ?? theme;
+}
+
+String adminPath(String roomId, {AdminTab tab = AdminTab.theme}) => Uri(
   path: '/admin/${Uri.encodeComponent(roomId)}',
-  queryParameters: events ? const {'tab': 'events'} : null,
+  queryParameters: tab == AdminTab.theme ? null : {'tab': tab.name},
 ).toString();
 
 Future<bool> confirmLeavingAdmin(BuildContext context) async =>
     await _AdminPageState._open?._confirmLeave() ?? true;
 
 class AdminPage extends ConsumerStatefulWidget {
-  const AdminPage({super.key, required this.roomId, this.events = false});
+  const AdminPage({super.key, required this.roomId, this.tab = AdminTab.theme});
 
   final String roomId;
-  final bool events;
+  final AdminTab tab;
 
   @override
   ConsumerState<AdminPage> createState() => _AdminPageState();
@@ -33,7 +45,7 @@ class _AdminPageState extends ConsumerState<AdminPage> {
   static _AdminPageState? _open;
   final _dirty = ValueNotifier(false);
   final _formDirty = ValueNotifier(false);
-  late bool _eventsOpened = widget.events;
+  late final _opened = {widget.tab};
 
   @override
   void initState() {
@@ -83,6 +95,11 @@ class _AdminPageState extends ConsumerState<AdminPage> {
     redirectWhenSignedOut(ref, context, roomId, adminPath(roomId));
     final session = ref.watch(sessionProvider);
     final manage = session.may(roomId, 'manage_room') || session.serverOwner;
+    final tabs = [
+      AdminTab.theme,
+      AdminTab.events,
+      if (session.serverOwner) AdminTab.tags,
+    ];
     final roomPath = '/room/${Uri.encodeComponent(roomId)}';
     final t = context.tokens;
 
@@ -140,8 +157,8 @@ class _AdminPageState extends ConsumerState<AdminPage> {
       roomId: roomId,
       fx: false,
       child: DefaultTabController(
-        length: 2,
-        initialIndex: widget.events ? 1 : 0,
+        length: tabs.length,
+        initialIndex: math.max(0, tabs.indexOf(widget.tab)),
         child: PopScope(
           canPop: false,
           onPopInvokedWithResult: (didPop, _) {
@@ -159,12 +176,18 @@ class _AdminPageState extends ConsumerState<AdminPage> {
                       isScrollable: true,
                       tabAlignment: TabAlignment.start,
                       onTap: (i) => SystemNavigator.routeInformationUpdated(
-                        uri: Uri.parse(adminPath(roomId, events: i == 1)),
+                        uri: Uri.parse(adminPath(roomId, tab: tabs[i])),
                         replace: true,
                       ),
-                      tabs: const [
-                        Tab(text: 'Theme'),
-                        Tab(text: 'Events'),
+                      tabs: [
+                        for (final tab in tabs)
+                          Tab(
+                            text: switch (tab) {
+                              AdminTab.theme => 'Theme',
+                              AdminTab.events => 'Events',
+                              AdminTab.tags => 'Library tags',
+                            },
+                          ),
                       ],
                     ),
                   ),
@@ -173,22 +196,31 @@ class _AdminPageState extends ConsumerState<AdminPage> {
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                       child: Builder(
                         builder: (context) {
-                          final tabs = DefaultTabController.of(context);
+                          final controller = DefaultTabController.of(context);
                           return ListenableBuilder(
-                            listenable: tabs,
+                            listenable: controller,
                             builder: (_, _) {
-                              if (tabs.index == 1) _eventsOpened = true;
+                              _opened.add(tabs[controller.index]);
                               return IndexedStack(
-                                index: tabs.index,
+                                index: controller.index,
                                 children: [
-                                  ThemeTab(roomId: roomId, dirty: _dirty),
-                                  if (_eventsOpened)
-                                    EventsTab(
-                                      roomId: roomId,
-                                      formDirty: _formDirty,
-                                    )
-                                  else
-                                    const SizedBox.shrink(),
+                                  for (final tab in tabs)
+                                    if (!_opened.contains(tab))
+                                      const SizedBox.shrink()
+                                    else
+                                      switch (tab) {
+                                        AdminTab.theme => ThemeTab(
+                                          roomId: roomId,
+                                          dirty: _dirty,
+                                        ),
+                                        AdminTab.events => EventsTab(
+                                          roomId: roomId,
+                                          formDirty: _formDirty,
+                                        ),
+                                        AdminTab.tags => TagsTab(
+                                          roomId: roomId,
+                                        ),
+                                      },
                                 ],
                               );
                             },

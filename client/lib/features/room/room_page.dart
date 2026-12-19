@@ -364,6 +364,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                               'ban_track',
                               fallback: session.may(roomId, 'ban_track'),
                             ),
+                            tags: session.serverOwner,
                           ),
                           sources: (view.room.epoch, spotify?.available),
                           finder: _finder,

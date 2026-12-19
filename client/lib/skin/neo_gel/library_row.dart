@@ -141,7 +141,14 @@ class NeoGelLibraryRow extends StatelessWidget {
     final track = d.track;
     final isTrack = d.kind == LibraryRowKind.track;
     final top = d.depth == 0;
+    final selected = d.selected ?? false;
     final leading = switch (d.kind) {
+      _ when d.selected != null => Icon(
+        selected ? Icons.check_box : Icons.check_box_outline_blank,
+        key: const Key('row-select'),
+        size: 22,
+        color: selected ? t.color(Tk.accent) : muted,
+      ),
       LibraryRowKind.track when track != null => ArtThumb(
         track: track,
         size: 32,
@@ -159,7 +166,7 @@ class NeoGelLibraryRow extends StatelessWidget {
       if (d.queued case final q?) (q, t.color(NgTk.keep), Icons.queue_music),
       if (d.banned case final b?) (b, t.color(Tk.danger), Icons.block),
     ];
-    Widget? subtitle(bool fold) => fold && statuses.isNotEmpty
+    Widget? text(bool fold) => fold && statuses.isNotEmpty
         ? Text.rich(
             TextSpan(
               children:
@@ -187,6 +194,18 @@ class NeoGelLibraryRow extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: figtree(11.5, 500, muted),
           );
+    Widget? subtitle(bool fold) {
+      final line = text(fold);
+      if (d.tags.isEmpty) return line;
+      return Row(
+        children: [
+          if (line != null) Flexible(child: line),
+          for (final tag in d.tags.take(3)) _TagChip(tag),
+          if (d.tags.length > 3) _TagChip('+${d.tags.length - 3}'),
+        ],
+      );
+    }
+
     return Padding(
       padding: EdgeInsets.fromLTRB(
         (compact ? 6.0 : 10.0) + (compact ? 12 : 20) * d.depth,
@@ -196,9 +215,13 @@ class NeoGelLibraryRow extends StatelessWidget {
       ),
       child: GlassPanel(
         radius: t.number(Tk.radiusTile),
-        fill: top ? .06 : .035,
+        fill: selected ? .12 : (top ? .06 : .035),
         rim: banned ? .0 : (top ? .08 : .05),
-        rimColor: banned ? t.color(Tk.danger).withValues(alpha: .45) : null,
+        rimColor: banned
+            ? t.color(Tk.danger).withValues(alpha: .45)
+            : selected
+            ? t.color(Tk.accent).withValues(alpha: .6)
+            : null,
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
@@ -305,6 +328,26 @@ class _Pill extends StatelessWidget {
       ],
     ),
   );
+}
+
+class _TagChip extends StatelessWidget {
+  const _TagChip(this.tag);
+
+  final String tag;
+
+  @override
+  Widget build(BuildContext context) {
+    final colour = glassWhite(context.tokens, .72);
+    return Container(
+      margin: const EdgeInsets.only(left: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(
+        color: glassWhite(context.tokens, .08),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(tag, style: figtree(10, 650, colour)),
+    );
+  }
 }
 
 class _RequestButton extends StatelessWidget {

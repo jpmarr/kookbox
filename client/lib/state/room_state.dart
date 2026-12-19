@@ -322,7 +322,8 @@ RoomState applyEvent(RoomState state, Event event) {
   if (event.whichBody()
       case Event_Body.memberChanged ||
           Event_Body.roomEventsChanged ||
-          Event_Body.musicAdded) {
+          Event_Body.musicAdded ||
+          Event_Body.tagsChanged) {
     return state;
   }
 

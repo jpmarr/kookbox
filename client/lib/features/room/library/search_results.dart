@@ -144,6 +144,7 @@ class LibrarySearch extends ChangeNotifier {
             merged: true,
             filter: filter.proto,
             ratedBy: filter.ratedByOrNull,
+            tag: filter.tagOrNull,
           ),
         ),
       );
@@ -193,6 +194,7 @@ class LibrarySearch extends ChangeNotifier {
             pageSize: g.pageSize,
             filter: g.library ? _filter.proto : null,
             ratedBy: g.library ? _filter.ratedByOrNull : null,
+            tag: g.library ? _filter.tagOrNull : null,
           ),
         ),
       );

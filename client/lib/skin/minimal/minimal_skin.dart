@@ -941,7 +941,19 @@ class MinimalSkin extends Skin {
                 decoration: BoxDecoration(border: Border(bottom: _side(t))),
                 child: Row(
                   children: [
-                    if (d.kind != LibraryRowKind.track)
+                    if (d.selected case final selected?)
+                      Padding(
+                        padding: EdgeInsets.only(right: u * 2),
+                        child: Icon(
+                          selected
+                              ? Icons.check_box
+                              : Icons.check_box_outline_blank,
+                          key: const Key('row-select'),
+                          size: 20,
+                          color: t.color(selected ? Tk.onSurface : Tk.muted),
+                        ),
+                      )
+                    else if (d.kind != LibraryRowKind.track)
                       Icon(
                         d.expanded ? Icons.expand_more : Icons.chevron_right,
                         size: 18,
@@ -962,12 +974,15 @@ class MinimalSkin extends Skin {
                                   : t.color(Tk.onSurface),
                             ),
                           ),
-                          if (d.subtitle.isNotEmpty || marks.isNotEmpty)
+                          if (d.subtitle.isNotEmpty ||
+                              marks.isNotEmpty ||
+                              d.tags.isNotEmpty)
                             Text(
-                              [d.subtitle, marks]
-                                  .where((s) => s.isNotEmpty)
-                                  .join(' / ')
-                                  .toUpperCase(),
+                              [
+                                d.subtitle.toUpperCase(),
+                                marks.toUpperCase(),
+                                d.tags.map((tag) => '#$tag').join(' '),
+                              ].where((s) => s.isNotEmpty).join(' / '),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: _label(t),

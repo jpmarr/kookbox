@@ -578,7 +578,10 @@ Map<String, Envelope> goldens() => {
     ),
   ),
   'command_browse_tag': command(
-    Command(id: 'c24', browse: Browse(tag: 'xmas')),
+    Command(
+      id: 'c24',
+      browse: Browse(tag: 'xmas'),
+    ),
   ),
   'result_ok_browse_tagged': result(
     Result(
@@ -621,7 +624,9 @@ Map<String, Envelope> goldens() => {
       id: 'c27',
       applyTags: ApplyTags(
         targets: [
-          TagTarget(track: TrackRef(source: 'local', id: '1')),
+          TagTarget(
+            track: TrackRef(source: 'local', id: '1'),
+          ),
           TagTarget(
             node: BrowseNode(kind: BrowseKind.BROWSE_KIND_ALBUM, id: '7'),
           ),
@@ -668,7 +673,10 @@ Map<String, Envelope> goldens() => {
     Result(commandId: 'c29', renameTag: RenameTagResult(merged: true)),
   ),
   'command_delete_tag': command(
-    Command(id: 'c30', deleteTag: DeleteTag(name: 'party')),
+    Command(
+      id: 'c30',
+      deleteTag: DeleteTag(name: 'party'),
+    ),
   ),
   'result_ok_delete_tag': result(
     Result(commandId: 'c30', deleteTag: DeleteTagResult()),

@@ -18,6 +18,7 @@ void main() {
         ratedBy: 'u-9',
       ),
       const LibraryLocation(music: true, artistId: '12', artistName: 'Björk'),
+      const LibraryLocation(music: true, tag: 'road-trip', query: 'a'),
       const LibraryLocation(music: true, artistId: ''),
       const LibraryLocation(query: 'kept while on the playlist'),
     ]) {
@@ -97,5 +98,13 @@ void main() {
     expect(music.chart, const ChartPlace('narky'));
     expect(music.copyWith(charts: true).tab, 3);
     expect(loc.copyWith(music: false, users: false).tab, 3);
+  });
+
+  test('the tag joins the listing as t', () {
+    const loc = LibraryLocation(music: true, tag: 'xmas');
+    expect(loc.toQuery()['t'], 'xmas');
+    expect(loc.listing, const ListingFilter(LibraryFilter.all, '', 'xmas'));
+    expect(loc.listing.tagOrNull, 'xmas');
+    expect(const LibraryLocation(music: true).listing.tagOrNull, isNull);
   });
 }
