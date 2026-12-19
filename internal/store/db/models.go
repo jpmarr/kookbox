@@ -227,6 +227,11 @@ type RoomEvent struct {
 	UpdatedBy   sql.NullString
 }
 
+type RoomFilteredTrack struct {
+	RoomID  int64
+	TrackID int64
+}
+
 type RoomJoinSetting struct {
 	RoomID    int64
 	Mode      string
@@ -261,6 +266,12 @@ type RoomStreamKey struct {
 	RoomID    int64
 	KeyHash   []byte
 	RotatedAt int64
+}
+
+type RoomTagFilter struct {
+	RoomID  int64
+	TagID   int64
+	Exclude int64
 }
 
 type RoomTheme struct {

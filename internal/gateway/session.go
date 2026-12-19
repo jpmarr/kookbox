@@ -327,6 +327,14 @@ func (s *session) handle(cmd *kookboxv1.Command) {
 		roomCommand(s, id, kind.ListRoomEvents, Room.ListRoomEvents, func(ok *kookboxv1.ListRoomEventsResult) *kookboxv1.Result {
 			return &kookboxv1.Result{Outcome: &kookboxv1.Result_ListRoomEvents{ListRoomEvents: ok}}
 		})
+	case *kookboxv1.Command_GetRoomTagFilter:
+		roomCommand(s, id, kind.GetRoomTagFilter, Room.GetRoomTagFilter, func(ok *kookboxv1.RoomTagFilterResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_GetRoomTagFilter{GetRoomTagFilter: ok}}
+		})
+	case *kookboxv1.Command_SetRoomTagFilter:
+		roomCommand(s, id, kind.SetRoomTagFilter, Room.SetRoomTagFilter, func(ok *kookboxv1.RoomTagFilterResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_SetRoomTagFilter{SetRoomTagFilter: ok}}
+		})
 	case *kookboxv1.Command_SetTrackSeasons:
 		s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_INVALID, "seasonal tracks are library tags now"))
 	case *kookboxv1.Command_Search:

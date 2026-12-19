@@ -376,6 +376,24 @@ const Command$json = {
       '9': 0,
       '10': 'setTagSeasonal'
     },
+    {
+      '1': 'get_room_tag_filter',
+      '3': 40,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.GetRoomTagFilter',
+      '9': 0,
+      '10': 'getRoomTagFilter'
+    },
+    {
+      '1': 'set_room_tag_filter',
+      '3': 41,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.SetRoomTagFilter',
+      '9': 0,
+      '10': 'setRoomTagFilter'
+    },
   ],
   '8': [
     {'1': 'kind'},
@@ -414,7 +432,10 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     'I2CgpyZW5hbWVfdGFnGCUgASgLMhUua29va2JveC52MS5SZW5hbWVUYWdIAFIJcmVuYW1lVGFn'
     'EjYKCmRlbGV0ZV90YWcYJiABKAsyFS5rb29rYm94LnYxLkRlbGV0ZVRhZ0gAUglkZWxldGVUYW'
     'cSRgoQc2V0X3RhZ19zZWFzb25hbBgnIAEoCzIaLmtvb2tib3gudjEuU2V0VGFnU2Vhc29uYWxI'
-    'AFIOc2V0VGFnU2Vhc29uYWxCBgoEa2luZA==');
+    'AFIOc2V0VGFnU2Vhc29uYWwSTQoTZ2V0X3Jvb21fdGFnX2ZpbHRlchgoIAEoCzIcLmtvb2tib3'
+    'gudjEuR2V0Um9vbVRhZ0ZpbHRlckgAUhBnZXRSb29tVGFnRmlsdGVyEk0KE3NldF9yb29tX3Rh'
+    'Z19maWx0ZXIYKSABKAsyHC5rb29rYm94LnYxLlNldFJvb21UYWdGaWx0ZXJIAFIQc2V0Um9vbV'
+    'RhZ0ZpbHRlckIGCgRraW5k');
 
 @$core.Deprecated('Use joinRoomDescriptor instead')
 const JoinRoom$json = {
@@ -1346,6 +1367,24 @@ const Result$json = {
       '9': 0,
       '10': 'setTagSeasonal'
     },
+    {
+      '1': 'get_room_tag_filter',
+      '3': 41,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.RoomTagFilterResult',
+      '9': 0,
+      '10': 'getRoomTagFilter'
+    },
+    {
+      '1': 'set_room_tag_filter',
+      '3': 42,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.RoomTagFilterResult',
+      '9': 0,
+      '10': 'setRoomTagFilter'
+    },
   ],
   '8': [
     {'1': 'outcome'},
@@ -1388,7 +1427,10 @@ final $typed_data.Uint8List resultDescriptor = $convert.base64Decode(
     'VfdGFnGCYgASgLMhsua29va2JveC52MS5SZW5hbWVUYWdSZXN1bHRIAFIJcmVuYW1lVGFnEjwK'
     'CmRlbGV0ZV90YWcYJyABKAsyGy5rb29rYm94LnYxLkRlbGV0ZVRhZ1Jlc3VsdEgAUglkZWxldG'
     'VUYWcSTAoQc2V0X3RhZ19zZWFzb25hbBgoIAEoCzIgLmtvb2tib3gudjEuU2V0VGFnU2Vhc29u'
-    'YWxSZXN1bHRIAFIOc2V0VGFnU2Vhc29uYWxCCQoHb3V0Y29tZQ==');
+    'YWxSZXN1bHRIAFIOc2V0VGFnU2Vhc29uYWwSUAoTZ2V0X3Jvb21fdGFnX2ZpbHRlchgpIAEoCz'
+    'IfLmtvb2tib3gudjEuUm9vbVRhZ0ZpbHRlclJlc3VsdEgAUhBnZXRSb29tVGFnRmlsdGVyElAK'
+    'E3NldF9yb29tX3RhZ19maWx0ZXIYKiABKAsyHy5rb29rYm94LnYxLlJvb21UYWdGaWx0ZXJSZX'
+    'N1bHRIAFIQc2V0Um9vbVRhZ0ZpbHRlckIJCgdvdXRjb21l');
 
 @$core.Deprecated('Use joinRoomResultDescriptor instead')
 const JoinRoomResult$json = {
@@ -1915,6 +1957,44 @@ const SetTagSeasonalResult$json = {
 /// Descriptor for `SetTagSeasonalResult`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List setTagSeasonalResultDescriptor =
     $convert.base64Decode('ChRTZXRUYWdTZWFzb25hbFJlc3VsdA==');
+
+@$core.Deprecated('Use getRoomTagFilterDescriptor instead')
+const GetRoomTagFilter$json = {
+  '1': 'GetRoomTagFilter',
+};
+
+/// Descriptor for `GetRoomTagFilter`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List getRoomTagFilterDescriptor =
+    $convert.base64Decode('ChBHZXRSb29tVGFnRmlsdGVy');
+
+@$core.Deprecated('Use setRoomTagFilterDescriptor instead')
+const SetRoomTagFilter$json = {
+  '1': 'SetRoomTagFilter',
+  '2': [
+    {'1': 'only', '3': 1, '4': 3, '5': 9, '10': 'only'},
+    {'1': 'never', '3': 2, '4': 3, '5': 9, '10': 'never'},
+  ],
+};
+
+/// Descriptor for `SetRoomTagFilter`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List setRoomTagFilterDescriptor = $convert.base64Decode(
+    'ChBTZXRSb29tVGFnRmlsdGVyEhIKBG9ubHkYASADKAlSBG9ubHkSFAoFbmV2ZXIYAiADKAlSBW'
+    '5ldmVy');
+
+@$core.Deprecated('Use roomTagFilterResultDescriptor instead')
+const RoomTagFilterResult$json = {
+  '1': 'RoomTagFilterResult',
+  '2': [
+    {'1': 'only', '3': 1, '4': 3, '5': 9, '10': 'only'},
+    {'1': 'never', '3': 2, '4': 3, '5': 9, '10': 'never'},
+    {'1': 'matching', '3': 3, '4': 1, '5': 13, '10': 'matching'},
+  ],
+};
+
+/// Descriptor for `RoomTagFilterResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List roomTagFilterResultDescriptor = $convert.base64Decode(
+    'ChNSb29tVGFnRmlsdGVyUmVzdWx0EhIKBG9ubHkYASADKAlSBG9ubHkSFAoFbmV2ZXIYAiADKA'
+    'lSBW5ldmVyEhoKCG1hdGNoaW5nGAMgASgNUghtYXRjaGluZw==');
 
 @$core.Deprecated('Use searchResultDescriptor instead')
 const SearchResult$json = {

@@ -690,6 +690,31 @@ Map<String, Envelope> goldens() => {
   'result_ok_set_tag_seasonal': result(
     Result(commandId: 'c31', setTagSeasonal: SetTagSeasonalResult()),
   ),
+  'command_get_room_tag_filter': command(
+    Command(id: 'c32', getRoomTagFilter: GetRoomTagFilter()),
+  ),
+  'result_ok_get_room_tag_filter': result(
+    Result(
+      commandId: 'c32',
+      getRoomTagFilter: RoomTagFilterResult(
+        only: ['kids'],
+        never: ['loud'],
+        matching: 12,
+      ),
+    ),
+  ),
+  'command_set_room_tag_filter': command(
+    Command(
+      id: 'c33',
+      setRoomTagFilter: SetRoomTagFilter(only: ['kids'], never: ['loud']),
+    ),
+  ),
+  'result_ok_set_room_tag_filter': result(
+    Result(
+      commandId: 'c33',
+      setRoomTagFilter: RoomTagFilterResult(only: ['kids'], never: ['loud']),
+    ),
+  ),
   'event_tags_changed': event(
     Event(roomId: 'room-1', atUnixMs: atMs, tagsChanged: TagsChanged()),
   ),

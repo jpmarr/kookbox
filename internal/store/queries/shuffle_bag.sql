@@ -29,7 +29,8 @@ WHERE b.room_id = @room_id AND b.drawn_at IS NULL AND b.cycle = @cycle
         AND (x.until IS NULL OR x.until > CAST(@now AS INTEGER)))
     AND (NOT EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id WHERE s.track_id = b.track_id AND g.seasonal = 1)
         OR EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id WHERE s.track_id = b.track_id AND g.seasonal = 1
-            AND g.name IN (SELECT value FROM json_each(CAST(@season_tags AS TEXT)))));
+            AND g.name IN (SELECT value FROM json_each(CAST(@season_tags AS TEXT)))))
+    AND NOT EXISTS (SELECT 1 FROM room_filtered_tracks v WHERE v.room_id = b.room_id AND v.track_id = b.track_id);
 
 -- name: DrawFiller :one
 SELECT b.track_id FROM shuffle_bag b
@@ -48,6 +49,7 @@ WHERE b.room_id = @room_id AND b.cycle = @cycle AND b.drawn_at IS NULL AND b.res
             AND g.name IN (SELECT value FROM json_each(CAST(@season_tags AS TEXT)))))
     AND (CAST(@only_tags AS TEXT) = '[]' OR EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id
         WHERE s.track_id = b.track_id AND g.name IN (SELECT value FROM json_each(CAST(@only_tags AS TEXT)))))
+    AND NOT EXISTS (SELECT 1 FROM room_filtered_tracks v WHERE v.room_id = b.room_id AND v.track_id = b.track_id)
 ORDER BY random()
 LIMIT 1;
 
@@ -76,7 +78,8 @@ WHERE b.room_id = @room_id AND b.cycle = @cycle
         AND (x.until IS NULL OR x.until > CAST(@now AS INTEGER)))
     AND (NOT EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id WHERE s.track_id = b.track_id AND g.seasonal = 1)
         OR EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id WHERE s.track_id = b.track_id AND g.seasonal = 1
-            AND g.name IN (SELECT value FROM json_each(CAST(@season_tags AS TEXT)))));
+            AND g.name IN (SELECT value FROM json_each(CAST(@season_tags AS TEXT)))))
+    AND NOT EXISTS (SELECT 1 FROM room_filtered_tracks v WHERE v.room_id = b.room_id AND v.track_id = b.track_id);
 
 -- name: AddToBag :exec
 INSERT INTO shuffle_bag (room_id, track_id, cycle)

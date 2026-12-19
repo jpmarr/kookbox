@@ -172,6 +172,14 @@ func (f *fakeRoom) ListRoomEvents(_ context.Context, _ auth.Principal, req *kook
 	return control(f, req, &kookboxv1.ListRoomEventsResult{})
 }
 
+func (f *fakeRoom) GetRoomTagFilter(_ context.Context, _ auth.Principal, req *kookboxv1.GetRoomTagFilter) (*kookboxv1.RoomTagFilterResult, *kookboxv1.Error) {
+	return control(f, req, &kookboxv1.RoomTagFilterResult{})
+}
+
+func (f *fakeRoom) SetRoomTagFilter(_ context.Context, _ auth.Principal, req *kookboxv1.SetRoomTagFilter) (*kookboxv1.RoomTagFilterResult, *kookboxv1.Error) {
+	return control(f, req, &kookboxv1.RoomTagFilterResult{Only: req.GetOnly(), Never: req.GetNever()})
+}
+
 func (f *fakeRoom) publish(body func(*kookboxv1.Event)) *kookboxv1.Event {
 	f.mu.Lock()
 	defer f.mu.Unlock()

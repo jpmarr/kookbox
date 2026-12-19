@@ -30,6 +30,17 @@ type Season struct {
 	Boost bool
 }
 
+// TagFilter restricts filler: Only, when set, to tracks with any of its tags; Never excludes tracks with any of its tags.
+type TagFilter struct {
+	Only  []string
+	Never []string
+}
+
+// ErrUnknownTag names a filter tag that isn't a library tag.
+type ErrUnknownTag struct{ Tag string }
+
+func (e ErrUnknownTag) Error() string { return "room: unknown tag " + e.Tag }
+
 // StoredEvent is an event overlay as saved; Patch is token JSON checked against the room's skin on load.
 type StoredEvent struct {
 	ID          string
@@ -145,8 +156,13 @@ type Store interface {
 	FollowPacks(ctx context.Context, roomID int64, events []StoredEvent, now time.Time) error
 	// DeleteEvent reports whether the event existed.
 	DeleteEvent(ctx context.Context, roomID int64, id string) (bool, error)
-	// OutOfSeason returns the tracks held back by a seasonal tag the season doesn't bring in.
-	OutOfSeason(ctx context.Context, trackIDs []int64, s Season) ([]int64, error)
+	// Unfit splits off the tracks a seasonal tag holds back and those the room's tag filter keeps out.
+	Unfit(ctx context.Context, roomID int64, trackIDs []int64, s Season) (outOfSeason, filtered []int64, err error)
+	TagFilter(ctx context.Context, roomID int64) (TagFilter, error)
+	// SetTagFilter fails with ErrUnknownTag, naming the tag, when a tag doesn't exist.
+	SetTagFilter(ctx context.Context, roomID int64, f TagFilter) error
+	// FilterMatches counts the library tracks the room could draw as filler, ignoring the shuffle cycle and queue.
+	FilterMatches(ctx context.Context, roomID int64, s Season, skipSources []string, now time.Time) (int, error)
 	// QuotaUses returns charges after since, oldest first.
 	QuotaUses(ctx context.Context, roomID int64, since time.Time) ([]Charge, error)
 	Charge(ctx context.Context, roomID int64, c Charge) error

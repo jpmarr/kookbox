@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"time"
@@ -75,7 +76,11 @@ func (t *tagger) done(err error, what string) *kookboxv1.Error {
 }
 
 func (t *tagger) storeErr(err error, what string) *kookboxv1.Error {
+	var inFilter store.ErrTagInRoomFilter
 	switch {
+	case errors.As(err, &inFilter):
+		return searchErr(kookboxv1.ErrorCode_ERROR_CODE_CONFLICT,
+			fmt.Sprintf("room %q filters on %q; change that room's filler tags first", inFilter.Room, inFilter.Tag))
 	case err == nil:
 		return nil
 	case errors.Is(err, store.ErrNoTag):

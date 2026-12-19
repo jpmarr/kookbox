@@ -210,3 +210,80 @@ func TestTagFilterNarrowsBrowseAndSearch(t *testing.T) {
 		t.Fatalf("album tracks %v %v", hitIDs(tracks), err)
 	}
 }
+
+func TestTagEditsKeepRoomFilters(t *testing.T) {
+	l := seedRatingLib(t)
+	ctx := t.Context()
+	room := func(slug, name string) int64 {
+		t.Helper()
+		r, err := l.s.CreateRoom(ctx, db.CreateRoomParams{Slug: slug, Name: name, CreatedAt: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.ID
+	}
+	main, kids := room("main", "Main"), room("kids", "Kids")
+	for _, n := range []string{"rock", "pop", "loud", "kid", "old"} {
+		if err := l.s.CreateTag(ctx, n, false, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	filter := func(roomID int64, rows ...string) {
+		t.Helper()
+		for i := 0; i < len(rows); i += 2 {
+			if _, err := l.s.DB.ExecContext(ctx, `INSERT INTO room_tag_filters (room_id, tag_id, exclude)
+SELECT ?, id, ? FROM tags WHERE name = ?`, roomID, rows[i+1] == "never", rows[i]); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	rows := func(roomID int64) string {
+		t.Helper()
+		r, err := l.s.DB.QueryContext(ctx, `SELECT g.name, f.exclude FROM room_tag_filters f JOIN tags g ON g.id = f.tag_id
+WHERE f.room_id = ? ORDER BY g.name`, roomID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		var out []string
+		for r.Next() {
+			var (
+				n string
+				x int
+			)
+			if err := r.Scan(&n, &x); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, fmt.Sprintf("%s:%d", n, x))
+		}
+		return fmt.Sprint(out)
+	}
+	filter(main, "rock", "only", "pop", "only", "loud", "never")
+	filter(kids, "kid", "only", "loud", "never", "old", "never")
+
+	var inFilter ErrTagInRoomFilter
+	if err := l.s.DeleteTag(ctx, "kid"); !errors.As(err, &inFilter) || inFilter.Room != "Kids" {
+		t.Fatalf("deleting a room's last only tag: %v", err)
+	}
+	if _, err := l.s.RenameTag(ctx, "kid", "loud"); !errors.As(err, &inFilter) || inFilter.Room != "Kids" {
+		t.Fatalf("merging opposite filter tags: %v", err)
+	}
+	if got := rows(kids); got != "[kid:0 loud:1 old:1]" {
+		t.Fatalf("refused edits changed the filter: %s", got)
+	}
+	if err := l.s.DeleteTag(ctx, "pop"); err != nil {
+		t.Fatal(err)
+	}
+	if merged, err := l.s.RenameTag(ctx, "old", "loud"); !merged || err != nil {
+		t.Fatalf("merge %v %v", merged, err)
+	}
+	if merged, err := l.s.RenameTag(ctx, "rock", "guitar"); merged || err != nil {
+		t.Fatalf("rename %v %v", merged, err)
+	}
+	if got := rows(main); got != "[guitar:0 loud:1]" {
+		t.Fatalf("main filter %s", got)
+	}
+	if got := rows(kids); got != "[kid:0 loud:1]" {
+		t.Fatalf("kids filter %s", got)
+	}
+}

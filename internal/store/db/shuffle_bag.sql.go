@@ -41,6 +41,7 @@ WHERE b.room_id = ?1 AND b.cycle = ?2
     AND (NOT EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id WHERE s.track_id = b.track_id AND g.seasonal = 1)
         OR EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id WHERE s.track_id = b.track_id AND g.seasonal = 1
             AND g.name IN (SELECT value FROM json_each(CAST(?6 AS TEXT)))))
+    AND NOT EXISTS (SELECT 1 FROM room_filtered_tracks v WHERE v.room_id = b.room_id AND v.track_id = b.track_id)
 `
 
 type CountBagParams struct {
@@ -78,6 +79,7 @@ WHERE b.room_id = ?1 AND b.drawn_at IS NULL AND b.cycle = ?2
     AND (NOT EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id WHERE s.track_id = b.track_id AND g.seasonal = 1)
         OR EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id WHERE s.track_id = b.track_id AND g.seasonal = 1
             AND g.name IN (SELECT value FROM json_each(CAST(?6 AS TEXT)))))
+    AND NOT EXISTS (SELECT 1 FROM room_filtered_tracks v WHERE v.room_id = b.room_id AND v.track_id = b.track_id)
 `
 
 type CountUndrawnParams struct {
@@ -120,6 +122,7 @@ WHERE b.room_id = ?1 AND b.cycle = ?2 AND b.drawn_at IS NULL AND b.reserved_entr
             AND g.name IN (SELECT value FROM json_each(CAST(?8 AS TEXT)))))
     AND (CAST(?9 AS TEXT) = '[]' OR EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id
         WHERE s.track_id = b.track_id AND g.name IN (SELECT value FROM json_each(CAST(?9 AS TEXT)))))
+    AND NOT EXISTS (SELECT 1 FROM room_filtered_tracks v WHERE v.room_id = b.room_id AND v.track_id = b.track_id)
 ORDER BY random()
 LIMIT 1
 `

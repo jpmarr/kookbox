@@ -52,6 +52,8 @@ enum Command_Kind {
   renameTag,
   deleteTag,
   setTagSeasonal,
+  getRoomTagFilter,
+  setRoomTagFilter,
   notSet
 }
 
@@ -87,6 +89,8 @@ class Command extends $pb.GeneratedMessage {
     RenameTag? renameTag,
     DeleteTag? deleteTag,
     SetTagSeasonal? setTagSeasonal,
+    GetRoomTagFilter? getRoomTagFilter,
+    SetRoomTagFilter? setRoomTagFilter,
   }) {
     final result = Command._();
     if (id != null) result.id = id;
@@ -119,6 +123,8 @@ class Command extends $pb.GeneratedMessage {
     if (renameTag != null) result.renameTag = renameTag;
     if (deleteTag != null) result.deleteTag = deleteTag;
     if (setTagSeasonal != null) result.setTagSeasonal = setTagSeasonal;
+    if (getRoomTagFilter != null) result.getRoomTagFilter = getRoomTagFilter;
+    if (setRoomTagFilter != null) result.setRoomTagFilter = setRoomTagFilter;
     return result;
   }
 
@@ -161,6 +167,8 @@ class Command extends $pb.GeneratedMessage {
     37: Command_Kind.renameTag,
     38: Command_Kind.deleteTag,
     39: Command_Kind.setTagSeasonal,
+    40: Command_Kind.getRoomTagFilter,
+    41: Command_Kind.setRoomTagFilter,
     0: Command_Kind.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -196,7 +204,9 @@ class Command extends $pb.GeneratedMessage {
       36,
       37,
       38,
-      39
+      39,
+      40,
+      41
     ])
     ..aOS(1, _omitFieldNames ? '' : 'id')
     ..aOM<JoinRoom>(10, _omitFieldNames ? '' : 'joinRoom',
@@ -257,6 +267,10 @@ class Command extends $pb.GeneratedMessage {
         subBuilder: DeleteTag.$_createMessage)
     ..aOM<SetTagSeasonal>(39, _omitFieldNames ? '' : 'setTagSeasonal',
         subBuilder: SetTagSeasonal.$_createMessage)
+    ..aOM<GetRoomTagFilter>(40, _omitFieldNames ? '' : 'getRoomTagFilter',
+        subBuilder: GetRoomTagFilter.$_createMessage)
+    ..aOM<SetRoomTagFilter>(41, _omitFieldNames ? '' : 'setRoomTagFilter',
+        subBuilder: SetRoomTagFilter.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -308,6 +322,8 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(37)
   @$pb.TagNumber(38)
   @$pb.TagNumber(39)
+  @$pb.TagNumber(40)
+  @$pb.TagNumber(41)
   Command_Kind whichKind() => _Command_KindByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -338,6 +354,8 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(37)
   @$pb.TagNumber(38)
   @$pb.TagNumber(39)
+  @$pb.TagNumber(40)
+  @$pb.TagNumber(41)
   void clearKind() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -668,6 +686,28 @@ class Command extends $pb.GeneratedMessage {
   void clearSetTagSeasonal() => $_clearField(39);
   @$pb.TagNumber(39)
   SetTagSeasonal ensureSetTagSeasonal() => $_ensure(29);
+
+  @$pb.TagNumber(40)
+  GetRoomTagFilter get getRoomTagFilter => $_getN(30);
+  @$pb.TagNumber(40)
+  set getRoomTagFilter(GetRoomTagFilter value) => $_setField(40, value);
+  @$pb.TagNumber(40)
+  $core.bool hasGetRoomTagFilter() => $_has(30);
+  @$pb.TagNumber(40)
+  void clearGetRoomTagFilter() => $_clearField(40);
+  @$pb.TagNumber(40)
+  GetRoomTagFilter ensureGetRoomTagFilter() => $_ensure(30);
+
+  @$pb.TagNumber(41)
+  SetRoomTagFilter get setRoomTagFilter => $_getN(31);
+  @$pb.TagNumber(41)
+  set setRoomTagFilter(SetRoomTagFilter value) => $_setField(41, value);
+  @$pb.TagNumber(41)
+  $core.bool hasSetRoomTagFilter() => $_has(31);
+  @$pb.TagNumber(41)
+  void clearSetRoomTagFilter() => $_clearField(41);
+  @$pb.TagNumber(41)
+  SetRoomTagFilter ensureSetRoomTagFilter() => $_ensure(31);
 }
 
 /// An empty epoch or a zero last_seq asks for a Snapshot.
@@ -3046,6 +3086,8 @@ enum Result_Outcome {
   renameTag,
   deleteTag,
   setTagSeasonal,
+  getRoomTagFilter,
+  setRoomTagFilter,
   notSet
 }
 
@@ -3082,6 +3124,8 @@ class Result extends $pb.GeneratedMessage {
     RenameTagResult? renameTag,
     DeleteTagResult? deleteTag,
     SetTagSeasonalResult? setTagSeasonal,
+    RoomTagFilterResult? getRoomTagFilter,
+    RoomTagFilterResult? setRoomTagFilter,
   }) {
     final result = Result._();
     if (commandId != null) result.commandId = commandId;
@@ -3115,6 +3159,8 @@ class Result extends $pb.GeneratedMessage {
     if (renameTag != null) result.renameTag = renameTag;
     if (deleteTag != null) result.deleteTag = deleteTag;
     if (setTagSeasonal != null) result.setTagSeasonal = setTagSeasonal;
+    if (getRoomTagFilter != null) result.getRoomTagFilter = getRoomTagFilter;
+    if (setRoomTagFilter != null) result.setRoomTagFilter = setRoomTagFilter;
     return result;
   }
 
@@ -3158,6 +3204,8 @@ class Result extends $pb.GeneratedMessage {
     38: Result_Outcome.renameTag,
     39: Result_Outcome.deleteTag,
     40: Result_Outcome.setTagSeasonal,
+    41: Result_Outcome.getRoomTagFilter,
+    42: Result_Outcome.setRoomTagFilter,
     0: Result_Outcome.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -3194,7 +3242,9 @@ class Result extends $pb.GeneratedMessage {
       37,
       38,
       39,
-      40
+      40,
+      41,
+      42
     ])
     ..aOS(1, _omitFieldNames ? '' : 'commandId')
     ..aOM<Error>(10, _omitFieldNames ? '' : 'error',
@@ -3257,6 +3307,10 @@ class Result extends $pb.GeneratedMessage {
         subBuilder: DeleteTagResult.$_createMessage)
     ..aOM<SetTagSeasonalResult>(40, _omitFieldNames ? '' : 'setTagSeasonal',
         subBuilder: SetTagSeasonalResult.$_createMessage)
+    ..aOM<RoomTagFilterResult>(41, _omitFieldNames ? '' : 'getRoomTagFilter',
+        subBuilder: RoomTagFilterResult.$_createMessage)
+    ..aOM<RoomTagFilterResult>(42, _omitFieldNames ? '' : 'setRoomTagFilter',
+        subBuilder: RoomTagFilterResult.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3309,6 +3363,8 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(38)
   @$pb.TagNumber(39)
   @$pb.TagNumber(40)
+  @$pb.TagNumber(41)
+  @$pb.TagNumber(42)
   Result_Outcome whichOutcome() => _Result_OutcomeByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -3340,6 +3396,8 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(38)
   @$pb.TagNumber(39)
   @$pb.TagNumber(40)
+  @$pb.TagNumber(41)
+  @$pb.TagNumber(42)
   void clearOutcome() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -3680,6 +3738,28 @@ class Result extends $pb.GeneratedMessage {
   void clearSetTagSeasonal() => $_clearField(40);
   @$pb.TagNumber(40)
   SetTagSeasonalResult ensureSetTagSeasonal() => $_ensure(30);
+
+  @$pb.TagNumber(41)
+  RoomTagFilterResult get getRoomTagFilter => $_getN(31);
+  @$pb.TagNumber(41)
+  set getRoomTagFilter(RoomTagFilterResult value) => $_setField(41, value);
+  @$pb.TagNumber(41)
+  $core.bool hasGetRoomTagFilter() => $_has(31);
+  @$pb.TagNumber(41)
+  void clearGetRoomTagFilter() => $_clearField(41);
+  @$pb.TagNumber(41)
+  RoomTagFilterResult ensureGetRoomTagFilter() => $_ensure(31);
+
+  @$pb.TagNumber(42)
+  RoomTagFilterResult get setRoomTagFilter => $_getN(32);
+  @$pb.TagNumber(42)
+  set setRoomTagFilter(RoomTagFilterResult value) => $_setField(42, value);
+  @$pb.TagNumber(42)
+  $core.bool hasSetRoomTagFilter() => $_has(32);
+  @$pb.TagNumber(42)
+  void clearSetRoomTagFilter() => $_clearField(42);
+  @$pb.TagNumber(42)
+  RoomTagFilterResult ensureSetRoomTagFilter() => $_ensure(32);
 }
 
 /// resumed: missed events follow; otherwise a Snapshot follows.
@@ -5497,7 +5577,8 @@ class TagCount extends $pb.GeneratedMessage {
   void clearTracks() => $_clearField(2);
 }
 
-/// Renaming to an existing tag merges into it, keeping that tag's seasonal flag. Room events' season tags follow.
+/// Renaming to an existing tag merges into it, keeping that tag's seasonal flag. Room events' season tags and room
+/// tag filters follow; CONFLICT when a room's filter keeps filler to one of the two tags and out of the other.
 class RenameTag extends $pb.GeneratedMessage {
   factory RenameTag({
     $core.String? from,
@@ -5622,7 +5703,8 @@ class RenameTagResult extends $pb.GeneratedMessage {
   void clearMerged() => $_clearField(1);
 }
 
-/// Removes the tag from its tracks and from room events' season tags.
+/// Removes the tag from its tracks, room tag filters and room events' season tags. CONFLICT when it is the last
+/// tag a room's filter keeps filler to.
 class DeleteTag extends $pb.GeneratedMessage {
   factory DeleteTag({
     $core.String? name,
@@ -5828,6 +5910,178 @@ class SetTagSeasonalResult extends $pb.GeneratedMessage {
       $pb.GeneratedMessage.$_defaultFor<SetTagSeasonalResult>(
           SetTagSeasonalResult.$_createMessage);
   static SetTagSeasonalResult? _defaultInstance;
+}
+
+/// Needs room management.
+class GetRoomTagFilter extends $pb.GeneratedMessage {
+  factory GetRoomTagFilter() => GetRoomTagFilter._();
+
+  GetRoomTagFilter._();
+
+  factory GetRoomTagFilter.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetRoomTagFilter()..mergeFromBuffer(data, registry);
+  factory GetRoomTagFilter.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetRoomTagFilter()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GetRoomTagFilter',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: GetRoomTagFilter.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetRoomTagFilter clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetRoomTagFilter copyWith(void Function(GetRoomTagFilter) updates) =>
+      super.copyWith((message) => updates(message as GetRoomTagFilter))
+          as GetRoomTagFilter;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use GetRoomTagFilter() / GetRoomTagFilter.new instead')
+  static GetRoomTagFilter create() => GetRoomTagFilter._();
+  static $pb.GeneratedMessage $_createMessage() => GetRoomTagFilter._();
+  @$core.override
+  GetRoomTagFilter createEmptyInstance() => GetRoomTagFilter._();
+  @$core.pragma('dart2js:noInline')
+  static GetRoomTagFilter getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<GetRoomTagFilter>(
+          GetRoomTagFilter.$_createMessage);
+  static GetRoomTagFilter? _defaultInstance;
+}
+
+/// Filler is drawn only from tracks with any of the only tags (any track when empty) and never from tracks with any
+/// of the never tags; requests are not filtered. Tags must exist, appear once, and number at most 32 per list.
+class SetRoomTagFilter extends $pb.GeneratedMessage {
+  factory SetRoomTagFilter({
+    $core.Iterable<$core.String>? only,
+    $core.Iterable<$core.String>? never,
+  }) {
+    final result = SetRoomTagFilter._();
+    if (only != null) result.only.addAll(only);
+    if (never != null) result.never.addAll(never);
+    return result;
+  }
+
+  SetRoomTagFilter._();
+
+  factory SetRoomTagFilter.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetRoomTagFilter()..mergeFromBuffer(data, registry);
+  factory SetRoomTagFilter.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetRoomTagFilter()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SetRoomTagFilter',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: SetRoomTagFilter.$_createMessage)
+    ..pPS(1, _omitFieldNames ? '' : 'only')
+    ..pPS(2, _omitFieldNames ? '' : 'never')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetRoomTagFilter clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetRoomTagFilter copyWith(void Function(SetRoomTagFilter) updates) =>
+      super.copyWith((message) => updates(message as SetRoomTagFilter))
+          as SetRoomTagFilter;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SetRoomTagFilter() / SetRoomTagFilter.new instead')
+  static SetRoomTagFilter create() => SetRoomTagFilter._();
+  static $pb.GeneratedMessage $_createMessage() => SetRoomTagFilter._();
+  @$core.override
+  SetRoomTagFilter createEmptyInstance() => SetRoomTagFilter._();
+  @$core.pragma('dart2js:noInline')
+  static SetRoomTagFilter getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SetRoomTagFilter>(
+          SetRoomTagFilter.$_createMessage);
+  static SetRoomTagFilter? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<$core.String> get only => $_getList(0);
+
+  @$pb.TagNumber(2)
+  $pb.PbList<$core.String> get never => $_getList(1);
+}
+
+/// matching counts the library tracks the room could draw as filler now, ignoring its shuffle cycle and queue.
+class RoomTagFilterResult extends $pb.GeneratedMessage {
+  factory RoomTagFilterResult({
+    $core.Iterable<$core.String>? only,
+    $core.Iterable<$core.String>? never,
+    $core.int? matching,
+  }) {
+    final result = RoomTagFilterResult._();
+    if (only != null) result.only.addAll(only);
+    if (never != null) result.never.addAll(never);
+    if (matching != null) result.matching = matching;
+    return result;
+  }
+
+  RoomTagFilterResult._();
+
+  factory RoomTagFilterResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RoomTagFilterResult()..mergeFromBuffer(data, registry);
+  factory RoomTagFilterResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RoomTagFilterResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'RoomTagFilterResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: RoomTagFilterResult.$_createMessage)
+    ..pPS(1, _omitFieldNames ? '' : 'only')
+    ..pPS(2, _omitFieldNames ? '' : 'never')
+    ..aI(3, _omitFieldNames ? '' : 'matching', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RoomTagFilterResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RoomTagFilterResult copyWith(void Function(RoomTagFilterResult) updates) =>
+      super.copyWith((message) => updates(message as RoomTagFilterResult))
+          as RoomTagFilterResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core
+      .Deprecated('Use RoomTagFilterResult() / RoomTagFilterResult.new instead')
+  static RoomTagFilterResult create() => RoomTagFilterResult._();
+  static $pb.GeneratedMessage $_createMessage() => RoomTagFilterResult._();
+  @$core.override
+  RoomTagFilterResult createEmptyInstance() => RoomTagFilterResult._();
+  @$core.pragma('dart2js:noInline')
+  static RoomTagFilterResult getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<RoomTagFilterResult>(
+          RoomTagFilterResult.$_createMessage);
+  static RoomTagFilterResult? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<$core.String> get only => $_getList(0);
+
+  @$pb.TagNumber(2)
+  $pb.PbList<$core.String> get never => $_getList(1);
+
+  @$pb.TagNumber(3)
+  $core.int get matching => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set matching($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasMatching() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearMatching() => $_clearField(3);
 }
 
 /// Non-merged searches also fill tracks, total and page from their single group.

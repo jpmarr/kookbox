@@ -310,13 +310,23 @@ func goldens() map[string]*kookboxv1.Envelope {
 		"result_ok_tag_summary": result(&kookboxv1.Result{CommandId: "c28", Outcome: &kookboxv1.Result_TagSummary{TagSummary: &kookboxv1.TagSummaryResult{
 			Tracks: 2, Tags: []*kookboxv1.TagCount{{Name: "80s", Tracks: 2}, {Name: "xmas", Tracks: 1}},
 		}}}),
-		"command_rename_tag":         command(&kookboxv1.Command{Id: "c29", Kind: &kookboxv1.Command_RenameTag{RenameTag: &kookboxv1.RenameTag{From: "xmas", To: "christmas"}}}),
-		"result_ok_rename_tag":       result(&kookboxv1.Result{CommandId: "c29", Outcome: &kookboxv1.Result_RenameTag{RenameTag: &kookboxv1.RenameTagResult{Merged: true}}}),
-		"command_delete_tag":         command(&kookboxv1.Command{Id: "c30", Kind: &kookboxv1.Command_DeleteTag{DeleteTag: &kookboxv1.DeleteTag{Name: "party"}}}),
-		"result_ok_delete_tag":       result(&kookboxv1.Result{CommandId: "c30", Outcome: &kookboxv1.Result_DeleteTag{DeleteTag: &kookboxv1.DeleteTagResult{}}}),
-		"command_set_tag_seasonal":   command(&kookboxv1.Command{Id: "c31", Kind: &kookboxv1.Command_SetTagSeasonal{SetTagSeasonal: &kookboxv1.SetTagSeasonal{Name: "xmas", Seasonal: true}}}),
-		"result_ok_set_tag_seasonal": result(&kookboxv1.Result{CommandId: "c31", Outcome: &kookboxv1.Result_SetTagSeasonal{SetTagSeasonal: &kookboxv1.SetTagSeasonalResult{}}}),
-		"event_tags_changed":         event(&kookboxv1.Event{RoomId: "room-1", AtUnixMs: atMs, Body: &kookboxv1.Event_TagsChanged{TagsChanged: &kookboxv1.TagsChanged{}}}),
+		"command_rename_tag":          command(&kookboxv1.Command{Id: "c29", Kind: &kookboxv1.Command_RenameTag{RenameTag: &kookboxv1.RenameTag{From: "xmas", To: "christmas"}}}),
+		"result_ok_rename_tag":        result(&kookboxv1.Result{CommandId: "c29", Outcome: &kookboxv1.Result_RenameTag{RenameTag: &kookboxv1.RenameTagResult{Merged: true}}}),
+		"command_delete_tag":          command(&kookboxv1.Command{Id: "c30", Kind: &kookboxv1.Command_DeleteTag{DeleteTag: &kookboxv1.DeleteTag{Name: "party"}}}),
+		"result_ok_delete_tag":        result(&kookboxv1.Result{CommandId: "c30", Outcome: &kookboxv1.Result_DeleteTag{DeleteTag: &kookboxv1.DeleteTagResult{}}}),
+		"command_set_tag_seasonal":    command(&kookboxv1.Command{Id: "c31", Kind: &kookboxv1.Command_SetTagSeasonal{SetTagSeasonal: &kookboxv1.SetTagSeasonal{Name: "xmas", Seasonal: true}}}),
+		"result_ok_set_tag_seasonal":  result(&kookboxv1.Result{CommandId: "c31", Outcome: &kookboxv1.Result_SetTagSeasonal{SetTagSeasonal: &kookboxv1.SetTagSeasonalResult{}}}),
+		"command_get_room_tag_filter": command(&kookboxv1.Command{Id: "c32", Kind: &kookboxv1.Command_GetRoomTagFilter{GetRoomTagFilter: &kookboxv1.GetRoomTagFilter{}}}),
+		"result_ok_get_room_tag_filter": result(&kookboxv1.Result{CommandId: "c32", Outcome: &kookboxv1.Result_GetRoomTagFilter{GetRoomTagFilter: &kookboxv1.RoomTagFilterResult{
+			Only: []string{"kids"}, Never: []string{"loud"}, Matching: 12,
+		}}}),
+		"command_set_room_tag_filter": command(&kookboxv1.Command{Id: "c33", Kind: &kookboxv1.Command_SetRoomTagFilter{SetRoomTagFilter: &kookboxv1.SetRoomTagFilter{
+			Only: []string{"kids"}, Never: []string{"loud"},
+		}}}),
+		"result_ok_set_room_tag_filter": result(&kookboxv1.Result{CommandId: "c33", Outcome: &kookboxv1.Result_SetRoomTagFilter{SetRoomTagFilter: &kookboxv1.RoomTagFilterResult{
+			Only: []string{"kids"}, Never: []string{"loud"},
+		}}}),
+		"event_tags_changed": event(&kookboxv1.Event{RoomId: "room-1", AtUnixMs: atMs, Body: &kookboxv1.Event_TagsChanged{TagsChanged: &kookboxv1.TagsChanged{}}}),
 		"result_ok_search_rated": result(&kookboxv1.Result{CommandId: "c15", Outcome: &kookboxv1.Result_Search{
 			Search: &kookboxv1.SearchResult{Groups: []*kookboxv1.SearchGroup{
 				{Source: "library", Label: "Library", Status: kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_OK, Tracks: []*kookboxv1.Track{

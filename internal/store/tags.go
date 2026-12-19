@@ -29,6 +29,16 @@ var (
 	ErrTagExists   = errors.New("store: tag exists")
 )
 
+// ErrTagInRoomFilter means the change would widen or invert a room's tag filter.
+type ErrTagInRoomFilter struct {
+	Room string
+	Tag  string
+}
+
+func (e ErrTagInRoomFilter) Error() string {
+	return "store: tag " + e.Tag + " is in room " + e.Room + "'s filter"
+}
+
 // Tag is a library tag; Tracks counts its live library tracks.
 type Tag struct {
 	Name     string
@@ -97,9 +107,20 @@ func cmpErr(err, fallback error) error {
 	return fallback
 }
 
-// DeleteTag removes a tag from every track and from every room event's season tags.
+// DeleteTag removes a tag from every track, room filter and room event's season tags.
+// It fails with ErrTagInRoomFilter when the tag is the last one a room's filter keeps tracks to.
 func (s *Store) DeleteTag(ctx context.Context, name string) error {
 	return s.tagTx(ctx, func(tx *sql.Tx, q *db.Queries) error {
+		var room string
+		switch err := tx.QueryRowContext(ctx, `SELECT r.name FROM room_tag_filters f JOIN tags g ON g.id = f.tag_id JOIN rooms r ON r.id = f.room_id
+WHERE g.name = ? AND f.exclude = 0
+    AND NOT EXISTS (SELECT 1 FROM room_tag_filters o WHERE o.room_id = f.room_id AND o.exclude = 0 AND o.tag_id <> f.tag_id)
+ORDER BY r.name LIMIT 1`, name).Scan(&room); {
+		case err == nil:
+			return ErrTagInRoomFilter{Room: room, Tag: name}
+		case !errors.Is(err, sql.ErrNoRows):
+			return err
+		}
 		res, err := tx.ExecContext(ctx, `DELETE FROM tags WHERE name = ?`, name)
 		if err != nil {
 			return err
@@ -132,6 +153,9 @@ func (s *Store) RenameTag(ctx context.Context, from, to string) (merged bool, er
 			return err
 		default:
 			merged = true
+			if err := mergeRoomFilters(ctx, tx, fromID, toID, from); err != nil {
+				return err
+			}
 			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO track_tags (track_id, tag_id)
 SELECT track_id, ? FROM track_tags WHERE tag_id = ?`, toID, fromID); err != nil {
 				return err
@@ -146,6 +170,22 @@ SELECT track_id, ? FROM track_tags WHERE tag_id = ?`, toID, fromID); err != nil 
 		return rewriteEventTags(ctx, q, from, to)
 	})
 	return merged, err
+}
+
+// mergeRoomFilters points room filters at the merge target, refusing a room that keeps one tag to and the other out.
+func mergeRoomFilters(ctx context.Context, tx *sql.Tx, fromID, toID int64, from string) error {
+	var room string
+	switch err := tx.QueryRowContext(ctx, `SELECT r.name FROM room_tag_filters a JOIN room_tag_filters b ON b.room_id = a.room_id
+JOIN rooms r ON r.id = a.room_id
+WHERE a.tag_id = ? AND b.tag_id = ? AND a.exclude <> b.exclude ORDER BY r.name LIMIT 1`, fromID, toID).Scan(&room); {
+	case err == nil:
+		return ErrTagInRoomFilter{Room: room, Tag: from}
+	case !errors.Is(err, sql.ErrNoRows):
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO room_tag_filters (room_id, tag_id, exclude)
+SELECT room_id, ?, exclude FROM room_tag_filters WHERE tag_id = ?`, toID, fromID)
+	return err
 }
 
 // rewriteEventTags replaces from with to (or drops it when to is empty) in every room event's season tags.
