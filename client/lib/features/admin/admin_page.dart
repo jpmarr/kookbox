@@ -10,6 +10,7 @@ import '../../ui/room_theme_sync.dart';
 import '../signin/signed_out.dart';
 import 'events_tab.dart';
 import 'filler_tab.dart';
+import 'general_section.dart';
 import 'tags_tab.dart';
 import 'theme_tab.dart';
 
@@ -22,6 +23,7 @@ enum AdminGroup {
 }
 
 enum AdminSection {
+  general('General & joining', Icons.tune, AdminGroup.room),
   theme('Theme', Icons.palette, AdminGroup.room),
   events('Events', Icons.event, AdminGroup.room),
   filler('Filler', Icons.queue_music, AdminGroup.room),
@@ -33,16 +35,18 @@ enum AdminSection {
   final AdminGroup group;
 
   static AdminSection parse(String? s) =>
-      values.where((t) => t.name == s).firstOrNull ?? theme;
+      values.where((t) => t.name == s).firstOrNull ?? general;
 }
 
-String adminPath(String roomId, {AdminSection section = AdminSection.theme}) =>
-    Uri(
-      path: '/admin/${Uri.encodeComponent(roomId)}',
-      queryParameters: section == AdminSection.theme
-          ? null
-          : {'section': section.name},
-    ).toString();
+String adminPath(
+  String roomId, {
+  AdminSection section = AdminSection.general,
+}) => Uri(
+  path: '/admin/${Uri.encodeComponent(roomId)}',
+  queryParameters: section == AdminSection.general
+      ? null
+      : {'section': section.name},
+).toString();
 
 Future<bool> confirmLeavingAdmin(BuildContext context) async =>
     await _AdminPageState._open?._confirmLeave() ?? true;
@@ -58,7 +62,7 @@ class AdminPage extends ConsumerStatefulWidget {
   const AdminPage({
     super.key,
     required this.roomId,
-    this.section = AdminSection.theme,
+    this.section = AdminSection.general,
   });
 
   final String roomId;
@@ -135,6 +139,7 @@ class _AdminPageState extends ConsumerState<AdminPage> {
     final manage = session.may(roomId, 'manage_room') || session.serverOwner;
     final sections = [
       if (manage) ...[
+        AdminSection.general,
         AdminSection.theme,
         AdminSection.events,
         AdminSection.filler,
@@ -233,6 +238,10 @@ class _AdminPageState extends ConsumerState<AdminPage> {
             const SizedBox.shrink()
           else
             switch (s) {
+              AdminSection.general => GeneralSection(
+                key: ValueKey(roomId),
+                roomId: roomId,
+              ),
               AdminSection.theme => ThemeTab(roomId: roomId, dirty: _dirty),
               AdminSection.events => EventsTab(
                 roomId: roomId,

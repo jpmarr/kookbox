@@ -72,6 +72,9 @@ abstract interface class Browser {
 
   /// A coarse name for this device, such as "iPhone", for the device list.
   String get deviceLabel;
+
+  /// The IANA time zones this browser knows, or empty if it can't list them.
+  List<String> get timeZones;
   Transport connect(Uri url);
 
   Future<ApiResponse> api(

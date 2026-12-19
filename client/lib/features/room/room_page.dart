@@ -19,7 +19,6 @@ import '../../domain/library_location.dart';
 import '../../domain/roster.dart';
 import 'library/library_actions.dart';
 import '../../motion/queue_choreographer.dart';
-import 'join_settings.dart';
 import 'play_queue.dart';
 import 'notice_feed.dart';
 import 'library/library_panel.dart';
@@ -236,8 +235,6 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                         RoomMenuItem.handoff,
                         RoomMenuItem.devices,
                       ],
-                      if (session.may(roomId, 'manage_room'))
-                        RoomMenuItem.joinSettings,
                       if (manage) RoomMenuItem.admin,
                       if (session.serverOwner ||
                           spotify != null &&
@@ -256,10 +253,6 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                             ),
                       RoomMenuItem.handoff => showHandoff(context),
                       RoomMenuItem.devices => showDevices(context),
-                      RoomMenuItem.joinSettings => showJoinSettings(
-                        context,
-                        roomId,
-                      ),
                       RoomMenuItem.admin =>
                         ref
                             .read(browserProvider)

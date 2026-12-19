@@ -1592,82 +1592,6 @@ void main() {
       expect(find.text('Join QR settings'), findsNothing);
     });
 
-    testWidgets('join QR settings save mode and approval', (tester) async {
-      final browser = await pumpApp(
-        tester,
-        setUp: (b) => b
-          ..member('main', ['join', 'invite', 'manage_room'])
-          ..on(
-            'GET /api/rooms/main/join-requests',
-            (_) => const ApiResponse(200, {'requests': []}),
-          )
-          ..on(
-            'GET /api/rooms/main/join-settings',
-            (_) =>
-                const ApiResponse(200, {'mode': 'rotating', 'approval': false}),
-          )
-          ..on(
-            'PUT /api/rooms/main/join-settings',
-            (_) => const ApiResponse(204),
-          ),
-      );
-      await tester.pumpAndSettle();
-      await goLive(tester, browser.transports.single);
-      await tester.tap(find.byKey(const Key('room-menu')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Join QR settings'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Frozen'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('join-approval')));
-      await tester.pumpAndSettle();
-      expect(browser.bodies['PUT /api/rooms/main/join-settings'], [
-        {'mode': 'frozen'},
-        {'approval': true},
-      ]);
-      expect(
-        find.text('The code stays the same for up to a day.'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('join QR settings scroll on a short screen', (tester) async {
-      tester.view
-        ..physicalSize = const Size(640, 360)
-        ..devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final browser = await pumpApp(
-        tester,
-        setUp: (b) => b
-          ..member('main', ['join', 'manage_room'])
-          ..on(
-            'GET /api/rooms/main/join-settings',
-            (_) =>
-                const ApiResponse(200, {'mode': 'rotating', 'approval': false}),
-          )
-          ..on(
-            'PUT /api/rooms/main/join-settings',
-            (_) => const ApiResponse(500, {'error': 'broken'}),
-          ),
-      );
-      await tester.pumpAndSettle();
-      await goLive(tester, browser.transports.single);
-      await tester.tap(find.byKey(const Key('room-menu')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Join QR settings'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('join-approval')));
-      await tester.pumpAndSettle();
-      final error = find.byKey(const Key('join-settings-error'));
-      await tester.ensureVisible(error);
-      await tester.pumpAndSettle();
-      expect(tester.getRect(error).bottom, lessThanOrEqualTo(360));
-      expect(
-        find.ancestor(of: error, matching: find.byType(SingleChildScrollView)),
-        findsOneWidget,
-      );
-    });
-
     testWidgets('no handoff in the menu unless the server allows it', (
       tester,
     ) async {
@@ -1682,7 +1606,7 @@ void main() {
       await tester.tap(find.byKey(const Key('room-menu')));
       await tester.pumpAndSettle();
       expect(find.text('Add another device'), findsNothing);
-      expect(find.text('Join QR settings'), findsOneWidget);
+      expect(find.text('Admin ↗'), findsOneWidget);
     });
 
     testWidgets(
@@ -1711,36 +1635,6 @@ void main() {
         );
       },
     );
-
-    testWidgets('a failed settings save reverts', (tester) async {
-      final browser = await pumpApp(
-        tester,
-        setUp: (b) => b
-          ..member('main', ['join', 'manage_room'])
-          ..on(
-            'GET /api/rooms/main/join-settings',
-            (_) =>
-                const ApiResponse(200, {'mode': 'rotating', 'approval': false}),
-          )
-          ..on(
-            'PUT /api/rooms/main/join-settings',
-            (_) => const ApiResponse(403, {'error': 'forbidden'}),
-          ),
-      );
-      await tester.pumpAndSettle();
-      await goLive(tester, browser.transports.single);
-      await tester.tap(find.byKey(const Key('room-menu')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Join QR settings'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Hidden'));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('join-settings-error')), findsOneWidget);
-      expect(
-        find.text('The code changes every couple of minutes.'),
-        findsOneWidget,
-      );
-    });
 
     for (final (skew, label) in [
       (const Duration(minutes: 3), 'ahead'),

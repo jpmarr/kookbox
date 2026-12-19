@@ -1,5 +1,6 @@
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kookbox_client/platform/browser.dart';
 import 'package:kookbox_client/protocol/protocol.dart' as pb;
 import 'package:kookbox_client/skin/registry.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +8,8 @@ import 'package:material_ui/material_ui.dart';
 import '../support/app.dart';
 import '../support/fakes.dart';
 import 'room_theme_test.dart' show number, themeEvent;
+
+const joinSettings = ApiResponse(200, {'mode': 'rotating', 'approval': false});
 
 void main() {
   void wide(WidgetTester tester) {
@@ -18,7 +21,7 @@ void main() {
   Future<FakeBrowser> openAdmin(
     WidgetTester tester, {
     bool live = true,
-    String at = '/admin/main',
+    String at = '/admin/main?section=theme',
     List<pb.LibraryTag> tags = const [],
     pb.RoomTagFilterResult? filter,
     void Function(FakeBrowser)? setUp,
@@ -100,7 +103,7 @@ void main() {
   ) async {
     final browser = await pumpApp(
       tester,
-      at: '/admin/main',
+      at: '/admin/main?section=theme',
       setUp: (b) => b.member('main', ['manage_room']),
     );
     await tester.pump();
@@ -437,15 +440,144 @@ void main() {
       final browser = await pumpApp(
         tester,
         at: '/admin/main?tab=tags',
-        setUp: (b) => b.member('main', ['manage_room']),
+        setUp: (b) => b
+          ..member('main', ['manage_room'])
+          ..on('GET /api/rooms/main/join-settings', (_) => joinSettings),
       );
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
+      browser.transports.single.answer = answerEvents;
       await goLive(tester, browser.transports.single);
       await tester.pump();
       expect(find.text('Library tags'), findsNothing);
       expect(find.text('SERVER'), findsNothing);
-      expect(find.byKey(const Key('theme-apply')), findsOneWidget);
+      expect(find.byKey(const Key('join-mode')), findsOneWidget);
+    });
+  });
+
+  group('general & joining', () {
+    Future<FakeBrowser> openGeneral(
+      WidgetTester tester, {
+      ApiResponse put = const ApiResponse(204),
+    }) async {
+      final browser = await pumpApp(
+        tester,
+        at: '/admin/main',
+        setUp: (b) => b
+          ..member('main', ['manage_room'])
+          ..on('GET /api/rooms/main/join-settings', (_) => joinSettings)
+          ..on('PUT /api/rooms/main/join-settings', (_) => put)
+          ..on(
+            'POST /api/rooms/main/stream-key',
+            (_) => const ApiResponse(200, {'key': 'abc123'}),
+          ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      browser.transports.single.answer = answerEvents;
+      await goLive(tester, browser.transports.single);
+      await tester.pumpAndSettle();
+      return browser;
+    }
+
+    testWidgets('is the default section and saves the join settings', (
+      tester,
+    ) async {
+      wide(tester);
+      final browser = await openGeneral(tester);
+      expect(
+        tester
+            .widget<ListTile>(find.byKey(const Key('admin-section-general')))
+            .selected,
+        isTrue,
+      );
+      await tester.tap(find.text('Frozen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('join-approval')));
+      await tester.pumpAndSettle();
+      expect(browser.bodies['PUT /api/rooms/main/join-settings'], [
+        {'mode': 'frozen'},
+        {'approval': true},
+      ]);
+      expect(
+        find.text('The code stays the same for up to a day.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a failed join settings save reverts', (tester) async {
+      wide(tester);
+      await openGeneral(
+        tester,
+        put: const ApiResponse(403, {'error': 'forbidden'}),
+      );
+      await tester.tap(find.text('Hidden'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('join-settings-error')), findsOneWidget);
+      expect(
+        find.text('The code changes every couple of minutes.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('picking a time zone sets it and shows server errors', (
+      tester,
+    ) async {
+      wide(tester);
+      final browser = await openGeneral(tester);
+      final t = browser.transports.single;
+      expect(
+        find.text('Currently: server time (GMT, UTC+00:00)'),
+        findsOneWidget,
+      );
+      Future<void> pick(String zone) async {
+        await tester.tap(find.byType(DropdownMenu<String>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(zone).last);
+        await tester.pumpAndSettle();
+      }
+
+      await pick('America/New_York');
+      final c = t.sent.lastWhere((c) => c.hasSetRoomTimeZone());
+      expect(c.setRoomTimeZone.timeZone, 'America/New_York');
+      t.pushResult(
+        pb.Result(
+          commandId: c.id,
+          error: pb.Error(
+            code: pb.ErrorCode.ERROR_CODE_INVALID,
+            detail: 'unknown time zone',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Saving failed: unknown time zone'), findsOneWidget);
+
+      t.answer = (c) => c.hasSetRoomTimeZone()
+          ? pb.Result(setRoomTimeZone: pb.SetRoomTimeZoneResult())
+          : c.hasListRoomEvents()
+          ? pb.Result(
+              listRoomEvents: pb.ListRoomEventsResult(
+                timeZone: 'Europe/London',
+              ),
+            )
+          : null;
+      await pick('Europe/London');
+      expect(find.text('Currently: Europe/London'), findsOneWidget);
+      expect(find.byKey(const Key('time-zone-error')), findsNothing);
+    });
+
+    testWidgets('a new stream link is shown once made', (tester) async {
+      wide(tester);
+      final browser = await openGeneral(tester);
+      await tester.tap(find.byKey(const Key('stream-link-new')));
+      await tester.pumpAndSettle();
+      expect(browser.count('POST /api/rooms/main/stream-key'), 1);
+      expect(
+        tester
+            .widget<SelectableText>(find.byKey(const Key('stream-link-url')))
+            .data,
+        'http://kookbox.test:8080/rooms/main/stream.mp3?k=abc123',
+      );
     });
   });
 
@@ -888,6 +1020,14 @@ void main() {
     });
   });
 }
+
+pb.Result? answerEvents(pb.Command c) => c.hasListRoomEvents()
+    ? pb.Result(
+        listRoomEvents: pb.ListRoomEventsResult(
+          timeZone: 'server time (GMT, UTC+00:00)',
+        ),
+      )
+    : null;
 
 Future<void> answerList(
   WidgetTester tester,
