@@ -165,7 +165,6 @@ class NeoGelDock extends StatelessWidget {
           BoxShadow(
             color: t.color(Tk.background).withValues(alpha: .6),
             blurRadius: 24,
-            offset: const Offset(0, 8),
             blurStyle: BlurStyle.outer,
           ),
         ],
