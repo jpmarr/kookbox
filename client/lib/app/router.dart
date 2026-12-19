@@ -52,19 +52,24 @@ final routerProvider = Provider<GoRouter>((ref) {
           final room = session.rooms.isEmpty
               ? (session.pending.firstOrNull ?? defaultRoom)
               : session.homeRoom(defaultRoom)!;
-          // Spotify's link callback lands on / with its result; keep it for the room page to show.
+          // Spotify's link callback lands on / with its result.
           final spotify = state.uri.queryParameters['spotify'];
-          return Uri(
-            path: '/room/${Uri.encodeComponent(room)}',
-            queryParameters: spotify == null ? null : {'spotify': spotify},
-          ).toString();
+          if (spotify != null) {
+            return Uri(
+              path: '/admin/${Uri.encodeComponent(room)}',
+              queryParameters: {
+                'section': AdminSection.spotifyAccount.name,
+                'spotify': spotify,
+              },
+            ).toString();
+          }
+          return '/room/${Uri.encodeComponent(room)}';
         },
       ),
       GoRoute(
         path: '/room/:id',
         builder: (_, state) => RoomPage(
           roomId: state.pathParameters['id']!,
-          spotifyResult: state.uri.queryParameters['spotify'],
           query: state.uri.queryParameters,
         ),
       ),
@@ -79,6 +84,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             child: AdminPage(
               roomId: id,
               section: AdminSection.parse(q['section'] ?? q['tab']),
+              spotifyResult: q['spotify'],
             ),
           );
         },

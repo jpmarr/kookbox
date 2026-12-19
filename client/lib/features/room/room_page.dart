@@ -27,22 +27,15 @@ import 'charts/charts_panel.dart';
 import 'status_strip.dart';
 import 'room_shell.dart';
 import 'spotify_import_sheet.dart';
-import 'spotify_settings.dart';
 import 'users_view.dart';
 import '../../ui/room_theme_sync.dart';
 import '../../skin/skin.dart';
 import '../../skin/skin_scope.dart';
 
 class RoomPage extends ConsumerWidget {
-  const RoomPage({
-    super.key,
-    required this.roomId,
-    this.spotifyResult,
-    this.query = const {},
-  });
+  const RoomPage({super.key, required this.roomId, this.query = const {}});
 
   final String roomId;
-  final String? spotifyResult;
 
   /// The room URL's query, which holds the tab and the Music tab's place.
   final Map<String, String> query;
@@ -52,14 +45,6 @@ class RoomPage extends ConsumerWidget {
     final session = ref.watch(sessionProvider);
     if (session.isPending(roomId) || session.wasDenied(roomId)) {
       return JoinWaitingView(room: roomId);
-    }
-    final result = spotifyResult;
-    if (result != null) {
-      return SpotifyLinkResult(
-        roomId: roomId,
-        result: result,
-        child: _RoomView(roomId: roomId, query: query),
-      );
     }
     return _RoomView(roomId: roomId, query: query);
   }
@@ -105,10 +90,9 @@ class _RoomViewState extends ConsumerState<_RoomView> {
   LibraryLocation get _location => LibraryLocation.fromQuery(widget.query);
 
   void _navigate(LibraryLocation to, {bool replace = false}) {
-    final spotify = widget.query['spotify'];
     final uri = Uri(
       path: '/room/${Uri.encodeComponent(widget.roomId)}',
-      queryParameters: {...to.toQuery(), 'spotify': ?spotify},
+      queryParameters: to.toQuery(),
     );
     final query = uri.queryParameters.isEmpty ? uri.path : uri.toString();
     if (replace) {
@@ -240,11 +224,6 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                       if (session.may(roomId, 'manage_room'))
                         RoomMenuItem.joinSettings,
                       if (manage) RoomMenuItem.admin,
-                      if (session.serverOwner ||
-                          spotify != null &&
-                              spotify.configured &&
-                              (manage || spotify.canManage))
-                        RoomMenuItem.spotify,
                       RoomMenuItem.signOut,
                     },
                     onSelected: (item) => switch (item) {
@@ -265,14 +244,6 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                         ref
                             .read(browserProvider)
                             .openExternal(adminPath(roomId)),
-                      RoomMenuItem.spotify =>
-                        showSpotifySettings(
-                          context,
-                          roomId,
-                          send: room.send,
-                        ).then(
-                          (_) => ref.invalidate(roomSpotifyProvider(roomId)),
-                        ),
                       RoomMenuItem.signOut => _signOut(),
                     },
                   ),

@@ -97,6 +97,7 @@ void main() {
       var acked = false;
       final browser = await pumpApp(
         tester,
+        at: '/admin/main?section=spotifyAccount',
         setUp: (b) => b
           ..serverOwner = true
           ..member('main', ['join', 'manage_room'])
@@ -139,10 +140,6 @@ void main() {
       );
       await tester.pumpAndSettle();
       await goLive(tester, browser.transports.single);
-      await tester.tap(find.byKey(const Key('room-menu')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Spotify'));
-      await tester.pumpAndSettle();
       ButtonStyleButton link() => tester.widget<ButtonStyleButton>(
         find.byKey(const Key('spotify-link')),
       );
@@ -160,11 +157,12 @@ void main() {
       expect(browser.opened, ['https://developer.spotify.com/policy']);
     });
 
-    testWidgets('elsewhere, the sheet says where to connect Spotify', (
+    testWidgets('elsewhere, Spotify account says where to connect', (
       tester,
     ) async {
       final browser = await pumpApp(
         tester,
+        at: '/admin/main?section=spotifyAccount',
         setUp: (b) => b
           ..serverOwner = true
           ..member('main', ['join', 'manage_room'])
@@ -192,10 +190,6 @@ void main() {
       );
       await tester.pumpAndSettle();
       await goLive(tester, browser.transports.single);
-      await tester.tap(find.byKey(const Key('room-menu')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Spotify'));
-      await tester.pumpAndSettle();
       expect(
         find.text('Open Kookbox at http://localhost:8080 to connect Spotify.'),
         findsOneWidget,
@@ -212,6 +206,7 @@ void main() {
       var venue = false;
       final browser = await pumpApp(
         tester,
+        at: '/admin/main?section=spotifyRoom',
         setUp: (b) => b
           ..member('main', ['join', 'manage_room'])
           ..on(
@@ -232,12 +227,9 @@ void main() {
             return const ApiResponse(204);
           }),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
       await goLive(tester, browser.transports.single);
-      await tester.tap(find.byKey(const Key('room-menu')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Spotify').last);
-      await tester.pumpAndSettle();
       expect(find.byKey(const Key('spotify-link')), findsNothing);
       await tester.tap(find.byKey(const Key('spotify-venue')));
       await tester.pumpAndSettle();
@@ -259,12 +251,22 @@ void main() {
       await goLive(tester, browser.transports.single);
       expect(find.byKey(const Key('spotify-link-result')), findsOneWidget);
       expect(find.textContaining('playback permissions'), findsOneWidget);
+      expect(find.byKey(const Key('admin-menu')), findsOneWidget);
+      expect(
+        tester
+            .widget<ListTile>(
+              find.byKey(const Key('admin-section-spotifyAccount')),
+            )
+            .selected,
+        isTrue,
+      );
     });
 
     testWidgets('the owner sets Spotify up from the app', (tester) async {
       var clientId = '';
       final browser = await pumpApp(
         tester,
+        at: '/admin/main?section=spotifyAccount',
         setUp: (b) => b
           ..serverOwner = true
           ..on(
@@ -296,10 +298,6 @@ void main() {
       );
       await tester.pumpAndSettle();
       await goLive(tester, browser.transports.single);
-      await tester.tap(find.byKey(const Key('room-menu')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Spotify'));
-      await tester.pumpAndSettle();
       expect(find.byKey(const Key('spotify-setup')), findsOneWidget);
       expect(
         find.text('http://127.0.0.1:8080/api/spotify/callback'),
@@ -353,6 +351,7 @@ void main() {
     ) async {
       final browser = await pumpApp(
         tester,
+        at: '/admin/main?section=spotifyAccount',
         setUp: (b) => b
           ..serverOwner = true
           ..on(
@@ -371,10 +370,6 @@ void main() {
       );
       await tester.pumpAndSettle();
       await goLive(tester, browser.transports.single);
-      await tester.tap(find.byKey(const Key('room-menu')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Spotify'));
-      await tester.pumpAndSettle();
       expect(find.byKey(const Key('spotify-client-env')), findsOneWidget);
       expect(find.byKey(const Key('spotify-client-change')), findsNothing);
       expect(find.byKey(const Key('spotify-client-remove')), findsNothing);
@@ -385,6 +380,7 @@ void main() {
     ) async {
       final browser = await pumpApp(
         tester,
+        at: '/admin/main?section=spotifyAccount',
         setUp: (b) => b
           ..serverOwner = true
           ..on(
@@ -408,10 +404,6 @@ void main() {
       );
       await tester.pumpAndSettle();
       await goLive(tester, browser.transports.single);
-      await tester.tap(find.byKey(const Key('room-menu')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Spotify'));
-      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('spotify-client-remove')));
       await tester.pumpAndSettle();
       expect(find.text('Remove the Spotify app?'), findsOneWidget);
@@ -427,12 +419,11 @@ void main() {
       ]);
     });
 
-    testWidgets('room managers see no Spotify menu until it is set up', (
-      tester,
-    ) async {
+    testWidgets('the room menu has no Spotify item', (tester) async {
       final browser = await pumpApp(
         tester,
         setUp: (b) => b
+          ..serverOwner = true
           ..member('main', ['join', 'manage_room'])
           ..on(
             'GET /api/rooms/main/join-requests',
@@ -440,17 +431,79 @@ void main() {
           )
           ..on(
             'GET /api/rooms/main/spotify',
-            (_) => const ApiResponse(200, {
-              'configured': false,
-              'canManage': true,
-            }),
+            (_) =>
+                const ApiResponse(200, {'configured': true, 'canManage': true}),
           ),
       );
       await tester.pumpAndSettle();
       await goLive(tester, browser.transports.single);
       await tester.tap(find.byKey(const Key('room-menu')));
       await tester.pumpAndSettle();
+      expect(find.text('Admin ↗'), findsOneWidget);
       expect(find.text('Spotify'), findsNothing);
+    });
+
+    for (final (who, owner, configured, room, account) in [
+      ('a manager, Spotify not set up', false, false, false, false),
+      ('a manager, Spotify set up', false, true, true, false),
+      ('the owner, Spotify not set up', true, false, false, true),
+      ('the owner, Spotify set up', true, true, true, true),
+    ]) {
+      testWidgets('console Spotify sections for $who', (tester) async {
+        final browser = await pumpApp(
+          tester,
+          at: '/admin/main',
+          setUp: (b) => b
+            ..serverOwner = owner
+            ..member('main', ['join', 'manage_room'])
+            ..on(
+              'GET /api/rooms/main/spotify',
+              (_) => ApiResponse(200, {
+                'configured': configured,
+                'canManage': true,
+              }),
+            ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await goLive(tester, browser.transports.single);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('admin-section-spotifyRoom')),
+          room ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.byKey(const Key('admin-section-spotifyAccount')),
+          account ? findsOneWidget : findsNothing,
+        );
+      });
+    }
+
+    testWidgets('the owner is told to link before choosing a device', (
+      tester,
+    ) async {
+      final browser = await pumpApp(
+        tester,
+        at: '/admin/main?section=spotifyRoom',
+        setUp: (b) => b
+          ..serverOwner = true
+          ..on(
+            'GET /api/rooms/main/spotify',
+            (_) =>
+                const ApiResponse(200, {'configured': true, 'canManage': true}),
+          )
+          ..on(
+            'GET /api/spotify',
+            (_) =>
+                const ApiResponse(200, {'configured': true, 'linked': false}),
+          ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await goLive(tester, browser.transports.single);
+      expect(find.byKey(const Key('spotify-link-first')), findsOneWidget);
+      expect(find.byKey(const Key('spotify-device')), findsNothing);
+      expect(find.byKey(const Key('spotify-venue')), findsOneWidget);
     });
 
     Future<FakeBrowser> pumpLinked(
@@ -460,6 +513,7 @@ void main() {
     }) async {
       final browser = await pumpApp(
         tester,
+        at: '/admin/main?section=spotifyAccount',
         setUp: (b) {
           b
             ..serverOwner = true
@@ -487,10 +541,6 @@ void main() {
       );
       await tester.pumpAndSettle();
       await goLive(tester, browser.transports.single);
-      await tester.tap(find.byKey(const Key('room-menu')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Spotify'));
-      await tester.pumpAndSettle();
       return browser;
     }
 

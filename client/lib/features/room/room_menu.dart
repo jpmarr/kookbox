@@ -11,7 +11,6 @@ enum RoomMenuItem {
   devices,
   joinSettings,
   admin,
-  spotify,
   signOut,
 }
 
@@ -135,8 +134,6 @@ class _RoomMenuState extends ConsumerState<RoomMenu> {
           _entry(RoomMenuItem.joinSettings, Icons.qr_code, 'Join QR settings'),
         if (items.contains(RoomMenuItem.admin))
           _entry(RoomMenuItem.admin, Icons.admin_panel_settings, 'Admin ↗'),
-        if (items.contains(RoomMenuItem.spotify))
-          _entry(RoomMenuItem.spotify, Icons.music_note, 'Spotify'),
         if (items.contains(RoomMenuItem.signOut)) ...[
           const PopupMenuDivider(),
           _entry(RoomMenuItem.signOut, Icons.logout, widget.signOutLabel),

@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../skin/skin.dart';
 import '../../skin/skin_scope.dart';
+import '../../state/api.dart';
 import '../../state/providers.dart';
 import '../../theme/core_tokens.dart';
 import '../../ui/avatar.dart';
@@ -10,6 +12,7 @@ import '../../ui/room_theme_sync.dart';
 import '../signin/signed_out.dart';
 import 'events_tab.dart';
 import 'filler_tab.dart';
+import 'spotify_section.dart';
 import 'tags_tab.dart';
 import 'theme_tab.dart';
 
@@ -25,6 +28,8 @@ enum AdminSection {
   theme('Theme', Icons.palette, AdminGroup.room),
   events('Events', Icons.event, AdminGroup.room),
   filler('Filler', Icons.queue_music, AdminGroup.room),
+  spotifyRoom('Spotify in this room', Icons.music_note, AdminGroup.room),
+  spotifyAccount('Spotify account', Icons.link, AdminGroup.server),
   tags('Library tags', Icons.sell, AdminGroup.server);
 
   const AdminSection(this.label, this.icon, this.group);
@@ -59,10 +64,12 @@ class AdminPage extends ConsumerStatefulWidget {
     super.key,
     required this.roomId,
     this.section = AdminSection.theme,
+    this.spotifyResult,
   });
 
   final String roomId;
   final AdminSection section;
+  final String? spotifyResult;
 
   @override
   ConsumerState<AdminPage> createState() => _AdminPageState();
@@ -79,6 +86,22 @@ class _AdminPageState extends ConsumerState<AdminPage> {
   void initState() {
     super.initState();
     _open = this;
+    if (widget.spotifyResult case final result?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        showToast(
+          context,
+          ToastData(spotifyLinkMessage(result)),
+          key: const Key('spotify-link-result'),
+        );
+        Router.neglect(
+          context,
+          () => context.go(
+            adminPath(widget.roomId, section: AdminSection.spotifyAccount),
+          ),
+        );
+      });
+    }
   }
 
   @override
@@ -133,13 +156,20 @@ class _AdminPageState extends ConsumerState<AdminPage> {
     redirectWhenSignedOut(ref, context, roomId, adminPath(roomId));
     final session = ref.watch(sessionProvider);
     final manage = session.may(roomId, 'manage_room') || session.serverOwner;
+    final spotify = manage
+        ? ref.watch(roomSpotifyProvider(roomId)).value
+        : null;
     final sections = [
       if (manage) ...[
         AdminSection.theme,
         AdminSection.events,
         AdminSection.filler,
+        if (spotify?.configured ?? false) AdminSection.spotifyRoom,
       ],
-      if (session.serverOwner) AdminSection.tags,
+      if (session.serverOwner) ...[
+        AdminSection.spotifyAccount,
+        AdminSection.tags,
+      ],
     ];
     final roomPath = '/room/${Uri.encodeComponent(roomId)}';
     final roomName = _roomName(session, roomId);
@@ -242,6 +272,16 @@ class _AdminPageState extends ConsumerState<AdminPage> {
                 key: ValueKey(roomId),
                 roomId: roomId,
                 dirty: _fillerDirty,
+              ),
+              AdminSection.spotifyRoom => SpotifySection(
+                key: ValueKey('spotify-room-$roomId'),
+                roomId: roomId,
+                part: SpotifyPart.room,
+              ),
+              AdminSection.spotifyAccount => SpotifySection(
+                key: ValueKey('spotify-account-$roomId'),
+                roomId: roomId,
+                part: SpotifyPart.account,
               ),
               AdminSection.tags => TagsTab(roomId: roomId),
             },
