@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -113,5 +115,64 @@ func TestSpotifyAppControlsReachTheRoomThroughTheSegments(t *testing.T) {
 	}
 	if pauses != 0 {
 		t.Fatalf("kookbox paused the device %d times while following the Spotify app: %v", pauses, f.dev.calls())
+	}
+}
+
+func TestSpotifyAppTakeoverHoldsTheRoomsNextTrack(t *testing.T) {
+	f := newSpotifyFixture(t)
+	f.link()
+	f.enable()
+	id, err := f.svc.Admit(t.Context(), f.room, "spotify", testTrackID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock := &spotifyClock{}
+	f.dev.mu.Lock()
+	f.dev.progress = clock.ms
+	f.dev.mu.Unlock()
+	f.svc.timings.MidPoll = 50 * time.Millisecond
+
+	evs := make(chan room.PlayerEvent, 16)
+	p, stop, err := segmentPlayers(room.TimerPlayers, f.svc, 0)("main", func(ev room.PlayerEvent) { evs <- ev })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(stop)
+	clock.set(true, 0)
+	p.Cue(&room.Item{EntryID: "e1", Track: room.Track{ID: id, Source: "spotify", Duration: 213560 * time.Millisecond}})
+	if ev := waitEvent(t, evs); ev.Kind != room.Started || ev.EntryID != "e1" {
+		t.Fatalf("event %+v, want e1 started", ev)
+	}
+	p.Cue(&room.Item{EntryID: "l1", Track: room.Track{Source: "local", Duration: time.Minute}})
+
+	f.dev.mu.Lock()
+	f.dev.uri = "spotify:track:" + strings.Repeat("9", 22)
+	f.dev.mu.Unlock()
+	clock.set(true, 0)
+	plays := strings.Count(strings.Join(f.dev.calls(), ","), "play")
+	ev := waitEvent(t, evs)
+	if ev.Kind != room.Ended || ev.EntryID != "e1" || !errors.Is(ev.Err, room.ErrTakenOver) || ev.Via != "spotify" {
+		t.Fatalf("event %+v, want e1 ended by a takeover via spotify", ev)
+	}
+	if ev := waitEvent(t, evs); ev.Kind != room.Paused {
+		t.Fatalf("event %+v, want the stream paused", ev)
+	}
+	select {
+	case ev := <-evs:
+		t.Fatalf("event %+v while the host has the device", ev)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if got := strings.Count(strings.Join(f.dev.calls(), ","), "play"); got != plays {
+		t.Fatalf("kookbox sent play to the host's device: %v", f.dev.calls())
+	}
+	p.Resume()
+	for {
+		ev := waitEvent(t, evs)
+		if ev.Kind == room.Started {
+			if ev.EntryID != "l1" {
+				t.Fatalf("started %+v, want l1", ev)
+			}
+			return
+		}
 	}
 }
