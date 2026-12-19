@@ -489,6 +489,27 @@ void main() {
       expect(opaqueBehind(tester, now), isFalse);
     });
 
+    testWidgets('$skin: the pin holds when the queue shrinks beneath it', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(400, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final h = await pumpQueue(
+        tester,
+        seeded([for (var i = 0; i < 12; i++) song('q$i')]),
+        skin: skin,
+      );
+      await tester.drag(find.byType(ListView), const Offset(0, -3000));
+      await settle(tester);
+      final tile = find.byKey(const Key('now-playing'));
+      final pinned = tester.getTopLeft(tile).dy;
+      expect(pinned, lessThan(20));
+      h.apply(queueEvent(room, 2, [removeOp('q11'), removeOp('q10')]));
+      await settle(tester);
+      expect(tester.getTopLeft(tile).dy, closeTo(pinned, 1));
+    });
+
     testWidgets('$skin: a tall pinned tile keeps to 45% of the view', (
       tester,
     ) async {

@@ -586,41 +586,47 @@ class _PlayQueueState extends State<PlayQueue>
         return Stack(
           key: _stackKey,
           children: [
-            ListView(
-              controller: _scroll,
-              padding: widget.padding,
-              children: [
-                if (nowPlaying == null)
-                  NowPlaying(
-                    entry: null,
-                    transport: _room.paused ? _status() : null,
+            NotificationListener<ScrollMetricsNotification>(
+              onNotification: (_) {
+                _onScroll();
+                return false;
+              },
+              child: ListView(
+                controller: _scroll,
+                padding: widget.padding,
+                children: [
+                  if (nowPlaying == null)
+                    NowPlaying(
+                      entry: null,
+                      transport: _room.paused ? _status() : null,
+                    ),
+                  ChoreographedQueue(
+                    choreographer: widget.choreographer,
+                    historyLimit: playedLimit,
+                    gap: 0,
+                    historyExtent: skin.tileExtent(TileRole.history) * scale,
+                    queuedExtent: queued,
+                    playingExtent:
+                        _playingExtent ??
+                        skin.tileExtent(TileRole.playing) * scale,
+                    extentOf: (e, role) => role != TileRole.queued
+                        ? null
+                        : e.dedication.isNotEmpty && _commented[e.id] != null
+                        ? _commented[e.id]
+                        : pollRunning(e)
+                        ? polled
+                        : null,
+                    extentsVersion: _extentsVersion,
+                    queueHeader: _UpNext(empty: empty),
+                    queueHeaderExtent: (empty ? 88 : 40) * scale,
+                    playingSlot: _slot,
+                    pinOffset: _pinOffset,
+                    pinLimit: _pinLimit,
+                    builder: (context, e, role, flash) =>
+                        _tile(context, e, role, flash, due: due),
                   ),
-                ChoreographedQueue(
-                  choreographer: widget.choreographer,
-                  historyLimit: playedLimit,
-                  gap: 0,
-                  historyExtent: skin.tileExtent(TileRole.history) * scale,
-                  queuedExtent: queued,
-                  playingExtent:
-                      _playingExtent ??
-                      skin.tileExtent(TileRole.playing) * scale,
-                  extentOf: (e, role) => role != TileRole.queued
-                      ? null
-                      : e.dedication.isNotEmpty && _commented[e.id] != null
-                      ? _commented[e.id]
-                      : pollRunning(e)
-                      ? polled
-                      : null,
-                  extentsVersion: _extentsVersion,
-                  queueHeader: _UpNext(empty: empty),
-                  queueHeaderExtent: (empty ? 88 : 40) * scale,
-                  playingSlot: _slot,
-                  pinOffset: _pinOffset,
-                  pinLimit: _pinLimit,
-                  builder: (context, e, role, flash) =>
-                      _tile(context, e, role, flash, due: due),
-                ),
-              ],
+                ],
+              ),
             ),
             if (nowPlaying != null) _measure(nowPlaying),
             for (final (id, at, colour) in _bursts)

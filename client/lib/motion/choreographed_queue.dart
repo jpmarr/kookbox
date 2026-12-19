@@ -642,20 +642,69 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
   }) {
     final offset = widget.pinOffset;
     if (offset == null) return child;
-    return ValueListenableBuilder<double>(
-      valueListenable: offset,
+    return _PinTranslate(
+      offset: pins ? offset : null,
+      top: top,
+      height: height,
+      extent: extent,
+      limit: widget.pinLimit,
       child: child,
-      builder: (context, at, child) {
-        var dy = 0.0;
-        if (pins) {
-          final overhang = math.max(0.0, height - widget.pinLimit);
-          dy = (at - overhang - top).clamp(
-            0.0,
-            math.max(0.0, extent - height - top),
-          );
-        }
-        return Transform.translate(offset: Offset(0, dy), child: child);
-      },
     );
+  }
+}
+
+class _PinTranslate extends StatefulWidget {
+  const _PinTranslate({
+    required this.offset,
+    required this.top,
+    required this.height,
+    required this.extent,
+    required this.limit,
+    required this.child,
+  });
+
+  final ValueListenable<double>? offset;
+  final double top, height, extent, limit;
+  final Widget child;
+
+  @override
+  State<_PinTranslate> createState() => _PinTranslateState();
+}
+
+class _PinTranslateState extends State<_PinTranslate> {
+  @override
+  void initState() {
+    super.initState();
+    widget.offset?.addListener(_moved);
+  }
+
+  @override
+  void didUpdateWidget(_PinTranslate old) {
+    super.didUpdateWidget(old);
+    if (old.offset != widget.offset) {
+      old.offset?.removeListener(_moved);
+      widget.offset?.addListener(_moved);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.offset?.removeListener(_moved);
+    super.dispose();
+  }
+
+  void _moved() => setState(() {});
+
+  @override
+  Widget build(BuildContext context) {
+    var dy = 0.0;
+    if (widget.offset case final offset?) {
+      final overhang = math.max(0.0, widget.height - widget.limit);
+      dy = (offset.value - overhang - widget.top).clamp(
+        0.0,
+        math.max(0.0, widget.extent - widget.height - widget.top),
+      );
+    }
+    return Transform.translate(offset: Offset(0, dy), child: widget.child);
   }
 }

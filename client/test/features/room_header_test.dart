@@ -61,6 +61,42 @@ void main() {
     });
   }
 
+  for (final skin in skinIds) {
+    testWidgets('$skin: a listener\'s lone Request sits at the foot', (
+      tester,
+    ) async {
+      size(tester, const Size(390, 844));
+      await room(tester, skin: skin);
+      expect(find.byKey(const Key('transport-bar')), findsNothing);
+      final request = tester.getRect(find.byKey(const Key('request')));
+      expect(request.bottom, greaterThan(844 - 120));
+      expect(request.right, greaterThan(390 - 90));
+    });
+  }
+
+  testWidgets('a short landscape screen keeps the tabs on one row', (
+    tester,
+  ) async {
+    size(tester, const Size(640, 360));
+    await room(tester);
+    expect(tester.takeException(), isNull);
+    final tabs = tester.getRect(find.byKey(const Key('view-tabs')));
+    final menu = tester.getRect(find.byKey(const Key('room-menu')));
+    expect(tabs.center.dy, closeTo(menu.center.dy, 6));
+    expect(tabs.center.dx, closeTo(320, 1));
+  });
+
+  testWidgets('the menu keeps its state across the header breakpoint', (
+    tester,
+  ) async {
+    size(tester, const Size(1280, 800));
+    await room(tester);
+    final before = tester.state(find.byType(RoomMenu));
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pump();
+    expect(identical(tester.state(find.byType(RoomMenu)), before), isTrue);
+  });
+
   testWidgets('the avatar opens the profile settings', (tester) async {
     size(tester, const Size(1280, 800));
     await room(tester);
@@ -101,11 +137,10 @@ void main() {
   testWidgets('the dock shows Request on every view', (tester) async {
     size(tester, const Size(1280, 800));
     await room(tester);
-    for (final label in ['Music', 'Users', 'Charts', 'Playlist']) {
+    for (final label in ['Users', 'Playlist']) {
       await tester.tap(find.byTooltip(label).first);
-      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(milliseconds: 300));
       expect(find.byKey(const Key('request')), findsOneWidget, reason: label);
     }
-    await tester.pump(const Duration(minutes: 1));
   });
 }

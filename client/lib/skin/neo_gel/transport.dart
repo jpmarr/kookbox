@@ -131,7 +131,11 @@ class NeoGelDock extends StatelessWidget {
     final request = d.request;
     final controls = transport != null && transport.hasControls;
     if (!controls) {
-      return Align(alignment: Alignment.centerRight, child: request);
+      return Align(
+        alignment: Alignment.centerRight,
+        heightFactor: 1,
+        child: request,
+      );
     }
     return GlassPanel(
       key: const Key('dock'),

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -36,6 +37,8 @@ TransportData pauseStatus(
     stalled: room.stalled,
   );
 }
+
+const _banRecheckMs = 60 * 60 * 1000;
 
 int _wallClock() => DateTime.now().millisecondsSinceEpoch;
 
@@ -137,8 +140,8 @@ class _RoomDockState extends State<RoomDock> {
     final ban = activeBan(_room, self, now);
     if (ban == null) return false;
     if (ban.hasUntilUnixMs()) {
-      final left = ban.untilUnixMs.toInt() - now;
-      _banEnds = Timer(Duration(milliseconds: left + 1), () {
+      final left = math.min(ban.untilUnixMs.toInt() - now + 1, _banRecheckMs);
+      _banEnds = Timer(Duration(milliseconds: left), () {
         if (mounted) setState(() {});
       });
     }

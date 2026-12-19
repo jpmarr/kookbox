@@ -53,6 +53,8 @@ class Wordmark extends StatelessWidget {
 }
 
 const headerTabsInlineWidth = 720.0;
+const headerShortHeight = 480.0;
+const headerShortMinWidth = 560.0;
 
 class RoomHeader extends StatelessWidget {
   const RoomHeader({
@@ -133,14 +135,19 @@ class RoomHeader extends StatelessWidget {
       data: IconThemeData(color: muted, size: 22),
       child: LayoutBuilder(
         builder: (context, box) {
-          if (box.maxWidth >= headerTabsInlineWidth) {
+          final short = MediaQuery.sizeOf(context).height < headerShortHeight;
+          if (box.maxWidth >= headerTabsInlineWidth ||
+              short && box.maxWidth >= headerShortMinWidth) {
             return Padding(
               padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
               child: Row(
                 children: [
                   Expanded(child: room),
                   const SizedBox(width: 12),
-                  tabBar,
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: box.maxWidth / 2),
+                    child: FittedBox(fit: BoxFit.scaleDown, child: tabBar),
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Align(

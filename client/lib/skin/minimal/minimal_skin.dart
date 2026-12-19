@@ -245,7 +245,6 @@ class MinimalSkin extends Skin {
                         child: Text(
                           [
                                 describeTrack(e.track),
-                                ?d.detail,
                                 requester(e),
                                 if (e.dedication.isNotEmpty &&
                                     d.role != TileRole.history &&
@@ -264,6 +263,13 @@ class MinimalSkin extends Skin {
                           style: _label(t),
                         ),
                       ),
+                      if (d.detail case final detail?)
+                        Text(
+                          ' / ${detail.toUpperCase()}',
+                          key: const Key('tile-detail'),
+                          maxLines: 1,
+                          style: _label(t),
+                        ),
                     ],
                   ),
                   if (d.roomy &&
@@ -1182,7 +1188,11 @@ class MinimalSkin extends Skin {
     final request = d.request;
     final transport = d.transport;
     if (transport == null || !transport.hasControls) {
-      return Align(alignment: Alignment.centerRight, child: request);
+      return Align(
+        alignment: Alignment.centerRight,
+        heightFactor: 1,
+        child: request,
+      );
     }
     final t = context.tokens;
     final u = t.number(Tk.spaceUnit);

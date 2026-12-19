@@ -78,6 +78,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
   var _ratingsGen = 0;
   var _tagsGen = 0;
   final _finder = LibraryFinder();
+  final _menuKey = GlobalKey();
   late QueueChoreographer _queue = _newQueue();
 
   QueueChoreographer _newQueue() => QueueChoreographer(
@@ -225,6 +226,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                     ),
                   ),
                   menu: RoomMenu(
+                    key: _menuKey,
                     roomId: roomId,
                     items: {
                       if (session.may(roomId, 'invite'))
