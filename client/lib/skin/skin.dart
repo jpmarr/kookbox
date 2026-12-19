@@ -18,6 +18,9 @@ enum FxSlot { snow, sparkle, glow, petals, fireworks }
 
 typedef ToastKind = NoticeKind;
 
+/// Every part lays out like [full] and paints only its own share.
+enum TilePart { full, surface, content, extras }
+
 class QueueTileData {
   const QueueTileData({
     required this.entry,
@@ -31,10 +34,12 @@ class QueueTileData {
     this.voteFailed = false,
     this.avatarAnchor,
     this.roomy = false,
+    this.part = TilePart.full,
   });
 
   final QueueEntry entry;
   final TileRole role;
+  final TilePart part;
   final double flash;
   final int? position;
   final bool large;
@@ -63,10 +68,12 @@ class PlayingData {
     this.transport,
     this.rating,
     this.onRate,
+    this.part = TilePart.full,
   });
 
   final QueueEntry? entry;
   final bool large;
+  final TilePart part;
   final PollData? poll;
   final bool voteFailed;
 

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../motion/choreographed_queue.dart';
+import '../../motion/content_morph.dart';
 import '../../motion/fx_level.dart';
 import '../../protocol/protocol.dart';
 import '../../theme/core_tokens.dart';
@@ -342,84 +343,109 @@ class NeoGelPlayingTile extends StatelessWidget {
     double art,
   ) {
     final t = context.tokens;
+    final part = d.part;
     final bar = _progress(e);
     final elapsed = d.elapsedMs ?? 0, duration = e.track.durationMs;
     final times = figtree(12 * scale, 600, glassWhite(t, .6));
     // Without the backdrop blur, the list scrolling beneath would show through.
     final opaque = d.pinned && context.fxLevel != FxLevel.full;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      child: DecoratedBox(
-        decoration: opaque
-            ? BoxDecoration(
-                color: t.color(Tk.background).withValues(alpha: 1),
-                borderRadius: BorderRadius.circular(radius),
-              )
-            : const BoxDecoration(),
-        child: GelSurface(
-          key: const Key('now-playing'),
-          kind: GelKind.glass,
-          radius: radius,
-          glow: 1,
-          blur: true,
-          child: Padding(
-            padding: EdgeInsets.all(14 * scale),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+    Widget surface(Widget child) => DecoratedBox(
+      decoration: opaque
+          ? BoxDecoration(
+              color: t.color(Tk.background).withValues(alpha: 1),
+              borderRadius: BorderRadius.circular(radius),
+            )
+          : const BoxDecoration(),
+      child: GelSurface(
+        key: part == TilePart.full ? const Key('now-playing') : null,
+        kind: GelKind.glass,
+        radius: radius,
+        glow: 1,
+        blur: true,
+        child: child,
+      ),
+    );
+    if (part == TilePart.surface) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        child: surface(const SizedBox.expand()),
+      );
+    }
+    final body = Padding(
+      padding: EdgeInsets.all(14 * scale),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          partOf(
+            part.content,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ArtThumb(track: e.track, size: art, radius: 14 * scale),
-                    SizedBox(width: 14 * scale),
-                    Expanded(
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: art),
-                        child: _details(context, e, scale),
-                      ),
-                    ),
-                  ],
-                ),
-                if (d.poll?.controls case final c?) ...[
-                  SizedBox(height: 8 * scale),
-                  NeoGelPollControls(c, scale: scale),
-                ],
-                if (bar != null) ...[
-                  SizedBox(height: 12 * scale),
-                  bar(5 * scale),
-                  SizedBox(height: 4 * scale),
-                  Row(
-                    children: [
-                      Text(
-                        formatClock(elapsed),
-                        key: const Key('elapsed'),
-                        style: times,
-                      ),
-                      Expanded(
-                        child: Center(
-                          child: _rater(context, scale) ?? const SizedBox(),
-                        ),
-                      ),
-                      Text(
-                        '−${formatClock(math.max(duration - elapsed, 0))}',
-                        key: const Key('remaining'),
-                        style: times,
-                      ),
-                    ],
+                MorphTag(
+                  slot: MorphSlot.art,
+                  child: ArtThumb(
+                    track: e.track,
+                    size: art,
+                    radius: 14 * scale,
                   ),
-                ],
-                if (bar == null)
-                  if (_rater(context, scale) case final rater?)
-                    Padding(
-                      padding: EdgeInsets.only(top: 8 * scale),
-                      child: Center(child: rater),
-                    ),
+                ),
+                SizedBox(width: 14 * scale),
+                Expanded(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: art),
+                    child: _details(context, e, scale),
+                  ),
+                ),
               ],
             ),
           ),
-        ),
+          if (d.poll?.controls case final c?) ...[
+            SizedBox(height: 8 * scale),
+            partOf(part.content, NeoGelPollControls(c, scale: scale)),
+          ],
+          if (bar != null) ...[
+            SizedBox(height: 12 * scale),
+            partOf(part.extras, bar(5 * scale)),
+            SizedBox(height: 4 * scale),
+            partOf(
+              part.extras,
+              Row(
+                children: [
+                  Text(
+                    formatClock(elapsed),
+                    key: const Key('elapsed'),
+                    style: times,
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: _rater(context, scale) ?? const SizedBox(),
+                    ),
+                  ),
+                  Text(
+                    '−${formatClock(math.max(duration - elapsed, 0))}',
+                    key: const Key('remaining'),
+                    style: times,
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (bar == null)
+            if (_rater(context, scale) case final rater?)
+              partOf(
+                part.extras,
+                Padding(
+                  padding: EdgeInsets.only(top: 8 * scale),
+                  child: Center(child: rater),
+                ),
+              ),
+        ],
       ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      child: part == TilePart.full ? surface(body) : body,
     );
   }
 
@@ -454,15 +480,18 @@ class NeoGelPlayingTile extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: Text(
-                e.track.title,
-                maxLines: d.large ? 2 : 1,
-                overflow: TextOverflow.ellipsis,
-                style: figtree(
-                  19 * scale,
-                  750,
-                  t.color(Tk.onSurface),
-                  height: 1.15,
+              child: MorphTag(
+                slot: MorphSlot.title,
+                child: Text(
+                  e.track.title,
+                  maxLines: d.large ? 2 : 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: figtree(
+                    19 * scale,
+                    750,
+                    t.color(Tk.onSurface),
+                    height: 1.15,
+                  ),
                 ),
               ),
             ),
@@ -470,11 +499,15 @@ class NeoGelPlayingTile extends StatelessWidget {
           ],
         ),
         SizedBox(height: 2 * scale),
-        Text(
-          describeTrack(e.track),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: figtree(13 * scale, 500, glassWhite(t, .66)),
+        MorphTag(
+          slot: MorphSlot.artist,
+          chars: e.track.artist.length,
+          child: Text(
+            describeTrack(e.track),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: figtree(13 * scale, 500, glassWhite(t, .66)),
+          ),
         ),
         if (d.transport?.status case final status?)
           Padding(
@@ -559,12 +592,112 @@ class NeoGelQueueTile extends StatelessWidget {
     final glow = d.flash.clamp(0.0, 1.0);
     final muted = glassWhite(t, .55);
     final dim = played ? .5 : 1.0;
+    final faded = (d.skipping ? .4 : 1) * dim;
+    final surface = d.part.surface;
+    final panel = GlassPanel(
+      radius: t.number(Tk.radiusTile),
+      fill: surface ? (.06 + .06 * glow) * dim : 0,
+      rim: surface ? (.08 + .3 * glow) * dim : 0,
+      padding: EdgeInsets.fromLTRB(6, played ? 4 : 6, 10, played ? 4 : 6),
+      child: d.part == TilePart.surface
+          ? const SizedBox.expand()
+          : _withControls(
+              d.poll?.controls,
+              played: played,
+              scale: scale,
+              child: _withComment(
+                comment ? e : null,
+                indent: art + 10,
+                opacity: d.skipping ? .4 : 1,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Opacity(
+                        opacity: (d.skipping ? .4 : 1) * dim,
+                        child: Row(
+                          children: [
+                            MorphTag(
+                              slot: MorphSlot.art,
+                              alpha: faded,
+                              child: ArtThumb(
+                                track: e.track,
+                                size: art,
+                                radius: 8 * scale,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  MorphTag(
+                                    slot: MorphSlot.title,
+                                    alpha: faded,
+                                    child: Text(
+                                      e.track.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style:
+                                          figtree(
+                                            (played ? 12 : (roomy ? 15 : 14)) *
+                                                scale,
+                                            650,
+                                            t.color(Tk.onSurface),
+                                          ).copyWith(
+                                            decoration: d.skipping
+                                                ? TextDecoration.lineThrough
+                                                : null,
+                                          ),
+                                    ),
+                                  ),
+                                  _subtitle(
+                                    context,
+                                    roomy ? scale * 12 / 11.5 : scale,
+                                    muted,
+                                    faded,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    SourceBadge(e.track, size: spotifyMinSize * scale),
+                    const SizedBox(width: 6),
+                    if (d.skipping)
+                      Icon(
+                        Icons.skip_next,
+                        key: const Key('tile-skipping'),
+                        size: 22 * scale,
+                        color: t.color(Tk.danger),
+                      )
+                    else
+                      KeyedSubtree(
+                        key: d.avatarAnchor,
+                        child: Opacity(
+                          opacity: dim,
+                          child: avatarOrPie(
+                            context,
+                            e,
+                            roomy
+                                ? 34 * scale
+                                : math.max(22, 26 * scale) * (played ? .85 : 1),
+                            poll: played ? null : d.poll,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 3, 14, 3),
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(t.number(Tk.radiusTile)),
-          boxShadow: glow > 0
+          boxShadow: glow > 0 && surface
               ? [
                   BoxShadow(
                     color: t.color(Tk.accent).withValues(alpha: .5 * glow),
@@ -573,98 +706,17 @@ class NeoGelQueueTile extends StatelessWidget {
                 ]
               : null,
         ),
-        child: GlassPanel(
-          radius: t.number(Tk.radiusTile),
-          fill: (.06 + .06 * glow) * dim,
-          rim: (.08 + .3 * glow) * dim,
-          padding: EdgeInsets.fromLTRB(6, played ? 4 : 6, 10, played ? 4 : 6),
-          child: _withControls(
-            d.poll?.controls,
-            played: played,
-            scale: scale,
-            child: _withComment(
-              comment ? e : null,
-              indent: art + 10,
-              opacity: d.skipping ? .4 : 1,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Opacity(
-                      opacity: (d.skipping ? .4 : 1) * dim,
-                      child: Row(
-                        children: [
-                          ArtThumb(
-                            track: e.track,
-                            size: art,
-                            radius: 8 * scale,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  e.track.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style:
-                                      figtree(
-                                        (played ? 12 : (roomy ? 15 : 14)) *
-                                            scale,
-                                        650,
-                                        t.color(Tk.onSurface),
-                                      ).copyWith(
-                                        decoration: d.skipping
-                                            ? TextDecoration.lineThrough
-                                            : null,
-                                      ),
-                                ),
-                                _subtitle(
-                                  context,
-                                  roomy ? scale * 12 / 11.5 : scale,
-                                  muted,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  SourceBadge(e.track, size: spotifyMinSize * scale),
-                  const SizedBox(width: 6),
-                  if (d.skipping)
-                    Icon(
-                      Icons.skip_next,
-                      key: const Key('tile-skipping'),
-                      size: 22 * scale,
-                      color: t.color(Tk.danger),
-                    )
-                  else
-                    KeyedSubtree(
-                      key: d.avatarAnchor,
-                      child: Opacity(
-                        opacity: dim,
-                        child: avatarOrPie(
-                          context,
-                          e,
-                          roomy
-                              ? 34 * scale
-                              : math.max(22, 26 * scale) * (played ? .85 : 1),
-                          poll: played ? null : d.poll,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
+        child: panel,
       ),
     );
   }
 
-  Widget _subtitle(BuildContext context, double scale, Color muted) {
+  Widget _subtitle(
+    BuildContext context,
+    double scale,
+    Color muted,
+    double alpha,
+  ) {
     final t = context.tokens;
     final e = d.entry;
     final played = d.role == TileRole.history;
@@ -697,11 +749,16 @@ class NeoGelQueueTile extends StatelessWidget {
         return Row(
           children: [
             Flexible(
-              child: Text(
-                sub,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: subStyle,
+              child: MorphTag(
+                slot: MorphSlot.artist,
+                alpha: alpha,
+                chars: e.track.artist.length,
+                child: Text(
+                  sub,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: subStyle,
+                ),
               ),
             ),
             if (voteFailed) ...[

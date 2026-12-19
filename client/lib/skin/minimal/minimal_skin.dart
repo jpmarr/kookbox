@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/notices.dart';
 import '../../domain/room_strip.dart';
 import '../../motion/choreographed_queue.dart';
+import '../../motion/content_morph.dart';
 import '../../motion/motion_profile.dart';
 import '../../protocol/protocol.dart';
 import '../../theme/contrast.dart';
@@ -190,15 +191,28 @@ class MinimalSkin extends Skin {
     final text = Theme.of(context).textTheme;
     final e = d.entry;
     final dim = d.role == TileRole.history ? .5 : 1.0;
+    final surface = d.part.surface;
+    final decoration = BoxDecoration(
+      color: d.flash > 0 && surface
+          ? t.color(Tk.accent).withValues(alpha: .12 * d.flash)
+          : null,
+      border: Border(
+        bottom: surface
+            ? _side(t)
+            : _side(t).copyWith(color: const Color(0x00000000)),
+      ),
+    );
+    if (d.part == TilePart.surface) {
+      return Container(
+        margin: EdgeInsets.symmetric(horizontal: u * 3),
+        decoration: decoration,
+        child: const SizedBox.expand(),
+      );
+    }
     return Container(
       margin: EdgeInsets.symmetric(horizontal: u * 3),
       padding: EdgeInsets.symmetric(vertical: d.large ? u * 2 : u * 1.5),
-      decoration: BoxDecoration(
-        color: d.flash > 0
-            ? t.color(Tk.accent).withValues(alpha: .12 * d.flash)
-            : null,
-        border: Border(bottom: _side(t)),
-      ),
+      decoration: decoration,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
@@ -220,19 +234,23 @@ class MinimalSkin extends Skin {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    e.track.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: (d.large ? text.headlineSmall : text.bodyLarge)
-                        ?.copyWith(
-                          color: d.role == TileRole.history
-                              ? t.color(Tk.muted)
-                              : t.color(Tk.onSurface),
-                          decoration: d.skipping
-                              ? TextDecoration.lineThrough
-                              : null,
-                        ),
+                  MorphTag(
+                    slot: MorphSlot.title,
+                    alpha: dim,
+                    child: Text(
+                      e.track.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: (d.large ? text.headlineSmall : text.bodyLarge)
+                          ?.copyWith(
+                            color: d.role == TileRole.history
+                                ? t.color(Tk.muted)
+                                : t.color(Tk.onSurface),
+                            decoration: d.skipping
+                                ? TextDecoration.lineThrough
+                                : null,
+                          ),
+                    ),
                   ),
                   Row(
                     children: [
@@ -365,110 +383,147 @@ class MinimalSkin extends Skin {
     final u = t.number(Tk.spaceUnit);
     final text = Theme.of(context).textTheme;
     final e = d.entry;
+    final part = d.part;
+    final rule = BoxDecoration(
+      border: Border(
+        left: BorderSide(
+          color: part.surface ? t.color(Tk.accent) : const Color(0x00000000),
+          width: u / 1.5,
+        ),
+      ),
+    );
+    final backing = d.pinned && part.surface
+        ? BoxDecoration(color: t.color(Tk.background).withValues(alpha: 1))
+        : const BoxDecoration();
+    if (part == TilePart.surface) {
+      return DecoratedBox(
+        decoration: backing,
+        child: Container(
+          margin: EdgeInsets.fromLTRB(u * 3, u * 3, u * 3, u),
+          decoration: rule,
+          child: const SizedBox.expand(),
+        ),
+      );
+    }
+    Widget content(Widget w) => partOf(part.content, w);
+    Widget extras(Widget w) => partOf(part.extras, w);
     return DecoratedBox(
-      decoration: d.pinned
-          ? BoxDecoration(color: t.color(Tk.background).withValues(alpha: 1))
-          : const BoxDecoration(),
+      decoration: backing,
       child: Container(
-        key: e == null ? null : const Key('now-playing'),
+        key: e == null || part != TilePart.full
+            ? null
+            : const Key('now-playing'),
         margin: EdgeInsets.fromLTRB(u * 3, u * 3, u * 3, u),
         padding: EdgeInsets.only(left: u * 2),
-        decoration: BoxDecoration(
-          border: Border(
-            left: BorderSide(color: t.color(Tk.accent), width: u / 1.5),
-          ),
-        ),
+        decoration: rule,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Text('NOW PLAYING', style: _label(t)),
-                if (e != null) SourceBadge(e.track),
-              ],
-            ),
-            Text(
-              e?.track.title ?? 'Nothing playing',
-              style: d.large ? text.displayMedium : text.headlineSmall,
-            ),
-            if (e != null) ...[
+            content(
               Row(
                 children: [
-                  if (e.requestedByUserId.isNotEmpty) ...[
-                    requesterBadge(e, u * 4),
-                    SizedBox(width: u),
-                  ],
-                  Flexible(
-                    child: Text(
-                      [
-                        describeTrack(e.track),
-                        requester(e),
-                      ].where((s) => s.isNotEmpty).join(' / '),
-                      style: TextStyle(color: t.color(Tk.muted)),
-                    ),
-                  ),
+                  Text('NOW PLAYING', style: _label(t)),
+                  if (e != null) SourceBadge(e.track),
                 ],
               ),
-              if (e.dedication.isNotEmpty)
+            ),
+            content(
+              MorphTag(
+                slot: MorphSlot.title,
+                child: Text(
+                  e?.track.title ?? 'Nothing playing',
+                  style: d.large ? text.displayMedium : text.headlineSmall,
+                ),
+              ),
+            ),
+            if (e != null) ...[
+              content(
                 Row(
                   children: [
-                    if (recipientBadge(e, u * 4) case final to?) ...[
-                      to,
+                    if (e.requestedByUserId.isNotEmpty) ...[
+                      requesterBadge(e, u * 4),
                       SizedBox(width: u),
                     ],
                     Flexible(
                       child: Text(
-                        recipientName(e) == null
-                            ? '“${e.dedication}”'
-                            : '“${e.dedication}” — for ${recipientName(e)}',
-                        maxLines: d.large ? 3 : null,
-                        overflow: d.large ? TextOverflow.ellipsis : null,
-                        style: const TextStyle(fontStyle: FontStyle.italic),
+                        [
+                          describeTrack(e.track),
+                          requester(e),
+                        ].where((s) => s.isNotEmpty).join(' / '),
+                        style: TextStyle(color: t.color(Tk.muted)),
                       ),
                     ),
                   ],
                 ),
-              if (d.poll case final poll?) _pollRow(context, poll),
-              if (d.voteFailed) Text('VOTE FAILED', style: _label(t)),
+              ),
+              if (e.dedication.isNotEmpty)
+                content(
+                  Row(
+                    children: [
+                      if (recipientBadge(e, u * 4) case final to?) ...[
+                        to,
+                        SizedBox(width: u),
+                      ],
+                      Flexible(
+                        child: Text(
+                          recipientName(e) == null
+                              ? '“${e.dedication}”'
+                              : '“${e.dedication}” — for ${recipientName(e)}',
+                          maxLines: d.large ? 3 : null,
+                          overflow: d.large ? TextOverflow.ellipsis : null,
+                          style: const TextStyle(fontStyle: FontStyle.italic),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (d.poll case final poll?) content(_pollRow(context, poll)),
+              if (d.voteFailed) content(Text('VOTE FAILED', style: _label(t))),
               if (d.progress case final progress? when d.elapsedMs != null)
-                Padding(
-                  padding: EdgeInsets.only(top: u, right: u * 2),
-                  child: ValueListenableBuilder<double>(
-                    valueListenable: progress,
-                    builder: (context, v, _) => LinearProgressIndicator(
-                      key: const Key('track-progress'),
-                      value: v.clamp(0.0, 1.0),
-                      minHeight: u / 2,
-                      color: d.transport?.paused ?? false
-                          ? t.color(Tk.muted)
-                          : t.color(Tk.accent),
-                      backgroundColor: t.color(Tk.surfaceAlt),
+                extras(
+                  Padding(
+                    padding: EdgeInsets.only(top: u, right: u * 2),
+                    child: ValueListenableBuilder<double>(
+                      valueListenable: progress,
+                      builder: (context, v, _) => LinearProgressIndicator(
+                        key: const Key('track-progress'),
+                        value: v.clamp(0.0, 1.0),
+                        minHeight: u / 2,
+                        color: d.transport?.paused ?? false
+                            ? t.color(Tk.muted)
+                            : t.color(Tk.accent),
+                        backgroundColor: t.color(Tk.surfaceAlt),
+                      ),
                     ),
                   ),
                 ),
             ],
             if ((e, d.rating) case (_?, final rating?))
-              StarRater(
-                value: rating,
-                onRate: d.onRate,
-                colour: t.color(Tk.onSurface),
-                emptyColour: t.color(Tk.muted),
+              extras(
+                StarRater(
+                  value: rating,
+                  onRate: d.onRate,
+                  colour: t.color(Tk.onSurface),
+                  emptyColour: t.color(Tk.muted),
+                ),
               ),
             if (d.transport?.status case final status?)
-              Row(
-                children: [
-                  if (d.transport?.pausedBy case final by?) ...[
-                    actorBadge(by, u * 3),
-                    SizedBox(width: u),
-                  ],
-                  Flexible(
-                    child: Text(
-                      status.toUpperCase(),
-                      key: const Key('paused-by'),
-                      style: _label(t).copyWith(color: t.color(Tk.onSurface)),
+              extras(
+                Row(
+                  children: [
+                    if (d.transport?.pausedBy case final by?) ...[
+                      actorBadge(by, u * 3),
+                      SizedBox(width: u),
+                    ],
+                    Flexible(
+                      child: Text(
+                        status.toUpperCase(),
+                        key: const Key('paused-by'),
+                        style: _label(t).copyWith(color: t.color(Tk.onSurface)),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
           ],
         ),

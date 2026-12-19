@@ -4,6 +4,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../skin/registry.dart';
 import 'easing.dart';
 
+/// Fractions of a track change: when the leaving content has gone, and
+/// when the transport fades out and back in.
+class AdvanceTiming {
+  const AdvanceTiming({
+    required this.swap,
+    required this.extrasOut,
+    required this.extrasIn,
+  });
+
+  final double swap, extrasOut, extrasIn;
+}
+
 class MotionProfile {
   const MotionProfile({
     required this.standard,
@@ -19,11 +31,19 @@ class MotionProfile {
     required this.settle,
     required this.dragSpring,
     required this.voteSpring,
+    required this.advance,
+    required this.reveal,
+    required this.timing,
     this.reduced = false,
   });
 
   final Duration standard, poll, toggle, themeTween, fade, stagger;
   final Curve enter, move, fadeCurve, promote, settle;
+
+  /// The now-playing track change, and how the incoming tile opens.
+  final Duration advance;
+  final Curve reveal;
+  final AdvanceTiming timing;
   final SpringDescription dragSpring, voteSpring;
 
   final bool reduced;
@@ -42,6 +62,9 @@ class MotionProfile {
     settle: KookCurves.outBounce,
     dragSpring: SpringDescription(mass: 1, stiffness: 320, damping: 24),
     voteSpring: SpringDescription(mass: 1, stiffness: 500, damping: 18),
+    advance: Duration(milliseconds: 500),
+    reveal: KookCurves.gentleBack,
+    timing: AdvanceTiming(swap: .4, extrasOut: .25, extrasIn: .7),
   );
 
   static const minimal = MotionProfile(
@@ -58,6 +81,9 @@ class MotionProfile {
     settle: KookCurves.outCubic,
     dragSpring: SpringDescription(mass: 1, stiffness: 600, damping: 49),
     voteSpring: SpringDescription(mass: 1, stiffness: 700, damping: 53),
+    advance: Duration(milliseconds: 280),
+    reveal: KookCurves.outCubic,
+    timing: AdvanceTiming(swap: .35, extrasOut: .2, extrasIn: .75),
   );
 
   static final _reducedOf = Expando<MotionProfile>();
@@ -87,6 +113,9 @@ class MotionProfile {
       settle: KookCurves.inOutSine,
       dragSpring: critical,
       voteSpring: critical,
+      advance: fade,
+      reveal: KookCurves.inOutSine,
+      timing: timing,
       reduced: true,
     );
   }
