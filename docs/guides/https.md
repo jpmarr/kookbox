@@ -20,7 +20,7 @@ There are two setups. Both work with either proxy.
 | Spotify redirect | `http://127.0.0.1:8080/api/spotify/callback` (the default) | `https://<host>/api/spotify/callback` |
 
 - **Home setup:** only the QR codes and links that other devices open change. The server computer keeps its passkeys and the Spotify link.
-- **All-https setup:** switching an existing install orphans every passkey made on `localhost`, so add new ones afterwards. You also need to add the new redirect URI to your Spotify app, set `KOOKBOX_SPOTIFY_REDIRECT_URI`, and link Spotify again.
+- **All-https setup:** switching an existing install orphans every passkey made on `localhost`, so add new ones afterwards. The devices and passkeys sheet marks the old ones "can't sign in here" (a passkey made before kookbox recorded its address isn't marked), and you can remove them there. You also need to add the new redirect URI to your Spotify app, set `KOOKBOX_SPOTIFY_REDIRECT_URI`, and link Spotify again.
 
 Settings that go with either setup:
 

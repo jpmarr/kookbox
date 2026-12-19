@@ -20,6 +20,7 @@ void main() {
     bool live = true,
     String at = '/admin/main',
     List<pb.LibraryTag> tags = const [],
+    pb.RoomTagFilterResult? filter,
   }) async {
     final browser = await pumpApp(
       tester,
@@ -30,6 +31,8 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     browser.transports.single.answer = (c) => c.hasListTags()
         ? pb.Result(listTags: pb.ListTagsResult(tags: tags))
+        : c.hasGetRoomTagFilter()
+        ? pb.Result(getRoomTagFilter: filter ?? pb.RoomTagFilterResult())
         : null;
     if (live) await goLive(tester, browser.transports.single);
     await tester.pump();
@@ -317,7 +320,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('tag-name')), 'christmas');
       await tester.pump();
-      expect(find.text('Merges into the existing christmas'), findsOneWidget);
+      expect(
+        find.textContaining('Merges into the existing christmas'),
+        findsOneWidget,
+      );
       await tester.tap(find.text('Merge'));
       await tester.pumpAndSettle();
       expect(t.sent.last.renameTag.from, 'party');
@@ -383,6 +389,198 @@ void main() {
       await tester.pump();
       expect(find.text('Library tags'), findsNothing);
       expect(find.byKey(const Key('theme-apply')), findsOneWidget);
+    });
+  });
+
+  group('filler', () {
+    final tags = [
+      pb.LibraryTag(name: 'christmas', seasonal: true, tracks: 3),
+      pb.LibraryTag(name: 'kids', tracks: 4),
+      pb.LibraryTag(name: 'loud', tracks: 2),
+    ];
+
+    Future<FakeTransport> openFiller(
+      WidgetTester tester, {
+      pb.RoomTagFilterResult? filter,
+    }) async {
+      wide(tester);
+      final browser = await openAdmin(
+        tester,
+        at: '/admin/main?tab=filler',
+        tags: tags,
+        filter: filter,
+      );
+      await tester.pumpAndSettle();
+      return browser.transports.single;
+    }
+
+    Future<void> add(WidgetTester tester, String list, String tag) async {
+      await tester.tap(find.byKey(Key('filler-$list-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('filler-$list-add-$tag')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('shows the saved filter and how many tracks match', (
+      tester,
+    ) async {
+      await openFiller(
+        tester,
+        filter: pb.RoomTagFilterResult(
+          only: ['kids'],
+          never: ['loud'],
+          matching: 4,
+        ),
+      );
+      expect(find.byKey(const Key('filler-only-kids')), findsOneWidget);
+      expect(find.byKey(const Key('filler-never-loud')), findsOneWidget);
+      expect(find.text('4 tracks match right now'), findsOneWidget);
+      expect(save(tester, 'filler-save').onPressed, isNull);
+    });
+
+    testWidgets('a tag goes in one list, and Save sends both lists', (
+      tester,
+    ) async {
+      final t = await openFiller(
+        tester,
+        filter: pb.RoomTagFilterResult(matching: 9),
+      );
+      await add(tester, 'only', 'kids');
+      await add(tester, 'never', 'loud');
+      await tester.tap(find.byKey(const Key('filler-only-add')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('filler-only-add-loud')), findsNothing);
+      expect(
+        find.byKey(const Key('filler-only-add-christmas')),
+        findsOneWidget,
+      );
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+      expect(find.text('Save to see how many tracks match'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('filler-save')));
+      await tester.pump();
+      final set = t.sent.last.setRoomTagFilter;
+      expect(set.only, ['kids']);
+      expect(set.never, ['loud']);
+      t.pushResult(
+        pb.Result(
+          commandId: t.sent.last.id,
+          setRoomTagFilter: pb.RoomTagFilterResult(
+            only: ['kids'],
+            never: ['loud'],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Nothing matches: the room plays only requests'),
+        findsOneWidget,
+      );
+      expect(save(tester, 'filler-save').onPressed, isNull);
+    });
+
+    testWidgets('Revert drops the draft and a refused save explains', (
+      tester,
+    ) async {
+      final t = await openFiller(
+        tester,
+        filter: pb.RoomTagFilterResult(only: ['kids'], matching: 4),
+      );
+      tester
+          .widget<InputChip>(find.byKey(const Key('filler-only-kids')))
+          .onDeleted!();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('filler-only-kids')), findsNothing);
+      await tester.tap(find.byKey(const Key('filler-revert')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('filler-only-kids')), findsOneWidget);
+
+      await add(tester, 'never', 'loud');
+      await tester.tap(find.byKey(const Key('filler-save')));
+      await tester.pump();
+      t.pushResult(
+        pb.Result(
+          commandId: t.sent.last.id,
+          error: pb.Error(
+            code: pb.ErrorCode.ERROR_CODE_INVALID,
+            detail: 'there is no library tag loud',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Could not save the filler tags: there is no library tag loud',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('filler-never-loud')), findsOneWidget);
+    });
+
+    testWidgets('a failed tag list says so and retries', (tester) async {
+      wide(tester);
+      final browser = await openAdmin(
+        tester,
+        at: '/admin/main?tab=filler',
+        filter: pb.RoomTagFilterResult(matching: 2),
+      );
+      final t = browser.transports.single;
+      t.answer = (c) => c.hasListTags()
+          ? pb.Result(
+              error: pb.Error(
+                code: pb.ErrorCode.ERROR_CODE_UNAVAILABLE,
+                detail: 'down',
+              ),
+            )
+          : c.hasGetRoomTagFilter()
+          ? pb.Result(getRoomTagFilter: pb.RoomTagFilterResult(matching: 2))
+          : null;
+      t.pushEvent(pb.Event(roomId: 'main', tagsChanged: pb.TagsChanged()));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('filler-tags-failed')), findsOneWidget);
+      t.answer = (c) => c.hasListTags()
+          ? pb.Result(listTags: pb.ListTagsResult(tags: tags))
+          : null;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('filler-tags-failed')), findsNothing);
+    });
+
+    testWidgets('refetches on tag and event changes, keeping a draft', (
+      tester,
+    ) async {
+      final t = await openFiller(
+        tester,
+        filter: pb.RoomTagFilterResult(matching: 9),
+      );
+      await add(tester, 'only', 'kids');
+      final before = t.sent.where((c) => c.hasGetRoomTagFilter()).length;
+      t.pushEvent(
+        pb.Event(roomId: 'main', roomEventsChanged: pb.RoomEventsChanged()),
+      );
+      await tester.pumpAndSettle();
+      t.pushEvent(pb.Event(roomId: 'main', tagsChanged: pb.TagsChanged()));
+      await tester.pumpAndSettle();
+      t.pushEvent(
+        pb.Event(
+          roomId: 'main',
+          unbanned: pb.Unbanned(target: pb.BanTarget(userId: 'amy')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      t.pushEvent(
+        pb.Event(
+          roomId: 'main',
+          unbanned: pb.Unbanned(
+            target: pb.BanTarget(
+              track: pb.TrackRef(source: 'local', id: '1'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(t.sent.where((c) => c.hasGetRoomTagFilter()).length, before + 3);
+      expect(find.byKey(const Key('filler-only-kids')), findsOneWidget);
     });
   });
 

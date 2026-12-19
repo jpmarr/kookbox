@@ -133,10 +133,76 @@ func (s *SQLStore) DeleteEvent(ctx context.Context, roomID int64, id string) (fo
 	return found, err
 }
 
-// OutOfSeason implements Store.
-func (s *SQLStore) OutOfSeason(ctx context.Context, trackIDs []int64, season Season) ([]int64, error) {
+// Unfit implements Store.
+func (s *SQLStore) Unfit(ctx context.Context, roomID int64, trackIDs []int64, season Season) (outOfSeason, filtered []int64, err error) {
 	if len(trackIDs) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
-	return s.st.OutOfSeason(ctx, db.OutOfSeasonParams{Tracks: jsonIDs(trackIDs), SeasonTags: jsonList(season.Tags)})
+	rows, err := s.st.Unfit(ctx, db.UnfitParams{RoomID: roomID, Tracks: jsonIDs(trackIDs), SeasonTags: jsonList(season.Tags)})
+	for _, r := range rows {
+		if r.OutOfSeason != 0 {
+			outOfSeason = append(outOfSeason, r.TrackID)
+		}
+		if r.Filtered != 0 {
+			filtered = append(filtered, r.TrackID)
+		}
+	}
+	return outOfSeason, filtered, err
+}
+
+// TagFilter implements Store.
+func (s *SQLStore) TagFilter(ctx context.Context, roomID int64) (TagFilter, error) {
+	return tagFilter(ctx, s.st.Queries, roomID)
+}
+
+func tagFilter(ctx context.Context, q *db.Queries, roomID int64) (TagFilter, error) {
+	rows, err := q.ListRoomTagFilter(ctx, roomID)
+	f := TagFilter{Only: []string{}, Never: []string{}}
+	for _, r := range rows {
+		if r.Exclude != 0 {
+			f.Never = append(f.Never, r.Name)
+		} else {
+			f.Only = append(f.Only, r.Name)
+		}
+	}
+	return f, err
+}
+
+// SetTagFilter implements Store.
+func (s *SQLStore) SetTagFilter(ctx context.Context, roomID int64, f TagFilter, season Season, skipSources []string, now time.Time) (old TagFilter, matching int, err error) {
+	err = s.tx(ctx, func(q *db.Queries) error {
+		var err error
+		if old, err = tagFilter(ctx, q, roomID); err != nil {
+			return err
+		}
+		if err := q.ClearRoomTagFilter(ctx, roomID); err != nil {
+			return err
+		}
+		for exclude, tags := range [][]string{f.Only, f.Never} {
+			for _, tag := range tags {
+				n, err := q.AddRoomTagFilter(ctx, db.AddRoomTagFilterParams{RoomID: roomID, Exclude: int64(exclude), Name: tag})
+				if err != nil {
+					return err
+				}
+				if n == 0 {
+					return ErrUnknownTag{Tag: tag}
+				}
+			}
+		}
+		matching, err = s.filterMatches(ctx, q, roomID, season, skipSources, now)
+		return err
+	})
+	return old, matching, err
+}
+
+// FilterMatches implements Store.
+func (s *SQLStore) FilterMatches(ctx context.Context, roomID int64, season Season, skipSources []string, now time.Time) (int, error) {
+	return s.filterMatches(ctx, s.st.Queries, roomID, season, skipSources, now)
+}
+
+func (s *SQLStore) filterMatches(ctx context.Context, q *db.Queries, roomID int64, season Season, skipSources []string, now time.Time) (int, error) {
+	n, err := q.CountRoomFilterMatches(ctx, db.CountRoomFilterMatchesParams{
+		RoomID: roomID, Now: now.UnixMilli(), Sources: s.sources(), SkipSources: jsonList(skipSources), SeasonTags: jsonList(season.Tags),
+	})
+	return int(n), err
 }

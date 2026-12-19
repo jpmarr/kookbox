@@ -243,12 +243,14 @@ func TestControlCommands(t *testing.T) {
 			Permission: "skip", Scope: &kookboxv1.SetPolicy_RoomDefault{RoomDefault: true}, Change: &kookboxv1.SetPolicy_Clear{Clear: true},
 		}}},
 		{Id: "z", Kind: &kookboxv1.Command_SetRoomTimeZone{SetRoomTimeZone: &kookboxv1.SetRoomTimeZone{TimeZone: "Europe/London"}}},
+		{Id: "g", Kind: &kookboxv1.Command_GetRoomTagFilter{GetRoomTagFilter: &kookboxv1.GetRoomTagFilter{}}},
+		{Id: "f", Kind: &kookboxv1.Command_SetRoomTagFilter{SetRoomTagFilter: &kookboxv1.SetRoomTagFilter{Only: []string{"rock"}}}},
 	}
 	for _, cmd := range cmds {
 		c.send(cmd)
 		res := c.result()
 		ok := res.GetSetTransport() != nil || res.GetSetVolume() != nil || res.GetBan() != nil || res.GetUnban() != nil ||
-			res.GetSetPolicy() != nil || res.GetSetRoomTimeZone() != nil
+			res.GetSetPolicy() != nil || res.GetSetRoomTimeZone() != nil || res.GetGetRoomTagFilter() != nil || res.GetSetRoomTagFilter() != nil
 		if res.GetCommandId() != cmd.GetId() || !ok {
 			t.Fatalf("%s: %v", cmd.GetId(), res)
 		}

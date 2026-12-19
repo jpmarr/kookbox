@@ -391,12 +391,12 @@ func (r *Room) season() Season {
 
 // widen also replaces the filler after the first seasonKeep; settle refills and cues.
 func (r *Room) reseason(ctx context.Context, widen, settle bool) error {
-	head, replace, expired, err := r.unseasonable(ctx, widen)
+	st, err := r.unseasonable(ctx, widen)
 	if err != nil {
 		return err
 	}
-	if head != nil || len(replace) > 0 {
-		if err := r.replaceFillers(ctx, head, replace, expired); err != nil {
+	if st.head != nil || len(st.replace) > 0 {
+		if err := r.replaceFillers(ctx, st); err != nil {
 			return err
 		}
 	}
@@ -410,12 +410,19 @@ func (r *Room) reseason(ctx context.Context, widen, settle bool) error {
 	return nil
 }
 
-func (r *Room) replaceFillers(ctx context.Context, head *Entry, replace, expired []*Entry) error {
+// stale is the queued filler a reseason replaces: expired fillers no longer fit, and filtered ones must go.
+type stale struct {
+	head                       *Entry
+	replace, expired, filtered []*Entry
+}
+
+func (r *Room) replaceFillers(ctx context.Context, st stale) error {
+	head := st.head
 	after := itemPtr(r.boundary(r.head))
 	if head != nil {
 		after = itemPtr(r.boundary(nil))
 	}
-	up, removed, moved, fresh, err := r.redraw(ctx, after, replace, expired)
+	up, removed, moved, fresh, err := r.redraw(ctx, after, st)
 	if err != nil {
 		return err
 	}
@@ -441,7 +448,7 @@ func (r *Room) replaceFillers(ctx context.Context, head *Entry, replace, expired
 	return nil
 }
 
-func (r *Room) unseasonable(ctx context.Context, widen bool) (head *Entry, replace, expired []*Entry, err error) {
+func (r *Room) unseasonable(ctx context.Context, widen bool) (st stale, err error) {
 	fillerHead := r.head != nil && !r.headStarted && r.head.Kind == Filler
 	var ids []int64
 	if fillerHead {
@@ -452,32 +459,37 @@ func (r *Room) unseasonable(ctx context.Context, widen bool) (head *Entry, repla
 			ids = append(ids, e.Track.ID)
 		}
 	}
-	out, err := r.cfg.Store.OutOfSeason(ctx, ids, r.season())
+	out, filtered, err := r.cfg.Store.Unfit(ctx, r.cfg.ID, ids, r.season())
 	if err != nil {
-		return nil, nil, nil, err
+		return stale{}, err
 	}
-	if fillerHead && slices.Contains(out, r.head.Track.ID) {
-		head = r.head
+	if fillerHead && (slices.Contains(out, r.head.Track.ID) || slices.Contains(filtered, r.head.Track.ID)) {
+		st.head = r.head
 	}
 	fillers := 0
 	for _, e := range r.upcoming {
 		if e.Kind != Filler {
 			continue
 		}
-		gone := slices.Contains(out, e.Track.ID)
+		kept := slices.Contains(filtered, e.Track.ID)
+		gone := kept || slices.Contains(out, e.Track.ID)
+		if kept {
+			st.filtered = append(st.filtered, e)
+		}
 		if gone {
-			expired = append(expired, e)
+			st.expired = append(st.expired, e)
 		}
 		if gone || (widen && fillers >= seasonKeep) {
-			replace = append(replace, e)
+			st.replace = append(st.replace, e)
 		}
 		fillers++
 	}
-	return head, replace, expired, nil
+	return st, nil
 }
 
-// A filler that alone keeps same-artist requests apart gets another artist's track, a spare moved up, or stays.
-func (r *Room) redraw(ctx context.Context, after *rules.Item, replace, expired []*Entry) (up, removed, moved []*Entry, fresh map[*Entry]bool, err error) {
+// A filler that alone keeps same-artist requests apart gets another artist's track, a spare moved up, or stays unless filtered.
+func (r *Room) redraw(ctx context.Context, after *rules.Item, st stale) (up, removed, moved []*Entry, fresh map[*Entry]bool, err error) {
+	replace, expired := st.replace, st.expired
 	up, fresh = slices.Clone(r.upcoming), map[*Entry]bool{}
 	var exclude []int64
 	for _, e := range up {
@@ -486,10 +498,15 @@ func (r *Room) redraw(ctx context.Context, after *rules.Item, replace, expired [
 		}
 	}
 	skip := r.unplayable(ctx)
+	dry := false
 	draw := func(e *Entry, artist int64) (bool, error) {
+		if dry && artist == 0 {
+			return false, nil
+		}
 		opts := DrawOpts{Eligible: r.cfg.Eligible, ExcludeTracks: exclude, SkipSources: skip, Season: r.season(), ExcludeArtist: artist}
 		t, ok, err := r.cfg.Store.Draw(ctx, r.cfg.ID, opts, time.Now())
 		if err != nil || !ok {
+			dry = dry || (err == nil && artist == 0)
 			return false, err
 		}
 		exclude = append(exclude, t.ID)
@@ -535,6 +552,12 @@ func (r *Room) redraw(ctx context.Context, after *rules.Item, replace, expired [
 			return nil, nil, nil, nil, err
 		}
 		if !ok {
+			up = without(up, e)
+			removed = append(removed, e)
+		}
+	}
+	for _, e := range st.filtered {
+		if slices.Contains(up, e) {
 			up = without(up, e)
 			removed = append(removed, e)
 		}

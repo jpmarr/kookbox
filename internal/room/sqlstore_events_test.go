@@ -73,9 +73,9 @@ func TestSQLSeasonalTagsDrawOnlyInSeason(t *testing.T) {
 			t.Errorf("%s: drew %v, want %v", name, got, c.want)
 		}
 	}
-	out, err := s.OutOfSeason(ctx, ids, Season{Tags: []string{"xmas", "party"}})
-	if err != nil || !slices.Equal(out, []int64{ids[1]}) {
-		t.Fatalf("out of season %v %v", out, err)
+	out, filtered, err := s.Unfit(ctx, roomID, ids, Season{Tags: []string{"xmas", "party"}})
+	if err != nil || !slices.Equal(out, []int64{ids[1]}) || len(filtered) != 0 {
+		t.Fatalf("unfit %v %v %v", out, filtered, err)
 	}
 }
 

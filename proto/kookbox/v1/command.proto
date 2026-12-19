@@ -39,6 +39,8 @@ message Command {
     RenameTag rename_tag = 37;
     DeleteTag delete_tag = 38;
     SetTagSeasonal set_tag_seasonal = 39;
+    GetRoomTagFilter get_room_tag_filter = 40;
+    SetRoomTagFilter set_room_tag_filter = 41;
   }
 }
 
@@ -320,6 +322,8 @@ message Result {
     RenameTagResult rename_tag = 38;
     DeleteTagResult delete_tag = 39;
     SetTagSeasonalResult set_tag_seasonal = 40;
+    RoomTagFilterResult get_room_tag_filter = 41;
+    RoomTagFilterResult set_room_tag_filter = 42;
   }
 }
 
@@ -460,7 +464,8 @@ message TagCount {
   uint32 tracks = 2;
 }
 
-// Renaming to an existing tag merges into it, keeping that tag's seasonal flag. Room events' season tags follow.
+// Renaming to an existing tag merges into it, keeping that tag's seasonal flag. Room events' season tags and room
+// tag filters follow; CONFLICT when a room's filter keeps filler to one of the two tags and out of the other.
 message RenameTag {
   string from = 1;
   string to = 2;
@@ -470,7 +475,8 @@ message RenameTagResult {
   bool merged = 1;
 }
 
-// Removes the tag from its tracks and from room events' season tags.
+// Removes the tag from its tracks, room tag filters and room events' season tags. CONFLICT when it is the last
+// tag a room's filter keeps filler to.
 message DeleteTag {
   string name = 1;
 }
@@ -483,6 +489,23 @@ message SetTagSeasonal {
 }
 
 message SetTagSeasonalResult {}
+
+// Needs room management.
+message GetRoomTagFilter {}
+
+// Filler is drawn only from tracks with any of the only tags (any track when empty) and never from tracks with any
+// of the never tags; requests are not filtered. Tags must exist, appear once, and number at most 32 per list.
+message SetRoomTagFilter {
+  repeated string only = 1;
+  repeated string never = 2;
+}
+
+// matching counts the library tracks the room could draw as filler now, ignoring its shuffle cycle and queue.
+message RoomTagFilterResult {
+  repeated string only = 1;
+  repeated string never = 2;
+  uint32 matching = 3;
+}
 
 // Non-merged searches also fill tracks, total and page from their single group.
 message SearchResult {

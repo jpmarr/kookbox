@@ -120,7 +120,8 @@ class _TagsTabState extends ConsumerState<TagsTab> {
         title: Text('Delete ${tag.name}?'),
         content: Text(
           '${tag.tracks == 1 ? 'One track loses' : '${tag.tracks} tracks lose'} '
-          'the tag, and events that name it stop naming it.',
+          'the tag, events that name it stop naming it, and rooms stop '
+          'filtering on it.',
         ),
         actions: [
           TextButton(
@@ -327,10 +328,12 @@ class _NameDialogState extends State<_NameDialog> {
               helperText: taken
                   ? '$name already exists'
                   : merges
-                  ? 'Merges into the existing $name'
+                  ? 'Merges into the existing $name. Room filters that name '
+                        'either tag then apply to the tracks of both'
                   : name.isEmpty || name == _name.text
                   ? 'Lowercase letters, digits and dashes'
                   : 'Saved as $name',
+              helperMaxLines: 3,
             ),
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) => submit(),

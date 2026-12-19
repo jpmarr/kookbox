@@ -192,41 +192,6 @@ func (q *Queries) MarkPackInstalled(ctx context.Context, arg MarkPackInstalledPa
 	return result.RowsAffected()
 }
 
-const outOfSeason = `-- name: OutOfSeason :many
-SELECT DISTINCT s.track_id FROM track_tags s JOIN tags g ON g.id = s.tag_id
-WHERE g.seasonal = 1 AND s.track_id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
-    AND NOT EXISTS (SELECT 1 FROM track_tags x JOIN tags h ON h.id = x.tag_id WHERE x.track_id = s.track_id
-        AND h.seasonal = 1 AND h.name IN (SELECT value FROM json_each(CAST(?2 AS TEXT))))
-`
-
-type OutOfSeasonParams struct {
-	Tracks     string
-	SeasonTags string
-}
-
-func (q *Queries) OutOfSeason(ctx context.Context, arg OutOfSeasonParams) ([]int64, error) {
-	rows, err := q.db.QueryContext(ctx, outOfSeason, arg.Tracks, arg.SeasonTags)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []int64{}
-	for rows.Next() {
-		var track_id int64
-		if err := rows.Scan(&track_id); err != nil {
-			return nil, err
-		}
-		items = append(items, track_id)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const setPackManaged = `-- name: SetPackManaged :exec
 UPDATE room_packs SET managed = ? WHERE room_id = ? AND pack = ?
 `
@@ -258,6 +223,50 @@ type SetRoomEventTagsParams struct {
 func (q *Queries) SetRoomEventTags(ctx context.Context, arg SetRoomEventTagsParams) error {
 	_, err := q.db.ExecContext(ctx, setRoomEventTags, arg.SeasonTags, arg.RoomID, arg.ID)
 	return err
+}
+
+const unfit = `-- name: Unfit :many
+SELECT CAST(j.value AS INTEGER) AS track_id,
+    CAST(EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id WHERE s.track_id = j.value AND g.seasonal = 1)
+        AND NOT EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id WHERE s.track_id = j.value AND g.seasonal = 1
+            AND g.name IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))) AS INTEGER) AS out_of_season,
+    CAST(EXISTS (SELECT 1 FROM room_filtered_tracks v WHERE v.room_id = ?2 AND v.track_id = j.value) AS INTEGER) AS filtered
+FROM json_each(CAST(?3 AS TEXT)) j
+`
+
+type UnfitParams struct {
+	SeasonTags string
+	RoomID     int64
+	Tracks     string
+}
+
+type UnfitRow struct {
+	TrackID     int64
+	OutOfSeason int64
+	Filtered    int64
+}
+
+func (q *Queries) Unfit(ctx context.Context, arg UnfitParams) ([]UnfitRow, error) {
+	rows, err := q.db.QueryContext(ctx, unfit, arg.SeasonTags, arg.RoomID, arg.Tracks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []UnfitRow{}
+	for rows.Next() {
+		var i UnfitRow
+		if err := rows.Scan(&i.TrackID, &i.OutOfSeason, &i.Filtered); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const upsertRoomEvent = `-- name: UpsertRoomEvent :exec

@@ -7,6 +7,7 @@ import '../../protocol/protocol.dart' show Event_Body;
 import '../../state/api.dart';
 import '../../state/providers.dart';
 import '../admin/admin_page.dart';
+import '../display/self_pair_dialog.dart';
 import '../signin/join_waiting.dart';
 import '../signin/signed_out.dart';
 import 'devices_sheet.dart';
@@ -231,7 +232,9 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                     items: {
                       if (session.may(roomId, 'invite'))
                         RoomMenuItem.joinRequests,
-                      RoomMenuItem.display,
+                      maySelfPair(session, roomId)
+                          ? RoomMenuItem.selfPair
+                          : RoomMenuItem.display,
                       if (session.canHandoff) ...[
                         RoomMenuItem.handoff,
                         RoomMenuItem.devices,
@@ -249,6 +252,12 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                     onSelected: (item) => switch (item) {
                       RoomMenuItem.joinRequests => null,
                       RoomMenuItem.display => context.go('/display'),
+                      RoomMenuItem.selfPair => turnIntoDisplay(
+                        context,
+                        ref,
+                        roomId,
+                        session.room(roomId)?.name ?? roomId,
+                      ),
                       RoomMenuItem.handoff => showHandoff(context),
                       RoomMenuItem.devices => showDevices(context),
                       RoomMenuItem.joinSettings => showJoinSettings(

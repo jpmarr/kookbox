@@ -38,6 +38,8 @@ type Room interface {
 	PutRoomEvent(ctx context.Context, p auth.Principal, req *kookboxv1.PutRoomEvent) (*kookboxv1.PutRoomEventResult, *kookboxv1.Error)
 	DeleteRoomEvent(ctx context.Context, p auth.Principal, req *kookboxv1.DeleteRoomEvent) (*kookboxv1.DeleteRoomEventResult, *kookboxv1.Error)
 	ListRoomEvents(ctx context.Context, p auth.Principal, req *kookboxv1.ListRoomEvents) (*kookboxv1.ListRoomEventsResult, *kookboxv1.Error)
+	GetRoomTagFilter(ctx context.Context, p auth.Principal, req *kookboxv1.GetRoomTagFilter) (*kookboxv1.RoomTagFilterResult, *kookboxv1.Error)
+	SetRoomTagFilter(ctx context.Context, p auth.Principal, req *kookboxv1.SetRoomTagFilter) (*kookboxv1.RoomTagFilterResult, *kookboxv1.Error)
 }
 
 // Subscription is one connection's membership of one room.

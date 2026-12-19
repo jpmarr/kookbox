@@ -118,6 +118,7 @@ void main() {
     await tester.tap(find.byKey(const Key('room-menu')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('join-requests')), findsOneWidget);
+    expect(find.byKey(const Key('self-pair')), findsOneWidget);
     expect(
       [
         for (final item in RoomMenuItem.values)
@@ -125,7 +126,6 @@ void main() {
             item,
       ],
       [
-        RoomMenuItem.display,
         RoomMenuItem.handoff,
         RoomMenuItem.devices,
         RoomMenuItem.joinSettings,

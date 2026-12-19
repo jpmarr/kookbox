@@ -21,11 +21,13 @@ ON CONFLICT (room_id, id) DO UPDATE SET
 -- name: DeleteRoomEvent :execrows
 DELETE FROM room_events WHERE room_id = ? AND id = ?;
 
--- name: OutOfSeason :many
-SELECT DISTINCT s.track_id FROM track_tags s JOIN tags g ON g.id = s.tag_id
-WHERE g.seasonal = 1 AND s.track_id IN (SELECT value FROM json_each(CAST(@tracks AS TEXT)))
-    AND NOT EXISTS (SELECT 1 FROM track_tags x JOIN tags h ON h.id = x.tag_id WHERE x.track_id = s.track_id
-        AND h.seasonal = 1 AND h.name IN (SELECT value FROM json_each(CAST(@season_tags AS TEXT))));
+-- name: Unfit :many
+SELECT CAST(j.value AS INTEGER) AS track_id,
+    CAST(EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id WHERE s.track_id = j.value AND g.seasonal = 1)
+        AND NOT EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id WHERE s.track_id = j.value AND g.seasonal = 1
+            AND g.name IN (SELECT value FROM json_each(CAST(@season_tags AS TEXT)))) AS INTEGER) AS out_of_season,
+    CAST(EXISTS (SELECT 1 FROM room_filtered_tracks v WHERE v.room_id = @room_id AND v.track_id = j.value) AS INTEGER) AS filtered
+FROM json_each(CAST(@tracks AS TEXT)) j;
 
 -- name: ListAllRoomEventTags :many
 SELECT room_id, id, season_tags FROM room_events WHERE season_tags <> '[]';

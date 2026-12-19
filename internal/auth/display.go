@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -399,11 +400,15 @@ func (s *Service) ClaimPairing(ctx context.Context, c Claim) (j Joined, waiting 
 	if existing != nil && existing.DeviceID != "" {
 		s.publish(Revocation{DeviceID: existing.DeviceID, UserID: existing.UserID})
 	}
+	s.displayJoined(j, name)
+	return j, false, nil
+}
+
+func (s *Service) displayJoined(j Joined, name string) {
 	s.access.setUser(j.Principal.UserID, name, false)
 	s.access.setDisplay(j.Principal.UserID, j.RoomID)
 	s.access.setMember(j.RoomID, j.Principal.UserID, member{role: rules.RoleListener})
 	s.memberChanged(j.RoomID, j.Principal.UserID)
-	return j, false, nil
 }
 
 func (s *Service) claimPairingTx(ctx context.Context, q *db.Queries, row db.PairingByPollRow, j *Joined) (string, error) {
@@ -417,6 +422,10 @@ func (s *Service) claimPairingTx(ctx context.Context, q *db.Queries, row db.Pair
 	if ok, err := s.issuerStillMay(ctx, q, j.RoomID, row.ApprovedBy.String, rules.RoleListener); err != nil || !ok {
 		return "", errors.Join(err, ErrInviteInvalid)
 	}
+	return s.createDisplayTx(ctx, q, row.ApprovedBy.String, j, nil)
+}
+
+func (s *Service) createDisplayTx(ctx context.Context, q *db.Queries, pairedBy string, j *Joined, detail map[string]any) (string, error) {
 	room, err := q.GetRoomByID(ctx, j.RoomID)
 	if err != nil {
 		return "", err
@@ -431,12 +440,100 @@ func (s *Service) claimPairingTx(ctx context.Context, q *db.Queries, row db.Pair
 		return "", err
 	}
 	j.Principal.DeviceID, j.Token, err = s.insertDevice(ctx, q, db.InsertDeviceParams{
-		UserID: j.Principal.UserID, Label: "Display", DisplayRoomID: sql.NullInt64{Int64: j.RoomID, Valid: true}, PairedBy: row.ApprovedBy,
+		UserID: j.Principal.UserID, Label: "Display", DisplayRoomID: sql.NullInt64{Int64: j.RoomID, Valid: true}, PairedBy: nullString(pairedBy),
 	})
 	if err != nil {
 		return "", err
 	}
-	return name, s.audit(ctx, q, "display_paired", row.ApprovedBy.String, j.Principal.UserID, j.RoomID, map[string]any{"device": j.Principal.DeviceID})
+	if detail == nil {
+		detail = map[string]any{}
+	}
+	detail["device"] = j.Principal.DeviceID
+	return name, s.audit(ctx, q, "display_paired", pairedBy, j.Principal.UserID, j.RoomID, detail)
+}
+
+var (
+	errLastSignIn            = fmt.Errorf("%w: this is the last way to sign in to the account", ErrConflict)
+	errLastSignInUnconfirmed = fmt.Errorf("%w; the account's passkeys have not signed in at this address yet", errLastSignIn)
+)
+
+// SelfPairDisplay swaps the actor's own session for a display of roomID that the actor paired.
+func (s *Service) SelfPairDisplay(ctx context.Context, actor Principal, roomID int64, as string, force bool) (Joined, error) {
+	if actor.Display != 0 || actor.DeviceID == "" {
+		return Joined{}, ErrForbidden
+	}
+	if as != actor.UserID {
+		return Joined{}, errSignedInChanged
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.authorize(ctx, actor, roomID, rules.Invite); err != nil {
+		return Joined{}, err
+	}
+	j := Joined{RoomID: roomID}
+	var name string
+	err := s.st.InTx(ctx, func(q *db.Queries) error {
+		if err := s.ownLiveDevice(ctx, q, actor); err != nil {
+			return err
+		}
+		if ok, err := s.issuerStillMay(ctx, q, roomID, actor.UserID, rules.RoleListener); err != nil || !ok {
+			return errors.Join(err, ErrForbidden)
+		}
+		if !force {
+			if err := s.keepsAWayIn(ctx, q, actor.UserID); err != nil {
+				return err
+			}
+		}
+		var err error
+		if name, err = s.createDisplayTx(ctx, q, actor.UserID, &j, map[string]any{"self": true}); err != nil {
+			return err
+		}
+		n, err := q.RevokeDevice(ctx, db.RevokeDeviceParams{Now: s.nowNull(), ID: actor.DeviceID})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return ErrUnauthenticated
+		}
+		return s.audit(ctx, q, "device_revoked", actor.UserID, actor.UserID, roomID, map[string]any{"device": actor.DeviceID, "reason": "turned into a display"})
+	})
+	if err != nil {
+		return Joined{}, err
+	}
+	s.publish(Revocation{DeviceID: actor.DeviceID, UserID: actor.UserID})
+	s.displayJoined(j, name)
+	return j, nil
+}
+
+func (s *Service) ownLiveDevice(ctx context.Context, q *db.Queries, actor Principal) error {
+	d, err := q.GetDevice(ctx, actor.DeviceID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrUnauthenticated
+	}
+	if err != nil {
+		return err
+	}
+	if d.UserID != actor.UserID || d.DisplayRoomID.Valid || d.RevokedAt.Valid || d.ExpiresAt <= s.now().UnixMilli() {
+		return ErrUnauthenticated
+	}
+	return nil
+}
+
+func (s *Service) keepsAWayIn(ctx context.Context, q *db.Queries, userID string) error {
+	devices, err := q.ListUserDevices(ctx, db.ListUserDevicesParams{UserID: userID, Now: s.now().UnixMilli()})
+	if err != nil || len(devices) > 1 {
+		return err
+	}
+	if s.PasskeysEnabled() {
+		n, err := s.countConfirmedPasskeys(ctx, q, userID)
+		if err != nil || n > 0 {
+			return err
+		}
+		if n, err = q.CountUnconfirmedPasskeys(ctx, userID); err != nil || n > 0 {
+			return cmp.Or(err, errLastSignInUnconfirmed)
+		}
+	}
+	return errLastSignIn
 }
 
 func displayName(room string) string {
