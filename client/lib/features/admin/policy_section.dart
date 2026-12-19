@@ -108,6 +108,8 @@ class _PolicySectionState extends ConsumerState<PolicySection> {
   bool _saving = false;
   String? _error;
   int _gen = 0;
+  var _saved = <PolicyKey, List<TimeRule>>{};
+  final _invalid = <String>{};
 
   @override
   void didUpdateWidget(PolicySection old) {
@@ -117,12 +119,12 @@ class _PolicySectionState extends ConsumerState<PolicySection> {
 
   void _reload() {
     ref.invalidate(policiesProvider((widget.roomId, '')));
-    if (_preview case final p?) {
+    if (_preview ?? ref.read(sessionProvider).userId case final p?) {
       ref.invalidate(policiesProvider((widget.roomId, p)));
     }
   }
 
-  Map<PolicyKey, List<TimeRule>> _saved(pb.GetPoliciesResult r) => {
+  Map<PolicyKey, List<TimeRule>> _savedOf(pb.GetPoliciesResult r) => {
     for (final p in r.policies)
       (scopeOf(p), p.permission): rulesFromProto(p.spec),
   };
@@ -137,11 +139,27 @@ class _PolicySectionState extends ConsumerState<PolicySection> {
 
   void _edit(PolicyKey k, List<TimeRule> rules, {bool external = false}) {
     setState(() {
-      _drafts[k] = rules;
+      if (external || rules.length != _rules(_saved, k).length) {
+        _invalid.clear();
+      }
+      if (sameRules(rules, _saved[k] ?? const [])) {
+        _drafts.remove(k);
+      } else {
+        _drafts[k] = rules;
+      }
       _error = null;
       if (external) _gen++;
     });
   }
+
+  void _select({Scope? scope, String? perm}) => setState(() {
+    _scope = scope ?? _scope;
+    _perm = perm ?? _perm;
+    _invalid.clear();
+  });
+
+  void _validity(String field, bool ok) =>
+      setState(() => ok ? _invalid.remove(field) : _invalid.add(field));
 
   void _syncDirty(Map<PolicyKey, List<TimeRule>> saved) {
     final dirty = _dirtyKeys(saved).isNotEmpty;
@@ -154,11 +172,16 @@ class _PolicySectionState extends ConsumerState<PolicySection> {
 
   void _discard() => setState(() {
     _drafts.clear();
+    _invalid.clear();
     _error = null;
     _gen++;
   });
 
   Future<void> _save(Map<PolicyKey, List<TimeRule>> saved) async {
+    if (_invalid.isNotEmpty) {
+      setState(() => _error = 'Fix the highlighted fields first');
+      return;
+    }
     final keys = _dirtyKeys(saved);
     for (final k in keys) {
       final problem = _problem(k, _drafts[k]!);
@@ -181,12 +204,13 @@ class _PolicySectionState extends ConsumerState<PolicySection> {
         await room.send(pb.Command(setPolicy: setPolicyFor(k, _drafts[k]!)));
         _drafts.remove(k);
       }
-      _drafts.clear();
     } catch (e) {
       if (mounted) setState(() => _error = 'Saving failed: ${whyFailed(e)}');
     } finally {
-      _reload();
-      if (mounted) setState(() => _saving = false);
+      if (mounted) {
+        _reload();
+        setState(() => _saving = false);
+      }
     }
   }
 
@@ -234,11 +258,12 @@ class _PolicySectionState extends ConsumerState<PolicySection> {
 
   Widget _body(BuildContext context, pb.GetPoliciesResult result) {
     final roomId = widget.roomId;
-    final saved = _saved(result);
+    final saved = _saved = _savedOf(result);
     _syncDirty(saved);
     final session = ref.watch(sessionProvider);
     final view = ref.watch(roomProvider(roomId));
-    final members = ref.watch(roomMembersProvider(roomId)).value ?? const {};
+    final membersAsync = ref.watch(roomMembersProvider(roomId));
+    final members = membersAsync.value ?? const {};
     final roster = buildRoster(
       members: members,
       present: view.room.present,
@@ -260,6 +285,7 @@ class _PolicySectionState extends ConsumerState<PolicySection> {
       for (final (scope, _) in {...saved.keys, ..._drafts.keys})
         if (scope.startsWith('user:')) scope.substring(5),
       ..._addedPeople,
+      if (_scope.startsWith('user:')) _scope.substring(5),
     }.toList()..sort((a, b) => nameOf(a).compareTo(nameOf(b)));
     final dirtyKeys = _dirtyKeys(saved).toSet();
 
@@ -316,7 +342,7 @@ class _PolicySectionState extends ConsumerState<PolicySection> {
                 s.replaceAll(':', '-'),
                 '${scopeLabel(s)}${scopeDirty(s) ? ' •' : ''}',
                 s == _scope,
-                () => setState(() => _scope = s),
+                () => _select(scope: s),
               ),
           ],
           trailing: _AddPerson(
@@ -324,10 +350,10 @@ class _PolicySectionState extends ConsumerState<PolicySection> {
               for (final p in people)
                 if (!withOwn.contains(p.userId)) p,
             ],
-            onPick: (p) => setState(() {
+            onPick: (p) {
               _addedPeople.add(p.userId);
-              _scope = 'user:${p.userId}';
-            }),
+              _select(scope: 'user:${p.userId}');
+            },
           ),
         ),
         const SizedBox(height: 8),
@@ -339,7 +365,7 @@ class _PolicySectionState extends ConsumerState<PolicySection> {
                 'perm-$p',
                 '${quotaLabels[p]}${dirtyKeys.contains((_scope, p)) ? ' •' : ''}',
                 p == _perm,
-                () => setState(() => _perm = p),
+                () => _select(perm: p),
               ),
           ],
         ),
@@ -347,28 +373,38 @@ class _PolicySectionState extends ConsumerState<PolicySection> {
     );
 
     final rulesPanel = AdminPanel(
-      child: RulesEditor(
-        key: ValueKey(('rules', key, _gen)),
-        rules: shown,
-        inheritedFrom: inherited?.$1,
-        missingRoomDefault: _scope == roomScope && rules.isEmpty,
-        onChanged: (r) => _edit(key, r),
-        onCopyInherited: inherited == null || inherited.$2.isEmpty
-            ? null
-            : () => _edit(key, inherited.$2, external: true),
-        onRevertToInherited: _scope == roomScope || rules.isEmpty
-            ? null
-            : () => _edit(key, const [], external: true),
+      child: AbsorbPointer(
+        absorbing: _saving,
+        child: RulesEditor(
+          key: ValueKey(('rules', key, _gen)),
+          rules: shown,
+          inheritedFrom: inherited?.$1,
+          missingRoomDefault: _scope == roomScope && rules.isEmpty,
+          onChanged: (r) => _edit(key, r),
+          onValidity: _validity,
+          onCopyInherited:
+              inherited == null ||
+                  inherited.$2.isEmpty ||
+                  !membersAsync.hasValue
+              ? null
+              : () => _edit(key, inherited.$2, external: true),
+          onRevertToInherited: _scope == roomScope || rules.isEmpty
+              ? null
+              : () => _edit(key, const [], external: true),
+        ),
       ),
     );
     final timeline = AdminPanel(
       child: WeekTimeline(rules: shown, now: now, dimmed: inherited != null),
     );
     final legacy = AdminPanel(
-      child: LegacyBox(
-        key: ValueKey(('legacy', key, _gen)),
-        rules: rules,
-        onApply: (r) => _edit(key, r, external: true),
+      child: AbsorbPointer(
+        absorbing: _saving,
+        child: LegacyBox(
+          key: ValueKey(('legacy', key, _gen)),
+          rules: rules,
+          onApply: (r) => _edit(key, r, external: true),
+        ),
       ),
     );
     final preview = AdminPanel(
@@ -490,9 +526,19 @@ String whyFailed(Object e) => switch (e) {
 };
 
 Future<void> copyText(BuildContext context, String text) async {
-  await Clipboard.setData(ClipboardData(text: text));
+  var copied = true;
+  try {
+    await Clipboard.setData(ClipboardData(text: text));
+  } catch (_) {
+    copied = false;
+  }
   if (context.mounted) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Copied')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          copied ? 'Copied' : "Couldn't copy: select the text and copy it",
+        ),
+      ),
+    );
   }
 }

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/policy.dart';
 import '../../domain/roster.dart';
 import '../../protocol/protocol.dart' as pb;
+import '../../state/providers.dart';
 import '../../skin/skin_scope.dart';
 import '../../theme/core_tokens.dart';
 import 'admin_ui.dart';
@@ -24,6 +25,7 @@ class RulesEditor extends StatelessWidget {
     super.key,
     required this.rules,
     required this.onChanged,
+    required this.onValidity,
     this.inheritedFrom,
     this.missingRoomDefault = false,
     this.onCopyInherited,
@@ -32,6 +34,7 @@ class RulesEditor extends StatelessWidget {
 
   final List<TimeRule> rules;
   final ValueChanged<List<TimeRule>> onChanged;
+  final void Function(String field, bool ok) onValidity;
 
   final String? inheritedFrom;
   final bool missingRoomDefault;
@@ -104,6 +107,7 @@ class RulesEditor extends StatelessWidget {
                 index: i,
                 rule: rules[i],
                 onChanged: (r) => _set(i, r),
+                onValidity: (field, ok) => onValidity('$i-$field', ok),
                 onDelete: () => onChanged([...rules]..removeAt(i)),
               ),
             ),
@@ -124,12 +128,14 @@ class _RuleRow extends StatefulWidget {
     required this.index,
     required this.rule,
     required this.onChanged,
+    required this.onValidity,
     required this.onDelete,
   });
 
   final int index;
   final TimeRule rule;
   final ValueChanged<TimeRule> onChanged;
+  final void Function(String field, bool ok) onValidity;
   final VoidCallback onDelete;
 
   @override
@@ -162,7 +168,15 @@ class _RuleRowState extends State<_RuleRow> {
       ? _Effect.limit
       : _Effect.allow;
 
-  void _setEffect(_Effect e) => widget.onChanged(
+  void _setEffect(_Effect e) {
+    if (e != _Effect.limit) {
+      widget.onValidity('count', true);
+      widget.onValidity('window', true);
+    }
+    _applyEffect(e);
+  }
+
+  void _applyEffect(_Effect e) => widget.onChanged(
     widget.rule.copyWith(
       deny: e == _Effect.deny,
       count: () => e == _Effect.limit ? int.tryParse(_count.text) ?? 2 : null,
@@ -176,15 +190,12 @@ class _RuleRowState extends State<_RuleRow> {
     final r = widget.rule;
     final i = widget.index;
     final ink = context.tokens.color(Tk.onSurface);
-    final from = parseMinute(_from.text);
-    final to = parseMinute(_to.text);
-
     Widget field(
       String id,
       TextEditingController c,
       double width,
-      String? error,
-      ValueChanged<String> onChanged,
+      bool Function(String) valid,
+      ValueChanged<String> apply,
     ) => SizedBox(
       width: width,
       child: TextField(
@@ -194,12 +205,14 @@ class _RuleRowState extends State<_RuleRow> {
         style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
         decoration: InputDecoration(
           isDense: true,
-          errorText: error,
+          errorText: valid(c.text) ? null : '',
           errorStyle: const TextStyle(fontSize: 0, height: 0),
         ),
         onChanged: (v) {
           setState(() {});
-          onChanged(v);
+          final ok = valid(v);
+          widget.onValidity(id, ok);
+          if (ok) apply(v);
         },
       ),
     );
@@ -229,24 +242,29 @@ class _RuleRowState extends State<_RuleRow> {
           'from',
           _from,
           64,
-          from == null || from == dayMinutes ? '' : null,
-          (v) {
-            if (parseMinute(v) case final m? when m < dayMinutes) {
-              widget.onChanged(r.copyWith(from: m));
-            }
-          },
+          (v) => (parseMinute(v) ?? dayMinutes) < dayMinutes,
+          (v) => widget.onChanged(r.copyWith(from: parseMinute(v))),
         ),
         const Text(' – '),
-        field('to', _to, 64, to == null ? '' : null, (v) {
-          if (parseMinute(v) case final m?) {
-            widget.onChanged(r.copyWith(to: m));
-          }
-        }),
+        field(
+          'to',
+          _to,
+          64,
+          (v) => parseMinute(v) != null,
+          (v) => widget.onChanged(r.copyWith(to: parseMinute(v))),
+        ),
       ],
     );
 
-    final effect = Row(
-      mainAxisSize: MainAxisSize.min,
+    bool inRange(String v, int max) => switch (int.tryParse(v)) {
+      final n? => n >= 1 && n <= max,
+      null => false,
+    };
+
+    final effect = Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         DropdownButton<_Effect>(
           key: Key('policy-rule-$i-effect'),
@@ -259,21 +277,30 @@ class _RuleRowState extends State<_RuleRow> {
             DropdownMenuItem(value: _Effect.deny, child: Text('Deny')),
           ],
         ),
-        if (_effect == _Effect.limit) ...[
-          const SizedBox(width: 8),
-          field('count', _count, 48, _countError(), (v) {
-            if (int.tryParse(v) case final n?) {
-              widget.onChanged(r.copyWith(count: () => n));
-            }
-          }),
-          const Text(' per '),
-          field('window', _window, 56, _windowError(), (v) {
-            if (int.tryParse(v) case final n?) {
-              widget.onChanged(r.copyWith(windowMinutes: () => n));
-            }
-          }),
-          const Text(' min'),
-        ],
+        if (_effect == _Effect.limit)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              field(
+                'count',
+                _count,
+                48,
+                (v) => inRange(v, maxQuotaCount),
+                (v) => widget.onChanged(r.copyWith(count: () => int.parse(v))),
+              ),
+              const Text(' per '),
+              field(
+                'window',
+                _window,
+                56,
+                (v) => inRange(v, dayMinutes),
+                (v) => widget.onChanged(
+                  r.copyWith(windowMinutes: () => int.parse(v)),
+                ),
+              ),
+              const Text(' min'),
+            ],
+          ),
       ],
     );
 
@@ -302,16 +329,6 @@ class _RuleRowState extends State<_RuleRow> {
         ],
       ),
     );
-  }
-
-  String? _countError() {
-    final n = int.tryParse(_count.text);
-    return n == null || n < 1 || n > maxQuotaCount ? '' : null;
-  }
-
-  String? _windowError() {
-    final n = int.tryParse(_window.text);
-    return n == null || n < 1 || n > dayMinutes ? '' : null;
   }
 }
 
@@ -605,6 +622,9 @@ class PolicyPreviewPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final key = (roomId, selected);
     final async = ref.watch(policiesProvider(key));
+    final offset = ref.watch(
+      roomProvider(roomId).select((v) => v.serverOffsetMs ?? 0),
+    );
     final small = Theme.of(context).textTheme.bodySmall;
     final ids = {selected, for (final p in people) p.userId};
     return Column(
@@ -639,6 +659,7 @@ class PolicyPreviewPanel extends ConsumerWidget {
           AsyncData(:final value) when value.hasPreview() => _lines(
             context,
             value.preview,
+            clock.now().add(Duration(milliseconds: offset)),
           ),
           AsyncError(:final error) => Text(whyFailed(error)),
           _ => const Padding(
@@ -650,9 +671,8 @@ class PolicyPreviewPanel extends ConsumerWidget {
     );
   }
 
-  Widget _lines(BuildContext context, pb.PolicyPreview p) {
+  Widget _lines(BuildContext context, pb.PolicyPreview p, DateTime now) {
     final small = Theme.of(context).textTheme.bodySmall;
-    final now = clock.now();
     final windows = p.window.windows;
     return Column(
       key: const Key('policy-preview'),
@@ -678,6 +698,7 @@ class PolicyPreviewPanel extends ConsumerWidget {
 
 String relativeTime(DateTime at, DateTime now) {
   final d = at.difference(now);
+  if (d.isNegative) return 'now';
   if (d.inMinutes < 1) return 'in under a minute';
   if (d.inMinutes < 60) return 'in ${d.inMinutes} min';
   if (d.inHours < 24) {

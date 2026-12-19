@@ -249,6 +249,55 @@ void main() {
     expect(find.text('Listener role'), findsOneWidget);
   });
 
+  testWidgets('a field left invalid blocks Save', (tester) async {
+    final (_, t) = await open(tester);
+    await tap(tester, 'policy-add-rule');
+    await tester.enterText(
+      find.byKey(const Key('policy-rule-1-from')),
+      '25:00',
+    );
+    await tester.pump();
+    await tap(tester, 'policy-save');
+    expect(find.text('Fix the highlighted fields first'), findsOneWidget);
+    expect(t.sent.where((c) => c.hasSetPolicy()), isEmpty);
+
+    await tester.enterText(
+      find.byKey(const Key('policy-rule-1-from')),
+      '22:00',
+    );
+    await tester.pump();
+    await tap(tester, 'policy-save');
+    final c = t.sent.lastWhere((c) => c.hasSetPolicy()).setPolicy;
+    expect(formatLegacy(rulesFromProto(c.spec)), ';;allow|;22:00-23:59;allow');
+  });
+
+  testWidgets('saving refreshes the default preview', (tester) async {
+    final (_, t) = await open(tester);
+    int previews() => t.sent
+        .where(
+          (c) => c.hasGetPolicies() && c.getPolicies.previewUserId == 'u_jo',
+        )
+        .length;
+    final before = previews();
+    await tap(tester, 'policy-add-rule');
+    await tap(tester, 'policy-save');
+    expect(previews(), before + 1);
+  });
+
+  testWidgets('a limited rule fits a phone', (tester) async {
+    await open(tester);
+    tester.view.physicalSize = const Size(390, 800);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('policy-rule-0-effect')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('policy-rule-0-effect')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Allow N per').last);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('policy-rule-0-window')), findsOneWidget);
+  });
+
   testWidgets('leaving with unsaved rules asks first', (tester) async {
     await open(tester);
     await tap(tester, 'policy-add-rule');
