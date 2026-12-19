@@ -19,9 +19,10 @@ const (
 )
 
 var (
-	// ErrNotOwnPlaylist: Spotify only shares the items of playlists the linked account owns or collaborates on.
+	// ErrNotOwnPlaylist is returned for a playlist the linked account neither owns nor collaborates on:
+	// Spotify only shares the items of those.
 	ErrNotOwnPlaylist = errors.New("spotify: not the linked account's playlist")
-	// ErrPlaylistUnavailable: the playlist doesn't exist or is one of Spotify's own.
+	// ErrPlaylistUnavailable is returned when the playlist doesn't exist or is one of Spotify's own.
 	ErrPlaylistUnavailable = errors.New("spotify: playlist unavailable")
 )
 
