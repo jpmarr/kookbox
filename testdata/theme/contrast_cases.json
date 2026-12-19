@@ -102,5 +102,46 @@
       "alpha": 1
     },
     "ratio": 1.657441
+  },
+  {
+    "name": "neo-gel New pill on a hovered row",
+    "base": "#FF0D0A1A",
+    "layers": [
+      {
+        "color": "#FFF3EEFA",
+        "alpha": 0.06
+      },
+      {
+        "color": "#FFF3EEFA",
+        "alpha": 0.05
+      },
+      {
+        "color": "#FFFF4D7A",
+        "alpha": 0.16
+      }
+    ],
+    "fg": {
+      "color": "#FFFF4D7A",
+      "alpha": 1,
+      "mix": {
+        "color": "#FFF3EEFA",
+        "t": 0.3
+      }
+    },
+    "ratio": 5.143998
+  },
+  {
+    "name": "a tint also lerps alpha",
+    "base": "#FFFFFFFF",
+    "layers": [],
+    "fg": {
+      "color": "#00000000",
+      "alpha": 1,
+      "mix": {
+        "color": "#FF000000",
+        "t": 0.5
+      }
+    },
+    "ratio": 3.976653
   }
 ]

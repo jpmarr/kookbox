@@ -9,6 +9,7 @@ import '../../motion/fx_level.dart';
 import '../../motion/motion_scope.dart';
 import '../../protocol/protocol.dart';
 import '../../theme/art_palette.dart';
+import '../../theme/contrast.dart';
 import '../../theme/core_tokens.dart';
 import '../../theme/tokens.dart';
 import '../skin_scope.dart';
@@ -26,6 +27,9 @@ abstract final class NgTk {
   static const scanline = 'bg.scanline';
   static const artTint = 'bg.artTint';
 }
+
+ContrastLayer pillLabel(String key) =>
+    ContrastLayer(key, 1, (Tk.onSurface, .3));
 
 const fontFamily = 'Figtree';
 

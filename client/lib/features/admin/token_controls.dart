@@ -243,6 +243,7 @@ class TokenRow extends StatelessWidget {
                   TextButton(
                     key: Key('suggest-${spec.key}'),
                     style: TextButton.styleFrom(
+                      foregroundColor: ink,
                       padding: EdgeInsets.zero,
                       minimumSize: const Size(0, 28),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,

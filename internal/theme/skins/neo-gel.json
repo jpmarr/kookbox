@@ -386,6 +386,39 @@
       "min": 4.5
     },
     {
+      "label": "Accent on dialogs",
+      "fg": {
+        "key": "color.accent",
+        "alpha": 1.0
+      },
+      "base": "color.surface",
+      "min": 4.5
+    },
+    {
+      "label": "Accent on raised surfaces",
+      "fg": {
+        "key": "color.accent",
+        "alpha": 1.0
+      },
+      "base": "color.surfaceAlt",
+      "min": 4.5
+    },
+    {
+      "label": "Secondary highlights",
+      "fg": {
+        "key": "color.accentAlt",
+        "alpha": 1.0
+      },
+      "layers": [
+        {
+          "key": "color.onSurface",
+          "alpha": 0.12
+        }
+      ],
+      "base": "color.background",
+      "min": 4.5
+    },
+    {
       "label": "Dedications",
       "fg": {
         "key": "color.onBalloon",
@@ -419,6 +452,106 @@
         "alpha": 1.0
       },
       "base": "color.danger",
+      "min": 4.5
+    },
+    {
+      "label": "New pills",
+      "fg": {
+        "key": "color.accent",
+        "alpha": 1.0,
+        "mix": {
+          "key": "color.onSurface",
+          "t": 0.3
+        }
+      },
+      "layers": [
+        {
+          "key": "color.onSurface",
+          "alpha": 0.06
+        },
+        {
+          "key": "color.onSurface",
+          "alpha": 0.05
+        },
+        {
+          "key": "color.accent",
+          "alpha": 0.16
+        }
+      ],
+      "base": "color.background",
+      "min": 4.5
+    },
+    {
+      "label": "Queued pills",
+      "fg": {
+        "key": "color.keep",
+        "alpha": 1.0,
+        "mix": {
+          "key": "color.onSurface",
+          "t": 0.3
+        }
+      },
+      "layers": [
+        {
+          "key": "color.onSurface",
+          "alpha": 0.06
+        },
+        {
+          "key": "color.onSurface",
+          "alpha": 0.05
+        },
+        {
+          "key": "color.keep",
+          "alpha": 0.16
+        }
+      ],
+      "base": "color.background",
+      "min": 4.5
+    },
+    {
+      "label": "Banned pills",
+      "fg": {
+        "key": "color.danger",
+        "alpha": 1.0,
+        "mix": {
+          "key": "color.onSurface",
+          "t": 0.3
+        }
+      },
+      "layers": [
+        {
+          "key": "color.onSurface",
+          "alpha": 0.06
+        },
+        {
+          "key": "color.onSurface",
+          "alpha": 0.05
+        },
+        {
+          "key": "color.danger",
+          "alpha": 0.16
+        }
+      ],
+      "base": "color.background",
+      "min": 4.5
+    },
+    {
+      "label": "Banned titles",
+      "fg": {
+        "key": "color.danger",
+        "alpha": 1.0
+      },
+      "layers": [
+        {
+          "key": "color.onSurface",
+          "alpha": 0.06
+        },
+        {
+          "key": "color.onSurface",
+          "alpha": 0.05
+        }
+      ],
+      "base": "color.background",
       "min": 4.5
     }
   ]

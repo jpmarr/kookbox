@@ -96,6 +96,7 @@ class NeoGelSkin extends Skin {
     Tk.danger: const Color(0xFFFF8A95),
     Tk.balloon: const Color(0xFFFFE066),
     Tk.onBalloon: const Color(0xFF000000),
+    NgTk.accentAlt: const Color(0xFFFFD08A),
     NgTk.gloss: 0.0,
     NgTk.glow: 0.0,
     NgTk.frost: 0.0,
@@ -122,9 +123,33 @@ class NeoGelSkin extends Skin {
   // Panels are translucent onSurface glass; the shader's art-lit blobs are not modelled.
   static const _panel = [ContrastLayer(Tk.onSurface, .12)];
   static const _pollWell = [ContrastLayer(Tk.onSurface, .07)];
+  static const _hoveredRow = [
+    ContrastLayer(Tk.onSurface, .06),
+    ContrastLayer(Tk.onSurface, .05),
+  ];
+
+  static ContrastPair _pill(String label, String key) => ContrastPair(
+    label,
+    fg: pillLabel(key),
+    layers: [..._hoveredRow, ContrastLayer(key, .16)],
+    base: Tk.background,
+  );
 
   @override
-  List<ContrastPair> get contrastPairs => const [
+  List<ContrastPair> get contrastPairs => [
+    ..._fixedPairs,
+    _pill('New pills', Tk.accent),
+    _pill('Queued pills', NgTk.keep),
+    _pill('Banned pills', Tk.danger),
+    const ContrastPair(
+      'Banned titles',
+      fg: ContrastLayer(Tk.danger),
+      layers: _hoveredRow,
+      base: Tk.background,
+    ),
+  ];
+
+  static const _fixedPairs = [
     ContrastPair(
       'Text on panels',
       fg: ContrastLayer(Tk.onSurface),
@@ -159,6 +184,22 @@ class NeoGelSkin extends Skin {
     ContrastPair(
       'Accent highlights',
       fg: ContrastLayer(Tk.accent),
+      layers: _panel,
+      base: Tk.background,
+    ),
+    ContrastPair(
+      'Accent on dialogs',
+      fg: ContrastLayer(Tk.accent),
+      base: Tk.surface,
+    ),
+    ContrastPair(
+      'Accent on raised surfaces',
+      fg: ContrastLayer(Tk.accent),
+      base: Tk.surfaceAlt,
+    ),
+    ContrastPair(
+      'Secondary highlights',
+      fg: ContrastLayer(NgTk.accentAlt),
       layers: _panel,
       base: Tk.background,
     ),

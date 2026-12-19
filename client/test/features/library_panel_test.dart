@@ -10,6 +10,8 @@ import 'package:kookbox_client/features/room/library/library_panel.dart';
 import 'package:kookbox_client/features/room/queue_menu.dart';
 import 'package:kookbox_client/net/room_connection.dart';
 import 'package:kookbox_client/skin/skin.dart';
+import 'package:kookbox_client/theme/core_tokens.dart';
+import 'package:kookbox_client/skin/neo_gel/materials.dart';
 import 'package:kookbox_client/skin/skin_scope.dart';
 import 'package:kookbox_client/skin/star_rater.dart';
 import 'package:kookbox_client/ui/source_badge.dart';
@@ -1348,6 +1350,37 @@ void main() {
       ),
     );
     expect(find.text('New'), findsOneWidget);
+  });
+
+  testWidgets('neo-gel pills paint the label their contrast pair models', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(600, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpSkinned(
+      tester,
+      Builder(
+        builder: (context) => SizedBox(
+          height: 52,
+          child: context.skin.libraryRow(
+            context,
+            const LibraryRowData(
+              kind: LibraryRowKind.artist,
+              title: 'Abba',
+              isNew: true,
+              banned: 'Banned',
+            ),
+          ),
+        ),
+      ),
+    );
+    final t = tester.element(find.text('New')).tokens;
+    Color? ink(String label) =>
+        tester.widget<Text>(find.text(label)).style?.color;
+    expect(ink('New'), pillLabel(Tk.accent).color(t));
+    expect(ink('Banned'), pillLabel(Tk.danger).color(t));
+    expect(ink('New'), isNot(t.color(Tk.accent)));
   });
 
   group('ratings', () {
