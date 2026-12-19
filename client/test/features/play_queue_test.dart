@@ -399,6 +399,45 @@ void main() {
     expect(find.text("Locked: it can't be voted off"), findsOneWidget);
   });
 
+  testWidgets('hovering a tile with a running vote adds no overlays', (
+    tester,
+  ) async {
+    final running = Poll(
+      skipUserIds: ['u:sam'],
+      endsAtUnixMs: Int64(120000),
+      durationMs: 30000,
+    );
+    await pumpQueue(
+      tester,
+      seeded([song('a', poll: running), song('b', locked: true)]),
+    );
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTraditional;
+    addTearDown(
+      () => FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.automatic,
+    );
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    Finder notes(String text) => find.byWidgetPredicate(
+      (w) => w is Tooltip && (w.message ?? '').contains(text),
+    );
+
+    await mouse.moveTo(tester.getCenter(find.text('Song a')));
+    await tester.pump(frame);
+    expect(find.byTooltip('More'), findsNothing);
+    expect(notes('Skip vote started'), findsNothing);
+
+    await mouse.moveTo(tester.getCenter(find.text('Song b')));
+    await tester.pump(frame);
+    expect(find.byTooltip('More'), findsOneWidget);
+    expect(notes('Locked'), findsOneWidget);
+
+    await openMenu(tester, 'Song a');
+    expect(find.textContaining('Skip vote started'), findsOneWidget);
+  });
+
   testWidgets('a listener who voted is not offered another vote', (
     tester,
   ) async {

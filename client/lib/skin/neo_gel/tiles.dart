@@ -144,11 +144,15 @@ class Dedication extends StatelessWidget {
     required this.fontSize,
     required this.avatarSize,
     this.maxLines,
+    this.tailUnder,
   });
 
   final QueueEntry e;
   final double fontSize, avatarSize;
   final int? maxLines;
+
+  /// Right-edge offset of the requester avatar's centre the bubble hangs under.
+  final double? tailUnder;
 
   @override
   Widget build(BuildContext context) {
@@ -157,7 +161,24 @@ class Dedication extends StatelessWidget {
       text: e.dedication,
       fontSize: fontSize,
       maxLines: maxLines,
+      tailUnder: tailUnder,
     );
+    if (tailUnder != null) {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (to != null) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: _tailDepth),
+              child: to,
+            ),
+            SizedBox(width: avatarSize / 4),
+          ],
+          Flexible(child: bubble),
+        ],
+      );
+    }
     if (to == null) return bubble;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -170,27 +191,37 @@ class Dedication extends StatelessWidget {
   }
 }
 
+const _tailDepth = 7.0;
+
 class Bubble extends StatelessWidget {
   const Bubble({
     super.key,
     required this.text,
     this.fontSize = 12,
     this.maxLines,
+    this.tailUnder,
   });
 
   final String text;
   final double fontSize;
   final int? maxLines;
+  final double? tailUnder;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final fill = t.color(Tk.balloon);
     final top = Color.lerp(fill, t.color(Tk.onSurface), .45)!;
+    final under = tailUnder;
     return CustomPaint(
-      painter: _TailPainter(Color.lerp(top, fill, .45)!),
+      painter: under == null
+          ? _TailPainter(Color.lerp(top, fill, .45)!)
+          : _TopTailPainter(top, under),
       child: Container(
-        margin: const EdgeInsets.only(left: 5),
+        margin: under == null
+            ? const EdgeInsets.only(left: 5)
+            : const EdgeInsets.only(top: _tailDepth),
+        constraints: BoxConstraints(minWidth: (under ?? 0) * 2),
         padding: EdgeInsets.symmetric(
           horizontal: fontSize * .75,
           vertical: fontSize * .5,
@@ -241,6 +272,30 @@ class _TailPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TailPainter old) => old.color != color;
+}
+
+class _TopTailPainter extends CustomPainter {
+  _TopTailPainter(this.color, this.fromRight);
+
+  final Color color;
+  final double fromRight;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final x = size.width - fromRight;
+    canvas.drawPath(
+      Path()
+        ..moveTo(x, 0)
+        ..lineTo(x + 6, _tailDepth * 2)
+        ..lineTo(x - 6, _tailDepth * 2)
+        ..close(),
+      Paint()..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TopTailPainter old) =>
+      old.color != color || old.fromRight != fromRight;
 }
 
 class NeoGelBalloon extends StatelessWidget {
@@ -669,6 +724,7 @@ class NeoGelQueueTile extends StatelessWidget {
               child: _withComment(
                 comment ? e : null,
                 indent: art + 10,
+                tailUnder: 17 * scale,
                 opacity: d.skipping ? .4 : 1,
                 child: Row(
                   children: [
@@ -915,6 +971,7 @@ Widget _dedicationMark(
 Widget _withComment(
   QueueEntry? e, {
   required double indent,
+  required double tailUnder,
   required double opacity,
   required Widget child,
 }) {
@@ -926,12 +983,14 @@ Widget _withComment(
     children: [
       child,
       Padding(
-        padding: EdgeInsets.only(left: indent, top: 6, bottom: 2),
+        padding: EdgeInsets.only(left: indent, top: 2, bottom: 2),
         child: Opacity(
           opacity: opacity,
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Dedication(e, fontSize: 12.5, avatarSize: 28),
+          child: Dedication(
+            e,
+            fontSize: 12.5,
+            avatarSize: 28,
+            tailUnder: tailUnder,
           ),
         ),
       ),
