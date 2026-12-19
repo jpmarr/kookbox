@@ -65,8 +65,8 @@ type Sink interface { Name() string; Run(ctx, subscribe Subscribe) error }
 | **Snapcast** | Sink | ✅ | Free | — | — | — | JSON-RPC; we write PCM over TCP | **MVP** (synced multi-room) |
 | Server sound card | Sink | ✅ | Free | — | — | — | oto/ALSA, or ffmpeg/aplay | **MVP-adjacent** (cheap) |
 | Chromecast | Sink | ✅ Default Media Receiver plays HTTP MP3/AAC/FLAC/Opus | Free | — | — | — | Cast protocol (go-chromecast) | **Post-MVP** |
-| Sonos (local UPnP) | Sink | ⚠ unofficial; `x-rincon-mp3radio://` with the room stream; a plain https URL failed with error 714 (Aug 2026) | Free | — | — | — | UPnP/SOAP | **Post-MVP spike** |
-| Sonos (official Control API) | Sink | ✅ but cloud only; `loadStreamUrl` only takes live streams | Free | Sonos account + app registration | — | — | Cloud REST | Fallback |
+| Sonos (local UPnP) | Sink | ⚠ unofficial; `x-rincon-mp3radio://` with the room stream and concrete DIDL; plain http(s) or a wildcard MIME gives error 714 (2026) | Free | — | — | — | UPnP/SOAP | **Conditional go** (desk spike, [report](spikes/sonos-upnp.md)); live test pending |
+| Sonos (official Control API) | Sink | ✅ but cloud only; `loadStreamUrl` only takes live streams; needs a public HTTPS URL in practice; sessions can't be auto-reclaimed | Free | Sonos account + app registration | — | — | Cloud REST | No-go for now |
 | AirPlay 2 | Sink | ✅ via an OwnTone sidecar (29.1.1, 2026) | Free | — | — | — | OwnTone API | **Later** |
 
 ## 3. MVP set (accepted)
@@ -184,7 +184,7 @@ Real libraries add disk reads that the freshly written fixture doesn't have (it 
 
 ## 4. Later
 
-- Jellyfin 12, Chromecast (go-chromecast `load` of the room stream URL), Sonos UPnP spike, AirPlay via OwnTone, Audius.
+- Jellyfin 12, Chromecast (go-chromecast `load` of the room stream URL), Sonos UPnP sink (see [spikes/sonos-upnp.md](spikes/sonos-upnp.md)), AirPlay via OwnTone, Audius.
 - Spikes: YouTube (visible embed in `/display` only; cached searches; a "video segment" model), Apple MusicKit JS (only if the $99/yr and "user initiates playback" risk are accepted).
 - Re-test: Spotify Web Playback SDK once Personal-tier reports improve; TIDAL once full-length web playback ships.
 
