@@ -148,12 +148,9 @@ class RoomHeader extends StatelessWidget {
           ),
           actions,
           ExcludeFocus(
-            child: TickerMode(
-              enabled: false,
-              child: context.skin.tabBar(
-                context,
-                TabBarData(tabs: tabs.tabs, selected: widest, onSelect: (_) {}),
-              ),
+            child: context.skin.tabBar(
+              context,
+              TabBarData(tabs: tabs.tabs, selected: widest, onSelect: (_) {}),
             ),
           ),
         ],
@@ -240,14 +237,17 @@ class _RenderHeader extends RenderBox
 
     final probeW = measure(probe).width;
     final actionsW = measure(actions).width;
-    final roomFloor =
-        measure(lead).width + _nameGap + min(measure(name).width, _nameFloor);
+    final nameMin = min(measure(name).width, _nameFloor);
+    final roomFloor = measure(lead).width + _nameGap + nameMin;
     final side = max(actionsW, roomFloor);
     final fits = probeW + 2 * (_gap + side) <= w;
     final inline = fits || _short && width >= headerShortMinWidth;
 
     void layoutRoom(double slot) {
-      lead.layout(BoxConstraints(maxWidth: max(0, slot)), parentUsesSize: true);
+      lead.layout(
+        BoxConstraints(maxWidth: max(0, slot - _nameGap - nameMin)),
+        parentUsesSize: true,
+      );
       name.layout(
         BoxConstraints(maxWidth: max(0, slot - lead.size.width - _nameGap)),
         parentUsesSize: true,

@@ -221,6 +221,31 @@ void main() {
     final menu = tester.getRect(find.byKey(const Key('room-menu')));
     expect(tabs.center.dy, closeTo(menu.center.dy, 6));
     expect(tabs.center.dx, closeTo(320, 1));
+    tester.view.physicalSize = const Size(568, 320);
+    await tester.pump();
+    final name = tester.getRect(find.byKey(const Key('room-name')));
+    expect(name.width, greaterThan(20), reason: 'the room name stays visible');
+    expect(
+      name.right + 12,
+      lessThanOrEqualTo(
+        tester.getRect(find.byKey(const Key('view-tabs'))).left + .5,
+      ),
+    );
+  });
+
+  testWidgets('a text-scale change on a mounted header moves the cutoff', (
+    tester,
+  ) async {
+    size(tester, const Size(1000, 800));
+    await room(tester);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    final changed = await cutoff(tester);
+    await tester.pumpWidget(const SizedBox());
+    await room(tester);
+    await tester.pumpAndSettle();
+    expect(await cutoff(tester), changed);
   });
 
   testWidgets('the menu keeps its state across the header breakpoint', (
