@@ -11,6 +11,10 @@ uniform vec4 uBlob3;
 uniform float uGrain;
 uniform float uScan;
 uniform float uDetail;
+uniform vec2 uC1;
+uniform vec2 uC2;
+uniform vec2 uC3;
+uniform vec3 uR;
 
 out vec4 fragColor;
 
@@ -41,7 +45,6 @@ float blob(vec2 p, vec2 c, float r) {
 
 void main() {
   vec2 frag = FlutterFragCoord().xy;
-  float aspect = uSize.x / uSize.y;
   vec2 p = frag / uSize.y;
   float t = uTime * 0.06;
 
@@ -51,14 +54,10 @@ void main() {
   }
   vec2 q = p + warp;
 
-  vec2 c1 = vec2(aspect * 0.08 + 0.10 * sin(t * 1.3), 0.06 + 0.06 * cos(t * 1.1));
-  vec2 c2 = vec2(aspect * 0.96 + 0.06 * cos(t * 0.9), 0.38 + 0.08 * sin(t * 1.2));
-  vec2 c3 = vec2(aspect * 0.35 + 0.12 * sin(t * 0.7 + 2.0), 1.05 + 0.05 * cos(t * 0.8));
-
   vec3 col = uBase.rgb;
-  col = mix(col, uBlob1.rgb, blob(q, c1, 0.13) * uBlob1.a);
-  col = mix(col, uBlob2.rgb, blob(q, c2, 0.13) * uBlob2.a);
-  col = mix(col, uBlob3.rgb, blob(q, c3, 0.14) * uBlob3.a);
+  col = mix(col, uBlob1.rgb, blob(q, uC1, uR.x) * uBlob1.a);
+  col = mix(col, uBlob2.rgb, blob(q, uC2, uR.y) * uBlob2.a);
+  col = mix(col, uBlob3.rgb, blob(q, uC3, uR.z) * uBlob3.a);
 
   vec2 v = frag / uSize - 0.5;
   col *= 1.0 - 0.6 * dot(v, v);
