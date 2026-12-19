@@ -131,6 +131,7 @@ class GelSurface extends StatefulWidget {
     this.tint,
     this.glow = 0,
     this.blur = false,
+    this.halo = true,
   });
 
   final GelKind kind;
@@ -138,7 +139,7 @@ class GelSurface extends StatefulWidget {
   final Widget child;
   final Color? tint;
   final double glow;
-  final bool blur;
+  final bool blur, halo;
 
   @override
   State<GelSurface> createState() => _GelSurfaceState();
@@ -197,7 +198,7 @@ class _GelSurfaceState extends State<GelSurface> {
           blurRadius: 40,
           offset: const Offset(0, 18),
         )
-      else
+      else if (widget.halo)
         BoxShadow(color: tint.withValues(alpha: .5), blurRadius: 18),
     ];
     Widget face = ValueListenableBuilder(
