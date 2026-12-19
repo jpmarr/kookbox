@@ -6,6 +6,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'retrying_image.dart';
+
 List<Color> dominantColours(Uint8List rgba, {int count = 3}) {
   final buckets = <int, ({int n, double r, double g, double b})>{};
   for (var i = 0; i + 3 < rgba.length; i += 4) {
@@ -52,10 +54,13 @@ const _assetScheme = 'asset:';
 
 ImageProvider artImage(String url) => url.startsWith(_assetScheme)
     ? AssetImage(url.substring(_assetScheme.length))
-    : NetworkImage(url);
+    : RetryingNetworkImage(url);
 
 Future<List<Color>> _load(String url) async {
-  final provider = ResizeImage(artImage(url), width: 24, height: 24);
+  final ImageProvider source = url.startsWith(_assetScheme)
+      ? AssetImage(url.substring(_assetScheme.length))
+      : NetworkImage(url);
+  final provider = ResizeImage(source, width: 24, height: 24);
   final stream = provider.resolve(ImageConfiguration.empty);
   final done = Completer<ui.Image>();
   late final ImageStreamListener listener;
