@@ -282,7 +282,10 @@ func (s *Service) serveSelfPairDisplay(w http.ResponseWriter, r *http.Request, p
 	j, err := s.SelfPairDisplay(r.Context(), p, room, body.As, body.Force)
 	switch {
 	case errors.Is(err, errLastSignIn):
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "this is the last way to sign in to your account", "lastSignIn": true})
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error": "this is the last way to sign in to your account", "lastSignIn": true,
+			"unconfirmedPasskeys": errors.Is(err, errLastSignInUnconfirmed),
+		})
 		return
 	case errors.Is(err, errSignedInChanged):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "you are signed in as someone else now"})

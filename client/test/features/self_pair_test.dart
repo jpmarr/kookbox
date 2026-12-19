@@ -148,6 +148,7 @@ void main() {
     expect(find.byKey(const Key('self-pair-last-sign-in')), findsOneWidget);
     expect(find.byKey(const Key('self-pair-add-device')), findsOneWidget);
     expect(find.byType(DisplayRoomView), findsNothing);
+    expect(find.textContaining('No other device or passkey'), findsOneWidget);
     await tester.tap(find.byKey(const Key('self-pair-anyway')));
     await tester.pump();
     await tester.pump();
@@ -158,6 +159,27 @@ void main() {
     ]);
     expect(find.byType(DisplayRoomView), findsOneWidget);
     await goLive(tester, browser.transports.last);
+  });
+
+  testWidgets('says when passkeys have not signed in here yet', (tester) async {
+    await _room(
+      tester,
+      setUp: (b) => b.on(
+        _self,
+        (_) => const ApiResponse(409, {
+          'error': 'this is the last way to sign in to your account',
+          'lastSignIn': true,
+          'unconfirmedPasskeys': true,
+        }),
+      ),
+    );
+    await _confirm(tester);
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining("your passkeys haven't signed in at this address"),
+      findsOneWidget,
+    );
+    expect(find.textContaining('No other device or passkey'), findsNothing);
   });
 
   testWidgets('a refused display cookie keeps the room and says why', (

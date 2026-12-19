@@ -85,20 +85,30 @@ func TestPasskeyRecordsItsRelyingParty(t *testing.T) {
 
 func TestLastSignInCountsOnlyConfirmedPasskeys(t *testing.T) {
 	f := newPasskeyFixture(t)
-	owner, _ := f.owner()
+	owner, cookie := f.owner()
 	pk := f.register(owner, newAuthenticator(t), "Laptop")
 	for _, c := range []struct {
-		name string
-		rp   any
-		want error
+		name        string
+		rp          any
+		want        error
+		unconfirmed bool
 	}{
-		{"confirmed", testRP, nil},
-		{"unknown", nil, errLastSignIn},
-		{"other host", "elsewhere.test", errLastSignIn},
+		{"confirmed", testRP, nil, false},
+		{"unknown", nil, errLastSignInUnconfirmed, true},
+		{"other host", "elsewhere.test", errLastSignIn, false},
 	} {
 		f.setRPID(pk.ID, c.rp)
-		if err := f.svc.keepsAWayIn(t.Context(), f.st.Queries, owner.UserID); !errors.Is(err, c.want) {
+		err := f.svc.keepsAWayIn(t.Context(), f.st.Queries, owner.UserID)
+		if !errors.Is(err, c.want) || errors.Is(err, errLastSignInUnconfirmed) != c.unconfirmed {
 			t.Errorf("%s: %v", c.name, err)
+		}
+		if c.want == nil {
+			continue
+		}
+		rec := f.do(http.MethodPost, "/api/display/pair/self", cookie, `{"room":"main","as":"`+owner.UserID+`"}`)
+		var body map[string]any
+		if json.Unmarshal(rec.Body.Bytes(), &body) != nil || rec.Code != http.StatusConflict || body["lastSignIn"] != true || body["unconfirmedPasskeys"] != c.unconfirmed {
+			t.Errorf("%s over http: %d %s", c.name, rec.Code, rec.Body)
 		}
 	}
 	f.register(owner, newAuthenticator(t), "Phone")
@@ -114,7 +124,7 @@ func TestPasskeysAfterAHostSwitch(t *testing.T) {
 	count := func(g *fixture) int64 {
 		t.Helper()
 		var me Me
-		if rec := g.do(http.MethodGet, "/api/me", cookie, ""); json.Unmarshal(rec.Body.Bytes(), &me) != nil {
+		if rec := g.do(http.MethodGet, "/api/me", cookie, ""); rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &me) != nil {
 			t.Fatalf("me %d %s", rec.Code, rec.Body)
 		}
 		return me.PasskeyCount
