@@ -74,9 +74,33 @@ class NeoGelHero extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 19),
-                  Expanded(child: _details(context, e)),
-                  const SizedBox(width: 12),
-                  avatarOrPie(context, e, 58, poll: d.poll),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: _details(context, e)),
+                            const SizedBox(width: 12),
+                            avatarOrPie(context, e, 58, poll: d.poll),
+                          ],
+                        ),
+                        if (e.dedication.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Dedication(
+                              e,
+                              key: const Key('hero-dedication'),
+                              fontSize: 15.8,
+                              avatarSize: 40,
+                              maxLines: 3,
+                              tailUnder: 29,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -114,15 +138,23 @@ class NeoGelHero extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 6),
-        MorphTag(
-          slot: MorphSlot.artist,
-          chars: e.track.artist.length,
-          child: Text(
-            describeTrack(e.track),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: figtree(18, 500, glassWhite(t, .68)),
-          ),
+        Row(
+          children: [
+            Flexible(
+              child: MorphTag(
+                slot: MorphSlot.artist,
+                chars: e.track.artist.length,
+                child: Text(
+                  describeTrack(e.track),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: figtree(18, 500, glassWhite(t, .68)),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            SourceBadge(e.track, size: 26),
+          ],
         ),
         const SizedBox(height: 4),
         Row(
@@ -139,19 +171,8 @@ class NeoGelHero extends StatelessWidget {
               const SizedBox(width: 10),
               voteFailedBadge(context, 1.2),
             ],
-            SourceBadge(e.track, size: 26),
           ],
         ),
-        if (e.dedication.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Dedication(
-            e,
-            key: const Key('hero-dedication'),
-            fontSize: 15.8,
-            avatarSize: 40,
-            maxLines: 3,
-          ),
-        ],
       ],
     );
   }
