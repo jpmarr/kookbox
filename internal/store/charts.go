@@ -37,15 +37,14 @@ type Chart struct {
 
 // ChartEntry is one ranked row; tracks carry their source and public ref.
 type ChartEntry struct {
-	Rank    int
-	ID      string
-	Source  string
-	Ref     string
-	Name    string
-	Detail  string
-	Caption string
-	Value   float64
-	// Track charts only.
+	Rank                               int
+	ID                                 string
+	Source                             string
+	Ref                                string
+	Name                               string
+	Detail                             string
+	Caption                            string
+	Value                              float64
 	Artist, Album, ArtID, ArtRev, Link string
 }
 

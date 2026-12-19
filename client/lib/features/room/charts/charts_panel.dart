@@ -13,7 +13,6 @@ import '../../../protocol/protocol.dart';
 import '../../../skin/skin.dart';
 import '../../../skin/skin_scope.dart';
 import '../../../state/api.dart';
-import '../../../theme/core_tokens.dart';
 import '../../../ui/avatar.dart';
 import '../../../ui/source_badge.dart';
 import '../queue_menu.dart';
@@ -306,19 +305,7 @@ class _ChartsPanelState extends ConsumerState<ChartsPanel> {
       _names[e.id] = e.name;
       return _userBadge(e.id, e.name, e.avatar, who, 36);
     }
-    if (e.hasTrackInfo()) {
-      return context.skin.trackArt(context, e.trackInfo, 36);
-    }
-    final t = context.tokens;
-    return context.skin.avatarFrame(
-      context,
-      AvatarData(
-        icon: Icons.music_note,
-        colour: t.color(Tk.avatar('blue')),
-        initial: '',
-        size: 36,
-      ),
-    );
+    return context.skin.trackArt(context, e.trackInfo, 36);
   }
 
   Widget _row(
