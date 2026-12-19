@@ -22,6 +22,7 @@ import '../transport_parts.dart';
 
 const _rule = 'rule.width';
 const _tabular = [FontFeature.tabularFigures()];
+const _compactTransportWidth = 250.0;
 
 class MinimalSkin extends Skin {
   const MinimalSkin();
@@ -476,7 +477,11 @@ class MinimalSkin extends Skin {
     );
   }
 
-  Widget _transportBar(BuildContext context, TransportData d) {
+  Widget _transportBar(
+    BuildContext context,
+    TransportData d, {
+    bool compact = false,
+  }) {
     final t = context.tokens;
     final ink = t.color(Tk.onSurface);
     final volume = d.volume;
@@ -502,15 +507,32 @@ class MinimalSkin extends Skin {
                 ),
               ),
             ),
-          if (d.onToggle != null && volume != null) const SizedBox(width: 12),
+          if (d.onToggle != null && d.onSkip != null) const SizedBox(width: 8),
+          if (d.onSkip != null)
+            TransportSkip(
+              d: d,
+              child: Container(
+                width: 44,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: t.color(Tk.surface),
+                  border: Border.all(color: ink, width: 2),
+                ),
+                child: Icon(Icons.skip_next, size: 20, color: ink),
+              ),
+            ),
+          if ((d.onToggle != null || d.onSkip != null) && volume != null)
+            const SizedBox(width: 12),
           if (volume != null)
             Expanded(
               child: ValueListenableBuilder<int?>(
                 valueListenable: volume,
                 builder: (context, v, _) => Row(
                   children: [
-                    Icon(volumeIcon(v), size: 16, color: t.color(Tk.muted)),
-                    const SizedBox(width: 8),
+                    if (!compact) ...[
+                      Icon(volumeIcon(v), size: 16, color: t.color(Tk.muted)),
+                      const SizedBox(width: 8),
+                    ],
                     Expanded(
                       child: VolumeSlider(
                         d: d,
@@ -538,15 +560,16 @@ class MinimalSkin extends Skin {
                         ),
                       ),
                     ),
-                    SizedBox(
-                      width: 30,
-                      child: Text(
-                        v == null ? '–' : '$v',
-                        key: const Key('volume-value'),
-                        textAlign: TextAlign.right,
-                        style: _label(t).copyWith(color: ink),
+                    if (!compact)
+                      SizedBox(
+                        width: 30,
+                        child: Text(
+                          v == null ? '–' : '$v',
+                          key: const Key('volume-value'),
+                          textAlign: TextAlign.right,
+                          style: _label(t).copyWith(color: ink),
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -1220,7 +1243,17 @@ class MinimalSkin extends Skin {
       ),
       child: Row(
         children: [
-          Expanded(child: _transportBar(context, transport)),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, c) => _transportBar(
+                context,
+                transport,
+                compact:
+                    transport.onSkip != null &&
+                    c.maxWidth < _compactTransportWidth,
+              ),
+            ),
+          ),
           SizedBox(width: u * 3),
           request,
         ],

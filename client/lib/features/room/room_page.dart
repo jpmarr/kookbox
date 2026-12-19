@@ -400,6 +400,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
             actorOf: (id) => _actor(id, members, view, session),
             canTransport: session.may(roomId, 'transport'),
             canVolume: session.may(roomId, 'volume'),
+            canSkip: session.may(roomId, 'skip'),
             onRequest: () => _navigate(location.copyWith(music: true)),
           ),
           extendBody: true,

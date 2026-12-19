@@ -19,4 +19,28 @@ void main() {
     expect(const TransportData(paused: true).status, 'Paused');
     expect(const TransportData(paused: false, pausedBy: jim).status, isNull);
   });
+
+  test('skip is a control of its own, enabled only when ready and live', () {
+    void skip() {}
+    expect(const TransportData(paused: false).hasControls, isFalse);
+    expect(TransportData(paused: false, onSkip: skip).hasControls, isTrue);
+    expect(TransportData(paused: false, onSkip: skip).canSkip, isFalse);
+    expect(
+      TransportData(paused: false, onSkip: skip, skipReady: true).canSkip,
+      isTrue,
+    );
+    expect(
+      TransportData(
+        paused: false,
+        onSkip: skip,
+        skipReady: true,
+        live: false,
+      ).canSkip,
+      isFalse,
+    );
+    expect(
+      const TransportData(paused: false, skipReady: true).canSkip,
+      isFalse,
+    );
+  });
 }

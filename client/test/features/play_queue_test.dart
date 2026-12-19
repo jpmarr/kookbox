@@ -41,10 +41,11 @@ class Host extends StatefulWidget {
     this.canTransport = false,
     this.canVolume = false,
     this.canRate = false,
+    this.dockSkip = false,
   });
 
   final RoomState initial;
-  final bool canSkip, canVote, canTransport, canVolume, canRate;
+  final bool canSkip, canVote, canTransport, canVolume, canRate, dockSkip;
 
   @override
   State<Host> createState() => HostState();
@@ -57,10 +58,12 @@ class HostState extends State<Host> {
     serverOffsetMs: 0,
   );
   late final choreographer = QueueChoreographer(QueueView.of(widget.initial));
+  late bool dockSkip = widget.dockSkip;
   final sent = <Command>[];
   final found = <String>[];
   final rated = <(String, int)>[];
   Completer<void>? rateGate;
+  Completer<void>? skipGate;
   Error? fail;
   int seq = 1;
   int now = 100000;
@@ -82,6 +85,10 @@ class HostState extends State<Host> {
   Future<Result> send(Command c) async {
     sent.add(c);
     if (fail case final f?) throw CommandError(f);
+    if (c.hasSkip()) {
+      await skipGate?.future;
+      if (fail case final f?) throw CommandError(f);
+    }
     if (c.hasRate()) {
       await rateGate?.future;
       if (fail case final f?) throw CommandError(f);
@@ -91,6 +98,8 @@ class HostState extends State<Host> {
     }
     return Result();
   }
+
+  void allowSkip(bool allowed) => setState(() => dockSkip = allowed);
 
   ActorData? actorOf(String id) =>
       id == 'u:amy' ? const ActorData(name: 'Amy', userId: 'u:amy') : null;
@@ -109,7 +118,9 @@ class HostState extends State<Host> {
       actorOf: actorOf,
       clock: () => now,
     );
-    if (!widget.canTransport && !widget.canVolume) return queue;
+    if (!widget.canTransport && !widget.canVolume && !widget.dockSkip) {
+      return queue;
+    }
     return Column(
       children: [
         Expanded(child: queue),
@@ -120,6 +131,7 @@ class HostState extends State<Host> {
           actorOf: actorOf,
           canTransport: widget.canTransport,
           canVolume: widget.canVolume,
+          canSkip: dockSkip,
           clock: () => now,
           onRequest: () {},
         ),
@@ -156,6 +168,7 @@ Future<HostState> pumpQueue(
   bool canTransport = false,
   bool canVolume = false,
   bool canRate = false,
+  bool dockSkip = false,
   String skin = 'neo-gel',
 }) async {
   final key = GlobalKey<HostState>();
@@ -169,6 +182,7 @@ Future<HostState> pumpQueue(
       canTransport: canTransport,
       canVolume: canVolume,
       canRate: canRate,
+      dockSkip: dockSkip,
     ),
     skin: skin,
   );
@@ -971,6 +985,266 @@ void main() {
       );
       expect(find.byKey(const Key('transport-bar')), findsNothing);
     });
+  });
+
+  group('dock skip', () {
+    final skipButton = find.byKey(const Key('transport-skip'));
+
+    Event control(int seq, Event e) => e
+      ..roomId = room
+      ..seq = Int64(seq);
+
+    RoomState withVolume(int volume) => applyEvent(
+      seeded([song('a')]),
+      control(2, Event(volumeChanged: VolumeChanged(volume: volume))),
+    );
+
+    Event skipWindow({bool allowed = true, int? remaining}) => Event(
+      roomId: room,
+      policyWindow: PolicyWindow(
+        windows: [
+          PermissionWindow(
+            permission: 'skip',
+            allowed: allowed,
+            limited: remaining != null,
+            remaining: remaining ?? 0,
+          ),
+        ],
+      ),
+    );
+
+    Future<void> tapSkip(WidgetTester tester) async {
+      await tester.tap(skipButton);
+      await tester.pump();
+    }
+
+    for (final skin in ['neo-gel', 'minimal']) {
+      testWidgets('$skin: no skip permission keeps the dock as it was', (
+        tester,
+      ) async {
+        await pumpQueue(
+          tester,
+          withVolume(50),
+          skin: skin,
+          canTransport: true,
+          canVolume: true,
+        );
+        await settle(tester);
+        expect(skipButton, findsNothing);
+        expect(find.byKey(const Key('transport-toggle')), findsOneWidget);
+      });
+
+      testWidgets('$skin: skip sits right of play/pause and skips the playing '
+          'entry', (tester) async {
+        final h = await pumpQueue(
+          tester,
+          withVolume(50),
+          skin: skin,
+          canTransport: true,
+          canVolume: true,
+          dockSkip: true,
+        );
+        await settle(tester);
+        final toggle = tester.getRect(
+          find.byKey(const Key('transport-toggle')),
+        );
+        final skip = tester.getRect(skipButton);
+        expect(skip.left, greaterThan(toggle.right));
+        expect(skip.left - toggle.right, lessThan(16));
+        expect(skip.center.dy, closeTo(toggle.center.dy, 1));
+        expect(
+          skip.right,
+          lessThan(tester.getRect(find.byKey(const Key('volume-slider'))).left),
+        );
+        await tapSkip(tester);
+        expect(h.sent.single.skip.entryId, 'np');
+      });
+
+      testWidgets('$skin: a skip-only listener gets just the skip button', (
+        tester,
+      ) async {
+        final h = await pumpQueue(
+          tester,
+          seeded([song('a')]),
+          skin: skin,
+          dockSkip: true,
+        );
+        await settle(tester);
+        expect(find.byKey(const Key('transport-toggle')), findsNothing);
+        expect(find.byKey(const Key('volume-slider')), findsNothing);
+        await tapSkip(tester);
+        expect(h.sent.single.skip.entryId, 'np');
+      });
+    }
+
+    testWidgets('granting and revoking skip shows and hides it live', (
+      tester,
+    ) async {
+      final h = await pumpQueue(tester, withVolume(50), canTransport: true);
+      await settle(tester);
+      expect(skipButton, findsNothing);
+      h.allowSkip(true);
+      await tester.pump();
+      expect(skipButton, findsOneWidget);
+      h.allowSkip(false);
+      await tester.pump();
+      expect(skipButton, findsNothing);
+    });
+
+    testWidgets('a spent skip quota disables it until the window resets', (
+      tester,
+    ) async {
+      final h = await pumpQueue(tester, withVolume(50), dockSkip: true);
+      await settle(tester);
+      h.apply(skipWindow(remaining: 0));
+      await tester.pump();
+      expect(skipButton, findsOneWidget);
+      await tapSkip(tester);
+      expect(h.sent, isEmpty);
+      h.apply(skipWindow(remaining: 1));
+      await tester.pump();
+      await tapSkip(tester);
+      expect(h.sent.single.hasSkip(), isTrue);
+    });
+
+    testWidgets('nothing playing or a dropped link disables it', (
+      tester,
+    ) async {
+      final idle = applyEvent(
+        RoomState(roomId: room),
+        control(1, Event(snapshot: Snapshot(epoch: 'e1', volume: 40))),
+      );
+      final h = await pumpQueue(tester, idle, dockSkip: true);
+      await settle(tester);
+      await tapSkip(tester);
+      expect(h.sent, isEmpty);
+      h.show(withVolume(50), status: LinkStatus.reconnecting);
+      await tester.pump();
+      await tapSkip(tester);
+      expect(h.sent, isEmpty);
+      h.show(h.view.room);
+      await tester.pump();
+      await tapSkip(tester);
+      expect(h.sent.single.hasSkip(), isTrue);
+    });
+
+    testWidgets('paused and stalled rooms can still skip', (tester) async {
+      var state = withVolume(50);
+      for (final (i, e) in [
+        Event(stallChanged: StallChanged(entryId: 'np', stalled: true)),
+        Event(transportChanged: TransportChanged(paused: true)),
+      ].indexed) {
+        state = applyEvent(state, control(3 + i, e));
+      }
+      final h = await pumpQueue(tester, state, dockSkip: true);
+      await settle(tester);
+      await tapSkip(tester);
+      expect(h.sent.single.skip.entryId, 'np');
+    });
+
+    testWidgets('a double tap sends one skip', (tester) async {
+      final h = await pumpQueue(tester, withVolume(50), dockSkip: true);
+      h.skipGate = Completer();
+      await settle(tester);
+      await tapSkip(tester);
+      await tapSkip(tester);
+      h.skipGate!.complete();
+      await settle(tester);
+      expect(h.sent.where((c) => c.hasSkip()), hasLength(1));
+    });
+
+    testWidgets('a failed skip says why and can be retried', (tester) async {
+      final h = await pumpQueue(tester, withVolume(50), dockSkip: true);
+      await settle(tester);
+      h.fail = Error(code: ErrorCode.ERROR_CODE_DENIED, detail: 'not allowed');
+      await tapSkip(tester);
+      await tester.pump();
+      expect(find.textContaining('Could not skip'), findsOneWidget);
+      expect(find.textContaining('not allowed'), findsOneWidget);
+      h.fail = null;
+      await tapSkip(tester);
+      expect(h.sent, hasLength(2));
+    });
+
+    testWidgets('the keyboard skips and the button is labelled', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      final h = await pumpQueue(tester, withVolume(50), dockSkip: true);
+      await settle(tester);
+      expect(find.bySemanticsLabel('Skip this track'), findsOneWidget);
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.alwaysTraditional;
+      addTearDown(
+        () => FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.automatic,
+      );
+      expect(find.byKey(const Key('transport-focus')), findsNothing);
+      Focus.of(tester.element(skipButton)).requestFocus();
+      await tester.pump();
+      expect(find.byKey(const Key('transport-focus')), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(h.sent.single.hasSkip(), isTrue);
+      handle.dispose();
+    });
+
+    testWidgets('a timed ban hides it until the ban lifts', (tester) async {
+      final h = await pumpQueue(
+        tester,
+        applyEvent(
+          withVolume(50),
+          control(
+            3,
+            Event(
+              banned: Banned(
+                ban: BanInfo(
+                  target: BanTarget(userId: self),
+                  untilUnixMs: Int64(101000),
+                ),
+              ),
+            ),
+          ),
+        ),
+        dockSkip: true,
+      );
+      await settle(tester);
+      expect(skipButton, findsNothing);
+      h.now = 102000;
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(skipButton, findsOneWidget);
+    });
+
+    for (final (skin, dockSkip) in [
+      for (final skin in ['neo-gel', 'minimal'])
+        for (final dockSkip in [true, false]) (skin, dockSkip),
+    ]) {
+      testWidgets('$skin: a 320 px dock fits every control '
+          '(skip: $dockSkip)', (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await pumpQueue(
+          tester,
+          withVolume(50),
+          canTransport: true,
+          canVolume: true,
+          dockSkip: dockSkip,
+          skin: skin,
+        );
+        await settle(tester);
+        expect(tester.takeException(), isNull);
+        expect(
+          tester.getSize(find.byKey(const Key('volume-slider'))).width,
+          greaterThanOrEqualTo(60),
+        );
+        expect(
+          find.byKey(const Key('volume-value')),
+          dockSkip ? findsNothing : findsOneWidget,
+        );
+      });
+    }
   });
 
   group('rating', () {
