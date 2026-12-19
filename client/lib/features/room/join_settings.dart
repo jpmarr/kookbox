@@ -3,24 +3,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../state/api.dart';
 
-Future<void> showJoinSettings(BuildContext context, String roomId) =>
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (_) => JoinSettingsSheet(roomId: roomId),
-    );
-
-class JoinSettingsSheet extends ConsumerStatefulWidget {
-  const JoinSettingsSheet({super.key, required this.roomId});
+class JoinSettingsPanel extends ConsumerStatefulWidget {
+  const JoinSettingsPanel({super.key, required this.roomId});
 
   final String roomId;
 
   @override
-  ConsumerState<JoinSettingsSheet> createState() => _JoinSettingsSheetState();
+  ConsumerState<JoinSettingsPanel> createState() => _JoinSettingsPanelState();
 }
 
-class _JoinSettingsSheetState extends ConsumerState<JoinSettingsSheet> {
+class _JoinSettingsPanelState extends ConsumerState<JoinSettingsPanel> {
   JoinSettings? _settings;
   String? _error;
   bool _saving = false;
@@ -71,77 +63,69 @@ class _JoinSettingsSheetState extends ConsumerState<JoinSettingsSheet> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final s = _settings;
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Join QR on the display', style: text.titleLarge),
-            const SizedBox(height: 12),
-            if (s == null && _error == null)
-              const Center(child: CircularProgressIndicator())
-            else if (s != null) ...[
-              SegmentedButton<JoinMode>(
-                key: const Key('join-mode'),
-                segments: const [
-                  ButtonSegment(
-                    value: JoinMode.rotating,
-                    icon: Icon(Icons.autorenew),
-                    label: Text('Rotating'),
-                  ),
-                  ButtonSegment(
-                    value: JoinMode.frozen,
-                    icon: Icon(Icons.ac_unit),
-                    label: Text('Frozen'),
-                  ),
-                  ButtonSegment(
-                    value: JoinMode.hidden,
-                    icon: Icon(Icons.visibility_off),
-                    label: Text('Hidden'),
-                  ),
-                ],
-                selected: {s.mode},
-                onSelectionChanged: _saving
-                    ? null
-                    : (m) => _save(
-                        JoinSettings(mode: m.single, approval: s.approval),
-                        mode: m.single,
-                      ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (s == null && _error == null)
+          const Center(child: CircularProgressIndicator())
+        else if (s != null) ...[
+          SegmentedButton<JoinMode>(
+            key: const Key('join-mode'),
+            segments: const [
+              ButtonSegment(
+                value: JoinMode.rotating,
+                icon: Icon(Icons.autorenew),
+                label: Text('Rotating'),
               ),
-              const SizedBox(height: 8),
-              Text(switch (s.mode) {
-                JoinMode.rotating =>
-                  'The code changes every couple of minutes.',
-                JoinMode.frozen => 'The code stays the same for up to a day.',
-                JoinMode.hidden => 'The display shows no join code.',
-              }, style: text.bodySmall),
-              SwitchListTile(
-                key: const Key('join-approval'),
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Approve new listeners'),
-                subtitle: const Text(
-                  'People who scan the display wait until someone lets them in.',
-                ),
-                value: s.approval,
-                onChanged: _saving
-                    ? null
-                    : (v) => _save(
-                        JoinSettings(mode: s.mode, approval: v),
-                        approval: v,
-                      ),
+              ButtonSegment(
+                value: JoinMode.frozen,
+                icon: Icon(Icons.ac_unit),
+                label: Text('Frozen'),
+              ),
+              ButtonSegment(
+                value: JoinMode.hidden,
+                icon: Icon(Icons.visibility_off),
+                label: Text('Hidden'),
               ),
             ],
-            if (_error != null)
-              Text(
-                _error!,
-                key: const Key('join-settings-error'),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-          ],
-        ),
-      ),
+            selected: {s.mode},
+            onSelectionChanged: _saving
+                ? null
+                : (m) => _save(
+                    JoinSettings(mode: m.single, approval: s.approval),
+                    mode: m.single,
+                  ),
+          ),
+          const SizedBox(height: 8),
+          Text(switch (s.mode) {
+            JoinMode.rotating => 'The code changes every couple of minutes.',
+            JoinMode.frozen => 'The code stays the same for up to a day.',
+            JoinMode.hidden => 'The display shows no join code.',
+          }, style: text.bodySmall),
+          SwitchListTile(
+            key: const Key('join-approval'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Approve new listeners'),
+            subtitle: const Text(
+              'People who scan the display wait until someone lets them in.',
+            ),
+            value: s.approval,
+            onChanged: _saving
+                ? null
+                : (v) => _save(
+                    JoinSettings(mode: s.mode, approval: v),
+                    approval: v,
+                  ),
+          ),
+        ],
+        if (_error != null)
+          Text(
+            _error!,
+            key: const Key('join-settings-error'),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+      ],
     );
   }
 }

@@ -505,6 +505,11 @@ class KookboxApi {
         const {200, 204},
       );
 
+  Future<String> newStreamLink(String room) async {
+    final b = (await _call('POST', '${_room(room)}/stream-key', const {})).body;
+    return b['url'] as String? ?? '';
+  }
+
   Future<List<JoinRequest>> joinRequests(String room) async {
     final b = (await _call('GET', '${_room(room)}/join-requests')).body;
     return [
@@ -538,6 +543,13 @@ class KookboxApi {
     'PUT',
     '${_room(room)}/members/${Uri.encodeComponent(user)}',
     {'role': ?role, 'overrides': ?overrides},
+    const {200, 204},
+  );
+
+  Future<void> removeMember(String room, String user) => _call(
+    'DELETE',
+    '${_room(room)}/members/${Uri.encodeComponent(user)}',
+    null,
     const {200, 204},
   );
 

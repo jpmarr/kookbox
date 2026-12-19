@@ -9,6 +9,16 @@ import '../support/fakes.dart';
 
 const _link = 'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT';
 
+Result? _answerEvents(Command c) => c.hasListRoomEvents()
+    ? Result(listRoomEvents: ListRoomEventsResult())
+    : null;
+
+Future<void> settle(WidgetTester tester) async {
+  for (var i = 0; i < 4; i++) {
+    await tester.pump(const Duration(milliseconds: 500));
+  }
+}
+
 void main() {
   group('Spotify', () {
     testWidgets('badges Spotify results and links them', (tester) async {
@@ -229,10 +239,11 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
+      browser.transports.single.answer = _answerEvents;
       await goLive(tester, browser.transports.single);
       expect(find.byKey(const Key('spotify-link')), findsNothing);
       await tester.tap(find.byKey(const Key('spotify-venue')));
-      await tester.pumpAndSettle();
+      await settle(tester);
       expect(browser.bodies['PUT /api/rooms/main/spotify'], [
         {'venueUse': true},
       ]);
@@ -255,7 +266,10 @@ void main() {
       expect(
         tester
             .widget<ListTile>(
-              find.byKey(const Key('admin-section-spotifyAccount')),
+              find.byKey(
+                const Key('admin-section-spotifyAccount'),
+                skipOffstage: false,
+              ),
             )
             .selected,
         isTrue,
@@ -466,14 +480,21 @@ void main() {
         );
         await tester.pump();
         await tester.pump(const Duration(seconds: 1));
+        browser.transports.single.answer = _answerEvents;
         await goLive(tester, browser.transports.single);
-        await tester.pumpAndSettle();
+        await settle(tester);
         expect(
-          find.byKey(const Key('admin-section-spotifyRoom')),
+          find.byKey(
+            const Key('admin-section-spotifyRoom'),
+            skipOffstage: false,
+          ),
           room ? findsOneWidget : findsNothing,
         );
         expect(
-          find.byKey(const Key('admin-section-spotifyAccount')),
+          find.byKey(
+            const Key('admin-section-spotifyAccount'),
+            skipOffstage: false,
+          ),
           account ? findsOneWidget : findsNothing,
         );
       });
@@ -500,6 +521,7 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
+      browser.transports.single.answer = _answerEvents;
       await goLive(tester, browser.transports.single);
       expect(find.byKey(const Key('spotify-link-first')), findsOneWidget);
       expect(find.byKey(const Key('spotify-device')), findsNothing);
@@ -539,15 +561,34 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
+      browser.transports.single.answer = _answerEvents;
       await goLive(tester, browser.transports.single);
-      await tester.pumpAndSettle();
+      await settle(tester);
       expect(find.byKey(const Key('spotify-device')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('admin-section-spotifyAccount')));
-      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(
+          const Key('admin-section-spotifyAccount'),
+          skipOffstage: false,
+        ),
+      );
+      await settle(tester);
+      await tester.tap(
+        find.byKey(
+          const Key('admin-section-spotifyAccount'),
+          skipOffstage: false,
+        ),
+      );
+      await settle(tester);
       await tester.tap(find.byKey(const Key('spotify-unlink')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('admin-section-spotifyRoom')));
-      await tester.pumpAndSettle();
+      await settle(tester);
+      await tester.ensureVisible(
+        find.byKey(const Key('admin-section-spotifyRoom'), skipOffstage: false),
+      );
+      await settle(tester);
+      await tester.tap(
+        find.byKey(const Key('admin-section-spotifyRoom'), skipOffstage: false),
+      );
+      await settle(tester);
       expect(find.byKey(const Key('spotify-device')), findsNothing);
       expect(find.byKey(const Key('spotify-link-first')), findsOneWidget);
     });
@@ -585,7 +626,7 @@ void main() {
           more?.call(b);
         },
       );
-      await tester.pumpAndSettle();
+      await settle(tester);
       await goLive(tester, browser.transports.single);
       return browser;
     }

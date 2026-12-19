@@ -91,10 +91,12 @@ class JoinRequestsSheet extends ConsumerStatefulWidget {
     super.key,
     required this.roomId,
     required this.poller,
+    this.title = true,
   });
 
   final String roomId;
   final JoinRequestsPoller poller;
+  final bool title;
 
   @override
   ConsumerState<JoinRequestsSheet> createState() => _JoinRequestsSheetState();
@@ -146,9 +148,10 @@ class _JoinRequestsSheetState extends ConsumerState<JoinRequestsSheet> {
       child: ValueListenableBuilder(
         valueListenable: widget.poller,
         builder: (context, state, _) => ListView(
-          shrinkWrap: true,
+          shrinkWrap: widget.title,
           children: [
-            ListTile(title: Text('Waiting to join', style: text.titleLarge)),
+            if (widget.title)
+              ListTile(title: Text('Waiting to join', style: text.titleLarge)),
             if (_message != null)
               ListTile(
                 key: const Key('join-requests-message'),

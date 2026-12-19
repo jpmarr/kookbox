@@ -166,6 +166,9 @@ class FakeBrowser implements Browser {
   @override
   String get deviceLabel => 'Test';
 
+  @override
+  List<String> timeZones = const ['Europe/London', 'America/New_York'];
+
   void on(
     String route,
     ApiResponse Function(Map<String, Object?>? body) handler,

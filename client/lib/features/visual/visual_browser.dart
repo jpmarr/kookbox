@@ -28,6 +28,9 @@ class VisualBrowser implements Browser {
   String get deviceLabel => 'visual';
 
   @override
+  List<String> get timeZones => _real.timeZones;
+
+  @override
   Transport connect(Uri url) => throw UnsupportedError('no sockets');
 
   @override

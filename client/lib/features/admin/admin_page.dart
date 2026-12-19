@@ -12,12 +12,16 @@ import '../../ui/room_theme_sync.dart';
 import '../signin/signed_out.dart';
 import 'events_tab.dart';
 import 'filler_tab.dart';
+import 'general_section.dart';
+import 'join_requests_section.dart';
+import 'members_section.dart';
 import 'spotify_section.dart';
 import 'tags_tab.dart';
 import 'theme_tab.dart';
 
 enum AdminGroup {
   room('Room'),
+  people('People'),
   server('Server');
 
   const AdminGroup(this.label);
@@ -25,10 +29,13 @@ enum AdminGroup {
 }
 
 enum AdminSection {
+  general('General & joining', Icons.tune, AdminGroup.room),
   theme('Theme', Icons.palette, AdminGroup.room),
   events('Events', Icons.event, AdminGroup.room),
   filler('Filler', Icons.queue_music, AdminGroup.room),
   spotifyRoom('Spotify in this room', Icons.music_note, AdminGroup.room),
+  members('Members', Icons.people, AdminGroup.people),
+  joinRequests('Join requests', Icons.person_add_alt, AdminGroup.people),
   spotifyAccount('Spotify account', Icons.link, AdminGroup.server),
   tags('Library tags', Icons.sell, AdminGroup.server);
 
@@ -38,16 +45,46 @@ enum AdminSection {
   final AdminGroup group;
 
   static AdminSection parse(String? s) =>
-      values.where((t) => t.name == s).firstOrNull ?? theme;
+      values.where((t) => t.name == s).firstOrNull ?? general;
 }
 
-String adminPath(String roomId, {AdminSection section = AdminSection.theme}) =>
-    Uri(
-      path: '/admin/${Uri.encodeComponent(roomId)}',
-      queryParameters: section == AdminSection.theme
-          ? null
-          : {'section': section.name},
-    ).toString();
+String adminPath(
+  String roomId, {
+  AdminSection section = AdminSection.general,
+  String? user,
+}) {
+  final query = {
+    if (section != AdminSection.general) 'section': section.name,
+    if (section == AdminSection.members && user != null) 'user': user,
+  };
+  return Uri(
+    path: '/admin/${Uri.encodeComponent(roomId)}',
+    queryParameters: query.isEmpty ? null : query,
+  ).toString();
+}
+
+List<AdminSection> adminSections(
+  SessionState session,
+  String roomId, {
+  bool spotify = false,
+}) {
+  bool may(String perm) => session.serverOwner || session.may(roomId, perm);
+  return [
+    if (may('manage_room')) ...[
+      AdminSection.general,
+      AdminSection.theme,
+      AdminSection.events,
+      AdminSection.filler,
+      if (spotify) AdminSection.spotifyRoom,
+    ],
+    if (may('manage_members')) AdminSection.members,
+    if (may('invite')) AdminSection.joinRequests,
+    if (session.serverOwner) ...[
+      AdminSection.spotifyAccount,
+      AdminSection.tags,
+    ],
+  ];
+}
 
 Future<bool> confirmLeavingAdmin(BuildContext context) async =>
     await _AdminPageState._open?._confirmLeave() ?? true;
@@ -63,12 +100,14 @@ class AdminPage extends ConsumerStatefulWidget {
   const AdminPage({
     super.key,
     required this.roomId,
-    this.section = AdminSection.theme,
+    this.section = AdminSection.general,
+    this.user,
     this.spotifyResult,
   });
 
   final String roomId;
   final AdminSection section;
+  final String? user;
   final String? spotifyResult;
 
   @override
@@ -159,18 +198,11 @@ class _AdminPageState extends ConsumerState<AdminPage> {
     final spotify = manage
         ? ref.watch(roomSpotifyProvider(roomId)).value
         : null;
-    final sections = [
-      if (manage) ...[
-        AdminSection.theme,
-        AdminSection.events,
-        AdminSection.filler,
-        if (spotify?.configured ?? false) AdminSection.spotifyRoom,
-      ],
-      if (session.serverOwner) ...[
-        AdminSection.spotifyAccount,
-        AdminSection.tags,
-      ],
-    ];
+    final sections = adminSections(
+      session,
+      roomId,
+      spotify: spotify?.configured ?? false,
+    );
     final roomPath = '/room/${Uri.encodeComponent(roomId)}';
     final roomName = _roomName(session, roomId);
     final t = context.tokens;
@@ -261,11 +293,16 @@ class _AdminPageState extends ConsumerState<AdminPage> {
         for (final s in sections)
           if (!_opened.contains(s) ||
               s != section &&
-                  (s == AdminSection.spotifyRoom ||
+                  (s == AdminSection.joinRequests ||
+                      s == AdminSection.spotifyRoom ||
                       s == AdminSection.spotifyAccount))
             const SizedBox.shrink()
           else
             switch (s) {
+              AdminSection.general => GeneralSection(
+                key: ValueKey(roomId),
+                roomId: roomId,
+              ),
               AdminSection.theme => ThemeTab(roomId: roomId, dirty: _dirty),
               AdminSection.events => EventsTab(
                 roomId: roomId,
@@ -285,6 +322,15 @@ class _AdminPageState extends ConsumerState<AdminPage> {
                 key: ValueKey('spotify-account-$roomId'),
                 roomId: roomId,
                 part: SpotifyPart.account,
+              ),
+              AdminSection.members => MembersSection(
+                key: ValueKey(roomId),
+                roomId: roomId,
+                user: widget.user,
+              ),
+              AdminSection.joinRequests => JoinRequestsSection(
+                key: ValueKey(roomId),
+                roomId: roomId,
               ),
               AdminSection.tags => TagsTab(roomId: roomId),
             },
@@ -357,7 +403,7 @@ class _AdminMenu extends ConsumerWidget {
     final rooms = {
       roomId: _roomName(session, roomId),
       for (final r in session.rooms)
-        if (session.serverOwner || r.permissions.contains('manage_room'))
+        if (adminSections(session, r.slug).isNotEmpty)
           r.slug: _roomName(session, r.slug),
     };
     final roomLabel = Text(

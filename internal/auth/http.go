@@ -7,6 +7,7 @@ import (
 	"errors"
 	"mime"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -409,7 +410,10 @@ func (s *Service) serveRotateStreamKey(w http.ResponseWriter, r *http.Request, p
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"key": key})
+	writeJSON(w, http.StatusOK, map[string]string{
+		"key": key,
+		"url": s.absURL("/rooms/" + url.PathEscape(r.PathValue("room")) + "/stream.mp3?k=" + key),
+	})
 }
 
 func (s *Service) serveDevSignIn(w http.ResponseWriter, r *http.Request) {

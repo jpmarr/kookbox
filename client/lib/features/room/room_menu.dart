@@ -9,7 +9,6 @@ enum RoomMenuItem {
   openDisplay,
   handoff,
   devices,
-  joinSettings,
   admin,
   signOut,
 }
@@ -130,8 +129,6 @@ class _RoomMenuState extends ConsumerState<RoomMenu> {
           _entry(RoomMenuItem.handoff, Icons.devices, 'Add another device'),
         if (items.contains(RoomMenuItem.devices))
           _entry(RoomMenuItem.devices, Icons.key, 'My devices & passkeys'),
-        if (items.contains(RoomMenuItem.joinSettings))
-          _entry(RoomMenuItem.joinSettings, Icons.qr_code, 'Join QR settings'),
         if (items.contains(RoomMenuItem.admin))
           _entry(RoomMenuItem.admin, Icons.admin_panel_settings, 'Admin ↗'),
         if (items.contains(RoomMenuItem.signOut)) ...[

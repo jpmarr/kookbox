@@ -83,6 +83,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             child: AdminPage(
               roomId: id,
               section: AdminSection.parse(q['section'] ?? q['tab']),
+              user: q['user'],
               spotifyResult: q['spotify'],
             ),
           );
