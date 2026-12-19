@@ -238,7 +238,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                       ],
                       if (session.may(roomId, 'manage_room'))
                         RoomMenuItem.joinSettings,
-                      if (manage) RoomMenuItem.theme,
+                      if (manage) RoomMenuItem.admin,
                       if (session.serverOwner ||
                           spotify != null &&
                               spotify.configured &&
@@ -260,7 +260,10 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                         context,
                         roomId,
                       ),
-                      RoomMenuItem.theme => context.go(adminPath(roomId)),
+                      RoomMenuItem.admin =>
+                        ref
+                            .read(browserProvider)
+                            .openExternal(adminPath(roomId)),
                       RoomMenuItem.spotify =>
                         showSpotifySettings(
                           context,
