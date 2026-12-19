@@ -1,4 +1,3 @@
-/// How many of a selection's tracks carry a tag.
 enum TagState { none, some, all }
 
 final _slugJunk = RegExp(r'[^a-z0-9]+');

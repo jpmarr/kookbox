@@ -30,7 +30,6 @@ class FakeTransport implements Transport {
   @override
   Stream<Uint8List> get frames => _frames.stream;
 
-  /// Answers the commands it returns a result for, as the server would.
   Result? Function(Command)? answer = (c) =>
       c.hasListTags() ? Result(listTags: ListTagsResult()) : null;
 

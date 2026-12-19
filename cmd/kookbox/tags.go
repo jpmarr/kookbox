@@ -30,9 +30,8 @@ type tagStore interface {
 }
 
 type tagger struct {
-	st     tagStore
-	access *auth.Access
-	// changed tells every room the tags changed.
+	st      tagStore
+	access  *auth.Access
 	changed func()
 	log     *slog.Logger
 	now     func() time.Time
@@ -68,7 +67,6 @@ func tagName(name string) *kookboxv1.Error {
 	return nil
 }
 
-// done announces a successful write, or maps its error.
 func (t *tagger) done(err error, what string) *kookboxv1.Error {
 	if err == nil && t.changed != nil {
 		t.changed()

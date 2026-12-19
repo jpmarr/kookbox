@@ -12,7 +12,6 @@ import '../../state/providers.dart';
 import '../../theme/core_tokens.dart';
 import 'admin_ui.dart';
 
-/// The library's tags, refetched when the room says they changed.
 final libraryTagsProvider = FutureProvider.autoDispose
     .family<List<pb.LibraryTag>, String>((ref, roomId) {
       ref.watch(roomJoinsProvider(roomId));
