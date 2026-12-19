@@ -258,6 +258,41 @@ func (s *Service) serveClaimPairing(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"room": slug})
 }
 
+func (s *Service) serveSelfPairDisplay(w http.ResponseWriter, r *http.Request, p Principal) {
+	if !s.claims.allow("ip:"+ClientIP(r, s.cfg.TrustedProxies), s.now()) {
+		s.fail(w, ErrRateLimited)
+		return
+	}
+	var body struct {
+		Room  string `json:"room"`
+		As    string `json:"as"`
+		Force bool   `json:"force"`
+	}
+	if err := decode(w, r, &body); err != nil {
+		s.fail(w, err)
+		return
+	}
+	room, err := s.RoomID(r.Context(), body.Room)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	j, err := s.SelfPairDisplay(r.Context(), p, room, body.As, body.Force)
+	switch {
+	case errors.Is(err, errLastSignIn):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "this is the last way to sign in to your account", "lastSignIn": true})
+		return
+	case errors.Is(err, errSignedInChanged):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "you are signed in as someone else now"})
+		return
+	case err != nil:
+		s.fail(w, err)
+		return
+	}
+	s.setCookie(w, j.Token, int(sessionTTL.Seconds()))
+	writeJSON(w, http.StatusOK, map[string]string{"room": body.Room})
+}
+
 func (s *Service) serveJoinCode(w http.ResponseWriter, r *http.Request, p Principal, room int64) {
 	c, err := s.JoinCode(r.Context(), p, room)
 	if err != nil {

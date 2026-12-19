@@ -182,6 +182,10 @@ It is the 2008 feel in a 2026 form: dark, lit by the album, with gel kept for th
 
 - This is the same Flutter app, on route `/display`. It runs full-screen on the box next to the speakers (a TV, a Pi touchscreen, an old tablet), signed in with a **display device** session.
 - It shows now-playing at large scale, the upcoming queue, poll pies, toasts, event FX and the **rotating join QR** ([ADR-0006](adr/0006-auth-device-links-and-qr.md)).
+- **Becoming a display.** A browser that isn't signed in pairs with a code that a signed-in member approves. Members who may pair (Invite, and a grant cap of at least listener) instead see *Turn this browser into a display* on the room header's TV button (`self_pair_dialog.dart`).
+  - One confirm calls `POST /api/display/pair/self`. `Session.becomeDisplay` then checks that the refreshed session is a display of that room and goes to `/display`.
+  - While the swap runs, `becomingDisplay` stops the revoked room connection (close 4003) from reading as a sign-out.
+  - A 409 with `lastSignIn` means no other device or passkey can sign in to the account. The dialog then asks again, offering *Add another device* when handoff is available, and retries with `force`.
 - It doubles as the **browser speaker**: it plays `/rooms/{id}/stream.mp3`, and starts by itself unless someone pressed "Stop speaker" on that device.
   - Chrome's autoplay policy usually refuses that start. The display then asks for a tap, and any click, touch or key press on the page starts it. Safari always needs the tap.
   - A kiosk avoids the tap with Chrome's autoplay flag: see the [display kiosk guide](guides/display-kiosk.md). On a Pi: `chromium --kiosk --autoplay-policy=no-user-gesture-required http://localhost:8080/display`.
