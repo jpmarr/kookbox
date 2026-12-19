@@ -32,7 +32,8 @@ String importOutcome(PlaylistImport i) => switch (i.state) {
   PlaylistImportState.done => 'Imported. ${importSummary(i)}',
   PlaylistImportState.cancelled => 'Stopped. ${importSummary(i)}',
   PlaylistImportState.failed => '${i.error}. ${importSummary(i)}',
-  PlaylistImportState.running || PlaylistImportState.idle => '',
+  PlaylistImportState.running ||
+  PlaylistImportState.idle => 'Still importing in the background.',
 };
 
 /// Starts adding the rest of a library album from Spotify and waits for that import to finish.

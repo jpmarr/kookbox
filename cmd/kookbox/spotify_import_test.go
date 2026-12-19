@@ -311,11 +311,11 @@ func TestSpotifyAlbumImportAddsTheRest(t *testing.T) {
 		t.Fatalf("start: %d %v", code, out)
 	}
 	got := f.waitImport()
-	if got["state"] != "done" || got["added"] != 1.0 || got["existing"] != 1.0 || got["skipped"] != 1.0 {
+	if got["state"] != "done" || got["added"] != 2.0 || got["existing"] != 1.0 || got["skipped"] != 1.0 {
 		t.Fatalf("import = %v", got)
 	}
 	var n int
-	if err := f.st.DB.QueryRowContext(ctx, `SELECT count(*) FROM tracks WHERE album_id = ? AND admitted = 1`, album).Scan(&n); err != nil || n != 2 {
+	if err := f.st.DB.QueryRowContext(ctx, `SELECT count(*) FROM tracks WHERE album_id = ? AND admitted = 1`, album).Scan(&n); err != nil || n != 3 {
 		t.Fatalf("album tracks %d %v", n, err)
 	}
 	var isrc string

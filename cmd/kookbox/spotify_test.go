@@ -194,6 +194,8 @@ func fakeSpotifyAPI(t *testing.T, dev *fakeConnect) *httptest.Server {
 		writeAPI(w, http.StatusOK, map[string]any{"items": []any{
 			map[string]any{"id": testTrackID, "name": "Never", "duration_ms": 213560, "track_number": 1, "disc_number": 1, "artists": rick},
 			map[string]any{"id": importTrackID(901), "name": "Gonna", "duration_ms": 200000, "track_number": 2, "disc_number": 1, "artists": rick},
+			map[string]any{"id": importTrackID(903), "name": "Duet", "duration_ms": 200000, "track_number": 4, "disc_number": 1,
+				"artists": []any{map[string]any{"name": "Rick"}, map[string]any{"name": "Guest"}}},
 			map[string]any{"id": importTrackID(902), "name": "Gone", "track_number": 3, "disc_number": 1, "artists": rick, "is_playable": false},
 		}, "next": nil})
 	})

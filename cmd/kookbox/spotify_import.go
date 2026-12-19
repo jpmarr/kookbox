@@ -217,7 +217,11 @@ func (s *spotifyService) importAlbum(w http.ResponseWriter, r *http.Request, p a
 		return
 	}
 	pages := func(ctx context.Context, offset int) ([]source.Track, int, bool, error) {
-		return s.acct.AlbumItems(ctx, al, offset)
+		tracks, skipped, more, err := s.acct.AlbumItems(ctx, al, offset)
+		for i := range tracks {
+			tracks[i].AlbumArtist = hits[0].ArtistName.String
+		}
+		return tracks, skipped, more, err
 	}
 	s.startImport(w, al.Name, al.Tracks, pages, nil, p.UserID)
 }
