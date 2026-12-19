@@ -238,7 +238,6 @@ class SpotifyPlaylistPage {
   final List<SpotifyPlaylist> playlists;
   final bool more;
 
-  /// The offset of the page after this one.
   final int next;
 }
 

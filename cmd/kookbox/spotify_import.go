@@ -30,7 +30,6 @@ type playlistSource interface {
 	PlaylistItems(ctx context.Context, id string, offset int) ([]source.Track, int, bool, error)
 }
 
-// playlistImporter runs one Spotify playlist import at a time.
 type playlistImporter struct {
 	acct            playlistSource
 	st              *store.Store
@@ -83,7 +82,6 @@ func newPlaylistImporter(acct playlistSource, st *store.Store, log *slog.Logger,
 	return &playlistImporter{acct: acct, st: st, log: log, libraryChanged: libraryChanged, now: time.Now, job: importJSON{State: importIdle}}
 }
 
-// playlistReason explains a playlist error to the host, or "" for an unexpected one.
 func (s *spotifyService) playlistReason(err error) (int, string) {
 	switch {
 	case errors.Is(err, spotify.ErrNotOwnPlaylist):
@@ -224,10 +222,9 @@ func (im *playlistImporter) start(pl spotify.Playlist, tags []string, by string)
 	return im.job, true
 }
 
-// stop cancels any running import and waits for it to finish.
 func (im *playlistImporter) stop() { im.stopJob(0) }
 
-// stopJob cancels import id (any, for 0) if it is running, and waits for it to finish.
+// stopJob cancels import id, or any for 0, and waits for it.
 func (im *playlistImporter) stopJob(id int64) bool {
 	im.mu.Lock()
 	cancel, done := im.cancel, im.done

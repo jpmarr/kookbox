@@ -18,7 +18,6 @@ const (
 	itemsPage    = 100
 )
 
-// Playlist errors.
 var (
 	// ErrNotOwnPlaylist: Spotify only shares the items of playlists the linked account owns or collaborates on.
 	ErrNotOwnPlaylist = errors.New("spotify: not the linked account's playlist")
