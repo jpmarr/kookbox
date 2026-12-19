@@ -256,6 +256,7 @@ void main() {
   testWidgets('the menu groups sections and keeps drafts across them', (
     tester,
   ) async {
+    wide(tester);
     final browser = await openAdmin(tester);
     expect(find.text('ROOM'), findsOneWidget);
     expect(find.text('SERVER'), findsOneWidget);

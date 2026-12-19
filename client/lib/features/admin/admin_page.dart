@@ -13,6 +13,7 @@ import 'filler_tab.dart';
 import 'general_section.dart';
 import 'join_requests_section.dart';
 import 'members_section.dart';
+import 'policy_section.dart';
 import 'tags_tab.dart';
 import 'theme_tab.dart';
 
@@ -32,6 +33,7 @@ enum AdminSection {
   filler('Filler', Icons.queue_music, AdminGroup.room),
   members('Members', Icons.people, AdminGroup.people),
   joinRequests('Join requests', Icons.person_add_alt, AdminGroup.people),
+  quotas('Quotas & time windows', Icons.schedule, AdminGroup.people),
   tags('Library tags', Icons.sell, AdminGroup.server);
 
   const AdminSection(this.label, this.icon, this.group);
@@ -69,6 +71,7 @@ List<AdminSection> adminSections(SessionState session, String roomId) {
     ],
     if (may('manage_members')) AdminSection.members,
     if (may('invite')) AdminSection.joinRequests,
+    if (may('manage_room')) AdminSection.quotas,
     if (session.serverOwner) AdminSection.tags,
   ];
 }
@@ -104,6 +107,7 @@ class _AdminPageState extends ConsumerState<AdminPage> {
   final _dirty = ValueNotifier(false);
   final _formDirty = ValueNotifier(false);
   final _fillerDirty = ValueNotifier(false);
+  final _policyDirty = ValueNotifier(false);
   final _opened = <AdminSection>{};
 
   @override
@@ -118,11 +122,15 @@ class _AdminPageState extends ConsumerState<AdminPage> {
     _dirty.dispose();
     _formDirty.dispose();
     _fillerDirty.dispose();
+    _policyDirty.dispose();
     super.dispose();
   }
 
   Future<bool> _confirmLeave() async {
-    if (!_dirty.value && !_formDirty.value && !_fillerDirty.value) {
+    if (!_dirty.value &&
+        !_formDirty.value &&
+        !_fillerDirty.value &&
+        !_policyDirty.value) {
       return true;
     }
     if (!ref.read(sessionProvider).signedIn) return true;
@@ -135,7 +143,9 @@ class _AdminPageState extends ConsumerState<AdminPage> {
               ? "The room theme draft hasn't been saved."
               : _formDirty.value
               ? "The event you're editing hasn't been saved."
-              : "The filler tags haven't been saved.",
+              : _fillerDirty.value
+              ? "The filler tags haven't been saved."
+              : "The quota rules haven't been saved.",
         ),
         actions: [
           TextButton(
@@ -279,6 +289,12 @@ class _AdminPageState extends ConsumerState<AdminPage> {
               AdminSection.joinRequests => JoinRequestsSection(
                 key: ValueKey(roomId),
                 roomId: roomId,
+              ),
+              AdminSection.quotas => PolicySection(
+                key: ValueKey(roomId),
+                roomId: roomId,
+                dirty: _policyDirty,
+                active: s == section,
               ),
               AdminSection.tags => TagsTab(roomId: roomId),
             },

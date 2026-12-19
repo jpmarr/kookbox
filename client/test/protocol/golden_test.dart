@@ -726,7 +726,10 @@ Map<String, Envelope> goldens() => {
     Event(roomId: 'room-1', atUnixMs: atMs, tagsChanged: TagsChanged()),
   ),
   'command_get_policies': command(
-    Command(id: 'c34', getPolicies: GetPolicies(previewUserId: 'u-2')),
+    Command(
+      id: 'c34',
+      getPolicies: GetPolicies(previewUserId: 'u-2'),
+    ),
   ),
   'result_ok_get_policies': result(
     Result(

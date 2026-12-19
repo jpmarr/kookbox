@@ -327,7 +327,7 @@ func goldens() map[string]*kookboxv1.Envelope {
 		"result_ok_set_room_tag_filter": result(&kookboxv1.Result{CommandId: "c33", Outcome: &kookboxv1.Result_SetRoomTagFilter{SetRoomTagFilter: &kookboxv1.RoomTagFilterResult{
 			Only: []string{"kids"}, Never: []string{"loud"},
 		}}}),
-		"event_tags_changed": event(&kookboxv1.Event{RoomId: "room-1", AtUnixMs: atMs, Body: &kookboxv1.Event_TagsChanged{TagsChanged: &kookboxv1.TagsChanged{}}}),
+		"event_tags_changed":   event(&kookboxv1.Event{RoomId: "room-1", AtUnixMs: atMs, Body: &kookboxv1.Event_TagsChanged{TagsChanged: &kookboxv1.TagsChanged{}}}),
 		"command_get_policies": command(&kookboxv1.Command{Id: "c34", Kind: &kookboxv1.Command_GetPolicies{GetPolicies: &kookboxv1.GetPolicies{PreviewUserId: "u-2"}}}),
 		"result_ok_get_policies": result(&kookboxv1.Result{CommandId: "c34", Outcome: &kookboxv1.Result_GetPolicies{GetPolicies: &kookboxv1.GetPoliciesResult{
 			Policies: []*kookboxv1.ScopedPolicy{
