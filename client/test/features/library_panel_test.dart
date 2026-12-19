@@ -1507,6 +1507,57 @@ void main() {
     expect(ink('New'), isNot(t.color(Tk.accent)));
   });
 
+  testWidgets('neo-gel tree rows sit flat, tinted only when selected', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(600, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpSkinned(
+      tester,
+      Builder(
+        builder: (context) => Column(
+          children: [
+            for (final (kind, selected) in [
+              (LibraryRowKind.artist, null),
+              (LibraryRowKind.album, null),
+              (LibraryRowKind.track, false),
+              (LibraryRowKind.track, true),
+            ])
+              SizedBox(
+                height: 52,
+                child: context.skin.libraryRow(
+                  context,
+                  LibraryRowData(
+                    kind: kind,
+                    title: '$kind $selected',
+                    selected: selected,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    expect(find.byType(GlassPanel), findsNothing);
+    Color? fill(String title) =>
+        (tester
+                    .widget<DecoratedBox>(
+                      find
+                          .ancestor(
+                            of: find.text(title),
+                            matching: find.byType(DecoratedBox),
+                          )
+                          .first,
+                    )
+                    .decoration
+                as BoxDecoration)
+            .color;
+    expect(fill('${LibraryRowKind.artist} null'), isNull);
+    expect(fill('${LibraryRowKind.track} false'), isNull);
+    expect(fill('${LibraryRowKind.track} true'), isNotNull);
+  });
+
   group('ratings', () {
     testWidgets('rating chips filter the tree and the search', (tester) async {
       final server = await _tree(tester, [_artist('1', 'Abba')]);

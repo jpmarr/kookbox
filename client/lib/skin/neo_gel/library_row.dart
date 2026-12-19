@@ -123,7 +123,6 @@ class NeoGelLibraryRow extends StatelessWidget {
     final fixed =
         20.0 +
         20 * d.depth +
-        2 +
         16 +
         42 +
         (d.stars > 0 ? 48 : 0) +
@@ -206,6 +205,7 @@ class NeoGelLibraryRow extends StatelessWidget {
       );
     }
 
+    final radius = BorderRadius.circular(t.number(Tk.radiusTile));
     return Padding(
       padding: EdgeInsets.fromLTRB(
         (compact ? 6.0 : 10.0) + (compact ? 12 : 20) * d.depth,
@@ -213,19 +213,15 @@ class NeoGelLibraryRow extends StatelessWidget {
         compact ? 6 : 10,
         2,
       ),
-      child: GlassPanel(
-        radius: t.number(Tk.radiusTile),
-        fill: selected ? .12 : (top ? .06 : .035),
-        rim: banned ? .0 : (top ? .08 : .05),
-        rimColor: banned
-            ? t.color(Tk.danger).withValues(alpha: .45)
-            : selected
-            ? t.color(Tk.accent).withValues(alpha: .6)
-            : null,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          color: selected ? t.color(Tk.accent).withValues(alpha: .14) : null,
+        ),
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
-            borderRadius: BorderRadius.circular(t.number(Tk.radiusTile)),
+            borderRadius: radius,
             onTap: d.onTap,
             hoverColor: glassWhite(t, .05),
             child: Padding(
