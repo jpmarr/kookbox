@@ -328,6 +328,28 @@ func goldens() map[string]*kookboxv1.Envelope {
 			Only: []string{"kids"}, Never: []string{"loud"},
 		}}}),
 		"event_tags_changed": event(&kookboxv1.Event{RoomId: "room-1", AtUnixMs: atMs, Body: &kookboxv1.Event_TagsChanged{TagsChanged: &kookboxv1.TagsChanged{}}}),
+		"command_get_policies": command(&kookboxv1.Command{Id: "c34", Kind: &kookboxv1.Command_GetPolicies{GetPolicies: &kookboxv1.GetPolicies{PreviewUserId: "u-2"}}}),
+		"result_ok_get_policies": result(&kookboxv1.Result{CommandId: "c34", Outcome: &kookboxv1.Result_GetPolicies{GetPolicies: &kookboxv1.GetPoliciesResult{
+			Policies: []*kookboxv1.ScopedPolicy{
+				{Permission: "request_track", Spec: &kookboxv1.PolicySpec{Rules: []*kookboxv1.PolicyRule{{}}}, Scope: &kookboxv1.ScopedPolicy_RoomDefault{RoomDefault: true}},
+				{Permission: "skip", Spec: &kookboxv1.PolicySpec{Rules: []*kookboxv1.PolicyRule{{
+					Days:       []kookboxv1.Weekday{kookboxv1.Weekday_WEEKDAY_SATURDAY},
+					FromMinute: proto.Uint32(480), ToMinute: proto.Uint32(1050),
+					QuotaCount: proto.Uint32(2), QuotaWindowMinutes: proto.Uint32(60),
+				}}}, Scope: &kookboxv1.ScopedPolicy_Role{Role: "listener"}},
+				{Permission: "vote", Spec: &kookboxv1.PolicySpec{Rules: []*kookboxv1.PolicyRule{{Deny: true}}}, Scope: &kookboxv1.ScopedPolicy_UserId{UserId: "u-2"}},
+			},
+			TimeZone: "Europe/London",
+			NowLocal: "2026-12-18T15:12",
+			Preview: &kookboxv1.PolicyPreview{
+				Role: "listener",
+				Window: &kookboxv1.PolicyWindow{Windows: []*kookboxv1.PermissionWindow{
+					{Permission: "request_track", Allowed: true, Limited: true, Remaining: 1, Limit: 2, WindowMinutes: 60, ResetsAtUnixMs: proto.Int64(atMs)},
+					{Permission: "skip"},
+				}},
+				Sources: []string{"role", ""},
+			},
+		}}}),
 		"result_ok_search_rated": result(&kookboxv1.Result{CommandId: "c15", Outcome: &kookboxv1.Result_Search{
 			Search: &kookboxv1.SearchResult{Groups: []*kookboxv1.SearchGroup{
 				{Source: "library", Label: "Library", Status: kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_OK, Tracks: []*kookboxv1.Track{

@@ -725,6 +725,63 @@ Map<String, Envelope> goldens() => {
   'event_tags_changed': event(
     Event(roomId: 'room-1', atUnixMs: atMs, tagsChanged: TagsChanged()),
   ),
+  'command_get_policies': command(
+    Command(id: 'c34', getPolicies: GetPolicies(previewUserId: 'u-2')),
+  ),
+  'result_ok_get_policies': result(
+    Result(
+      commandId: 'c34',
+      getPolicies: GetPoliciesResult(
+        policies: [
+          ScopedPolicy(
+            permission: 'request_track',
+            spec: PolicySpec(rules: [PolicyRule()]),
+            roomDefault: true,
+          ),
+          ScopedPolicy(
+            permission: 'skip',
+            spec: PolicySpec(
+              rules: [
+                PolicyRule(
+                  days: [Weekday.WEEKDAY_SATURDAY],
+                  fromMinute: 480,
+                  toMinute: 1050,
+                  quotaCount: 2,
+                  quotaWindowMinutes: 60,
+                ),
+              ],
+            ),
+            role: 'listener',
+          ),
+          ScopedPolicy(
+            permission: 'vote',
+            spec: PolicySpec(rules: [PolicyRule(deny: true)]),
+            userId: 'u-2',
+          ),
+        ],
+        timeZone: 'Europe/London',
+        nowLocal: '2026-12-18T15:12',
+        preview: PolicyPreview(
+          role: 'listener',
+          window: PolicyWindow(
+            windows: [
+              PermissionWindow(
+                permission: 'request_track',
+                allowed: true,
+                limited: true,
+                remaining: 1,
+                limit: 2,
+                windowMinutes: 60,
+                resetsAtUnixMs: atMs,
+              ),
+              PermissionWindow(permission: 'skip'),
+            ],
+          ),
+          sources: ['role', ''],
+        ),
+      ),
+    ),
+  ),
 };
 
 const unknownFixtures = {'event_unknown_body', 'event_queue_op_unknown'};

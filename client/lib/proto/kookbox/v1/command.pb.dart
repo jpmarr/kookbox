@@ -16,6 +16,7 @@ import 'package:fixnum/fixnum.dart' as $fixnum;
 import 'package:protobuf/protobuf.dart' as $pb;
 
 import 'command.pbenum.dart';
+import 'event.pb.dart' as $1;
 import 'model.pb.dart' as $0;
 
 export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
@@ -54,6 +55,7 @@ enum Command_Kind {
   setTagSeasonal,
   getRoomTagFilter,
   setRoomTagFilter,
+  getPolicies,
   notSet
 }
 
@@ -91,6 +93,7 @@ class Command extends $pb.GeneratedMessage {
     SetTagSeasonal? setTagSeasonal,
     GetRoomTagFilter? getRoomTagFilter,
     SetRoomTagFilter? setRoomTagFilter,
+    GetPolicies? getPolicies,
   }) {
     final result = Command._();
     if (id != null) result.id = id;
@@ -125,6 +128,7 @@ class Command extends $pb.GeneratedMessage {
     if (setTagSeasonal != null) result.setTagSeasonal = setTagSeasonal;
     if (getRoomTagFilter != null) result.getRoomTagFilter = getRoomTagFilter;
     if (setRoomTagFilter != null) result.setRoomTagFilter = setRoomTagFilter;
+    if (getPolicies != null) result.getPolicies = getPolicies;
     return result;
   }
 
@@ -169,6 +173,7 @@ class Command extends $pb.GeneratedMessage {
     39: Command_Kind.setTagSeasonal,
     40: Command_Kind.getRoomTagFilter,
     41: Command_Kind.setRoomTagFilter,
+    42: Command_Kind.getPolicies,
     0: Command_Kind.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -206,7 +211,8 @@ class Command extends $pb.GeneratedMessage {
       38,
       39,
       40,
-      41
+      41,
+      42
     ])
     ..aOS(1, _omitFieldNames ? '' : 'id')
     ..aOM<JoinRoom>(10, _omitFieldNames ? '' : 'joinRoom',
@@ -271,6 +277,8 @@ class Command extends $pb.GeneratedMessage {
         subBuilder: GetRoomTagFilter.$_createMessage)
     ..aOM<SetRoomTagFilter>(41, _omitFieldNames ? '' : 'setRoomTagFilter',
         subBuilder: SetRoomTagFilter.$_createMessage)
+    ..aOM<GetPolicies>(42, _omitFieldNames ? '' : 'getPolicies',
+        subBuilder: GetPolicies.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -324,6 +332,7 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(39)
   @$pb.TagNumber(40)
   @$pb.TagNumber(41)
+  @$pb.TagNumber(42)
   Command_Kind whichKind() => _Command_KindByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -356,6 +365,7 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(39)
   @$pb.TagNumber(40)
   @$pb.TagNumber(41)
+  @$pb.TagNumber(42)
   void clearKind() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -708,6 +718,17 @@ class Command extends $pb.GeneratedMessage {
   void clearSetRoomTagFilter() => $_clearField(41);
   @$pb.TagNumber(41)
   SetRoomTagFilter ensureSetRoomTagFilter() => $_ensure(31);
+
+  @$pb.TagNumber(42)
+  GetPolicies get getPolicies => $_getN(32);
+  @$pb.TagNumber(42)
+  set getPolicies(GetPolicies value) => $_setField(42, value);
+  @$pb.TagNumber(42)
+  $core.bool hasGetPolicies() => $_has(32);
+  @$pb.TagNumber(42)
+  void clearGetPolicies() => $_clearField(42);
+  @$pb.TagNumber(42)
+  GetPolicies ensureGetPolicies() => $_ensure(32);
 }
 
 /// An empty epoch or a zero last_seq asks for a Snapshot.
@@ -3013,6 +3034,363 @@ class SetPolicy extends $pb.GeneratedMessage {
   void clearClear_22() => $_clearField(22);
 }
 
+/// Every stored quota policy in the room; needs manage_room. preview_user_id also evaluates that person's saved
+/// policies now.
+class GetPolicies extends $pb.GeneratedMessage {
+  factory GetPolicies({
+    $core.String? previewUserId,
+  }) {
+    final result = GetPolicies._();
+    if (previewUserId != null) result.previewUserId = previewUserId;
+    return result;
+  }
+
+  GetPolicies._();
+
+  factory GetPolicies.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetPolicies()..mergeFromBuffer(data, registry);
+  factory GetPolicies.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetPolicies()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GetPolicies',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: GetPolicies.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'previewUserId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetPolicies clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetPolicies copyWith(void Function(GetPolicies) updates) =>
+      super.copyWith((message) => updates(message as GetPolicies))
+          as GetPolicies;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use GetPolicies() / GetPolicies.new instead')
+  static GetPolicies create() => GetPolicies._();
+  static $pb.GeneratedMessage $_createMessage() => GetPolicies._();
+  @$core.override
+  GetPolicies createEmptyInstance() => GetPolicies._();
+  @$core.pragma('dart2js:noInline')
+  static GetPolicies getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<GetPolicies>(
+          GetPolicies.$_createMessage);
+  static GetPolicies? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get previewUserId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set previewUserId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasPreviewUserId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearPreviewUserId() => $_clearField(1);
+}
+
+/// time_zone and now_local as in ListRoomEventsResult.
+class GetPoliciesResult extends $pb.GeneratedMessage {
+  factory GetPoliciesResult({
+    $core.Iterable<ScopedPolicy>? policies,
+    $core.String? timeZone,
+    $core.String? nowLocal,
+    PolicyPreview? preview,
+  }) {
+    final result = GetPoliciesResult._();
+    if (policies != null) result.policies.addAll(policies);
+    if (timeZone != null) result.timeZone = timeZone;
+    if (nowLocal != null) result.nowLocal = nowLocal;
+    if (preview != null) result.preview = preview;
+    return result;
+  }
+
+  GetPoliciesResult._();
+
+  factory GetPoliciesResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetPoliciesResult()..mergeFromBuffer(data, registry);
+  factory GetPoliciesResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GetPoliciesResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GetPoliciesResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: GetPoliciesResult.$_createMessage)
+    ..pPM<ScopedPolicy>(1, _omitFieldNames ? '' : 'policies',
+        subBuilder: ScopedPolicy.$_createMessage)
+    ..aOS(2, _omitFieldNames ? '' : 'timeZone')
+    ..aOS(3, _omitFieldNames ? '' : 'nowLocal')
+    ..aOM<PolicyPreview>(4, _omitFieldNames ? '' : 'preview',
+        subBuilder: PolicyPreview.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetPoliciesResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GetPoliciesResult copyWith(void Function(GetPoliciesResult) updates) =>
+      super.copyWith((message) => updates(message as GetPoliciesResult))
+          as GetPoliciesResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use GetPoliciesResult() / GetPoliciesResult.new instead')
+  static GetPoliciesResult create() => GetPoliciesResult._();
+  static $pb.GeneratedMessage $_createMessage() => GetPoliciesResult._();
+  @$core.override
+  GetPoliciesResult createEmptyInstance() => GetPoliciesResult._();
+  @$core.pragma('dart2js:noInline')
+  static GetPoliciesResult getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<GetPoliciesResult>(
+          GetPoliciesResult.$_createMessage);
+  static GetPoliciesResult? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<ScopedPolicy> get policies => $_getList(0);
+
+  @$pb.TagNumber(2)
+  $core.String get timeZone => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set timeZone($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasTimeZone() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearTimeZone() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get nowLocal => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set nowLocal($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasNowLocal() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearNowLocal() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  PolicyPreview get preview => $_getN(3);
+  @$pb.TagNumber(4)
+  set preview(PolicyPreview value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasPreview() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearPreview() => $_clearField(4);
+  @$pb.TagNumber(4)
+  PolicyPreview ensurePreview() => $_ensure(3);
+}
+
+enum ScopedPolicy_Scope { roomDefault, role, userId, notSet }
+
+class ScopedPolicy extends $pb.GeneratedMessage {
+  factory ScopedPolicy({
+    $core.String? permission,
+    $0.PolicySpec? spec,
+    $core.bool? roomDefault,
+    $core.String? role,
+    $core.String? userId,
+  }) {
+    final result = ScopedPolicy._();
+    if (permission != null) result.permission = permission;
+    if (spec != null) result.spec = spec;
+    if (roomDefault != null) result.roomDefault = roomDefault;
+    if (role != null) result.role = role;
+    if (userId != null) result.userId = userId;
+    return result;
+  }
+
+  ScopedPolicy._();
+
+  factory ScopedPolicy.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ScopedPolicy()..mergeFromBuffer(data, registry);
+  factory ScopedPolicy.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ScopedPolicy()..mergeFromJson(json, registry);
+
+  static const $core.Map<$core.int, ScopedPolicy_Scope>
+      _ScopedPolicy_ScopeByTag = {
+    10: ScopedPolicy_Scope.roomDefault,
+    11: ScopedPolicy_Scope.role,
+    12: ScopedPolicy_Scope.userId,
+    0: ScopedPolicy_Scope.notSet
+  };
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ScopedPolicy',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: ScopedPolicy.$_createMessage)
+    ..oo(0, [10, 11, 12])
+    ..aOS(1, _omitFieldNames ? '' : 'permission')
+    ..aOM<$0.PolicySpec>(2, _omitFieldNames ? '' : 'spec',
+        subBuilder: $0.PolicySpec.$_createMessage)
+    ..aOB(10, _omitFieldNames ? '' : 'roomDefault')
+    ..aOS(11, _omitFieldNames ? '' : 'role')
+    ..aOS(12, _omitFieldNames ? '' : 'userId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ScopedPolicy clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ScopedPolicy copyWith(void Function(ScopedPolicy) updates) =>
+      super.copyWith((message) => updates(message as ScopedPolicy))
+          as ScopedPolicy;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ScopedPolicy() / ScopedPolicy.new instead')
+  static ScopedPolicy create() => ScopedPolicy._();
+  static $pb.GeneratedMessage $_createMessage() => ScopedPolicy._();
+  @$core.override
+  ScopedPolicy createEmptyInstance() => ScopedPolicy._();
+  @$core.pragma('dart2js:noInline')
+  static ScopedPolicy getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ScopedPolicy>(
+          ScopedPolicy.$_createMessage);
+  static ScopedPolicy? _defaultInstance;
+
+  @$pb.TagNumber(10)
+  @$pb.TagNumber(11)
+  @$pb.TagNumber(12)
+  ScopedPolicy_Scope whichScope() => _ScopedPolicy_ScopeByTag[$_whichOneof(0)]!;
+  @$pb.TagNumber(10)
+  @$pb.TagNumber(11)
+  @$pb.TagNumber(12)
+  void clearScope() => $_clearField($_whichOneof(0));
+
+  @$pb.TagNumber(1)
+  $core.String get permission => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set permission($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasPermission() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearPermission() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $0.PolicySpec get spec => $_getN(1);
+  @$pb.TagNumber(2)
+  set spec($0.PolicySpec value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasSpec() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearSpec() => $_clearField(2);
+  @$pb.TagNumber(2)
+  $0.PolicySpec ensureSpec() => $_ensure(1);
+
+  @$pb.TagNumber(10)
+  $core.bool get roomDefault => $_getBF(2);
+  @$pb.TagNumber(10)
+  set roomDefault($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(10)
+  $core.bool hasRoomDefault() => $_has(2);
+  @$pb.TagNumber(10)
+  void clearRoomDefault() => $_clearField(10);
+
+  @$pb.TagNumber(11)
+  $core.String get role => $_getSZ(3);
+  @$pb.TagNumber(11)
+  set role($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(11)
+  $core.bool hasRole() => $_has(3);
+  @$pb.TagNumber(11)
+  void clearRole() => $_clearField(11);
+
+  @$pb.TagNumber(12)
+  $core.String get userId => $_getSZ(4);
+  @$pb.TagNumber(12)
+  set userId($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(12)
+  $core.bool hasUserId() => $_has(4);
+  @$pb.TagNumber(12)
+  void clearUserId() => $_clearField(12);
+}
+
+/// sources, in window order: "user", "role" or "room" for the level that decided, or "" without the permission.
+class PolicyPreview extends $pb.GeneratedMessage {
+  factory PolicyPreview({
+    $core.String? role,
+    $1.PolicyWindow? window,
+    $core.Iterable<$core.String>? sources,
+  }) {
+    final result = PolicyPreview._();
+    if (role != null) result.role = role;
+    if (window != null) result.window = window;
+    if (sources != null) result.sources.addAll(sources);
+    return result;
+  }
+
+  PolicyPreview._();
+
+  factory PolicyPreview.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PolicyPreview()..mergeFromBuffer(data, registry);
+  factory PolicyPreview.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PolicyPreview()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PolicyPreview',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: PolicyPreview.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'role')
+    ..aOM<$1.PolicyWindow>(2, _omitFieldNames ? '' : 'window',
+        subBuilder: $1.PolicyWindow.$_createMessage)
+    ..pPS(3, _omitFieldNames ? '' : 'sources')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PolicyPreview clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PolicyPreview copyWith(void Function(PolicyPreview) updates) =>
+      super.copyWith((message) => updates(message as PolicyPreview))
+          as PolicyPreview;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use PolicyPreview() / PolicyPreview.new instead')
+  static PolicyPreview create() => PolicyPreview._();
+  static $pb.GeneratedMessage $_createMessage() => PolicyPreview._();
+  @$core.override
+  PolicyPreview createEmptyInstance() => PolicyPreview._();
+  @$core.pragma('dart2js:noInline')
+  static PolicyPreview getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<PolicyPreview>(
+          PolicyPreview.$_createMessage);
+  static PolicyPreview? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get role => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set role($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasRole() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearRole() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $1.PolicyWindow get window => $_getN(1);
+  @$pb.TagNumber(2)
+  set window($1.PolicyWindow value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasWindow() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearWindow() => $_clearField(2);
+  @$pb.TagNumber(2)
+  $1.PolicyWindow ensureWindow() => $_ensure(1);
+
+  @$pb.TagNumber(3)
+  $pb.PbList<$core.String> get sources => $_getList(2);
+}
+
 /// Empty time_zone: the server's local zone.
 class SetRoomTimeZone extends $pb.GeneratedMessage {
   factory SetRoomTimeZone({
@@ -3104,6 +3482,7 @@ enum Result_Outcome {
   setTagSeasonal,
   getRoomTagFilter,
   setRoomTagFilter,
+  getPolicies,
   notSet
 }
 
@@ -3142,6 +3521,7 @@ class Result extends $pb.GeneratedMessage {
     SetTagSeasonalResult? setTagSeasonal,
     RoomTagFilterResult? getRoomTagFilter,
     RoomTagFilterResult? setRoomTagFilter,
+    GetPoliciesResult? getPolicies,
   }) {
     final result = Result._();
     if (commandId != null) result.commandId = commandId;
@@ -3177,6 +3557,7 @@ class Result extends $pb.GeneratedMessage {
     if (setTagSeasonal != null) result.setTagSeasonal = setTagSeasonal;
     if (getRoomTagFilter != null) result.getRoomTagFilter = getRoomTagFilter;
     if (setRoomTagFilter != null) result.setRoomTagFilter = setRoomTagFilter;
+    if (getPolicies != null) result.getPolicies = getPolicies;
     return result;
   }
 
@@ -3222,6 +3603,7 @@ class Result extends $pb.GeneratedMessage {
     40: Result_Outcome.setTagSeasonal,
     41: Result_Outcome.getRoomTagFilter,
     42: Result_Outcome.setRoomTagFilter,
+    43: Result_Outcome.getPolicies,
     0: Result_Outcome.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -3260,7 +3642,8 @@ class Result extends $pb.GeneratedMessage {
       39,
       40,
       41,
-      42
+      42,
+      43
     ])
     ..aOS(1, _omitFieldNames ? '' : 'commandId')
     ..aOM<Error>(10, _omitFieldNames ? '' : 'error',
@@ -3327,6 +3710,8 @@ class Result extends $pb.GeneratedMessage {
         subBuilder: RoomTagFilterResult.$_createMessage)
     ..aOM<RoomTagFilterResult>(42, _omitFieldNames ? '' : 'setRoomTagFilter',
         subBuilder: RoomTagFilterResult.$_createMessage)
+    ..aOM<GetPoliciesResult>(43, _omitFieldNames ? '' : 'getPolicies',
+        subBuilder: GetPoliciesResult.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3381,6 +3766,7 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(40)
   @$pb.TagNumber(41)
   @$pb.TagNumber(42)
+  @$pb.TagNumber(43)
   Result_Outcome whichOutcome() => _Result_OutcomeByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -3414,6 +3800,7 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(40)
   @$pb.TagNumber(41)
   @$pb.TagNumber(42)
+  @$pb.TagNumber(43)
   void clearOutcome() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -3776,6 +4163,17 @@ class Result extends $pb.GeneratedMessage {
   void clearSetRoomTagFilter() => $_clearField(42);
   @$pb.TagNumber(42)
   RoomTagFilterResult ensureSetRoomTagFilter() => $_ensure(32);
+
+  @$pb.TagNumber(43)
+  GetPoliciesResult get getPolicies => $_getN(33);
+  @$pb.TagNumber(43)
+  set getPolicies(GetPoliciesResult value) => $_setField(43, value);
+  @$pb.TagNumber(43)
+  $core.bool hasGetPolicies() => $_has(33);
+  @$pb.TagNumber(43)
+  void clearGetPolicies() => $_clearField(43);
+  @$pb.TagNumber(43)
+  GetPoliciesResult ensureGetPolicies() => $_ensure(33);
 }
 
 /// resumed: missed events follow; otherwise a Snapshot follows.

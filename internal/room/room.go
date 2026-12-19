@@ -718,6 +718,8 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 		return r.deleteEvent(ctx, m)
 	case msgListEvents:
 		r.listEvents(m)
+	case msgGetPolicies:
+		r.getPolicies(m)
 	case msgGetTagFilter:
 		r.getTagFilter(m)
 	case msgSetTagFilter:

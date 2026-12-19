@@ -32,6 +32,7 @@ type Room interface {
 	SetVolume(ctx context.Context, p auth.Principal, req *kookboxv1.SetVolume) (*kookboxv1.SetVolumeResult, *kookboxv1.Error)
 	Ban(ctx context.Context, p auth.Principal, req *kookboxv1.Ban) (*kookboxv1.BanResult, *kookboxv1.Error)
 	Unban(ctx context.Context, p auth.Principal, req *kookboxv1.Unban) (*kookboxv1.UnbanResult, *kookboxv1.Error)
+	GetPolicies(ctx context.Context, p auth.Principal, req *kookboxv1.GetPolicies) (*kookboxv1.GetPoliciesResult, *kookboxv1.Error)
 	SetPolicy(ctx context.Context, p auth.Principal, req *kookboxv1.SetPolicy) (*kookboxv1.SetPolicyResult, *kookboxv1.Error)
 	SetRoomTimeZone(ctx context.Context, p auth.Principal, req *kookboxv1.SetRoomTimeZone) (*kookboxv1.SetRoomTimeZoneResult, *kookboxv1.Error)
 	UpdateRoomTheme(ctx context.Context, p auth.Principal, req *kookboxv1.UpdateRoomTheme) (*kookboxv1.UpdateRoomThemeResult, *kookboxv1.Error)

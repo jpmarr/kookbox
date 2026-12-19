@@ -172,6 +172,10 @@ func (f *fakeRoom) ListRoomEvents(_ context.Context, _ auth.Principal, req *kook
 	return control(f, req, &kookboxv1.ListRoomEventsResult{})
 }
 
+func (f *fakeRoom) GetPolicies(_ context.Context, _ auth.Principal, req *kookboxv1.GetPolicies) (*kookboxv1.GetPoliciesResult, *kookboxv1.Error) {
+	return control(f, req, &kookboxv1.GetPoliciesResult{})
+}
+
 func (f *fakeRoom) GetRoomTagFilter(_ context.Context, _ auth.Principal, req *kookboxv1.GetRoomTagFilter) (*kookboxv1.RoomTagFilterResult, *kookboxv1.Error) {
 	return control(f, req, &kookboxv1.RoomTagFilterResult{})
 }

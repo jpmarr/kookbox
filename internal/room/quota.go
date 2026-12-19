@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -44,6 +46,12 @@ type (
 		policy *rules.Policy
 		reply  chan *kookboxv1.Error
 	}
+	msgGetPolicies struct {
+		by      string
+		preview string
+		out     *kookboxv1.GetPoliciesResult
+		reply   chan *kookboxv1.Error
+	}
 	msgSetTimeZone struct {
 		ctx   context.Context
 		by    string
@@ -55,13 +63,14 @@ type (
 
 func (m msgSetPolicy) errReply() chan *kookboxv1.Error   { return m.reply }
 func (m msgSetTimeZone) errReply() chan *kookboxv1.Error { return m.reply }
+func (m msgGetPolicies) errReply() chan *kookboxv1.Error { return m.reply }
 
 // MemberChanged tells the room that a member's role, overrides or policies changed.
 func (r *Room) MemberChanged(userID string) { r.mb.post(msgMemberChanged{userID}) }
 
 // SetPolicy sets or clears one quota policy.
 func (r *Room) SetPolicy(ctx context.Context, p auth.Principal, req *kookboxv1.SetPolicy) (*kookboxv1.SetPolicyResult, *kookboxv1.Error) {
-	if e := r.allowed(p, rules.ManageRoom, "you can't change this room's policies"); e != nil {
+	if e := r.allowed(p, rules.ManageRoom, policiesDenied); e != nil {
 		return nil, e
 	}
 	perm, ok := rules.ParsePermission(req.GetPermission())
@@ -99,6 +108,20 @@ func (r *Room) SetPolicy(ctx context.Context, p auth.Principal, req *kookboxv1.S
 	}
 	return &kookboxv1.SetPolicyResult{}, nil
 }
+
+// GetPolicies returns every stored policy and, when asked, what one person's saved policies allow now.
+func (r *Room) GetPolicies(ctx context.Context, p auth.Principal, req *kookboxv1.GetPolicies) (*kookboxv1.GetPoliciesResult, *kookboxv1.Error) {
+	if e := r.allowed(p, rules.ManageRoom, policiesDenied); e != nil {
+		return nil, e
+	}
+	out := &kookboxv1.GetPoliciesResult{}
+	if e := r.ask(ctx, msgGetPolicies{by: p.UserID, preview: req.GetPreviewUserId(), out: out, reply: make(chan *kookboxv1.Error, 1)}); e != nil {
+		return nil, e
+	}
+	return out, nil
+}
+
+const policiesDenied = "you can't change this room's policies"
 
 // SetRoomTimeZone sets the IANA zone the room's policies run in; empty means the server's.
 func (r *Room) SetRoomTimeZone(ctx context.Context, p auth.Principal, req *kookboxv1.SetRoomTimeZone) (*kookboxv1.SetRoomTimeZoneResult, *kookboxv1.Error) {
@@ -186,6 +209,90 @@ func ruleFromProto(pr *kookboxv1.PolicyRule) (rules.Rule, error) {
 		r.Quota = &rules.Quota{Count: int(pr.GetQuotaCount()), Window: time.Duration(pr.GetQuotaWindowMinutes()) * time.Minute}
 	}
 	return r, nil
+}
+
+func policyToProto(p rules.Policy) *kookboxv1.PolicySpec {
+	spec := &kookboxv1.PolicySpec{}
+	for _, r := range p.Normalize().Rules {
+		pr := &kookboxv1.PolicyRule{Deny: r.Effect == rules.Deny}
+		if r.Days != rules.AllDays {
+			for d := time.Monday; ; d = (d + 1) % 7 {
+				if r.Days.Has(d) {
+					pr.Days = append(pr.Days, kookboxv1.Weekday((int(d)+6)%7+1))
+				}
+				if d == time.Sunday {
+					break
+				}
+			}
+		}
+		if r.From != 0 || r.To != 24*60 {
+			from, to := uint32(r.From), uint32(r.To)
+			pr.FromMinute, pr.ToMinute = &from, &to
+		}
+		if r.Quota != nil {
+			n, m := uint32(r.Quota.Count), uint32(r.Quota.Window/time.Minute)
+			pr.QuotaCount, pr.QuotaWindowMinutes = &n, &m
+		}
+		spec.Rules = append(spec.Rules, pr)
+	}
+	return spec
+}
+
+func (r *Room) getPolicies(m msgGetPolicies) {
+	if e := r.still(m.by, rules.ManageRoom, policiesDenied); e != nil {
+		m.reply <- e
+		return
+	}
+	set := r.q.set
+	for _, perm := range rules.QuotaPermissions {
+		if p, ok := set.Room[perm]; ok {
+			m.out.Policies = append(m.out.Policies, &kookboxv1.ScopedPolicy{Permission: perm.String(), Spec: policyToProto(p), Scope: &kookboxv1.ScopedPolicy_RoomDefault{RoomDefault: true}})
+		}
+	}
+	for _, role := range slices.Sorted(maps.Keys(set.Roles)) {
+		for _, perm := range rules.QuotaPermissions {
+			if p, ok := set.Roles[role][perm]; ok {
+				m.out.Policies = append(m.out.Policies, &kookboxv1.ScopedPolicy{Permission: perm.String(), Spec: policyToProto(p), Scope: &kookboxv1.ScopedPolicy_Role{Role: role.String()}})
+			}
+		}
+	}
+	for _, user := range slices.Sorted(maps.Keys(set.Members)) {
+		for _, perm := range rules.QuotaPermissions {
+			if p, ok := set.Members[user][perm]; ok {
+				m.out.Policies = append(m.out.Policies, &kookboxv1.ScopedPolicy{Permission: perm.String(), Spec: policyToProto(p), Scope: &kookboxv1.ScopedPolicy_UserId{UserId: user}})
+			}
+		}
+	}
+	now := time.Now()
+	m.out.TimeZone, m.out.NowLocal = r.zoneName(now), now.In(r.q.loc).Format(localLayout)
+	if m.preview != "" {
+		m.out.Preview = r.policyPreview(m.preview, now)
+	}
+	m.reply <- nil
+}
+
+func (r *Room) policyPreview(user string, now time.Time) *kookboxv1.PolicyPreview {
+	out := &kookboxv1.PolicyPreview{}
+	out.Window, _ = r.policyWindow(user, now)
+	role, hasRole := r.cfg.Permissions.Role(user)
+	if hasRole {
+		out.Role = role.String()
+	}
+	for _, perm := range rules.QuotaPermissions {
+		_, own := r.q.set.Members[user][perm]
+		_, byRole := r.q.set.Roles[role][perm]
+		switch {
+		case !r.cfg.Permissions.Allows(user, perm):
+			out.Sources = append(out.Sources, "")
+		case own:
+			out.Sources = append(out.Sources, "user")
+		case hasRole && byRole:
+			out.Sources = append(out.Sources, "role")
+		default:
+			out.Sources = append(out.Sources, "room")
+		}
+	}
+	return out
 }
 
 // Zone loads a room's IANA time zone; empty or unloadable names fall back to the server's.
@@ -459,7 +566,7 @@ func (r *Room) setPolicy(m msgSetPolicy) *kookboxv1.Error {
 	if m.ctx.Err() != nil {
 		return rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
 	}
-	if e := r.still(m.by, rules.ManageRoom, "you can't change this room's policies"); e != nil {
+	if e := r.still(m.by, rules.ManageRoom, policiesDenied); e != nil {
 		return e
 	}
 	err := r.cfg.Store.SetPolicy(m.ctx, r.cfg.ID, m.scope, m.perm, m.policy)

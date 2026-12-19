@@ -303,6 +303,10 @@ func (s *session) handle(cmd *kookboxv1.Command) {
 		roomCommand(s, id, kind.Unban, Room.Unban, func(ok *kookboxv1.UnbanResult) *kookboxv1.Result {
 			return &kookboxv1.Result{Outcome: &kookboxv1.Result_Unban{Unban: ok}}
 		})
+	case *kookboxv1.Command_GetPolicies:
+		roomCommand(s, id, kind.GetPolicies, Room.GetPolicies, func(ok *kookboxv1.GetPoliciesResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_GetPolicies{GetPolicies: ok}}
+		})
 	case *kookboxv1.Command_SetPolicy:
 		roomCommand(s, id, kind.SetPolicy, Room.SetPolicy, func(ok *kookboxv1.SetPolicyResult) *kookboxv1.Result {
 			return &kookboxv1.Result{Outcome: &kookboxv1.Result_SetPolicy{SetPolicy: ok}}

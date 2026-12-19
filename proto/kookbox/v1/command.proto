@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package kookbox.v1;
 
+import "kookbox/v1/event.proto";
 import "kookbox/v1/model.proto";
 
 option go_package = "github.com/jpmarr/kookbox/gen/go/kookbox/v1;kookboxv1";
@@ -41,6 +42,7 @@ message Command {
     SetTagSeasonal set_tag_seasonal = 39;
     GetRoomTagFilter get_room_tag_filter = 40;
     SetRoomTagFilter set_room_tag_filter = 41;
+    GetPolicies get_policies = 42;
   }
 }
 
@@ -286,6 +288,37 @@ message SetPolicy {
   }
 }
 
+// Every stored quota policy in the room; needs manage_room. preview_user_id also evaluates that person's saved
+// policies now.
+message GetPolicies {
+  string preview_user_id = 1;
+}
+
+// time_zone and now_local as in ListRoomEventsResult.
+message GetPoliciesResult {
+  repeated ScopedPolicy policies = 1;
+  string time_zone = 2;
+  string now_local = 3;
+  PolicyPreview preview = 4;
+}
+
+message ScopedPolicy {
+  string permission = 1;
+  PolicySpec spec = 2;
+  oneof scope {
+    bool room_default = 10;
+    string role = 11;
+    string user_id = 12;
+  }
+}
+
+// sources, in window order: "user", "role" or "room" for the level that decided, or "" without the permission.
+message PolicyPreview {
+  string role = 1;
+  PolicyWindow window = 2;
+  repeated string sources = 3;
+}
+
 // Empty time_zone: the server's local zone.
 message SetRoomTimeZone {
   string time_zone = 1;
@@ -326,6 +359,7 @@ message Result {
     SetTagSeasonalResult set_tag_seasonal = 40;
     RoomTagFilterResult get_room_tag_filter = 41;
     RoomTagFilterResult set_room_tag_filter = 42;
+    GetPoliciesResult get_policies = 43;
   }
 }
 

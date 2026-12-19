@@ -3,6 +3,7 @@ package room
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -546,5 +547,85 @@ func TestPolicyFromProto(t *testing.T) {
 	}
 	if got := p.Legacy(); got != "Sun,Mon;08:00-17:29;allow,2,60|;;disallow" {
 		t.Errorf("policy %s", got)
+	}
+}
+
+func TestGetPolicies(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := quotaRoom(t, func(m *memStore) {
+			m.setPolicy(PolicyScope{Role: rules.RoleListener}, rules.RequestTrack, mustPolicy(t, "Mon-Fri;08:00-17:29;allow,2,60|;;allow"))
+			m.setPolicy(PolicyScope{UserID: "bob"}, rules.Vote, mustPolicy(t, ";;deny"))
+		})
+		get := func(user, preview string) (*kookboxv1.GetPoliciesResult, *kookboxv1.Error) {
+			return f.r.GetPolicies(context.Background(), auth.Principal{UserID: user}, &kookboxv1.GetPolicies{PreviewUserId: preview})
+		}
+		if _, e := get("amy", ""); code(e) != denied {
+			t.Fatalf("amy read the policies: %v", e)
+		}
+		out, e := get("own", "")
+		if e != nil {
+			t.Fatal(e)
+		}
+		if out.GetPreview() != nil || out.GetTimeZone() != "UTC" || out.GetNowLocal() == "" {
+			t.Errorf("result %v", out)
+		}
+		var scopes []string
+		for _, sp := range out.GetPolicies() {
+			p, err := policyFromProto(sp.GetSpec())
+			if err != nil {
+				t.Fatal(err)
+			}
+			var scope string
+			switch s := sp.GetScope().(type) {
+			case *kookboxv1.ScopedPolicy_RoomDefault:
+				scope = "room"
+			case *kookboxv1.ScopedPolicy_Role:
+				scope = s.Role
+			case *kookboxv1.ScopedPolicy_UserId:
+				scope = "user:" + s.UserId
+			}
+			scopes = append(scopes, scope+"/"+sp.GetPermission()+"="+p.Legacy())
+		}
+		want := []string{
+			"room/request_track=;;allow", "room/request_album=;;allow", "room/vote=;;allow", "room/skip=;;allow",
+			"listener/request_track=Mon-Fri;08:00-17:29;allow,2,60|;;allow",
+			"user:bob/vote=;;disallow",
+		}
+		if !slices.Equal(scopes, want) {
+			t.Errorf("policies\n got %v\nwant %v", scopes, want)
+		}
+
+		for _, c := range []struct {
+			user    string
+			role    string
+			sources []string
+		}{
+			{"amy", "listener", []string{"role", "room", "room", "room"}},
+			{"bob", "listener", []string{"role", "room", "user", "room"}},
+			{"cat", "listener", []string{"role", "room", "room", ""}},
+			{"own", "owner", []string{"room", "room", "room", "room"}},
+		} {
+			out, e := get("own", c.user)
+			if e != nil {
+				t.Fatal(e)
+			}
+			pv := out.GetPreview()
+			if pv.GetRole() != c.role || !slices.Equal(pv.GetSources(), c.sources) || len(pv.GetWindow().GetWindows()) != len(rules.QuotaPermissions) {
+				t.Errorf("%s preview %v", c.user, pv)
+			}
+		}
+	})
+}
+
+func TestPolicyToProtoRoundTrip(t *testing.T) {
+	for _, s := range []string{";;allow", "Mon-Fri;08:00-17:29;allow,2,60|Sat,Sun;22:00-01:59;disallow|Wed;;allow,1,1440", "Sun;00:00-23:59;allow"} {
+		p := *mustPolicy(t, s)
+		back, err := policyFromProto(policyToProto(p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if back.Legacy() != p.Legacy() {
+			t.Errorf("%s came back as %s", p.Legacy(), back.Legacy())
+		}
 	}
 }

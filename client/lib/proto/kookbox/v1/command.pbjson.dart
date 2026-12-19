@@ -394,6 +394,15 @@ const Command$json = {
       '9': 0,
       '10': 'setRoomTagFilter'
     },
+    {
+      '1': 'get_policies',
+      '3': 42,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.GetPolicies',
+      '9': 0,
+      '10': 'getPolicies'
+    },
   ],
   '8': [
     {'1': 'kind'},
@@ -435,7 +444,8 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     'AFIOc2V0VGFnU2Vhc29uYWwSTQoTZ2V0X3Jvb21fdGFnX2ZpbHRlchgoIAEoCzIcLmtvb2tib3'
     'gudjEuR2V0Um9vbVRhZ0ZpbHRlckgAUhBnZXRSb29tVGFnRmlsdGVyEk0KE3NldF9yb29tX3Rh'
     'Z19maWx0ZXIYKSABKAsyHC5rb29rYm94LnYxLlNldFJvb21UYWdGaWx0ZXJIAFIQc2V0Um9vbV'
-    'RhZ0ZpbHRlckIGCgRraW5k');
+    'RhZ0ZpbHRlchI8CgxnZXRfcG9saWNpZXMYKiABKAsyFy5rb29rYm94LnYxLkdldFBvbGljaWVz'
+    'SABSC2dldFBvbGljaWVzQgYKBGtpbmQ=');
 
 @$core.Deprecated('Use joinRoomDescriptor instead')
 const JoinRoom$json = {
@@ -1089,6 +1099,101 @@ final $typed_data.Uint8List setPolicyDescriptor = $convert.base64Decode(
     'NIAVIEc3BlYxIYCgZsZWdhY3kYFSABKAlIAVIGbGVnYWN5EhYKBWNsZWFyGBYgASgISAFSBWNs'
     'ZWFyQgcKBXNjb3BlQggKBmNoYW5nZQ==');
 
+@$core.Deprecated('Use getPoliciesDescriptor instead')
+const GetPolicies$json = {
+  '1': 'GetPolicies',
+  '2': [
+    {'1': 'preview_user_id', '3': 1, '4': 1, '5': 9, '10': 'previewUserId'},
+  ],
+};
+
+/// Descriptor for `GetPolicies`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List getPoliciesDescriptor = $convert.base64Decode(
+    'CgtHZXRQb2xpY2llcxImCg9wcmV2aWV3X3VzZXJfaWQYASABKAlSDXByZXZpZXdVc2VySWQ=');
+
+@$core.Deprecated('Use getPoliciesResultDescriptor instead')
+const GetPoliciesResult$json = {
+  '1': 'GetPoliciesResult',
+  '2': [
+    {
+      '1': 'policies',
+      '3': 1,
+      '4': 3,
+      '5': 11,
+      '6': '.kookbox.v1.ScopedPolicy',
+      '10': 'policies'
+    },
+    {'1': 'time_zone', '3': 2, '4': 1, '5': 9, '10': 'timeZone'},
+    {'1': 'now_local', '3': 3, '4': 1, '5': 9, '10': 'nowLocal'},
+    {
+      '1': 'preview',
+      '3': 4,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.PolicyPreview',
+      '10': 'preview'
+    },
+  ],
+};
+
+/// Descriptor for `GetPoliciesResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List getPoliciesResultDescriptor = $convert.base64Decode(
+    'ChFHZXRQb2xpY2llc1Jlc3VsdBI0Cghwb2xpY2llcxgBIAMoCzIYLmtvb2tib3gudjEuU2NvcG'
+    'VkUG9saWN5Ughwb2xpY2llcxIbCgl0aW1lX3pvbmUYAiABKAlSCHRpbWVab25lEhsKCW5vd19s'
+    'b2NhbBgDIAEoCVIIbm93TG9jYWwSMwoHcHJldmlldxgEIAEoCzIZLmtvb2tib3gudjEuUG9saW'
+    'N5UHJldmlld1IHcHJldmlldw==');
+
+@$core.Deprecated('Use scopedPolicyDescriptor instead')
+const ScopedPolicy$json = {
+  '1': 'ScopedPolicy',
+  '2': [
+    {'1': 'permission', '3': 1, '4': 1, '5': 9, '10': 'permission'},
+    {
+      '1': 'spec',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.PolicySpec',
+      '10': 'spec'
+    },
+    {'1': 'room_default', '3': 10, '4': 1, '5': 8, '9': 0, '10': 'roomDefault'},
+    {'1': 'role', '3': 11, '4': 1, '5': 9, '9': 0, '10': 'role'},
+    {'1': 'user_id', '3': 12, '4': 1, '5': 9, '9': 0, '10': 'userId'},
+  ],
+  '8': [
+    {'1': 'scope'},
+  ],
+};
+
+/// Descriptor for `ScopedPolicy`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List scopedPolicyDescriptor = $convert.base64Decode(
+    'CgxTY29wZWRQb2xpY3kSHgoKcGVybWlzc2lvbhgBIAEoCVIKcGVybWlzc2lvbhIqCgRzcGVjGA'
+    'IgASgLMhYua29va2JveC52MS5Qb2xpY3lTcGVjUgRzcGVjEiMKDHJvb21fZGVmYXVsdBgKIAEo'
+    'CEgAUgtyb29tRGVmYXVsdBIUCgRyb2xlGAsgASgJSABSBHJvbGUSGQoHdXNlcl9pZBgMIAEoCU'
+    'gAUgZ1c2VySWRCBwoFc2NvcGU=');
+
+@$core.Deprecated('Use policyPreviewDescriptor instead')
+const PolicyPreview$json = {
+  '1': 'PolicyPreview',
+  '2': [
+    {'1': 'role', '3': 1, '4': 1, '5': 9, '10': 'role'},
+    {
+      '1': 'window',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.PolicyWindow',
+      '10': 'window'
+    },
+    {'1': 'sources', '3': 3, '4': 3, '5': 9, '10': 'sources'},
+  ],
+};
+
+/// Descriptor for `PolicyPreview`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List policyPreviewDescriptor = $convert.base64Decode(
+    'Cg1Qb2xpY3lQcmV2aWV3EhIKBHJvbGUYASABKAlSBHJvbGUSMAoGd2luZG93GAIgASgLMhgua2'
+    '9va2JveC52MS5Qb2xpY3lXaW5kb3dSBndpbmRvdxIYCgdzb3VyY2VzGAMgAygJUgdzb3VyY2Vz');
+
 @$core.Deprecated('Use setRoomTimeZoneDescriptor instead')
 const SetRoomTimeZone$json = {
   '1': 'SetRoomTimeZone',
@@ -1394,6 +1499,15 @@ const Result$json = {
       '9': 0,
       '10': 'setRoomTagFilter'
     },
+    {
+      '1': 'get_policies',
+      '3': 43,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.GetPoliciesResult',
+      '9': 0,
+      '10': 'getPolicies'
+    },
   ],
   '8': [
     {'1': 'outcome'},
@@ -1439,7 +1553,8 @@ final $typed_data.Uint8List resultDescriptor = $convert.base64Decode(
     'YWxSZXN1bHRIAFIOc2V0VGFnU2Vhc29uYWwSUAoTZ2V0X3Jvb21fdGFnX2ZpbHRlchgpIAEoCz'
     'IfLmtvb2tib3gudjEuUm9vbVRhZ0ZpbHRlclJlc3VsdEgAUhBnZXRSb29tVGFnRmlsdGVyElAK'
     'E3NldF9yb29tX3RhZ19maWx0ZXIYKiABKAsyHy5rb29rYm94LnYxLlJvb21UYWdGaWx0ZXJSZX'
-    'N1bHRIAFIQc2V0Um9vbVRhZ0ZpbHRlckIJCgdvdXRjb21l');
+    'N1bHRIAFIQc2V0Um9vbVRhZ0ZpbHRlchJCCgxnZXRfcG9saWNpZXMYKyABKAsyHS5rb29rYm94'
+    'LnYxLkdldFBvbGljaWVzUmVzdWx0SABSC2dldFBvbGljaWVzQgkKB291dGNvbWU=');
 
 @$core.Deprecated('Use joinRoomResultDescriptor instead')
 const JoinRoomResult$json = {
