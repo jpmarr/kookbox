@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kookbox — now-playing transition mockup</title>
+<style>
+  :root { color-scheme: dark; --vp-h: 600px; --vp-w: 288px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 18px 20px 40px; font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; background: #0b0d14; color: #d9dcea; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .lede { margin: 0 0 12px; color: #9aa0b8; max-width: 1240px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 14px; padding: 10px 12px; background: #151826; border: 1px solid #262a3d; border-radius: 10px; max-width: 1240px; }
+  .controls button { font: inherit; background: #2a2f48; color: #e8eaf6; border: 1px solid #3a4062; border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+  .controls button:hover { background: #353b5c; }
+  .controls label { display: inline-flex; gap: 6px; align-items: center; }
+  .controls select { font: inherit; background: #1d2135; color: inherit; border: 1px solid #3a4062; border-radius: 6px; padding: 3px 6px; }
+  .controls input[type=range] { width: 220px; }
+  #readout { font-variant-numeric: tabular-nums; color: #9aa0b8; min-width: 150px; }
+  .lanes { display: flex; flex-wrap: wrap; gap: 18px; }
+  .lane { width: var(--vp-w); }
+  .lane h2 { font-size: 14px; margin: 0 0 6px; }
+  .lane h2 small { font-weight: 400; color: #8a90a8; }
+  .vp { position: relative; width: var(--vp-w); height: var(--vp-h); overflow: hidden; border-radius: 14px; border: 1px solid #262a3d; }
+  .list { position: absolute; inset: 0 0 auto 0; will-change: transform; }
+  .tile { position: absolute; left: 0; right: 0; overflow: hidden; transform-origin: 50% 50%; z-index: 1; }
+  .ly { position: absolute; top: 0; left: 0; right: 0; }
+  .hdr { position: absolute; left: 0; right: 0; height: 40px; padding: 14px 14px 0; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #8d93b0; z-index: 1; }
+  .frame { position: absolute; left: 0; right: 0; z-index: 0; pointer-events: none; }
+  .extras { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; pointer-events: none; }
+  .pin { position: absolute; left: 0; right: 0; top: 0; z-index: 5; overflow: hidden; display: none; }
+  .pin .slide { position: absolute; left: 0; right: 0; top: 0; }
+  .notes { margin: 8px 0 0; padding-left: 16px; color: #9aa0b8; font-size: 12px; }
+  .notes li { margin: 2px 0; }
+  .na { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 6; padding: 6px 8px; font-size: 11px; border-radius: 6px; background: rgba(0,0,0,.65); color: #ddd; display: none; }
+  .outlines .tile { outline: 1px dashed rgba(255, 90, 90, .9); outline-offset: -1px; }
+  .outlines .frame { outline: 1px dashed rgba(90, 200, 255, .9); outline-offset: -1px; }
+
+  .art { display: inline-block; flex: none; border-radius: 6px; }
+  .row { display: flex; gap: 10px; align-items: center; }
+  .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .a { opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .by { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 10px; margin-top: 4px; }
+  .cm { font-size: 12px; font-style: italic; margin-top: 6px; opacity: .85; }
+  .stars { letter-spacing: 2px; color: #ffcf5a; font-size: 13px; }
+  .bar { height: 4px; border-radius: 2px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: calc(var(--prog, .3) * 100%); }
+  .xport { display: flex; gap: 14px; align-items: center; font-size: 14px; }
+
+  /* A · legacy: generic flat rows */
+  .legacy .vp { background: #1b1d22; }
+  .legacy .tile { color: #e6e6e6; }
+  .legacy .ly { padding: 3px 10px; }
+  .legacy .ly .t { font-size: 13px; }
+  .legacy .ly .a { font-size: 11px; }
+  .legacy .ly .by { font-size: 10px; margin-top: 3px; background: #33363f; }
+  .legacy .ly .cm { margin-top: 3px; font-size: 11px; line-height: 15px; }
+  .legacy .frame { background: linear-gradient(180deg, #3d5b86, #2b3f5f); border: 1px solid #6f97cf; border-radius: 4px; }
+  .legacy .frame .extras { padding: 0 8px 4px; }
+  .legacy .frame .stars { position: absolute; right: 8px; bottom: 9px; font-size: 11px; }
+  .legacy .frame .bar { background: #1e2c42; height: 3px; }
+  .legacy .frame .bar i { background: #9cc7ff; }
+
+  /* Neo Gel-ish (B, C) */
+  .gel .vp { background: radial-gradient(120% 70% at 20% 0%, #1e1640 0%, #0e1022 55%, #0a0b16 100%); }
+  .gel .tile, .gel .pin { color: #eef0ff; }
+  .gel .card { position: absolute; inset: 3px 8px; border-radius: 14px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.08); }
+  .gel .ly { padding: 10px 18px; }
+  .gel .ly-h { padding: 9px 18px; font-size: 12px; opacity: .6; }
+  .gel .ly-q .by, .gel .ly-p .by { background: rgba(160,120,255,.25); color: #d9ccff; }
+  .gel .ly-p .t { font-size: 17px; }
+  .gel .ly-p .a { font-size: 13px; }
+  .gel .bar { background: rgba(255,255,255,.12); }
+  .gel .bar i { background: linear-gradient(90deg, #7cf3ff, #b48cff); }
+  .gel .playing-card { background: linear-gradient(160deg, rgba(150,110,255,.30), rgba(70,200,255,.14)); border-color: rgba(190,160,255,.5); box-shadow: 0 0 24px rgba(150,110,255,.35); }
+  .gel .frame .glow { position: absolute; inset: 3px 8px; border-radius: 16px; background: linear-gradient(160deg, rgba(150,110,255,.34), rgba(70,200,255,.16)); border: 1px solid rgba(190,160,255,.55); box-shadow: 0 0 28px rgba(150,110,255,.4); }
+  .gel .extras { padding: 0 26px 14px; }
+  .gel .pin .back { position: absolute; inset: 0; background: #0e1022; }
+  .gel .pin .glow { position: absolute; inset: 3px 8px; border-radius: 16px; background: linear-gradient(160deg, rgba(150,110,255,.34), rgba(70,200,255,.16)); border: 1px solid rgba(190,160,255,.55); }
+
+  /* Minimal-ish (D, and B when the Minimal profile is chosen) */
+  .minimal .vp { background: #f6f6f4; }
+  .minimal .tile, .minimal .pin { color: #1d1d1f; }
+  .minimal .card { position: absolute; inset: 0 10px; border-bottom: 1px solid #e2e2de; }
+  .minimal .ly { padding: 10px 16px; }
+  .minimal .ly-h { padding: 8px 16px; font-size: 12px; opacity: .55; }
+  .minimal .ly-q .by, .minimal .ly-p .by { background: #ececea; color: #555; }
+  .minimal .ly-p .t { font-size: 16px; }
+  .minimal .hdr { color: #8a8a86; }
+  .minimal .bar { background: #e4e4e0; }
+  .minimal .bar i { background: #1d1d1f; }
+  .minimal .playing-card { background: #fff; border: 1px solid #1d1d1f; border-radius: 10px; }
+  .minimal .frame .glow { position: absolute; inset: 2px 8px; border-radius: 10px; background: #fff; border: 1.5px solid #1d1d1f; }
+  .minimal .extras { padding: 0 24px 12px; }
+  .minimal .stars { color: #1d1d1f; }
+  .minimal .pin .back { position: absolute; inset: 0; background: #f6f6f4; }
+  .minimal .pin .glow { position: absolute; inset: 2px 8px; border-radius: 10px; background: #fff; border: 1.5px solid #1d1d1f; }
+  .minimal .na { background: rgba(0,0,0,.75); }
+</style>
+</head>
+<body>
+<h1>Now-playing transition: legacy vs current vs proposed</h1>
+<p class="lede">All four lanes play the same queue, each advancing one track per step. Use 0.25× and Outlines to see the mechanics.
+In <b>A</b> and <b>C/D</b>, watch the highlight frame stay put while the list scrolls through it. In <b>B</b>, watch the content swap at the
+start of each step, the card travel, the "Up next" header jump and the pop at the end. Scroll mode shows the pinned now-playing
+card when the list is scrolled.</p>
+
+<div class="controls">
+  <button id="play">Pause</button>
+  <button id="replay">Replay</button>
+  <button id="step">Step ▸</button>
+  <label><input type="checkbox" id="loop" checked> Loop</label>
+  <label>Speed <select id="speed"><option value="1">1×</option><option value="0.5">0.5×</option><option value="0.25">0.25×</option></select></label>
+  <label>Scroll <select id="scroll"><option value="top">Top (not scrolled)</option><option value="shallow">Scrolled: shallow</option><option value="deep">Scrolled: deep</option></select></label>
+  <label>B profile <select id="bprof"><option value="neo">Neo Gel (500 ms inOutCubic)</option><option value="minimal">Minimal (220 ms outCubic)</option></select></label>
+  <label><input type="checkbox" id="bounce"> C/D build-up bounce</label>
+  <label><input type="checkbox" id="outlines"> Outlines</label>
+  <input type="range" id="scrub" min="0" max="1000" value="0">
+  <span id="readout"></span>
+</div>
+
+<div class="lanes" id="lanes"></div>
+
+<script>
+'use strict';
+
+const TRACKS = [
+  ['Midnight City', 'M83', 'Ana'], ['Digital Love', 'Daft Punk', 'Ben'], ['Breathe', 'Télépopmusik', 'Cleo'],
+  ['Dancing On My Own', 'Robyn', 'Dev', 'For Sam\'s birthday, everyone sing along and turn it right up!'],
+  ['Strobe', 'deadmau5', 'Eli'], ['Teardrop', 'Massive Attack', 'Fay'], ['Kids', 'MGMT', 'Gus'],
+  ['Genesis', 'Grimes', 'Hal'], ['Archangel', 'Burial', 'Ivy'], ['Hyperballad', 'Björk', 'Jo'],
+  ['Windowlicker', 'Aphex Twin', 'Kai'], ['Innerbloom', 'RÜFÜS DU SOL', 'Lou'], ['Porcelain', 'Moby', 'Max'],
+  ['Opus', 'Eric Prydz', 'Nia'], ['Svefn-g-englar', 'Sigur Rós', 'Oz'], ['Glósóli', 'Sigur Rós', 'Pip'],
+  ['Halcyon', 'Orbital', 'Quinn'], ['Xtal', 'Aphex Twin', 'Rae'], ['Roygbiv', 'Boards of Canada', 'Sol'],
+  ['Kiara', 'Bonobo', 'Tam'],
+].map(([title, artist, by, comment], i) => ({ i, title, artist, by, comment }));
+
+const STEPS = 6, HOLD = 600, CYCLE = 2800;
+
+const clamp01 = (x) => Math.max(0, Math.min(1, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const seg = (u, a, b) => clamp01((u - a) / (b - a));
+const back = (s) => (t) => 1 + (s + 1) * Math.pow(t - 1, 3) + s * Math.pow(t - 1, 2);
+const E = {
+  linear: (t) => t,
+  inOutCubic: (t) => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
+  outCubic: (t) => 1 - Math.pow(1 - t, 3),
+  inOutSine: (t) => -(Math.cos(Math.PI * t) - 1) / 2,
+  outBack: back(1.70158),
+  gentleBack: back(0.8),
+  outBounce: (t) => {
+    const n = 7.5625, d = 2.75;
+    if (t < 1 / d) return n * t * t;
+    if (t < 2 / d) return n * (t -= 1.5 / d) * t + .75;
+    if (t < 2.5 / d) return n * (t -= 2.25 / d) * t + .9375;
+    return n * (t -= 2.625 / d) * t + .984375;
+  },
+};
+
+const B_PROFILES = {
+  neo: { cls: 'gel', H: 40, Q: 68, Qc: 104, P: 190, Pc: 230, dur: 500, move: E.inOutCubic, fade: E.inOutSine,
+    popUp: 150, popUpCurve: E.outBack, popDown: 500, popDownCurve: E.outBounce },
+  minimal: { cls: 'minimal', H: 56, Q: 68, Qc: 104, P: 156, Pc: 196, dur: 220, move: E.outCubic, fade: E.outCubic,
+    popUp: 100, popUpCurve: E.outCubic, popDown: 220, popDownCurve: E.outCubic },
+};
+
+const LANES = [
+  { key: 'A', title: 'A · Legacy', sub: 'old client', kind: 'legacy', cls: 'legacy', H: 35, Q: 35, P: 70, Pc: 84, Qc: 35, header: 0, dur: 500,
+    notes: ['Stationary highlight frame (progress + stars) behind the current tile', 'Oldest played 35→0 and just-played 70→35, both linear, so the list moves at a constant speed',
+      'Next tile grows 35→70 (OutBack) from its top; its fixed drawing is revealed, never re-laid out', 'The frame only moves (OutBounce) while played tiles build up'] },
+  { key: 'B', title: 'B · Current', sub: 'today\'s client', kind: 'current', header: 40,
+    notes: ['t=0: roles flip, so content swaps instantly (compact row inside a big box; full card inside a 68 px box)', 'Card box resizes (inOutCubic); progress/stars travel with the card',
+      '"Up next" jumps below the promoted tile while FLIP holds it, which gives a gap above it and an overlap below', 'Then a scale pop of 1.06 that bounces back', 'Scrolled: pinning flips to the new tile only when its top crosses the scroll line'] },
+  { key: 'C', title: 'C · Proposed', sub: 'Neo Gel feel, 500 ms', kind: 'proposed', cls: 'gel', H: 40, Q: 68, Qc: 104, P: 190, Pc: 230, header: 40, dur: 500,
+    grow: E.gentleBack, frameH: E.outCubic, contentSwap: .4, extrasOut: .25, extrasIn: .7,
+    notes: ['Stationary glow frame layer; every tile top moves linearly, so the list scrolls at a constant speed', 'Outgoing card crossfades to its history row while clipped; incoming card is revealed (clip), not re-laid out',
+      'Progress/transport fade out, then back in once the new card sits under the frame', 'No pop. "Up next" fades out, then fades in at its new place', 'Scrolled: the frame stays pinned and the new card slides up inside it'] },
+  { key: 'D', title: 'D · Proposed', sub: 'Minimal feel, 280 ms', kind: 'proposed', cls: 'minimal', H: 56, Q: 68, Qc: 104, P: 140, Pc: 180, header: 40, dur: 280,
+    grow: E.outCubic, frameH: E.outCubic, contentSwap: .35, extrasOut: .2, extrasIn: .75,
+    notes: ['Same mechanics as C, flat outline frame', 'Shorter (280 ms, vs 220 ms today) so the slide still reads', 'Linear shrinks; outCubic reveal; no pop'] },
+];
+
+const opts = { speed: 1, loop: true, scroll: 'top', bprof: 'neo', bounce: false };
+
+function laneCfg(L) {
+  return L.kind === 'current' ? { ...L, ...B_PROFILES[opts.bprof] } : L;
+}
+
+function ext(L, i, role) {
+  const c = !!TRACKS[i].comment;
+  if (role === 'h') return L.H;
+  if (role === 'p') return c ? L.Pc : L.P;
+  return c ? L.Qc : L.Q;
+}
+
+function layout(L, p) {
+  const o = { top: {}, h: {}, role: {}, order: [] };
+  let y = 0;
+  for (let i = Math.max(0, p - 2); i < p; i++) { o.order.push(i); o.role[i] = 'h'; o.h[i] = ext(L, i, 'h'); o.top[i] = y; y += o.h[i]; }
+  o.slotTop = y; o.order.push(p); o.role[p] = 'p'; o.h[p] = ext(L, p, 'p'); o.top[p] = y; o.slotH = o.h[p]; y += o.h[p];
+  o.headerTop = y; y += L.header;
+  for (let i = p + 1; i < TRACKS.length; i++) { o.order.push(i); o.role[i] = 'q'; o.h[i] = ext(L, i, 'q'); o.top[i] = y; y += o.h[i]; }
+  o.extent = y;
+  return o;
+}
+
+function scrollFor(L) {
+  if (opts.scroll === 'top') return 0;
+  const slot = 2 * L.H;
+  return opts.scroll === 'shallow' ? slot + Math.round(L.P * .25) : slot + L.P + L.header + 2 * L.Q;
+}
+
+const layerOps = (role) => ({ h: role === 'h' ? 1 : 0, q: role === 'q' ? 1 : 0, p: role === 'p' ? 1 : 0 });
+
+function flowTops(order, hOf, roleOf, header) {
+  const tops = {}; let y = 0, headerTop = null;
+  for (const id of order) {
+    if (headerTop === null && roleOf(id) === 'q') { headerTop = y; y += header; }
+    tops[id] = y; y += Math.max(0, hOf(id));
+  }
+  if (headerTop === null) headerTop = y;
+  return { tops, headerTop, extent: y };
+}
+
+function renderLegacy(L, s, ms) {
+  const S = layout(L, s), En = layout(L, s + 1), u = clamp01(ms / L.dur);
+  const exiting = s >= 2 ? s - 2 : null;
+  const order = exiting === null ? En.order : [exiting, ...En.order];
+  const h = {}, op = {};
+  for (const id of order) { h[id] = S.h[id]; op[id] = S.role[id] === 'h' ? .5 : 1; }
+  if (exiting !== null) { h[exiting] = lerp(L.H, 0, u); op[exiting] = lerp(.5, 0, u); }
+  h[s] = lerp(S.h[s], L.H, u); op[s] = lerp(1, .5, u);
+  h[s + 1] = lerp(L.Q, ext(L, s + 1, 'p'), E.outBack(u));
+  const f = flowTops(order, (id) => h[id], () => 'h', 0);
+  const tiles = order.map((id) => ({ id, top: f.tops[id], h: h[id], opacity: op[id], scale: 1, layers: { L: 1 } }));
+  const frameTop = S.slotTop === En.slotTop ? S.slotTop : lerp(S.slotTop, En.slotTop, E.outBounce(u));
+  return { tiles, frame: { top: frameTop, h: lerp(S.slotH, En.slotH, E.outBack(u)), extras: 1, prog: progOf(L, ms) },
+    extent: f.extent, playing: s + 1 };
+}
+
+function renderCurrent(L, s, ms) {
+  const S = layout(L, s), En = layout(L, s + 1);
+  if (ms < 0) {
+    const tiles = S.order.map((id) => ({ id, top: S.top[id], h: S.h[id], opacity: 1, scale: 1, layers: layerOps(S.role[id]), role: S.role[id] }));
+    return { tiles, header: { top: S.headerTop, opacity: 1 }, extent: S.extent, playing: s, prog: .97, pinTile: s };
+  }
+  const e = L.move(clamp01(ms / L.dur));
+  const exiting = s >= 2 ? s - 2 : null;
+  const order = exiting === null ? En.order : [exiting, ...En.order];
+  const roleOf = (id) => (id === exiting ? 'h' : En.role[id]);
+  const hAt = (k) => (id) => (id === exiting ? lerp(L.H, 0, k) : lerp(S.h[id], En.h[id], k));
+  const now = flowTops(order, hAt(e), roleOf, L.header);
+  const start = flowTops(order, hAt(0), roleOf, L.header);
+  const tiles = order.map((id) => {
+    const t = { id, top: now.tops[id], h: hAt(e)(id), opacity: 1, scale: 1, layers: layerOps(roleOf(id)), role: roleOf(id) };
+    if (id === exiting) {
+      t.opacity = 1 - L.fade(clamp01(ms / L.dur));
+      t.scale = lerp(1, .9, e);
+    } else {
+      t.top += (S.top[id] - start.tops[id]) * (1 - e);
+    }
+    if (id === s + 1 && ms > L.dur) {
+      const pm = ms - L.dur;
+      t.scale = pm < L.popUp ? lerp(1, 1.06, L.popUpCurve(pm / L.popUp))
+        : lerp(1.06, 1, L.popDownCurve(clamp01((pm - L.popUp) / L.popDown)));
+    }
+    return t;
+  });
+  return { tiles, header: { top: now.headerTop, opacity: 1 }, extent: now.extent, playing: s + 1, prog: progOf(L, ms), pinTile: s + 1 };
+}
+
+function renderProposed(L, s, ms) {
+  const S = layout(L, s), En = layout(L, s + 1), u = clamp01(ms / L.dur);
+  const exiting = s >= 2 ? s - 2 : null;
+  const order = exiting === null ? En.order : [exiting, ...En.order];
+  const top = (id) => (id === exiting ? S.top[id] : lerp(S.top[id], En.top[id], u));
+  const tiles = order.map((id) => {
+    const t = { id, top: top(id), h: S.h[id], opacity: 1, scale: 1, layers: layerOps(S.role[id]) };
+    if (id === exiting) {
+      t.h = lerp(L.H, 0, u); t.opacity = 1 - u;
+    } else if (id === s) {
+      const k = seg(u, 0, L.contentSwap);
+      t.h = lerp(S.h[s], L.H, u);
+      t.layers = { h: k, q: 0, p: 1 - k };
+    } else if (id === s + 1) {
+      const room = top(s + 2) - top(s + 1);
+      t.h = Math.min(lerp(S.h[id], En.h[id], L.grow(u)), room);
+      t.layers = { h: 0, q: 1 - seg(u, 0, L.contentSwap), p: seg(u, L.contentSwap * .75, L.contentSwap * 1.75) };
+    }
+    return t;
+  });
+  const extras = u < L.extrasOut ? 1 - u / L.extrasOut : seg(u, L.extrasIn, 1);
+  const moveCurve = opts.bounce ? E.outBounce : E.outCubic;
+  const frameTop = S.slotTop === En.slotTop ? S.slotTop : lerp(S.slotTop, En.slotTop, moveCurve(u));
+  const headerOut = 1 - seg(u, 0, .3), headerIn = seg(u, .7, 1);
+  return {
+    tiles,
+    header: headerIn > 0 ? { top: En.headerTop, opacity: headerIn } : { top: S.headerTop, opacity: headerOut },
+    frame: { top: frameTop, h: lerp(S.slotH, En.slotH, L.frameH(u)), extras, prog: u < L.extrasIn ? .97 : progOf(L, ms) },
+    extent: Math.max(S.extent, En.extent), playing: s + 1, u, from: s,
+  };
+}
+
+function progOf(L, ms) { return clamp01((ms - L.dur) / (CYCLE * 3)); }
+
+const hue = (i) => (i * 47) % 360;
+const art = (i, size) => `<i class="art" style="width:${size}px;height:${size}px;background:linear-gradient(135deg,hsl(${hue(i)} 70% 60%),hsl(${(hue(i) + 60) % 360} 70% 35%))"></i>`;
+const esc = (x) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+function layerH(tr) {
+  return `<div class="ly ly-h"><div class="row">${art(tr.i, 20)}<span class="t">${esc(tr.title)}</span><span class="a">· ${esc(tr.artist)}</span></div></div>`;
+}
+function layerQ(tr) {
+  return `<div class="ly ly-q"><div class="row">${art(tr.i, 40)}<div style="min-width:0"><div class="t">${esc(tr.title)}</div><div class="a">${esc(tr.artist)}</div></div>`
+    + `<span class="by" style="margin-left:auto">${esc(tr.by)}</span></div>${tr.comment ? `<div class="cm">“${esc(tr.comment)}”</div>` : ''}</div>`;
+}
+function extrasHTML() {
+  return `<div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="stars">★★☆</span>`
+    + `<span class="xport"><span>⏮</span><span>⏸</span><span>⏭</span></span></div><div class="bar"><i></i></div>`;
+}
+function layerP(tr, withExtras) {
+  return `<div class="ly ly-p"><div class="row" style="align-items:flex-start">${art(tr.i, 72)}<div style="min-width:0;padding-top:4px">`
+    + `<div class="t">${esc(tr.title)}</div><div class="a">${esc(tr.artist)}</div><span class="by">requested by ${esc(tr.by)}</span></div></div>`
+    + `${tr.comment ? `<div class="cm">“${esc(tr.comment)}”</div>` : ''}${withExtras ? `<div style="margin-top:12px">${extrasHTML()}</div>` : ''}</div>`;
+}
+function layerLegacy(tr) {
+  return `<div class="ly"><div class="t">${esc(tr.title)}</div><div class="a">${esc(tr.artist)}</div>`
+    + `<span class="by">${esc(tr.by)}</span>${tr.comment ? `<div class="cm">${esc(tr.comment)}</div>` : ''}</div>`;
+}
+
+const laneState = [];
+
+function buildLanes() {
+  const root = document.getElementById('lanes');
+  root.innerHTML = '';
+  laneState.length = 0;
+  for (const base of LANES) {
+    const L = laneCfg(base);
+    const cls = L.kind === 'current' ? B_PROFILES[opts.bprof].cls : L.cls;
+    const sec = document.createElement('section');
+    sec.className = `lane ${cls}`;
+    sec.innerHTML = `<h2>${L.title} <small>${L.sub}${L.kind === 'current' ? ` (${opts.bprof === 'neo' ? 'Neo Gel' : 'Minimal'})` : ''}</small></h2>`
+      + `<div class="vp"><div class="list"></div><div class="pin"><div class="back"></div><div class="glow"></div><div class="slide old"></div><div class="slide new"></div><div class="extras">${extrasHTML()}</div></div>`
+      + `<div class="na">Legacy had no pinning; the list simply scrolls.</div></div><ul class="notes">${L.notes.map((n) => `<li>${n}</li>`).join('')}</ul>`;
+    root.appendChild(sec);
+    const list = sec.querySelector('.list');
+    const tiles = TRACKS.map((tr) => {
+      const el = document.createElement('div');
+      el.className = 'tile';
+      if (L.kind === 'legacy') el.innerHTML = layerLegacy(tr);
+      else el.innerHTML = `<div class="card"></div>${layerH(tr)}${layerQ(tr)}${layerP(tr, L.kind === 'current')}`;
+      list.appendChild(el);
+      return { el, card: el.querySelector('.card'), ly: { h: el.querySelector('.ly-h'), q: el.querySelector('.ly-q'), p: el.querySelector('.ly-p'), L: el.querySelector('.ly') } };
+    });
+    let header = null, frame = null;
+    if (L.header) { header = document.createElement('div'); header.className = 'hdr'; header.textContent = 'Up next'; list.appendChild(header); }
+    if (L.kind !== 'current') {
+      frame = document.createElement('div'); frame.className = 'frame';
+      frame.innerHTML = `${L.kind === 'proposed' ? '<div class="glow"></div>' : ''}<div class="extras">${L.kind === 'legacy' ? '<span class="stars">★★☆</span><div class="bar"><i></i></div>' : extrasHTML()}</div>`;
+      list.appendChild(frame);
+    }
+    laneState.push({ base, sec, list, tiles, header, frame, vp: sec.querySelector('.vp'), pin: sec.querySelector('.pin'), na: sec.querySelector('.na') });
+  }
+}
+
+function setPx(el, prop, v) { el.style[prop] = `${Math.round(v * 100) / 100}px`; }
+
+const debug = { frameTops: { A: [], C: [], D: [] } };
+
+function renderLane(ls, s, ms) {
+  const L = laneCfg(ls.base);
+  const r = L.kind === 'legacy' ? renderLegacy(L, s, ms) : L.kind === 'current' ? renderCurrent(L, s, ms) : renderProposed(L, s, ms);
+  const scroll = scrollFor(L);
+  const vpH = ls.vp.clientHeight, limit = vpH * .45;
+  ls.list.style.transform = `translateY(${-scroll}px)`;
+  ls.na.style.display = L.kind === 'legacy' && scroll ? 'block' : 'none';
+  const seen = new Set();
+  for (const t of r.tiles) {
+    seen.add(t.id);
+    const ts = ls.tiles[t.id];
+    let dy = 0, z = 1;
+    if (L.kind === 'current' && scroll && t.id === r.pinTile) {
+      const overhang = Math.max(0, t.h - limit);
+      dy = Math.max(0, Math.min(scroll - overhang - t.top, Math.max(0, r.extent - t.h - t.top)));
+      z = 3;
+    }
+    ts.el.style.display = 'block';
+    setPx(ts.el, 'top', t.top + dy);
+    setPx(ts.el, 'height', Math.max(0, t.h));
+    ts.el.style.opacity = t.opacity;
+    ts.el.style.zIndex = z;
+    ts.el.style.transform = t.scale === 1 ? '' : `scale(${t.scale})`;
+    for (const k of ['h', 'q', 'p']) if (ts.ly[k]) ts.ly[k].style.opacity = t.layers[k] ?? 0;
+    if (ts.card) ts.card.classList.toggle('playing-card', L.kind === 'current' && t.role === 'p');
+    if (ts.card && L.kind === 'proposed') ts.card.style.opacity = 1 - (t.layers.p ?? 0);
+    if (ts.ly.p) ts.ly.p.style.setProperty('--prog', r.prog ?? 0);
+  }
+  ls.tiles.forEach((ts, id) => { if (!seen.has(id)) ts.el.style.display = 'none'; });
+  if (ls.header) { setPx(ls.header, 'top', r.header.top); ls.header.style.opacity = r.header.opacity; }
+  ls.pin.style.display = 'none';
+  if (ls.frame) {
+    setPx(ls.frame, 'top', r.frame.top);
+    setPx(ls.frame, 'height', r.frame.h);
+    const ex = ls.frame.querySelector('.extras');
+    ex.style.opacity = r.frame.extras;
+    ex.style.setProperty('--prog', r.frame.prog);
+    if (debug.frameTops[ls.base.key]) debug.frameTops[ls.base.key].push([s, ms, r.frame.top - scroll]);
+    if (L.kind === 'proposed' && scroll > r.frame.top) renderPin(ls, L, r, limit);
+  }
+}
+
+function renderPin(ls, L, r, limit) {
+  const fh = r.frame.h, overhang = Math.max(0, fh - limit);
+  const pin = ls.pin;
+  pin.style.display = 'block';
+  setPx(pin, 'top', -overhang);
+  setPx(pin, 'height', fh);
+  const [oldEl, newEl] = [pin.querySelector('.old'), pin.querySelector('.new')];
+  const want = `${r.from}:${r.playing}`;
+  if (pin.dataset.pair !== want) {
+    pin.dataset.pair = want;
+    oldEl.innerHTML = layerP(TRACKS[r.from], false);
+    newEl.innerHTML = layerP(TRACKS[r.playing], false);
+  }
+  const u = r.u;
+  oldEl.style.transform = `translateY(${-u * fh}px)`;
+  newEl.style.transform = `translateY(${(1 - u) * fh}px)`;
+  const ex = pin.querySelector('.extras');
+  ex.style.opacity = r.frame.extras;
+  ex.style.setProperty('--prog', r.frame.prog);
+}
+
+let clock = 0, playing = true, stopAt = null, last = null;
+const total = STEPS * CYCLE;
+
+function renderAt(t) {
+  const s = Math.min(STEPS - 1, Math.floor(t / CYCLE));
+  const ms = t - s * CYCLE - HOLD;
+  for (const ls of laneState) renderLane(ls, s, ms);
+  document.getElementById('scrub').value = Math.round((t / total) * 1000);
+  document.getElementById('readout').textContent = `change ${s + 1}/${STEPS} · ${ms < 0 ? 'hold' : `${Math.round(ms)} ms`}`;
+}
+
+function tick(now) {
+  if (last !== null && playing) {
+    clock += (now - last) * opts.speed;
+    if (stopAt !== null && clock >= stopAt) { clock = stopAt; playing = false; stopAt = null; syncPlay(); }
+    if (clock >= total) {
+      if (opts.loop) clock %= total;
+      else { clock = total - 1; playing = false; syncPlay(); }
+    }
+  }
+  last = now;
+  renderAt(clock);
+  requestAnimationFrame(tick);
+}
+
+function syncPlay() { document.getElementById('play').textContent = playing ? 'Pause' : 'Play'; }
+
+document.getElementById('play').onclick = () => { playing = !playing; stopAt = null; syncPlay(); };
+document.getElementById('replay').onclick = () => { clock = 0; playing = true; stopAt = null; syncPlay(); };
+document.getElementById('step').onclick = () => {
+  const s = Math.floor(clock / CYCLE);
+  const target = clock < s * CYCLE + HOLD ? s : (s + 1) % STEPS;
+  clock = target * CYCLE;
+  stopAt = clock + HOLD + 1300; playing = true; syncPlay();
+};
+document.getElementById('loop').onchange = (e) => { opts.loop = e.target.checked; };
+document.getElementById('speed').onchange = (e) => { opts.speed = +e.target.value; };
+document.getElementById('scroll').onchange = (e) => { opts.scroll = e.target.value; };
+document.getElementById('bounce').onchange = (e) => { opts.bounce = e.target.checked; };
+document.getElementById('bprof').onchange = (e) => { opts.bprof = e.target.value; buildLanes(); };
+document.getElementById('outlines').onchange = (e) => { document.body.classList.toggle('outlines', e.target.checked); };
+document.getElementById('scrub').oninput = (e) => { clock = (+e.target.value / 1000) * total; playing = false; stopAt = null; syncPlay(); };
+
+window.mock = {
+  opts, debug, CYCLE, HOLD, STEPS,
+  seek(t) { clock = t; playing = false; syncPlay(); renderAt(t); },
+  rebuild: buildLanes,
+};
+
+buildLanes();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
