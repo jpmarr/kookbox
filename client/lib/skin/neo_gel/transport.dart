@@ -34,16 +34,13 @@ class NeoGelTransportBar extends StatelessWidget {
               child: _button(
                 t,
                 d.paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
-                d.paused ? t.color(Tk.accent) : glassWhite(t, .3),
+                accent: d.paused,
               ),
             ),
           if (d.onToggle != null && d.onSkip != null)
             SizedBox(width: 8 * scale),
           if (d.onSkip != null)
-            TransportSkip(
-              d: d,
-              child: _button(t, Icons.skip_next_rounded, glassWhite(t, .3)),
-            ),
+            TransportSkip(d: d, child: _button(t, Icons.skip_next_rounded)),
           if ((d.onToggle != null || d.onSkip != null) && volume != null)
             SizedBox(width: 12 * scale),
           if (volume != null)
@@ -87,18 +84,38 @@ class NeoGelTransportBar extends StatelessWidget {
     );
   }
 
-  Widget _button(ThemeTokens t, IconData icon, Color tint) => SizedBox(
-    width: 46 * scale,
-    height: 32 * scale,
-    child: GelSurface(
-      kind: GelKind.candy,
-      radius: 16 * scale,
-      tint: tint,
-      child: Center(
-        child: Icon(icon, size: 20 * scale, color: t.color(Tk.onAccent)),
+  Widget _button(ThemeTokens t, IconData icon, {bool accent = false}) {
+    final smoke = Color.lerp(_dockBase(t), t.color(Tk.onSurface), .28)!;
+    return SizedBox(
+      width: 46 * scale,
+      height: 32 * scale,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16 * scale),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: .55),
+              blurRadius: 2,
+              offset: const Offset(0, 1),
+            ),
+          ],
+        ),
+        child: GelSurface(
+          kind: GelKind.candy,
+          radius: 16 * scale,
+          tint: accent ? t.color(Tk.accent) : smoke,
+          halo: false,
+          child: Center(
+            child: Icon(
+              icon,
+              size: 20 * scale,
+              color: t.color(accent ? Tk.onAccent : Tk.onSurface),
+            ),
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   SliderThemeData _sliderTheme(BuildContext context, ThemeTokens t) {
     final ink = t.color(Tk.onSurface);
@@ -140,6 +157,9 @@ class NeoGelTransportBar extends StatelessWidget {
 
 const _compactWidth = 320.0;
 
+Color _dockBase(ThemeTokens t) =>
+    Color.lerp(t.color(Tk.backgroundAlt), t.color(Tk.background), .2)!;
+
 class NeoGelDock extends StatelessWidget {
   const NeoGelDock(this.d, {super.key});
 
@@ -177,11 +197,7 @@ class NeoGelDock extends StatelessWidget {
       child: GlassPanel(
         key: const Key('dock'),
         radius: 32,
-        base: Color.lerp(
-          t.color(Tk.backgroundAlt),
-          t.color(Tk.background),
-          .2,
-        )!.withValues(alpha: .72),
+        base: _dockBase(t).withValues(alpha: .72),
         rim: .12,
         blur: true,
         padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
