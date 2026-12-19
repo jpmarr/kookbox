@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// Album and Artist are set when every addition shares them.
+// Additions summarizes net new tracks and their shared album or artist, if any.
 type Additions struct {
 	Tracks        int
 	Album, Artist string
@@ -67,8 +67,8 @@ type announcer struct {
 }
 
 // newAnnouncer starts held: additions gather without a deadline until release.
-func newAnnouncer(quiet, max time.Duration) *announcer {
-	return &announcer{quiet: quiet, max: max, out: make(chan Additions, 1), held: true}
+func newAnnouncer(quiet, limit time.Duration) *announcer {
+	return &announcer{quiet: quiet, max: limit, out: make(chan Additions, 1), held: true}
 }
 
 func (a *announcer) release() {

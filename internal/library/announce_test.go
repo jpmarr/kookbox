@@ -35,8 +35,8 @@ func gain(n int, album, artist string) AlbumDelta {
 	return AlbumDelta{Tracks: n, Album: album, Artist: artist}
 }
 
-func released(quiet, max time.Duration) *announcer {
-	a := newAnnouncer(quiet, max)
+func released(quiet, limit time.Duration) *announcer {
+	a := newAnnouncer(quiet, limit)
 	a.release()
 	return a
 }
