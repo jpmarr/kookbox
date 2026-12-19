@@ -167,7 +167,7 @@ class NeoGelLibraryRow extends StatelessWidget {
                         for (final (label, key, _) in statuses)
                           TextSpan(
                             text: label,
-                            style: figtree(11.5, 750, t.color(key)),
+                            style: figtree(11.5, 750, pillLabel(key).color(t)),
                           ),
                         if (d.subtitle.isNotEmpty) TextSpan(text: d.subtitle),
                       ]

@@ -12,7 +12,7 @@ class ContrastLayer {
   final String key;
   final double alpha;
 
-  /// Tints [key] toward another token by a fraction before painting, as `Color.lerp` does.
+  /// Lerps [key] toward another token by a fraction before painting.
   final (String, double)? mix;
 
   Color color(ThemeTokens t) => switch (mix) {

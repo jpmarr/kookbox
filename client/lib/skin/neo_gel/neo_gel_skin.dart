@@ -141,6 +141,12 @@ class NeoGelSkin extends Skin {
     _pill('New pills', Tk.accent),
     _pill('Queued pills', NgTk.keep),
     _pill('Banned pills', Tk.danger),
+    const ContrastPair(
+      'Banned titles',
+      fg: ContrastLayer(Tk.danger),
+      layers: _hoveredRow,
+      base: Tk.background,
+    ),
   ];
 
   static const _fixedPairs = [
