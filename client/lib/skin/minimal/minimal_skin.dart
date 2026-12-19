@@ -1242,8 +1242,8 @@ class MinimalSkin extends Skin {
         border: Border.fromBorderSide(_side(t, strong: true)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: .14),
-            blurRadius: 16,
+            color: Colors.black.withValues(alpha: .22),
+            blurRadius: 18,
             offset: const Offset(0, 4),
           ),
         ],
