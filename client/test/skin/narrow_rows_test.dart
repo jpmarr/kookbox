@@ -6,6 +6,8 @@ import 'package:kookbox_client/motion/queue_choreographer.dart';
 import 'package:kookbox_client/net/room_connection.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
 import 'package:kookbox_client/state/room_state.dart';
+import 'package:kookbox_client/skin/skin.dart';
+import 'package:kookbox_client/skin/skin_scope.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/skinned.dart';
@@ -128,5 +130,39 @@ void main() {
         );
       });
     }
+  }
+
+  for (final width in [240.0, 390.0]) {
+    testWidgets(
+      'minimal: a queued length never overflows at ${width.toInt()} px',
+      (tester) async {
+        final e = _dedicated('s')
+          ..track.ref = TrackRef(source: 'spotify', id: 's');
+        await pumpSkinned(
+          tester,
+          Builder(
+            builder: (context) => Center(
+              child: SizedBox(
+                width: width,
+                child: context.skin.queueTile(
+                  context,
+                  QueueTileData(
+                    entry: e,
+                    position: 12,
+                    detail: '3:00',
+                    roomy: true,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          skin: 'minimal',
+        );
+        expect(tester.takeException(), isNull);
+        if (width >= 390) {
+          expect(find.text(' / 3:00'), findsOneWidget);
+        }
+      },
+    );
   }
 }

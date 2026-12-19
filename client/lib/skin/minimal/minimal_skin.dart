@@ -241,35 +241,49 @@ class MinimalSkin extends Skin {
                         d.roomy && d.role == TileRole.queued ? u * 4 : u * 3,
                         recipient: d.role != TileRole.history && !d.roomy,
                       ),
-                      Flexible(
-                        child: Text(
-                          [
-                                describeTrack(e.track),
-                                requester(e),
-                                if (e.dedication.isNotEmpty &&
-                                    d.role != TileRole.history &&
-                                    !d.roomy)
-                                  recipientName(e) == null
-                                      ? 'dedicated'
-                                      : 'for ${recipientName(e)}',
-                                if (e.locked) 'locked',
-                                if (d.voteFailed) 'vote failed',
-                              ]
-                              .where((s) => s.isNotEmpty)
-                              .join(' / ')
-                              .toUpperCase(),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: _label(t),
+                      Expanded(
+                        child: LayoutBuilder(
+                          builder: (context, box) => Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  [
+                                        describeTrack(e.track),
+                                        requester(e),
+                                        if (e.dedication.isNotEmpty &&
+                                            d.role != TileRole.history &&
+                                            !d.roomy)
+                                          recipientName(e) == null
+                                              ? 'dedicated'
+                                              : 'for ${recipientName(e)}',
+                                        if (e.locked) 'locked',
+                                        if (d.voteFailed) 'vote failed',
+                                      ]
+                                      .where((s) => s.isNotEmpty)
+                                      .join(' / ')
+                                      .toUpperCase(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: _label(t),
+                                ),
+                              ),
+                              if (d.detail case final detail?)
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: box.maxWidth,
+                                  ),
+                                  child: Text(
+                                    ' / ${detail.toUpperCase()}',
+                                    key: const Key('tile-detail'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: _label(t),
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
                       ),
-                      if (d.detail case final detail?)
-                        Text(
-                          ' / ${detail.toUpperCase()}',
-                          key: const Key('tile-detail'),
-                          maxLines: 1,
-                          style: _label(t),
-                        ),
                     ],
                   ),
                   if (d.roomy &&

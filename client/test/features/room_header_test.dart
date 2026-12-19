@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/features/room/member_sheet.dart';
 import 'package:kookbox_client/features/room/room_menu.dart';
+import 'package:kookbox_client/protocol/protocol.dart' show Result;
 import 'package:material_ui/material_ui.dart';
 
 import '../support/app.dart';
@@ -136,8 +137,9 @@ void main() {
 
   testWidgets('the dock shows Request on every view', (tester) async {
     size(tester, const Size(1280, 800));
-    await room(tester);
-    for (final label in ['Users', 'Playlist']) {
+    final browser = await room(tester);
+    browser.transports.single.answer = (c) => Result();
+    for (final label in ['Music', 'Users', 'Charts', 'Playlist']) {
       await tester.tap(find.byTooltip(label).first);
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byKey(const Key('request')), findsOneWidget, reason: label);
