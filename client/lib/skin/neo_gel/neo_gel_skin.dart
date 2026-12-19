@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../fx/fx_cue.dart';
 import '../../motion/choreographed_queue.dart';
 import '../../motion/motion_profile.dart';
+import '../../protocol/protocol.dart';
 import '../../theme/contrast.dart';
 import '../../theme/core_tokens.dart';
 import '../../theme/tokens.dart';
@@ -314,6 +315,10 @@ class NeoGelSkin extends Skin {
 
   @override
   Widget avatarFrame(BuildContext context, AvatarData d) => NeoGelAvatar(d);
+
+  @override
+  Widget trackArt(BuildContext context, Track track, double size) =>
+      ArtThumb(track: track, size: size, radius: 8);
 
   @override
   Widget chartRow(BuildContext context, ChartRowData d) => NeoGelChartRow(d);

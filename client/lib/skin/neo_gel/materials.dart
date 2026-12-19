@@ -547,6 +547,9 @@ class ArtThumb extends StatelessWidget {
                 artImage(track.artUrl),
               ),
               fit: BoxFit.cover,
+              gaplessPlayback: true,
+              frameBuilder: (_, child, frame, sync) =>
+                  frame == null && !sync ? fallback : child,
               errorBuilder: (_, _, _) => fallback,
             ),
     );

@@ -1115,6 +1115,7 @@ class MinimalSkin extends Skin {
                 ],
               ),
             ),
+            ?d.sourceBadge,
             if (d.onTap != null) const Icon(Icons.chevron_right, size: 18),
           ],
         ),

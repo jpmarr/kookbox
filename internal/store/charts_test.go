@@ -317,3 +317,30 @@ func TestStatsRollUps(t *testing.T) {
 		}
 	}
 }
+
+func TestTrackChartArt(t *testing.T) {
+	f := newChartFixture(t)
+	ctx := t.Context()
+	if _, err := f.s.DB.ExecContext(ctx, `UPDATE albums SET art_path = '/m/p.jpg', art_rev = 'r1' WHERE id = ?`, f.albumP); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.DB.ExecContext(ctx, `UPDATE tracks SET art_ref = 'img4' WHERE id = ?`, f.t4); err != nil {
+		t.Fatal(err)
+	}
+	_, got := f.chart(t, "top-requested-tracks", "")
+	type art struct{ artist, album, id, rev, link string }
+	want := map[string]art{
+		id(f.t1): {"X", "P", id(f.albumP), "r1", ""},
+		id(f.t3): {"Y", "Q", "", "", ""},
+		id(f.t4): {"Y", "", "img4", "", "https://open.spotify.com/track/spotify:track:4"},
+	}
+	for _, e := range got {
+		w, ok := want[e.ID]
+		if !ok {
+			continue
+		}
+		if g := (art{e.Artist, e.Album, e.ArtID, e.ArtRev, e.Link}); g != w {
+			t.Errorf("%s: got %+v, want %+v", e.Name, g, w)
+		}
+	}
+}
