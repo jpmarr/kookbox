@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:kookbox_client/skin/skin.dart';
 import 'package:kookbox_client/domain/choreography.dart';
 import 'package:kookbox_client/features/room/play_queue.dart';
+import 'package:kookbox_client/features/room/room_dock.dart';
 import 'package:kookbox_client/motion/queue_choreographer.dart';
 import 'package:kookbox_client/net/room_connection.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
@@ -218,21 +219,40 @@ void main() {
       if (skin == 'neo-gel') await loadNeoGelShaders(tester);
       await pumpSkinned(
         tester,
-        PlayQueue(
-          view: RoomView(LinkStatus.live, state, serverOffsetMs: 0),
-          choreographer: queue,
-          send: (_) async => Result(),
-          onFind: (_) {},
-          canTransport: true,
-          canVolume: true,
-          actorOf: (id) => id == 'u:carol'
-              ? const ActorData(
-                  name: 'Carol',
-                  avatar: 'piano:indigo',
-                  userId: 'u:carol',
-                )
-              : null,
-          clock: () => 200000,
+        Builder(
+          builder: (context) {
+            final view = RoomView(LinkStatus.live, state, serverOffsetMs: 0);
+            ActorData? carol(String id) => id == 'u:carol'
+                ? const ActorData(
+                    name: 'Carol',
+                    avatar: 'piano:indigo',
+                    userId: 'u:carol',
+                  )
+                : null;
+            return Column(
+              children: [
+                Expanded(
+                  child: PlayQueue(
+                    view: view,
+                    choreographer: queue,
+                    send: (_) async => Result(),
+                    onFind: (_) {},
+                    actorOf: carol,
+                    clock: () => 200000,
+                  ),
+                ),
+                RoomDock(
+                  view: view,
+                  send: (_) async => Result(),
+                  canTransport: true,
+                  canVolume: true,
+                  actorOf: carol,
+                  clock: () => 200000,
+                  onRequest: () {},
+                ),
+              ],
+            );
+          },
         ),
         skin: skin,
       );

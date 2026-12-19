@@ -223,8 +223,9 @@ void main() {
         ),
       ),
     );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(find.byKey(const Key('toast-action-Keep')), findsNothing);
     expect(find.text('Sam banned you'), findsOneWidget);
   });

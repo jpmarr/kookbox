@@ -8,6 +8,7 @@ import 'package:kookbox_client/skin/skin.dart';
 import 'package:kookbox_client/features/motion_demo/kookbot_simulator.dart';
 import 'package:kookbox_client/domain/choreography.dart';
 import 'package:kookbox_client/features/room/play_queue.dart';
+import 'package:kookbox_client/features/room/room_dock.dart';
 import 'package:kookbox_client/motion/queue_choreographer.dart';
 import 'package:kookbox_client/net/room_connection.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
@@ -91,22 +92,40 @@ class HostState extends State<Host> {
     return Result();
   }
 
+  ActorData? actorOf(String id) =>
+      id == 'u:amy' ? const ActorData(name: 'Amy', userId: 'u:amy') : null;
+
   @override
-  Widget build(BuildContext context) => PlayQueue(
-    view: view,
-    choreographer: choreographer,
-    send: send,
-    onFind: found.add,
-    self: self,
-    canSkip: widget.canSkip,
-    canVote: widget.canVote,
-    canTransport: widget.canTransport,
-    canVolume: widget.canVolume,
-    onRated: widget.canRate ? (id, stars) => rated.add((id, stars)) : null,
-    actorOf: (id) =>
-        id == 'u:amy' ? const ActorData(name: 'Amy', userId: 'u:amy') : null,
-    clock: () => now,
-  );
+  Widget build(BuildContext context) {
+    final queue = PlayQueue(
+      view: view,
+      choreographer: choreographer,
+      send: send,
+      onFind: found.add,
+      self: self,
+      canSkip: widget.canSkip,
+      canVote: widget.canVote,
+      onRated: widget.canRate ? (id, stars) => rated.add((id, stars)) : null,
+      actorOf: actorOf,
+      clock: () => now,
+    );
+    if (!widget.canTransport && !widget.canVolume) return queue;
+    return Column(
+      children: [
+        Expanded(child: queue),
+        RoomDock(
+          view: view,
+          send: send,
+          self: self,
+          actorOf: actorOf,
+          canTransport: widget.canTransport,
+          canVolume: widget.canVolume,
+          clock: () => now,
+          onRequest: () {},
+        ),
+      ],
+    );
+  }
 }
 
 RoomState seeded(List<QueueEntry> queue, {QueueEntry? now}) => applyEvent(
@@ -175,7 +194,7 @@ List<String> menuItems(WidgetTester tester) => [
 ];
 
 void main() {
-  testWidgets('queued tiles show when they are due and the playing progress', (
+  testWidgets('queued tiles show their length and the playing progress', (
     tester,
   ) async {
     await pumpQueue(tester, seeded([song('a'), song('b')]));
@@ -183,8 +202,21 @@ void main() {
     expect(find.byKey(const Key('track-progress')), findsWidgets);
     expect(find.text('1:00'), findsOneWidget, reason: '60 s in');
     expect(find.text('−2:00'), findsOneWidget);
-    expect(find.textContaining('~'), findsNWidgets(2));
+    expect(
+      find.textContaining('~'),
+      findsNothing,
+      reason: 'due time is in the menu',
+    );
+    expect(find.textContaining('3:00'), findsNWidgets(2));
     expect(find.text('UP NEXT'), findsOneWidget);
+  });
+
+  testWidgets('a queued tile keeps its due time in the menu notes', (
+    tester,
+  ) async {
+    await pumpQueue(tester, seeded([song('a'), song('b')]));
+    await openMenu(tester, 'Song b');
+    expect(find.textContaining('Due to play at'), findsOneWidget);
   });
 
   testWidgets('a track off the room stream shows its progress', (tester) async {
@@ -213,7 +245,7 @@ void main() {
     expect(find.text('Song sp'), findsOneWidget);
     expect(find.byKey(const Key('track-progress')), findsWidgets);
     expect(find.text('0:05'), findsOneWidget);
-    expect(find.textContaining('~'), findsOneWidget);
+    expect(find.textContaining('3:00'), findsOneWidget);
 
     h.now += 10000;
     await tester.pump(frame);
@@ -345,8 +377,15 @@ void main() {
     expect(find.text('3:00'), findsOneWidget);
   });
 
+  bool opaqueBehind(WidgetTester tester, Finder tile) => [
+    for (final b in tester.widgetList<DecoratedBox>(
+      find.ancestor(of: tile, matching: find.byType(DecoratedBox)),
+    ))
+      if (b.decoration case BoxDecoration(:final color?)) color,
+  ].any((c) => c.a == 1);
+
   for (final skin in skinIds) {
-    testWidgets('$skin: the playing tile pins once scrolled past', (
+    testWidgets('$skin: the full playing tile sticks once scrolled past', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(400, 600);
@@ -356,27 +395,45 @@ void main() {
         tester,
         seeded([for (var i = 0; i < 20; i++) song('q$i')]),
         skin: skin,
+        canRate: true,
       );
-      final pinned = find.byKey(const Key('now-playing-pinned'));
-      expect(pinned, findsNothing);
+      final tile = find.byKey(const Key('now-playing'));
+      expect(tile, findsOneWidget);
+      final rest = tester.getTopLeft(tile).dy;
+      final element = tile.evaluate().single;
+      expect(opaqueBehind(tester, tile), isFalse);
+
       await tester.drag(find.byType(ListView), const Offset(0, -500));
       await settle(tester);
-      expect(pinned, findsOneWidget);
-      expect(tester.getTopLeft(pinned).dy, lessThan(20));
-      final backing = [
-        for (final b in tester.widgetList<DecoratedBox>(
-          find.ancestor(of: pinned, matching: find.byType(DecoratedBox)),
-        ))
-          if (b.decoration case BoxDecoration(:final color?)) color,
-        for (final b in tester.widgetList<ColoredBox>(
-          find.descendant(of: pinned, matching: find.byType(ColoredBox)),
-        ))
-          b.color,
-      ];
+      expect(tile, findsOneWidget, reason: 'the tile itself, not a copy');
+      expect(identical(tile.evaluate().single, element), isTrue);
+      expect(tester.getTopLeft(tile).dy, closeTo(rest, 1));
+      expect(find.byKey(const Key('star-rater')), findsOneWidget);
       expect(
-        backing.any((c) => c.a == 1),
+        find
+                .descendant(
+                  of: tile,
+                  matching: find.byType(LinearProgressIndicator),
+                )
+                .evaluate()
+                .isNotEmpty ||
+            find.byKey(const Key('elapsed')).evaluate().isNotEmpty,
+        isTrue,
+        reason: 'the full tile keeps its progress',
+      );
+      expect(
+        opaqueBehind(tester, tile),
         isTrue,
         reason: 'the list must not show through the pinned tile',
+      );
+      final hit = tester.getCenter(tile);
+      expect(
+        tester
+            .hitTestOnBinding(hit)
+            .path
+            .any((e) => e.target == tester.renderObject(tile)),
+        isTrue,
+        reason: 'taps land on the pinned tile, not the list beneath',
       );
 
       h.apply(
@@ -388,14 +445,37 @@ void main() {
       );
       h.apply(queueEvent(room, 3, [removeOp('q0')]));
       await settle(tester);
+      final now = find.byKey(const Key('now-playing'));
       expect(
-        find.descendant(of: pinned, matching: find.textContaining('Song q0')),
+        find.descendant(of: now, matching: find.textContaining('Song q0')),
         findsOneWidget,
       );
+      expect(tester.getTopLeft(now).dy, lessThan(rest + 20));
 
       await tester.drag(find.byType(ListView), const Offset(0, 800));
       await settle(tester);
-      expect(pinned, findsNothing);
+      expect(opaqueBehind(tester, now), isFalse);
+    });
+
+    testWidgets('$skin: a tall pinned tile keeps to 45% of the view', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final tall = song('np')..dedication = 'so long ' * 35;
+      await pumpQueue(
+        tester,
+        seeded([for (var i = 0; i < 20; i++) song('q$i')], now: tall),
+        skin: skin,
+      );
+      final tile = find.byKey(const Key('now-playing'));
+      final height = tester.getSize(tile).height;
+      expect(height, greaterThan(600 * .45), reason: 'the fixture is tall');
+      await tester.drag(find.byType(ListView), const Offset(0, -900));
+      await settle(tester);
+      expect(tester.getBottomLeft(tile).dy, lessThanOrEqualTo(600 * .45 + 1));
+      expect(tester.getBottomLeft(tile).dy, greaterThan(600 * .3));
     });
   }
 

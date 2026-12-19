@@ -118,3 +118,39 @@ class NeoGelTransportBar extends StatelessWidget {
     );
   }
 }
+
+class NeoGelDock extends StatelessWidget {
+  const NeoGelDock(this.d, {super.key});
+
+  final DockData d;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final transport = d.transport;
+    final request = d.request;
+    final controls = transport != null && transport.hasControls;
+    if (!controls) {
+      return Align(alignment: Alignment.centerRight, child: request);
+    }
+    return GlassPanel(
+      key: const Key('dock'),
+      radius: 32,
+      base: Color.lerp(
+        t.color(Tk.backgroundAlt),
+        t.color(Tk.background),
+        .2,
+      )!.withValues(alpha: .72),
+      rim: .12,
+      blur: true,
+      padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+      child: Row(
+        children: [
+          Expanded(child: NeoGelTransportBar(transport, scale: 1.2)),
+          const SizedBox(width: 12),
+          request,
+        ],
+      ),
+    );
+  }
+}

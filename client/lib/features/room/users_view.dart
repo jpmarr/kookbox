@@ -12,6 +12,7 @@ import '../../theme/core_tokens.dart';
 import '../../ui/avatar.dart';
 import 'devices_sheet.dart';
 import 'member_sheet.dart';
+import 'room_dock.dart';
 
 class UsersView extends ConsumerWidget {
   const UsersView({
@@ -78,7 +79,7 @@ class UsersView extends ConsumerWidget {
     );
     return ListView(
       key: const Key('users-view'),
-      padding: const EdgeInsets.only(bottom: 110),
+      padding: const EdgeInsets.only(bottom: dockClearance),
       children: [
         UsersSection('Connected', count: roster.connected.length, live: true),
         for (final p in roster.connected) row(p),

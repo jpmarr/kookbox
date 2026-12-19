@@ -72,58 +72,18 @@ class JoinRequestsPoller extends ValueNotifier<JoinRequestsState> {
   }
 }
 
-class JoinRequestsButton extends ConsumerStatefulWidget {
-  const JoinRequestsButton({super.key, required this.roomId});
-
-  final String roomId;
-
-  @override
-  ConsumerState<JoinRequestsButton> createState() => _JoinRequestsButtonState();
-}
-
-class _JoinRequestsButtonState extends ConsumerState<JoinRequestsButton> {
-  late final JoinRequestsPoller _poller;
-
-  @override
-  void initState() {
-    super.initState();
-    final api = ref.read(apiProvider);
-    _poller = JoinRequestsPoller(() => api.joinRequests(widget.roomId))
-      ..refresh();
-  }
-
-  @override
-  void dispose() {
-    _poller.dispose();
-    super.dispose();
-  }
-
-  Future<void> _openSheet() async {
-    _poller.open = true;
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (_) => JoinRequestsSheet(roomId: widget.roomId, poller: _poller),
-    );
-    if (mounted) _poller.open = false;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder(
-      valueListenable: _poller,
-      builder: (context, state, _) => IconButton(
-        key: const Key('join-requests'),
-        tooltip: 'Join requests',
-        onPressed: _openSheet,
-        icon: Badge.count(
-          count: state.requests.length,
-          isLabelVisible: state.requests.isNotEmpty,
-          child: const Icon(Icons.person_add_alt),
-        ),
-      ),
-    );
-  }
+Future<void> showJoinRequests(
+  BuildContext context,
+  String roomId,
+  JoinRequestsPoller poller,
+) async {
+  poller.open = true;
+  await showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (_) => JoinRequestsSheet(roomId: roomId, poller: poller),
+  );
+  poller.open = false;
 }
 
 class JoinRequestsSheet extends ConsumerStatefulWidget {

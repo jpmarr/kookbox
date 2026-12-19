@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../domain/choreography.dart';
@@ -34,6 +35,8 @@ class ChoreographedQueue extends StatefulWidget {
     this.queueHeaderExtent = 0,
     this.playingSlot,
     this.extentOf,
+    this.pinOffset,
+    this.pinLimit = double.infinity,
   });
 
   final QueueChoreographer choreographer;
@@ -50,6 +53,12 @@ class ChoreographedQueue extends StatefulWidget {
 
   /// Overrides the role's extent for one entry; read again whenever it changes.
   final double? Function(QueueEntry entry, TileRole role)? extentOf;
+
+  /// The scroll position relative to the queue's top; the playing tile sticks there.
+  final ValueListenable<double>? pinOffset;
+
+  /// How much of a pinned tile stays in view; a taller tile scrolls its top away.
+  final double pinLimit;
 
   @override
   State<ChoreographedQueue> createState() => _ChoreographedQueueState();
@@ -543,9 +552,12 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     final extent = _flowExtent();
     _publishSlot(tops);
     final header = widget.queueHeader;
+    bool pins(_Tile t) =>
+        widget.pinOffset != null && t.role == TileRole.playing && !t.exiting;
     final tiles = [
       ..._tiles.entries.where((e) => e.value.exiting),
-      ..._tiles.entries.where((e) => !e.value.exiting),
+      ..._tiles.entries.where((e) => !e.value.exiting && !pins(e.value)),
+      ..._tiles.entries.where((e) => pins(e.value)),
     ];
     return SizedBox(
       height: extent,
@@ -575,28 +587,34 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
               left: 0,
               right: 0,
               height: math.max(0, t.height.value),
-              child: IgnorePointer(
-                ignoring: t.exiting || t.opacity.value < .5,
-                child: Opacity(
-                  opacity: t.opacity.value.clamp(0, 1),
-                  child: Transform.scale(
-                    scale: math.max(0, t.scale.value),
-                    // Clip only while resizing, so a settled tile's glow shows.
-                    child: ClipRect(
-                      clipBehavior: t.exiting || t.height.isAnimating
-                          ? Clip.hardEdge
-                          : Clip.none,
-                      child: OverflowBox(
-                        alignment: Alignment.topCenter,
-                        minHeight: 0,
-                        maxHeight: _contentExtent(t),
-                        child: SizedBox(
-                          height: _contentExtent(t),
-                          child: widget.builder(
-                            context,
-                            t.entry,
-                            t.role,
-                            t.flash.value.clamp(0, 1),
+              child: _pinned(
+                pins(t),
+                top: tops[id] ?? 0,
+                height: math.max(0, t.height.value),
+                extent: extent,
+                child: IgnorePointer(
+                  ignoring: t.exiting || t.opacity.value < .5,
+                  child: Opacity(
+                    opacity: t.opacity.value.clamp(0, 1),
+                    child: Transform.scale(
+                      scale: math.max(0, t.scale.value),
+                      // Clip only while resizing, so a settled tile's glow shows.
+                      child: ClipRect(
+                        clipBehavior: t.exiting || t.height.isAnimating
+                            ? Clip.hardEdge
+                            : Clip.none,
+                        child: OverflowBox(
+                          alignment: Alignment.topCenter,
+                          minHeight: 0,
+                          maxHeight: _contentExtent(t),
+                          child: SizedBox(
+                            height: _contentExtent(t),
+                            child: widget.builder(
+                              context,
+                              t.entry,
+                              t.role,
+                              t.flash.value.clamp(0, 1),
+                            ),
                           ),
                         ),
                       ),
@@ -607,6 +625,32 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
             ),
         ],
       ),
+    );
+  }
+
+  Widget _pinned(
+    bool pins, {
+    required double top,
+    required double height,
+    required double extent,
+    required Widget child,
+  }) {
+    final offset = widget.pinOffset;
+    if (offset == null) return child;
+    return ValueListenableBuilder<double>(
+      valueListenable: offset,
+      child: child,
+      builder: (context, at, child) {
+        var dy = 0.0;
+        if (pins) {
+          final overhang = math.max(0.0, height - widget.pinLimit);
+          dy = (at - overhang - top).clamp(
+            0.0,
+            math.max(0.0, extent - height - top),
+          );
+        }
+        return Transform.translate(offset: Offset(0, dy), child: child);
+      },
     );
   }
 }

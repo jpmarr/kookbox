@@ -16,7 +16,6 @@ import '../star_rater.dart';
 import 'controls.dart';
 import 'materials.dart';
 import 'poll_pie.dart';
-import 'transport.dart';
 
 class NeoGelAvatar extends StatelessWidget {
   const NeoGelAvatar(this.d, {super.key});
@@ -304,16 +303,11 @@ class NeoGelPlayingTile extends StatelessWidget {
                   ),
                 ],
               ),
-              if (d.transport case final tr? when tr.hasControls) ...[
-                SizedBox(height: 12 * scale),
-                NeoGelTransportBar(tr, scale: scale),
-              ],
             ],
           ),
         ),
       );
     }
-    if (d.compact) return _compact(context, e);
     return LayoutBuilder(
       builder: (context, box) => _playing(
         context,
@@ -322,69 +316,6 @@ class NeoGelPlayingTile extends StatelessWidget {
         radius,
         math.min(112 * scale, box.maxWidth * .3),
       ),
-    );
-  }
-
-  Widget _compact(BuildContext context, QueueEntry e) {
-    final t = context.tokens;
-    final radius = t.number(Tk.radiusTile) + 4;
-    final surface = GelSurface(
-      key: const Key('now-playing-pinned'),
-      kind: GelKind.glass,
-      radius: radius,
-      glow: .6,
-      blur: true,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 8, 12, 6),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                ArtThumb(track: e.track, size: 40, radius: 9),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        e.track.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: figtree(14, 750, t.color(Tk.onSurface)),
-                      ),
-                      Text(
-                        e.track.artist,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: figtree(11.5, 500, glassWhite(t, .62)),
-                      ),
-                    ],
-                  ),
-                ),
-                SourceBadge(e.track),
-                const SizedBox(width: 8),
-                avatarOrPie(context, e, 26, poll: d.poll),
-              ],
-            ),
-            if (_progress(e) case final bar?)
-              Padding(padding: const EdgeInsets.only(top: 4), child: bar(3)),
-          ],
-        ),
-      ),
-    );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
-      // Without the backdrop blur, the list scrolling beneath would show through.
-      child: context.fxLevel == FxLevel.full
-          ? surface
-          : DecoratedBox(
-              decoration: BoxDecoration(
-                color: t.color(Tk.background).withValues(alpha: 1),
-                borderRadius: BorderRadius.circular(radius),
-              ),
-              child: surface,
-            ),
     );
   }
 
@@ -414,72 +345,78 @@ class NeoGelPlayingTile extends StatelessWidget {
     final bar = _progress(e);
     final elapsed = d.elapsedMs ?? 0, duration = e.track.durationMs;
     final times = figtree(12 * scale, 600, glassWhite(t, .6));
+    // Without the backdrop blur, the list scrolling beneath would show through.
+    final opaque = d.pinned && context.fxLevel != FxLevel.full;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      child: GelSurface(
-        key: const Key('now-playing'),
-        kind: GelKind.glass,
-        radius: radius,
-        glow: 1,
-        blur: true,
-        child: Padding(
-          padding: EdgeInsets.all(14 * scale),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ArtThumb(track: e.track, size: art, radius: 14 * scale),
-                  SizedBox(width: 14 * scale),
-                  Expanded(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(minHeight: art),
-                      child: _details(context, e, scale),
-                    ),
-                  ),
-                ],
-              ),
-              if (d.poll?.controls case final c?) ...[
-                SizedBox(height: 8 * scale),
-                NeoGelPollControls(c, scale: scale),
-              ],
-              if (bar != null) ...[
-                SizedBox(height: 12 * scale),
-                bar(5 * scale),
-                SizedBox(height: 4 * scale),
+      child: DecoratedBox(
+        decoration: opaque
+            ? BoxDecoration(
+                color: t.color(Tk.background).withValues(alpha: 1),
+                borderRadius: BorderRadius.circular(radius),
+              )
+            : const BoxDecoration(),
+        child: GelSurface(
+          key: const Key('now-playing'),
+          kind: GelKind.glass,
+          radius: radius,
+          glow: 1,
+          blur: true,
+          child: Padding(
+            padding: EdgeInsets.all(14 * scale),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      formatClock(elapsed),
-                      key: const Key('elapsed'),
-                      style: times,
-                    ),
+                    ArtThumb(track: e.track, size: art, radius: 14 * scale),
+                    SizedBox(width: 14 * scale),
                     Expanded(
-                      child: Center(
-                        child: _rater(context, scale) ?? const SizedBox(),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: art),
+                        child: _details(context, e, scale),
                       ),
-                    ),
-                    Text(
-                      '−${formatClock(math.max(duration - elapsed, 0))}',
-                      key: const Key('remaining'),
-                      style: times,
                     ),
                   ],
                 ),
-              ],
-              if (bar == null)
-                if (_rater(context, scale) case final rater?)
-                  Padding(
-                    padding: EdgeInsets.only(top: 8 * scale),
-                    child: Center(child: rater),
+                if (d.poll?.controls case final c?) ...[
+                  SizedBox(height: 8 * scale),
+                  NeoGelPollControls(c, scale: scale),
+                ],
+                if (bar != null) ...[
+                  SizedBox(height: 12 * scale),
+                  bar(5 * scale),
+                  SizedBox(height: 4 * scale),
+                  Row(
+                    children: [
+                      Text(
+                        formatClock(elapsed),
+                        key: const Key('elapsed'),
+                        style: times,
+                      ),
+                      Expanded(
+                        child: Center(
+                          child: _rater(context, scale) ?? const SizedBox(),
+                        ),
+                      ),
+                      Text(
+                        '−${formatClock(math.max(duration - elapsed, 0))}',
+                        key: const Key('remaining'),
+                        style: times,
+                      ),
+                    ],
                   ),
-              if (d.transport case final tr? when tr.hasControls) ...[
-                SizedBox(height: 8 * scale),
-                NeoGelTransportBar(tr, scale: scale),
+                ],
+                if (bar == null)
+                  if (_rater(context, scale) case final rater?)
+                    Padding(
+                      padding: EdgeInsets.only(top: 8 * scale),
+                      child: Center(child: rater),
+                    ),
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -616,7 +553,8 @@ class NeoGelQueueTile extends StatelessWidget {
     final e = d.entry;
     final played = d.role == TileRole.history;
     final scale = d.large ? 1.4 : 1.0;
-    final art = (played ? 26.0 : 38.0) * scale;
+    final roomy = d.roomy && !played;
+    final art = (played ? 26.0 : (roomy ? 48.0 : 38.0)) * scale;
     final glow = d.flash.clamp(0.0, 1.0);
     final muted = glassWhite(t, .55);
     final dim = played ? .5 : 1.0;
@@ -662,7 +600,7 @@ class NeoGelQueueTile extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                                 style:
                                     figtree(
-                                      (played ? 12 : 14) * scale,
+                                      (played ? 12 : (roomy ? 15 : 14)) * scale,
                                       650,
                                       t.color(Tk.onSurface),
                                     ).copyWith(
@@ -671,7 +609,11 @@ class NeoGelQueueTile extends StatelessWidget {
                                           : null,
                                     ),
                               ),
-                              _subtitle(context, scale, muted),
+                              _subtitle(
+                                context,
+                                roomy ? scale * 12 / 11.5 : scale,
+                                muted,
+                              ),
                             ],
                           ),
                         ),
@@ -696,7 +638,9 @@ class NeoGelQueueTile extends StatelessWidget {
                       child: avatarOrPie(
                         context,
                         e,
-                        math.max(22, 26 * scale) * (played ? .85 : 1),
+                        roomy
+                            ? 34 * scale
+                            : math.max(22, 26 * scale) * (played ? .85 : 1),
                         poll: played ? null : d.poll,
                       ),
                     ),

@@ -19,6 +19,7 @@ import 'member_row.dart';
 import 'notices.dart';
 import 'poll_pie.dart';
 import 'tiles.dart';
+import 'transport.dart';
 
 class NeoGelSkin extends Skin {
   const NeoGelSkin();
@@ -329,6 +330,9 @@ class NeoGelSkin extends Skin {
 
   @override
   Widget displayHero(BuildContext context, HeroData d) => NeoGelHero(d);
+
+  @override
+  Widget dock(BuildContext context, DockData d) => NeoGelDock(d);
 
   @override
   Widget primaryAction(BuildContext context, ActionData d) => Tooltip(

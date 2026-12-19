@@ -238,7 +238,7 @@ class MinimalSkin extends Skin {
                     children: [
                       ..._entryBadges(
                         e,
-                        u * 3,
+                        d.roomy && d.role == TileRole.queued ? u * 4 : u * 3,
                         recipient: d.role != TileRole.history,
                       ),
                       Flexible(
@@ -312,165 +312,119 @@ class MinimalSkin extends Skin {
     TileRole.queued => 60,
   };
 
-  Widget _compactPlaying(BuildContext context, PlayingData d, QueueEntry e) {
-    final t = context.tokens;
-    final u = t.number(Tk.spaceUnit);
-    final progress = d.progress;
-    return Container(
-      key: const Key('now-playing-pinned'),
-      color: t.color(Tk.background).withValues(alpha: 1),
-      padding: EdgeInsets.fromLTRB(u * 3, u * 1.5, u * 3, u),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  [
-                    e.track.title,
-                    e.track.artist,
-                  ].where((s) => s.isNotEmpty).join(' / '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              ..._entryBadges(e, u * 3, recipient: false),
-              SourceBadge(e.track),
-              const SizedBox(width: 48),
-            ],
-          ),
-          if (progress != null && d.elapsedMs != null)
-            ValueListenableBuilder<double>(
-              valueListenable: progress,
-              builder: (context, v, _) => LinearProgressIndicator(
-                value: v.clamp(0.0, 1.0),
-                minHeight: u / 2,
-                color: t.color(Tk.accent),
-                backgroundColor: t.color(Tk.surfaceAlt),
-              ),
-            ),
-          Divider(height: u, color: t.color(Tk.surfaceAlt)),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget playingTile(BuildContext context, PlayingData d) {
     final t = context.tokens;
     final u = t.number(Tk.spaceUnit);
     final text = Theme.of(context).textTheme;
     final e = d.entry;
-    if (d.compact && e != null) return _compactPlaying(context, d, e);
-    return Container(
-      key: e == null ? null : const Key('now-playing'),
-      margin: EdgeInsets.fromLTRB(u * 3, u * 3, u * 3, u),
-      padding: EdgeInsets.only(left: u * 2),
-      decoration: BoxDecoration(
-        border: Border(
-          left: BorderSide(color: t.color(Tk.accent), width: u / 1.5),
+    return DecoratedBox(
+      decoration: d.pinned
+          ? BoxDecoration(color: t.color(Tk.background).withValues(alpha: 1))
+          : const BoxDecoration(),
+      child: Container(
+        key: e == null ? null : const Key('now-playing'),
+        margin: EdgeInsets.fromLTRB(u * 3, u * 3, u * 3, u),
+        padding: EdgeInsets.only(left: u * 2),
+        decoration: BoxDecoration(
+          border: Border(
+            left: BorderSide(color: t.color(Tk.accent), width: u / 1.5),
+          ),
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text('NOW PLAYING', style: _label(t)),
-              if (e != null) SourceBadge(e.track),
-            ],
-          ),
-          Text(
-            e?.track.title ?? 'Nothing playing',
-            style: d.large ? text.displayMedium : text.headlineSmall,
-          ),
-          if (e != null) ...[
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
             Row(
               children: [
-                if (e.requestedByUserId.isNotEmpty) ...[
-                  requesterBadge(e, u * 4),
-                  SizedBox(width: u),
-                ],
-                Flexible(
-                  child: Text(
-                    [
-                      describeTrack(e.track),
-                      requester(e),
-                    ].where((s) => s.isNotEmpty).join(' / '),
-                    style: TextStyle(color: t.color(Tk.muted)),
-                  ),
-                ),
+                Text('NOW PLAYING', style: _label(t)),
+                if (e != null) SourceBadge(e.track),
               ],
             ),
-            if (e.dedication.isNotEmpty)
+            Text(
+              e?.track.title ?? 'Nothing playing',
+              style: d.large ? text.displayMedium : text.headlineSmall,
+            ),
+            if (e != null) ...[
               Row(
                 children: [
-                  if (recipientBadge(e, u * 4) case final to?) ...[
-                    to,
+                  if (e.requestedByUserId.isNotEmpty) ...[
+                    requesterBadge(e, u * 4),
                     SizedBox(width: u),
                   ],
                   Flexible(
                     child: Text(
-                      recipientName(e) == null
-                          ? '“${e.dedication}”'
-                          : '“${e.dedication}” — for ${recipientName(e)}',
-                      maxLines: d.large ? 3 : null,
-                      overflow: d.large ? TextOverflow.ellipsis : null,
-                      style: const TextStyle(fontStyle: FontStyle.italic),
+                      [
+                        describeTrack(e.track),
+                        requester(e),
+                      ].where((s) => s.isNotEmpty).join(' / '),
+                      style: TextStyle(color: t.color(Tk.muted)),
                     ),
                   ),
                 ],
               ),
-            if (d.poll case final poll?) _pollRow(context, poll),
-            if (d.voteFailed) Text('VOTE FAILED', style: _label(t)),
-            if (d.progress case final progress? when d.elapsedMs != null)
-              Padding(
-                padding: EdgeInsets.only(top: u, right: u * 2),
-                child: ValueListenableBuilder<double>(
-                  valueListenable: progress,
-                  builder: (context, v, _) => LinearProgressIndicator(
-                    key: const Key('track-progress'),
-                    value: v.clamp(0.0, 1.0),
-                    minHeight: u / 2,
-                    color: d.transport?.paused ?? false
-                        ? t.color(Tk.muted)
-                        : t.color(Tk.accent),
-                    backgroundColor: t.color(Tk.surfaceAlt),
+              if (e.dedication.isNotEmpty)
+                Row(
+                  children: [
+                    if (recipientBadge(e, u * 4) case final to?) ...[
+                      to,
+                      SizedBox(width: u),
+                    ],
+                    Flexible(
+                      child: Text(
+                        recipientName(e) == null
+                            ? '“${e.dedication}”'
+                            : '“${e.dedication}” — for ${recipientName(e)}',
+                        maxLines: d.large ? 3 : null,
+                        overflow: d.large ? TextOverflow.ellipsis : null,
+                        style: const TextStyle(fontStyle: FontStyle.italic),
+                      ),
+                    ),
+                  ],
+                ),
+              if (d.poll case final poll?) _pollRow(context, poll),
+              if (d.voteFailed) Text('VOTE FAILED', style: _label(t)),
+              if (d.progress case final progress? when d.elapsedMs != null)
+                Padding(
+                  padding: EdgeInsets.only(top: u, right: u * 2),
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: progress,
+                    builder: (context, v, _) => LinearProgressIndicator(
+                      key: const Key('track-progress'),
+                      value: v.clamp(0.0, 1.0),
+                      minHeight: u / 2,
+                      color: d.transport?.paused ?? false
+                          ? t.color(Tk.muted)
+                          : t.color(Tk.accent),
+                      backgroundColor: t.color(Tk.surfaceAlt),
+                    ),
                   ),
                 ),
+            ],
+            if ((e, d.rating) case (_?, final rating?))
+              StarRater(
+                value: rating,
+                onRate: d.onRate,
+                colour: t.color(Tk.onSurface),
+                emptyColour: t.color(Tk.muted),
+              ),
+            if (d.transport?.status case final status?)
+              Row(
+                children: [
+                  if (d.transport?.pausedBy case final by?) ...[
+                    actorBadge(by, u * 3),
+                    SizedBox(width: u),
+                  ],
+                  Flexible(
+                    child: Text(
+                      status.toUpperCase(),
+                      key: const Key('paused-by'),
+                      style: _label(t).copyWith(color: t.color(Tk.onSurface)),
+                    ),
+                  ),
+                ],
               ),
           ],
-          if ((e, d.rating) case (_?, final rating?))
-            StarRater(
-              value: rating,
-              onRate: d.onRate,
-              colour: t.color(Tk.onSurface),
-              emptyColour: t.color(Tk.muted),
-            ),
-          if (d.transport?.status case final status?)
-            Row(
-              children: [
-                if (d.transport?.pausedBy case final by?) ...[
-                  actorBadge(by, u * 3),
-                  SizedBox(width: u),
-                ],
-                Flexible(
-                  child: Text(
-                    status.toUpperCase(),
-                    key: const Key('paused-by'),
-                    style: _label(t).copyWith(color: t.color(Tk.onSurface)),
-                  ),
-                ),
-              ],
-            ),
-          if (d.transport case final tr? when tr.hasControls)
-            Padding(
-              padding: EdgeInsets.only(top: u, right: u * 2),
-              child: _transportBar(context, tr),
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -481,22 +435,22 @@ class MinimalSkin extends Skin {
     final volume = d.volume;
     return SizedBox(
       key: const Key('transport-bar'),
-      height: 32,
+      height: 44,
       child: Row(
         children: [
           if (d.onToggle != null)
             TransportToggle(
               d: d,
               child: Container(
-                width: 32,
-                height: 28,
+                width: 44,
+                height: 36,
                 decoration: BoxDecoration(
                   color: d.paused ? ink : t.color(Tk.surface),
                   border: Border.all(color: ink, width: 2),
                 ),
                 child: Icon(
                   d.paused ? Icons.play_arrow : Icons.pause,
-                  size: 16,
+                  size: 20,
                   color: d.paused ? t.color(Tk.surface) : ink,
                 ),
               ),
@@ -1193,6 +1147,32 @@ class MinimalSkin extends Skin {
             ),
           ),
       ],
+    );
+  }
+
+  @override
+  Widget dock(BuildContext context, DockData d) {
+    final request = d.request;
+    final transport = d.transport;
+    if (transport == null || !transport.hasControls) {
+      return Align(alignment: Alignment.centerRight, child: request);
+    }
+    final t = context.tokens;
+    final u = t.number(Tk.spaceUnit);
+    return Container(
+      key: const Key('dock'),
+      padding: EdgeInsets.fromLTRB(u * 3, u, u, u),
+      decoration: BoxDecoration(
+        color: t.color(Tk.surface),
+        border: Border.fromBorderSide(_side(t, strong: true)),
+      ),
+      child: Row(
+        children: [
+          Expanded(child: _transportBar(context, transport)),
+          SizedBox(width: u * 3),
+          request,
+        ],
+      ),
     );
   }
 

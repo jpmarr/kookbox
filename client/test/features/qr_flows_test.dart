@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:clock/clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kookbox_client/features/room/room_menu.dart';
 import 'package:kookbox_client/features/display/display_page.dart';
 import 'package:kookbox_client/main.dart';
 import 'package:kookbox_client/platform/browser.dart';
@@ -1391,13 +1392,13 @@ void main() {
       await goLive(tester, browser.transports.single);
       expect(
         find.descendant(
-          of: find.byKey(const Key('join-requests')),
+          of: find.byKey(const Key('room-menu-badge')),
           matching: find.text('1'),
         ),
         findsOneWidget,
       );
 
-      await tester.tap(find.byKey(const Key('join-requests')));
+      await openJoinRequests(tester);
       await tester.pumpAndSettle();
       expect(find.text('Gus'), findsOneWidget);
       expect(
@@ -1442,7 +1443,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await goLive(tester, browser.transports.single);
-      await tester.tap(find.byKey(const Key('join-requests')));
+      await openJoinRequests(tester);
       await tester.pumpAndSettle();
       expect(find.text("Couldn't load join requests"), findsOneWidget);
       expect(find.text('Nobody is waiting.'), findsNothing);
@@ -1456,7 +1457,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.descendant(
-          of: find.byKey(const Key('join-requests')),
+          of: find.byKey(const Key('room-menu-badge')),
           matching: find.text('1'),
         ),
         findsOneWidget,
@@ -1467,7 +1468,7 @@ void main() {
       await tester.pump();
       expect(
         find.descendant(
-          of: find.byKey(const Key('join-requests')),
+          of: find.byKey(const Key('room-menu-badge')),
           matching: find.text('1'),
         ),
         findsNothing,
@@ -1496,7 +1497,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await goLive(tester, browser.transports.single);
-      await tester.tap(find.byKey(const Key('join-requests')));
+      await openJoinRequests(tester);
       await tester.pumpAndSettle();
       final gets = browser.count('GET /api/rooms/main/join-requests');
       final gate = Completer<void>();
@@ -1539,7 +1540,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await goLive(tester, browser.transports.single);
-      await tester.tap(find.byKey(const Key('join-requests')));
+      await openJoinRequests(tester);
       await tester.pumpAndSettle();
       final gate = Completer<void>();
       browser.gates['GET /api/rooms/main/join-requests'] = gate;
@@ -1569,7 +1570,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await goLive(tester, browser.transports.single);
-      await tester.tap(find.byKey(const Key('join-requests')));
+      await openJoinRequests(tester);
       await tester.pumpAndSettle();
       expect(find.text('Gus'), findsOneWidget);
       expect(find.byKey(const Key('approve-u_gus')), findsNothing);
@@ -1684,17 +1685,32 @@ void main() {
       expect(find.text('Join QR settings'), findsOneWidget);
     });
 
-    testWidgets('no menu at all with nothing to offer', (tester) async {
-      final browser = await pumpApp(
-        tester,
-        setUp: (b) => b
-          ..canHandoff = false
-          ..member('main', ['join']),
-      );
-      await tester.pumpAndSettle();
-      await goLive(tester, browser.transports.single);
-      expect(find.byKey(const Key('room-menu')), findsNothing);
-    });
+    testWidgets(
+      'with nothing else to offer the menu has display and sign out',
+      (tester) async {
+        final browser = await pumpApp(
+          tester,
+          setUp: (b) => b
+            ..canHandoff = false
+            ..member('main', ['join']),
+        );
+        await tester.pumpAndSettle();
+        await goLive(tester, browser.transports.single);
+        await tester.tap(find.byKey(const Key('room-menu')));
+        await tester.pumpAndSettle();
+        expect(
+          [
+            for (final item in RoomMenuItem.values)
+              if (find
+                  .byKey(Key('room-menu-${item.name}'))
+                  .evaluate()
+                  .isNotEmpty)
+                item,
+          ],
+          [RoomMenuItem.display, RoomMenuItem.signOut],
+        );
+      },
+    );
 
     testWidgets('a failed settings save reverts', (tester) async {
       final browser = await pumpApp(
@@ -1893,4 +1909,10 @@ void main() {
       expect(find.textContaining('KOOKBOX_JOIN_URL'), findsOneWidget);
     },
   );
+}
+
+Future<void> openJoinRequests(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('room-menu')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('join-requests')));
 }

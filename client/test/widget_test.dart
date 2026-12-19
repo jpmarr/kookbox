@@ -184,7 +184,9 @@ void main() {
     await tester.pumpAndSettle();
     await goLive(tester, browser.transports.single);
     browser.signOutStatus = 503;
-    await tester.tap(find.byTooltip('Sign out jo'));
+    await tester.tap(find.byKey(const Key('room-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('room-menu-signOut')));
     await tester.pump();
     await tester.pump();
     expect(find.textContaining('Sign-out failed'), findsOneWidget);

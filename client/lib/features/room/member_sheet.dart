@@ -68,12 +68,7 @@ Future<void> showMemberSheet(
     case MemberAction.chart:
       onChart?.call(person.userId);
     case MemberAction.editProfile:
-      await showModalBottomSheet<void>(
-        context: context,
-        showDragHandle: true,
-        isScrollControlled: true,
-        builder: (_) => const ProfileSheet(),
-      );
+      await showProfileSheet(context);
     case MemberAction.devices:
       await showDevices(context);
     case MemberAction.roles:
@@ -621,6 +616,14 @@ class _RoleSheetState extends ConsumerState<RoleSheet> {
     );
   }
 }
+
+Future<void> showProfileSheet(BuildContext context) =>
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => const ProfileSheet(),
+    );
 
 class ProfileSheet extends ConsumerStatefulWidget {
   const ProfileSheet({super.key});

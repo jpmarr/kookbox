@@ -11,7 +11,9 @@ import '../signin/join_waiting.dart';
 import '../signin/signed_out.dart';
 import 'devices_sheet.dart';
 import 'handoff_sheet.dart';
-import 'join_requests.dart';
+import 'member_sheet.dart';
+import 'room_dock.dart';
+import 'room_menu.dart';
 import '../../domain/choreography.dart';
 import '../../domain/library_location.dart';
 import '../../domain/roster.dart';
@@ -61,8 +63,6 @@ class RoomPage extends ConsumerWidget {
     return _RoomView(roomId: roomId, query: query);
   }
 }
-
-enum _MenuItem { handoff, devices, joinSettings, theme, spotify }
 
 class _RoomView extends ConsumerStatefulWidget {
   const _RoomView({required this.roomId, required this.query});
@@ -122,6 +122,19 @@ class _RoomViewState extends ConsumerState<_RoomView> {
   void _find(String query) {
     _navigate(LibraryLocation(music: true, query: query));
     _finder.find(query);
+  }
+
+  Future<void> _signOut() async {
+    try {
+      await ref.read(sessionProvider.notifier).signOut();
+      if (mounted) context.go('/signin');
+    } catch (e) {
+      if (!mounted) return;
+      showToast(
+        context,
+        ToastData('Sign-out failed: $e. Try again.', kind: ToastKind.error),
+      );
+    }
   }
 
   static const _tabs = [
@@ -197,101 +210,61 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                   name: name,
                   avatar: session.avatar,
                   userId: session.userId,
-                  actions: [
-                    if (session.may(roomId, 'invite'))
-                      JoinRequestsButton(roomId: roomId),
-                    IconButton(
-                      tooltip: 'Display',
-                      icon: const Icon(Icons.tv),
-                      onPressed: () => context.go('/display'),
-                    ),
-                    if (session.canHandoff || manage)
-                      PopupMenuButton<_MenuItem>(
-                        key: const Key('room-menu'),
-                        onSelected: (item) => switch (item) {
-                          _MenuItem.handoff => showHandoff(context),
-                          _MenuItem.devices => showDevices(context),
-                          _MenuItem.joinSettings => showJoinSettings(
-                            context,
-                            roomId,
-                          ),
-                          _MenuItem.theme => context.go(adminPath(roomId)),
-                          _MenuItem.spotify =>
-                            showSpotifySettings(
-                              context,
-                              roomId,
-                              send: room.send,
-                            ).then(
-                              (_) =>
-                                  ref.invalidate(roomSpotifyProvider(roomId)),
-                            ),
-                        },
-                        itemBuilder: (_) => [
-                          if (session.canHandoff)
-                            const PopupMenuItem(
-                              value: _MenuItem.handoff,
-                              child: ListTile(
-                                leading: Icon(Icons.devices),
-                                title: Text('Add another device'),
-                              ),
-                            ),
-                          if (session.canHandoff)
-                            const PopupMenuItem(
-                              value: _MenuItem.devices,
-                              child: ListTile(
-                                leading: Icon(Icons.key),
-                                title: Text('My devices & passkeys'),
-                              ),
-                            ),
-                          if (session.may(roomId, 'manage_room'))
-                            const PopupMenuItem(
-                              value: _MenuItem.joinSettings,
-                              child: ListTile(
-                                leading: Icon(Icons.qr_code),
-                                title: Text('Join QR settings'),
-                              ),
-                            ),
-                          if (manage)
-                            const PopupMenuItem(
-                              value: _MenuItem.theme,
-                              child: ListTile(
-                                leading: Icon(Icons.palette),
-                                title: Text('Theme & events'),
-                              ),
-                            ),
-                          if (session.serverOwner ||
-                              spotify != null &&
-                                  spotify.configured &&
-                                  (manage || spotify.canManage))
-                            const PopupMenuItem(
-                              value: _MenuItem.spotify,
-                              child: ListTile(
-                                leading: Icon(Icons.music_note),
-                                title: Text('Spotify'),
-                              ),
-                            ),
-                        ],
+                  onProfile: session.userId == null
+                      ? null
+                      : () => showProfileSheet(context),
+                  tabs: TabBarData(
+                    tabs: _tabs,
+                    selected: tab,
+                    onSelect: (i) => _navigate(
+                      location.copyWith(
+                        music: i == 1,
+                        users: i == 2,
+                        charts: i == 3,
                       ),
-                    IconButton(
-                      tooltip: 'Sign out ${name ?? ''}',
-                      icon: const Icon(Icons.logout),
-                      onPressed: () async {
-                        try {
-                          await ref.read(sessionProvider.notifier).signOut();
-                          if (context.mounted) context.go('/signin');
-                        } catch (e) {
-                          if (!context.mounted) return;
-                          showToast(
-                            context,
-                            ToastData(
-                              'Sign-out failed: $e. Try again.',
-                              kind: ToastKind.error,
-                            ),
-                          );
-                        }
-                      },
                     ),
-                  ],
+                  ),
+                  menu: RoomMenu(
+                    roomId: roomId,
+                    items: {
+                      if (session.may(roomId, 'invite'))
+                        RoomMenuItem.joinRequests,
+                      RoomMenuItem.display,
+                      if (session.canHandoff) ...[
+                        RoomMenuItem.handoff,
+                        RoomMenuItem.devices,
+                      ],
+                      if (session.may(roomId, 'manage_room'))
+                        RoomMenuItem.joinSettings,
+                      if (manage) RoomMenuItem.theme,
+                      if (session.serverOwner ||
+                          spotify != null &&
+                              spotify.configured &&
+                              (manage || spotify.canManage))
+                        RoomMenuItem.spotify,
+                      RoomMenuItem.signOut,
+                    },
+                    onSelected: (item) => switch (item) {
+                      RoomMenuItem.joinRequests => null,
+                      RoomMenuItem.display => context.go('/display'),
+                      RoomMenuItem.handoff => showHandoff(context),
+                      RoomMenuItem.devices => showDevices(context),
+                      RoomMenuItem.joinSettings => showJoinSettings(
+                        context,
+                        roomId,
+                      ),
+                      RoomMenuItem.theme => context.go(adminPath(roomId)),
+                      RoomMenuItem.spotify =>
+                        showSpotifySettings(
+                          context,
+                          roomId,
+                          send: room.send,
+                        ).then(
+                          (_) => ref.invalidate(roomSpotifyProvider(roomId)),
+                        ),
+                      RoomMenuItem.signOut => _signOut(),
+                    },
+                  ),
                 ),
                 RoomStatusStrip(
                   view: view,
@@ -303,7 +276,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                   key: ValueKey('notices-$roomId'),
                   roomId: roomId,
                   send: room.send,
-                  bottomInset: 96,
+                  bottomInset: dockClearance - 14,
                 ),
                 Expanded(
                   child: IndexedStack(
@@ -322,8 +295,6 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                           'moderate_dedications',
                         ),
                         canVote: session.may(roomId, 'vote'),
-                        canTransport: session.may(roomId, 'transport'),
-                        canVolume: session.may(roomId, 'volume'),
                         onRated: session.userId == null
                             ? null
                             : (id, stars) {
@@ -331,7 +302,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                                 setState(() => _ratingsGen++);
                               },
                         actorOf: (id) => _actor(id, members, view, session),
-                        padding: const EdgeInsets.only(bottom: 110),
+                        padding: const EdgeInsets.only(bottom: dockClearance),
                         active: tab == 0,
                       ),
                       TickerMode(
@@ -379,7 +350,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                           ),
                           sources: (view.room.epoch, spotify?.available),
                           finder: _finder,
-                          padding: const EdgeInsets.only(bottom: 110),
+                          padding: const EdgeInsets.only(bottom: dockClearance),
                         ),
                       ),
                       UsersView(
@@ -405,7 +376,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                                 !session.isMember(roomId) ||
                                 session.may(roomId, 'request_track'),
                           ),
-                          padding: const EdgeInsets.only(bottom: 110),
+                          padding: const EdgeInsets.only(bottom: dockClearance),
                         ),
                       ),
                     ],
@@ -414,12 +385,14 @@ class _RoomViewState extends ConsumerState<_RoomView> {
               ],
             ),
           ),
-          bottomNavigationBar: RoomNavBar(
-            tabs: _tabs,
-            selected: tab,
-            onSelect: (i) => _navigate(
-              location.copyWith(music: i == 1, users: i == 2, charts: i == 3),
-            ),
+          bottomNavigationBar: RoomDock(
+            key: ValueKey('dock-$roomId'),
+            view: view,
+            send: room.send,
+            self: session.userId,
+            actorOf: (id) => _actor(id, members, view, session),
+            canTransport: session.may(roomId, 'transport'),
+            canVolume: session.may(roomId, 'volume'),
             onRequest: () => _navigate(location.copyWith(music: true)),
           ),
           extendBody: true,
