@@ -197,23 +197,40 @@ void main() {
     final container = ProviderContainer();
     addTearDown(container.dispose);
     expect(container.read(fxAutoProvider), FxLevel.full);
-    FrameTiming at(int micros) => FrameTiming(
-      vsyncStart: micros,
-      buildStart: micros,
-      buildFinish: micros + 1000,
-      rasterStart: micros + 1000,
-      rasterFinish: micros + 2000,
-      rasterFinishWallTime: micros + 2000,
-    );
     const step = 16667;
     final vsyncs = [
       for (var t = 0; t < 1750000; t += step) t,
       for (var t = 2000000; t < 13000000; t += step) t,
     ];
     tester.binding.platformDispatcher.onReportTimings!([
-      for (final v in vsyncs) at(v),
+      for (final v in vsyncs) _timing(v),
     ]);
     expect(container.read(fxAutoProvider), FxLevel.full);
+  });
+
+  testWidgets('jank while the window is resized is not judged', (tester) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    expect(container.read(fxAutoProvider), FxLevel.full);
+    var t = 0;
+    void frames(int seconds, int step) {
+      final end = t + seconds * 1000000;
+      final batch = <FrameTiming>[];
+      for (; t < end; t += step) {
+        batch.add(_timing(t));
+      }
+      tester.binding.platformDispatcher.onReportTimings!(batch);
+    }
+
+    const smooth = 16667, janky = 50000;
+    frames(8, smooth);
+    for (var i = 0; i < 12; i++) {
+      tester.binding.handleMetricsChanged();
+      frames(1, janky);
+    }
+    expect(container.read(fxAutoProvider), FxLevel.full);
+    frames(13, janky);
+    expect(container.read(fxAutoProvider), FxLevel.lite);
   });
 
   test('parses fx levels', () {
@@ -253,3 +270,12 @@ void main() {
     expect(seen, FxLevel.off);
   });
 }
+
+FrameTiming _timing(int micros) => FrameTiming(
+  vsyncStart: micros,
+  buildStart: micros,
+  buildFinish: micros + 1000,
+  rasterStart: micros + 1000,
+  rasterFinish: micros + 2000,
+  rasterFinishWallTime: micros + 2000,
+);

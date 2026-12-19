@@ -357,6 +357,50 @@ void main() {
       expect(server.browses.last.browse.node.id, '9');
     });
 
+    testWidgets('expanding an artist mid-list keeps the scroll position', (
+      tester,
+    ) async {
+      final server = await _tree(tester, [
+        for (var i = 0; i < 100; i++) _artist('$i', 'A${'$i'.padLeft(3, '0')}'),
+      ]);
+      await tester.drag(
+        find.byKey(const Key('library-tree')),
+        const Offset(0, -1000),
+      );
+      await _settle(tester);
+      final scroll = tester
+          .widget<ListView>(find.byKey(const Key('library-tree')))
+          .controller!;
+      final offset = scroll.offset;
+      expect(offset, greaterThan(0));
+      final row = find
+          .descendant(
+            of: find.byKey(const Key('library-tree')),
+            matching: find.byType(Text),
+          )
+          .evaluate()
+          .map((e) => (e.widget as Text).data)
+          .whereType<String>()
+          .where((t) => t.startsWith('A0'))
+          .elementAt(4);
+      final at = tester.getTopLeft(find.text(row)).dy;
+
+      await tester.tap(find.text(row));
+      await _settle(tester);
+      expect(_host.navigations.last.$1.artistName, row);
+      while (server.pendingBrowses > 0) {
+        server.browse(
+          BrowseResult(nodes: [_album('7', 'Gold', source: 'local')]),
+        );
+        await _settle(tester);
+      }
+      await _frames(tester);
+
+      expect(find.text('Gold'), findsOneWidget);
+      expect(scroll.offset, offset);
+      expect(tester.getTopLeft(find.text(row)).dy, at);
+    });
+
     testWidgets('recently added filters the tree', (tester) async {
       final server = await _tree(tester, [_artist('1', 'Abba')]);
       await tester.tap(find.byKey(const Key('filter-recent')));

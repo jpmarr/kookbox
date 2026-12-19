@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show FramePhase, FrameTiming;
 
-import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 enum FxLevel { off, lite, full }
@@ -135,7 +135,7 @@ final fxOverrideProvider = NotifierProvider<FxOverride, FxLevel?>(
   FxOverride.new,
 );
 
-class FxAuto extends Notifier<FxLevel> {
+class FxAuto extends Notifier<FxLevel> with WidgetsBindingObserver {
   static const _idleGapMicros = 1000000;
   static const _warmUpMicros = 2000000;
 
@@ -147,10 +147,14 @@ class FxAuto extends Notifier<FxLevel> {
 
   @override
   FxLevel build() {
-    final binding = SchedulerBinding.instance;
-    binding.addTimingsCallback(_onTimings);
+    final binding = WidgetsBinding.instance;
+    binding
+      ..addTimingsCallback(_onTimings)
+      ..addObserver(this);
     ref.onDispose(() {
-      binding.removeTimingsCallback(_onTimings);
+      binding
+        ..removeTimingsCallback(_onTimings)
+        ..removeObserver(this);
       _retry?.cancel();
     });
     return _governor.level;
@@ -161,12 +165,19 @@ class FxAuto extends Notifier<FxLevel> {
     final wait = _governor.retryIn;
     if (wait == null || (_retry?.isActive ?? false)) return;
     _retry = Timer(wait, () {
-      _frames.clear();
-      _windowStart = null;
-      _lastVsync = _firstVsync = null;
+      _resetSampling();
       _set(_governor.retry());
     });
   }
+
+  void _resetSampling() {
+    _frames.clear();
+    _windowStart = null;
+    _lastVsync = _firstVsync = null;
+  }
+
+  @override
+  void didChangeMetrics() => _resetSampling();
 
   void _onTimings(List<FrameTiming> timings) {
     for (final t in timings) {

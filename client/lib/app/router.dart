@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../features/admin/admin_page.dart';
 import '../features/display/display_page.dart';
@@ -70,10 +71,17 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/admin/:id',
         onExit: (context, _) => confirmLeavingAdmin(context),
-        builder: (_, state) => AdminPage(
-          roomId: state.pathParameters['id']!,
-          tab: AdminTab.parse(state.uri.queryParameters['tab']),
-        ),
+        pageBuilder: (_, state) {
+          final id = state.pathParameters['id']!;
+          final q = state.uri.queryParameters;
+          return MaterialPage(
+            key: ValueKey('admin:$id'),
+            child: AdminPage(
+              roomId: id,
+              section: AdminSection.parse(q['section'] ?? q['tab']),
+            ),
+          );
+        },
       ),
       GoRoute(
         path: '/display',
