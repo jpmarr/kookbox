@@ -59,9 +59,11 @@ class _Host extends StatefulWidget {
     this.active = true,
     this.raters = const [],
     this.canRate = false,
+    this.addRestOfAlbum,
   });
 
   final _Server server;
+  final Future<({String message, bool ok})> Function(String)? addRestOfAlbum;
   final List<ActorData> raters;
   final bool canRate;
   final bool active;
@@ -113,6 +115,7 @@ class _HostState extends State<_Host> {
     ratingsGen: ratingsGen,
     tagsGen: tagsGen,
     onRated: widget.canRate ? (id, stars) => rated.add((id, stars)) : null,
+    addRestOfAlbum: widget.addRestOfAlbum,
   );
 }
 
@@ -168,6 +171,7 @@ Future<_Server> _pump(
   List<Person> recipients = const [],
   List<ActorData> raters = const [],
   bool canRate = false,
+  Future<({String message, bool ok})> Function(String)? addRestOfAlbum,
 }) async {
   final server = _Server();
   await pumpSkinned(
@@ -183,6 +187,7 @@ Future<_Server> _pump(
       active: active,
       raters: raters,
       canRate: canRate,
+      addRestOfAlbum: addRestOfAlbum,
     ),
     skin: skin,
   );
@@ -213,8 +218,14 @@ Future<_Server> _tree(
   List<LibraryNode> artists, {
   RoomState? room,
   LibraryPermissions permissions = const LibraryPermissions(request: true),
+  Future<({String message, bool ok})> Function(String)? addRestOfAlbum,
 }) async {
-  final server = await _pump(tester, room: room, permissions: permissions);
+  final server = await _pump(
+    tester,
+    room: room,
+    permissions: permissions,
+    addRestOfAlbum: addRestOfAlbum,
+  );
   server.browse(BrowseResult(nodes: artists));
   await _settle(tester);
   return server;
@@ -743,6 +754,75 @@ void main() {
       expect(
         server.sent.last.request.album,
         AlbumRef(source: 'local', id: '7'),
+      );
+    });
+
+    testWidgets('the owner can add the rest of a Spotify album', (
+      tester,
+    ) async {
+      final asked = <String>[];
+      final server = await _tree(
+        tester,
+        [_artist('1', 'Abba')],
+        permissions: const LibraryPermissions(requestAlbum: true),
+        addRestOfAlbum: (id) async {
+          asked.add(id);
+          return (message: 'Imported. Added 3.', ok: true);
+        },
+      );
+      await _open(
+        tester,
+        server,
+        'Abba',
+        BrowseResult(
+          nodes: [
+            _album('7', 'Gold', source: 'spotify'),
+            _album('8', 'Arrival', source: 'local'),
+          ],
+        ),
+      );
+      await tester.longPress(find.text('Arrival'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('library-action-requestAlbum')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('library-action-addRestOfAlbum')),
+        findsNothing,
+      );
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+      await tester.longPress(find.text('Gold'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('library-action-addRestOfAlbum')));
+      await tester.pumpAndSettle();
+      expect(asked, ['7']);
+      expect(find.text('Imported. Added 3.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 7));
+    });
+
+    testWidgets('without the owner callback a Spotify album has no add-rest', (
+      tester,
+    ) async {
+      final server = await _tree(tester, [
+        _artist('1', 'Abba'),
+      ], permissions: const LibraryPermissions(requestAlbum: true));
+      await _open(
+        tester,
+        server,
+        'Abba',
+        BrowseResult(nodes: [_album('7', 'Gold', source: 'spotify')]),
+      );
+      await tester.longPress(find.text('Gold'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('library-action-requestAlbum')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('library-action-addRestOfAlbum')),
+        findsNothing,
       );
     });
 

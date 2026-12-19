@@ -147,6 +147,17 @@ class LibraryTree extends ChangeNotifier {
     _changed();
   }
 
+  /// Reloads everything loaded, keeping what is open.
+  void refresh() {
+    _gen++;
+    _branches = {
+      for (final e in _branches.entries) e.key: _Branch(e.value.ref),
+    };
+    _waiting.clear();
+    _inFlight.clear();
+    _changed();
+  }
+
   bool isExpanded(String key) => _expanded.contains(key);
 
   void toggle(NodeRow row) {

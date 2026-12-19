@@ -85,15 +85,17 @@ type Query struct {
 
 // Track is a resolved, playable track.
 type Track struct {
-	Ref      TrackRef
-	Title    string
-	Artist   string
-	Album    string
-	DiscNo   int
-	TrackNo  int
-	Duration time.Duration
-	ISRC     string
-	Art      *ArtRef
+	Ref    TrackRef
+	Title  string
+	Artist string
+	Album  string
+	// AlbumArtist files the track's album under another artist than the track's own.
+	AlbumArtist string
+	DiscNo      int
+	TrackNo     int
+	Duration    time.Duration
+	ISRC        string
+	Art         *ArtRef
 	// AddedAt is when a library track was added; zero for catalogue results.
 	AddedAt time.Time
 	// Rating is a library track's stars for the listing's rater; 0 when unrated.

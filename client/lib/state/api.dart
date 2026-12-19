@@ -505,6 +505,11 @@ class KookboxApi {
         const {200, 204},
       );
 
+  Future<String> newStreamLink(String room) async {
+    final b = (await _call('POST', '${_room(room)}/stream-key', const {})).body;
+    return b['url'] as String? ?? '';
+  }
+
   Future<List<JoinRequest>> joinRequests(String room) async {
     final b = (await _call('GET', '${_room(room)}/join-requests')).body;
     return [
@@ -733,6 +738,16 @@ class KookboxApi {
       const {202},
     )).body,
   );
+
+  Future<PlaylistImport> importSpotifyAlbum(String albumId) async =>
+      PlaylistImport.fromJson(
+        (await _call(
+          'POST',
+          '/api/spotify/imports',
+          {'album': albumId},
+          const {202},
+        )).body,
+      );
 
   Future<PlaylistImport> spotifyImport() async => PlaylistImport.fromJson(
     (await _call('GET', '/api/spotify/imports/current')).body,

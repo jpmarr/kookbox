@@ -289,7 +289,6 @@ void main() {
         RoomMenuItem.openDisplay,
         RoomMenuItem.handoff,
         RoomMenuItem.devices,
-        RoomMenuItem.joinSettings,
         RoomMenuItem.admin,
         RoomMenuItem.signOut,
       ],

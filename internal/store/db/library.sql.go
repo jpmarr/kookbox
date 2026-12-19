@@ -418,7 +418,7 @@ ON CONFLICT (source, source_ref) DO UPDATE SET
     disc_no = excluded.disc_no,
     track_no = excluded.track_no,
     duration_ms = excluded.duration_ms,
-    isrc = excluded.isrc,
+    isrc = coalesce(excluded.isrc, isrc),
     art_ref = excluded.art_ref,
     updated_at = excluded.updated_at,
     removed_at = NULL

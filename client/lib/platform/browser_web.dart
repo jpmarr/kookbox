@@ -11,6 +11,9 @@ import 'passkeys_web.dart' as passkeys;
 
 Browser createPlatformBrowser() => _WebBrowser();
 
+@JS('Intl.supportedValuesOf')
+external JSArray<JSString> _supportedValuesOf(JSString key);
+
 class _WebBrowser implements Browser {
   @override
   Uri get base => Uri.base;
@@ -30,6 +33,17 @@ class _WebBrowser implements Browser {
       if (ua.contains(needle)) return label;
     }
     return 'Browser';
+  }
+
+  @override
+  List<String> get timeZones {
+    try {
+      return [
+        for (final z in _supportedValuesOf('timeZone'.toJS).toDart) z.toDart,
+      ];
+    } catch (_) {
+      return const [];
+    }
   }
 
   @override

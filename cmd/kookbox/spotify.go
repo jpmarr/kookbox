@@ -89,7 +89,7 @@ func newSpotifyService(ctx context.Context, cfg *spotifyEnv, st *store.Store, au
 		OnChange: s.accountChanged,
 	})
 	s.Source = spotify.NewSource(s.acct)
-	s.imports = newPlaylistImporter(s.acct, st, logger, s.changed)
+	s.imports = newPlaylistImporter(st, logger, s.changed)
 	if until := time.UnixMilli(row.QuotaUntil); until.After(time.Now()) {
 		s.wakeAt(until)
 	}

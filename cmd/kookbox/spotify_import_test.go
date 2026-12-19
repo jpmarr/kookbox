@@ -184,21 +184,6 @@ func TestSpotifyPlaylistImport(t *testing.T) {
 	}
 }
 
-type fakePlaylists struct {
-	items func(ctx context.Context, offset int) ([]source.Track, int, bool, error)
-}
-
-func (fakePlaylists) Status(context.Context) (spotify.Status, error) { return spotify.Status{}, nil }
-func (fakePlaylists) Playlists(context.Context, int) (spotify.PlaylistPage, error) {
-	return spotify.PlaylistPage{}, nil
-}
-func (fakePlaylists) Playlist(context.Context, string) (spotify.Playlist, error) {
-	return spotify.Playlist{}, nil
-}
-func (f fakePlaylists) PlaylistItems(ctx context.Context, _ string, offset int) ([]source.Track, int, bool, error) {
-	return f.items(ctx, offset)
-}
-
 func pageOf(offset, n int) []source.Track {
 	out := make([]source.Track, n)
 	for i := range out {
@@ -209,13 +194,13 @@ func pageOf(offset, n int) []source.Track {
 
 func TestPlaylistImportStopsOnQuotaAndKeepsWhatItAdded(t *testing.T) {
 	st := newSpotifyFixture(t).st
-	im := newPlaylistImporter(fakePlaylists{items: func(_ context.Context, offset int) ([]source.Track, int, bool, error) {
+	im := newPlaylistImporter(st, discard(), nil)
+	im.start("P", 300, func(_ context.Context, offset int) ([]source.Track, int, bool, error) {
 		if offset > 0 {
 			return nil, 0, false, spotify.ErrQuota
 		}
 		return pageOf(0, 100), 0, true, nil
-	}}, st, discard(), nil)
-	im.start(spotify.Playlist{ID: ownPlaylist, Name: "P", Tracks: 300}, nil, "owner")
+	}, nil, "owner")
 	im.wait()
 	got := im.status()
 	if got.State != importFailed || got.Added != 100 || got.Error == "" {
@@ -231,26 +216,27 @@ func TestPlaylistImportRunsOneAtATimeAndCancels(t *testing.T) {
 	st := newSpotifyFixture(t).st
 	started := make(chan struct{})
 	var once sync.Once
-	im := newPlaylistImporter(fakePlaylists{items: func(ctx context.Context, offset int) ([]source.Track, int, bool, error) {
+	im := newPlaylistImporter(st, discard(), nil)
+	pages := func(ctx context.Context, offset int) ([]source.Track, int, bool, error) {
 		if offset == 0 {
 			return pageOf(0, 100), 0, true, nil
 		}
 		once.Do(func() { close(started) })
 		<-ctx.Done()
 		return nil, 0, false, ctx.Err()
-	}}, st, discard(), nil)
-	if _, ok := im.start(spotify.Playlist{ID: ownPlaylist, Name: "P", Tracks: 300}, []string{"party"}, "owner"); !ok {
+	}
+	if _, ok := im.start("P", 300, pages, []string{"party"}, "owner"); !ok {
 		t.Fatal("first import refused")
 	}
 	<-started
-	if job, ok := im.start(spotify.Playlist{ID: ownPlaylist, Name: "Q"}, nil, "owner"); ok || job.Playlist != "P" {
+	if job, ok := im.start("Q", 0, pages, nil, "owner"); ok || job.Playlist != "P" {
 		t.Fatalf("second import: %+v %v", job, ok)
 	}
 	im.stop()
 	if got := im.status(); got.State != importCancelled || got.Added != 100 || !slices.Equal(got.Tags, []string{"party"}) {
 		t.Fatalf("status %+v", got)
 	}
-	if _, ok := im.start(spotify.Playlist{ID: ownPlaylist, Name: "R"}, nil, "owner"); !ok {
+	if _, ok := im.start("R", 0, pages, nil, "owner"); !ok {
 		t.Fatal("import after cancel refused")
 	}
 	im.stop()
@@ -260,12 +246,11 @@ func TestPlaylistImportStopsWhenSpotifyIsUnlinked(t *testing.T) {
 	f := newSpotifyFixture(t)
 	started := make(chan struct{})
 	var once sync.Once
-	f.svc.imports.acct = fakePlaylists{items: func(ctx context.Context, _ int) ([]source.Track, int, bool, error) {
+	f.svc.imports.start("P", 0, func(ctx context.Context, _ int) ([]source.Track, int, bool, error) {
 		once.Do(func() { close(started) })
 		<-ctx.Done()
 		return nil, 0, false, ctx.Err()
-	}}
-	f.svc.imports.start(spotify.Playlist{ID: ownPlaylist, Name: "P"}, nil, "owner")
+	}, nil, "owner")
 	<-started
 	if code, out, _ := f.call("owner", "DELETE", "/api/spotify", nil); code != http.StatusNoContent {
 		t.Fatalf("unlink: %d %v", code, out)
@@ -277,15 +262,64 @@ func TestPlaylistImportStopsWhenSpotifyIsUnlinked(t *testing.T) {
 
 func TestPlaylistImportReportsStorageFailures(t *testing.T) {
 	st := newSpotifyFixture(t).st
-	im := newPlaylistImporter(fakePlaylists{items: func(context.Context, int) ([]source.Track, int, bool, error) {
-		return pageOf(0, 3), 0, false, nil
-	}}, st, discard(), nil)
+	im := newPlaylistImporter(st, discard(), nil)
 	if err := st.Close(); err != nil {
 		t.Fatal(err)
 	}
-	im.start(spotify.Playlist{ID: ownPlaylist, Name: "P"}, nil, "owner")
+	im.start("P", 0, func(context.Context, int) ([]source.Track, int, bool, error) {
+		return pageOf(0, 3), 0, false, nil
+	}, nil, "owner")
 	im.wait()
 	if got := im.status(); got.State != importFailed || got.Error != "Saving the imported tracks failed; the tracks so far were kept" {
 		t.Fatalf("status %+v", got)
+	}
+}
+
+func TestSpotifyAlbumImportAddsTheRest(t *testing.T) {
+	f := newSpotifyFixture(t)
+	f.link()
+	ctx := t.Context()
+	existing, err := admitPending(ctx, f.st, source.Track{Ref: source.TrackRef{Source: spotify.ID, ID: testTrackID}, Title: "Never",
+		Artist: "Rick", Album: "Whenever", ISRC: "GBARL8700052"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.st.DB.ExecContext(ctx, `UPDATE tracks SET admitted = 1 WHERE id = ?`, existing); err != nil {
+		t.Fatal(err)
+	}
+	var album int64
+	if err := f.st.DB.QueryRowContext(ctx, `SELECT album_id FROM tracks WHERE id = ?`, existing).Scan(&album); err != nil {
+		t.Fatal(err)
+	}
+	id := strconv.FormatInt(album, 10)
+
+	for name, c := range map[string]struct {
+		user, album string
+		code        int
+	}{
+		"member":  {"host", id, http.StatusForbidden},
+		"bad id":  {"owner", "x", http.StatusBadRequest},
+		"unknown": {"owner", "999", http.StatusNotFound},
+	} {
+		if code, out, _ := f.call(c.user, "POST", "/api/spotify/imports", map[string]any{"album": c.album}); code != c.code {
+			t.Errorf("%s: %d %v", name, code, out)
+		}
+	}
+
+	code, out, _ := f.call("owner", "POST", "/api/spotify/imports", map[string]any{"album": id})
+	if code != http.StatusAccepted || out["playlist"] != "Whenever" || out["total"] != 3.0 {
+		t.Fatalf("start: %d %v", code, out)
+	}
+	got := f.waitImport()
+	if got["state"] != "done" || got["added"] != 2.0 || got["existing"] != 1.0 || got["skipped"] != 1.0 {
+		t.Fatalf("import = %v", got)
+	}
+	var n int
+	if err := f.st.DB.QueryRowContext(ctx, `SELECT count(*) FROM tracks WHERE album_id = ? AND admitted = 1`, album).Scan(&n); err != nil || n != 3 {
+		t.Fatalf("album tracks %d %v", n, err)
+	}
+	var isrc string
+	if err := f.st.DB.QueryRowContext(ctx, `SELECT isrc FROM tracks WHERE id = ?`, existing).Scan(&isrc); err != nil || isrc != "GBARL8700052" {
+		t.Fatalf("existing track's isrc %q %v", isrc, err)
 	}
 }
