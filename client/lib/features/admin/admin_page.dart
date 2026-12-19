@@ -10,11 +10,14 @@ import '../../ui/room_theme_sync.dart';
 import '../signin/signed_out.dart';
 import 'events_tab.dart';
 import 'filler_tab.dart';
+import 'join_requests_section.dart';
+import 'members_section.dart';
 import 'tags_tab.dart';
 import 'theme_tab.dart';
 
 enum AdminGroup {
   room('Room'),
+  people('People'),
   server('Server');
 
   const AdminGroup(this.label);
@@ -25,6 +28,8 @@ enum AdminSection {
   theme('Theme', Icons.palette, AdminGroup.room),
   events('Events', Icons.event, AdminGroup.room),
   filler('Filler', Icons.queue_music, AdminGroup.room),
+  members('Members', Icons.people, AdminGroup.people),
+  joinRequests('Join requests', Icons.person_add_alt, AdminGroup.people),
   tags('Library tags', Icons.sell, AdminGroup.server);
 
   const AdminSection(this.label, this.icon, this.group);
@@ -36,13 +41,34 @@ enum AdminSection {
       values.where((t) => t.name == s).firstOrNull ?? theme;
 }
 
-String adminPath(String roomId, {AdminSection section = AdminSection.theme}) =>
-    Uri(
-      path: '/admin/${Uri.encodeComponent(roomId)}',
-      queryParameters: section == AdminSection.theme
-          ? null
-          : {'section': section.name},
-    ).toString();
+String adminPath(
+  String roomId, {
+  AdminSection section = AdminSection.theme,
+  String? user,
+}) {
+  final query = {
+    if (section != AdminSection.theme) 'section': section.name,
+    if (section == AdminSection.members && user != null) 'user': user,
+  };
+  return Uri(
+    path: '/admin/${Uri.encodeComponent(roomId)}',
+    queryParameters: query.isEmpty ? null : query,
+  ).toString();
+}
+
+List<AdminSection> adminSections(SessionState session, String roomId) {
+  bool may(String perm) => session.serverOwner || session.may(roomId, perm);
+  return [
+    if (may('manage_room')) ...[
+      AdminSection.theme,
+      AdminSection.events,
+      AdminSection.filler,
+    ],
+    if (may('manage_members')) AdminSection.members,
+    if (may('invite')) AdminSection.joinRequests,
+    if (session.serverOwner) AdminSection.tags,
+  ];
+}
 
 Future<bool> confirmLeavingAdmin(BuildContext context) async =>
     await _AdminPageState._open?._confirmLeave() ?? true;
@@ -59,10 +85,12 @@ class AdminPage extends ConsumerStatefulWidget {
     super.key,
     required this.roomId,
     this.section = AdminSection.theme,
+    this.user,
   });
 
   final String roomId;
   final AdminSection section;
+  final String? user;
 
   @override
   ConsumerState<AdminPage> createState() => _AdminPageState();
@@ -132,15 +160,7 @@ class _AdminPageState extends ConsumerState<AdminPage> {
     final roomId = widget.roomId;
     redirectWhenSignedOut(ref, context, roomId, adminPath(roomId));
     final session = ref.watch(sessionProvider);
-    final manage = session.may(roomId, 'manage_room') || session.serverOwner;
-    final sections = [
-      if (manage) ...[
-        AdminSection.theme,
-        AdminSection.events,
-        AdminSection.filler,
-      ],
-      if (session.serverOwner) AdminSection.tags,
-    ];
+    final sections = adminSections(session, roomId);
     final roomPath = '/room/${Uri.encodeComponent(roomId)}';
     final roomName = _roomName(session, roomId);
     final t = context.tokens;
@@ -229,7 +249,8 @@ class _AdminPageState extends ConsumerState<AdminPage> {
       index: sections.indexOf(section),
       children: [
         for (final s in sections)
-          if (!_opened.contains(s))
+          if (!_opened.contains(s) ||
+              s == AdminSection.joinRequests && s != section)
             const SizedBox.shrink()
           else
             switch (s) {
@@ -242,6 +263,15 @@ class _AdminPageState extends ConsumerState<AdminPage> {
                 key: ValueKey(roomId),
                 roomId: roomId,
                 dirty: _fillerDirty,
+              ),
+              AdminSection.members => MembersSection(
+                key: ValueKey(roomId),
+                roomId: roomId,
+                user: widget.user,
+              ),
+              AdminSection.joinRequests => JoinRequestsSection(
+                key: ValueKey(roomId),
+                roomId: roomId,
               ),
               AdminSection.tags => TagsTab(roomId: roomId),
             },
@@ -314,7 +344,7 @@ class _AdminMenu extends ConsumerWidget {
     final rooms = {
       roomId: _roomName(session, roomId),
       for (final r in session.rooms)
-        if (session.serverOwner || r.permissions.contains('manage_room'))
+        if (adminSections(session, r.slug).isNotEmpty)
           r.slug: _roomName(session, r.slug),
     };
     final roomLabel = Text(

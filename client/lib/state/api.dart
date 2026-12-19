@@ -541,6 +541,13 @@ class KookboxApi {
     const {200, 204},
   );
 
+  Future<void> removeMember(String room, String user) => _call(
+    'DELETE',
+    '${_room(room)}/members/${Uri.encodeComponent(user)}',
+    null,
+    const {200, 204},
+  );
+
   /// Null fields are left alone; an empty avatar clears it.
   Future<void> updateProfile({
     String? name,

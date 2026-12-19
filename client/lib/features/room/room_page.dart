@@ -238,7 +238,8 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                       ],
                       if (session.may(roomId, 'manage_room'))
                         RoomMenuItem.joinSettings,
-                      if (manage) RoomMenuItem.admin,
+                      if (adminSections(session, roomId).isNotEmpty)
+                        RoomMenuItem.admin,
                       if (session.serverOwner ||
                           spotify != null &&
                               spotify.configured &&
