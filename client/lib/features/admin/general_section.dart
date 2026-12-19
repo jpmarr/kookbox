@@ -88,7 +88,7 @@ class _TimeZoneState extends ConsumerState<_TimeZone> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final list = ref.watch(roomEventsProvider(widget.roomId));
-    final zones = ref.read(browserProvider).timeZones;
+    final zones = {'UTC', ...ref.read(browserProvider).timeZones};
     final current = list.value?.timeZone;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -156,7 +156,7 @@ class _StreamLinkState extends ConsumerState<_StreamLink> {
   String? _url;
   String? _error;
   bool _busy = false;
-  bool _copied = false;
+  bool? _copied;
 
   Future<void> _rotate() async {
     setState(() {
@@ -164,21 +164,11 @@ class _StreamLinkState extends ConsumerState<_StreamLink> {
       _error = null;
     });
     try {
-      final key = await ref.read(apiProvider).rotateStreamKey(widget.roomId);
-      final url = ref
-          .read(browserProvider)
-          .base
-          .resolve(
-            Uri(
-              path: '/rooms/${Uri.encodeComponent(widget.roomId)}/stream.mp3',
-              queryParameters: {'k': key},
-            ).toString(),
-          )
-          .toString();
+      final url = await ref.read(apiProvider).newStreamLink(widget.roomId);
       if (mounted) {
         setState(() {
           _url = url;
-          _copied = false;
+          _copied = null;
         });
       }
     } catch (e) {
@@ -192,7 +182,9 @@ class _StreamLinkState extends ConsumerState<_StreamLink> {
     try {
       await Clipboard.setData(ClipboardData(text: url));
       if (mounted) setState(() => _copied = true);
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) setState(() => _copied = false);
+    }
   }
 
   @override
@@ -227,12 +219,18 @@ class _StreamLinkState extends ConsumerState<_StreamLink> {
                 ),
                 IconButton(
                   key: const Key('stream-link-copy'),
-                  tooltip: _copied ? 'Copied' : 'Copy',
-                  icon: Icon(_copied ? Icons.check : Icons.copy),
+                  tooltip: _copied == true ? 'Copied' : 'Copy',
+                  icon: Icon(_copied == true ? Icons.check : Icons.copy),
                   onPressed: () => _copy(url),
                 ),
               ],
             ),
+          ),
+        if (_copied == false)
+          Text(
+            "This browser won't copy here; select the link and copy it.",
+            key: const Key('stream-link-copy-failed'),
+            style: text.bodySmall,
           ),
         if (_error != null)
           Padding(

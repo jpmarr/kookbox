@@ -505,9 +505,9 @@ class KookboxApi {
         const {200, 204},
       );
 
-  Future<String> rotateStreamKey(String room) async {
+  Future<String> newStreamLink(String room) async {
     final b = (await _call('POST', '${_room(room)}/stream-key', const {})).body;
-    return b['key'] as String? ?? '';
+    return b['url'] as String? ?? '';
   }
 
   Future<List<JoinRequest>> joinRequests(String room) async {

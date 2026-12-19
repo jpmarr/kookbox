@@ -697,9 +697,9 @@ func TestStreamGate(t *testing.T) {
 		t.Errorf("empty key: %d", c)
 	}
 	rec := f.do(http.MethodPost, "/api/rooms/main/stream-key", ownerTok, `{}`)
-	var body struct{ Key string }
+	var body struct{ Key, URL string }
 	_ = json.Unmarshal(rec.Body.Bytes(), &body)
-	if rec.Code != http.StatusOK || body.Key == "" {
+	if rec.Code != http.StatusOK || body.Key == "" || !strings.HasSuffix(body.URL, "/rooms/main/stream.mp3?k="+body.Key) {
 		t.Fatalf("rotate: %d %s", rec.Code, rec.Body)
 	}
 	if c := get("/rooms/main/stream.mp3?k="+body.Key, ""); c != http.StatusOK {

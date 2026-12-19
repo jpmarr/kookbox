@@ -469,7 +469,10 @@ void main() {
           ..on('PUT /api/rooms/main/join-settings', (_) => put)
           ..on(
             'POST /api/rooms/main/stream-key',
-            (_) => const ApiResponse(200, {'key': 'abc123'}),
+            (_) => const ApiResponse(200, {
+              'key': 'abc123',
+              'url': 'http://kookbox.lan:8080/rooms/main/stream.mp3?k=abc123',
+            }),
           ),
       );
       await tester.pump();
@@ -576,7 +579,7 @@ void main() {
         tester
             .widget<SelectableText>(find.byKey(const Key('stream-link-url')))
             .data,
-        'http://kookbox.test:8080/rooms/main/stream.mp3?k=abc123',
+        'http://kookbox.lan:8080/rooms/main/stream.mp3?k=abc123',
       );
     });
   });
