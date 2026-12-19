@@ -56,7 +56,7 @@ type Sink interface { Name() string; Run(ctx, subscribe Subscribe) error }
 | **Jellyfin 12** | Source (stream) | ✅ self-hosted | Free | API key (new `Authorization: MediaBrowser` header only) | None | Yes | `/Audio/{id}/universal` | **Post-MVP** |
 | Plex | Source (stream) | ✅ but remote streaming now needs Plex Pass / Remote Watch Pass; reportedly extended to third-party apps Sept 2026 | Plex Pass for remote use | Plex account token | Unclear; "no new API" | Yes | LAN stream | **Defer** |
 | Apple Music (MusicKit JS) | Source + browser player | ⚠ "users must initiate playback"; MusicKit JS only as a standalone library; venue/kiosk use unconfirmed by Apple (Oct 2026) | $99/yr developer + host subscription | Host | n/a | Apple Music API | Browser only | **Spike later** |
-| YouTube (IFrame embed) | Source + browser player | ⚠ player must be visible (≥200×200), no background or audio-only playback, no altering the player | Free API key | None | 10k units/day; search in its own bucket (default 100 calls/day since 1 Jun 2026); cache aggressively | Data API v3 | Visible embed in `/display` | **Spike later** |
+| YouTube (IFrame embed) | Source + browser player | ⚠ player must be visible (≥200×200), no background or audio-only playback, no altering the player | Free API key | None | 10k units/day; search in its own bucket (default 100 calls/day since 1 Jun 2026); cache aggressively | Data API v3 | Visible embed in `/display` | **Reject** (host decision, 2026-12-19: the only compliant form, a visible player with ads on `/display` alone, isn't worth it) |
 | TIDAL | Source | Consumer terms are personal and non-commercial; playback only via the TIDAL Player SDK | Host subscription | Host | Beta; full-length web playback still not shipped (Nov 2026) | JSON:API catalogue | SDK only | **Reject for now** |
 | Deezer | Source | New API apps closed to individuals (Oct 2025 – Mar 2026) | — | — | — | — | — | **Reject** |
 | SoundCloud | Source (stream) | API keys only with paid Artist Pro (Nov 2026) | Artist Pro | Host | Unverified ~15k streams/day | Yes | Stream | **Optional later** |
@@ -185,7 +185,7 @@ Real libraries add disk reads that the freshly written fixture doesn't have (it 
 ## 4. Later
 
 - Jellyfin 12, Chromecast (go-chromecast `load` of the room stream URL), Sonos UPnP sink (see [spikes/sonos-upnp.md](spikes/sonos-upnp.md)), AirPlay via OwnTone, Audius.
-- Spikes: YouTube (visible embed in `/display` only; cached searches; a "video segment" model), Apple MusicKit JS (only if the $99/yr and "user initiates playback" risk are accepted).
+- Spike: Apple MusicKit JS (only if the $99/yr and "user initiates playback" risk are accepted).
 - Re-test: Spotify Web Playback SDK once Personal-tier reports improve; TIDAL once full-length web playback ships.
 
 ## Sources

@@ -25,7 +25,8 @@ A **Spotify Connect spike** comes first, because it carries the most external ri
 - 2026-12-17, decided by the user while planning the Spotify source: two clauses the spike's policy table missed are accepted as risks, to be re-read after 2027-01-07.
   - Policy III.5 (no integration with streams from another service): rooms keep mixing Spotify with other sources, with hard cuts.
   - Terms IV.3.1.1 (no persistent databases of Spotify Content): requested Spotify tracks stay in the library.
-- Rejected for now: Web Playback SDK, librespot/go-librespot, TIDAL, Deezer. Later: Jellyfin, Chromecast, Sonos, AirPlay via OwnTone, Audius, and spikes for YouTube and Apple.
+- Rejected for now: Web Playback SDK, librespot/go-librespot, TIDAL, Deezer. Later: Jellyfin, Chromecast, Sonos, AirPlay via OwnTone, Audius, and a spike for Apple.
+- 2026-12-19, decided by the user: YouTube is rejected. Its terms allow only a visible player (≥200×200) with its own controls and ads, so YouTube audio would come only from the `/display` device. That wasn't worth building.
 
 ## Sources
 - See docs/music-sources.md#sources (Spotify blog 2026-12-08, access tiers, policy, migration guide, forum threads).
