@@ -16,7 +16,6 @@ bool _transient(Object error) {
   return s == 0 || s == 401 || s == 403 || s == 408 || s == 429 || s >= 500;
 }
 
-/// A [NetworkImage] that retries transient failures.
 @immutable
 class RetryingNetworkImage extends ImageProvider<RetryingNetworkImage> {
   const RetryingNetworkImage(this.url);
