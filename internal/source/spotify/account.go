@@ -27,8 +27,12 @@ import (
 const (
 	// ID is the source id.
 	ID = "spotify"
+	// RequiredScopes are the playback scopes a link must hold.
+	RequiredScopes = "user-read-playback-state user-modify-playback-state"
+	// PlaylistScopes let the host import their own playlists; links without them still play.
+	PlaylistScopes = "playlist-read-private playlist-read-collaborative"
 	// Scopes are the only scopes Kookbox asks for.
-	Scopes = "user-read-playback-state user-modify-playback-state"
+	Scopes = RequiredScopes + " " + PlaylistScopes
 	// TermsVersion names the Spotify developer terms the admin acknowledges.
 	TermsVersion = "2027-01-07"
 	// PolicyURL is shown beside the terms notice.
@@ -132,12 +136,14 @@ type Status struct {
 	Linked       bool
 	RelinkNeeded bool
 	// ExtraScopes lists grants beyond Scopes, which the host should revoke.
-	ExtraScopes  []string
-	ConsentedAt  time.Time
-	ExpiresAt    time.Time
-	QuotaUntil   time.Time
-	TermsAcked   bool
-	TermsVersion string
+	ExtraScopes []string
+	// PlaylistsGranted reports a link that may read the host's playlists.
+	PlaylistsGranted bool
+	ConsentedAt      time.Time
+	ExpiresAt        time.Time
+	QuotaUntil       time.Time
+	TermsAcked       bool
+	TermsVersion     string
 }
 
 // Status reads the link state.
@@ -155,6 +161,7 @@ func (a *Account) Status(ctx context.Context) (Status, error) {
 	}
 	if st.Linked {
 		st.ExtraScopes = extraScopes(row.Scope)
+		st.PlaylistsGranted = hasScopes(row.Scope, PlaylistScopes)
 	}
 	if row.ConsentedAt.Valid {
 		st.ConsentedAt = time.UnixMilli(row.ConsentedAt.Int64)
@@ -466,14 +473,16 @@ func (a *Account) exchange(ctx context.Context, form url.Values) (grant, error) 
 	}, nil
 }
 
-func missingScopes(granted string) bool {
+func missingScopes(granted string) bool { return !hasScopes(granted, RequiredScopes) }
+
+func hasScopes(granted, want string) bool {
 	have := strings.Fields(granted)
-	for _, s := range strings.Fields(Scopes) {
+	for _, s := range strings.Fields(want) {
 		if !slices.Contains(have, s) {
-			return true
+			return false
 		}
 	}
-	return false
+	return true
 }
 
 func extraScopes(granted string) []string {

@@ -52,6 +52,7 @@ type spotifyService struct {
 	faults   map[string]string
 	quota    *time.Timer
 	onChange func()
+	imports  *playlistImporter
 }
 
 // spotifyPlayer is a Connect player the service can recheck when room settings change.
@@ -88,6 +89,7 @@ func newSpotifyService(ctx context.Context, cfg *spotifyEnv, st *store.Store, au
 		OnChange: s.accountChanged,
 	})
 	s.Source = spotify.NewSource(s.acct)
+	s.imports = newPlaylistImporter(s.acct, st, logger, s.changed)
 	if until := time.UnixMilli(row.QuotaUntil); until.After(time.Now()) {
 		s.wakeAt(until)
 	}
@@ -341,6 +343,10 @@ func (s *spotifyService) handler() http.Handler {
 	mux.HandleFunc("POST /api/spotify/terms", s.owner(s.serveTerms))
 	mux.HandleFunc("DELETE /api/spotify", s.owner(s.serveUnlink))
 	mux.HandleFunc("PUT /api/spotify/client", s.owner(s.serveClient))
+	mux.HandleFunc("GET /api/spotify/playlists", s.owner(s.servePlaylists))
+	mux.HandleFunc("POST /api/spotify/imports", s.owner(s.serveImport))
+	mux.HandleFunc("GET /api/spotify/imports/current", s.owner(s.serveImportStatus))
+	mux.HandleFunc("DELETE /api/spotify/imports/current", s.owner(s.serveImportCancel))
 	mux.HandleFunc("GET "+spotifyCallbackPath, s.serveCallback)
 	mux.HandleFunc("GET /api/rooms/{room}/spotify", s.inRoom(s.serveRoom))
 	mux.HandleFunc("GET /api/rooms/{room}/spotify/devices", s.inRoom(s.serveDevices))
@@ -443,21 +449,22 @@ func (s *spotifyService) inRoom(h func(http.ResponseWriter, *http.Request, auth.
 }
 
 type spotifyStatusJSON struct {
-	Configured      bool     `json:"configured"`
-	ClientID        string   `json:"clientId"`
-	ClientIDFromEnv bool     `json:"clientIdFromEnv"`
-	Linked          bool     `json:"linked"`
-	RelinkNeeded    bool     `json:"relinkNeeded"`
-	ExtraScopes     []string `json:"extraScopes"`
-	ConsentedAt     *int64   `json:"consentedAt"`
-	ExpiresAt       *int64   `json:"expiresAt"`
-	QuotaUntil      *int64   `json:"quotaUntil"`
-	TermsAcked      bool     `json:"termsAcked"`
-	TermsVersion    string   `json:"termsVersion"`
-	PolicyURL       string   `json:"policyUrl"`
-	RedirectURI     string   `json:"redirectUri"`
-	LinkHere        bool     `json:"linkHere"`
-	LinkFrom        string   `json:"linkFrom"`
+	Configured       bool     `json:"configured"`
+	ClientID         string   `json:"clientId"`
+	ClientIDFromEnv  bool     `json:"clientIdFromEnv"`
+	Linked           bool     `json:"linked"`
+	RelinkNeeded     bool     `json:"relinkNeeded"`
+	ExtraScopes      []string `json:"extraScopes"`
+	ConsentedAt      *int64   `json:"consentedAt"`
+	ExpiresAt        *int64   `json:"expiresAt"`
+	QuotaUntil       *int64   `json:"quotaUntil"`
+	TermsAcked       bool     `json:"termsAcked"`
+	TermsVersion     string   `json:"termsVersion"`
+	PolicyURL        string   `json:"policyUrl"`
+	PlaylistsGranted bool     `json:"playlistsGranted"`
+	RedirectURI      string   `json:"redirectUri"`
+	LinkHere         bool     `json:"linkHere"`
+	LinkFrom         string   `json:"linkFrom"`
 }
 
 func origin(u *url.URL) string {
@@ -483,7 +490,7 @@ func (s *spotifyService) serveStatus(w http.ResponseWriter, r *http.Request, _ a
 		Configured: st.Configured, ClientID: s.clientID(), ClientIDFromEnv: s.env.clientID != "",
 		Linked: st.Linked, RelinkNeeded: st.RelinkNeeded, ExtraScopes: append([]string{}, st.ExtraScopes...),
 		ConsentedAt: millis(st.ConsentedAt), ExpiresAt: millis(st.ExpiresAt), QuotaUntil: millis(st.QuotaUntil),
-		TermsAcked: st.TermsAcked, TermsVersion: st.TermsVersion, PolicyURL: spotify.PolicyURL,
+		TermsAcked: st.TermsAcked, TermsVersion: st.TermsVersion, PolicyURL: spotify.PolicyURL, PlaylistsGranted: st.PlaylistsGranted,
 		RedirectURI: s.env.redirect.String(), LinkHere: s.linkHere(r.Host), LinkFrom: origin(s.linkFrom()),
 	})
 }
