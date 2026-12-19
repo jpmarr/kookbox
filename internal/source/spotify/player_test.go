@@ -506,12 +506,26 @@ func TestTakeoverEndsWithError(t *testing.T) {
 	p, ev := newTestPlayer(t, dev)
 	p.Cue(item(1))
 	expect(t, ev.next(t, time.Second), room.Started, "e1", nil)
+	p.Cue(item(2))
 	_ = dev.Play(context.Background(), testDevice, URI(spotifyID(50)))
 	pauses := dev.pauseCount()
-	expect(t, ev.next(t, 2*time.Second), room.Ended, "e1", ErrInterrupted)
+	end := ev.next(t, 2*time.Second)
+	expect(t, end, room.Ended, "e1", ErrInterrupted)
+	if !errors.Is(end.Err, room.ErrTakenOver) || end.Via != ID {
+		t.Fatalf("takeover reported as %v via %q", end.Err, end.Via)
+	}
 	if dev.pauseCount() != pauses {
 		t.Fatal("paused the host's own playback")
 	}
+	ev.none(t, 500*time.Millisecond)
+	dev.mu.Lock()
+	uri := dev.uri
+	dev.mu.Unlock()
+	if uri != URI(spotifyID(50)) {
+		t.Fatalf("the cue replaced the host's track with %s", uri)
+	}
+	p.Resume()
+	expect(t, ev.next(t, time.Second), room.Started, "e2", nil)
 }
 
 func TestStartFailures(t *testing.T) {
@@ -761,8 +775,10 @@ func TestResumeLeavesTheHostsOwnTrack(t *testing.T) {
 	dev.mu.Lock()
 	dev.uri, dev.resumes = URI(spotifyID(50)), 0
 	dev.mu.Unlock()
+	p.Cue(item(2))
 	p.Resume()
 	expect(t, ev.next(t, time.Second), room.Ended, "e1", ErrInterrupted)
+	expect(t, ev.next(t, time.Second), room.Started, "e2", nil)
 	dev.mu.Lock()
 	defer dev.mu.Unlock()
 	if dev.resumes != 0 {

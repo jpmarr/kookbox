@@ -2,6 +2,7 @@ package room
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
@@ -620,6 +621,88 @@ func TestDeviceReportJustAfterARoomCommandIsOverruled(t *testing.T) {
 		}
 		if got, want := f.transportEvents(n), []string{"false::spotify"}; !slices.Equal(got, want) {
 			t.Fatalf("transport events %v, want %v", got, want)
+		}
+	})
+}
+
+func TestTakeoverOnTheDevicePausesTheRoom(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := ctrlRoom(t, nil)
+		next := f.p.lastCue()
+		f.p.send(PlayerEvent{Kind: Ended, EntryID: f.head, Err: errors.New("corrupt")})
+		f.head = f.startCue(t)
+		f.p.takeCalls()
+		n := f.mark()
+		f.p.send(PlayerEvent{Kind: Ended, EntryID: f.head, Err: fmt.Errorf("device: %w", ErrTakenOver), Via: "spotify"})
+		if !f.snapshot(t).GetPaused() {
+			t.Fatal("room not paused after the host took the device over")
+		}
+		var failures int
+		f.r.do(func() { failures = f.r.failures })
+		if failures != 1 {
+			t.Fatalf("failures %d, want the earlier error alone", failures)
+		}
+		if got, want := f.transportEvents(n), []string{"true::spotify"}; !slices.Equal(got, want) {
+			t.Fatalf("transport events %v, want %v", got, want)
+		}
+		if got, want := f.p.takeCalls(), []string{"follow true"}; !slices.Equal(got, want) {
+			t.Fatalf("player calls %v, want %v", got, want)
+		}
+		if f.p.lastCue() == "" || f.p.lastCue() == next {
+			t.Fatalf("cue %q after the takeover", f.p.lastCue())
+		}
+		ended := f.head
+		if _, e := f.r.SetTransport(context.Background(), auth.Principal{UserID: "amy"}, &kookboxv1.SetTransport{Paused: false}); e != nil {
+			t.Fatal(e)
+		}
+		f.startCue(t)
+		var end *kookboxv1.TrackEnding
+		for _, ev := range f.sub.trackChanges() {
+			if prev := ev.GetTrackChanged().GetPrevious(); prev.GetEntryId() == ended {
+				end = prev
+			}
+		}
+		if end.GetReason() != kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_TRACK_PLAYING_CHANGED {
+			t.Fatalf("ending %v", end)
+		}
+	})
+}
+
+func TestRepeatedTakeoversNeverBackOff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := ctrlRoom(t, nil)
+		for range DefaultMaxFailures {
+			f.p.send(PlayerEvent{Kind: Ended, EntryID: f.head, Err: ErrTakenOver, Via: "spotify"})
+			if _, e := f.r.SetTransport(context.Background(), auth.Principal{UserID: "amy"}, &kookboxv1.SetTransport{Paused: false}); e != nil {
+				t.Fatal(e)
+			}
+			f.head = f.startCue(t)
+		}
+		var backoff bool
+		f.r.do(func() { backoff = f.r.backoff })
+		if backoff || f.p.lastCue() == "" {
+			t.Fatalf("backoff %v, cue %q after %d takeovers", backoff, f.p.lastCue(), DefaultMaxFailures)
+		}
+	})
+}
+
+func TestTakeoverJustAfterARoomPlayKeepsPlaying(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := ctrlRoom(t, nil)
+		if _, e := f.r.SetTransport(context.Background(), auth.Principal{UserID: "amy"}, &kookboxv1.SetTransport{Paused: true}); e != nil {
+			t.Fatal(e)
+		}
+		time.Sleep(DefaultExternalSettle)
+		if _, e := f.r.SetTransport(context.Background(), auth.Principal{UserID: "amy"}, &kookboxv1.SetTransport{Paused: false}); e != nil {
+			t.Fatal(e)
+		}
+		f.p.takeCalls()
+		f.p.send(PlayerEvent{Kind: Ended, EntryID: f.head, Err: ErrTakenOver, Via: "spotify"})
+		if f.snapshot(t).GetPaused() {
+			t.Fatal("a takeover found by the room's own play paused the room")
+		}
+		if got := f.p.takeCalls(); !slices.Equal(got, []string{"resume"}) {
+			t.Fatalf("player calls %v, want the play sent again", got)
 		}
 	})
 }

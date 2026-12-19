@@ -1,9 +1,14 @@
 package room
 
 import (
+	"errors"
 	"sync"
 	"time"
 )
+
+// ErrTakenOver ends an item whose device was given something else to play outside kookbox. The room pauses rather
+// than counting it as a failure.
+var ErrTakenOver = errors.New("playback was taken over outside kookbox")
 
 // Item is what the room asks a player to play.
 type Item struct {

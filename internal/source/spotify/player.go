@@ -3,6 +3,7 @@ package spotify
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"sync"
@@ -14,7 +15,7 @@ import (
 // Errors reported with player events.
 var (
 	ErrStartTimeout = errors.New("spotify: the device did not start the track")
-	ErrInterrupted  = errors.New("spotify: playback was taken over on the Spotify account")
+	ErrInterrupted  = fmt.Errorf("spotify: %w", room.ErrTakenOver)
 	ErrLost         = errors.New("spotify: lost contact with the player")
 	errSkipped      = errors.New("spotify: skipped before it started")
 )
@@ -289,7 +290,7 @@ func (p *ConnectPlayer) resume() {
 		return err
 	})
 	if err == nil && (st == nil || st.Item == nil || st.Item.URI != p.uri || st.Device.ID != p.cfg.DeviceID) {
-		p.finish(p.event(ErrInterrupted))
+		p.interrupted(false)
 		return
 	}
 	p.frozen = 0
@@ -509,7 +510,7 @@ func (p *ConnectPlayer) poll(ctx context.Context) {
 		p.halt(p.event(nil))
 		return
 	case !ours:
-		p.finish(p.event(ErrInterrupted))
+		p.interrupted(true)
 		return
 	case !known && !st.IsPlaying && near:
 		p.halt(p.event(nil))
@@ -566,7 +567,7 @@ func (p *ConnectPlayer) pollHeld(ctx context.Context, st *PlayerState, err error
 		p.release(ctx, st, progress)
 	case ours && st.IsPlaying:
 	case p.pauseSure && st != nil && st.IsPlaying:
-		p.finish(p.event(ErrInterrupted))
+		p.interrupted(true)
 	default:
 		if !p.pauseSure {
 			p.pauseSure, p.pausedAt = true, time.Now()
@@ -782,6 +783,19 @@ func (p *ConnectPlayer) event(err error) *room.PlayerEvent {
 		kind = room.Failed
 	}
 	return &room.PlayerEvent{Kind: kind, EntryID: p.cur.EntryID, Err: err}
+}
+
+// interrupted ends the current item because the host put something else on the account. The device is left alone,
+// and unless hold is false the cue waits for Resume.
+func (p *ConnectPlayer) interrupted(hold bool) {
+	if hold && !p.paused {
+		p.paused, p.pauseSure, p.pausedAt = true, true, time.Now()
+	}
+	ev := p.event(ErrInterrupted)
+	if ev != nil {
+		ev.Via = ID
+	}
+	p.finish(ev)
 }
 
 // halt pauses the device and reports ev (nil for nothing) once Spotify confirms it has stopped.
