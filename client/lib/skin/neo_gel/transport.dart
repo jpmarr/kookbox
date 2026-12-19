@@ -12,12 +12,12 @@ class NeoGelTransportBar extends StatelessWidget {
     this.d, {
     super.key,
     this.scale = 1,
-    this.showValue = true,
+    this.compact = false,
   });
 
   final TransportData d;
   final double scale;
-  final bool showValue;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -52,12 +52,14 @@ class NeoGelTransportBar extends StatelessWidget {
                 valueListenable: volume,
                 builder: (context, v, _) => Row(
                   children: [
-                    Icon(
-                      volumeIcon(v),
-                      size: 18 * scale,
-                      color: glassWhite(t, .7),
-                    ),
-                    SizedBox(width: 8 * scale),
+                    if (!compact) ...[
+                      Icon(
+                        volumeIcon(v),
+                        size: 18 * scale,
+                        color: glassWhite(t, .7),
+                      ),
+                      SizedBox(width: 8 * scale),
+                    ],
                     Expanded(
                       child: VolumeSlider(
                         d: d,
@@ -66,7 +68,7 @@ class NeoGelTransportBar extends StatelessWidget {
                         theme: _sliderTheme(context, t),
                       ),
                     ),
-                    if (showValue)
+                    if (!compact)
                       SizedBox(
                         width: 30 * scale,
                         child: Text(
@@ -177,7 +179,7 @@ class NeoGelDock extends StatelessWidget {
                 return NeoGelTransportBar(
                   transport,
                   scale: compact ? 1 : 1.2,
-                  showValue: !compact,
+                  compact: compact,
                 );
               },
             ),
