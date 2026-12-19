@@ -637,6 +637,7 @@ class _PlayQueueState extends State<PlayQueue>
       moreAlignment: role == TileRole.playing || e.dedication.isNotEmpty
           ? Alignment.topRight
           : Alignment.centerRight,
+      quiet: pollRunning(e),
       onMenu: (at) => _menu(at, e, role, notes),
       child: OverflowBox(
         alignment: Alignment.topCenter,
