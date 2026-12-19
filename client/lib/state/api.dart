@@ -732,6 +732,16 @@ class KookboxApi {
     )).body,
   );
 
+  Future<PlaylistImport> importSpotifyAlbum(String albumId) async =>
+      PlaylistImport.fromJson(
+        (await _call(
+          'POST',
+          '/api/spotify/imports',
+          {'album': albumId},
+          const {202},
+        )).body,
+      );
+
   Future<PlaylistImport> spotifyImport() async => PlaylistImport.fromJson(
     (await _call('GET', '/api/spotify/imports/current')).body,
   );

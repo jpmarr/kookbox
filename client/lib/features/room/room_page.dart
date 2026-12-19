@@ -25,6 +25,7 @@ import 'library/library_panel.dart';
 import 'charts/charts_panel.dart';
 import 'status_strip.dart';
 import 'room_shell.dart';
+import 'spotify_import_sheet.dart';
 import 'spotify_settings.dart';
 import 'users_view.dart';
 import '../../ui/room_theme_sync.dart';
@@ -324,6 +325,18 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                           ratingsGen: _ratingsGen,
                           tagsGen: _tagsGen,
                           onRated: session.userId == null ? null : room.rated,
+                          addRestOfAlbum: session.serverOwner
+                              ? (id) async {
+                                  final job = await importSpotifyAlbum(
+                                    ref.read(apiProvider),
+                                    id,
+                                  );
+                                  return (
+                                    message: importOutcome(job),
+                                    ok: job.state != PlaylistImportState.failed,
+                                  );
+                                }
+                              : null,
                           send: room.send,
                           view: view,
                           location: location,

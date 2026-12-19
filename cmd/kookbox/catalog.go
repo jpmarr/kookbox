@@ -176,9 +176,17 @@ func admitPending(ctx context.Context, st *store.Store, t source.Track) (int64, 
 			}
 			artist = sql.NullInt64{Int64: id, Valid: true}
 		}
+		albumArtist := artist
+		if t.AlbumArtist != "" && t.AlbumArtist != t.Artist {
+			id, err := store.PutArtist(ctx, q, t.AlbumArtist)
+			if err != nil {
+				return err
+			}
+			albumArtist = sql.NullInt64{Int64: id, Valid: true}
+		}
 		album := sql.NullInt64{}
 		if t.Album != "" {
-			id, err := store.PutAlbum(ctx, q, artist, t.Album, sql.NullInt64{})
+			id, err := store.PutAlbum(ctx, q, albumArtist, t.Album, sql.NullInt64{})
 			if err != nil {
 				return err
 			}

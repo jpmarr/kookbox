@@ -75,6 +75,7 @@ func TestSpotifyFromEnv(t *testing.T) {
 const (
 	testTrackID = "4cOdK2wGLETKBW3PvgPWqT"
 	testImageID = "ab67616d0000b2738863bc11d2aa12b54f5aeb36"
+	testAlbumID = "6N9PS4QXF1D0OWPk0Sxtb4"
 )
 
 // fakeConnect is the Spotify account's playback state as the fake API sees it.
@@ -161,7 +162,7 @@ func fakeSpotifyAPI(t *testing.T, dev *fakeConnect) *httptest.Server {
 	track := map[string]any{
 		"id": testTrackID, "name": "Never", "duration_ms": 213560, "track_number": 1, "disc_number": 1,
 		"artists":      []any{map[string]any{"name": "Rick"}},
-		"album":        map[string]any{"name": "Whenever", "images": []any{map[string]any{"url": "https://i.scdn.co/image/" + testImageID, "width": 640}}},
+		"album":        map[string]any{"id": testAlbumID, "name": "Whenever", "total_tracks": 3, "images": []any{map[string]any{"url": "https://i.scdn.co/image/" + testImageID, "width": 640}}},
 		"external_ids": map[string]any{"isrc": "GBARL8700052"},
 	}
 	mux := http.NewServeMux()
@@ -183,6 +184,20 @@ func fakeSpotifyAPI(t *testing.T, dev *fakeConnect) *httptest.Server {
 	})
 	mux.HandleFunc("GET /v1/me/player/devices", func(w http.ResponseWriter, _ *http.Request) {
 		writeAPI(w, http.StatusOK, map[string]any{"devices": []any{map[string]any{"id": "dev-1", "name": "Mac", "type": "Computer"}}})
+	})
+	mux.HandleFunc("GET /v1/albums/{id}/tracks", func(w http.ResponseWriter, r *http.Request) {
+		if r.PathValue("id") != testAlbumID {
+			writeAPI(w, http.StatusNotFound, map[string]any{"error": map[string]any{"status": 404}})
+			return
+		}
+		rick := []any{map[string]any{"name": "Rick"}}
+		writeAPI(w, http.StatusOK, map[string]any{"items": []any{
+			map[string]any{"id": testTrackID, "name": "Never", "duration_ms": 213560, "track_number": 1, "disc_number": 1, "artists": rick},
+			map[string]any{"id": importTrackID(901), "name": "Gonna", "duration_ms": 200000, "track_number": 2, "disc_number": 1, "artists": rick},
+			map[string]any{"id": importTrackID(903), "name": "Duet", "duration_ms": 200000, "track_number": 4, "disc_number": 1,
+				"artists": []any{map[string]any{"name": "Rick"}, map[string]any{"name": "Guest"}}},
+			map[string]any{"id": importTrackID(902), "name": "Gone", "track_number": 3, "disc_number": 1, "artists": rick, "is_playable": false},
+		}, "next": nil})
 	})
 	dev.routes(mux)
 	playlistRoutes(mux)
