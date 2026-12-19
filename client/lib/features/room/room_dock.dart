@@ -76,8 +76,7 @@ class _RoomDockState extends State<RoomDock> {
       tag: 'volume-error',
     ),
   );
-  var _toggling = false;
-  (String, String)? _skipping;
+  var _toggling = false, _skipping = false;
   Timer? _banEnds;
 
   RoomState get _room => widget.view.room;
@@ -91,7 +90,6 @@ class _RoomDockState extends State<RoomDock> {
   @override
   void didUpdateWidget(RoomDock old) {
     super.didUpdateWidget(old);
-    if (_skipping != _playing()) _skipping = null;
     if (widget.view.status != LinkStatus.live) _volume.cancel();
     _volume.sync(_room.volume);
   }
@@ -133,22 +131,15 @@ class _RoomDockState extends State<RoomDock> {
     if (mounted) setState(() => _toggling = false);
   }
 
-  (String, String)? _playing() => switch (_room.nowPlaying) {
-    final e? => (_room.epoch, e.id),
-    null => null,
-  };
-
   Future<void> _skip() async {
-    final entry = _room.nowPlaying, key = _playing();
-    if (entry == null || _skipping != null) return;
-    setState(() => _skipping = key);
-    final ok = await _command(
+    final entry = _room.nowPlaying;
+    if (entry == null || _skipping) return;
+    setState(() => _skipping = true);
+    await _command(
       Command(skip: Skip(entryId: entry.id)),
       'Could not skip ${entry.track.title}',
     );
-    if (!ok && mounted && _skipping == key) {
-      setState(() => _skipping = null);
-    }
+    if (mounted) setState(() => _skipping = false);
   }
 
   /// Rebuilds when a timed ban lifts, so the controls come back on their own.
@@ -195,7 +186,7 @@ class _RoomDockState extends State<RoomDock> {
       onSkip: skip ? _skip : null,
       skipReady:
           _room.nowPlaying != null &&
-          _skipping == null &&
+          !_skipping &&
           _room.allows('skip', fallback: widget.canSkip),
     );
   }

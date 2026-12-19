@@ -1153,24 +1153,6 @@ void main() {
       expect(h.sent.where((c) => c.hasSkip()), hasLength(1));
     });
 
-    testWidgets('a late failure for the old track leaves the new one ready', (
-      tester,
-    ) async {
-      final h = await pumpQueue(tester, withVolume(50), dockSkip: true);
-      h.skipGate = Completer();
-      await settle(tester);
-      await tapSkip(tester);
-      h.apply(control(3, Event(trackChanged: TrackChanged(entry: song('q1')))));
-      await tester.pump();
-      h.fail = Error(code: ErrorCode.ERROR_CODE_CONFLICT, detail: 'gone');
-      h.skipGate!.complete();
-      await settle(tester);
-      h.fail = null;
-      h.skipGate = null;
-      await tapSkip(tester);
-      expect([for (final c in h.sent) c.skip.entryId], ['np', 'q1']);
-    });
-
     testWidgets('a failed skip says why and can be retried', (tester) async {
       final h = await pumpQueue(tester, withVolume(50), dockSkip: true);
       await settle(tester);
@@ -1205,36 +1187,6 @@ void main() {
       await tester.pump();
       expect(h.sent.single.hasSkip(), isTrue);
       handle.dispose();
-    });
-
-    testWidgets('a room restart under the same entry frees the button', (
-      tester,
-    ) async {
-      final h = await pumpQueue(tester, withVolume(50), dockSkip: true);
-      await settle(tester);
-      await tapSkip(tester);
-      await settle(tester);
-      await tapSkip(tester);
-      expect(h.sent, hasLength(1));
-      h.show(
-        applyEvent(
-          RoomState(roomId: room),
-          control(
-            1,
-            Event(
-              snapshot: Snapshot(
-                epoch: 'e2',
-                nowPlaying: song('np'),
-                nowPlayingStartsAtStreamPosMs: Int64(0),
-                volume: 50,
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      await tapSkip(tester);
-      expect(h.sent, hasLength(2));
     });
 
     testWidgets('a timed ban hides it until the ban lifts', (tester) async {
