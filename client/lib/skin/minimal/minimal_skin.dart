@@ -1246,29 +1246,35 @@ class MinimalSkin extends Skin {
   Widget displayHero(BuildContext context, HeroData d) {
     final t = context.tokens;
     final u = t.number(Tk.spaceUnit);
+    final surface = d.part == TilePart.surface;
+    final tile = playingTile(
+      context,
+      PlayingData(
+        entry: d.entry,
+        large: true,
+        poll: d.poll,
+        voteFailed: d.voteFailed,
+        part: d.part,
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        playingTile(
-          context,
-          PlayingData(
-            entry: d.entry,
-            large: true,
-            poll: d.poll,
-            voteFailed: d.voteFailed,
-          ),
-        ),
+        if (surface) Expanded(child: tile) else tile,
         if (d.elapsedMs != null && d.durationMs > 0)
-          Padding(
-            padding: EdgeInsets.fromLTRB(u * 3, u, u * 3, u * 2),
-            child: HeroProgress(
-              data: d,
-              bar: (v) => LinearProgressIndicator(
-                key: const Key('track-progress'),
-                value: v,
-                minHeight: t.number(_rule) * 2,
-                color: t.color(Tk.accent),
-                backgroundColor: t.color(Tk.surfaceAlt),
+          partOf(
+            d.part.extras,
+            Padding(
+              padding: EdgeInsets.fromLTRB(u * 3, u, u * 3, u * 2),
+              child: HeroProgress(
+                data: d,
+                bar: (v) => LinearProgressIndicator(
+                  key: const Key('track-progress'),
+                  value: v,
+                  minHeight: t.number(_rule) * 2,
+                  color: t.color(Tk.accent),
+                  backgroundColor: t.color(Tk.surfaceAlt),
+                ),
               ),
             ),
           ),

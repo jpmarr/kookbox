@@ -192,7 +192,7 @@ It is the 2008 feel in a 2026 form: dark, lit by the album, with gel kept for th
   - The queue follows the same position. While the speaker is still playing out the previous track, the server's new now-playing is shown first in Up next (`heardView`).
 - **Layout** (`DisplayStage`, the "gel tile" design). The stage is drawn on a fixed 1920×1080 canvas, or 1080×1920 when the screen is taller than it is wide, and scaled to fit, so every TV size looks the same.
   - On the left are the header (wordmark, room, status strip, speaker state), then the hero, then Up next.
-  - The hero and queue are the phone's skin tiles (`Skin.displayHero`, `Skin.queueTile`), drawn at 1/1.9 size and scaled up. The phone's queue choreography, poll pies and win bursts therefore run unchanged.
+  - The hero and queue are the phone's skin tiles (`Skin.displayHero`, `Skin.queueTile`), drawn at 1/1.9 size and scaled up. The phone's queue choreography, poll pies and win bursts therefore run unchanged, including the track-change morph under a still now-playing frame (the hero draws `HeroData.part` layers like the phone's playing tile).
   - The right rail holds the featured poll (the playing track's first, then the first queued one) and the join QR.
   - The display claims the toast lane (`toastLaneClaimProvider`) and draws toasts itself at TV scale over the header. Its notice feed runs as a spectator: it announces votes but offers no buttons.
   - The display reads its own room's member list (`GET /api/rooms/{room}/members`) to name requesters. For a display principal the server returns names and avatars only, without roles, permissions or devices, and refuses other rooms.
