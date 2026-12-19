@@ -28,6 +28,9 @@
   .hdr { position: absolute; left: 0; right: 0; height: 40px; padding: 14px 14px 0; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #8d93b0; z-index: 1; }
   .frame { position: absolute; left: 0; right: 0; z-index: 0; pointer-events: none; }
   .extras { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; pointer-events: none; }
+  .ly-m { position: absolute; inset: 0; display: none; pointer-events: none; }
+  .ly-m > * { position: absolute; margin: 0; transform-origin: 0 0; white-space: nowrap; }
+  .morphing .ly .m-src { visibility: hidden; }
   .pin { position: absolute; left: 0; right: 0; top: 0; z-index: 5; overflow: hidden; display: none; }
   .pin .slide { position: absolute; left: 0; right: 0; top: 0; }
   .notes { margin: 8px 0 0; padding-left: 16px; color: #9aa0b8; font-size: 12px; }
@@ -110,7 +113,6 @@ card when the list is scrolled.</p>
   <label>Speed <select id="speed"><option value="1">1×</option><option value="0.5">0.5×</option><option value="0.25">0.25×</option></select></label>
   <label>Scroll <select id="scroll"><option value="top">Top (not scrolled)</option><option value="shallow">Scrolled: shallow</option><option value="deep">Scrolled: deep</option></select></label>
   <label>B profile <select id="bprof"><option value="neo">Neo Gel (500 ms inOutCubic)</option><option value="minimal">Minimal (220 ms outCubic)</option></select></label>
-  <label>C/D played row <select id="rowmode"><option value="rise">Rise out of the frame</option><option value="appear">Appear at size</option></select></label>
   <label><input type="checkbox" id="bounce"> C/D build-up bounce</label>
   <label><input type="checkbox" id="outlines"> Outlines</label>
   <input type="range" id="scrub" min="0" max="1000" value="0">
@@ -171,14 +173,14 @@ const LANES = [
       '"Up next" jumps below the promoted tile while FLIP holds it, which gives a gap above it and an overlap below', 'Then a scale pop of 1.06 that bounces back', 'Scrolled: pinning flips to the new tile only when its top crosses the scroll line'] },
   { key: 'C', title: 'C · Proposed', sub: 'Neo Gel feel, 500 ms', kind: 'proposed', cls: 'gel', H: 40, Q: 68, Qc: 104, P: 190, Pc: 230, header: 40, dur: 500,
     grow: E.gentleBack, frameH: E.outCubic, contentSwap: .4, extrasOut: .25, extrasIn: .7,
-    notes: ['Stationary glow frame layer; every tile top moves linearly, so the list scrolls at a constant speed', 'Outgoing card crossfades to its history row while clipped; incoming card is revealed (clip), not re-laid out',
+    notes: ['Stationary glow frame layer; every tile top moves linearly, so the list scrolls at a constant speed', 'The same art, title and artist morph (slide + scale) from now-playing into the played row, and from queued into now-playing. Nothing disappears and reappears',
       'Progress/transport fade out, then back in once the new card sits under the frame', 'No pop. "Up next" fades out, then fades in at its new place', 'Scrolled: the frame stays pinned and the new card slides up inside it'] },
   { key: 'D', title: 'D · Proposed', sub: 'Minimal feel, 280 ms', kind: 'proposed', cls: 'minimal', H: 56, Q: 68, Qc: 104, P: 140, Pc: 180, header: 40, dur: 280,
     grow: E.outCubic, frameH: E.outCubic, contentSwap: .35, extrasOut: .2, extrasIn: .75,
     notes: ['Same mechanics as C, flat outline frame', 'Shorter (280 ms, vs 220 ms today) so the slide still reads', 'Linear shrinks; outCubic reveal; no pop'] },
 ];
 
-const opts = { speed: 1, loop: true, scroll: 'top', bprof: 'neo', bounce: false, rowMode: 'rise' };
+const opts = { speed: 1, loop: true, scroll: 'top', bprof: 'neo', bounce: false };
 
 function laneCfg(L) {
   return L.kind === 'current' ? { ...L, ...B_PROFILES[opts.bprof] } : L;
@@ -273,26 +275,22 @@ function renderProposed(L, s, ms) {
   const order = exiting === null ? En.order : [exiting, ...En.order];
   const top = (id) => (id === exiting ? S.top[id] : lerp(S.top[id], En.top[id], u));
   const tiles = order.map((id) => {
-    const t = { id, top: top(id), h: S.h[id], opacity: 1, scale: 1, layers: layerOps(S.role[id]), card: S.role[id] === 'p' ? 0 : 1, cardTop: 0, cardH: S.h[id], hTop: 0 };
+    const t = { id, top: top(id), h: S.h[id], opacity: 1, scale: 1, layers: layerOps(S.role[id]), card: S.role[id] === 'p' ? 0 : 1, cardTop: 0, cardH: S.h[id], morph: null };
     if (id === exiting) {
       t.h = lerp(L.H, 0, u); t.opacity = 1 - u; t.cardH = L.H;
     } else if (id === s) {
       const k = seg(u, 0, L.contentSwap);
       t.h = lerp(S.h[s], L.H, u);
       t.cardH = L.H;
-      if (opts.rowMode === 'rise') {
-        t.cardTop = t.hTop = t.h - L.H;
-        t.layers = { h: seg(u, .15, .5), q: 0, p: 1 - k };
-        t.card = E.inOutSine(seg(u, .15, .6));
-      } else {
-        t.layers = { h: k, q: 0, p: 1 - k };
-        t.card = E.inOutSine(seg(u, .75, 1));
-      }
+      t.layers = { h: seg(u, .6, 1), q: 0, p: 1 - k };
+      t.card = E.inOutSine(seg(u, .35, .9));
+      t.morph = u > 0 && u < 1 ? { from: 'p', to: 'h', k: E.inOutSine(u) } : null;
     } else if (id === s + 1) {
       const room = top(s + 2) - top(s + 1);
       t.h = Math.min(lerp(S.h[id], En.h[id], L.grow(u)), room);
-      t.layers = { h: 0, q: 1 - seg(u, 0, L.contentSwap), p: seg(u, L.contentSwap * .75, L.contentSwap * 1.75) };
+      t.layers = { h: 0, q: 1 - seg(u, 0, L.contentSwap), p: seg(u, .5, 1) };
       t.card = 1 - seg(u, 0, .18);
+      t.morph = u > 0 && u < 1 ? { from: 'q', to: 'p', k: E.inOutSine(u) } : null;
     }
     return t;
   });
@@ -311,14 +309,14 @@ function renderProposed(L, s, ms) {
 function progOf(L, ms) { return clamp01((ms - L.dur) / (CYCLE * 3)); }
 
 const hue = (i) => (i * 47) % 360;
-const art = (i, size) => `<i class="art" style="width:${size}px;height:${size}px;background:linear-gradient(135deg,hsl(${hue(i)} 70% 60%),hsl(${(hue(i) + 60) % 360} 70% 35%))"></i>`;
+const art = (i, size) => `<i class="art m-src" style="width:${size}px;height:${size}px;background:linear-gradient(135deg,hsl(${hue(i)} 70% 60%),hsl(${(hue(i) + 60) % 360} 70% 35%))"></i>`;
 const esc = (x) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
 function layerH(tr) {
-  return `<div class="ly ly-h"><div class="row">${art(tr.i, 20)}<span class="t">${esc(tr.title)}</span><span class="a">· ${esc(tr.artist)}</span></div></div>`;
+  return `<div class="ly ly-h"><div class="row">${art(tr.i, 20)}<span class="t m-src">${esc(tr.title)}</span><span>·</span><span class="a m-src">${esc(tr.artist)}</span></div></div>`;
 }
 function layerQ(tr) {
-  return `<div class="ly ly-q"><div class="row">${art(tr.i, 40)}<div style="min-width:0"><div class="t">${esc(tr.title)}</div><div class="a">${esc(tr.artist)}</div></div>`
+  return `<div class="ly ly-q"><div class="row">${art(tr.i, 40)}<div style="min-width:0"><div class="t m-src">${esc(tr.title)}</div><div class="a m-src">${esc(tr.artist)}</div></div>`
     + `<span class="by" style="margin-left:auto">${esc(tr.by)}</span></div>${tr.comment ? `<div class="cm">“${esc(tr.comment)}”</div>` : ''}</div>`;
 }
 function extrasHTML() {
@@ -327,11 +325,11 @@ function extrasHTML() {
 }
 function layerP(tr, withExtras) {
   return `<div class="ly ly-p"><div class="row" style="align-items:flex-start">${art(tr.i, 72)}<div style="min-width:0;padding-top:4px">`
-    + `<div class="t">${esc(tr.title)}</div><div class="a">${esc(tr.artist)}</div><span class="by">requested by ${esc(tr.by)}</span></div></div>`
+    + `<div class="t m-src">${esc(tr.title)}</div><div class="a m-src">${esc(tr.artist)}</div><span class="by">requested by ${esc(tr.by)}</span></div></div>`
     + `${tr.comment ? `<div class="cm">“${esc(tr.comment)}”</div>` : ''}${withExtras ? `<div style="margin-top:12px">${extrasHTML()}</div>` : ''}</div>`;
 }
 function layerLegacy(tr) {
-  return `<div class="ly"><div class="t">${esc(tr.title)}</div><div class="a">${esc(tr.artist)}</div>`
+  return `<div class="ly"><div class="t m-src">${esc(tr.title)}</div><div class="a m-src">${esc(tr.artist)}</div>`
     + `<span class="by">${esc(tr.by)}</span>${tr.comment ? `<div class="cm">${esc(tr.comment)}</div>` : ''}</div>`;
 }
 
@@ -355,9 +353,9 @@ function buildLanes() {
       const el = document.createElement('div');
       el.className = 'tile';
       if (L.kind === 'legacy') el.innerHTML = layerLegacy(tr);
-      else el.innerHTML = `<div class="card"></div>${layerH(tr)}${layerQ(tr)}${layerP(tr, L.kind === 'current')}`;
+      else el.innerHTML = `<div class="card"></div>${layerH(tr)}${layerQ(tr)}${layerP(tr, L.kind === 'current')}<div class="ly-m"></div>`;
       list.appendChild(el);
-      return { el, card: el.querySelector('.card'), ly: { h: el.querySelector('.ly-h'), q: el.querySelector('.ly-q'), p: el.querySelector('.ly-p'), L: el.querySelector('.ly') } };
+      return { el, card: el.querySelector('.card'), morph: el.querySelector('.ly-m'), ly: { h: el.querySelector('.ly-h'), q: el.querySelector('.ly-q'), p: el.querySelector('.ly-p'), L: el.querySelector('.ly') } };
     });
     let header = null, frame = null;
     if (L.header) { header = document.createElement('div'); header.className = 'hdr'; header.textContent = 'Up next'; list.appendChild(header); }
@@ -366,8 +364,48 @@ function buildLanes() {
       frame.innerHTML = `${L.kind === 'proposed' ? '<div class="glow"></div>' : ''}<div class="extras">${L.kind === 'legacy' ? '<span class="stars">★★☆</span><div class="bar"><i></i></div>' : extrasHTML()}</div>`;
       list.appendChild(frame);
     }
+    if (L.kind === 'proposed') tiles.forEach(measure);
     laneState.push({ base, sec, list, tiles, header, frame, vp: sec.querySelector('.vp'), pin: sec.querySelector('.pin'), na: sec.querySelector('.na') });
   }
+}
+
+function measure(ts) {
+  const box = ts.el.getBoundingClientRect();
+  ts.geo = {};
+  for (const k of ['h', 'q', 'p']) {
+    ts.geo[k] = [...ts.ly[k].querySelectorAll('.m-src')].map((n) => {
+      const r = n.getBoundingClientRect(), cs = getComputedStyle(n);
+      const range = document.createRange(); range.selectNodeContents(n);
+      const tw = range.getBoundingClientRect().width;
+      return { x: r.left - box.left, y: r.top - box.top, w: r.width, tw, h: r.height, font: cs.fontSize, weight: cs.fontWeight,
+        alpha: +cs.opacity, html: n.tagName === 'I' ? n.outerHTML.replace(' m-src', '') : null, text: n.textContent };
+    });
+  }
+}
+
+function renderMorph(ts, m) {
+  const el = ts.morph;
+  if (!m) { el.style.display = 'none'; ts.el.classList.remove('morphing'); return; }
+  ts.el.classList.add('morphing');
+  el.style.display = 'block';
+  const key = `${m.from}>${m.to}`;
+  if (ts.morphKey !== key) {
+    ts.morphKey = key;
+    el.innerHTML = ts.geo[m.from].map((g) => g.html
+      ? g.html.replace(/style="/, `style="left:${g.x}px;top:${g.y}px;`)
+      : `<span style="left:${g.x}px;top:${g.y}px;font-size:${g.font};font-weight:${g.weight};line-height:${g.h}px">${esc(g.text)}</span>`).join('');
+  }
+  const a = ts.geo[m.from], b = ts.geo[m.to], k = m.k;
+  const pos = a.map((g, i) => ({ x: lerp(g.x, b[i].x, k), y: lerp(g.y, b[i].y, k), s: lerp(1, b[i].h / g.h, k) }));
+  const [, t, ar] = pos;
+  if (Math.abs(ar.y - t.y) < a[1].h * t.s) {
+    const gap = Math.max(0, b[2].x - (b[1].x + b[1].tw), a[2].x - (a[1].x + a[1].tw));
+    ar.x = Math.max(ar.x, t.x + a[1].tw * t.s + gap);
+  }
+  [...el.children].forEach((n, i) => {
+    n.style.transform = `translate(${pos[i].x - a[i].x}px, ${pos[i].y - a[i].y}px) scale(${pos[i].s})`;
+    n.style.opacity = lerp(a[i].alpha, b[i].alpha, k);
+  });
 }
 
 function setPx(el, prop, v) { el.style[prop] = `${Math.round(v * 100) / 100}px`; }
@@ -405,7 +443,7 @@ function renderLane(ls, s, ms) {
       ts.card.style.bottom = 'auto';
       setPx(ts.card, 'top', t.cardTop + pad);
       setPx(ts.card, 'height', t.cardH - 2 * pad);
-      ts.ly.h.style.transform = t.hTop ? `translateY(${t.hTop}px)` : '';
+      renderMorph(ts, t.morph);
     }
     if (ts.ly.p) ts.ly.p.style.setProperty('--prog', r.prog ?? 0);
   }
@@ -482,7 +520,6 @@ document.getElementById('step').onclick = () => {
 document.getElementById('loop').onchange = (e) => { opts.loop = e.target.checked; };
 document.getElementById('speed').onchange = (e) => { opts.speed = +e.target.value; };
 document.getElementById('scroll').onchange = (e) => { opts.scroll = e.target.value; };
-document.getElementById('rowmode').onchange = (e) => { opts.rowMode = e.target.value; };
 document.getElementById('bounce').onchange = (e) => { opts.bounce = e.target.checked; };
 document.getElementById('bprof').onchange = (e) => { opts.bprof = e.target.value; buildLanes(); };
 document.getElementById('outlines').onchange = (e) => { document.body.classList.toggle('outlines', e.target.checked); };
