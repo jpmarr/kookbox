@@ -320,7 +320,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('tag-name')), 'christmas');
       await tester.pump();
-      expect(find.text('Merges into the existing christmas'), findsOneWidget);
+      expect(
+        find.textContaining('Merges into the existing christmas'),
+        findsOneWidget,
+      );
       await tester.tap(find.text('Merge'));
       await tester.pumpAndSettle();
       expect(t.sent.last.renameTag.from, 'party');

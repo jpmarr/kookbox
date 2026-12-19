@@ -328,7 +328,8 @@ class _NameDialogState extends State<_NameDialog> {
               helperText: taken
                   ? '$name already exists'
                   : merges
-                  ? 'Merges into the existing $name'
+                  ? 'Merges into the existing $name; rooms filtering on '
+                        '$name will also play these tracks'
                   : name.isEmpty || name == _name.text
                   ? 'Lowercase letters, digits and dashes'
                   : 'Saved as $name',
