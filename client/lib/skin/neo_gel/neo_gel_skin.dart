@@ -297,6 +297,9 @@ class NeoGelSkin extends Skin {
   double get pollControlsExtent => 38;
 
   @override
+  double get pinnedTopInset => 8;
+
+  @override
   Color voteColour(ThemeTokens t, {required bool keep}) =>
       t.color(keep ? NgTk.keep : Tk.danger);
 

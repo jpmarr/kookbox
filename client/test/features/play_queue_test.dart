@@ -416,6 +416,19 @@ void main() {
       if (b.decoration case BoxDecoration(:final color?)) color,
   ].any((c) => c.a == 1);
 
+  double listClipTop(WidgetTester tester) => tester
+      .widget<ClipRect>(
+        find
+            .ancestor(
+              of: find.byType(ListView),
+              matching: find.byType(ClipRect),
+            )
+            .first,
+      )
+      .clipper!
+      .getClip(const Size(400, 600))
+      .top;
+
   for (final skin in skinIds) {
     testWidgets('$skin: the full playing tile sticks once scrolled past', (
       tester,
@@ -434,10 +447,16 @@ void main() {
       final rest = tester.getTopLeft(tile).dy;
       final element = tile.evaluate().single;
       expect(opaqueBehind(tester, tile), isFalse);
+      expect(listClipTop(tester), 0);
 
       await tester.drag(find.byType(ListView), const Offset(0, -500));
       await settle(tester);
       expect(tile, findsOneWidget, reason: 'the tile itself, not a copy');
+      expect(
+        listClipTop(tester),
+        skin == 'neo-gel' ? 8 : 0,
+        reason: 'nothing scrolls through the gap above the pinned surface',
+      );
       expect(identical(tile.evaluate().single, element), isTrue);
       expect(tester.getTopLeft(tile).dy, closeTo(rest, 1));
       expect(find.byKey(const Key('star-rater')), findsOneWidget);
@@ -487,6 +506,7 @@ void main() {
       await tester.drag(find.byType(ListView), const Offset(0, 800));
       await settle(tester);
       expect(opaqueBehind(tester, now), isFalse);
+      expect(listClipTop(tester), 0);
     });
 
     testWidgets('$skin: the pin holds when the queue shrinks beneath it', (

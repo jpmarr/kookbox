@@ -512,6 +512,10 @@ abstract class Skin {
 
   double get roomQueuedExtent => 68;
 
+  /// Transparent space above the playing tile's surface. While the tile is
+  /// pinned, the list is clipped by this much so nothing scrolls through it.
+  double get pinnedTopInset => 0;
+
   /// Height of a library row, before text scaling.
   double get libraryRowExtent => 52;
 

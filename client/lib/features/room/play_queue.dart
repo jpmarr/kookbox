@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -591,41 +592,44 @@ class _PlayQueueState extends State<PlayQueue>
                 _onScroll();
                 return false;
               },
-              child: ListView(
-                controller: _scroll,
-                padding: widget.padding,
-                children: [
-                  if (nowPlaying == null)
-                    NowPlaying(
-                      entry: null,
-                      transport: _room.paused ? _status() : null,
+              child: ClipRect(
+                clipper: _PinClip(_pinnedNow, skin.pinnedTopInset),
+                child: ListView(
+                  controller: _scroll,
+                  padding: widget.padding,
+                  children: [
+                    if (nowPlaying == null)
+                      NowPlaying(
+                        entry: null,
+                        transport: _room.paused ? _status() : null,
+                      ),
+                    ChoreographedQueue(
+                      choreographer: widget.choreographer,
+                      historyLimit: playedLimit,
+                      gap: 0,
+                      historyExtent: skin.tileExtent(TileRole.history) * scale,
+                      queuedExtent: queued,
+                      playingExtent:
+                          _playingExtent ??
+                          skin.tileExtent(TileRole.playing) * scale,
+                      extentOf: (e, role) => role != TileRole.queued
+                          ? null
+                          : e.dedication.isNotEmpty && _commented[e.id] != null
+                          ? _commented[e.id]
+                          : pollRunning(e)
+                          ? polled
+                          : null,
+                      extentsVersion: _extentsVersion,
+                      queueHeader: _UpNext(empty: empty),
+                      queueHeaderExtent: (empty ? 88 : 40) * scale,
+                      playingSlot: _slot,
+                      pinOffset: _pinOffset,
+                      pinLimit: _pinLimit,
+                      builder: (context, e, role, flash) =>
+                          _tile(context, e, role, flash, due: due),
                     ),
-                  ChoreographedQueue(
-                    choreographer: widget.choreographer,
-                    historyLimit: playedLimit,
-                    gap: 0,
-                    historyExtent: skin.tileExtent(TileRole.history) * scale,
-                    queuedExtent: queued,
-                    playingExtent:
-                        _playingExtent ??
-                        skin.tileExtent(TileRole.playing) * scale,
-                    extentOf: (e, role) => role != TileRole.queued
-                        ? null
-                        : e.dedication.isNotEmpty && _commented[e.id] != null
-                        ? _commented[e.id]
-                        : pollRunning(e)
-                        ? polled
-                        : null,
-                    extentsVersion: _extentsVersion,
-                    queueHeader: _UpNext(empty: empty),
-                    queueHeaderExtent: (empty ? 88 : 40) * scale,
-                    playingSlot: _slot,
-                    pinOffset: _pinOffset,
-                    pinLimit: _pinLimit,
-                    builder: (context, e, role, flash) =>
-                        _tile(context, e, role, flash, due: due),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             if (nowPlaying != null) _measure(nowPlaying),
@@ -690,4 +694,22 @@ class _UpNext extends StatelessWidget {
       if (empty) const ListTile(dense: true, title: Text('The queue is empty')),
     ],
   );
+}
+
+class _PinClip extends CustomClipper<Rect> {
+  _PinClip(this.pinned, this.inset) : super(reclip: pinned);
+
+  final ValueListenable<bool> pinned;
+  final double inset;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(
+    0,
+    pinned.value ? math.min(inset, size.height) : 0,
+    size.width,
+    size.height,
+  );
+
+  @override
+  bool shouldReclip(_PinClip old) => old.pinned != pinned || old.inset != inset;
 }
