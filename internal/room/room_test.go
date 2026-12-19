@@ -1335,3 +1335,47 @@ func TestCueGraceRunsOut(t *testing.T) {
 		}
 	})
 }
+
+func TestUpcomingStaysFullAcrossCycles(t *testing.T) {
+	for _, tc := range []struct{ library, upcoming int }{{7, 3}, {5, 3}, {2, 3}, {12, 5}} {
+		t.Run(fmt.Sprintf("L%d-N%d", tc.library, tc.upcoming), func(t *testing.T) {
+			st := openStore(t)
+			roomID := createRoom(t, st, "r")
+			addTracks(t, st, tc.library, song)
+			p := &scriptedPlayer{}
+			r, _ := startRoom(t, Config{ID: roomID, Slug: "r", Store: NewSQLStore(st), Players: p.factory(), Upcoming: tc.upcoming})
+			want := min(tc.upcoming, tc.library-1)
+			const cycles = 5
+			var played []int64
+			for range cycles * tc.library {
+				id := startCued(t, r, p)
+				var head int64
+				var upcoming int
+				r.do(func() { head, upcoming = r.head.Track.ID, len(r.upcoming) })
+				if upcoming != want {
+					t.Fatalf("play %d: %d upcoming, want %d", len(played), upcoming, want)
+				}
+				played = append(played, head)
+				p.send(PlayerEvent{Kind: Ended, EntryID: id})
+			}
+			window := min(tc.upcoming+1, tc.library)
+			for i := range played {
+				if j := slices.Index(played[i+1:min(i+window, len(played))], played[i]); j >= 0 {
+					t.Fatalf("track %d repeated after %d plays: %v", played[i], j+1, played)
+				}
+			}
+			counts := map[int64]int{}
+			for _, id := range played {
+				counts[id]++
+			}
+			for id, n := range counts {
+				if n < cycles-1 || n > cycles+1 {
+					t.Fatalf("track %d played %d times in %d plays, want about %d: %v", id, n, len(played), cycles, played)
+				}
+			}
+			if c := cycleOf(t, st, roomID); c > cycles+2 {
+				t.Fatalf("cycle %d after %d plays of a %d-track library", c, len(played), tc.library)
+			}
+		})
+	}
+}

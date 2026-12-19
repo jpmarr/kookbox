@@ -87,7 +87,7 @@ func (m *memStore) remove(id int64) {
 
 func (m *memStore) fill() {
 	for id := range m.tracks {
-		if c, ok := m.bag[id]; !ok || c != m.cycle {
+		if c, ok := m.bag[id]; !ok || (c != m.cycle && m.reserve[id] == 0) {
 			m.bag[id] = m.cycle
 			delete(m.drawn, id)
 		}
@@ -231,6 +231,10 @@ func (m *memStore) Draw(_ context.Context, _ int64, opts DrawOpts, now time.Time
 	if id, ok := m.candidate(opts, now); ok {
 		return m.tracks[id], true, nil
 	}
+	m.fill()
+	if id, ok := m.candidate(opts, now); ok {
+		return m.tracks[id], true, nil
+	}
 	if opts.ExcludeArtist != 0 || len(opts.ExcludeTracks) > 0 {
 		return Track{}, false, nil
 	}
@@ -238,7 +242,7 @@ func (m *memStore) Draw(_ context.Context, _ int64, opts DrawOpts, now time.Time
 	for id, c := range m.bag {
 		if c == m.cycle && m.live(id) && !m.banned(id, now) && m.inSeason(id, opts.Season) && m.passes(id) &&
 			!slices.Contains(opts.SkipSources, m.tracks[id].Source) {
-			if !m.drawn[id] {
+			if !m.drawn[id] && m.reserve[id] == 0 && !m.queued(id) {
 				return Track{}, false, nil
 			}
 			live = true

@@ -2,6 +2,7 @@ package room
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -145,8 +146,124 @@ func TestBagSmallLibraryDoesNotBurnCycles(t *testing.T) {
 			t.Fatalf("draw with everything queued: ok=%v err=%v", ok, err)
 		}
 	}
-	if c := cycleOf(t, st, roomID); c > 2 {
+	if c := cycleOf(t, st, roomID); c != 1 {
 		t.Fatalf("cycle advanced to %d while everything was queued", c)
+	}
+}
+
+func bagRow(t *testing.T, st *store.Store, roomID, trackID int64) (cycle int64, drawn, reserved bool) {
+	t.Helper()
+	var d, r sql.NullInt64
+	if err := st.DB.QueryRowContext(context.Background(),
+		`SELECT cycle, drawn_at, reserved_entry_id FROM shuffle_bag WHERE room_id = ? AND track_id = ?`, roomID, trackID,
+	).Scan(&cycle, &d, &r); err != nil {
+		t.Fatal(err)
+	}
+	return cycle, d.Valid, r.Valid
+}
+
+func queueFillers(t *testing.T, s *SQLStore, roomID int64, n int) []*Entry {
+	t.Helper()
+	ctx := context.Background()
+	var queue []*Entry
+	for range n {
+		tr, ok, err := s.Draw(ctx, roomID, DrawOpts{}, time.Now())
+		if err != nil || !ok {
+			t.Fatalf("draw: ok=%v err=%v", ok, err)
+		}
+		queue = append(queue, &Entry{Track: tr, Kind: Filler, CreatedAt: time.Now()})
+		if err := s.Commit(ctx, roomID, Change{Order: queue}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return queue
+}
+
+func playHead(t *testing.T, s *SQLStore, roomID int64, queue []*Entry) []*Entry {
+	t.Helper()
+	ctx := context.Background()
+	if err := s.Commit(ctx, roomID, Change{Order: queue, Drawn: []int64{queue[0].Track.ID}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Commit(ctx, roomID, Change{Removed: queue[:1], Order: queue[1:]}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	return queue[1:]
+}
+
+func TestBagRollsWhenRemainingTracksAreQueued(t *testing.T) {
+	st := openStore(t)
+	roomID := createRoom(t, st, "r")
+	addTracks(t, st, 4, time.Second)
+	s := NewSQLStore(st)
+	ctx := context.Background()
+	if _, _, err := s.Load(ctx, roomID); err != nil {
+		t.Fatal(err)
+	}
+	queue := queueFillers(t, s, roomID, 4)
+	first, second := queue[0].Track.ID, queue[1].Track.ID
+	queue = playHead(t, s, roomID, queue)
+
+	tr, ok, err := s.Draw(ctx, roomID, DrawOpts{}, time.Now())
+	if err != nil || !ok || tr.ID != first {
+		t.Fatalf("got %d ok=%v err=%v, want %d from the next cycle", tr.ID, ok, err, first)
+	}
+	if c := cycleOf(t, st, roomID); c != 2 {
+		t.Fatalf("cycle %d, want 2", c)
+	}
+	for _, e := range queue {
+		if c, drawn, reserved := bagRow(t, st, roomID, e.Track.ID); c != 1 || drawn || !reserved {
+			t.Fatalf("queued track %d: cycle %d drawn %v reserved %v, want it kept reserved in cycle 1", e.Track.ID, c, drawn, reserved)
+		}
+	}
+	queue = append(queue, &Entry{Track: tr, Kind: Filler, CreatedAt: time.Now()})
+	if err := s.Commit(ctx, roomID, Change{Order: queue}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	playHead(t, s, roomID, queue)
+	if c, drawn, reserved := bagRow(t, st, roomID, second); c != 1 || !drawn || reserved {
+		t.Fatalf("played carried track: cycle %d drawn %v reserved %v, want drawn in cycle 1", c, drawn, reserved)
+	}
+	tr, ok, err = s.Draw(ctx, roomID, DrawOpts{}, time.Now())
+	if err != nil || !ok || tr.ID != second {
+		t.Fatalf("got %d ok=%v err=%v, want the carried track %d to join cycle 2", tr.ID, ok, err, second)
+	}
+	if c := cycleOf(t, st, roomID); c != 2 {
+		t.Fatalf("cycle %d, want 2", c)
+	}
+}
+
+func TestBagRollsPastQueuedRequest(t *testing.T) {
+	st := openStore(t)
+	roomID := createRoom(t, st, "r")
+	ids := addTracks(t, st, 2, time.Second)
+	s := NewSQLStore(st)
+	ctx := context.Background()
+	if _, _, err := s.Load(ctx, roomID); err != nil {
+		t.Fatal(err)
+	}
+	filler := queueFillers(t, s, roomID, 1)
+	other := ids[0]
+	if other == filler[0].Track.ID {
+		other = ids[1]
+	}
+	req, err := s.Track(ctx, other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queue := []*Entry{filler[0], {Track: req, Kind: Request, CreatedAt: time.Now()}}
+	if err := s.Commit(ctx, roomID, Change{Order: queue}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	playHead(t, s, roomID, queue)
+
+	tr, ok, err := s.Draw(ctx, roomID, DrawOpts{}, time.Now())
+	if err != nil || !ok || tr.ID != filler[0].Track.ID {
+		t.Fatalf("got %d ok=%v err=%v, want %d from the next cycle", tr.ID, ok, err, filler[0].Track.ID)
+	}
+	if c := cycleOf(t, st, roomID); c != 2 {
+		t.Fatalf("cycle %d, want 2", c)
 	}
 }
 
