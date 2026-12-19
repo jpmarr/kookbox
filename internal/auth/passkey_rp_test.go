@@ -37,7 +37,7 @@ func (f *fixture) at(publicURL string) *fixture {
 	f.t.Helper()
 	g := *f
 	var err error
-	g.svc, err = New(f.t.Context(), Config{Store: f.st, InsecureCookies: true, Now: f.clk.Now, Logger: discard(), PublicURL: publicURL})
+	g.svc, err = New(f.t.Context(), Config{Store: f.st, Now: f.clk.Now, Logger: discard(), PublicURL: publicURL})
 	if err != nil {
 		f.t.Fatal(err)
 	}

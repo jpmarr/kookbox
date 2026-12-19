@@ -35,7 +35,7 @@ func TestKookbotAgainstRoomAndGateway(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	svc, err := auth.New(t.Context(), auth.Config{Store: st, DevAuth: true, InsecureCookies: true, Logger: discard()})
+	svc, err := auth.New(t.Context(), auth.Config{Store: st, DevAuth: true, Logger: discard()})
 	if err != nil {
 		t.Fatal(err)
 	}

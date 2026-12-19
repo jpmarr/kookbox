@@ -156,7 +156,7 @@ func (s *Service) serveRedeemHandoff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if j.Token != "" {
-		s.setCookie(w, j.Token, int(sessionTTL.Seconds()))
+		s.setCookie(w, r, j.Token, int(sessionTTL.Seconds()))
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"userId": j.Principal.UserID, "name": j.Principal.Name})
 }
@@ -251,7 +251,7 @@ func (s *Service) serveClaimPairing(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusAccepted, map[string]string{"status": "waiting"})
 		return
 	}
-	s.setCookie(w, j.Token, int(sessionTTL.Seconds()))
+	s.setCookie(w, r, j.Token, int(sessionTTL.Seconds()))
 	slug, err := s.st.GetRoomSlug(r.Context(), j.RoomID)
 	if err != nil {
 		s.fail(w, err)

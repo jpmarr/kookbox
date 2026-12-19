@@ -17,7 +17,7 @@ func TestMemberGate(t *testing.T) {
 	get := func(cookie string) int {
 		req := httptest.NewRequest(http.MethodGet, "/art/local/1", nil)
 		if cookie != "" {
-			req.AddCookie(&http.Cookie{Name: insecureCookie, Value: cookie})
+			req.AddCookie(&http.Cookie{Name: sessionCookie, Value: cookie})
 		}
 		rec := httptest.NewRecorder()
 		gate.ServeHTTP(rec, req)
@@ -49,7 +49,7 @@ func TestMemberGateHonoursJoinDenial(t *testing.T) {
 	}
 	gate := f.svc.MemberGate(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
 	req := httptest.NewRequest(http.MethodGet, "/art/local/1", nil)
-	req.AddCookie(&http.Cookie{Name: insecureCookie, Value: lisTok})
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: lisTok})
 	rec := httptest.NewRecorder()
 	gate.ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
@@ -73,7 +73,7 @@ func TestMemberGateDefaultsToNoStore(t *testing.T) {
 			}
 			req := httptest.NewRequest(http.MethodGet, path, nil)
 			if tok != "" {
-				req.AddCookie(&http.Cookie{Name: insecureCookie, Value: tok})
+				req.AddCookie(&http.Cookie{Name: sessionCookie, Value: tok})
 			}
 			rec := httptest.NewRecorder()
 			gate.ServeHTTP(rec, req)

@@ -347,7 +347,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.byKey(const Key('pair-failure')), findsOneWidget);
-      expect(find.textContaining('KOOKBOX_INSECURE_COOKIES=1'), findsOneWidget);
+      expect(find.textContaining('Allow cookies'), findsOneWidget);
       expect(find.byKey(const Key('pair-code')), findsNothing);
       final claims = browser.count('POST /api/display/pair/claim');
       await tester.pump(const Duration(seconds: 10));

@@ -181,11 +181,11 @@ func (s *Service) RoomID(ctx context.Context, slug string) (int64, error) {
 }
 
 func (s *Service) optional(w http.ResponseWriter, r *http.Request) (*Principal, error) {
-	c, err := r.Cookie(s.cookieName())
-	if err != nil {
+	raw, ok := sessionToken(r)
+	if !ok {
 		return nil, nil
 	}
-	p, err := s.session(r.Context(), w, c.Value, s.now())
+	p, err := s.session(w, r, raw, s.now())
 	if errors.Is(err, ErrUnauthenticated) {
 		return nil, nil
 	}
@@ -230,7 +230,7 @@ func (s *Service) serveJoin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if j.Token != "" {
-		s.setCookie(w, j.Token, int(sessionTTL.Seconds()))
+		s.setCookie(w, r, j.Token, int(sessionTTL.Seconds()))
 	}
 	slug, err := s.st.GetRoomSlug(r.Context(), j.RoomID)
 	if err != nil {
@@ -275,7 +275,7 @@ func (s *Service) serveSignOut(w http.ResponseWriter, r *http.Request, p Princip
 			return
 		}
 	}
-	s.setCookie(w, "", -1)
+	s.setCookie(w, r, "", -1)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -303,7 +303,7 @@ func (s *Service) revokeDevice(w http.ResponseWriter, r *http.Request, p Princip
 		return
 	}
 	if id == p.DeviceID {
-		s.setCookie(w, "", -1)
+		s.setCookie(w, r, "", -1)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -430,7 +430,7 @@ func (s *Service) serveDevSignIn(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.setCookie(w, token, int(sessionTTL.Seconds()))
+	s.setCookie(w, r, token, int(sessionTTL.Seconds()))
 	writeJSON(w, http.StatusOK, map[string]string{"userId": p.UserID, "name": p.Name})
 }
 

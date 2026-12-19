@@ -240,13 +240,14 @@ func TestAdminLinkOnALiveStore(t *testing.T) {
 	if _, err := st.EnsureRoom(t.Context(), room.DefaultSlug, "Main"); err != nil {
 		t.Fatal(err)
 	}
-	svc, err := auth.New(t.Context(), auth.Config{Store: st, InsecureCookies: true, Logger: discard()})
+	svc, err := auth.New(t.Context(), auth.Config{Store: st, Logger: discard()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := adminLink(t.Context(), path, "nope"); err == nil {
 		t.Fatal("admin link for an unknown room")
 	}
+	var owner string
 	for _, name := range []string{"First", "Second"} {
 		p, err := adminLink(t.Context(), path, "main")
 		link := "https://kook.example" + p
@@ -254,9 +255,10 @@ func TestAdminLinkOnALiveStore(t *testing.T) {
 			t.Fatalf("link %q %v", link, err)
 		}
 		j, err := svc.Redeem(t.Context(), auth.Redemption{Token: fragment(t, link, "t"), Name: name})
-		if err != nil || !j.Principal.ServerOwner {
-			t.Fatalf("redeem %s: %+v %v", name, j, err)
+		if err != nil || !j.Principal.ServerOwner || (owner != "" && j.Principal.UserID != owner) {
+			t.Fatalf("redeem %s: %+v %v, want owner %q", name, j, err, owner)
 		}
+		owner = j.Principal.UserID
 	}
 }
 

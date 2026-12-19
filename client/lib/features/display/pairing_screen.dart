@@ -187,8 +187,8 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
       setState(() {
         _code = null;
         _failure =
-            "This browser didn't keep the display sign-in. If you're on "
-            'plain HTTP, set KOOKBOX_INSECURE_COOKIES=1 or use HTTPS.';
+            "This browser didn't keep the display sign-in. Allow cookies "
+            'for this site and try again.';
       });
       return;
     }

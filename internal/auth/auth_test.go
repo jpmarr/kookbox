@@ -66,7 +66,7 @@ func newFixture(t *testing.T, mutate ...func(*Config)) *fixture {
 		t.Fatal(err)
 	}
 	f := &fixture{t: t, st: st, clk: &clock{now: time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)}, room: main.ID, other: other.ID}
-	cfg := Config{Store: st, InsecureCookies: true, Now: f.clk.Now, Logger: discard()}
+	cfg := Config{Store: st, Now: f.clk.Now, Logger: discard()}
 	for _, m := range mutate {
 		m(&cfg)
 	}
@@ -128,7 +128,7 @@ func (f *fixture) do(method, path, cookie, body string) *httptest.ResponseRecord
 		req.Header.Set("Content-Type", "application/json")
 	}
 	if cookie != "" {
-		req.AddCookie(&http.Cookie{Name: insecureCookie, Value: cookie})
+		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: cookie})
 	}
 	rec := httptest.NewRecorder()
 	f.h.ServeHTTP(rec, req)
@@ -137,7 +137,7 @@ func (f *fixture) do(method, path, cookie, body string) *httptest.ResponseRecord
 
 func (f *fixture) authenticate(cookie string) (Principal, error) {
 	req := httptest.NewRequest(http.MethodGet, "/ws", nil)
-	req.AddCookie(&http.Cookie{Name: insecureCookie, Value: cookie})
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: cookie})
 	return f.svc.Authenticate(httptest.NewRecorder(), req)
 }
 
@@ -167,16 +167,29 @@ func TestBootstrapIsExclusiveAndSingleUse(t *testing.T) {
 	if _, err := f.svc.Redeem(t.Context(), Redemption{Token: first, Name: "A"}); !errors.Is(err, ErrInviteInvalid) {
 		t.Fatalf("superseded bootstrap: %v", err)
 	}
-	f.join(second, "B")
+	owner, _ := f.join(second, "B")
 	if _, err := f.svc.Redeem(t.Context(), Redemption{Token: second, Name: "C"}); !errors.Is(err, ErrInviteInvalid) {
 		t.Fatalf("reused bootstrap: %v", err)
 	}
-	forced, ok, err := f.svc.Bootstrap(t.Context(), f.room, true)
-	if !ok || err != nil {
-		t.Fatalf("forced bootstrap: %v %v", ok, err)
+	listener, _ := f.join(f.invite(owner, f.room, rules.RoleListener), "Lis")
+	for _, existing := range []*Principal{nil, &listener} {
+		forced, ok, err := f.svc.Bootstrap(t.Context(), f.room, true)
+		if !ok || err != nil {
+			t.Fatalf("forced bootstrap: %v %v", ok, err)
+		}
+		j, err := f.svc.Redeem(t.Context(), Redemption{Token: forced, Name: "Someone", Avatar: "bolt:teal", Existing: existing})
+		if err != nil || j.Principal.UserID != owner.UserID || j.Token == "" || f.svc.Access().Name(owner.UserID) != "B" || f.svc.Access().Avatar(owner.UserID) != "" {
+			t.Errorf("forced link from %v: %+v %v, want the existing owner", existing, j.Principal, err)
+		}
 	}
-	if p, _ := f.join(forced, "Recovered"); !p.ServerOwner {
-		t.Error("forced bootstrap did not make a server owner")
+	if f.svc.Access().serverOwner(listener.UserID) {
+		t.Error("forced link promoted the signed-in listener")
+	}
+
+	fresh := newFixture(t)
+	forced, _, _ := fresh.svc.Bootstrap(t.Context(), fresh.room, true)
+	if p, _ := fresh.join(forced, "First"); !p.ServerOwner {
+		t.Error("forced link with no owner did not make one")
 	}
 }
 
@@ -277,7 +290,7 @@ func TestSessionSlidesAndExpires(t *testing.T) {
 	_, tok := f.owner()
 	f.clk.Add(sessionTTL - time.Hour)
 	req := httptest.NewRequest(http.MethodGet, "/ws", nil)
-	req.AddCookie(&http.Cookie{Name: insecureCookie, Value: tok})
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: tok})
 	rec := httptest.NewRecorder()
 	if _, err := f.svc.Authenticate(rec, req); err != nil {
 		t.Fatal(err)
@@ -299,7 +312,7 @@ func TestSlideWritesAtMostHourly(t *testing.T) {
 	f := newFixture(t)
 	_, tok := f.owner()
 	req := httptest.NewRequest(http.MethodGet, "/ws", nil)
-	req.AddCookie(&http.Cookie{Name: insecureCookie, Value: tok})
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: tok})
 	rec := httptest.NewRecorder()
 	f.clk.Add(time.Minute)
 	if _, err := f.svc.Authenticate(rec, req); err != nil || len(rec.Result().Cookies()) != 0 {
@@ -416,7 +429,7 @@ func TestCacheSurvivesRestart(t *testing.T) {
 	if err := f.svc.SetMember(t.Context(), owner, f.room, lis.UserID, MemberChange{Overrides: map[rules.Permission]*bool{rules.Vote: &no}}); err != nil {
 		t.Fatal(err)
 	}
-	svc, err := New(t.Context(), Config{Store: f.st, InsecureCookies: true, Now: f.clk.Now})
+	svc, err := New(t.Context(), Config{Store: f.st, Now: f.clk.Now})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -441,12 +454,12 @@ func TestDevDevicesRejectedWithoutDevAuth(t *testing.T) {
 	if _, err := f.authenticate(tok); err != nil {
 		t.Fatal(err)
 	}
-	prod, err := New(t.Context(), Config{Store: f.st, InsecureCookies: true, Now: f.clk.Now})
+	prod, err := New(t.Context(), Config{Store: f.st, Now: f.clk.Now})
 	if err != nil {
 		t.Fatal(err)
 	}
 	req := httptest.NewRequest(http.MethodGet, "/ws", nil)
-	req.AddCookie(&http.Cookie{Name: insecureCookie, Value: tok})
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: tok})
 	if _, err := prod.Authenticate(nil, req); !errors.Is(err, ErrUnauthenticated) {
 		t.Fatalf("dev device accepted without dev auth: %v", err)
 	}
@@ -467,7 +480,7 @@ func TestDevNameParam(t *testing.T) {
 		t.Error("dev_name accepted with an Origin header")
 	}
 	withBad := httptest.NewRequest(http.MethodGet, "/ws?dev_name=bot1", nil)
-	withBad.AddCookie(&http.Cookie{Name: insecureCookie, Value: "bad"})
+	withBad.AddCookie(&http.Cookie{Name: sessionCookie, Value: "bad"})
 	if _, err := f.svc.Authenticate(nil, withBad); err == nil {
 		t.Error("dev_name used to bypass an invalid cookie")
 	}
@@ -569,7 +582,7 @@ func TestHTTPRejectsCrossOriginAndNonJSON(t *testing.T) {
 		req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Sec-Fetch-Site", "cross-site")
-		req.AddCookie(&http.Cookie{Name: insecureCookie, Value: ownerTok})
+		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: ownerTok})
 		rec := httptest.NewRecorder()
 		f.h.ServeHTTP(rec, req)
 		if rec.Code != http.StatusForbidden {
@@ -585,13 +598,48 @@ func TestHTTPRejectsCrossOriginAndNonJSON(t *testing.T) {
 	}
 }
 
-func TestSecureCookieByDefault(t *testing.T) {
-	f := newFixture(t, func(c *Config) { c.InsecureCookies = false })
+func TestSessionCookie(t *testing.T) {
+	f := newFixture(t)
 	tok, _, _ := f.svc.Bootstrap(t.Context(), f.room, false)
 	rec := f.do(http.MethodPost, "/api/join", "", `{"token":"`+tok+`","name":"Olive"}`)
 	cs := rec.Result().Cookies()
-	if rec.Code != http.StatusOK || len(cs) != 1 || cs[0].Name != secureCookie || !cs[0].Secure || cs[0].Path != "/" {
-		t.Fatalf("cookie = %d %+v", rec.Code, cs)
+	if rec.Code != http.StatusOK || len(cs) != 1 || cs[0].Name != sessionCookie || cs[0].Secure || cs[0].Path != "/" {
+		t.Fatalf("http cookie = %d %+v", rec.Code, cs)
+	}
+	session := cs[0].Value
+
+	send := func(method, path string, c *http.Cookie, proto string) []*http.Cookie {
+		req := httptest.NewRequest(method, path, nil)
+		req.AddCookie(c)
+		if proto != "" {
+			req.Header.Set("X-Forwarded-Proto", proto)
+		}
+		rec := httptest.NewRecorder()
+		f.h.ServeHTTP(rec, req)
+		if rec.Code >= 300 {
+			t.Fatalf("%s %s: %d %s", method, path, rec.Code, rec.Body)
+		}
+		return rec.Result().Cookies()
+	}
+	byName := func(cs []*http.Cookie) map[string]*http.Cookie {
+		m := map[string]*http.Cookie{}
+		for _, c := range cs {
+			m[c.Name] = c
+		}
+		return m
+	}
+
+	got := byName(send(http.MethodGet, "/api/me", &http.Cookie{Name: legacyCookie, Value: session}, "https"))
+	if c := got[sessionCookie]; c == nil || c.Value != session || !c.Secure || c.MaxAge <= 0 {
+		t.Errorf("legacy cookie not re-issued as a Secure session cookie: %+v", got)
+	}
+	if c := got[legacyCookie]; c == nil || c.MaxAge >= 0 {
+		t.Errorf("legacy cookie not expired: %+v", got)
+	}
+
+	got = byName(send(http.MethodDelete, "/api/session", &http.Cookie{Name: legacyCookie, Value: session}, ""))
+	if got[sessionCookie] == nil || got[sessionCookie].MaxAge >= 0 || got[legacyCookie] == nil || got[legacyCookie].MaxAge >= 0 {
+		t.Errorf("sign-out left a cookie: %+v", got)
 	}
 }
 
@@ -618,7 +666,7 @@ func TestStreamGate(t *testing.T) {
 	get := func(path, cookie string) int {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		if cookie != "" {
-			req.AddCookie(&http.Cookie{Name: insecureCookie, Value: cookie})
+			req.AddCookie(&http.Cookie{Name: sessionCookie, Value: cookie})
 		}
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, req)
@@ -683,7 +731,7 @@ func TestStreamEndsOnRotateAndRevoke(t *testing.T) {
 	}
 	byKey := serve(httptest.NewRequest(http.MethodGet, "/rooms/main/stream.mp3?k="+key, nil))
 	cookieReq := httptest.NewRequest(http.MethodGet, "/rooms/main/stream.mp3", nil)
-	cookieReq.AddCookie(&http.Cookie{Name: insecureCookie, Value: lisTok})
+	cookieReq.AddCookie(&http.Cookie{Name: sessionCookie, Value: lisTok})
 	byCookie := serve(cookieReq)
 
 	if _, err := f.svc.RotateStreamKey(t.Context(), owner, f.room); err != nil {
@@ -711,7 +759,7 @@ func TestMembershipRevocationEndsOnlyThatRoomsStreams(t *testing.T) {
 	}))
 	serve := func(slug string) chan struct{} {
 		req := httptest.NewRequest(http.MethodGet, "/rooms/"+slug+"/stream.mp3", nil)
-		req.AddCookie(&http.Cookie{Name: insecureCookie, Value: lisTok})
+		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: lisTok})
 		req.SetPathValue("id", slug)
 		done := make(chan struct{})
 		go func() { h.ServeHTTP(httptest.NewRecorder(), req); close(done) }()
@@ -829,12 +877,12 @@ func TestBootstrapOverDevSessionMakesADurableOwner(t *testing.T) {
 	if strings.HasPrefix(j.Principal.UserID, devPrefix) || j.Token == "" || !j.Principal.ServerOwner || j.Principal.Name != "Zoë" {
 		t.Fatalf("joined = %+v", j)
 	}
-	prod, err := New(t.Context(), Config{Store: f.st, InsecureCookies: true, Now: f.clk.Now})
+	prod, err := New(t.Context(), Config{Store: f.st, Now: f.clk.Now})
 	if err != nil {
 		t.Fatal(err)
 	}
 	req := httptest.NewRequest(http.MethodGet, "/ws", nil)
-	req.AddCookie(&http.Cookie{Name: insecureCookie, Value: j.Token})
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: j.Token})
 	if p, err := prod.Authenticate(nil, req); err != nil || !p.ServerOwner {
 		t.Fatalf("owner without dev auth: %+v %v", p, err)
 	}

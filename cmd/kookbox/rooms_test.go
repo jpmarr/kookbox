@@ -112,7 +112,7 @@ func TestRoomOverWebSocket(t *testing.T) {
 		}
 		ids = append(ids, id)
 	}
-	svc, err := auth.New(t.Context(), auth.Config{Store: st, DevAuth: true, InsecureCookies: true, Logger: discard()})
+	svc, err := auth.New(t.Context(), auth.Config{Store: st, DevAuth: true, Logger: discard()})
 	if err != nil {
 		t.Fatal(err)
 	}

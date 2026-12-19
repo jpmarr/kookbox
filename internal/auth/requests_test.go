@@ -221,7 +221,7 @@ func TestJoinApprovalOverHTTP(t *testing.T) {
 func cookieOf(t *testing.T, resp *http.Response) string {
 	t.Helper()
 	for _, c := range resp.Cookies() {
-		if c.Name == insecureCookie {
+		if c.Name == sessionCookie {
 			return c.Value
 		}
 	}

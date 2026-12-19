@@ -5,9 +5,9 @@ A display is a screen next to the speakers that shows the room on `/display` and
 ## Where the screen points
 
 - **On the server computer:** `http://localhost:8080/display`.
-- **On any other machine:** the https address from [https.md](https.md), e.g. `https://<machine>.<tailnet>.ts.net/display`. Over plain http from another machine, the browser drops the display's sign-in cookie, and the pairing screen says so.
+- **On any other machine:** the address kookbox's log names for phones, e.g. `http://192.168.1.20:8080/display`.
 
-The join QR on the display, and the pairing QR below, use `KOOKBOX_JOIN_URL`. Set it first, or phones can't open them. The screens warn when a code only works on this computer.
+The screens warn when a QR code only works on this computer. Set `KOOKBOX_JOIN_URL` then.
 
 ## Pair the screen
 
@@ -68,6 +68,6 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.kookbox.kiosk.plist
 - **"Tap to start" on the screen:** Chrome refused autoplay, so the flag is missing. Check that no other Chrome window had already opened that profile without it.
 - **Playing in your normal Chrome without the flag:** Chrome can allow autoplay on a profile that has played media on the site before, so test the kiosk with a fresh `--user-data-dir`.
 - **Silent, with the speaker shown as stopped:** someone pressed *Stop speaker*, and the browser remembers it. Tap the screen and choose *Start speaker*.
-- **Pairing screen says the browser didn't keep the sign-in:** the screen is on plain http from another machine. Use the https address.
+- **Pairing screen says the browser didn't keep the sign-in:** the browser blocks cookies for the site. Allow them.
 
 A Raspberry Pi recipe will follow once there is hardware to test on. Meanwhile, the Pi command in client.md §7 is a starting point.

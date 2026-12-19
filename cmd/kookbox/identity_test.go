@@ -31,7 +31,7 @@ func testAuth(t *testing.T, devAuth bool) (*store.Store, *auth.Service) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	svc, err := auth.New(t.Context(), auth.Config{Store: st, DevAuth: devAuth, InsecureCookies: true, Logger: discard()})
+	svc, err := auth.New(t.Context(), auth.Config{Store: st, DevAuth: devAuth, Logger: discard()})
 	if err != nil {
 		t.Fatal(err)
 	}

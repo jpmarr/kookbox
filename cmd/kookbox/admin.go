@@ -96,7 +96,7 @@ func adminLink(ctx context.Context, path, slug string) (link string, err error) 
 
 // ownerLinks returns the owner link for other devices and, when its host differs, the same link on this computer.
 func ownerLinks(opts options, path string) (scan, here string) {
-	scan = strings.TrimSuffix(opts.joinURL, "/") + path
+	scan = strings.TrimSuffix(opts.join(), "/") + path
 	if here = strings.TrimSuffix(opts.publicURL, "/") + path; here == scan {
 		here = ""
 	}
