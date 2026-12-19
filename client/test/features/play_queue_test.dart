@@ -523,6 +523,121 @@ void main() {
       expect(listClipTop(tester), 0);
     });
 
+    testWidgets('$skin: a track change with polls runs under a still frame', (
+      tester,
+    ) async {
+      Poll running() => Poll(
+        skipUserIds: ['u:sam'],
+        endsAtUnixMs: Int64(160000),
+        durationMs: 30000,
+      );
+      final h = await pumpQueue(
+        tester,
+        seeded([
+          song('w1'),
+          song('w2', poll: running()),
+          song('q0', poll: running()),
+          song('q1'),
+        ]),
+        skin: skin,
+        canRate: true,
+      );
+      var seq = 1;
+      void change(String from, String to) {
+        h.apply(
+          Event(
+            roomId: room,
+            seq: Int64(++seq),
+            trackChanged: TrackChanged(
+              entry: h.view.room.queue.firstWhere((e) => e.id == to),
+              previous: TrackEnding(entryId: from),
+            ),
+          ),
+        );
+        h.apply(queueEvent(room, ++seq, [removeOp(to)]));
+      }
+
+      change('np', 'w1');
+      await settle(tester);
+      change('w1', 'w2');
+      await settle(tester);
+      change('w2', 'q0');
+      await tester.pump();
+      final frame0 = find.byKey(const ValueKey('now-playing-frame'));
+      expect(frame0, findsOneWidget);
+      final top = tester.getTopLeft(frame0).dy;
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(frame);
+        if (frame0.evaluate().isEmpty) break;
+        expect(tester.getTopLeft(frame0).dy, closeTo(top, .01));
+      }
+      expect(tester.takeException(), isNull);
+      await settle(tester);
+      expect(frame0, findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('now-playing')),
+          matching: find.textContaining('Song q0'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('star-rater')), findsOneWidget);
+    });
+
+    testWidgets('$skin: scrolled, the new track slides up inside the pin', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(400, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final h = await pumpQueue(
+        tester,
+        seeded([for (var i = 0; i < 20; i++) song('q$i')]),
+        skin: skin,
+      );
+      await tester.drag(find.byType(ListView), const Offset(0, -500));
+      await settle(tester);
+      final rest = tester.getTopLeft(find.byKey(const Key('now-playing'))).dy;
+      h.apply(
+        Event(
+          roomId: room,
+          seq: Int64(2),
+          trackChanged: TrackChanged(
+            entry: song('q0'),
+            previous: TrackEnding(entryId: 'np'),
+          ),
+        ),
+      );
+      h.apply(queueEvent(room, 3, [removeOp('q0')]));
+      await tester.pump();
+      await tester.pump(frame * 6);
+      final pin = find.byKey(const ValueKey('now-playing-pin'));
+      expect(pin, findsOneWidget);
+      Finder inPin(String text) =>
+          find.descendant(of: pin, matching: find.textContaining(text));
+      expect(inPin('Song np'), findsWidgets);
+      expect(inPin('Song q0'), findsWidgets);
+      final shown = tester.getRect(
+        find.descendant(of: pin, matching: find.byType(ClipRect)).first,
+      );
+      expect(shown.top, closeTo(rest - (skin == 'neo-gel' ? 8 : 0), 30));
+      final rising = tester.getTopLeft(inPin('Song q0').first).dy;
+      await tester.pump(frame * 4);
+      expect(
+        tester.getTopLeft(inPin('Song q0').first).dy,
+        lessThan(rising),
+        reason: 'the incoming content slides up inside the frame',
+      );
+      await settle(tester);
+      expect(pin, findsNothing);
+      final now = find.byKey(const Key('now-playing'));
+      expect(
+        find.descendant(of: now, matching: find.textContaining('Song q0')),
+        findsOneWidget,
+      );
+      expect(tester.getTopLeft(now).dy, closeTo(rest, 20));
+    });
+
     testWidgets('$skin: the pin holds when the queue shrinks beneath it', (
       tester,
     ) async {

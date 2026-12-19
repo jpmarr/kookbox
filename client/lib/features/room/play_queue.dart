@@ -98,7 +98,8 @@ class _PlayQueueState extends State<PlayQueue>
   var _rateGen = 0;
   Timer? _deadline;
   var _burstId = 0;
-  double? _playingExtent;
+  final _playingExtents = <String, double>{};
+  static final _ended = ValueNotifier<double>(1);
   int? _second, _pollTick;
 
   RoomState get _room => widget.view.room;
@@ -411,29 +412,100 @@ class _PlayQueueState extends State<PlayQueue>
     });
   }
 
-  Widget _playing(QueueEntry e, {bool effects = true}) => _polled(
+  Widget _playing(
+    QueueEntry e, {
+    bool effects = true,
+    TilePart part = TilePart.full,
+  }) => _polled(
     e,
     effects: effects,
     builder: (context, poll, failed) => ValueListenableBuilder<bool>(
       valueListenable: _pinnedNow,
-      builder: (context, pinned, _) => context.skin.playingTile(
-        context,
-        PlayingData(
-          entry: e,
-          pinned: pinned && effects,
-          elapsedMs: _elapsed,
-          progress: _progress,
-          poll: poll,
-          voteFailed: failed,
-          transport: _status(),
-          rating: widget.onRated == null ? null : _ratingOf(e),
-          onRate: widget.view.status == LinkStatus.live
-              ? (stars) => _rate(e, stars)
-              : null,
-        ),
+      builder: (context, pinned, _) => _playingPart(
+        e,
+        part,
+        pinned: pinned && effects,
+        poll: poll,
+        failed: failed,
       ),
     ),
   );
+
+  Widget _playingPart(
+    QueueEntry e,
+    TilePart part, {
+    bool pinned = false,
+    PollData? poll,
+    bool failed = false,
+  }) {
+    final current = _room.nowPlaying?.id == e.id;
+    return context.skin.playingTile(
+      context,
+      PlayingData(
+        entry: e,
+        part: part,
+        pinned: pinned,
+        elapsedMs: current || _elapsed == null ? _elapsed : e.track.durationMs,
+        progress: current ? _progress : _ended,
+        poll: poll,
+        voteFailed: failed,
+        transport: _status(),
+        rating: widget.onRated == null ? null : _ratingOf(e),
+        onRate: widget.view.status == LinkStatus.live
+            ? (stars) => _rate(e, stars)
+            : null,
+      ),
+    );
+  }
+
+  Widget _layer(
+    BuildContext context,
+    QueueEntry e,
+    TileRole role,
+    TileLayer layer,
+    bool pinned,
+    double flash, {
+    required Map<String, int> due,
+  }) => switch ((layer, role)) {
+    (TileLayer.surface, TileRole.playing) => _playingPart(
+      e,
+      TilePart.surface,
+      pinned: pinned,
+    ),
+    (TileLayer.surface, _) => context.skin.queueTile(
+      context,
+      QueueTileData(
+        entry: e,
+        role: role,
+        flash: flash,
+        part: TilePart.surface,
+        roomy: role == TileRole.queued,
+      ),
+    ),
+    (TileLayer.extras, _) => _polled(
+      e,
+      effects: false,
+      builder: (context, poll, failed) =>
+          _playingPart(e, TilePart.extras, poll: poll, failed: failed),
+    ),
+    (TileLayer.content, _) => _tile(
+      context,
+      e,
+      role,
+      0,
+      due: due,
+      part: TilePart.content,
+    ),
+    (TileLayer.ghost, _) => _tile(
+      context,
+      e,
+      role,
+      0,
+      due: due,
+      part: TilePart.content,
+      live: false,
+    ),
+  };
 
   int _ratingOf(QueueEntry e) => switch (_rating) {
     (final id, _, final stars) when id == e.id => stars,
@@ -474,6 +546,8 @@ class _PlayQueueState extends State<PlayQueue>
     TileRole role,
     double flash, {
     required Map<String, int> due,
+    TilePart part = TilePart.full,
+    bool live = true,
   }) {
     final skin = context.skin;
     final List<String> notes;
@@ -489,14 +563,21 @@ class _PlayQueueState extends State<PlayQueue>
         notes = [note];
         child = _polled(
           e,
+          effects: live,
           builder: (context, _, _) => skin.queueTile(
             context,
-            QueueTileData(entry: e, role: role, flash: flash, detail: detail),
+            QueueTileData(
+              entry: e,
+              role: role,
+              flash: flash,
+              detail: detail,
+              part: part,
+            ),
           ),
         );
       case TileRole.playing:
         notes = _notes(e);
-        child = _playing(e);
+        child = _playing(e, effects: live, part: part);
       case TileRole.queued:
         final at = due[e.id];
         final clock = at == null ? null : _clockText(at);
@@ -506,12 +587,14 @@ class _PlayQueueState extends State<PlayQueue>
         );
         child = _polled(
           e,
+          effects: live,
           builder: (context, poll, failed) => skin.queueTile(
             context,
             QueueTileData(
               entry: e,
               role: role,
               flash: flash,
+              part: part,
               position: i < 0 ? null : i + 1,
               detail: e.track.durationMs > 0
                   ? formatClock(e.track.durationMs)
@@ -519,11 +602,23 @@ class _PlayQueueState extends State<PlayQueue>
               skipping: _skipping.contains(e.id),
               poll: poll,
               voteFailed: failed,
-              avatarAnchor: fxAvatar(e.id),
+              avatarAnchor: live ? fxAvatar(e.id) : null,
               roomy: true,
             ),
           ),
         );
+    }
+    if (!live) {
+      return IgnorePointer(
+        child: ExcludeSemantics(
+          child: OverflowBox(
+            alignment: Alignment.topCenter,
+            minHeight: 0,
+            maxHeight: double.infinity,
+            child: child,
+          ),
+        ),
+      );
     }
     final v = role == TileRole.history || widget.view.status != LinkStatus.live
         ? VoteOptions.none
@@ -609,11 +704,11 @@ class _PlayQueueState extends State<PlayQueue>
                       gap: 0,
                       historyExtent: skin.tileExtent(TileRole.history) * scale,
                       queuedExtent: queued,
-                      playingExtent:
-                          _playingExtent ??
-                          skin.tileExtent(TileRole.playing) * scale,
-                      extentOf: (e, role) => role != TileRole.queued
+                      playingExtent: skin.tileExtent(TileRole.playing) * scale,
+                      extentOf: (e, role) => role == TileRole.history
                           ? null
+                          : role == TileRole.playing
+                          ? _playingExtents[e.id]
                           : e.dedication.isNotEmpty && _commented[e.id] != null
                           ? _commented[e.id]
                           : pollRunning(e)
@@ -627,12 +722,25 @@ class _PlayQueueState extends State<PlayQueue>
                       pinLimit: _pinLimit,
                       builder: (context, e, role, flash) =>
                           _tile(context, e, role, flash, due: due),
+                      layerBuilder: (context, e, role, layer, pinned, flash) =>
+                          _layer(
+                            context,
+                            e,
+                            role,
+                            layer,
+                            pinned,
+                            flash,
+                            due: due,
+                          ),
                     ),
                   ],
                 ),
               ),
             ),
             if (nowPlaying != null) _measure(nowPlaying),
+            if (_room.queue.where((e) => e.id != nowPlaying?.id).firstOrNull
+                case final next?)
+              _measure(next),
             for (final (id, at, colour) in _bursts)
               Positioned(
                 key: ValueKey('burst-$id'),
@@ -659,6 +767,7 @@ class _PlayQueueState extends State<PlayQueue>
   }
 
   Widget _measure(QueueEntry e) => Positioned(
+    key: ValueKey('measure-${e.id}'),
     top: 0,
     left: 0,
     right: 0,
@@ -668,9 +777,17 @@ class _PlayQueueState extends State<PlayQueue>
           enabled: false,
           child: SizeReporter(
             onHeight: (h) {
-              if (_playingExtent == null || (h - _playingExtent!).abs() > .5) {
-                setState(() => _playingExtent = h);
-              }
+              final was = _playingExtents[e.id];
+              if (was != null && (h - was).abs() <= .5) return;
+              setState(() {
+                _playingExtents[e.id] = h;
+                _playingExtents.removeWhere(
+                  (id, _) =>
+                      id != _room.nowPlaying?.id &&
+                      !_room.queue.any((q) => q.id == id),
+                );
+                _extentsVersion++;
+              });
             },
             child: _playing(e, effects: false),
           ),

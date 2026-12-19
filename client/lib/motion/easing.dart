@@ -35,6 +35,7 @@ abstract final class KookCurves {
   static const Curve outBounce = _OutBounce();
   static const Curve inOutElastic = _InOutElastic();
   static const Curve outBack = _OutBack();
+  static const Curve gentleBack = _OutBack(.8);
   static const Curve outCubic = _OutCubic();
 }
 
@@ -141,9 +142,9 @@ class _InOutElastic extends Curve implements SlopedCurve {
 }
 
 class _OutBack extends Curve implements SlopedCurve {
-  const _OutBack();
+  const _OutBack([this._s = 1.70158]);
 
-  static const _s = 1.70158;
+  final double _s;
 
   @override
   double slope(double t) {

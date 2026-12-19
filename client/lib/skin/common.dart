@@ -314,3 +314,20 @@ double textWidth(BuildContext context, String text, TextStyle style) =>
       textScaler: MediaQuery.textScalerOf(context),
       maxLines: 1,
     );
+
+extension TilePartPaints on TilePart {
+  bool get content => this == TilePart.full || this == TilePart.content;
+  bool get extras => this == TilePart.full || this == TilePart.extras;
+  bool get surface => this == TilePart.full || this == TilePart.surface;
+}
+
+/// Keeps [child]'s space when this part doesn't paint it.
+Widget partOf(bool paints, Widget child) => paints
+    ? child
+    : Visibility(
+        visible: false,
+        maintainSize: true,
+        maintainAnimation: true,
+        maintainState: true,
+        child: child,
+      );
