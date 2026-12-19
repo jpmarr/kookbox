@@ -136,6 +136,9 @@ class _LibraryPanelState extends State<LibraryPanel> {
   List<LibraryTag> _tags = const [];
   var _tagsStale = true;
 
+  /// The artist just opened by a tap, which is already on screen and needs no reveal.
+  String? _opened;
+
   /// The tracks picked for tagging, by key; null when not selecting.
   Map<String, Track>? _selection;
 
@@ -179,7 +182,8 @@ class _LibraryPanelState extends State<LibraryPanel> {
       if ((was.artistId, loc.artistId) case (final id?, null)) {
         _tree.collapseArtist(id);
       }
-      _pendingReveal = true;
+      if (loc.artistId != _opened) _pendingReveal = true;
+      _opened = null;
     }
     if (old.sources != widget.sources) {
       if (_search.active) _search.refreshWhenLive = true;
@@ -883,6 +887,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
     if (r.depth != 0) return;
     final loc = widget.location;
     if (opening) {
+      if (loc.artistId != r.node.ref.id) _opened = r.node.ref.id;
       widget.onNavigate(
         loc.copyWith(artist: () => r.node.ref.id, artistName: r.node.title),
       );
