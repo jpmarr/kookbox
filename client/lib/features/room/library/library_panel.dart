@@ -1039,7 +1039,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
             key: const Key('selection-tags'),
             onPressed: n > 0 && _live
                 ? () => _editTags(
-                    n == 1 ? selection.values.single.title : '$n tracks',
+                    n == 1 ? selection.values.single.title : 'Selected tracks',
                     [for (final t in selection.values) TagTarget(track: t.ref)],
                     selection: true,
                   )
