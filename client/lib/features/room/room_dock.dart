@@ -77,7 +77,7 @@ class _RoomDockState extends State<RoomDock> {
     ),
   );
   var _toggling = false;
-  String? _skipping;
+  (String, String)? _skipping;
   Timer? _banEnds;
 
   RoomState get _room => widget.view.room;
@@ -91,7 +91,7 @@ class _RoomDockState extends State<RoomDock> {
   @override
   void didUpdateWidget(RoomDock old) {
     super.didUpdateWidget(old);
-    if (_skipping != _room.nowPlaying?.id) _skipping = null;
+    if (_skipping != _playing()) _skipping = null;
     if (widget.view.status != LinkStatus.live) _volume.cancel();
     _volume.sync(_room.volume);
   }
@@ -133,15 +133,20 @@ class _RoomDockState extends State<RoomDock> {
     if (mounted) setState(() => _toggling = false);
   }
 
+  (String, String)? _playing() => switch (_room.nowPlaying) {
+    final e? => (_room.epoch, e.id),
+    null => null,
+  };
+
   Future<void> _skip() async {
-    final entry = _room.nowPlaying;
+    final entry = _room.nowPlaying, key = _playing();
     if (entry == null || _skipping != null) return;
-    setState(() => _skipping = entry.id);
+    setState(() => _skipping = key);
     final ok = await _command(
       Command(skip: Skip(entryId: entry.id)),
       'Could not skip ${entry.track.title}',
     );
-    if (!ok && mounted && _skipping == entry.id) {
+    if (!ok && mounted && _skipping == key) {
       setState(() => _skipping = null);
     }
   }

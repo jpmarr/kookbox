@@ -1191,12 +1191,50 @@ void main() {
       final h = await pumpQueue(tester, withVolume(50), dockSkip: true);
       await settle(tester);
       expect(find.bySemanticsLabel('Skip this track'), findsOneWidget);
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.alwaysTraditional;
+      addTearDown(
+        () => FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.automatic,
+      );
+      expect(find.byKey(const Key('transport-focus')), findsNothing);
       Focus.of(tester.element(skipButton)).requestFocus();
       await tester.pump();
+      expect(find.byKey(const Key('transport-focus')), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
       expect(h.sent.single.hasSkip(), isTrue);
       handle.dispose();
+    });
+
+    testWidgets('a room restart under the same entry frees the button', (
+      tester,
+    ) async {
+      final h = await pumpQueue(tester, withVolume(50), dockSkip: true);
+      await settle(tester);
+      await tapSkip(tester);
+      await settle(tester);
+      await tapSkip(tester);
+      expect(h.sent, hasLength(1));
+      h.show(
+        applyEvent(
+          RoomState(roomId: room),
+          control(
+            1,
+            Event(
+              snapshot: Snapshot(
+                epoch: 'e2',
+                nowPlaying: song('np'),
+                nowPlayingStartsAtStreamPosMs: Int64(0),
+                volume: 50,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tapSkip(tester);
+      expect(h.sent, hasLength(2));
     });
 
     testWidgets('a timed ban hides it until the ban lifts', (tester) async {
@@ -1226,8 +1264,11 @@ void main() {
       expect(skipButton, findsOneWidget);
     });
 
-    for (final dockSkip in [true, false]) {
-      testWidgets('a 320 px Neo Gel dock fits every control '
+    for (final (skin, dockSkip) in [
+      for (final skin in ['neo-gel', 'minimal'])
+        for (final dockSkip in [true, false]) (skin, dockSkip),
+    ]) {
+      testWidgets('$skin: a 320 px dock fits every control '
           '(skip: $dockSkip)', (tester) async {
         tester.view.physicalSize = const Size(320, 640);
         tester.view.devicePixelRatio = 1;
@@ -1238,6 +1279,7 @@ void main() {
           canTransport: true,
           canVolume: true,
           dockSkip: dockSkip,
+          skin: skin,
         );
         await settle(tester);
         expect(tester.takeException(), isNull);

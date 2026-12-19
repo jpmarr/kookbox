@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/core_tokens.dart';
 import 'skin.dart';
+import 'skin_scope.dart';
 
 class PaintedKnob extends SliderComponentShape {
   const PaintedKnob(this.size, this.draw);
@@ -145,7 +147,7 @@ class TransportSkip extends StatelessWidget {
   );
 }
 
-class TransportButton extends StatelessWidget {
+class TransportButton extends StatefulWidget {
   const TransportButton({
     super.key,
     required this.buttonKey,
@@ -160,8 +162,15 @@ class TransportButton extends StatelessWidget {
   final Widget child;
 
   @override
+  State<TransportButton> createState() => _TransportButtonState();
+}
+
+class _TransportButtonState extends State<TransportButton> {
+  var _focused = false;
+
+  @override
   Widget build(BuildContext context) {
-    final onTap = this.onTap;
+    final onTap = widget.onTap, label = widget.label;
     return Tooltip(
       message: label,
       child: Semantics(
@@ -172,6 +181,7 @@ class TransportButton extends StatelessWidget {
         excludeSemantics: true,
         child: FocusableActionDetector(
           enabled: onTap != null,
+          onShowFocusHighlight: (v) => setState(() => _focused = v),
           mouseCursor: onTap == null
               ? SystemMouseCursors.basic
               : SystemMouseCursors.click,
@@ -189,9 +199,33 @@ class TransportButton extends StatelessWidget {
             ),
           },
           child: GestureDetector(
-            key: buttonKey,
+            key: widget.buttonKey,
             onTap: onTap,
-            child: Opacity(opacity: onTap == null ? .5 : 1, child: child),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Opacity(opacity: onTap == null ? .5 : 1, child: widget.child),
+                if (_focused)
+                  Positioned.fill(
+                    left: -3,
+                    top: -3,
+                    right: -3,
+                    bottom: -3,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        key: const Key('transport-focus'),
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: context.tokens.color(Tk.onSurface),
+                            width: 2,
+                          ),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
