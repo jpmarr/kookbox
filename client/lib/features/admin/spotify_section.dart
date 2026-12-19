@@ -133,9 +133,6 @@ class _SpotifySectionState extends ConsumerState<SpotifySection> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(roomSpotifyProvider(widget.roomId), (_, _) {
-      if (!_busy) _load();
-    });
     final room = _room;
     return SingleChildScrollView(
       padding: EdgeInsets.only(

@@ -506,6 +506,52 @@ void main() {
       expect(find.byKey(const Key('spotify-venue')), findsOneWidget);
     });
 
+    testWidgets('the room section reloads after unlinking', (tester) async {
+      var linked = true;
+      final browser = await pumpApp(
+        tester,
+        at: '/admin/main?section=spotifyRoom',
+        setUp: (b) => b
+          ..serverOwner = true
+          ..on(
+            'GET /api/rooms/main/spotify',
+            (_) =>
+                const ApiResponse(200, {'configured': true, 'canManage': true}),
+          )
+          ..on(
+            'GET /api/spotify',
+            (_) => ApiResponse(200, {
+              'configured': true,
+              'clientId': '0123456789abcdef0123456789abcdef',
+              'linked': linked,
+              'termsAcked': true,
+              'linkHere': true,
+            }),
+          )
+          ..on(
+            'GET /api/rooms/main/spotify/devices',
+            (_) => const ApiResponse(200, {'devices': []}),
+          )
+          ..on('DELETE /api/spotify', (_) {
+            linked = false;
+            return const ApiResponse(204);
+          }),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await goLive(tester, browser.transports.single);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('spotify-device')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('admin-section-spotifyAccount')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('spotify-unlink')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('admin-section-spotifyRoom')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('spotify-device')), findsNothing);
+      expect(find.byKey(const Key('spotify-link-first')), findsOneWidget);
+    });
+
     Future<FakeBrowser> pumpLinked(
       WidgetTester tester, {
       required bool playlists,

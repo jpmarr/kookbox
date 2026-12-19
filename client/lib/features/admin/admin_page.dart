@@ -259,7 +259,10 @@ class _AdminPageState extends ConsumerState<AdminPage> {
       index: sections.indexOf(section),
       children: [
         for (final s in sections)
-          if (!_opened.contains(s))
+          if (!_opened.contains(s) ||
+              s != section &&
+                  (s == AdminSection.spotifyRoom ||
+                      s == AdminSection.spotifyAccount))
             const SizedBox.shrink()
           else
             switch (s) {
