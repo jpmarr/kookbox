@@ -162,6 +162,29 @@ void main() {
     expect(_rows(t), ['A005']);
   });
 
+  test('a refresh reloads open branches and keeps them open', () async {
+    final s = _Server();
+    final t = LibraryTree(s.browse);
+    t.load(t.rows.single as LoaderRow);
+    await s.reply(BrowseResult(nodes: [_artist('1', 'A')]));
+    t.toggle(t.rows.single as NodeRow);
+    t.load(t.rows.last as LoaderRow);
+    await s.reply(BrowseResult(nodes: [_album('9', 'R')]));
+    t.toggle(t.rows.last as NodeRow);
+    t.load(t.rows.last as LoaderRow);
+    await s.reply(BrowseResult(tracks: [_track('1')]));
+    expect(_rows(t), ['A -', '  R -', '    T1']);
+
+    t.refresh();
+    t.load(t.rows.single as LoaderRow);
+    await s.reply(BrowseResult(nodes: [_artist('1', 'A')]));
+    t.load(t.rows.last as LoaderRow);
+    await s.reply(BrowseResult(nodes: [_album('9', 'R')]));
+    t.load(t.rows.last as LoaderRow);
+    await s.reply(BrowseResult(tracks: [_track('1'), _track('2')]));
+    expect(_rows(t), ['A -', '  R -', '    T1', '    T2']);
+  });
+
   test(
     'at most two windows are fetched at once, the newest waiting one next',
     () async {

@@ -47,7 +47,17 @@ class LibraryPermissions {
   final bool request, requestAlbum, lock, ban, tags;
 }
 
-enum _Action { request, requestAlbum, rate, tags, select, ban, unban, info }
+enum _Action {
+  request,
+  requestAlbum,
+  addRestOfAlbum,
+  rate,
+  tags,
+  select,
+  ban,
+  unban,
+  info,
+}
 
 const _maxTagTargets = 500;
 
@@ -69,6 +79,7 @@ class LibraryPanel extends StatefulWidget {
     this.ratingsGen = 0,
     this.tagsGen = 0,
     this.onRated,
+    this.addRestOfAlbum,
     this.padding = EdgeInsets.zero,
   });
 
@@ -105,6 +116,10 @@ class LibraryPanel extends StatefulWidget {
 
   /// Records the listener's rating of the playing entry; null hides rating.
   final void Function(String entryId, int stars)? onRated;
+
+  /// Adds a Spotify album's missing tracks to the library and says how it went; null hides the action.
+  final Future<({String message, bool ok})> Function(String albumId)?
+  addRestOfAlbum;
   final EdgeInsets padding;
 
   @override
@@ -286,7 +301,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
     }
     if (_treeStale) {
       _treeStale = false;
-      _tree.reset();
+      _tree.refresh();
       _pendingReveal = true;
     }
     if (_search.refreshWhenLive) {
@@ -533,11 +548,15 @@ class _LibraryPanelState extends State<LibraryPanel> {
     return _marks!;
   }
 
-  void _toast(String message, {bool error = false}) {
+  void _toast(String message, {bool error = false, String? tag}) {
     if (!mounted) return;
     showToast(
       context,
-      ToastData(message, kind: error ? ToastKind.error : ToastKind.info),
+      ToastData(
+        message,
+        kind: error ? ToastKind.error : ToastKind.info,
+        tag: tag,
+      ),
     );
   }
 
@@ -616,6 +635,21 @@ class _LibraryPanelState extends State<LibraryPanel> {
     what: 'request ${album.title}',
     ok: 'Requested ${album.title}',
   );
+
+  Future<void> _addRestOfAlbum(LibraryNode album) async {
+    final tag = 'add-rest-${album.ref.id}';
+    _toast('Adding the rest of ${album.title}…', tag: tag);
+    try {
+      final r = await widget.addRestOfAlbum!(album.ref.id);
+      _toast(r.message, error: !r.ok, tag: tag);
+    } catch (e) {
+      _toast(
+        "Couldn't add the rest of ${album.title}: $e",
+        error: true,
+        tag: tag,
+      );
+    }
+  }
 
   Future<void> _ban(Track t) async {
     final length = await showBanDialog(context, t);
@@ -703,6 +737,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
               leading: Icon(switch (a) {
                 _Action.request => Icons.playlist_add,
                 _Action.requestAlbum => Icons.library_add,
+                _Action.addRestOfAlbum => Icons.playlist_add,
                 _Action.rate => Icons.star_outline_rounded,
                 _Action.tags => Icons.sell_outlined,
                 _Action.select => Icons.checklist,
@@ -713,6 +748,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
               title: Text(switch (a) {
                 _Action.request => 'Request…',
                 _Action.requestAlbum => 'Request whole album',
+                _Action.addRestOfAlbum => 'Add rest of album',
                 _Action.rate => 'Rate…',
                 _Action.tags => 'Tags…',
                 _Action.select => 'Select for tagging',
@@ -730,6 +766,8 @@ class _LibraryPanelState extends State<LibraryPanel> {
         await _requestWith(track);
       case _Action.requestAlbum when album != null:
         await _requestAlbum(album);
+      case _Action.addRestOfAlbum when album != null:
+        await _addRestOfAlbum(album);
       case _Action.rate:
         await _rate(
           title: title,
@@ -838,6 +876,10 @@ class _LibraryPanelState extends State<LibraryPanel> {
         final albumActions = [
           if (node.hasAlbum() && widget.permissions.requestAlbum && _live)
             _Action.requestAlbum,
+          if (widget.addRestOfAlbum != null &&
+              _live &&
+              node.album.source == 'spotify')
+            _Action.addRestOfAlbum,
           if (_canRate && node.ref.id.isNotEmpty) _Action.rate,
           if (_canTag && node.ref.id.isNotEmpty) _Action.tags,
         ];

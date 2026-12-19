@@ -21,17 +21,9 @@ import (
 
 const maxImportItems = 10000
 
-var _ playlistSource = (*spotify.Account)(nil)
-
-type playlistSource interface {
-	Status(ctx context.Context) (spotify.Status, error)
-	Playlists(ctx context.Context, offset int) (spotify.PlaylistPage, error)
-	Playlist(ctx context.Context, id string) (spotify.Playlist, error)
-	PlaylistItems(ctx context.Context, id string, offset int) ([]source.Track, int, bool, error)
-}
+type importPages func(ctx context.Context, offset int) (tracks []source.Track, skipped int, more bool, err error)
 
 type playlistImporter struct {
-	acct            playlistSource
 	st              *store.Store
 	log             *slog.Logger
 	libraryChanged  func()
@@ -78,8 +70,8 @@ type playlistJSON struct {
 	Importable    bool   `json:"importable"`
 }
 
-func newPlaylistImporter(acct playlistSource, st *store.Store, log *slog.Logger, libraryChanged func()) *playlistImporter {
-	return &playlistImporter{acct: acct, st: st, log: log, libraryChanged: libraryChanged, now: time.Now, job: importJSON{State: importIdle}}
+func newPlaylistImporter(st *store.Store, log *slog.Logger, libraryChanged func()) *playlistImporter {
+	return &playlistImporter{st: st, log: log, libraryChanged: libraryChanged, now: time.Now, job: importJSON{State: importIdle}}
 }
 
 func (s *spotifyService) playlistReason(err error) (int, string) {
@@ -141,10 +133,15 @@ func (s *spotifyService) servePlaylists(w http.ResponseWriter, r *http.Request, 
 func (s *spotifyService) serveImport(w http.ResponseWriter, r *http.Request, p auth.Principal) {
 	var body struct {
 		Playlist string   `json:"playlist"`
+		Album    string   `json:"album"`
 		Tags     []string `json:"tags"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
 		writeAPIError(w, http.StatusBadRequest, "send a playlist")
+		return
+	}
+	if body.Album != "" {
+		s.importAlbum(w, r, p, body.Album)
 		return
 	}
 	id, ok := spotify.ParsePlaylistRef(body.Playlist)
@@ -175,7 +172,58 @@ func (s *spotifyService) serveImport(w http.ResponseWriter, r *http.Request, p a
 		writeAPIError(w, code, msg)
 		return
 	}
-	job, started := s.imports.start(pl, compact(body.Tags), p.UserID)
+	pages := func(ctx context.Context, offset int) ([]source.Track, int, bool, error) {
+		return s.acct.PlaylistItems(ctx, pl.ID, offset)
+	}
+	s.startImport(w, pl.Name, pl.Tracks, pages, compact(body.Tags), p.UserID)
+}
+
+func (s *spotifyService) importAlbum(w http.ResponseWriter, r *http.Request, p auth.Principal, album string) {
+	id, err := strconv.ParseInt(album, 10, 64)
+	if err != nil || id <= 0 {
+		writeAPIError(w, http.StatusBadRequest, "unknown album")
+		return
+	}
+	hits, err := s.st.BrowseAlbumTracks(r.Context(), id, store.BrowseOpts{Sources: []string{spotify.ID}, Limit: 1})
+	if err != nil {
+		s.log.Error("album import lookup", "err", err)
+		writeAPIError(w, http.StatusInternalServerError, "something went wrong")
+		return
+	}
+	if len(hits) == 0 {
+		writeAPIError(w, http.StatusNotFound, "that album has no Spotify tracks")
+		return
+	}
+	if s.held.Load() {
+		writeAPIError(w, http.StatusConflict, "Spotify's link is changing; try again in a moment")
+		return
+	}
+	switch st, err := s.acct.Status(r.Context()); {
+	case err != nil:
+		s.log.Error("spotify status", "err", err)
+		writeAPIError(w, http.StatusInternalServerError, "something went wrong")
+		return
+	case !st.Linked:
+		writeAPIError(w, http.StatusConflict, "link Spotify first")
+		return
+	case st.RelinkNeeded:
+		writeAPIError(w, http.StatusConflict, "link Spotify again")
+		return
+	}
+	al, err := s.acct.TrackAlbum(r.Context(), hits[0].SourceRef)
+	if err != nil {
+		code, msg := s.playlistReason(err)
+		writeAPIError(w, code, msg)
+		return
+	}
+	pages := func(ctx context.Context, offset int) ([]source.Track, int, bool, error) {
+		return s.acct.AlbumItems(ctx, al, offset)
+	}
+	s.startImport(w, al.Name, al.Tracks, pages, nil, p.UserID)
+}
+
+func (s *spotifyService) startImport(w http.ResponseWriter, name string, total int, pages importPages, tags []string, by string) {
+	job, started := s.imports.start(name, total, pages, tags, by)
 	if !started {
 		writeAPI(w, http.StatusConflict, map[string]any{"error": "an import is already running", "import": job})
 		return
@@ -208,7 +256,7 @@ func (im *playlistImporter) status() importJSON {
 	return j
 }
 
-func (im *playlistImporter) start(pl spotify.Playlist, tags []string, by string) (importJSON, bool) {
+func (im *playlistImporter) start(name string, total int, pages importPages, tags []string, by string) (importJSON, bool) {
 	im.mu.Lock()
 	defer im.mu.Unlock()
 	if im.job.State == importRunning {
@@ -216,9 +264,9 @@ func (im *playlistImporter) start(pl spotify.Playlist, tags []string, by string)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	im.seq++
-	im.job = importJSON{ID: im.seq, State: importRunning, Playlist: validUTF8(pl.Name), Tags: tags, Total: min(pl.Tracks, maxImportItems)}
+	im.job = importJSON{ID: im.seq, State: importRunning, Playlist: validUTF8(name), Tags: tags, Total: min(total, maxImportItems)}
 	im.cancel, im.done = cancel, make(chan struct{})
-	go im.run(ctx, pl.ID, tags, by, im.done)
+	go im.run(ctx, pages, tags, by, im.done)
 	return im.job, true
 }
 
@@ -252,9 +300,9 @@ func (im *playlistImporter) update(fn func(j *importJSON)) {
 	fn(&im.job)
 }
 
-func (im *playlistImporter) run(ctx context.Context, id string, tags []string, by string, done chan struct{}) {
+func (im *playlistImporter) run(ctx context.Context, pages importPages, tags []string, by string, done chan struct{}) {
 	defer close(done)
-	err := im.pages(ctx, id, tags, by)
+	err := im.pages(ctx, pages, tags, by)
 	im.update(func(j *importJSON) {
 		im.cancel = nil
 		switch {
@@ -286,10 +334,10 @@ func importError(err error) string {
 	return "Spotify stopped answering; the tracks so far were kept"
 }
 
-func (im *playlistImporter) pages(ctx context.Context, id string, tags []string, by string) error {
+func (im *playlistImporter) pages(ctx context.Context, pages importPages, tags []string, by string) error {
 	seen := map[int64]bool{}
 	for offset := 0; offset < maxImportItems; {
-		tracks, skipped, more, err := im.acct.PlaylistItems(ctx, id, offset)
+		tracks, skipped, more, err := pages(ctx, offset)
 		if err != nil {
 			return err
 		}

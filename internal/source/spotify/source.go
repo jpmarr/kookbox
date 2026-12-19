@@ -146,8 +146,10 @@ type apiTrack struct {
 		Name string `json:"name"`
 	} `json:"artists"`
 	Album struct {
-		Name   string `json:"name"`
-		Images []struct {
+		ID          string `json:"id"`
+		Name        string `json:"name"`
+		TotalTracks int    `json:"total_tracks"`
+		Images      []struct {
 			URL   string `json:"url"`
 			Width int    `json:"width"`
 		} `json:"images"`

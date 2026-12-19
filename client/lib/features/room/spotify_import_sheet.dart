@@ -28,6 +28,28 @@ String importSummary(PlaylistImport i) {
   return '${parts.join(', ')}.';
 }
 
+String importOutcome(PlaylistImport i) => switch (i.state) {
+  PlaylistImportState.done => 'Imported. ${importSummary(i)}',
+  PlaylistImportState.cancelled => 'Stopped. ${importSummary(i)}',
+  PlaylistImportState.failed => '${i.error}. ${importSummary(i)}',
+  PlaylistImportState.running || PlaylistImportState.idle => '',
+};
+
+/// Starts adding the rest of a library album from Spotify and waits for that import to finish.
+Future<PlaylistImport> importSpotifyAlbum(
+  KookboxApi api,
+  String albumId,
+) async {
+  var job = await api.importSpotifyAlbum(albumId);
+  while (job.running) {
+    await Future<void>.delayed(const Duration(seconds: 1));
+    final next = await api.spotifyImport();
+    if (next.id != job.id) break;
+    job = next;
+  }
+  return job;
+}
+
 /// Imports one of the linked account's Spotify playlists into the library, tagging its tracks.
 class SpotifyImportSheet extends ConsumerStatefulWidget {
   const SpotifyImportSheet({super.key, this.send});
@@ -366,16 +388,14 @@ class _SpotifyImportSheetState extends ConsumerState<SpotifyImportSheet> {
             : (i.done / total).clamp(0.0, 1.0),
       ),
       const SizedBox(height: 8),
-      Text(switch (i.state) {
-        PlaylistImportState.running =>
-          total == null
-              ? 'Read ${i.done} tracks so far'
-              : 'Read ${i.done} of $total tracks',
-        PlaylistImportState.done => 'Imported. ${importSummary(i)}',
-        PlaylistImportState.cancelled => 'Stopped. ${importSummary(i)}',
-        PlaylistImportState.failed => '${i.error}. ${importSummary(i)}',
-        PlaylistImportState.idle => '',
-      }, key: const Key('spotify-import-summary')),
+      Text(
+        i.running
+            ? total == null
+                  ? 'Read ${i.done} tracks so far'
+                  : 'Read ${i.done} of $total tracks'
+            : importOutcome(i),
+        key: const Key('spotify-import-summary'),
+      ),
       const SizedBox(height: 16),
       Row(
         mainAxisAlignment: MainAxisAlignment.end,
