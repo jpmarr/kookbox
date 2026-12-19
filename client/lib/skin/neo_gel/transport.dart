@@ -158,35 +158,48 @@ class NeoGelDock extends StatelessWidget {
         child: request,
       );
     }
-    return GlassPanel(
-      key: const Key('dock'),
-      radius: 32,
-      base: Color.lerp(
-        t.color(Tk.backgroundAlt),
-        t.color(Tk.background),
-        .2,
-      )!.withValues(alpha: .72),
-      rim: .12,
-      blur: true,
-      padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
-      child: Row(
-        children: [
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, c) {
-                final compact =
-                    transport.onSkip != null && c.maxWidth < _compactWidth;
-                return NeoGelTransportBar(
-                  transport,
-                  scale: compact ? 1 : 1.2,
-                  compact: compact,
-                );
-              },
-            ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(32),
+        boxShadow: [
+          BoxShadow(
+            color: t.color(Tk.background).withValues(alpha: .6),
+            blurRadius: 24,
+            offset: const Offset(0, 8),
+            blurStyle: BlurStyle.outer,
           ),
-          const SizedBox(width: 12),
-          request,
         ],
+      ),
+      child: GlassPanel(
+        key: const Key('dock'),
+        radius: 32,
+        base: Color.lerp(
+          t.color(Tk.backgroundAlt),
+          t.color(Tk.background),
+          .2,
+        )!.withValues(alpha: .72),
+        rim: .12,
+        blur: true,
+        padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+        child: Row(
+          children: [
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, c) {
+                  final compact =
+                      transport.onSkip != null && c.maxWidth < _compactWidth;
+                  return NeoGelTransportBar(
+                    transport,
+                    scale: compact ? 1 : 1.2,
+                    compact: compact,
+                  );
+                },
+              ),
+            ),
+            const SizedBox(width: 12),
+            request,
+          ],
+        ),
       ),
     );
   }

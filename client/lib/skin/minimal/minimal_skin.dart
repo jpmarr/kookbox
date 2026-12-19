@@ -1240,6 +1240,13 @@ class MinimalSkin extends Skin {
       decoration: BoxDecoration(
         color: t.color(Tk.surface),
         border: Border.fromBorderSide(_side(t, strong: true)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: .14),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Row(
         children: [
