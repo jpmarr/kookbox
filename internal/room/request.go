@@ -446,8 +446,7 @@ func (r *Room) place(ctx context.Context, p *requestPlan, after *rules.Item, e *
 	return nil
 }
 
-// donorSeparator frees a gap's separator, not by artist, by refilling its gap with a fresh draw or a trailing filler;
-// moved reports the separator is a queued spare, so it must be moved rather than inserted.
+// donorSeparator frees a gap's separator, not by artist, by refilling its gap with a fresh draw or a trailing filler.
 func (r *Room) donorSeparator(ctx context.Context, p *requestPlan, artist int64) (sep *Entry, moved bool, err error) {
 	for len(p.fills) > 0 {
 		f := p.fills[0]
