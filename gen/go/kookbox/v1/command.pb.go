@@ -2695,8 +2695,7 @@ func (*SetPolicy_Legacy) isSetPolicy_Change() {}
 
 func (*SetPolicy_Clear) isSetPolicy_Change() {}
 
-// Every stored quota policy in the room; needs manage_room. preview_user_id also evaluates that person's saved
-// policies now.
+// Needs manage_room. preview_user_id also evaluates that person's saved policies now.
 type GetPolicies struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PreviewUserId string                 `protobuf:"bytes,1,opt,name=preview_user_id,json=previewUserId,proto3" json:"preview_user_id,omitempty"`

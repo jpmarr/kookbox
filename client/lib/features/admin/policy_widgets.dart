@@ -33,7 +33,6 @@ class RulesEditor extends StatelessWidget {
   final List<TimeRule> rules;
   final ValueChanged<List<TimeRule>> onChanged;
 
-  /// Set when the scope has no rules of its own and [rules] are its parent's.
   final String? inheritedFrom;
   final bool missingRoomDefault;
   final VoidCallback? onCopyInherited;

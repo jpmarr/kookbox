@@ -3034,8 +3034,7 @@ class SetPolicy extends $pb.GeneratedMessage {
   void clearClear_22() => $_clearField(22);
 }
 
-/// Every stored quota policy in the room; needs manage_room. preview_user_id also evaluates that person's saved
-/// policies now.
+/// Needs manage_room. preview_user_id also evaluates that person's saved policies now.
 class GetPolicies extends $pb.GeneratedMessage {
   factory GetPolicies({
     $core.String? previewUserId,

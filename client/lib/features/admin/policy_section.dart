@@ -218,6 +218,20 @@ class _PolicySectionState extends ConsumerState<PolicySection> {
     };
   }
 
+  (String, List<TimeRule>)? _inherited(
+    Map<PolicyKey, List<TimeRule>> saved,
+    String Function(String) roleOf,
+  ) {
+    if (_scope == roomScope) return null;
+    final role = _scope.startsWith('user:') ? roleOf(_scope.substring(5)) : '';
+    final byRole = role.isEmpty
+        ? const <TimeRule>[]
+        : _rules(saved, ('role:$role', _perm));
+    return byRole.isNotEmpty
+        ? ('the ${roleLabels[role] ?? role} role', byRole)
+        : ('the room default', _rules(saved, (roomScope, _perm)));
+  }
+
   Widget _body(BuildContext context, pb.GetPoliciesResult result) {
     final roomId = widget.roomId;
     final saved = _saved(result);
@@ -251,29 +265,10 @@ class _PolicySectionState extends ConsumerState<PolicySection> {
 
     final key = (_scope, _perm);
     final rules = _rules(saved, key);
-    (String, List<TimeRule>)? inherited;
-    if (_scope != roomScope && rules.isEmpty) {
-      final role = _scope.startsWith('user:')
-          ? roleOf(_scope.substring(5))
-          : '';
-      final byRole = role.isEmpty
-          ? const <TimeRule>[]
-          : _rules(saved, ('role:$role', _perm));
-      inherited = byRole.isNotEmpty
-          ? ('the ${roleLabels[role] ?? role} role', byRole)
-          : ('the room default', _rules(saved, (roomScope, _perm)));
-    }
+    final inherited = rules.isEmpty ? _inherited(saved, roleOf) : null;
     final shown = inherited?.$2 ?? rules;
     final now = policyRoomNow(result);
     final dirty = dirtyKeys.isNotEmpty;
-
-    Widget chip(String id, String label, bool selected, VoidCallback onTap) =>
-        ChoiceChip(
-          key: Key('policy-$id'),
-          label: Text(label),
-          selected: selected,
-          onSelected: (_) => onTap(),
-        );
 
     String scopeLabel(Scope s) => s == roomScope
         ? 'Room default'
@@ -313,40 +308,34 @@ class _PolicySectionState extends ConsumerState<PolicySection> {
     final chips = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            const _RowLabel('Applies to'),
+        _ChipRow(
+          label: 'Applies to',
+          chips: [
             for (final s in scopes)
-              chip(
+              (
                 s.replaceAll(':', '-'),
                 '${scopeLabel(s)}${scopeDirty(s) ? ' •' : ''}',
                 s == _scope,
                 () => setState(() => _scope = s),
               ),
-            _AddPerson(
-              people: [
-                for (final p in people)
-                  if (!withOwn.contains(p.userId)) p,
-              ],
-              onPick: (p) => setState(() {
-                _addedPeople.add(p.userId);
-                _scope = 'user:${p.userId}';
-              }),
-            ),
           ],
+          trailing: _AddPerson(
+            people: [
+              for (final p in people)
+                if (!withOwn.contains(p.userId)) p,
+            ],
+            onPick: (p) => setState(() {
+              _addedPeople.add(p.userId);
+              _scope = 'user:${p.userId}';
+            }),
+          ),
         ),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            const _RowLabel('Permission'),
+        _ChipRow(
+          label: 'Permission',
+          chips: [
             for (final p in quotaPermissions)
-              chip(
+              (
                 'perm-$p',
                 '${quotaLabels[p]}${dirtyKeys.contains((_scope, p)) ? ' •' : ''}',
                 p == _perm,
@@ -366,7 +355,7 @@ class _PolicySectionState extends ConsumerState<PolicySection> {
         onChanged: (r) => _edit(key, r),
         onCopyInherited: inherited == null || inherited.$2.isEmpty
             ? null
-            : () => _edit(key, inherited!.$2, external: true),
+            : () => _edit(key, inherited.$2, external: true),
         onRevertToInherited: _scope == roomScope || rules.isEmpty
             ? null
             : () => _edit(key, const [], external: true),
@@ -441,15 +430,32 @@ class _PolicySectionState extends ConsumerState<PolicySection> {
   }
 }
 
-class _RowLabel extends StatelessWidget {
-  const _RowLabel(this.text);
+class _ChipRow extends StatelessWidget {
+  const _ChipRow({required this.label, required this.chips, this.trailing});
 
-  final String text;
+  final String label;
+  final List<(String, String, bool, VoidCallback)> chips;
+  final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 88,
-    child: Text(text, style: Theme.of(context).textTheme.bodySmall),
+  Widget build(BuildContext context) => Wrap(
+    spacing: 6,
+    runSpacing: 6,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      SizedBox(
+        width: 88,
+        child: Text(label, style: Theme.of(context).textTheme.bodySmall),
+      ),
+      for (final (id, text, selected, onTap) in chips)
+        ChoiceChip(
+          key: Key('policy-$id'),
+          label: Text(text),
+          selected: selected,
+          onSelected: (_) => onTap(),
+        ),
+      ?trailing,
+    ],
   );
 }
 

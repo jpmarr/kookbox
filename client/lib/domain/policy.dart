@@ -5,7 +5,7 @@ const weekMinutes = 7 * dayMinutes;
 const maxRules = 32;
 const maxQuotaCount = 1000;
 
-/// Day bits, one per weekday with Sunday = 0, as the server's rules package.
+/// A bit per weekday, Sunday = 0.
 const allDays = 0x7f;
 const weekend = 1 << 6 | 1;
 const workdays = allDays & ~weekend;
@@ -23,7 +23,6 @@ const _longDayNames = [
   'saturday',
 ];
 
-/// Monday first, for display.
 const weekOrder = [1, 2, 3, 4, 5, 6, 0];
 
 String dayName(int d) => _dayNames[d];
@@ -79,7 +78,6 @@ class TimeRule {
     windowMinutes: windowMinutes != null ? windowMinutes() : this.windowMinutes,
   );
 
-  /// The server's defaults: no days is every day, and an end of 00:00 is midnight.
   TimeRule normalize() {
     var t = to;
     if (t == 0) t = dayMinutes;
@@ -149,7 +147,6 @@ pb.PolicySpec rulesToProto(List<TimeRule> rules) => pb.PolicySpec(
   ],
 );
 
-/// The first problem with [rules], or null.
 String? validateRules(List<TimeRule> rules) {
   if (rules.isEmpty) return 'Add at least one rule';
   if (rules.length > maxRules) return 'At most $maxRules rules';
@@ -227,8 +224,7 @@ int? _parseDay(String s) {
   return null;
 }
 
-/// Parses the legacy syntax `days;hh:mm-hh:mm;allow|disallow[,count,windowMinutes]` joined by `|`.
-/// As in legacy (and the server), an end time includes its whole minute.
+/// Legacy `days;hh:mm-hh:mm;allow|disallow[,count,window]` rules joined by `|`; ends include their minute.
 List<TimeRule> parseLegacy(String s) {
   if (s.trim().isEmpty) throw LegacyFormatException('Empty policy');
   final rules = <TimeRule>[];
@@ -417,7 +413,6 @@ Span _spanFor(TimeRule? r, int minute) => r == null || r.deny
     ? Span(minute, minute + 1, SpanKind.limited, r.count, r.windowMinutes)
     : Span(minute, minute + 1, SpanKind.allowed);
 
-/// One day's wall-clock timeline: adjacent minutes with the same outcome merge.
 List<Span> daySpans(List<TimeRule> rules, int day) {
   final norm = [for (final r in rules) r.normalize()];
   final out = <Span>[];
@@ -436,7 +431,6 @@ List<Span> daySpans(List<TimeRule> rules, int day) {
   return out;
 }
 
-/// Seven days of spans, indexed by weekday with Sunday = 0.
 List<List<Span>> weekSpans(List<TimeRule> rules) => [
   for (var d = 0; d < 7; d++) daySpans(rules, d),
 ];
