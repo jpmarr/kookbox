@@ -30,8 +30,19 @@ class FakeTransport implements Transport {
   @override
   Stream<Uint8List> get frames => _frames.stream;
 
+  Result? Function(Command)? answer = (c) =>
+      c.hasListTags() ? Result(listTags: ListTagsResult()) : null;
+
   @override
-  void send(Uint8List data) => sent.add(Envelope.fromBuffer(data).command);
+  void send(Uint8List data) {
+    final c = Envelope.fromBuffer(data).command;
+    sent.add(c);
+    if (answer?.call(c) case final r?) {
+      scheduleMicrotask(() {
+        if (!closed) pushResult(r..commandId = c.id);
+      });
+    }
+  }
 
   @override
   void close([int code = 1000]) {

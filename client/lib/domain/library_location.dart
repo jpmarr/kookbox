@@ -20,25 +20,33 @@ enum LibraryFilter {
       values.where((f) => f.code != null && f.code == code).firstOrNull ?? all;
 }
 
-/// A filter and whose ratings it reads; an empty [ratedBy] is the listener's own.
+/// A filter, whose ratings it reads (an empty [ratedBy] is the listener's own) and a library tag ('' for any).
 class ListingFilter {
-  const ListingFilter([this.filter = LibraryFilter.all, this.ratedBy = '']);
+  const ListingFilter([
+    this.filter = LibraryFilter.all,
+    this.ratedBy = '',
+    this.tag = '',
+  ]);
 
   final LibraryFilter filter;
   final String ratedBy;
+  final String tag;
 
   SearchFilter? get proto => filter == LibraryFilter.all ? null : filter.proto;
 
   String? get ratedByOrNull => ratedBy.isEmpty ? null : ratedBy;
 
+  String? get tagOrNull => tag.isEmpty ? null : tag;
+
   @override
   bool operator ==(Object other) =>
       other is ListingFilter &&
       other.filter == filter &&
-      other.ratedBy == ratedBy;
+      other.ratedBy == ratedBy &&
+      other.tag == tag;
 
   @override
-  int get hashCode => Object.hash(filter, ratedBy);
+  int get hashCode => Object.hash(filter, ratedBy, tag);
 }
 
 /// A chart and its drill-down parent: a user or library id, or a track ref's id when [source] is set.
@@ -72,6 +80,7 @@ class LibraryLocation {
     this.query = '',
     this.filter = LibraryFilter.all,
     this.ratedBy = '',
+    this.tag = '',
     this.artistId,
     this.artistName = '',
   });
@@ -89,6 +98,7 @@ class LibraryLocation {
       query: q['q'] ?? '',
       filter: LibraryFilter.parse(q['f']),
       ratedBy: LibraryFilter.parse(q['f']).byRating ? q['by'] ?? '' : '',
+      tag: q['t'] ?? '',
       artistId: artist == null ? null : (artist == _unknown ? '' : artist),
       artistName: artist == null ? '' : q['name'] ?? '',
     );
@@ -106,11 +116,14 @@ class LibraryLocation {
   /// Whose ratings a rating filter reads; '' is the listener's own.
   final String ratedBy;
 
+  /// The library tag the listing keeps; '' for any.
+  final String tag;
+
   bool get recent => filter == LibraryFilter.recent;
 
   int get tab => music ? 1 : (users ? 2 : (charts ? 3 : 0));
 
-  ListingFilter get listing => ListingFilter(filter, ratedBy);
+  ListingFilter get listing => ListingFilter(filter, ratedBy, tag);
 
   /// The artist last opened in the tree; '' is the unknown artist.
   final String? artistId;
@@ -123,6 +136,7 @@ class LibraryLocation {
     if (query.isNotEmpty) 'q': query,
     'f': ?filter.code,
     if (ratedBy.isNotEmpty) 'by': ratedBy,
+    if (tag.isNotEmpty) 't': tag,
     if (artistId case final id?) 'artist': id.isEmpty ? _unknown : id,
     if (artistId != null && artistName.isNotEmpty) 'name': artistName,
     if (chart case final c?) ...{
@@ -141,6 +155,7 @@ class LibraryLocation {
     String? query,
     LibraryFilter? filter,
     String? ratedBy,
+    String? tag,
     String? Function()? artist,
     String? artistName,
   }) {
@@ -154,6 +169,7 @@ class LibraryLocation {
       query: query ?? this.query,
       filter: filter ?? this.filter,
       ratedBy: ratedBy ?? this.ratedBy,
+      tag: tag ?? this.tag,
       artistId: artist == null ? artistId : artist(),
       artistName: artistName ?? (artist == null ? this.artistName : ''),
     );
@@ -169,6 +185,7 @@ class LibraryLocation {
       other.query == query &&
       other.filter == filter &&
       other.ratedBy == ratedBy &&
+      other.tag == tag &&
       other.artistId == artistId &&
       other.artistName == artistName;
 
@@ -181,6 +198,7 @@ class LibraryLocation {
     query,
     filter,
     ratedBy,
+    tag,
     artistId,
     artistName,
   );

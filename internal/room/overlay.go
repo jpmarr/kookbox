@@ -19,13 +19,10 @@ import (
 )
 
 const (
-	eventsDenied  = "you can't change this room's events"
-	seasonsDenied = "you can't change this room's seasonal tracks"
+	eventsDenied = "you can't change this room's events"
 
 	// Fillers at the front kept through a season change unless they fall out of season.
 	seasonKeep = 2
-
-	maxTrackSeasons = 8
 
 	eventRecheck = 24 * time.Hour
 )
@@ -60,29 +57,20 @@ type (
 		out   *kookboxv1.ListRoomEventsResult
 		reply chan *kookboxv1.Error
 	}
-	msgSetSeasons struct {
-		ctx     context.Context
-		by      string
-		trackID int64
-		seasons []TrackSeason
-		reply   chan *kookboxv1.Error
-	}
+	msgTagsChanged struct{}
 )
 
 func (m msgPutEvent) errReply() chan *kookboxv1.Error    { return m.reply }
 func (m msgDeleteEvent) errReply() chan *kookboxv1.Error { return m.reply }
 func (m msgListEvents) errReply() chan *kookboxv1.Error  { return m.reply }
-func (m msgSetSeasons) errReply() chan *kookboxv1.Error  { return m.reply }
 
 type overlays struct {
-	stored  []StoredEvent
-	all     []theme.Event
-	tags    []string
-	share   int
-	today   theme.MonthDay
-	windows bool
-	timer   *time.Timer
-	gen     int
+	stored []StoredEvent
+	all    []theme.Event
+	tags   []string
+	share  int
+	timer  *time.Timer
+	gen    int
 	// changed: the events were edited since RoomEventsChanged was last sent.
 	changed bool
 }
@@ -123,26 +111,6 @@ func (r *Room) ListRoomEvents(ctx context.Context, p auth.Principal, _ *kookboxv
 		return nil, e
 	}
 	return out, nil
-}
-
-// SetTrackSeasons replaces a track's seasons in this room.
-func (r *Room) SetTrackSeasons(ctx context.Context, p auth.Principal, req *kookboxv1.SetTrackSeasons) (*kookboxv1.SetTrackSeasonsResult, *kookboxv1.Error) {
-	if e := r.allowed(p, rules.ManageRoom, seasonsDenied); e != nil {
-		return nil, e
-	}
-	seasons, e := trackSeasons(req.GetSeasons())
-	if e != nil {
-		return nil, e
-	}
-	t, e := r.resolve(ctx, req.GetTrack(), false)
-	if e != nil {
-		return nil, e
-	}
-	m := msgSetSeasons{ctx: ctx, by: p.UserID, trackID: t.ID, seasons: seasons, reply: make(chan *kookboxv1.Error, 1)}
-	if e := r.ask(ctx, m); e != nil {
-		return nil, e
-	}
-	return &kookboxv1.SetTrackSeasonsResult{}, nil
 }
 
 func monthDay(md *kookboxv1.MonthDay) theme.MonthDay {
@@ -255,31 +223,6 @@ func protoEvent(e StoredEvent, loc *time.Location) *kookboxv1.RoomEvent {
 	return out
 }
 
-func trackSeasons(in []*kookboxv1.TrackSeason) ([]TrackSeason, *kookboxv1.Error) {
-	if len(in) > maxTrackSeasons {
-		return nil, invalidErr("a track has at most 8 seasons")
-	}
-	out := make([]TrackSeason, 0, len(in))
-	for _, ts := range in {
-		s := TrackSeason{Tag: ts.GetTag()}
-		if s.Tag != "" && !theme.ValidSlug(s.Tag) {
-			return nil, invalidErr("a season tag is 1-40 lowercase letters, digits or dashes")
-		}
-		if ts.GetWindow() != nil {
-			w, e := yearlyWindow(ts.GetWindow())
-			if e != nil {
-				return nil, e
-			}
-			s.Window = w
-		}
-		if s.Tag == "" && s.Window == nil {
-			return nil, invalidErr("a season needs a tag or a window")
-		}
-		out = append(out, s)
-	}
-	return out, nil
-}
-
 func (r *Room) compileEvents() { r.ov.all = r.compile(r.theme.skin, r.ov.stored, true) }
 
 func (r *Room) compile(skin *theme.Schema, stored []StoredEvent, warn bool) []theme.Event {
@@ -368,11 +311,7 @@ func (r *Room) loadEvents(ctx context.Context) (widen bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	windows, err := r.cfg.Store.HasSeasonWindows(ctx, r.cfg.ID)
-	if err != nil {
-		return false, err
-	}
-	r.ov.stored, r.ov.windows = stored, windows
+	r.ov.stored = stored
 	if follow := r.packFollow(r.theme.skin); len(follow) > 0 {
 		if err := r.cfg.Store.FollowPacks(ctx, r.cfg.ID, follow, time.Now()); err != nil {
 			return false, err
@@ -405,27 +344,21 @@ func (r *Room) observeEvents(how resync) (changed, gained bool) {
 	now := time.Now()
 	active, next := theme.ActiveSet(r.ov.all, now, r.q.loc)
 	tags, share := seasonOf(active)
-	today := theme.Today(now, r.q.loc)
 	gained = slices.ContainsFunc(tags, func(t string) bool { return !slices.Contains(r.ov.tags, t) })
-	changed = how != resyncChanged || gained || !slices.Equal(tags, r.ov.tags) || (r.ov.windows && today != r.ov.today)
+	changed = how != resyncChanged || gained || !slices.Equal(tags, r.ov.tags)
 	if r.ov.changed || !slices.EqualFunc(active, r.theme.events, func(a, b theme.Event) bool { return a.ID == b.ID }) {
 		r.ov.changed = false
 		r.broadcastEventsChanged()
 	}
 	r.theme.events = active
 	r.publishTheme()
-	r.ov.tags, r.ov.share, r.ov.today = tags, share, today
+	r.ov.tags, r.ov.share = tags, share
 	r.armEventTimer(now, next)
 	return changed, gained
 }
 
 func (r *Room) armEventTimer(now, next time.Time) {
 	r.stopEventTimer()
-	if r.ov.windows {
-		if m := rules.NextMidnight(now, r.q.loc); next.IsZero() || m.Before(next) {
-			next = m
-		}
-	}
 	if next.IsZero() {
 		return
 	}
@@ -451,7 +384,6 @@ func (r *Room) eventTick(ctx context.Context, m msgEventTick) error {
 // Each call rolls the boost afresh.
 func (r *Room) season() Season {
 	return Season{
-		Today: theme.Today(time.Now(), r.q.loc),
 		Tags:  r.ov.tags,
 		Boost: r.ov.share > 0 && rand.IntN(theme.MaxSeasonShare) < r.ov.share,
 	}
@@ -520,7 +452,7 @@ func (r *Room) unseasonable(ctx context.Context, widen bool) (head *Entry, repla
 			ids = append(ids, e.Track.ID)
 		}
 	}
-	out, err := r.cfg.Store.OutOfSeason(ctx, r.cfg.ID, ids, r.season())
+	out, err := r.cfg.Store.OutOfSeason(ctx, ids, r.season())
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -720,26 +652,20 @@ func (r *Room) listEvents(m msgListEvents) {
 	m.reply <- nil
 }
 
-func (r *Room) setSeasons(ctx context.Context, m msgSetSeasons) error {
-	if m.ctx.Err() != nil {
-		m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
-		return nil
-	}
-	if e := r.still(m.by, rules.ManageRoom, seasonsDenied); e != nil {
-		m.reply <- e
-		return nil
-	}
-	if err := r.cfg.Store.SetTrackSeasons(m.ctx, r.cfg.ID, m.trackID, m.seasons); err != nil {
-		r.log.Error("saving track seasons", "err", err)
-		m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
-		return nil
-	}
-	m.reply <- nil
-	windows, err := r.cfg.Store.HasSeasonWindows(ctx, r.cfg.ID)
+// TagsChanged tells the room the library's tags changed.
+func (r *Room) TagsChanged() { r.mb.post(msgTagsChanged{}) }
+
+// tagsChanged reloads events, whose season tags a rename or delete may have rewritten, and reseasons the queue.
+func (r *Room) tagsChanged(ctx context.Context) error {
+	stored, err := r.cfg.Store.Events(ctx, r.cfg.ID)
 	if err != nil {
 		return err
 	}
-	r.ov.windows = windows
+	r.ov.stored, r.ov.changed = stored, true
+	r.compileEvents()
+	r.broadcastUnsequenced(func(ev *kookboxv1.Event) {
+		ev.Body = &kookboxv1.Event_TagsChanged{TagsChanged: &kookboxv1.TagsChanged{}}
+	}, gateway.Subscription.Tags)
 	return r.applyEvents(ctx, resyncAlways)
 }
 

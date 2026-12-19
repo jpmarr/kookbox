@@ -91,19 +91,21 @@ func (s *Source) Search(ctx context.Context, q source.Query, page source.Page) (
 	return res, nil
 }
 
-// LibraryQuery searches library tracks from any source. With AddedSince or a rating filter set, Text may be empty.
+// LibraryQuery searches library tracks from any source. With AddedSince, a rating filter or a Tag set, Text may be
+// empty.
 type LibraryQuery struct {
 	Text       string
 	Sources    []string
 	AddedSince time.Time
 	Ratings    store.Ratings
+	Tag        string
 }
 
 // SearchLibrary searches every source's tracks in the library. Local tracks are addressed by library id,
 // others by their source's own id.
 func (s *Source) SearchLibrary(ctx context.Context, q LibraryQuery, page source.Page) (source.Results, error) {
 	page = clampPage(page)
-	opts := store.SearchOpts{Query: q.Text, Sources: q.Sources, Ratings: q.Ratings, Limit: page.Limit + 1, Offset: page.Offset}
+	opts := store.SearchOpts{Query: q.Text, Sources: q.Sources, Ratings: q.Ratings, Tag: q.Tag, Limit: page.Limit + 1, Offset: page.Offset}
 	if !q.AddedSince.IsZero() {
 		opts.AddedSince = q.AddedSince.UnixMilli()
 	}
@@ -112,10 +114,25 @@ func (s *Source) SearchLibrary(ctx context.Context, q LibraryQuery, page source.
 		return source.Results{}, err
 	}
 	res := source.Results{More: len(hits) > page.Limit}
-	for _, h := range hits[:min(len(hits), page.Limit)] {
-		res.Tracks = append(res.Tracks, s.libraryTrack(h))
+	res.Tracks, err = s.libraryTracks(ctx, hits[:min(len(hits), page.Limit)])
+	return res, err
+}
+
+func (s *Source) libraryTracks(ctx context.Context, hits []store.SearchHit) ([]source.Track, error) {
+	ids := make([]int64, len(hits))
+	for i, h := range hits {
+		ids[i] = h.ID
 	}
-	return res, nil
+	tags, err := s.st.TrackTags(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]source.Track, len(hits))
+	for i, h := range hits {
+		out[i] = s.libraryTrack(h)
+		out[i].Tags = tags[h.ID]
+	}
+	return out, nil
 }
 
 func (s *Source) libraryTrack(h store.SearchHit) source.Track {

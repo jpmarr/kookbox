@@ -19,6 +19,7 @@ void main() {
     WidgetTester tester, {
     bool live = true,
     String at = '/admin/main',
+    List<pb.LibraryTag> tags = const [],
   }) async {
     final browser = await pumpApp(
       tester,
@@ -27,6 +28,9 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
+    browser.transports.single.answer = (c) => c.hasListTags()
+        ? pb.Result(listTags: pb.ListTagsResult(tags: tags))
+        : null;
     if (live) await goLive(tester, browser.transports.single);
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
@@ -255,6 +259,133 @@ void main() {
     await tester.pump();
     expect(preview.played, hasLength(2));
   });
+  group('tags', () {
+    Future<void> answerOk(WidgetTester tester, FakeTransport t) async {
+      t.pushResult(pb.Result(commandId: t.sent.last.id));
+      await tester.pumpAndSettle();
+    }
+
+    final tags = [
+      pb.LibraryTag(name: 'christmas', seasonal: true, tracks: 3),
+      pb.LibraryTag(name: 'party', tracks: 1),
+    ];
+
+    Future<FakeTransport> openTags(WidgetTester tester) async {
+      wide(tester);
+      final browser = await openAdmin(
+        tester,
+        at: '/admin/main?tab=tags',
+        tags: tags,
+      );
+      await tester.pumpAndSettle();
+      return browser.transports.single;
+    }
+
+    testWidgets('lists the tags with counts and the seasonal flag', (
+      tester,
+    ) async {
+      await openTags(tester);
+      expect(find.byKey(const Key('tag-row-christmas')), findsOneWidget);
+      expect(find.text('3 tracks'), findsOneWidget);
+      expect(find.text('1 track'), findsOneWidget);
+      expect(find.text('seasonal'), findsOneWidget);
+    });
+
+    testWidgets('creates a seasonal tag from typed text', (tester) async {
+      final t = await openTags(tester);
+      await tester.tap(find.byKey(const Key('tag-create')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('tag-name')), 'Party');
+      await tester.pump();
+      expect(find.text('party already exists'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('tag-name')), 'Road Trip');
+      await tester.pump();
+      expect(find.text('Saved as road-trip'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('tag-name-seasonal')));
+      await tester.tap(find.byKey(const Key('tag-name-ok')));
+      await tester.pumpAndSettle();
+      final create = t.sent.last.createTag;
+      expect(create.name, 'road-trip');
+      expect(create.seasonal, isTrue);
+      await answerOk(tester, t);
+      expect(t.sent.last.hasListTags(), isTrue);
+    });
+
+    testWidgets('renaming onto another tag merges', (tester) async {
+      final t = await openTags(tester);
+      await tester.tap(find.byKey(const Key('tag-rename-party')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('tag-name')), 'christmas');
+      await tester.pump();
+      expect(find.text('Merges into the existing christmas'), findsOneWidget);
+      await tester.tap(find.text('Merge'));
+      await tester.pumpAndSettle();
+      expect(t.sent.last.renameTag.from, 'party');
+      expect(t.sent.last.renameTag.to, 'christmas');
+      await answerOk(tester, t);
+    });
+
+    testWidgets('the seasonal switch and delete send their commands', (
+      tester,
+    ) async {
+      final t = await openTags(tester);
+      await tester.tap(find.byKey(const Key('tag-seasonal-party')));
+      await tester.pump();
+      expect(t.sent.last.setTagSeasonal.name, 'party');
+      expect(t.sent.last.setTagSeasonal.seasonal, isTrue);
+      await answerOk(tester, t);
+
+      await tester.tap(find.byKey(const Key('tag-delete-christmas')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('3 tracks lose the tag'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('tag-delete-confirm')));
+      await tester.pumpAndSettle();
+      expect(t.sent.last.deleteTag.name, 'christmas');
+      await answerOk(tester, t);
+    });
+
+    testWidgets('a failed write explains itself', (tester) async {
+      final t = await openTags(tester);
+      await tester.tap(find.byKey(const Key('tag-seasonal-party')));
+      await tester.pump();
+      t.pushResult(
+        pb.Result(
+          commandId: t.sent.last.id,
+          error: pb.Error(
+            code: pb.ErrorCode.ERROR_CODE_INVALID,
+            detail: 'no such tag',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Could not change party: no such tag'), findsOneWidget);
+    });
+
+    testWidgets('refetches when the room says tags changed', (tester) async {
+      final t = await openTags(tester);
+      final before = t.sent.where((c) => c.hasListTags()).length;
+      t.pushEvent(pb.Event(roomId: 'main', tagsChanged: pb.TagsChanged()));
+      await tester.pumpAndSettle();
+      expect(t.sent.where((c) => c.hasListTags()).length, before + 1);
+    });
+
+    testWidgets('room managers who do not own the server get no Tags tab', (
+      tester,
+    ) async {
+      final browser = await pumpApp(
+        tester,
+        at: '/admin/main?tab=tags',
+        setUp: (b) => b.member('main', ['manage_room']),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await goLive(tester, browser.transports.single);
+      await tester.pump();
+      expect(find.text('Library tags'), findsNothing);
+      expect(find.byKey(const Key('theme-apply')), findsOneWidget);
+    });
+  });
+
   group('events', () {
     pb.RoomEvent christmas() => pb.RoomEvent(
       id: 'christmas',

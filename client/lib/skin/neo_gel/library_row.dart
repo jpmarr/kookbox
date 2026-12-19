@@ -99,14 +99,14 @@ class NeoGelLibraryRow extends StatelessWidget {
 
   double _pillsWidth(
     BuildContext context,
-    List<(String, Color, IconData?)> statuses,
+    List<(String, String, IconData?)> statuses,
   ) => statuses.fold(
     0.0,
     (w, s) =>
         w +
         23 +
         (s.$3 == null ? 0 : 14) +
-        textWidth(context, s.$1, figtree(10.5, 750, s.$2)),
+        textWidth(context, s.$1, figtree(10.5, 750, Colors.white)),
   );
 
   double _titleReserve(BuildContext context) =>
@@ -141,7 +141,14 @@ class NeoGelLibraryRow extends StatelessWidget {
     final track = d.track;
     final isTrack = d.kind == LibraryRowKind.track;
     final top = d.depth == 0;
+    final selected = d.selected ?? false;
     final leading = switch (d.kind) {
+      _ when d.selected != null => Icon(
+        selected ? Icons.check_box : Icons.check_box_outline_blank,
+        key: const Key('row-select'),
+        size: 22,
+        color: selected ? t.color(Tk.accent) : muted,
+      ),
       LibraryRowKind.track when track != null => ArtThumb(
         track: track,
         size: 32,
@@ -155,19 +162,19 @@ class NeoGelLibraryRow extends StatelessWidget {
     };
     final titleColour = banned ? t.color(Tk.danger) : t.color(Tk.onSurface);
     final statuses = [
-      if (d.isNew) ('New', t.color(Tk.accent), null),
-      if (d.queued case final q?) (q, t.color(NgTk.keep), Icons.queue_music),
-      if (d.banned case final b?) (b, t.color(Tk.danger), Icons.block),
+      if (d.isNew) ('New', Tk.accent, null),
+      if (d.queued case final q?) (q, NgTk.keep, Icons.queue_music),
+      if (d.banned case final b?) (b, Tk.danger, Icons.block),
     ];
-    Widget? subtitle(bool fold) => fold && statuses.isNotEmpty
+    Widget? text(bool fold) => fold && statuses.isNotEmpty
         ? Text.rich(
             TextSpan(
               children:
                   [
-                        for (final (label, colour, _) in statuses)
+                        for (final (label, key, _) in statuses)
                           TextSpan(
                             text: label,
-                            style: figtree(11.5, 750, colour),
+                            style: figtree(11.5, 750, pillLabel(key).color(t)),
                           ),
                         if (d.subtitle.isNotEmpty) TextSpan(text: d.subtitle),
                       ]
@@ -187,6 +194,18 @@ class NeoGelLibraryRow extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: figtree(11.5, 500, muted),
           );
+    Widget? subtitle(bool fold) {
+      final line = text(fold);
+      if (d.tags.isEmpty) return line;
+      return Row(
+        children: [
+          if (line != null) Flexible(child: line),
+          for (final tag in d.tags.take(3)) Flexible(child: _TagChip(tag)),
+          if (d.tags.length > 3) _TagChip('+${d.tags.length - 3}'),
+        ],
+      );
+    }
+
     return Padding(
       padding: EdgeInsets.fromLTRB(
         (compact ? 6.0 : 10.0) + (compact ? 12 : 20) * d.depth,
@@ -196,9 +215,13 @@ class NeoGelLibraryRow extends StatelessWidget {
       ),
       child: GlassPanel(
         radius: t.number(Tk.radiusTile),
-        fill: top ? .06 : .035,
+        fill: selected ? .12 : (top ? .06 : .035),
         rim: banned ? .0 : (top ? .08 : .05),
-        rimColor: banned ? t.color(Tk.danger).withValues(alpha: .45) : null,
+        rimColor: banned
+            ? t.color(Tk.danger).withValues(alpha: .45)
+            : selected
+            ? t.color(Tk.accent).withValues(alpha: .6)
+            : null,
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
@@ -240,8 +263,8 @@ class NeoGelLibraryRow extends StatelessWidget {
                               ),
                             ),
                             if (!fold)
-                              for (final (label, colour, icon) in statuses)
-                                _Pill(label, colour, icon: icon),
+                              for (final (label, key, icon) in statuses)
+                                _Pill(label, key, icon: icon),
                           ],
                         );
                       },
@@ -279,32 +302,62 @@ class NeoGelLibraryRow extends StatelessWidget {
 }
 
 class _Pill extends StatelessWidget {
-  const _Pill(this.label, this.colour, {this.icon});
+  const _Pill(this.label, this.colourKey, {this.icon});
 
   final String label;
-  final Color colour;
+  final String colourKey;
   final IconData? icon;
 
   @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.only(left: 6),
-    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-    decoration: BoxDecoration(
-      color: colour.withValues(alpha: .16),
-      borderRadius: BorderRadius.circular(999),
-      border: Border.all(color: colour.withValues(alpha: .55)),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (icon != null) ...[
-          Icon(icon, size: 11, color: colour),
-          const SizedBox(width: 3),
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final colour = t.color(colourKey);
+    final ink = pillLabel(colourKey).color(t);
+    return Container(
+      margin: const EdgeInsets.only(left: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: colour.withValues(alpha: colour.a * .16),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: colour.withValues(alpha: colour.a * .55)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 11, color: ink),
+            const SizedBox(width: 3),
+          ],
+          Text(label, style: figtree(10.5, 750, ink)),
         ],
-        Text(label, style: figtree(10.5, 750, colour)),
-      ],
-    ),
-  );
+      ),
+    );
+  }
+}
+
+class _TagChip extends StatelessWidget {
+  const _TagChip(this.tag);
+
+  final String tag;
+
+  @override
+  Widget build(BuildContext context) {
+    final colour = glassWhite(context.tokens, .72);
+    return Container(
+      margin: const EdgeInsets.only(left: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(
+        color: glassWhite(context.tokens, .08),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        tag,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: figtree(10, 650, colour),
+      ),
+    );
+  }
 }
 
 class _RequestButton extends StatelessWidget {

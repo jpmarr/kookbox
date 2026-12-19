@@ -29,6 +29,8 @@ message Track {
   optional int64 added_unix_ms = 9;
   // Library tracks only: the caller's stars, or rated_by's when the listing asked for them; unset when unrated.
   optional uint32 rating = 10;
+  // Library tracks only: the track's library tags, sorted.
+  repeated string tags = 11;
 }
 
 message QueueEntry {
@@ -157,7 +159,8 @@ message EventSpan {
 }
 
 // An event overlay. While active, patch_json overrides room tokens (higher priority wins), fx are added, and
-// tracks with one of season_tags join the filler; season_share (0-100) is how often a filler draw prefers them.
+// tracks held back by a seasonal library tag join the filler when season_tags names it; season_share (0-100) is how
+// often a filler draw prefers tracks carrying any of season_tags.
 message RoomEvent {
   string id = 1;
   string name = 2;
@@ -173,7 +176,7 @@ message RoomEvent {
   }
 }
 
-// A track plays as filler only while tag belongs to an active event or today is in window.
+// Deprecated: seasonal tracks are library tags marked seasonal; SetTrackSeasons is rejected.
 message TrackSeason {
   string tag = 1;
   YearlyWindow window = 2;

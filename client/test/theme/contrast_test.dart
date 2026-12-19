@@ -23,8 +23,16 @@ void main() {
       test('parity with the server: ${raw['name']}', () {
         (Color, double) layer(Object? l) {
           final m = l! as Map<String, Object?>;
+          final c = parseHexColor(m['color']! as String)!;
+          final mix = m['mix'] as Map<String, Object?>?;
           return (
-            parseHexColor(m['color']! as String)!,
+            mix == null
+                ? c
+                : Color.lerp(
+                    c,
+                    parseHexColor(mix['color']! as String),
+                    (mix['t']! as num).toDouble(),
+                  )!,
             (m['alpha']! as num).toDouble(),
           );
         }
@@ -35,6 +43,22 @@ void main() {
         expect(ratio, closeTo((raw['ratio']! as num).toDouble(), 1e-4));
       });
     }
+  });
+
+  test('a tinted layer is judged, named and exported with its mix', () {
+    const pair = ContrastPair(
+      'Tinted',
+      fg: ContrastLayer(Tk.accent, 1, (Tk.onSurface, .3)),
+      base: Tk.background,
+    );
+    final t = skins['neo-gel']!.schema.defaults;
+    final tinted = Color.lerp(t.color(Tk.accent), t.color(Tk.onSurface), .3)!;
+    expect(
+      pair.ratio(t),
+      closeTo(compositeRatio(t.color(Tk.background), [], (tinted, 1)), 1e-9),
+    );
+    expect(pair.keys, containsAll([Tk.accent, Tk.onSurface, Tk.background]));
+    expect(pair.fg.toJson()['mix'], {'key': Tk.onSurface, 't': .3});
   });
 
   test('ratios are truncated so a fail never shows as a pass', () {

@@ -717,8 +717,8 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 		return r.deleteEvent(ctx, m)
 	case msgListEvents:
 		r.listEvents(m)
-	case msgSetSeasons:
-		return r.setSeasons(ctx, m)
+	case msgTagsChanged:
+		return r.tagsChanged(ctx)
 	case msgPlayer:
 		switch m.ev.Kind {
 		case Started:

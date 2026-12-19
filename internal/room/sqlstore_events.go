@@ -133,48 +133,10 @@ func (s *SQLStore) DeleteEvent(ctx context.Context, roomID int64, id string) (fo
 	return found, err
 }
 
-// SetTrackSeasons implements Store.
-func (s *SQLStore) SetTrackSeasons(ctx context.Context, roomID, trackID int64, seasons []TrackSeason) error {
-	return s.txExec(ctx, func(_ *sql.Tx, q *db.Queries) error {
-		if err := q.ClearTrackSeasons(ctx, db.ClearTrackSeasonsParams{RoomID: roomID, TrackID: trackID}); err != nil {
-			return err
-		}
-		for _, ts := range seasons {
-			start, end := nullMD(ts.Window)
-			if err := q.InsertTrackSeason(ctx, db.InsertTrackSeasonParams{
-				RoomID: roomID, TrackID: trackID, Tag: sql.NullString{String: ts.Tag, Valid: ts.Tag != ""}, StartMd: start, EndMd: end,
-			}); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-}
-
-// TrackSeasons implements Store.
-func (s *SQLStore) TrackSeasons(ctx context.Context, roomID, trackID int64) ([]TrackSeason, error) {
-	rows, err := s.st.ListTrackSeasons(ctx, db.ListTrackSeasonsParams{RoomID: roomID, TrackID: trackID})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]TrackSeason, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, TrackSeason{Tag: row.Tag.String, Window: window(row.StartMd, row.EndMd)})
-	}
-	return out, nil
-}
-
-// HasSeasonWindows implements Store.
-func (s *SQLStore) HasSeasonWindows(ctx context.Context, roomID int64) (bool, error) {
-	return s.st.HasSeasonWindows(ctx, roomID)
-}
-
 // OutOfSeason implements Store.
-func (s *SQLStore) OutOfSeason(ctx context.Context, roomID int64, trackIDs []int64, season Season) ([]int64, error) {
+func (s *SQLStore) OutOfSeason(ctx context.Context, trackIDs []int64, season Season) ([]int64, error) {
 	if len(trackIDs) == 0 {
 		return nil, nil
 	}
-	return s.st.OutOfSeason(ctx, db.OutOfSeasonParams{
-		RoomID: roomID, Tracks: jsonIDs(trackIDs), SeasonTags: jsonList(season.Tags), Today: int64(season.Today.Code()),
-	})
+	return s.st.OutOfSeason(ctx, db.OutOfSeasonParams{Tracks: jsonIDs(trackIDs), SeasonTags: jsonList(season.Tags)})
 }

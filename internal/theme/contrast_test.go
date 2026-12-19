@@ -10,18 +10,29 @@ import (
 	"time"
 )
 
+type caseLayer struct {
+	Color string  `json:"color"`
+	Alpha float64 `json:"alpha"`
+	Mix   *struct {
+		Color string  `json:"color"`
+		T     float64 `json:"t"`
+	} `json:"mix"`
+}
+
+func (l caseLayer) layer() ColorLayer {
+	c := ColorLayer{Color: l.Color, Alpha: l.Alpha}
+	if l.Mix != nil {
+		c.Mix = &ColorMix{l.Mix.Color, l.Mix.T}
+	}
+	return c
+}
+
 type contrastCase struct {
-	Name   string `json:"name"`
-	Base   string `json:"base"`
-	Layers []struct {
-		Color string  `json:"color"`
-		Alpha float64 `json:"alpha"`
-	} `json:"layers"`
-	Fg struct {
-		Color string  `json:"color"`
-		Alpha float64 `json:"alpha"`
-	} `json:"fg"`
-	Ratio float64 `json:"ratio"`
+	Name   string      `json:"name"`
+	Base   string      `json:"base"`
+	Layers []caseLayer `json:"layers"`
+	Fg     caseLayer   `json:"fg"`
+	Ratio  float64     `json:"ratio"`
 }
 
 func TestContrastSharedCases(t *testing.T) {
@@ -36,9 +47,9 @@ func TestContrastSharedCases(t *testing.T) {
 	for _, c := range cases {
 		layers := make([]ColorLayer, len(c.Layers))
 		for i, l := range c.Layers {
-			layers[i] = ColorLayer{l.Color, l.Alpha}
+			layers[i] = l.layer()
 		}
-		if got := CompositeRatio(c.Base, layers, ColorLayer{c.Fg.Color, c.Fg.Alpha}); math.Abs(got-c.Ratio) > 1e-4 {
+		if got := CompositeRatio(c.Base, layers, c.Fg.layer()); math.Abs(got-c.Ratio) > 1e-4 {
 			t.Errorf("%s: %f, want %f", c.Name, got, c.Ratio)
 		}
 	}
@@ -72,6 +83,12 @@ func TestContrastPairsAreValidated(t *testing.T) {
 		"duplicate": {`[{"label":"a","fg":{"key":"color.onSurface","alpha":1},"base":"color.background","min":1},` +
 			`{"label":"a","fg":{"key":"color.onSurface","alpha":1},"base":"color.background","min":1}]`, "duplicate"},
 		"defaults fail": {`[{"label":"a","fg":{"key":"color.onSurface","alpha":1},"base":"color.surface","min":4.5}]`, "defaults fail"},
+		"mix not a colour": {`[{"label":"a","fg":{"key":"color.onSurface","alpha":1,"mix":{"key":"radius.tile","t":0.3}},` +
+			`"base":"color.background","min":4.5}]`, "mix radius.tile is not a colour"},
+		"mix out of range": {`[{"label":"a","fg":{"key":"color.onSurface","alpha":1,"mix":{"key":"color.background","t":2}},` +
+			`"base":"color.background","min":4.5}]`, "mix t"},
+		"tint is judged": {`[{"label":"a","fg":{"key":"color.onSurface","alpha":1,"mix":{"key":"color.background","t":1}},` +
+			`"base":"color.background","min":4.5}]`, "defaults fail"},
 	} {
 		_, err := parseSchema([]byte(strings.Replace(base, "%s", tc.pairs, 1)))
 		if err == nil || !strings.Contains(err.Error(), tc.want) {

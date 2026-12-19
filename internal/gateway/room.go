@@ -38,7 +38,6 @@ type Room interface {
 	PutRoomEvent(ctx context.Context, p auth.Principal, req *kookboxv1.PutRoomEvent) (*kookboxv1.PutRoomEventResult, *kookboxv1.Error)
 	DeleteRoomEvent(ctx context.Context, p auth.Principal, req *kookboxv1.DeleteRoomEvent) (*kookboxv1.DeleteRoomEventResult, *kookboxv1.Error)
 	ListRoomEvents(ctx context.Context, p auth.Principal, req *kookboxv1.ListRoomEvents) (*kookboxv1.ListRoomEventsResult, *kookboxv1.Error)
-	SetTrackSeasons(ctx context.Context, p auth.Principal, req *kookboxv1.SetTrackSeasons) (*kookboxv1.SetTrackSeasonsResult, *kookboxv1.Error)
 }
 
 // Subscription is one connection's membership of one room.
@@ -52,6 +51,8 @@ type Subscription interface {
 	// RoomEvents reports whether the client asked for RoomEventsChanged events.
 	RoomEvents() bool
 	MusicAdded() bool
+	// Tags reports whether the client asked for TagsChanged events.
+	Tags() bool
 	Joined(ok *kookboxv1.JoinRoomResult, err *kookboxv1.Error) bool
 	// Deliver never blocks; events are shared and must not be mutated.
 	Deliver(ev *kookboxv1.Event) bool
@@ -74,6 +75,17 @@ type Charter interface {
 	ListCharts(ctx context.Context, p auth.Principal, room string, q *kookboxv1.ListCharts) (*kookboxv1.ListChartsResult, *kookboxv1.Error)
 	GetChart(ctx context.Context, p auth.Principal, room string, q *kookboxv1.GetChart) (*kookboxv1.GetChartResult, *kookboxv1.Error)
 	GetStats(ctx context.Context, p auth.Principal, room string, q *kookboxv1.GetStats) (*kookboxv1.GetStatsResult, *kookboxv1.Error)
+}
+
+// Tagger lists and changes library tags; room is the slug of the room p's connection has joined, or "".
+type Tagger interface {
+	ListTags(ctx context.Context, p auth.Principal, room string, q *kookboxv1.ListTags) (*kookboxv1.ListTagsResult, *kookboxv1.Error)
+	CreateTag(ctx context.Context, p auth.Principal, room string, q *kookboxv1.CreateTag) (*kookboxv1.CreateTagResult, *kookboxv1.Error)
+	ApplyTags(ctx context.Context, p auth.Principal, room string, q *kookboxv1.ApplyTags) (*kookboxv1.ApplyTagsResult, *kookboxv1.Error)
+	TagSummary(ctx context.Context, p auth.Principal, room string, q *kookboxv1.TagSummary) (*kookboxv1.TagSummaryResult, *kookboxv1.Error)
+	RenameTag(ctx context.Context, p auth.Principal, room string, q *kookboxv1.RenameTag) (*kookboxv1.RenameTagResult, *kookboxv1.Error)
+	DeleteTag(ctx context.Context, p auth.Principal, room string, q *kookboxv1.DeleteTag) (*kookboxv1.DeleteTagResult, *kookboxv1.Error)
+	SetTagSeasonal(ctx context.Context, p auth.Principal, room string, q *kookboxv1.SetTagSeasonal) (*kookboxv1.SetTagSeasonalResult, *kookboxv1.Error)
 }
 
 // Rater sets a user's track ratings.

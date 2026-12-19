@@ -2,7 +2,6 @@ package room
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -271,8 +270,9 @@ func TestSkinChangeRecompilesEvents(t *testing.T) {
 
 func seasonal(tag string, ids ...int64) func(*memStore) {
 	return func(m *memStore) {
+		m.seasonal[tag] = true
 		for _, id := range ids {
-			m.seasons[id] = []TrackSeason{{Tag: tag}}
+			m.tags[id] = append(m.tags[id], tag)
 		}
 	}
 }
@@ -313,43 +313,52 @@ func TestSeasonalTracksJoinTheFillerDuringTheirEvent(t *testing.T) {
 	})
 }
 
-func TestSeasonWindowTurnsOverAtMidnight(t *testing.T) {
+func TestTagsChangedReseasonsAndReloadsEvents(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		today := theme.Today(time.Now(), time.UTC)
-		w := &theme.Window{Start: today, End: today}
-		f := quotaRoom(t, func(m *memStore) { m.seasons[2] = []TrackSeason{{Window: w}} })
-		if up := f.upcomingTracks(t); !slices.Contains(up, 2) {
-			t.Fatalf("in-window track not drawn: %v", up)
+		f := quotaRoom(t, nil)
+		up := f.upcomingTracks(t)
+		f.store.mu.Lock()
+		f.store.seasonal["xmas"] = true
+		f.store.tags[up[0]] = []string{"xmas"}
+		f.store.events = append(f.store.events, StoredEvent{ID: "later", Name: "Later", Enabled: true, Patch: []byte("{}"),
+			SeasonTags: []string{"xmas"}, Schedule: theme.Schedule{From: time.Now().Add(time.Hour), Until: time.Now().Add(2 * time.Hour)}})
+		f.store.mu.Unlock()
+		f.r.TagsChanged()
+		synctest.Wait()
+		if now := f.upcomingTracks(t); slices.Contains(now, up[0]) {
+			t.Fatalf("track whose tag turned seasonal stays queued: %v", now)
 		}
-		after(time.Until(time.Now().UTC().Truncate(24*time.Hour).Add(24*time.Hour)) + time.Second)
-		if up := f.upcomingTracks(t); slices.Contains(up, 2) {
-			t.Fatalf("track still queued after its window closed: %v", up)
+		res, e := f.r.ListRoomEvents(context.Background(), auth.Principal{UserID: "own"}, &kookboxv1.ListRoomEvents{})
+		if e != nil || len(res.GetEvents()) != 1 || res.GetEvents()[0].GetId() != "later" {
+			t.Fatalf("events not reloaded: %v %v", res, e)
+		}
+		f.sub.mu.Lock()
+		n := f.sub.tagsChanged
+		f.sub.mu.Unlock()
+		if n != 1 {
+			t.Fatalf("TagsChanged sent %d times", n)
 		}
 		checkModel(t, f.r, f.sub)
 	})
 }
 
-func TestSetTrackSeasons(t *testing.T) {
+func TestBoostedOrdinaryTagDoesNotUnlockASeasonalOne(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := quotaRoom(t, nil)
+		f := quotaRoom(t, func(m *memStore) {
+			seasonal("xmas", 2)(m)
+			m.tags[2] = append(m.tags[2], "party")
+			m.tags[3] = []string{"party"}
+		})
+		ev := onceEvent("party", 0, 10*time.Minute, 20*time.Minute, `{}`)
+		ev.SeasonTags, ev.SeasonShare = []string{"party"}, 100
+		f.mustPutEvent(t, ev)
+		after(10*time.Minute + time.Second)
 		up := f.upcomingTracks(t)
-		ref := &kookboxv1.TrackRef{Source: "local", Id: fmt.Sprint(up[0])}
-		set := func(user string, seasons ...*kookboxv1.TrackSeason) *kookboxv1.Error {
-			_, e := f.r.SetTrackSeasons(context.Background(), auth.Principal{UserID: user}, &kookboxv1.SetTrackSeasons{Track: ref, Seasons: seasons})
-			return e
+		if slices.Contains(up, 2) {
+			t.Fatalf("a party event unlocked an xmas track: %v", up)
 		}
-		if e := set("amy", &kookboxv1.TrackSeason{Tag: "xmas"}); code(e) != denied {
-			t.Fatalf("listener: %v", e)
-		}
-		if e := set("own", &kookboxv1.TrackSeason{}); code(e) != invalid {
-			t.Fatalf("empty season: %v", e)
-		}
-		if e := set("own", &kookboxv1.TrackSeason{Tag: "xmas"}); e != nil {
-			t.Fatal(e)
-		}
-		synctest.Wait()
-		if now := f.upcomingTracks(t); slices.Contains(now, up[0]) {
-			t.Fatalf("track made seasonal stays queued: %v", now)
+		if !slices.Contains(up, 3) {
+			t.Fatalf("the boosted ordinary tag's track isn't queued: %v", up)
 		}
 		checkModel(t, f.r, f.sub)
 	})

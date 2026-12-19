@@ -2,15 +2,33 @@ package room
 
 import (
 	"context"
+	"errors"
+	"maps"
 	"reflect"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/jpmarr/kookbox/internal/store"
 	"github.com/jpmarr/kookbox/internal/theme"
 )
 
 func md(m time.Month, d int) theme.MonthDay { return theme.MonthDay{Month: m, Day: d} }
+
+func tagTracks(t *testing.T, st *store.Store, tag string, seasonal bool, ids ...int64) {
+	t.Helper()
+	ctx := context.Background()
+	if err := st.CreateTag(ctx, tag, seasonal, 1); err != nil && !errors.Is(err, store.ErrTagExists) {
+		t.Fatal(err)
+	}
+	targets := make([]store.RateTarget, 0, len(ids))
+	for _, id := range ids {
+		targets = append(targets, store.RateTarget{TrackSource: "local", TrackID: id})
+	}
+	if _, err := st.ApplyTags(ctx, targets, []string{tag}, nil, 1); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func drawAll(t *testing.T, s *SQLStore, roomID int64, season Season) []int64 {
 	t.Helper()
@@ -29,66 +47,39 @@ func drawAll(t *testing.T, s *SQLStore, roomID int64, season Season) []int64 {
 	}
 }
 
-func TestSQLSeasonalTracksDrawOnlyInSeason(t *testing.T) {
+func TestSQLSeasonalTagsDrawOnlyInSeason(t *testing.T) {
 	st := openStore(t)
 	roomID := createRoom(t, st, "r")
-	other := createRoom(t, st, "o")
-	ids := addTracks(t, st, 4, time.Second)
+	ids := addTracks(t, st, 5, time.Second)
 	s := NewSQLStore(st)
 	ctx := context.Background()
-	for _, r := range []int64{roomID, other} {
-		if _, _, err := s.Load(ctx, r); err != nil {
-			t.Fatal(err)
-		}
-	}
-	xmas := &theme.Window{Start: md(time.December, 20), End: md(time.January, 2)}
-	if err := s.SetTrackSeasons(ctx, roomID, ids[0], []TrackSeason{{Tag: "xmas"}}); err != nil {
+	if _, _, err := s.Load(ctx, roomID); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetTrackSeasons(ctx, roomID, ids[1], []TrackSeason{{Window: xmas}, {Tag: "party"}}); err != nil {
-		t.Fatal(err)
-	}
-	summer := md(time.July, 1)
+	tagTracks(t, st, "xmas", true, ids[0])
+	tagTracks(t, st, "winter", true, ids[1])
+	tagTracks(t, st, "party", false, ids[1], ids[2])
 	for name, c := range map[string]struct {
 		season Season
 		want   []int64
 	}{
-		"off season":       {Season{Today: summer}, ids[2:]},
-		"event tag":        {Season{Today: summer, Tags: []string{"xmas"}}, []int64{ids[0], ids[2], ids[3]}},
-		"other tag":        {Season{Today: summer, Tags: []string{"party"}}, ids[1:]},
-		"window wraps":     {Season{Today: md(time.January, 1)}, ids[1:]},
-		"window start":     {Season{Today: md(time.December, 20)}, ids[1:]},
-		"window ended":     {Season{Today: md(time.January, 3)}, ids[2:]},
-		"boost with stock": {Season{Today: summer, Tags: []string{"xmas"}, Boost: true}, []int64{ids[0], ids[2], ids[3]}},
+		"off season":           {Season{}, ids[2:]},
+		"event tag":            {Season{Tags: []string{"xmas"}}, []int64{ids[0], ids[2], ids[3], ids[4]}},
+		"either seasonal tag":  {Season{Tags: []string{"winter"}}, ids[1:]},
+		"ordinary tag unlocks": {Season{Tags: []string{"party"}}, ids[2:]},
+		"boost with stock":     {Season{Tags: []string{"xmas"}, Boost: true}, []int64{ids[0], ids[2], ids[3], ids[4]}},
 	} {
 		if got := drawAll(t, s, roomID, c.season); !slices.Equal(got, c.want) {
 			t.Errorf("%s: drew %v, want %v", name, got, c.want)
 		}
 	}
-	if got := drawAll(t, s, other, Season{Today: summer}); !slices.Equal(got, ids) {
-		t.Errorf("another room's seasons leaked: %v", got)
-	}
-
-	out, err := s.OutOfSeason(ctx, roomID, ids, Season{Today: summer, Tags: []string{"xmas"}})
+	out, err := s.OutOfSeason(ctx, ids, Season{Tags: []string{"xmas", "party"}})
 	if err != nil || !slices.Equal(out, []int64{ids[1]}) {
 		t.Fatalf("out of season %v %v", out, err)
 	}
-	if ok, err := s.HasSeasonWindows(ctx, roomID); !ok || err != nil {
-		t.Fatalf("windows %v %v", ok, err)
-	}
-	got, err := s.TrackSeasons(ctx, roomID, ids[1])
-	if err != nil || len(got) != 2 || *got[0].Window != *xmas || got[1].Tag != "party" {
-		t.Fatalf("seasons %+v %v", got, err)
-	}
-	if err := s.SetTrackSeasons(ctx, roomID, ids[1], nil); err != nil {
-		t.Fatal(err)
-	}
-	if ok, _ := s.HasSeasonWindows(ctx, roomID); ok {
-		t.Fatal("windows left after clearing")
-	}
 }
 
-func TestSQLBoostPrefersActiveSeasonalTracks(t *testing.T) {
+func TestSQLBoostPrefersTaggedTracks(t *testing.T) {
 	st := openStore(t)
 	roomID := createRoom(t, st, "r")
 	ids := addTracks(t, st, 6, time.Second)
@@ -97,14 +88,18 @@ func TestSQLBoostPrefersActiveSeasonalTracks(t *testing.T) {
 	if _, _, err := s.Load(ctx, roomID); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetTrackSeasons(ctx, roomID, ids[5], []TrackSeason{{Tag: "xmas"}}); err != nil {
-		t.Fatal(err)
-	}
-	for range 5 {
-		tr, ok, err := s.Draw(ctx, roomID, DrawOpts{Season: Season{Today: md(time.July, 1), Tags: []string{"xmas"}, Boost: true}}, time.Now())
-		if err != nil || !ok || tr.ID != ids[5] {
-			t.Fatalf("boosted draw %v %v %v", tr.ID, ok, err)
+	tagTracks(t, st, "xmas", true, ids[5])
+	tagTracks(t, st, "party", false, ids[4])
+	got := map[int64]bool{}
+	for range 2 {
+		tr, ok, err := s.Draw(ctx, roomID, DrawOpts{Season: Season{Tags: []string{"xmas", "party"}, Boost: true}, ExcludeTracks: slices.Collect(maps.Keys(got))}, time.Now())
+		if err != nil || !ok {
+			t.Fatalf("boosted draw %v %v", ok, err)
 		}
+		got[tr.ID] = true
+	}
+	if !got[ids[4]] || !got[ids[5]] {
+		t.Fatalf("boosted draws %v, want the seasonal and the ordinary tagged track", got)
 	}
 }
 
@@ -117,12 +112,9 @@ func TestSQLOutOfSeasonTracksDoNotHoldTheCycle(t *testing.T) {
 	if _, _, err := s.Load(ctx, roomID); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetTrackSeasons(ctx, roomID, ids[0], []TrackSeason{{Tag: "xmas"}}); err != nil {
-		t.Fatal(err)
-	}
-	off := Season{Today: md(time.July, 1)}
+	tagTracks(t, st, "xmas", true, ids[0])
 	for i := range 3 {
-		tr, ok, err := s.Draw(ctx, roomID, DrawOpts{Season: off}, time.Now())
+		tr, ok, err := s.Draw(ctx, roomID, DrawOpts{}, time.Now())
 		if err != nil || !ok || tr.ID != ids[1] {
 			t.Fatalf("draw %d: %v %v %v", i, tr.ID, ok, err)
 		}
@@ -131,12 +123,9 @@ func TestSQLOutOfSeasonTracksDoNotHoldTheCycle(t *testing.T) {
 	if c := cycleOf(t, st, roomID); c != 3 {
 		t.Fatalf("cycle %d, want 3", c)
 	}
-
-	if err := s.SetTrackSeasons(ctx, roomID, ids[1], []TrackSeason{{Tag: "xmas"}}); err != nil {
-		t.Fatal(err)
-	}
+	tagTracks(t, st, "xmas", true, ids[1])
 	for range 3 {
-		if _, ok, err := s.Draw(ctx, roomID, DrawOpts{Season: off}, time.Now()); ok || err != nil {
+		if _, ok, err := s.Draw(ctx, roomID, DrawOpts{}, time.Now()); ok || err != nil {
 			t.Fatalf("wholly out-of-season library drew: ok=%v err=%v", ok, err)
 		}
 	}
@@ -191,10 +180,8 @@ func TestSQLBoostSurvivesACycleRoll(t *testing.T) {
 	if _, _, err := s.Load(ctx, roomID); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetTrackSeasons(ctx, roomID, ids[3], []TrackSeason{{Tag: "xmas"}}); err != nil {
-		t.Fatal(err)
-	}
-	boosted := DrawOpts{Season: Season{Today: md(time.July, 1), Tags: []string{"xmas"}, Boost: true}}
+	tagTracks(t, st, "xmas", true, ids[3])
+	boosted := DrawOpts{Season: Season{Tags: []string{"xmas"}, Boost: true}}
 	for cycle := int64(1); cycle <= 3; cycle++ {
 		tr, ok, err := s.Draw(ctx, roomID, boosted, time.Now())
 		if err != nil || !ok || tr.ID != ids[3] {

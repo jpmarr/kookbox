@@ -422,6 +422,8 @@ class LibraryRowData {
     this.sourceBadge,
     this.menu = false,
     this.othersRating = false,
+    this.tags = const [],
+    this.selected,
   });
 
   final LibraryRowKind kind;
@@ -450,6 +452,12 @@ class LibraryRowData {
 
   /// The track's stars are another listener's, not the viewer's.
   final bool othersRating;
+
+  /// The track's library tags, shown on the subtitle line.
+  final List<String> tags;
+
+  /// Whether a selecting listing has the row ticked; null when the listing is not selecting.
+  final bool? selected;
 
   int get stars => track != null && track!.hasRating() ? track!.rating : 0;
 }

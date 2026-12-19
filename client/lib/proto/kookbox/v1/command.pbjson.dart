@@ -313,6 +313,69 @@ const Command$json = {
       '9': 0,
       '10': 'getStats'
     },
+    {
+      '1': 'list_tags',
+      '3': 33,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.ListTags',
+      '9': 0,
+      '10': 'listTags'
+    },
+    {
+      '1': 'create_tag',
+      '3': 34,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.CreateTag',
+      '9': 0,
+      '10': 'createTag'
+    },
+    {
+      '1': 'apply_tags',
+      '3': 35,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.ApplyTags',
+      '9': 0,
+      '10': 'applyTags'
+    },
+    {
+      '1': 'tag_summary',
+      '3': 36,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.TagSummary',
+      '9': 0,
+      '10': 'tagSummary'
+    },
+    {
+      '1': 'rename_tag',
+      '3': 37,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.RenameTag',
+      '9': 0,
+      '10': 'renameTag'
+    },
+    {
+      '1': 'delete_tag',
+      '3': 38,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.DeleteTag',
+      '9': 0,
+      '10': 'deleteTag'
+    },
+    {
+      '1': 'set_tag_seasonal',
+      '3': 39,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.SetTagSeasonal',
+      '9': 0,
+      '10': 'setTagSeasonal'
+    },
   ],
   '8': [
     {'1': 'kind'},
@@ -343,8 +406,15 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     'gLMhYua29va2JveC52MS5MaXN0Q2hhcnRzSABSCmxpc3RDaGFydHMSMwoJZ2V0X2NoYXJ0GB4g'
     'ASgLMhQua29va2JveC52MS5HZXRDaGFydEgAUghnZXRDaGFydBJIChBjbGVhcl9kZWRpY2F0aW'
     '9uGB8gASgLMhsua29va2JveC52MS5DbGVhckRlZGljYXRpb25IAFIPY2xlYXJEZWRpY2F0aW9u'
-    'EjMKCWdldF9zdGF0cxggIAEoCzIULmtvb2tib3gudjEuR2V0U3RhdHNIAFIIZ2V0U3RhdHNCBg'
-    'oEa2luZA==');
+    'EjMKCWdldF9zdGF0cxggIAEoCzIULmtvb2tib3gudjEuR2V0U3RhdHNIAFIIZ2V0U3RhdHMSMw'
+    'oJbGlzdF90YWdzGCEgASgLMhQua29va2JveC52MS5MaXN0VGFnc0gAUghsaXN0VGFncxI2Cgpj'
+    'cmVhdGVfdGFnGCIgASgLMhUua29va2JveC52MS5DcmVhdGVUYWdIAFIJY3JlYXRlVGFnEjYKCm'
+    'FwcGx5X3RhZ3MYIyABKAsyFS5rb29rYm94LnYxLkFwcGx5VGFnc0gAUglhcHBseVRhZ3MSOQoL'
+    'dGFnX3N1bW1hcnkYJCABKAsyFi5rb29rYm94LnYxLlRhZ1N1bW1hcnlIAFIKdGFnU3VtbWFyeR'
+    'I2CgpyZW5hbWVfdGFnGCUgASgLMhUua29va2JveC52MS5SZW5hbWVUYWdIAFIJcmVuYW1lVGFn'
+    'EjYKCmRlbGV0ZV90YWcYJiABKAsyFS5rb29rYm94LnYxLkRlbGV0ZVRhZ0gAUglkZWxldGVUYW'
+    'cSRgoQc2V0X3RhZ19zZWFzb25hbBgnIAEoCzIaLmtvb2tib3gudjEuU2V0VGFnU2Vhc29uYWxI'
+    'AFIOc2V0VGFnU2Vhc29uYWxCBgoEa2luZA==');
 
 @$core.Deprecated('Use joinRoomDescriptor instead')
 const JoinRoom$json = {
@@ -357,6 +427,7 @@ const JoinRoom$json = {
     {'1': 'progress', '3': 5, '4': 1, '5': 8, '10': 'progress'},
     {'1': 'room_events', '3': 6, '4': 1, '5': 8, '10': 'roomEvents'},
     {'1': 'music_added', '3': 7, '4': 1, '5': 8, '10': 'musicAdded'},
+    {'1': 'tags', '3': 8, '4': 1, '5': 8, '10': 'tags'},
   ],
 };
 
@@ -365,7 +436,8 @@ final $typed_data.Uint8List joinRoomDescriptor = $convert.base64Decode(
     'CghKb2luUm9vbRIXCgdyb29tX2lkGAEgASgJUgZyb29tSWQSFAoFZXBvY2gYAiABKAlSBWVwb2'
     'NoEhkKCGxhc3Rfc2VxGAMgASgEUgdsYXN0U2VxEiUKDnBvbGljeV93aW5kb3dzGAQgASgIUg1w'
     'b2xpY3lXaW5kb3dzEhoKCHByb2dyZXNzGAUgASgIUghwcm9ncmVzcxIfCgtyb29tX2V2ZW50cx'
-    'gGIAEoCFIKcm9vbUV2ZW50cxIfCgttdXNpY19hZGRlZBgHIAEoCFIKbXVzaWNBZGRlZA==');
+    'gGIAEoCFIKcm9vbUV2ZW50cxIfCgttdXNpY19hZGRlZBgHIAEoCFIKbXVzaWNBZGRlZBISCgR0'
+    'YWdzGAggASgIUgR0YWdz');
 
 @$core.Deprecated('Use requestDescriptor instead')
 const Request$json = {
@@ -431,6 +503,7 @@ const Search$json = {
       '10': 'filter'
     },
     {'1': 'rated_by', '3': 7, '4': 1, '5': 9, '10': 'ratedBy'},
+    {'1': 'tag', '3': 8, '4': 1, '5': 9, '10': 'tag'},
   ],
 };
 
@@ -439,7 +512,7 @@ final $typed_data.Uint8List searchDescriptor = $convert.base64Decode(
     'CgZTZWFyY2gSFAoFcXVlcnkYASABKAlSBXF1ZXJ5EhIKBHBhZ2UYAiABKA1SBHBhZ2USGwoJcG'
     'FnZV9zaXplGAMgASgNUghwYWdlU2l6ZRIWCgZzb3VyY2UYBCABKAlSBnNvdXJjZRIWCgZtZXJn'
     'ZWQYBSABKAhSBm1lcmdlZBIwCgZmaWx0ZXIYBiABKA4yGC5rb29rYm94LnYxLlNlYXJjaEZpbH'
-    'RlclIGZmlsdGVyEhkKCHJhdGVkX2J5GAcgASgJUgdyYXRlZEJ5');
+    'RlclIGZmlsdGVyEhkKCHJhdGVkX2J5GAcgASgJUgdyYXRlZEJ5EhAKA3RhZxgIIAEoCVIDdGFn');
 
 @$core.Deprecated('Use browseDescriptor instead')
 const Browse$json = {
@@ -465,6 +538,7 @@ const Browse$json = {
       '10': 'filter'
     },
     {'1': 'rated_by', '3': 6, '4': 1, '5': 9, '10': 'ratedBy'},
+    {'1': 'tag', '3': 7, '4': 1, '5': 9, '10': 'tag'},
   ],
 };
 
@@ -473,7 +547,7 @@ final $typed_data.Uint8List browseDescriptor = $convert.base64Decode(
     'CgZCcm93c2USKgoEbm9kZRgBIAEoCzIWLmtvb2tib3gudjEuQnJvd3NlTm9kZVIEbm9kZRIWCg'
     'ZvZmZzZXQYAiABKA1SBm9mZnNldBIUCgVsaW1pdBgDIAEoDVIFbGltaXQSEgoEc2VlaxgEIAEo'
     'CVIEc2VlaxIwCgZmaWx0ZXIYBSABKA4yGC5rb29rYm94LnYxLlNlYXJjaEZpbHRlclIGZmlsdG'
-    'VyEhkKCHJhdGVkX2J5GAYgASgJUgdyYXRlZEJ5');
+    'VyEhkKCHJhdGVkX2J5GAYgASgJUgdyYXRlZEJ5EhAKA3RhZxgHIAEoCVIDdGFn');
 
 @$core.Deprecated('Use browseNodeDescriptor instead')
 const BrowseNode$json = {
@@ -1209,6 +1283,69 @@ const Result$json = {
       '9': 0,
       '10': 'getStats'
     },
+    {
+      '1': 'list_tags',
+      '3': 34,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.ListTagsResult',
+      '9': 0,
+      '10': 'listTags'
+    },
+    {
+      '1': 'create_tag',
+      '3': 35,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.CreateTagResult',
+      '9': 0,
+      '10': 'createTag'
+    },
+    {
+      '1': 'apply_tags',
+      '3': 36,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.ApplyTagsResult',
+      '9': 0,
+      '10': 'applyTags'
+    },
+    {
+      '1': 'tag_summary',
+      '3': 37,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.TagSummaryResult',
+      '9': 0,
+      '10': 'tagSummary'
+    },
+    {
+      '1': 'rename_tag',
+      '3': 38,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.RenameTagResult',
+      '9': 0,
+      '10': 'renameTag'
+    },
+    {
+      '1': 'delete_tag',
+      '3': 39,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.DeleteTagResult',
+      '9': 0,
+      '10': 'deleteTag'
+    },
+    {
+      '1': 'set_tag_seasonal',
+      '3': 40,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.SetTagSeasonalResult',
+      '9': 0,
+      '10': 'setTagSeasonal'
+    },
   ],
   '8': [
     {'1': 'outcome'},
@@ -1243,7 +1380,15 @@ final $typed_data.Uint8List resultDescriptor = $convert.base64Decode(
     'J0GB8gASgLMhoua29va2JveC52MS5HZXRDaGFydFJlc3VsdEgAUghnZXRDaGFydBJOChBjbGVh'
     'cl9kZWRpY2F0aW9uGCAgASgLMiEua29va2JveC52MS5DbGVhckRlZGljYXRpb25SZXN1bHRIAF'
     'IPY2xlYXJEZWRpY2F0aW9uEjkKCWdldF9zdGF0cxghIAEoCzIaLmtvb2tib3gudjEuR2V0U3Rh'
-    'dHNSZXN1bHRIAFIIZ2V0U3RhdHNCCQoHb3V0Y29tZQ==');
+    'dHNSZXN1bHRIAFIIZ2V0U3RhdHMSOQoJbGlzdF90YWdzGCIgASgLMhoua29va2JveC52MS5MaX'
+    'N0VGFnc1Jlc3VsdEgAUghsaXN0VGFncxI8CgpjcmVhdGVfdGFnGCMgASgLMhsua29va2JveC52'
+    'MS5DcmVhdGVUYWdSZXN1bHRIAFIJY3JlYXRlVGFnEjwKCmFwcGx5X3RhZ3MYJCABKAsyGy5rb2'
+    '9rYm94LnYxLkFwcGx5VGFnc1Jlc3VsdEgAUglhcHBseVRhZ3MSPwoLdGFnX3N1bW1hcnkYJSAB'
+    'KAsyHC5rb29rYm94LnYxLlRhZ1N1bW1hcnlSZXN1bHRIAFIKdGFnU3VtbWFyeRI8CgpyZW5hbW'
+    'VfdGFnGCYgASgLMhsua29va2JveC52MS5SZW5hbWVUYWdSZXN1bHRIAFIJcmVuYW1lVGFnEjwK'
+    'CmRlbGV0ZV90YWcYJyABKAsyGy5rb29rYm94LnYxLkRlbGV0ZVRhZ1Jlc3VsdEgAUglkZWxldG'
+    'VUYWcSTAoQc2V0X3RhZ19zZWFzb25hbBgoIAEoCzIgLmtvb2tib3gudjEuU2V0VGFnU2Vhc29u'
+    'YWxSZXN1bHRIAFIOc2V0VGFnU2Vhc29uYWxCCQoHb3V0Y29tZQ==');
 
 @$core.Deprecated('Use joinRoomResultDescriptor instead')
 const JoinRoomResult$json = {
@@ -1512,6 +1657,264 @@ const SetTrackSeasonsResult$json = {
 /// Descriptor for `SetTrackSeasonsResult`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List setTrackSeasonsResultDescriptor =
     $convert.base64Decode('ChVTZXRUcmFja1NlYXNvbnNSZXN1bHQ=');
+
+@$core.Deprecated('Use listTagsDescriptor instead')
+const ListTags$json = {
+  '1': 'ListTags',
+};
+
+/// Descriptor for `ListTags`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List listTagsDescriptor =
+    $convert.base64Decode('CghMaXN0VGFncw==');
+
+@$core.Deprecated('Use listTagsResultDescriptor instead')
+const ListTagsResult$json = {
+  '1': 'ListTagsResult',
+  '2': [
+    {
+      '1': 'tags',
+      '3': 1,
+      '4': 3,
+      '5': 11,
+      '6': '.kookbox.v1.LibraryTag',
+      '10': 'tags'
+    },
+  ],
+};
+
+/// Descriptor for `ListTagsResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List listTagsResultDescriptor = $convert.base64Decode(
+    'Cg5MaXN0VGFnc1Jlc3VsdBIqCgR0YWdzGAEgAygLMhYua29va2JveC52MS5MaWJyYXJ5VGFnUg'
+    'R0YWdz');
+
+@$core.Deprecated('Use libraryTagDescriptor instead')
+const LibraryTag$json = {
+  '1': 'LibraryTag',
+  '2': [
+    {'1': 'name', '3': 1, '4': 1, '5': 9, '10': 'name'},
+    {'1': 'seasonal', '3': 2, '4': 1, '5': 8, '10': 'seasonal'},
+    {'1': 'tracks', '3': 3, '4': 1, '5': 13, '10': 'tracks'},
+  ],
+};
+
+/// Descriptor for `LibraryTag`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List libraryTagDescriptor = $convert.base64Decode(
+    'CgpMaWJyYXJ5VGFnEhIKBG5hbWUYASABKAlSBG5hbWUSGgoIc2Vhc29uYWwYAiABKAhSCHNlYX'
+    'NvbmFsEhYKBnRyYWNrcxgDIAEoDVIGdHJhY2tz');
+
+@$core.Deprecated('Use createTagDescriptor instead')
+const CreateTag$json = {
+  '1': 'CreateTag',
+  '2': [
+    {'1': 'name', '3': 1, '4': 1, '5': 9, '10': 'name'},
+    {'1': 'seasonal', '3': 2, '4': 1, '5': 8, '10': 'seasonal'},
+  ],
+};
+
+/// Descriptor for `CreateTag`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List createTagDescriptor = $convert.base64Decode(
+    'CglDcmVhdGVUYWcSEgoEbmFtZRgBIAEoCVIEbmFtZRIaCghzZWFzb25hbBgCIAEoCFIIc2Vhc2'
+    '9uYWw=');
+
+@$core.Deprecated('Use createTagResultDescriptor instead')
+const CreateTagResult$json = {
+  '1': 'CreateTagResult',
+};
+
+/// Descriptor for `CreateTagResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List createTagResultDescriptor =
+    $convert.base64Decode('Cg9DcmVhdGVUYWdSZXN1bHQ=');
+
+@$core.Deprecated('Use tagTargetDescriptor instead')
+const TagTarget$json = {
+  '1': 'TagTarget',
+  '2': [
+    {
+      '1': 'track',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.TrackRef',
+      '9': 0,
+      '10': 'track'
+    },
+    {
+      '1': 'node',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.BrowseNode',
+      '9': 0,
+      '10': 'node'
+    },
+  ],
+  '8': [
+    {'1': 'target'},
+  ],
+};
+
+/// Descriptor for `TagTarget`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List tagTargetDescriptor = $convert.base64Decode(
+    'CglUYWdUYXJnZXQSLAoFdHJhY2sYASABKAsyFC5rb29rYm94LnYxLlRyYWNrUmVmSABSBXRyYW'
+    'NrEiwKBG5vZGUYAiABKAsyFi5rb29rYm94LnYxLkJyb3dzZU5vZGVIAFIEbm9kZUIICgZ0YXJn'
+    'ZXQ=');
+
+@$core.Deprecated('Use applyTagsDescriptor instead')
+const ApplyTags$json = {
+  '1': 'ApplyTags',
+  '2': [
+    {
+      '1': 'targets',
+      '3': 1,
+      '4': 3,
+      '5': 11,
+      '6': '.kookbox.v1.TagTarget',
+      '10': 'targets'
+    },
+    {'1': 'add', '3': 2, '4': 3, '5': 9, '10': 'add'},
+    {'1': 'remove', '3': 3, '4': 3, '5': 9, '10': 'remove'},
+  ],
+};
+
+/// Descriptor for `ApplyTags`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List applyTagsDescriptor = $convert.base64Decode(
+    'CglBcHBseVRhZ3MSLwoHdGFyZ2V0cxgBIAMoCzIVLmtvb2tib3gudjEuVGFnVGFyZ2V0Ugd0YX'
+    'JnZXRzEhAKA2FkZBgCIAMoCVIDYWRkEhYKBnJlbW92ZRgDIAMoCVIGcmVtb3Zl');
+
+@$core.Deprecated('Use applyTagsResultDescriptor instead')
+const ApplyTagsResult$json = {
+  '1': 'ApplyTagsResult',
+  '2': [
+    {'1': 'tracks', '3': 1, '4': 1, '5': 13, '10': 'tracks'},
+  ],
+};
+
+/// Descriptor for `ApplyTagsResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List applyTagsResultDescriptor = $convert
+    .base64Decode('Cg9BcHBseVRhZ3NSZXN1bHQSFgoGdHJhY2tzGAEgASgNUgZ0cmFja3M=');
+
+@$core.Deprecated('Use tagSummaryDescriptor instead')
+const TagSummary$json = {
+  '1': 'TagSummary',
+  '2': [
+    {
+      '1': 'targets',
+      '3': 1,
+      '4': 3,
+      '5': 11,
+      '6': '.kookbox.v1.TagTarget',
+      '10': 'targets'
+    },
+  ],
+};
+
+/// Descriptor for `TagSummary`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List tagSummaryDescriptor = $convert.base64Decode(
+    'CgpUYWdTdW1tYXJ5Ei8KB3RhcmdldHMYASADKAsyFS5rb29rYm94LnYxLlRhZ1RhcmdldFIHdG'
+    'FyZ2V0cw==');
+
+@$core.Deprecated('Use tagSummaryResultDescriptor instead')
+const TagSummaryResult$json = {
+  '1': 'TagSummaryResult',
+  '2': [
+    {'1': 'tracks', '3': 1, '4': 1, '5': 13, '10': 'tracks'},
+    {
+      '1': 'tags',
+      '3': 2,
+      '4': 3,
+      '5': 11,
+      '6': '.kookbox.v1.TagCount',
+      '10': 'tags'
+    },
+  ],
+};
+
+/// Descriptor for `TagSummaryResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List tagSummaryResultDescriptor = $convert.base64Decode(
+    'ChBUYWdTdW1tYXJ5UmVzdWx0EhYKBnRyYWNrcxgBIAEoDVIGdHJhY2tzEigKBHRhZ3MYAiADKA'
+    'syFC5rb29rYm94LnYxLlRhZ0NvdW50UgR0YWdz');
+
+@$core.Deprecated('Use tagCountDescriptor instead')
+const TagCount$json = {
+  '1': 'TagCount',
+  '2': [
+    {'1': 'name', '3': 1, '4': 1, '5': 9, '10': 'name'},
+    {'1': 'tracks', '3': 2, '4': 1, '5': 13, '10': 'tracks'},
+  ],
+};
+
+/// Descriptor for `TagCount`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List tagCountDescriptor = $convert.base64Decode(
+    'CghUYWdDb3VudBISCgRuYW1lGAEgASgJUgRuYW1lEhYKBnRyYWNrcxgCIAEoDVIGdHJhY2tz');
+
+@$core.Deprecated('Use renameTagDescriptor instead')
+const RenameTag$json = {
+  '1': 'RenameTag',
+  '2': [
+    {'1': 'from', '3': 1, '4': 1, '5': 9, '10': 'from'},
+    {'1': 'to', '3': 2, '4': 1, '5': 9, '10': 'to'},
+  ],
+};
+
+/// Descriptor for `RenameTag`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List renameTagDescriptor = $convert.base64Decode(
+    'CglSZW5hbWVUYWcSEgoEZnJvbRgBIAEoCVIEZnJvbRIOCgJ0bxgCIAEoCVICdG8=');
+
+@$core.Deprecated('Use renameTagResultDescriptor instead')
+const RenameTagResult$json = {
+  '1': 'RenameTagResult',
+  '2': [
+    {'1': 'merged', '3': 1, '4': 1, '5': 8, '10': 'merged'},
+  ],
+};
+
+/// Descriptor for `RenameTagResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List renameTagResultDescriptor = $convert
+    .base64Decode('Cg9SZW5hbWVUYWdSZXN1bHQSFgoGbWVyZ2VkGAEgASgIUgZtZXJnZWQ=');
+
+@$core.Deprecated('Use deleteTagDescriptor instead')
+const DeleteTag$json = {
+  '1': 'DeleteTag',
+  '2': [
+    {'1': 'name', '3': 1, '4': 1, '5': 9, '10': 'name'},
+  ],
+};
+
+/// Descriptor for `DeleteTag`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List deleteTagDescriptor =
+    $convert.base64Decode('CglEZWxldGVUYWcSEgoEbmFtZRgBIAEoCVIEbmFtZQ==');
+
+@$core.Deprecated('Use deleteTagResultDescriptor instead')
+const DeleteTagResult$json = {
+  '1': 'DeleteTagResult',
+};
+
+/// Descriptor for `DeleteTagResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List deleteTagResultDescriptor =
+    $convert.base64Decode('Cg9EZWxldGVUYWdSZXN1bHQ=');
+
+@$core.Deprecated('Use setTagSeasonalDescriptor instead')
+const SetTagSeasonal$json = {
+  '1': 'SetTagSeasonal',
+  '2': [
+    {'1': 'name', '3': 1, '4': 1, '5': 9, '10': 'name'},
+    {'1': 'seasonal', '3': 2, '4': 1, '5': 8, '10': 'seasonal'},
+  ],
+};
+
+/// Descriptor for `SetTagSeasonal`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List setTagSeasonalDescriptor = $convert.base64Decode(
+    'Cg5TZXRUYWdTZWFzb25hbBISCgRuYW1lGAEgASgJUgRuYW1lEhoKCHNlYXNvbmFsGAIgASgIUg'
+    'hzZWFzb25hbA==');
+
+@$core.Deprecated('Use setTagSeasonalResultDescriptor instead')
+const SetTagSeasonalResult$json = {
+  '1': 'SetTagSeasonalResult',
+};
+
+/// Descriptor for `SetTagSeasonalResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List setTagSeasonalResultDescriptor =
+    $convert.base64Decode('ChRTZXRUYWdTZWFzb25hbFJlc3VsdA==');
 
 @$core.Deprecated('Use searchResultDescriptor instead')
 const SearchResult$json = {

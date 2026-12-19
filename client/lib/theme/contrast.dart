@@ -7,12 +7,24 @@ import 'tokens.dart';
 
 @immutable
 class ContrastLayer {
-  const ContrastLayer(this.key, [this.alpha = 1]);
+  const ContrastLayer(this.key, [this.alpha = 1, this.mix]);
 
   final String key;
   final double alpha;
 
-  Map<String, Object> toJson() => {'key': key, 'alpha': alpha};
+  /// Lerps [key] toward another token by a fraction before painting.
+  final (String, double)? mix;
+
+  Color color(ThemeTokens t) => switch (mix) {
+    (final k, final f) => Color.lerp(t.color(key), t.color(k), f)!,
+    null => t.color(key),
+  };
+
+  Map<String, Object> toJson() => {
+    'key': key,
+    'alpha': alpha,
+    if (mix case (final k, final f)) 'mix': {'key': k, 't': f},
+  };
 }
 
 /// Text or a UI part ([fg]) over [layers] painted back to front on the opaque [base].
@@ -32,22 +44,27 @@ class ContrastPair {
   final List<ContrastLayer> layers;
   final double min;
 
-  Iterable<String> get keys => [fg.key, base, for (final l in layers) l.key];
+  Iterable<String> get keys => [
+    fg.key,
+    ?fg.mix?.$1,
+    base,
+    for (final l in layers) ...[l.key, ?l.mix?.$1],
+  ];
 
   (Color, Color) painted(ThemeTokens t) {
     var under = _over(t.color(base).withValues(alpha: 1), 1, (0, 0, 0));
     for (final l in layers) {
-      under = _over(t.color(l.key), l.alpha, under);
+      under = _over(l.color(t), l.alpha, under);
     }
-    final fgc = _over(t.color(fg.key), fg.alpha, under);
+    final fgc = _over(fg.color(t), fg.alpha, under);
     Color c(_Rgb v) => Color.from(alpha: 1, red: v.$1, green: v.$2, blue: v.$3);
     return (c(fgc), c(under));
   }
 
   double ratio(ThemeTokens t) => compositeRatio(
     t.color(base),
-    [for (final l in layers) (t.color(l.key), l.alpha)],
-    (t.color(fg.key), fg.alpha),
+    [for (final l in layers) (l.color(t), l.alpha)],
+    (fg.color(t), fg.alpha),
   );
 
   Map<String, Object> toJson() => {

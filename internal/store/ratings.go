@@ -48,19 +48,23 @@ type RateTarget struct {
 	Loose       bool
 }
 
-func (t RateTarget) cond() (string, []any) {
+func (t RateTarget) cond() (string, []any) { return t.condAs("") }
+
+// condAs suffixes the parameter names with k so several targets can share one statement.
+func (t RateTarget) condAs(k string) (string, []any) {
+	target, src, ref := "target"+k, "tsource"+k, "tref"+k
 	switch {
 	case t.TrackSource == localSource:
-		return `t.id = :target AND t.source = 'local'`, []any{sql.Named("target", t.TrackID)}
+		return `t.id = :` + target + ` AND t.source = 'local'`, []any{sql.Named(target, t.TrackID)}
 	case t.TrackSource != "":
-		return `t.source = :tsource AND t.source_ref = :tref`, []any{sql.Named("tsource", t.TrackSource), sql.Named("tref", t.TrackRef)}
+		return `t.source = :` + src + ` AND t.source_ref = :` + ref, []any{sql.Named(src, t.TrackSource), sql.Named(ref, t.TrackRef)}
 	case t.AlbumID != 0:
-		return `t.album_id = :target`, []any{sql.Named("target", t.AlbumID)}
+		return `t.album_id = :` + target, []any{sql.Named(target, t.AlbumID)}
 	case t.Loose:
-		return `t.artist_id = :target AND t.album_id IS NULL`, []any{sql.Named("target", t.ArtistID)}
+		return `t.artist_id = :` + target + ` AND t.album_id IS NULL`, []any{sql.Named(target, t.ArtistID)}
 	default:
-		return `((t.artist_id = :target AND t.album_id IS NULL)
-    OR t.album_id IN (SELECT al.id FROM albums al WHERE al.artist_id = :target))`, []any{sql.Named("target", t.ArtistID)}
+		return `((t.artist_id = :` + target + ` AND t.album_id IS NULL)
+    OR t.album_id IN (SELECT al.id FROM albums al WHERE al.artist_id = :` + target + `))`, []any{sql.Named(target, t.ArtistID)}
 	}
 }
 

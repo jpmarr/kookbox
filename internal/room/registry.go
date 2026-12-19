@@ -147,6 +147,15 @@ func (g *Registry) MusicAdded(added *kookboxv1.MusicAdded) {
 	}
 }
 
+// TagsChanged tells every room the library's tags changed.
+func (g *Registry) TagsChanged() {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	for _, r := range g.rooms {
+		r.TagsChanged()
+	}
+}
+
 // MemberChanged tells a room, or every room for 0, that one of its members changed.
 func (g *Registry) MemberChanged(roomID int64, userID string) {
 	g.mu.RLock()

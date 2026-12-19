@@ -305,7 +305,9 @@ type Track struct {
 	// Library tracks only.
 	AddedUnixMs *int64 `protobuf:"varint,9,opt,name=added_unix_ms,json=addedUnixMs,proto3,oneof" json:"added_unix_ms,omitempty"`
 	// Library tracks only: the caller's stars, or rated_by's when the listing asked for them; unset when unrated.
-	Rating        *uint32 `protobuf:"varint,10,opt,name=rating,proto3,oneof" json:"rating,omitempty"`
+	Rating *uint32 `protobuf:"varint,10,opt,name=rating,proto3,oneof" json:"rating,omitempty"`
+	// Library tracks only: the track's library tags, sorted.
+	Tags          []string `protobuf:"bytes,11,rep,name=tags,proto3" json:"tags,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -408,6 +410,13 @@ func (x *Track) GetRating() uint32 {
 		return *x.Rating
 	}
 	return 0
+}
+
+func (x *Track) GetTags() []string {
+	if x != nil {
+		return x.Tags
+	}
+	return nil
 }
 
 type QueueEntry struct {
@@ -1297,7 +1306,8 @@ func (x *EventSpan) GetEndsLocal() string {
 }
 
 // An event overlay. While active, patch_json overrides room tokens (higher priority wins), fx are added, and
-// tracks with one of season_tags join the filler; season_share (0-100) is how often a filler draw prefers them.
+// tracks held back by a seasonal library tag join the filler when season_tags names it; season_share (0-100) is how
+// often a filler draw prefers tracks carrying any of season_tags.
 type RoomEvent struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	Id          string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -1444,7 +1454,7 @@ func (*RoomEvent_Once) isRoomEvent_Schedule() {}
 
 func (*RoomEvent_Yearly) isRoomEvent_Schedule() {}
 
-// A track plays as filler only while tag belongs to an active event or today is in window.
+// Deprecated: seasonal tracks are library tags marked seasonal; SetTrackSeasons is rejected.
 type TrackSeason struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Tag           string                 `protobuf:"bytes,1,opt,name=tag,proto3" json:"tag,omitempty"`
@@ -1508,7 +1518,7 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"\x02id\x18\x02 \x01(\tR\x02id\"2\n" +
 	"\bAlbumRef\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\"\xbd\x02\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"\xd1\x02\n" +
 	"\x05Track\x12&\n" +
 	"\x03ref\x18\x01 \x01(\v2\x14.kookbox.v1.TrackRefR\x03ref\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x16\n" +
@@ -1521,7 +1531,8 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"\aalso_on\x18\b \x03(\tR\x06alsoOn\x12'\n" +
 	"\radded_unix_ms\x18\t \x01(\x03H\x00R\vaddedUnixMs\x88\x01\x01\x12\x1b\n" +
 	"\x06rating\x18\n" +
-	" \x01(\rH\x01R\x06rating\x88\x01\x01B\x10\n" +
+	" \x01(\rH\x01R\x06rating\x88\x01\x01\x12\x12\n" +
+	"\x04tags\x18\v \x03(\tR\x04tagsB\x10\n" +
 	"\x0e_added_unix_msB\t\n" +
 	"\a_rating\"\xd0\x04\n" +
 	"\n" +

@@ -40,6 +40,8 @@ message Event {
     MyRating my_rating = 29;
     // Zero seq, not replayed; only for clients that set JoinRoom.music_added.
     MusicAdded music_added = 30;
+    // Zero seq, not replayed; only for clients that set JoinRoom.tags: refetch tags and tagged listings.
+    TagsChanged tags_changed = 31;
   }
 }
 
@@ -88,6 +90,8 @@ message MemberChanged {
 }
 
 message RoomEventsChanged {}
+
+message TagsChanged {}
 
 // Tracks newly in the local library; album and artist are set when they all share one.
 message MusicAdded {

@@ -45,6 +45,13 @@ enum Command_Kind {
   getChart,
   clearDedication,
   getStats,
+  listTags,
+  createTag,
+  applyTags,
+  tagSummary,
+  renameTag,
+  deleteTag,
+  setTagSeasonal,
   notSet
 }
 
@@ -73,6 +80,13 @@ class Command extends $pb.GeneratedMessage {
     GetChart? getChart,
     ClearDedication? clearDedication,
     GetStats? getStats,
+    ListTags? listTags,
+    CreateTag? createTag,
+    ApplyTags? applyTags,
+    TagSummary? tagSummary,
+    RenameTag? renameTag,
+    DeleteTag? deleteTag,
+    SetTagSeasonal? setTagSeasonal,
   }) {
     final result = Command._();
     if (id != null) result.id = id;
@@ -98,6 +112,13 @@ class Command extends $pb.GeneratedMessage {
     if (getChart != null) result.getChart = getChart;
     if (clearDedication != null) result.clearDedication = clearDedication;
     if (getStats != null) result.getStats = getStats;
+    if (listTags != null) result.listTags = listTags;
+    if (createTag != null) result.createTag = createTag;
+    if (applyTags != null) result.applyTags = applyTags;
+    if (tagSummary != null) result.tagSummary = tagSummary;
+    if (renameTag != null) result.renameTag = renameTag;
+    if (deleteTag != null) result.deleteTag = deleteTag;
+    if (setTagSeasonal != null) result.setTagSeasonal = setTagSeasonal;
     return result;
   }
 
@@ -133,6 +154,13 @@ class Command extends $pb.GeneratedMessage {
     30: Command_Kind.getChart,
     31: Command_Kind.clearDedication,
     32: Command_Kind.getStats,
+    33: Command_Kind.listTags,
+    34: Command_Kind.createTag,
+    35: Command_Kind.applyTags,
+    36: Command_Kind.tagSummary,
+    37: Command_Kind.renameTag,
+    38: Command_Kind.deleteTag,
+    39: Command_Kind.setTagSeasonal,
     0: Command_Kind.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -161,7 +189,14 @@ class Command extends $pb.GeneratedMessage {
       29,
       30,
       31,
-      32
+      32,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39
     ])
     ..aOS(1, _omitFieldNames ? '' : 'id')
     ..aOM<JoinRoom>(10, _omitFieldNames ? '' : 'joinRoom',
@@ -208,6 +243,20 @@ class Command extends $pb.GeneratedMessage {
         subBuilder: ClearDedication.$_createMessage)
     ..aOM<GetStats>(32, _omitFieldNames ? '' : 'getStats',
         subBuilder: GetStats.$_createMessage)
+    ..aOM<ListTags>(33, _omitFieldNames ? '' : 'listTags',
+        subBuilder: ListTags.$_createMessage)
+    ..aOM<CreateTag>(34, _omitFieldNames ? '' : 'createTag',
+        subBuilder: CreateTag.$_createMessage)
+    ..aOM<ApplyTags>(35, _omitFieldNames ? '' : 'applyTags',
+        subBuilder: ApplyTags.$_createMessage)
+    ..aOM<TagSummary>(36, _omitFieldNames ? '' : 'tagSummary',
+        subBuilder: TagSummary.$_createMessage)
+    ..aOM<RenameTag>(37, _omitFieldNames ? '' : 'renameTag',
+        subBuilder: RenameTag.$_createMessage)
+    ..aOM<DeleteTag>(38, _omitFieldNames ? '' : 'deleteTag',
+        subBuilder: DeleteTag.$_createMessage)
+    ..aOM<SetTagSeasonal>(39, _omitFieldNames ? '' : 'setTagSeasonal',
+        subBuilder: SetTagSeasonal.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -252,6 +301,13 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(30)
   @$pb.TagNumber(31)
   @$pb.TagNumber(32)
+  @$pb.TagNumber(33)
+  @$pb.TagNumber(34)
+  @$pb.TagNumber(35)
+  @$pb.TagNumber(36)
+  @$pb.TagNumber(37)
+  @$pb.TagNumber(38)
+  @$pb.TagNumber(39)
   Command_Kind whichKind() => _Command_KindByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -275,6 +331,13 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(30)
   @$pb.TagNumber(31)
   @$pb.TagNumber(32)
+  @$pb.TagNumber(33)
+  @$pb.TagNumber(34)
+  @$pb.TagNumber(35)
+  @$pb.TagNumber(36)
+  @$pb.TagNumber(37)
+  @$pb.TagNumber(38)
+  @$pb.TagNumber(39)
   void clearKind() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -462,6 +525,7 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(25)
   ListRoomEvents ensureListRoomEvents() => $_ensure(16);
 
+  /// Deprecated: always INVALID; tag tracks with ApplyTags instead.
   @$pb.TagNumber(26)
   SetTrackSeasons get setTrackSeasons => $_getN(17);
   @$pb.TagNumber(26)
@@ -527,6 +591,83 @@ class Command extends $pb.GeneratedMessage {
   void clearGetStats() => $_clearField(32);
   @$pb.TagNumber(32)
   GetStats ensureGetStats() => $_ensure(22);
+
+  @$pb.TagNumber(33)
+  ListTags get listTags => $_getN(23);
+  @$pb.TagNumber(33)
+  set listTags(ListTags value) => $_setField(33, value);
+  @$pb.TagNumber(33)
+  $core.bool hasListTags() => $_has(23);
+  @$pb.TagNumber(33)
+  void clearListTags() => $_clearField(33);
+  @$pb.TagNumber(33)
+  ListTags ensureListTags() => $_ensure(23);
+
+  @$pb.TagNumber(34)
+  CreateTag get createTag => $_getN(24);
+  @$pb.TagNumber(34)
+  set createTag(CreateTag value) => $_setField(34, value);
+  @$pb.TagNumber(34)
+  $core.bool hasCreateTag() => $_has(24);
+  @$pb.TagNumber(34)
+  void clearCreateTag() => $_clearField(34);
+  @$pb.TagNumber(34)
+  CreateTag ensureCreateTag() => $_ensure(24);
+
+  @$pb.TagNumber(35)
+  ApplyTags get applyTags => $_getN(25);
+  @$pb.TagNumber(35)
+  set applyTags(ApplyTags value) => $_setField(35, value);
+  @$pb.TagNumber(35)
+  $core.bool hasApplyTags() => $_has(25);
+  @$pb.TagNumber(35)
+  void clearApplyTags() => $_clearField(35);
+  @$pb.TagNumber(35)
+  ApplyTags ensureApplyTags() => $_ensure(25);
+
+  @$pb.TagNumber(36)
+  TagSummary get tagSummary => $_getN(26);
+  @$pb.TagNumber(36)
+  set tagSummary(TagSummary value) => $_setField(36, value);
+  @$pb.TagNumber(36)
+  $core.bool hasTagSummary() => $_has(26);
+  @$pb.TagNumber(36)
+  void clearTagSummary() => $_clearField(36);
+  @$pb.TagNumber(36)
+  TagSummary ensureTagSummary() => $_ensure(26);
+
+  @$pb.TagNumber(37)
+  RenameTag get renameTag => $_getN(27);
+  @$pb.TagNumber(37)
+  set renameTag(RenameTag value) => $_setField(37, value);
+  @$pb.TagNumber(37)
+  $core.bool hasRenameTag() => $_has(27);
+  @$pb.TagNumber(37)
+  void clearRenameTag() => $_clearField(37);
+  @$pb.TagNumber(37)
+  RenameTag ensureRenameTag() => $_ensure(27);
+
+  @$pb.TagNumber(38)
+  DeleteTag get deleteTag => $_getN(28);
+  @$pb.TagNumber(38)
+  set deleteTag(DeleteTag value) => $_setField(38, value);
+  @$pb.TagNumber(38)
+  $core.bool hasDeleteTag() => $_has(28);
+  @$pb.TagNumber(38)
+  void clearDeleteTag() => $_clearField(38);
+  @$pb.TagNumber(38)
+  DeleteTag ensureDeleteTag() => $_ensure(28);
+
+  @$pb.TagNumber(39)
+  SetTagSeasonal get setTagSeasonal => $_getN(29);
+  @$pb.TagNumber(39)
+  set setTagSeasonal(SetTagSeasonal value) => $_setField(39, value);
+  @$pb.TagNumber(39)
+  $core.bool hasSetTagSeasonal() => $_has(29);
+  @$pb.TagNumber(39)
+  void clearSetTagSeasonal() => $_clearField(39);
+  @$pb.TagNumber(39)
+  SetTagSeasonal ensureSetTagSeasonal() => $_ensure(29);
 }
 
 /// An empty epoch or a zero last_seq asks for a Snapshot.
@@ -541,6 +682,7 @@ class JoinRoom extends $pb.GeneratedMessage {
     $core.bool? progress,
     $core.bool? roomEvents,
     $core.bool? musicAdded,
+    $core.bool? tags,
   }) {
     final result = JoinRoom._();
     if (roomId != null) result.roomId = roomId;
@@ -550,6 +692,7 @@ class JoinRoom extends $pb.GeneratedMessage {
     if (progress != null) result.progress = progress;
     if (roomEvents != null) result.roomEvents = roomEvents;
     if (musicAdded != null) result.musicAdded = musicAdded;
+    if (tags != null) result.tags = tags;
     return result;
   }
 
@@ -574,6 +717,7 @@ class JoinRoom extends $pb.GeneratedMessage {
     ..aOB(5, _omitFieldNames ? '' : 'progress')
     ..aOB(6, _omitFieldNames ? '' : 'roomEvents')
     ..aOB(7, _omitFieldNames ? '' : 'musicAdded')
+    ..aOB(8, _omitFieldNames ? '' : 'tags')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -659,6 +803,16 @@ class JoinRoom extends $pb.GeneratedMessage {
   $core.bool hasMusicAdded() => $_has(6);
   @$pb.TagNumber(7)
   void clearMusicAdded() => $_clearField(7);
+
+  /// Opts in to TagsChanged.
+  @$pb.TagNumber(8)
+  $core.bool get tags => $_getBF(7);
+  @$pb.TagNumber(8)
+  set tags($core.bool value) => $_setBool(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasTags() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearTags() => $_clearField(8);
 }
 
 enum Request_Target { track, album, notSet }
@@ -807,6 +961,7 @@ class Search extends $pb.GeneratedMessage {
     $core.bool? merged,
     SearchFilter? filter,
     $core.String? ratedBy,
+    $core.String? tag,
   }) {
     final result = Search._();
     if (query != null) result.query = query;
@@ -816,6 +971,7 @@ class Search extends $pb.GeneratedMessage {
     if (merged != null) result.merged = merged;
     if (filter != null) result.filter = filter;
     if (ratedBy != null) result.ratedBy = ratedBy;
+    if (tag != null) result.tag = tag;
     return result;
   }
 
@@ -840,6 +996,7 @@ class Search extends $pb.GeneratedMessage {
     ..aE<SearchFilter>(6, _omitFieldNames ? '' : 'filter',
         enumValues: SearchFilter.values)
     ..aOS(7, _omitFieldNames ? '' : 'ratedBy')
+    ..aOS(8, _omitFieldNames ? '' : 'tag')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -930,6 +1087,16 @@ class Search extends $pb.GeneratedMessage {
   $core.bool hasRatedBy() => $_has(6);
   @$pb.TagNumber(7)
   void clearRatedBy() => $_clearField(7);
+
+  /// Keeps only library tracks carrying this tag; the query may then be empty.
+  @$pb.TagNumber(8)
+  $core.String get tag => $_getSZ(7);
+  @$pb.TagNumber(8)
+  set tag($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasTag() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearTag() => $_clearField(8);
 }
 
 /// Lists the library's artists, an artist's albums and loose tracks, or an album's tracks.
@@ -941,6 +1108,7 @@ class Browse extends $pb.GeneratedMessage {
     $core.String? seek,
     SearchFilter? filter,
     $core.String? ratedBy,
+    $core.String? tag,
   }) {
     final result = Browse._();
     if (node != null) result.node = node;
@@ -949,6 +1117,7 @@ class Browse extends $pb.GeneratedMessage {
     if (seek != null) result.seek = seek;
     if (filter != null) result.filter = filter;
     if (ratedBy != null) result.ratedBy = ratedBy;
+    if (tag != null) result.tag = tag;
     return result;
   }
 
@@ -973,6 +1142,7 @@ class Browse extends $pb.GeneratedMessage {
     ..aE<SearchFilter>(5, _omitFieldNames ? '' : 'filter',
         enumValues: SearchFilter.values)
     ..aOS(6, _omitFieldNames ? '' : 'ratedBy')
+    ..aOS(7, _omitFieldNames ? '' : 'tag')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1054,6 +1224,16 @@ class Browse extends $pb.GeneratedMessage {
   $core.bool hasRatedBy() => $_has(5);
   @$pb.TagNumber(6)
   void clearRatedBy() => $_clearField(6);
+
+  /// Keeps only nodes and tracks with a track carrying this tag.
+  @$pb.TagNumber(7)
+  $core.String get tag => $_getSZ(6);
+  @$pb.TagNumber(7)
+  set tag($core.String value) => $_setString(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasTag() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearTag() => $_clearField(7);
 }
 
 /// An empty ARTIST id is the unknown artist. A LOOSE node is an artist's tracks without an album; its id is the artist's.
@@ -2859,6 +3039,13 @@ enum Result_Outcome {
   getChart,
   clearDedication,
   getStats,
+  listTags,
+  createTag,
+  applyTags,
+  tagSummary,
+  renameTag,
+  deleteTag,
+  setTagSeasonal,
   notSet
 }
 
@@ -2888,6 +3075,13 @@ class Result extends $pb.GeneratedMessage {
     GetChartResult? getChart,
     ClearDedicationResult? clearDedication,
     GetStatsResult? getStats,
+    ListTagsResult? listTags,
+    CreateTagResult? createTag,
+    ApplyTagsResult? applyTags,
+    TagSummaryResult? tagSummary,
+    RenameTagResult? renameTag,
+    DeleteTagResult? deleteTag,
+    SetTagSeasonalResult? setTagSeasonal,
   }) {
     final result = Result._();
     if (commandId != null) result.commandId = commandId;
@@ -2914,6 +3108,13 @@ class Result extends $pb.GeneratedMessage {
     if (getChart != null) result.getChart = getChart;
     if (clearDedication != null) result.clearDedication = clearDedication;
     if (getStats != null) result.getStats = getStats;
+    if (listTags != null) result.listTags = listTags;
+    if (createTag != null) result.createTag = createTag;
+    if (applyTags != null) result.applyTags = applyTags;
+    if (tagSummary != null) result.tagSummary = tagSummary;
+    if (renameTag != null) result.renameTag = renameTag;
+    if (deleteTag != null) result.deleteTag = deleteTag;
+    if (setTagSeasonal != null) result.setTagSeasonal = setTagSeasonal;
     return result;
   }
 
@@ -2950,6 +3151,13 @@ class Result extends $pb.GeneratedMessage {
     31: Result_Outcome.getChart,
     32: Result_Outcome.clearDedication,
     33: Result_Outcome.getStats,
+    34: Result_Outcome.listTags,
+    35: Result_Outcome.createTag,
+    36: Result_Outcome.applyTags,
+    37: Result_Outcome.tagSummary,
+    38: Result_Outcome.renameTag,
+    39: Result_Outcome.deleteTag,
+    40: Result_Outcome.setTagSeasonal,
     0: Result_Outcome.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -2979,7 +3187,14 @@ class Result extends $pb.GeneratedMessage {
       30,
       31,
       32,
-      33
+      33,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39,
+      40
     ])
     ..aOS(1, _omitFieldNames ? '' : 'commandId')
     ..aOM<Error>(10, _omitFieldNames ? '' : 'error',
@@ -3028,6 +3243,20 @@ class Result extends $pb.GeneratedMessage {
         subBuilder: ClearDedicationResult.$_createMessage)
     ..aOM<GetStatsResult>(33, _omitFieldNames ? '' : 'getStats',
         subBuilder: GetStatsResult.$_createMessage)
+    ..aOM<ListTagsResult>(34, _omitFieldNames ? '' : 'listTags',
+        subBuilder: ListTagsResult.$_createMessage)
+    ..aOM<CreateTagResult>(35, _omitFieldNames ? '' : 'createTag',
+        subBuilder: CreateTagResult.$_createMessage)
+    ..aOM<ApplyTagsResult>(36, _omitFieldNames ? '' : 'applyTags',
+        subBuilder: ApplyTagsResult.$_createMessage)
+    ..aOM<TagSummaryResult>(37, _omitFieldNames ? '' : 'tagSummary',
+        subBuilder: TagSummaryResult.$_createMessage)
+    ..aOM<RenameTagResult>(38, _omitFieldNames ? '' : 'renameTag',
+        subBuilder: RenameTagResult.$_createMessage)
+    ..aOM<DeleteTagResult>(39, _omitFieldNames ? '' : 'deleteTag',
+        subBuilder: DeleteTagResult.$_createMessage)
+    ..aOM<SetTagSeasonalResult>(40, _omitFieldNames ? '' : 'setTagSeasonal',
+        subBuilder: SetTagSeasonalResult.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3073,6 +3302,13 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(31)
   @$pb.TagNumber(32)
   @$pb.TagNumber(33)
+  @$pb.TagNumber(34)
+  @$pb.TagNumber(35)
+  @$pb.TagNumber(36)
+  @$pb.TagNumber(37)
+  @$pb.TagNumber(38)
+  @$pb.TagNumber(39)
+  @$pb.TagNumber(40)
   Result_Outcome whichOutcome() => _Result_OutcomeByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -3097,6 +3333,13 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(31)
   @$pb.TagNumber(32)
   @$pb.TagNumber(33)
+  @$pb.TagNumber(34)
+  @$pb.TagNumber(35)
+  @$pb.TagNumber(36)
+  @$pb.TagNumber(37)
+  @$pb.TagNumber(38)
+  @$pb.TagNumber(39)
+  @$pb.TagNumber(40)
   void clearOutcome() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -3360,6 +3603,83 @@ class Result extends $pb.GeneratedMessage {
   void clearGetStats() => $_clearField(33);
   @$pb.TagNumber(33)
   GetStatsResult ensureGetStats() => $_ensure(23);
+
+  @$pb.TagNumber(34)
+  ListTagsResult get listTags => $_getN(24);
+  @$pb.TagNumber(34)
+  set listTags(ListTagsResult value) => $_setField(34, value);
+  @$pb.TagNumber(34)
+  $core.bool hasListTags() => $_has(24);
+  @$pb.TagNumber(34)
+  void clearListTags() => $_clearField(34);
+  @$pb.TagNumber(34)
+  ListTagsResult ensureListTags() => $_ensure(24);
+
+  @$pb.TagNumber(35)
+  CreateTagResult get createTag => $_getN(25);
+  @$pb.TagNumber(35)
+  set createTag(CreateTagResult value) => $_setField(35, value);
+  @$pb.TagNumber(35)
+  $core.bool hasCreateTag() => $_has(25);
+  @$pb.TagNumber(35)
+  void clearCreateTag() => $_clearField(35);
+  @$pb.TagNumber(35)
+  CreateTagResult ensureCreateTag() => $_ensure(25);
+
+  @$pb.TagNumber(36)
+  ApplyTagsResult get applyTags => $_getN(26);
+  @$pb.TagNumber(36)
+  set applyTags(ApplyTagsResult value) => $_setField(36, value);
+  @$pb.TagNumber(36)
+  $core.bool hasApplyTags() => $_has(26);
+  @$pb.TagNumber(36)
+  void clearApplyTags() => $_clearField(36);
+  @$pb.TagNumber(36)
+  ApplyTagsResult ensureApplyTags() => $_ensure(26);
+
+  @$pb.TagNumber(37)
+  TagSummaryResult get tagSummary => $_getN(27);
+  @$pb.TagNumber(37)
+  set tagSummary(TagSummaryResult value) => $_setField(37, value);
+  @$pb.TagNumber(37)
+  $core.bool hasTagSummary() => $_has(27);
+  @$pb.TagNumber(37)
+  void clearTagSummary() => $_clearField(37);
+  @$pb.TagNumber(37)
+  TagSummaryResult ensureTagSummary() => $_ensure(27);
+
+  @$pb.TagNumber(38)
+  RenameTagResult get renameTag => $_getN(28);
+  @$pb.TagNumber(38)
+  set renameTag(RenameTagResult value) => $_setField(38, value);
+  @$pb.TagNumber(38)
+  $core.bool hasRenameTag() => $_has(28);
+  @$pb.TagNumber(38)
+  void clearRenameTag() => $_clearField(38);
+  @$pb.TagNumber(38)
+  RenameTagResult ensureRenameTag() => $_ensure(28);
+
+  @$pb.TagNumber(39)
+  DeleteTagResult get deleteTag => $_getN(29);
+  @$pb.TagNumber(39)
+  set deleteTag(DeleteTagResult value) => $_setField(39, value);
+  @$pb.TagNumber(39)
+  $core.bool hasDeleteTag() => $_has(29);
+  @$pb.TagNumber(39)
+  void clearDeleteTag() => $_clearField(39);
+  @$pb.TagNumber(39)
+  DeleteTagResult ensureDeleteTag() => $_ensure(29);
+
+  @$pb.TagNumber(40)
+  SetTagSeasonalResult get setTagSeasonal => $_getN(30);
+  @$pb.TagNumber(40)
+  set setTagSeasonal(SetTagSeasonalResult value) => $_setField(40, value);
+  @$pb.TagNumber(40)
+  $core.bool hasSetTagSeasonal() => $_has(30);
+  @$pb.TagNumber(40)
+  void clearSetTagSeasonal() => $_clearField(40);
+  @$pb.TagNumber(40)
+  SetTagSeasonalResult ensureSetTagSeasonal() => $_ensure(30);
 }
 
 /// resumed: missed events follow; otherwise a Snapshot follows.
@@ -4391,7 +4711,7 @@ class ListRoomEventsResult extends $pb.GeneratedMessage {
   void clearNowLocal() => $_clearField(4);
 }
 
-/// Replaces a track's seasons in this room; none makes it play all year.
+/// Deprecated: always INVALID.
 class SetTrackSeasons extends $pb.GeneratedMessage {
   factory SetTrackSeasons({
     $0.TrackRef? track,
@@ -4500,6 +4820,1014 @@ class SetTrackSeasonsResult extends $pb.GeneratedMessage {
       $pb.GeneratedMessage.$_defaultFor<SetTrackSeasonsResult>(
           SetTrackSeasonsResult.$_createMessage);
   static SetTrackSeasonsResult? _defaultInstance;
+}
+
+/// Library tags are lowercase slugs: 1-40 letters, digits or dashes. Anyone who may search can list them; changing
+/// them needs a server owner.
+class ListTags extends $pb.GeneratedMessage {
+  factory ListTags() => ListTags._();
+
+  ListTags._();
+
+  factory ListTags.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListTags()..mergeFromBuffer(data, registry);
+  factory ListTags.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListTags()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ListTags',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: ListTags.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListTags clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListTags copyWith(void Function(ListTags) updates) =>
+      super.copyWith((message) => updates(message as ListTags)) as ListTags;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ListTags() / ListTags.new instead')
+  static ListTags create() => ListTags._();
+  static $pb.GeneratedMessage $_createMessage() => ListTags._();
+  @$core.override
+  ListTags createEmptyInstance() => ListTags._();
+  @$core.pragma('dart2js:noInline')
+  static ListTags getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ListTags>(ListTags.$_createMessage);
+  static ListTags? _defaultInstance;
+}
+
+class ListTagsResult extends $pb.GeneratedMessage {
+  factory ListTagsResult({
+    $core.Iterable<LibraryTag>? tags,
+  }) {
+    final result = ListTagsResult._();
+    if (tags != null) result.tags.addAll(tags);
+    return result;
+  }
+
+  ListTagsResult._();
+
+  factory ListTagsResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListTagsResult()..mergeFromBuffer(data, registry);
+  factory ListTagsResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListTagsResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ListTagsResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: ListTagsResult.$_createMessage)
+    ..pPM<LibraryTag>(1, _omitFieldNames ? '' : 'tags',
+        subBuilder: LibraryTag.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListTagsResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListTagsResult copyWith(void Function(ListTagsResult) updates) =>
+      super.copyWith((message) => updates(message as ListTagsResult))
+          as ListTagsResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ListTagsResult() / ListTagsResult.new instead')
+  static ListTagsResult create() => ListTagsResult._();
+  static $pb.GeneratedMessage $_createMessage() => ListTagsResult._();
+  @$core.override
+  ListTagsResult createEmptyInstance() => ListTagsResult._();
+  @$core.pragma('dart2js:noInline')
+  static ListTagsResult getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ListTagsResult>(
+          ListTagsResult.$_createMessage);
+  static ListTagsResult? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<LibraryTag> get tags => $_getList(0);
+}
+
+/// tracks counts the tag's live library tracks.
+class LibraryTag extends $pb.GeneratedMessage {
+  factory LibraryTag({
+    $core.String? name,
+    $core.bool? seasonal,
+    $core.int? tracks,
+  }) {
+    final result = LibraryTag._();
+    if (name != null) result.name = name;
+    if (seasonal != null) result.seasonal = seasonal;
+    if (tracks != null) result.tracks = tracks;
+    return result;
+  }
+
+  LibraryTag._();
+
+  factory LibraryTag.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      LibraryTag()..mergeFromBuffer(data, registry);
+  factory LibraryTag.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      LibraryTag()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'LibraryTag',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: LibraryTag.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'name')
+    ..aOB(2, _omitFieldNames ? '' : 'seasonal')
+    ..aI(3, _omitFieldNames ? '' : 'tracks', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LibraryTag clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LibraryTag copyWith(void Function(LibraryTag) updates) =>
+      super.copyWith((message) => updates(message as LibraryTag)) as LibraryTag;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use LibraryTag() / LibraryTag.new instead')
+  static LibraryTag create() => LibraryTag._();
+  static $pb.GeneratedMessage $_createMessage() => LibraryTag._();
+  @$core.override
+  LibraryTag createEmptyInstance() => LibraryTag._();
+  @$core.pragma('dart2js:noInline')
+  static LibraryTag getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<LibraryTag>(LibraryTag.$_createMessage);
+  static LibraryTag? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get name => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set name($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasName() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearName() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.bool get seasonal => $_getBF(1);
+  @$pb.TagNumber(2)
+  set seasonal($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasSeasonal() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearSeasonal() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get tracks => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set tracks($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasTracks() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearTracks() => $_clearField(3);
+}
+
+/// A seasonal tag holds its tracks back from filler unless an active event's season tags name it. CONFLICT when the
+/// tag exists.
+class CreateTag extends $pb.GeneratedMessage {
+  factory CreateTag({
+    $core.String? name,
+    $core.bool? seasonal,
+  }) {
+    final result = CreateTag._();
+    if (name != null) result.name = name;
+    if (seasonal != null) result.seasonal = seasonal;
+    return result;
+  }
+
+  CreateTag._();
+
+  factory CreateTag.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      CreateTag()..mergeFromBuffer(data, registry);
+  factory CreateTag.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      CreateTag()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'CreateTag',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: CreateTag.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'name')
+    ..aOB(2, _omitFieldNames ? '' : 'seasonal')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  CreateTag clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  CreateTag copyWith(void Function(CreateTag) updates) =>
+      super.copyWith((message) => updates(message as CreateTag)) as CreateTag;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use CreateTag() / CreateTag.new instead')
+  static CreateTag create() => CreateTag._();
+  static $pb.GeneratedMessage $_createMessage() => CreateTag._();
+  @$core.override
+  CreateTag createEmptyInstance() => CreateTag._();
+  @$core.pragma('dart2js:noInline')
+  static CreateTag getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<CreateTag>(CreateTag.$_createMessage);
+  static CreateTag? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get name => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set name($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasName() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearName() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.bool get seasonal => $_getBF(1);
+  @$pb.TagNumber(2)
+  set seasonal($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasSeasonal() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearSeasonal() => $_clearField(2);
+}
+
+class CreateTagResult extends $pb.GeneratedMessage {
+  factory CreateTagResult() => CreateTagResult._();
+
+  CreateTagResult._();
+
+  factory CreateTagResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      CreateTagResult()..mergeFromBuffer(data, registry);
+  factory CreateTagResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      CreateTagResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'CreateTagResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: CreateTagResult.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  CreateTagResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  CreateTagResult copyWith(void Function(CreateTagResult) updates) =>
+      super.copyWith((message) => updates(message as CreateTagResult))
+          as CreateTagResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use CreateTagResult() / CreateTagResult.new instead')
+  static CreateTagResult create() => CreateTagResult._();
+  static $pb.GeneratedMessage $_createMessage() => CreateTagResult._();
+  @$core.override
+  CreateTagResult createEmptyInstance() => CreateTagResult._();
+  @$core.pragma('dart2js:noInline')
+  static CreateTagResult getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<CreateTagResult>(
+          CreateTagResult.$_createMessage);
+  static CreateTagResult? _defaultInstance;
+}
+
+enum TagTarget_Target { track, node, notSet }
+
+/// A library track, or every live library track under a node. At most 500 targets, covering at most 5000 tracks.
+class TagTarget extends $pb.GeneratedMessage {
+  factory TagTarget({
+    $0.TrackRef? track,
+    BrowseNode? node,
+  }) {
+    final result = TagTarget._();
+    if (track != null) result.track = track;
+    if (node != null) result.node = node;
+    return result;
+  }
+
+  TagTarget._();
+
+  factory TagTarget.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TagTarget()..mergeFromBuffer(data, registry);
+  factory TagTarget.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TagTarget()..mergeFromJson(json, registry);
+
+  static const $core.Map<$core.int, TagTarget_Target> _TagTarget_TargetByTag = {
+    1: TagTarget_Target.track,
+    2: TagTarget_Target.node,
+    0: TagTarget_Target.notSet
+  };
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'TagTarget',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: TagTarget.$_createMessage)
+    ..oo(0, [1, 2])
+    ..aOM<$0.TrackRef>(1, _omitFieldNames ? '' : 'track',
+        subBuilder: $0.TrackRef.$_createMessage)
+    ..aOM<BrowseNode>(2, _omitFieldNames ? '' : 'node',
+        subBuilder: BrowseNode.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TagTarget clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TagTarget copyWith(void Function(TagTarget) updates) =>
+      super.copyWith((message) => updates(message as TagTarget)) as TagTarget;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use TagTarget() / TagTarget.new instead')
+  static TagTarget create() => TagTarget._();
+  static $pb.GeneratedMessage $_createMessage() => TagTarget._();
+  @$core.override
+  TagTarget createEmptyInstance() => TagTarget._();
+  @$core.pragma('dart2js:noInline')
+  static TagTarget getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<TagTarget>(TagTarget.$_createMessage);
+  static TagTarget? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  TagTarget_Target whichTarget() => _TagTarget_TargetByTag[$_whichOneof(0)]!;
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  void clearTarget() => $_clearField($_whichOneof(0));
+
+  @$pb.TagNumber(1)
+  $0.TrackRef get track => $_getN(0);
+  @$pb.TagNumber(1)
+  set track($0.TrackRef value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasTrack() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearTrack() => $_clearField(1);
+  @$pb.TagNumber(1)
+  $0.TrackRef ensureTrack() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  BrowseNode get node => $_getN(1);
+  @$pb.TagNumber(2)
+  set node(BrowseNode value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasNode() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearNode() => $_clearField(2);
+  @$pb.TagNumber(2)
+  BrowseNode ensureNode() => $_ensure(1);
+}
+
+/// Adds and removes tags on the targets' tracks; an added tag that doesn't exist is created, not seasonal. A track
+/// carries at most 32 tags.
+class ApplyTags extends $pb.GeneratedMessage {
+  factory ApplyTags({
+    $core.Iterable<TagTarget>? targets,
+    $core.Iterable<$core.String>? add,
+    $core.Iterable<$core.String>? remove,
+  }) {
+    final result = ApplyTags._();
+    if (targets != null) result.targets.addAll(targets);
+    if (add != null) result.add.addAll(add);
+    if (remove != null) result.remove.addAll(remove);
+    return result;
+  }
+
+  ApplyTags._();
+
+  factory ApplyTags.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ApplyTags()..mergeFromBuffer(data, registry);
+  factory ApplyTags.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ApplyTags()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ApplyTags',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: ApplyTags.$_createMessage)
+    ..pPM<TagTarget>(1, _omitFieldNames ? '' : 'targets',
+        subBuilder: TagTarget.$_createMessage)
+    ..pPS(2, _omitFieldNames ? '' : 'add')
+    ..pPS(3, _omitFieldNames ? '' : 'remove')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ApplyTags clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ApplyTags copyWith(void Function(ApplyTags) updates) =>
+      super.copyWith((message) => updates(message as ApplyTags)) as ApplyTags;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ApplyTags() / ApplyTags.new instead')
+  static ApplyTags create() => ApplyTags._();
+  static $pb.GeneratedMessage $_createMessage() => ApplyTags._();
+  @$core.override
+  ApplyTags createEmptyInstance() => ApplyTags._();
+  @$core.pragma('dart2js:noInline')
+  static ApplyTags getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ApplyTags>(ApplyTags.$_createMessage);
+  static ApplyTags? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<TagTarget> get targets => $_getList(0);
+
+  @$pb.TagNumber(2)
+  $pb.PbList<$core.String> get add => $_getList(1);
+
+  @$pb.TagNumber(3)
+  $pb.PbList<$core.String> get remove => $_getList(2);
+}
+
+class ApplyTagsResult extends $pb.GeneratedMessage {
+  factory ApplyTagsResult({
+    $core.int? tracks,
+  }) {
+    final result = ApplyTagsResult._();
+    if (tracks != null) result.tracks = tracks;
+    return result;
+  }
+
+  ApplyTagsResult._();
+
+  factory ApplyTagsResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ApplyTagsResult()..mergeFromBuffer(data, registry);
+  factory ApplyTagsResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ApplyTagsResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ApplyTagsResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: ApplyTagsResult.$_createMessage)
+    ..aI(1, _omitFieldNames ? '' : 'tracks', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ApplyTagsResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ApplyTagsResult copyWith(void Function(ApplyTagsResult) updates) =>
+      super.copyWith((message) => updates(message as ApplyTagsResult))
+          as ApplyTagsResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ApplyTagsResult() / ApplyTagsResult.new instead')
+  static ApplyTagsResult create() => ApplyTagsResult._();
+  static $pb.GeneratedMessage $_createMessage() => ApplyTagsResult._();
+  @$core.override
+  ApplyTagsResult createEmptyInstance() => ApplyTagsResult._();
+  @$core.pragma('dart2js:noInline')
+  static ApplyTagsResult getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ApplyTagsResult>(
+          ApplyTagsResult.$_createMessage);
+  static ApplyTagsResult? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get tracks => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set tracks($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasTracks() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearTracks() => $_clearField(1);
+}
+
+/// How many tracks the targets cover, and how many of them carry each tag.
+class TagSummary extends $pb.GeneratedMessage {
+  factory TagSummary({
+    $core.Iterable<TagTarget>? targets,
+  }) {
+    final result = TagSummary._();
+    if (targets != null) result.targets.addAll(targets);
+    return result;
+  }
+
+  TagSummary._();
+
+  factory TagSummary.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TagSummary()..mergeFromBuffer(data, registry);
+  factory TagSummary.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TagSummary()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'TagSummary',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: TagSummary.$_createMessage)
+    ..pPM<TagTarget>(1, _omitFieldNames ? '' : 'targets',
+        subBuilder: TagTarget.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TagSummary clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TagSummary copyWith(void Function(TagSummary) updates) =>
+      super.copyWith((message) => updates(message as TagSummary)) as TagSummary;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use TagSummary() / TagSummary.new instead')
+  static TagSummary create() => TagSummary._();
+  static $pb.GeneratedMessage $_createMessage() => TagSummary._();
+  @$core.override
+  TagSummary createEmptyInstance() => TagSummary._();
+  @$core.pragma('dart2js:noInline')
+  static TagSummary getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<TagSummary>(TagSummary.$_createMessage);
+  static TagSummary? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<TagTarget> get targets => $_getList(0);
+}
+
+class TagSummaryResult extends $pb.GeneratedMessage {
+  factory TagSummaryResult({
+    $core.int? tracks,
+    $core.Iterable<TagCount>? tags,
+  }) {
+    final result = TagSummaryResult._();
+    if (tracks != null) result.tracks = tracks;
+    if (tags != null) result.tags.addAll(tags);
+    return result;
+  }
+
+  TagSummaryResult._();
+
+  factory TagSummaryResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TagSummaryResult()..mergeFromBuffer(data, registry);
+  factory TagSummaryResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TagSummaryResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'TagSummaryResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: TagSummaryResult.$_createMessage)
+    ..aI(1, _omitFieldNames ? '' : 'tracks', fieldType: $pb.PbFieldType.OU3)
+    ..pPM<TagCount>(2, _omitFieldNames ? '' : 'tags',
+        subBuilder: TagCount.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TagSummaryResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TagSummaryResult copyWith(void Function(TagSummaryResult) updates) =>
+      super.copyWith((message) => updates(message as TagSummaryResult))
+          as TagSummaryResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use TagSummaryResult() / TagSummaryResult.new instead')
+  static TagSummaryResult create() => TagSummaryResult._();
+  static $pb.GeneratedMessage $_createMessage() => TagSummaryResult._();
+  @$core.override
+  TagSummaryResult createEmptyInstance() => TagSummaryResult._();
+  @$core.pragma('dart2js:noInline')
+  static TagSummaryResult getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<TagSummaryResult>(
+          TagSummaryResult.$_createMessage);
+  static TagSummaryResult? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get tracks => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set tracks($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasTracks() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearTracks() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $pb.PbList<TagCount> get tags => $_getList(1);
+}
+
+class TagCount extends $pb.GeneratedMessage {
+  factory TagCount({
+    $core.String? name,
+    $core.int? tracks,
+  }) {
+    final result = TagCount._();
+    if (name != null) result.name = name;
+    if (tracks != null) result.tracks = tracks;
+    return result;
+  }
+
+  TagCount._();
+
+  factory TagCount.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TagCount()..mergeFromBuffer(data, registry);
+  factory TagCount.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TagCount()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'TagCount',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: TagCount.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'name')
+    ..aI(2, _omitFieldNames ? '' : 'tracks', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TagCount clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TagCount copyWith(void Function(TagCount) updates) =>
+      super.copyWith((message) => updates(message as TagCount)) as TagCount;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use TagCount() / TagCount.new instead')
+  static TagCount create() => TagCount._();
+  static $pb.GeneratedMessage $_createMessage() => TagCount._();
+  @$core.override
+  TagCount createEmptyInstance() => TagCount._();
+  @$core.pragma('dart2js:noInline')
+  static TagCount getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<TagCount>(TagCount.$_createMessage);
+  static TagCount? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get name => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set name($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasName() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearName() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get tracks => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set tracks($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasTracks() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearTracks() => $_clearField(2);
+}
+
+/// Renaming to an existing tag merges into it, keeping that tag's seasonal flag. Room events' season tags follow.
+class RenameTag extends $pb.GeneratedMessage {
+  factory RenameTag({
+    $core.String? from,
+    $core.String? to,
+  }) {
+    final result = RenameTag._();
+    if (from != null) result.from = from;
+    if (to != null) result.to = to;
+    return result;
+  }
+
+  RenameTag._();
+
+  factory RenameTag.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RenameTag()..mergeFromBuffer(data, registry);
+  factory RenameTag.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RenameTag()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'RenameTag',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: RenameTag.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'from')
+    ..aOS(2, _omitFieldNames ? '' : 'to')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RenameTag clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RenameTag copyWith(void Function(RenameTag) updates) =>
+      super.copyWith((message) => updates(message as RenameTag)) as RenameTag;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use RenameTag() / RenameTag.new instead')
+  static RenameTag create() => RenameTag._();
+  static $pb.GeneratedMessage $_createMessage() => RenameTag._();
+  @$core.override
+  RenameTag createEmptyInstance() => RenameTag._();
+  @$core.pragma('dart2js:noInline')
+  static RenameTag getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<RenameTag>(RenameTag.$_createMessage);
+  static RenameTag? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get from => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set from($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasFrom() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearFrom() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get to => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set to($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasTo() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearTo() => $_clearField(2);
+}
+
+class RenameTagResult extends $pb.GeneratedMessage {
+  factory RenameTagResult({
+    $core.bool? merged,
+  }) {
+    final result = RenameTagResult._();
+    if (merged != null) result.merged = merged;
+    return result;
+  }
+
+  RenameTagResult._();
+
+  factory RenameTagResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RenameTagResult()..mergeFromBuffer(data, registry);
+  factory RenameTagResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RenameTagResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'RenameTagResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: RenameTagResult.$_createMessage)
+    ..aOB(1, _omitFieldNames ? '' : 'merged')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RenameTagResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RenameTagResult copyWith(void Function(RenameTagResult) updates) =>
+      super.copyWith((message) => updates(message as RenameTagResult))
+          as RenameTagResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use RenameTagResult() / RenameTagResult.new instead')
+  static RenameTagResult create() => RenameTagResult._();
+  static $pb.GeneratedMessage $_createMessage() => RenameTagResult._();
+  @$core.override
+  RenameTagResult createEmptyInstance() => RenameTagResult._();
+  @$core.pragma('dart2js:noInline')
+  static RenameTagResult getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<RenameTagResult>(
+          RenameTagResult.$_createMessage);
+  static RenameTagResult? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get merged => $_getBF(0);
+  @$pb.TagNumber(1)
+  set merged($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasMerged() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearMerged() => $_clearField(1);
+}
+
+/// Removes the tag from its tracks and from room events' season tags.
+class DeleteTag extends $pb.GeneratedMessage {
+  factory DeleteTag({
+    $core.String? name,
+  }) {
+    final result = DeleteTag._();
+    if (name != null) result.name = name;
+    return result;
+  }
+
+  DeleteTag._();
+
+  factory DeleteTag.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DeleteTag()..mergeFromBuffer(data, registry);
+  factory DeleteTag.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DeleteTag()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DeleteTag',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: DeleteTag.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'name')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeleteTag clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeleteTag copyWith(void Function(DeleteTag) updates) =>
+      super.copyWith((message) => updates(message as DeleteTag)) as DeleteTag;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use DeleteTag() / DeleteTag.new instead')
+  static DeleteTag create() => DeleteTag._();
+  static $pb.GeneratedMessage $_createMessage() => DeleteTag._();
+  @$core.override
+  DeleteTag createEmptyInstance() => DeleteTag._();
+  @$core.pragma('dart2js:noInline')
+  static DeleteTag getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DeleteTag>(DeleteTag.$_createMessage);
+  static DeleteTag? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get name => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set name($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasName() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearName() => $_clearField(1);
+}
+
+class DeleteTagResult extends $pb.GeneratedMessage {
+  factory DeleteTagResult() => DeleteTagResult._();
+
+  DeleteTagResult._();
+
+  factory DeleteTagResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DeleteTagResult()..mergeFromBuffer(data, registry);
+  factory DeleteTagResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DeleteTagResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DeleteTagResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: DeleteTagResult.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeleteTagResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeleteTagResult copyWith(void Function(DeleteTagResult) updates) =>
+      super.copyWith((message) => updates(message as DeleteTagResult))
+          as DeleteTagResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use DeleteTagResult() / DeleteTagResult.new instead')
+  static DeleteTagResult create() => DeleteTagResult._();
+  static $pb.GeneratedMessage $_createMessage() => DeleteTagResult._();
+  @$core.override
+  DeleteTagResult createEmptyInstance() => DeleteTagResult._();
+  @$core.pragma('dart2js:noInline')
+  static DeleteTagResult getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<DeleteTagResult>(
+          DeleteTagResult.$_createMessage);
+  static DeleteTagResult? _defaultInstance;
+}
+
+class SetTagSeasonal extends $pb.GeneratedMessage {
+  factory SetTagSeasonal({
+    $core.String? name,
+    $core.bool? seasonal,
+  }) {
+    final result = SetTagSeasonal._();
+    if (name != null) result.name = name;
+    if (seasonal != null) result.seasonal = seasonal;
+    return result;
+  }
+
+  SetTagSeasonal._();
+
+  factory SetTagSeasonal.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetTagSeasonal()..mergeFromBuffer(data, registry);
+  factory SetTagSeasonal.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetTagSeasonal()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SetTagSeasonal',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: SetTagSeasonal.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'name')
+    ..aOB(2, _omitFieldNames ? '' : 'seasonal')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetTagSeasonal clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetTagSeasonal copyWith(void Function(SetTagSeasonal) updates) =>
+      super.copyWith((message) => updates(message as SetTagSeasonal))
+          as SetTagSeasonal;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SetTagSeasonal() / SetTagSeasonal.new instead')
+  static SetTagSeasonal create() => SetTagSeasonal._();
+  static $pb.GeneratedMessage $_createMessage() => SetTagSeasonal._();
+  @$core.override
+  SetTagSeasonal createEmptyInstance() => SetTagSeasonal._();
+  @$core.pragma('dart2js:noInline')
+  static SetTagSeasonal getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SetTagSeasonal>(
+          SetTagSeasonal.$_createMessage);
+  static SetTagSeasonal? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get name => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set name($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasName() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearName() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.bool get seasonal => $_getBF(1);
+  @$pb.TagNumber(2)
+  set seasonal($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasSeasonal() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearSeasonal() => $_clearField(2);
+}
+
+class SetTagSeasonalResult extends $pb.GeneratedMessage {
+  factory SetTagSeasonalResult() => SetTagSeasonalResult._();
+
+  SetTagSeasonalResult._();
+
+  factory SetTagSeasonalResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetTagSeasonalResult()..mergeFromBuffer(data, registry);
+  factory SetTagSeasonalResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetTagSeasonalResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SetTagSeasonalResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: SetTagSeasonalResult.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetTagSeasonalResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetTagSeasonalResult copyWith(void Function(SetTagSeasonalResult) updates) =>
+      super.copyWith((message) => updates(message as SetTagSeasonalResult))
+          as SetTagSeasonalResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use SetTagSeasonalResult() / SetTagSeasonalResult.new instead')
+  static SetTagSeasonalResult create() => SetTagSeasonalResult._();
+  static $pb.GeneratedMessage $_createMessage() => SetTagSeasonalResult._();
+  @$core.override
+  SetTagSeasonalResult createEmptyInstance() => SetTagSeasonalResult._();
+  @$core.pragma('dart2js:noInline')
+  static SetTagSeasonalResult getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SetTagSeasonalResult>(
+          SetTagSeasonalResult.$_createMessage);
+  static SetTagSeasonalResult? _defaultInstance;
 }
 
 /// Non-merged searches also fill tracks, total and page from their single group.

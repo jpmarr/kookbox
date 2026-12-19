@@ -211,6 +211,7 @@ class RoomConnection {
       progress: true,
       roomEvents: true,
       musicAdded: true,
+      tags: true,
     );
     if (resume) {
       join

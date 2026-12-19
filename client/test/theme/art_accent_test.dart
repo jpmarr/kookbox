@@ -19,7 +19,7 @@ const _arts = {
   'red': Color(0xFFFF0000),
 };
 
-double _hue(Color c) => HSLColor.fromColor(c).hue;
+double _hue(Color c) => Hsl.from(c).h * 360;
 
 double _buttons(ThemeTokens t) =>
     compositeRatio(t.color(Tk.accent), const [], (t.color(Tk.onAccent), 1));
@@ -221,7 +221,11 @@ void main() {
 
   test('the search reaches the ends of the lightness range', () {
     final skin = skins['minimal']!;
-    final t = minimal({Tk.background: const Color(0xFF747474)});
+    final t = minimal({
+      Tk.background: const Color(0xFF747474),
+      Tk.surface: const Color(0xFF747474),
+      Tk.surfaceAlt: const Color(0xFF747474),
+    });
     final out = artAccented(t, const [Color(0xFF0000FA)], skin.contrastPairs);
     expect(out, isNot(same(t)));
     expectReadable(skin, out);

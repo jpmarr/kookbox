@@ -51,13 +51,14 @@ type memStore struct {
 	events   []StoredEvent
 	eventErr error
 	packs    map[string]bool
-	seasons  map[int64][]TrackSeason
+	tags     map[int64][]string
+	seasonal map[string]bool
 }
 
 func newMemStore(n int, dur time.Duration) *memStore {
 	m := &memStore{tracks: map[int64]Track{}, removed: map[int64]bool{}, cycle: 1, bag: map[int64]int64{},
 		drawn: map[int64]bool{}, reserve: map[int64]int64{}, albums: map[int64]int64{},
-		bans: map[BanTarget]Ban{}, volume: 50, members: map[string]bool{}, seasons: map[int64][]TrackSeason{},
+		bans: map[BanTarget]Ban{}, volume: 50, members: map[string]bool{}, tags: map[int64][]string{}, seasonal: map[string]bool{},
 		policies: PolicySet{Room: map[rules.Permission]rules.Policy{}, Roles: map[rules.Role]map[rules.Permission]rules.Policy{},
 			Members: map[string]map[rules.Permission]rules.Policy{}}}
 	for _, p := range rules.QuotaPermissions {
@@ -175,25 +176,20 @@ func (m *memStore) AlbumTracks(_ context.Context, source string, albumID int64) 
 }
 
 func (m *memStore) inSeason(id int64, s Season) bool {
-	ss := m.seasons[id]
-	if len(ss) == 0 {
-		return true
-	}
-	for _, ts := range ss {
-		if (ts.Tag != "" && slices.Contains(s.Tags, ts.Tag)) || (ts.Window != nil && ts.Window.Contains(s.Today)) {
-			return true
+	held := false
+	for _, t := range m.tags[id] {
+		if m.seasonal[t] {
+			if slices.Contains(s.Tags, t) {
+				return true
+			}
+			held = true
 		}
 	}
-	return false
+	return !held
 }
 
 func (m *memStore) tagged(id int64, tags []string) bool {
-	for _, ts := range m.seasons[id] {
-		if ts.Tag != "" && slices.Contains(tags, ts.Tag) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(m.tags[id], func(t string) bool { return slices.Contains(tags, t) })
 }
 
 func (m *memStore) candidate(opts DrawOpts, now time.Time) (int64, bool) {
@@ -639,6 +635,7 @@ type subscriber struct {
 	noRoomEvents  bool
 	music         bool
 	musicAdded    []*kookboxv1.MusicAdded
+	tagsChanged   int
 	theme         *kookboxv1.ResolvedTheme
 	user          string
 	display       int64
@@ -659,6 +656,7 @@ func (s *subscriber) PolicyWindows() bool { return s.policy }
 func (s *subscriber) Progress() bool      { return s.progress }
 func (s *subscriber) RoomEvents() bool    { return !s.noRoomEvents }
 func (s *subscriber) MusicAdded() bool    { return s.music }
+func (s *subscriber) Tags() bool          { return true }
 
 func (s *subscriber) Joined(ok *kookboxv1.JoinRoomResult, err *kookboxv1.Error) bool {
 	s.mu.Lock()
@@ -699,6 +697,13 @@ func (s *subscriber) Deliver(ev *kookboxv1.Event) bool {
 			s.fail("music added with seq %d to a subscriber that wants it: %v", ev.GetSeq(), s.music)
 		}
 		s.musicAdded = append(s.musicAdded, ma)
+		return true
+	}
+	if ev.GetTagsChanged() != nil {
+		if ev.GetSeq() != 0 {
+			s.fail("tags changed with seq %d", ev.GetSeq())
+		}
+		s.tagsChanged++
 		return true
 	}
 	if ev.GetRoomEventsChanged() != nil {
@@ -959,37 +964,7 @@ func (m *memStore) DeleteEvent(_ context.Context, _ int64, id string) (bool, err
 	return len(m.events) < n, m.eventErr
 }
 
-func (m *memStore) SetTrackSeasons(_ context.Context, _, trackID int64, seasons []TrackSeason) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if len(seasons) == 0 {
-		delete(m.seasons, trackID)
-	} else {
-		m.seasons[trackID] = slices.Clone(seasons)
-	}
-	return nil
-}
-
-func (m *memStore) TrackSeasons(_ context.Context, _, trackID int64) ([]TrackSeason, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return slices.Clone(m.seasons[trackID]), nil
-}
-
-func (m *memStore) HasSeasonWindows(context.Context, int64) (bool, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	for _, ss := range m.seasons {
-		for _, ts := range ss {
-			if ts.Window != nil {
-				return true, nil
-			}
-		}
-	}
-	return false, nil
-}
-
-func (m *memStore) OutOfSeason(_ context.Context, _ int64, ids []int64, s Season) ([]int64, error) {
+func (m *memStore) OutOfSeason(_ context.Context, ids []int64, s Season) ([]int64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var out []int64

@@ -187,6 +187,7 @@ class LibraryTree extends ChangeNotifier {
           limit: f.limit,
           filter: _filter.proto,
           ratedBy: _filter.ratedByOrNull,
+          tag: _filter.tagOrNull,
         ),
       );
       if (f.gen == _gen && branch != null) {
@@ -260,6 +261,7 @@ class LibraryTree extends ChangeNotifier {
             limit: pageSize,
             filter: _filter.proto,
             ratedBy: _filter.ratedByOrNull,
+            tag: _filter.tagOrNull,
           ),
         );
         if (gen != _gen) continue;

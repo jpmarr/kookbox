@@ -565,6 +565,134 @@ Map<String, Envelope> goldens() => {
   'envelope_reload': event(
     Event(reload: Reload(serverProtocol: protocolVersion)),
   ),
+  'command_join_room_tags': command(
+    Command(
+      id: 'c22',
+      joinRoom: JoinRoom(roomId: 'main', tags: true),
+    ),
+  ),
+  'command_search_tag': command(
+    Command(
+      id: 'c23',
+      search: Search(merged: true, tag: '80s'),
+    ),
+  ),
+  'command_browse_tag': command(
+    Command(
+      id: 'c24',
+      browse: Browse(tag: 'xmas'),
+    ),
+  ),
+  'result_ok_browse_tagged': result(
+    Result(
+      commandId: 'c24',
+      browse: BrowseResult(
+        tracks: [
+          Track(
+            ref: TrackRef(source: 'local', id: '1'),
+            title: 'Jóga',
+            tags: ['chill', 'xmas'],
+          ),
+        ],
+      ),
+    ),
+  ),
+  'command_list_tags': command(Command(id: 'c25', listTags: ListTags())),
+  'result_ok_list_tags': result(
+    Result(
+      commandId: 'c25',
+      listTags: ListTagsResult(
+        tags: [
+          LibraryTag(name: '80s', tracks: 212),
+          LibraryTag(name: 'xmas', seasonal: true, tracks: 48),
+          LibraryTag(name: 'empty'),
+        ],
+      ),
+    ),
+  ),
+  'command_create_tag': command(
+    Command(
+      id: 'c26',
+      createTag: CreateTag(name: 'xmas', seasonal: true),
+    ),
+  ),
+  'result_ok_create_tag': result(
+    Result(commandId: 'c26', createTag: CreateTagResult()),
+  ),
+  'command_apply_tags': command(
+    Command(
+      id: 'c27',
+      applyTags: ApplyTags(
+        targets: [
+          TagTarget(
+            track: TrackRef(source: 'local', id: '1'),
+          ),
+          TagTarget(
+            node: BrowseNode(kind: BrowseKind.BROWSE_KIND_ALBUM, id: '7'),
+          ),
+        ],
+        add: ['80s', 'party'],
+        remove: ['xmas'],
+      ),
+    ),
+  ),
+  'result_ok_apply_tags': result(
+    Result(commandId: 'c27', applyTags: ApplyTagsResult(tracks: 13)),
+  ),
+  'command_tag_summary': command(
+    Command(
+      id: 'c28',
+      tagSummary: TagSummary(
+        targets: [
+          TagTarget(
+            node: BrowseNode(kind: BrowseKind.BROWSE_KIND_ARTIST, id: '42'),
+          ),
+        ],
+      ),
+    ),
+  ),
+  'result_ok_tag_summary': result(
+    Result(
+      commandId: 'c28',
+      tagSummary: TagSummaryResult(
+        tracks: 2,
+        tags: [
+          TagCount(name: '80s', tracks: 2),
+          TagCount(name: 'xmas', tracks: 1),
+        ],
+      ),
+    ),
+  ),
+  'command_rename_tag': command(
+    Command(
+      id: 'c29',
+      renameTag: RenameTag(from: 'xmas', to: 'christmas'),
+    ),
+  ),
+  'result_ok_rename_tag': result(
+    Result(commandId: 'c29', renameTag: RenameTagResult(merged: true)),
+  ),
+  'command_delete_tag': command(
+    Command(
+      id: 'c30',
+      deleteTag: DeleteTag(name: 'party'),
+    ),
+  ),
+  'result_ok_delete_tag': result(
+    Result(commandId: 'c30', deleteTag: DeleteTagResult()),
+  ),
+  'command_set_tag_seasonal': command(
+    Command(
+      id: 'c31',
+      setTagSeasonal: SetTagSeasonal(name: 'xmas', seasonal: true),
+    ),
+  ),
+  'result_ok_set_tag_seasonal': result(
+    Result(commandId: 'c31', setTagSeasonal: SetTagSeasonalResult()),
+  ),
+  'event_tags_changed': event(
+    Event(roomId: 'room-1', atUnixMs: atMs, tagsChanged: TagsChanged()),
+  ),
 };
 
 const unknownFixtures = {'event_unknown_body', 'event_queue_op_unknown'};

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../net/room_connection.dart';
+import '../../protocol/protocol.dart' show Event_Body;
 import '../../state/api.dart';
 import '../../state/providers.dart';
 import '../admin/admin_page.dart';
@@ -75,6 +76,7 @@ class _RoomView extends ConsumerStatefulWidget {
 
 class _RoomViewState extends ConsumerState<_RoomView> {
   var _ratingsGen = 0;
+  var _tagsGen = 0;
   final _finder = LibraryFinder();
   late QueueChoreographer _queue = _newQueue();
 
@@ -142,7 +144,11 @@ class _RoomViewState extends ConsumerState<_RoomView> {
       if (prev != null && !identical(prev.room, next.room)) {
         _queue.push(QueueView.of(next.room), live: liveStep(prev, next));
       }
+      if (next.event?.whichBody() == Event_Body.tagsChanged) {
+        setState(() => _tagsGen++);
+      }
     });
+    ref.listen(roomJoinsProvider(roomId), (_, _) => setState(() => _tagsGen++));
     ref.listen(roomProvider(roomId).select((v) => v.status), (prev, next) {
       if (next == LinkStatus.live && prev != LinkStatus.live) {
         ref.invalidate(roomSpotifyProvider(roomId));
@@ -338,6 +344,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                                   userId: session.userId,
                                 ),
                           ratingsGen: _ratingsGen,
+                          tagsGen: _tagsGen,
                           onRated: session.userId == null ? null : room.rated,
                           send: room.send,
                           view: view,
@@ -364,6 +371,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                               'ban_track',
                               fallback: session.may(roomId, 'ban_track'),
                             ),
+                            tags: session.serverOwner,
                           ),
                           sources: (view.room.epoch, spotify?.available),
                           finder: _finder,
