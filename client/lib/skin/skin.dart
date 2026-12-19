@@ -71,10 +71,14 @@ class PlayingData {
     this.rating,
     this.onRate,
     this.part = TilePart.full,
+    this.collapse = 0,
   });
 
   final QueueEntry? entry;
   final bool large;
+
+  /// How far the pinned tile has shrunk towards its strip, 0 → 1.
+  final double collapse;
   final TilePart part;
   final PollData? poll;
   final bool voteFailed;

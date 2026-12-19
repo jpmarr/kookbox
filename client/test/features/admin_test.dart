@@ -21,11 +21,15 @@ void main() {
     String at = '/admin/main',
     List<pb.LibraryTag> tags = const [],
     pb.RoomTagFilterResult? filter,
+    void Function(FakeBrowser)? setUp,
   }) async {
     final browser = await pumpApp(
       tester,
       at: at,
-      setUp: (b) => b.serverOwner = true,
+      setUp: (b) {
+        b.serverOwner = true;
+        setUp?.call(b);
+      },
     );
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
@@ -63,10 +67,9 @@ void main() {
     await goLive(tester, browser.transports.single);
     await tester.tap(find.byKey(const Key('room-menu')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Theme & events'));
+    await tester.tap(find.text('Admin ↗'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('admin-tabs')), findsOneWidget);
-    expect(find.byKey(const Key('theme-apply')), findsOneWidget);
+    expect(browser.opened, ['/admin/main']);
   });
 
   testWidgets('listeners get no entry and the page turns them away', (
@@ -79,14 +82,17 @@ void main() {
       await tester.tap(find.byKey(const Key('room-menu')));
       await tester.pumpAndSettle();
     }
-    expect(find.text('Theme & events'), findsNothing);
+    expect(find.text('Admin ↗'), findsNothing);
   });
 
   testWidgets('the admin page turns listeners away', (tester) async {
     final browser = await pumpApp(tester, at: '/admin/main');
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('admin-forbidden')), findsOneWidget);
-    await goLive(tester, browser.transports.single);
+    await tester.tap(find.byKey(const Key('admin-to-room')));
+    await tester.pumpAndSettle();
+    await goLive(tester, browser.transports.last);
+    expect(find.byKey(const Key('admin-forbidden')), findsNothing);
   });
 
   testWidgets('room managers without server ownership can edit', (
@@ -211,23 +217,73 @@ void main() {
     expect(save(tester, 'theme-apply').onPressed, isNotNull);
   });
 
-  testWidgets('leaving with an unsaved theme asks first', (tester) async {
-    await openAdmin(tester);
+  testWidgets('switching room with an unsaved theme asks first', (
+    tester,
+  ) async {
+    final browser = await openAdmin(
+      tester,
+      setUp: (b) => b
+        ..member('main', ['manage_room'])
+        ..member('party', ['manage_room']),
+    );
     await tester.tap(find.byKey(const Key('theme-preset-Sunset')));
     await tester.pump();
-    await tester.tap(find.byKey(const Key('admin-back')));
-    await tester.pumpAndSettle();
+    Future<void> switchToParty() async {
+      await tester.tap(find.byKey(const Key('admin-room-switcher')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('admin-room-party')).last);
+      await tester.pumpAndSettle();
+    }
+
+    await switchToParty();
     expect(find.text('Discard unsaved changes?'), findsOneWidget);
     await tester.tap(find.text('Keep editing'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('admin-tabs')), findsOneWidget);
+    expect(find.text('main'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('admin-back')));
-    await tester.pumpAndSettle();
+    await switchToParty();
     await tester.tap(find.byKey(const Key('admin-discard')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('party'), findsOneWidget);
+    expect(find.byKey(const Key('admin-menu')), findsOneWidget);
+    await goLive(tester, browser.transports.last, room: 'party');
+  });
+
+  testWidgets('the menu groups sections and keeps drafts across them', (
+    tester,
+  ) async {
+    final browser = await openAdmin(tester);
+    expect(find.text('ROOM'), findsOneWidget);
+    expect(find.text('SERVER'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('theme-preset-Sunset')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('admin-section-filler')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('admin-tabs')), findsNothing);
-    expect(find.byKey(const Key('room-menu')), findsOneWidget);
+    expect(find.text('Discard unsaved changes?'), findsNothing);
+    expect(find.byKey(const Key('filler-tab')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('admin-section-theme')));
+    await tester.pumpAndSettle();
+    expect(save(tester, 'theme-apply').onPressed, isNotNull);
+
+    await tester.tap(find.byKey(const Key('admin-open-room')));
+    expect(browser.opened, ['/room/main']);
+  });
+
+  testWidgets('a phone gets the menu as a drawer', (tester) async {
+    tester.view.physicalSize = const Size(390, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await openAdmin(tester);
+    expect(find.byKey(const Key('admin-menu')), findsNothing);
+    await tester.tap(find.byKey(const Key('admin-menu-open')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('admin-section-filler')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('admin-menu')), findsNothing);
+    expect(find.byKey(const Key('filler-tab')), findsOneWidget);
+    expect(find.text('Filler'), findsOneWidget);
   });
 
   testWidgets('sound cues pick from a list and preview the pick', (
@@ -277,7 +333,7 @@ void main() {
       wide(tester);
       final browser = await openAdmin(
         tester,
-        at: '/admin/main?tab=tags',
+        at: '/admin/main?section=tags',
         tags: tags,
       );
       await tester.pumpAndSettle();
@@ -388,6 +444,7 @@ void main() {
       await goLive(tester, browser.transports.single);
       await tester.pump();
       expect(find.text('Library tags'), findsNothing);
+      expect(find.text('SERVER'), findsNothing);
       expect(find.byKey(const Key('theme-apply')), findsOneWidget);
     });
   });

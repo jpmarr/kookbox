@@ -1,13 +1,11 @@
-import 'dart:math' as math;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../skin/skin_scope.dart';
 import '../../state/providers.dart';
 import '../../theme/core_tokens.dart';
+import '../../ui/avatar.dart';
 import '../../ui/room_theme_sync.dart';
 import '../signin/signed_out.dart';
 import 'events_tab.dart';
@@ -15,29 +13,56 @@ import 'filler_tab.dart';
 import 'tags_tab.dart';
 import 'theme_tab.dart';
 
-enum AdminTab {
-  theme,
-  events,
-  filler,
-  tags;
+enum AdminGroup {
+  room('Room'),
+  server('Server');
 
-  static AdminTab parse(String? s) =>
+  const AdminGroup(this.label);
+  final String label;
+}
+
+enum AdminSection {
+  theme('Theme', Icons.palette, AdminGroup.room),
+  events('Events', Icons.event, AdminGroup.room),
+  filler('Filler', Icons.queue_music, AdminGroup.room),
+  tags('Library tags', Icons.sell, AdminGroup.server);
+
+  const AdminSection(this.label, this.icon, this.group);
+  final String label;
+  final IconData icon;
+  final AdminGroup group;
+
+  static AdminSection parse(String? s) =>
       values.where((t) => t.name == s).firstOrNull ?? theme;
 }
 
-String adminPath(String roomId, {AdminTab tab = AdminTab.theme}) => Uri(
-  path: '/admin/${Uri.encodeComponent(roomId)}',
-  queryParameters: tab == AdminTab.theme ? null : {'tab': tab.name},
-).toString();
+String adminPath(String roomId, {AdminSection section = AdminSection.theme}) =>
+    Uri(
+      path: '/admin/${Uri.encodeComponent(roomId)}',
+      queryParameters: section == AdminSection.theme
+          ? null
+          : {'section': section.name},
+    ).toString();
 
 Future<bool> confirmLeavingAdmin(BuildContext context) async =>
     await _AdminPageState._open?._confirmLeave() ?? true;
 
+const _wideMenu = 720.0;
+
+String _roomName(SessionState session, String slug) {
+  final name = session.room(slug)?.name;
+  return name == null || name.isEmpty ? slug : name;
+}
+
 class AdminPage extends ConsumerStatefulWidget {
-  const AdminPage({super.key, required this.roomId, this.tab = AdminTab.theme});
+  const AdminPage({
+    super.key,
+    required this.roomId,
+    this.section = AdminSection.theme,
+  });
 
   final String roomId;
-  final AdminTab tab;
+  final AdminSection section;
 
   @override
   ConsumerState<AdminPage> createState() => _AdminPageState();
@@ -48,7 +73,7 @@ class _AdminPageState extends ConsumerState<AdminPage> {
   final _dirty = ValueNotifier(false);
   final _formDirty = ValueNotifier(false);
   final _fillerDirty = ValueNotifier(false);
-  late final _opened = {widget.tab};
+  final _opened = <AdminSection>{};
 
   @override
   void initState() {
@@ -97,44 +122,59 @@ class _AdminPageState extends ConsumerState<AdminPage> {
     return ok == true;
   }
 
+  void _pick(BuildContext context, AdminSection section) => Router.neglect(
+    context,
+    () => context.go(adminPath(widget.roomId, section: section)),
+  );
+
   @override
   Widget build(BuildContext context) {
     final roomId = widget.roomId;
     redirectWhenSignedOut(ref, context, roomId, adminPath(roomId));
     final session = ref.watch(sessionProvider);
     final manage = session.may(roomId, 'manage_room') || session.serverOwner;
-    final tabs = [
-      AdminTab.theme,
-      AdminTab.events,
-      AdminTab.filler,
-      if (session.serverOwner) AdminTab.tags,
+    final sections = [
+      if (manage) ...[
+        AdminSection.theme,
+        AdminSection.events,
+        AdminSection.filler,
+      ],
+      if (session.serverOwner) AdminSection.tags,
     ];
     final roomPath = '/room/${Uri.encodeComponent(roomId)}';
+    final roomName = _roomName(session, roomId);
     final t = context.tokens;
 
-    final header = Padding(
+    Widget header(String title, {required bool narrow}) => Padding(
       padding: const EdgeInsets.fromLTRB(8, 8, 16, 4),
       child: Row(
         children: [
-          IconButton(
-            key: const Key('admin-back'),
-            tooltip: 'Back to the room',
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () => context.go(roomPath),
-          ),
-          const SizedBox(width: 4),
+          if (narrow && sections.isNotEmpty)
+            Builder(
+              builder: (context) => IconButton(
+                key: const Key('admin-menu-open'),
+                tooltip: 'Menu',
+                icon: const Icon(Icons.menu),
+                onPressed: () => Scaffold.of(context).openDrawer(),
+              ),
+            ),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Theme & events',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-                ),
+                if (narrow)
+                  Text(
+                    roomName,
+                    style: TextStyle(
+                      color: t.color(Tk.onSurface).withValues(alpha: .6),
+                    ),
+                  ),
                 Text(
-                  roomId,
-                  style: TextStyle(
-                    color: t.color(Tk.onSurface).withValues(alpha: .6),
+                  title,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ],
@@ -144,16 +184,24 @@ class _AdminPageState extends ConsumerState<AdminPage> {
       ),
     );
 
-    if (!manage) {
+    if (sections.isEmpty) {
       return Scaffold(
         body: SafeArea(
           child: Column(
             children: [
-              header,
-              const Expanded(
-                child: Center(
-                  key: Key('admin-forbidden'),
-                  child: Text("You can't manage this room"),
+              header('Admin', narrow: true),
+              Expanded(
+                child: Column(
+                  key: const Key('admin-forbidden'),
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Text("You can't manage this room"),
+                    TextButton(
+                      key: const Key('admin-to-room'),
+                      onPressed: () => context.go(roomPath),
+                      child: const Text('Go to the room'),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -162,93 +210,196 @@ class _AdminPageState extends ConsumerState<AdminPage> {
       );
     }
 
+    final section = sections.contains(widget.section)
+        ? widget.section
+        : sections.first;
+    _opened.add(section);
+
+    Widget menu({required bool inDrawer}) => _AdminMenu(
+      roomId: roomId,
+      sections: sections,
+      selected: section,
+      onPick: (context, s) {
+        if (inDrawer) Scaffold.of(context).closeDrawer();
+        _pick(context, s);
+      },
+    );
+
+    final content = IndexedStack(
+      index: sections.indexOf(section),
+      children: [
+        for (final s in sections)
+          if (!_opened.contains(s))
+            const SizedBox.shrink()
+          else
+            switch (s) {
+              AdminSection.theme => ThemeTab(roomId: roomId, dirty: _dirty),
+              AdminSection.events => EventsTab(
+                roomId: roomId,
+                formDirty: _formDirty,
+              ),
+              AdminSection.filler => FillerTab(
+                key: ValueKey(roomId),
+                roomId: roomId,
+                dirty: _fillerDirty,
+              ),
+              AdminSection.tags => TagsTab(roomId: roomId),
+            },
+      ],
+    );
+
     return RoomThemeSync(
       roomId: roomId,
       fx: false,
-      child: DefaultTabController(
-        length: tabs.length,
-        initialIndex: math.max(0, tabs.indexOf(widget.tab)),
-        child: PopScope(
-          canPop: false,
-          onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) context.go(roomPath);
-          },
-          child: Scaffold(
-            body: SafeArea(
-              bottom: false,
-              child: Column(
-                children: [
-                  header,
-                  Builder(
-                    builder: (context) => TabBar(
-                      key: const Key('admin-tabs'),
-                      isScrollable: true,
-                      tabAlignment: TabAlignment.start,
-                      onTap: (i) => SystemNavigator.routeInformationUpdated(
-                        uri: Uri.parse(adminPath(roomId, tab: tabs[i])),
-                        replace: true,
-                      ),
-                      tabs: [
-                        for (final tab in tabs)
-                          Tab(
-                            text: switch (tab) {
-                              AdminTab.theme => 'Theme',
-                              AdminTab.events => 'Events',
-                              AdminTab.filler => 'Filler',
-                              AdminTab.tags => 'Library tags',
-                            },
+      child: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) context.go(roomPath);
+        },
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final wide = box.maxWidth >= _wideMenu;
+            return Scaffold(
+              drawer: wide ? null : Drawer(child: menu(inDrawer: true)),
+              body: SafeArea(
+                bottom: false,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (wide)
+                      SizedBox(width: 240, child: menu(inDrawer: false)),
+                    if (wide) const VerticalDivider(width: 1),
+                    Expanded(
+                      key: const ValueKey('admin-content'),
+                      child: Column(
+                        children: [
+                          header(section.label, narrow: !wide),
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                              child: content,
+                            ),
                           ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _AdminMenu extends ConsumerWidget {
+  const _AdminMenu({
+    required this.roomId,
+    required this.sections,
+    required this.selected,
+    required this.onPick,
+  });
+
+  final String roomId;
+  final List<AdminSection> sections;
+  final AdminSection selected;
+  final void Function(BuildContext context, AdminSection section) onPick;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(sessionProvider);
+    final t = context.tokens;
+    final rooms = {
+      roomId: _roomName(session, roomId),
+      for (final r in session.rooms)
+        if (session.serverOwner || r.permissions.contains('manage_room'))
+          r.slug: _roomName(session, r.slug),
+    };
+    final roomLabel = Text(
+      rooms[roomId]!,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+    );
+    final dim = TextStyle(
+      color: t.color(Tk.onSurface).withValues(alpha: .6),
+      fontSize: 12,
+      fontWeight: FontWeight.w700,
+    );
+
+    return SafeArea(
+      key: const Key('admin-menu'),
+      right: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
+            child: rooms.length < 2
+                ? roomLabel
+                : PopupMenuButton<String>(
+                    key: const Key('admin-room-switcher'),
+                    tooltip: 'Switch room',
+                    onSelected: (slug) =>
+                        context.go(adminPath(slug, section: selected)),
+                    itemBuilder: (_) => [
+                      for (final MapEntry(:key, :value) in rooms.entries)
+                        PopupMenuItem(
+                          key: Key('admin-room-$key'),
+                          value: key,
+                          child: Text(value),
+                        ),
+                    ],
+                    child: Row(
+                      children: [
+                        Flexible(child: roomLabel),
+                        const Icon(Icons.arrow_drop_down),
                       ],
                     ),
                   ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                      child: Builder(
-                        builder: (context) {
-                          final controller = DefaultTabController.of(context);
-                          return ListenableBuilder(
-                            listenable: controller,
-                            builder: (_, _) {
-                              _opened.add(tabs[controller.index]);
-                              return IndexedStack(
-                                index: controller.index,
-                                children: [
-                                  for (final tab in tabs)
-                                    if (!_opened.contains(tab))
-                                      const SizedBox.shrink()
-                                    else
-                                      switch (tab) {
-                                        AdminTab.theme => ThemeTab(
-                                          roomId: roomId,
-                                          dirty: _dirty,
-                                        ),
-                                        AdminTab.events => EventsTab(
-                                          roomId: roomId,
-                                          formDirty: _formDirty,
-                                        ),
-                                        AdminTab.filler => FillerTab(
-                                          key: ValueKey(roomId),
-                                          roomId: roomId,
-                                          dirty: _fillerDirty,
-                                        ),
-                                        AdminTab.tags => TagsTab(
-                                          roomId: roomId,
-                                        ),
-                                      },
-                                ],
-                              );
-                            },
-                          );
-                        },
-                      ),
+          ),
+          Expanded(
+            child: ListView(
+              children: [
+                for (final group in AdminGroup.values)
+                  if (sections.any((s) => s.group == group)) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                      child: Text(group.label.toUpperCase(), style: dim),
                     ),
-                  ),
-                ],
-              ),
+                    for (final s in sections)
+                      if (s.group == group)
+                        ListTile(
+                          key: Key('admin-section-${s.name}'),
+                          leading: Icon(s.icon),
+                          title: Text(s.label),
+                          selected: s == selected,
+                          onTap: () => onPick(context, s),
+                        ),
+                  ],
+              ],
             ),
           ),
-        ),
+          const Divider(height: 1),
+          ListTile(
+            key: const Key('admin-open-room'),
+            leading: const Icon(Icons.open_in_new),
+            title: const Text('Open room ↗'),
+            onTap: () => ref
+                .read(browserProvider)
+                .openExternal('/room/${Uri.encodeComponent(roomId)}'),
+          ),
+          ListTile(
+            leading: AvatarBadge(
+              userId: session.userId,
+              avatar: session.avatar,
+              name: session.name ?? '',
+              size: 32,
+            ),
+            title: Text(session.name ?? '', overflow: TextOverflow.ellipsis),
+          ),
+        ],
       ),
     );
   }

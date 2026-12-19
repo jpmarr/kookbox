@@ -498,10 +498,12 @@ class ArtThumb extends StatelessWidget {
     required this.track,
     required this.size,
     required this.radius,
+    this.decodeSize,
   });
 
   final Track track;
   final double size, radius;
+  final double? decodeSize;
 
   @override
   Widget build(BuildContext context) {
@@ -543,7 +545,7 @@ class ArtThumb extends StatelessWidget {
           ? fallback
           : Image(
               image: ResizeImage.resizeIfNeeded(
-                (size * 3).round(),
+                ((decodeSize ?? size) * 3).round(),
                 null,
                 artImage(track.artUrl),
               ),

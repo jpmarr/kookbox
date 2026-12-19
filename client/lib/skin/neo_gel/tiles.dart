@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -399,6 +400,9 @@ class NeoGelPlayingTile extends StatelessWidget {
   ) {
     final t = context.tokens;
     final part = d.part;
+    final c = d.collapse.clamp(0.0, 1.0);
+    final full = art;
+    art = lerpDouble(art, 40 * scale, c)!;
     final bar = _progress(e);
     final elapsed = d.elapsedMs ?? 0, duration = e.track.durationMs;
     final times = figtree(12 * scale, 600, glassWhite(t, .6));
@@ -427,7 +431,7 @@ class NeoGelPlayingTile extends StatelessWidget {
       );
     }
     final body = Padding(
-      padding: EdgeInsets.all(14 * scale),
+      padding: EdgeInsets.all(lerpDouble(14, 8, c)! * scale),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -442,6 +446,7 @@ class NeoGelPlayingTile extends StatelessWidget {
                   child: ArtThumb(
                     track: e.track,
                     size: art,
+                    decodeSize: full,
                     radius: 14 * scale,
                   ),
                 ),
@@ -449,50 +454,91 @@ class NeoGelPlayingTile extends StatelessWidget {
                 Expanded(
                   child: ConstrainedBox(
                     constraints: BoxConstraints(minHeight: art),
-                    child: _details(context, e, scale),
+                    child: _details(context, e, scale, c),
                   ),
                 ),
+                if (d.poll case final poll? when c > 0)
+                  Padding(
+                    padding: EdgeInsets.only(left: 8 * scale),
+                    child: Align(
+                      widthFactor: c,
+                      child: Transform.scale(
+                        scale: c,
+                        child: Opacity(
+                          opacity: c,
+                          child: avatarOrPie(
+                            context,
+                            e,
+                            28 * scale,
+                            poll: PollData(
+                              keep: poll.keep,
+                              skip: poll.skip,
+                              remaining: poll.remaining,
+                              phase: poll.phase,
+                              presence: poll.presence,
+                              animate: false,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
-          if (d.poll?.controls case final c?) ...[
-            SizedBox(height: 8 * scale),
-            partOf(part.content, NeoGelPollControls(c, scale: scale)),
-          ],
+          if (d.poll?.controls case final controls?)
+            folded(
+              c,
+              Padding(
+                padding: EdgeInsets.only(top: 8 * scale),
+                child: partOf(
+                  part.content,
+                  NeoGelPollControls(controls, scale: scale),
+                ),
+              ),
+            ),
           if (bar != null) ...[
-            SizedBox(height: 12 * scale),
-            partOf(part.extras, bar(5 * scale)),
-            SizedBox(height: 4 * scale),
-            partOf(
-              part.extras,
-              Row(
-                children: [
-                  Text(
-                    formatClock(elapsed),
-                    key: const Key('elapsed'),
-                    style: times,
+            SizedBox(height: lerpDouble(12, 8, c)! * scale),
+            partOf(part.extras, bar(lerpDouble(5, 3, c)! * scale)),
+            folded(
+              c,
+              Padding(
+                padding: EdgeInsets.only(top: 4 * scale),
+                child: partOf(
+                  part.extras,
+                  Row(
+                    children: [
+                      Text(
+                        formatClock(elapsed),
+                        key: const Key('elapsed'),
+                        style: times,
+                      ),
+                      Expanded(
+                        child: Center(
+                          child: _rater(context, scale) ?? const SizedBox(),
+                        ),
+                      ),
+                      Text(
+                        '−${formatClock(math.max(duration - elapsed, 0))}',
+                        key: const Key('remaining'),
+                        style: times,
+                      ),
+                    ],
                   ),
-                  Expanded(
-                    child: Center(
-                      child: _rater(context, scale) ?? const SizedBox(),
-                    ),
-                  ),
-                  Text(
-                    '−${formatClock(math.max(duration - elapsed, 0))}',
-                    key: const Key('remaining'),
-                    style: times,
-                  ),
-                ],
+                ),
               ),
             ),
           ],
           if (bar == null)
             if (_rater(context, scale) case final rater?)
-              partOf(
-                part.extras,
-                Padding(
-                  padding: EdgeInsets.only(top: 8 * scale),
-                  child: Center(child: rater),
+              folded(
+                c,
+                partOf(
+                  part.extras,
+                  Padding(
+                    padding: EdgeInsets.only(top: 8 * scale),
+                    child: Center(child: rater),
+                  ),
                 ),
               ),
         ],
@@ -517,20 +563,25 @@ class NeoGelPlayingTile extends StatelessWidget {
     );
   }
 
-  Widget _details(BuildContext context, QueueEntry e, double scale) {
+  Widget _details(BuildContext context, QueueEntry e, double scale, double c) {
     final t = context.tokens;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'NOW PLAYING',
-          style: figtree(
-            10.5 * scale,
-            700,
-            Color.lerp(t.color(Tk.accent), t.color(Tk.onSurface), .45)!,
-          ).copyWith(letterSpacing: 1.5 * scale),
+        folded(
+          c,
+          Padding(
+            padding: EdgeInsets.only(bottom: 3 * scale),
+            child: Text(
+              'NOW PLAYING',
+              style: figtree(
+                10.5 * scale,
+                700,
+                Color.lerp(t.color(Tk.accent), t.color(Tk.onSurface), .45)!,
+              ).copyWith(letterSpacing: 1.5 * scale),
+            ),
+          ),
         ),
-        SizedBox(height: 3 * scale),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -542,7 +593,7 @@ class NeoGelPlayingTile extends StatelessWidget {
                   maxLines: d.large ? 2 : 1,
                   overflow: TextOverflow.ellipsis,
                   style: figtree(
-                    19 * scale,
+                    lerpDouble(19, 16, c)! * scale,
                     750,
                     t.color(Tk.onSurface),
                     height: 1.15,
@@ -565,34 +616,46 @@ class NeoGelPlayingTile extends StatelessWidget {
           ),
         ),
         if (d.transport?.status case final status?)
-          Padding(
-            padding: EdgeInsets.only(top: 4 * scale),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.pause_circle_rounded,
-                  size: 15 * scale,
-                  color: t.color(NgTk.accentAlt),
-                ),
-                SizedBox(width: 5 * scale),
-                if (d.transport?.pausedBy case final by?) ...[
-                  actorBadge(by, 16 * scale),
-                  SizedBox(width: 5 * scale),
-                ],
-                Flexible(
-                  child: Text(
-                    status,
-                    key: const Key('paused-by'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: figtree(12.5 * scale, 700, t.color(NgTk.accentAlt)),
+          folded(
+            c,
+            Padding(
+              padding: EdgeInsets.only(top: 4 * scale),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.pause_circle_rounded,
+                    size: 15 * scale,
+                    color: t.color(NgTk.accentAlt),
                   ),
-                ),
-              ],
+                  SizedBox(width: 5 * scale),
+                  if (d.transport?.pausedBy case final by?) ...[
+                    actorBadge(by, 16 * scale),
+                    SizedBox(width: 5 * scale),
+                  ],
+                  Flexible(
+                    child: Text(
+                      status,
+                      key: const Key('paused-by'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: figtree(
+                        12.5 * scale,
+                        700,
+                        t.color(NgTk.accentAlt),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        SizedBox(height: 10 * scale),
-        _requesterRow(context, e, scale, poll: d.poll),
+        folded(
+          c,
+          Padding(
+            padding: EdgeInsets.only(top: 10 * scale),
+            child: _requesterRow(context, e, scale, poll: d.poll),
+          ),
+        ),
         if (d.voteFailed)
           Padding(
             padding: EdgeInsets.only(top: 4 * scale),

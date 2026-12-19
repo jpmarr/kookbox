@@ -290,7 +290,7 @@ void main() {
         RoomMenuItem.handoff,
         RoomMenuItem.devices,
         RoomMenuItem.joinSettings,
-        RoomMenuItem.theme,
+        RoomMenuItem.admin,
         RoomMenuItem.signOut,
       ],
     );

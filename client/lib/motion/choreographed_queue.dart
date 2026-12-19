@@ -51,7 +51,6 @@ class ChoreographedQueue extends StatefulWidget {
     this.extentOf,
     this.extentsVersion = 0,
     this.pinOffset,
-    this.pinLimit = double.infinity,
     this.layerBuilder,
   });
 
@@ -75,9 +74,6 @@ class ChoreographedQueue extends StatefulWidget {
 
   /// The scroll position relative to the queue's top; the playing tile sticks there.
   final ValueListenable<double>? pinOffset;
-
-  /// How much of a pinned tile stays in view; a taller tile scrolls its top away.
-  final double pinLimit;
 
   /// Enables the track-change morph under a still now-playing frame.
   final QueueLayerBuilder? layerBuilder;
@@ -1142,62 +1138,17 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
                 top: frame.top,
                 height: frame.height,
                 extent: extent,
-                limit: widget.pinLimit,
                 onlyPinned: true,
-                child: _advancePin(context, adv, frame, extras, u, g),
+                child: widget.layerBuilder!(
+                  context,
+                  _tiles[adv.to]!.entry,
+                  TileRole.playing,
+                  TileLayer.ghost,
+                  true,
+                  0,
+                ),
               ),
             ),
-        ],
-      ),
-    );
-  }
-
-  Widget _advancePin(
-    BuildContext context,
-    _Advance adv,
-    Rect frame,
-    _Extras extras,
-    double u,
-    double g,
-  ) {
-    final outgoing = adv.start.heights[adv.from]!;
-    Widget copy(String id, double top, double height, double opacity) =>
-        Positioned(
-          top: top,
-          left: 0,
-          right: 0,
-          height: height,
-          child: Opacity(
-            opacity: opacity,
-            child: widget.layerBuilder!(
-              context,
-              _tiles[id]!.entry,
-              TileRole.playing,
-              TileLayer.ghost,
-              true,
-              0,
-            ),
-          ),
-        );
-    return ClipRect(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          _decor(_frame(context, _tiles[adv.to]!.entry, pinned: true)),
-          if (adv.reduced) ...[
-            copy(adv.from, 0, outgoing, 1 - u),
-            copy(adv.to, 0, adv.end.heights[adv.to]!, u),
-          ] else ...[
-            copy(adv.from, -g * outgoing, outgoing, 1),
-            copy(adv.to, (1 - g) * outgoing, adv.end.heights[adv.to]!, 1),
-          ],
-          Positioned(
-            top: frame.height - extras.height,
-            left: 0,
-            right: 0,
-            height: extras.height,
-            child: _extras(context, extras),
-          ),
         ],
       ),
     );
@@ -1333,7 +1284,6 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
       top: top,
       height: height,
       extent: extent,
-      limit: widget.pinLimit,
       child: child,
     );
   }
@@ -1345,13 +1295,12 @@ class _PinTranslate extends StatefulWidget {
     required this.top,
     required this.height,
     required this.extent,
-    required this.limit,
     required this.child,
     this.onlyPinned = false,
   });
 
   final ValueListenable<double>? offset;
-  final double top, height, extent, limit;
+  final double top, height, extent;
   final Widget child;
 
   final bool onlyPinned;
@@ -1388,8 +1337,7 @@ class _PinTranslateState extends State<_PinTranslate> {
   Widget build(BuildContext context) {
     var dy = 0.0;
     if (widget.offset case final offset?) {
-      final overhang = math.max(0.0, widget.height - widget.limit);
-      dy = (offset.value - overhang - widget.top).clamp(
+      dy = (offset.value - widget.top).clamp(
         0.0,
         math.max(0.0, widget.extent - widget.height - widget.top),
       );

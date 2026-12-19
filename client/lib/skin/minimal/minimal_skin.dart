@@ -406,6 +406,7 @@ class MinimalSkin extends Skin {
         ),
       );
     }
+    final c = d.collapse.clamp(0.0, 1.0);
     Widget content(Widget w) => partOf(part.content, w);
     Widget extras(Widget w) => partOf(part.extras, w);
     return DecoratedBox(
@@ -423,7 +424,7 @@ class MinimalSkin extends Skin {
             content(
               Row(
                 children: [
-                  Text('NOW PLAYING', style: _label(t)),
+                  folded(c, Text('NOW PLAYING', style: _label(t))),
                   if (e != null) SourceBadge(e.track),
                 ],
               ),
@@ -433,7 +434,9 @@ class MinimalSkin extends Skin {
                 slot: MorphSlot.title,
                 child: Text(
                   e?.track.title ?? 'Nothing playing',
-                  style: d.large ? text.displayMedium : text.headlineSmall,
+                  style: d.large
+                      ? text.displayMedium
+                      : TextStyle.lerp(text.headlineSmall, text.titleMedium, c),
                 ),
               ),
             ),
@@ -458,24 +461,27 @@ class MinimalSkin extends Skin {
                 ),
               ),
               if (e.dedication.isNotEmpty)
-                content(
-                  Row(
-                    children: [
-                      if (recipientBadge(e, u * 4) case final to?) ...[
-                        to,
-                        SizedBox(width: u),
-                      ],
-                      Flexible(
-                        child: Text(
-                          recipientName(e) == null
-                              ? '“${e.dedication}”'
-                              : '“${e.dedication}” — for ${recipientName(e)}',
-                          maxLines: d.large ? 3 : null,
-                          overflow: d.large ? TextOverflow.ellipsis : null,
-                          style: const TextStyle(fontStyle: FontStyle.italic),
+                folded(
+                  c,
+                  content(
+                    Row(
+                      children: [
+                        if (recipientBadge(e, u * 4) case final to?) ...[
+                          to,
+                          SizedBox(width: u),
+                        ],
+                        Flexible(
+                          child: Text(
+                            recipientName(e) == null
+                                ? '“${e.dedication}”'
+                                : '“${e.dedication}” — for ${recipientName(e)}',
+                            maxLines: d.large ? 3 : null,
+                            overflow: d.large ? TextOverflow.ellipsis : null,
+                            style: const TextStyle(fontStyle: FontStyle.italic),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               if (d.poll case final poll?) content(_pollRow(context, poll)),
@@ -500,30 +506,37 @@ class MinimalSkin extends Skin {
                 ),
             ],
             if ((e, d.rating) case (_?, final rating?))
-              extras(
-                StarRater(
-                  value: rating,
-                  onRate: d.onRate,
-                  colour: t.color(Tk.onSurface),
-                  emptyColour: t.color(Tk.muted),
+              folded(
+                c,
+                extras(
+                  StarRater(
+                    value: rating,
+                    onRate: d.onRate,
+                    colour: t.color(Tk.onSurface),
+                    emptyColour: t.color(Tk.muted),
+                  ),
                 ),
               ),
             if (d.transport?.status case final status?)
-              extras(
-                Row(
-                  children: [
-                    if (d.transport?.pausedBy case final by?) ...[
-                      actorBadge(by, u * 3),
-                      SizedBox(width: u),
-                    ],
-                    Flexible(
-                      child: Text(
-                        status.toUpperCase(),
-                        key: const Key('paused-by'),
-                        style: _label(t).copyWith(color: t.color(Tk.onSurface)),
+              folded(
+                c,
+                extras(
+                  Row(
+                    children: [
+                      if (d.transport?.pausedBy case final by?) ...[
+                        actorBadge(by, u * 3),
+                        SizedBox(width: u),
+                      ],
+                      Flexible(
+                        child: Text(
+                          status.toUpperCase(),
+                          key: const Key('paused-by'),
+                          style: _label(t)
+                              .copyWith(color: t.color(Tk.onSurface)),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
           ],

@@ -321,6 +321,38 @@ extension TilePartPaints on TilePart {
   bool get surface => this == TilePart.full || this == TilePart.surface;
 }
 
+Widget folded(double collapse, Widget child) {
+  final f = (collapse * 1.5).clamp(0.0, 1.0);
+  final gone = f >= .5;
+  return ClipRect(
+    clipBehavior: f > 0 ? Clip.hardEdge : Clip.none,
+    child: Align(
+      alignment: AlignmentDirectional.topStart,
+      heightFactor: 1 - f,
+      child: Opacity(
+        opacity: (1 - f * 2).clamp(0.0, 1.0),
+        child: IgnorePointer(
+          ignoring: gone,
+          child: ExcludeFocus(excluding: gone, child: child),
+        ),
+      ),
+    ),
+  );
+}
+
+Widget topAligned(double collapse, Widget child) => LayoutBuilder(
+  builder: (context, box) => Align(
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+        minWidth: box.hasBoundedWidth ? box.maxWidth : 0,
+        minHeight: collapse > 0 || !box.hasBoundedHeight ? 0 : box.maxHeight,
+      ),
+      child: child,
+    ),
+  ),
+);
+
 /// Keeps [child]'s space when this part doesn't paint it.
 Widget partOf(bool paints, Widget child) => paints
     ? child
