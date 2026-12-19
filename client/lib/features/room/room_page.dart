@@ -252,12 +252,16 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                     onSelected: (item) => switch (item) {
                       RoomMenuItem.joinRequests => null,
                       RoomMenuItem.display => context.go('/display'),
-                      RoomMenuItem.selfPair => turnIntoDisplay(
-                        context,
-                        ref,
-                        roomId,
-                        session.room(roomId)?.name ?? roomId,
-                      ),
+                      // The open popup can outlive a permission change.
+                      RoomMenuItem.selfPair =>
+                        maySelfPair(ref.read(sessionProvider), roomId)
+                            ? turnIntoDisplay(
+                                context,
+                                ref,
+                                roomId,
+                                session.room(roomId)?.name ?? roomId,
+                              )
+                            : context.go('/display'),
                       RoomMenuItem.handoff => showHandoff(context),
                       RoomMenuItem.devices => showDevices(context),
                       RoomMenuItem.joinSettings => showJoinSettings(

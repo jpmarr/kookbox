@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/features/display/display_page.dart';
 import 'package:kookbox_client/features/signin/signin_page.dart';
 import 'package:kookbox_client/platform/browser.dart';
+import 'package:kookbox_client/state/providers.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/app.dart';
@@ -81,6 +83,22 @@ void main() {
       expect(find.byKey(const Key('room-menu-display')), findsOneWidget);
     });
   }
+
+  testWidgets('a menu opened before the permission went does not pair', (
+    tester,
+  ) async {
+    final browser = await _room(tester);
+    await _openMenu(tester);
+    browser.member('main', ['join', 'invite'], canGrantListener: false);
+    await ProviderScope.containerOf(
+      tester.element(find.byKey(const Key('room-menu'))),
+    ).read(sessionProvider.notifier).refresh();
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('self-pair')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('read-only display for main'), findsNothing);
+    expect(browser.count(_self), 0);
+  });
 
   testWidgets('cancel leaves the session alone', (tester) async {
     final browser = await _room(tester);
