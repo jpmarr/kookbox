@@ -232,18 +232,21 @@ class _FillerTabState extends ConsumerState<FillerTab> {
         Row(
           children: [
             Expanded(
-              child: _isDirty
-                  ? Text(
-                      'Save to see how many tracks match',
-                      style: TextStyle(color: muted),
-                    )
-                  : StatusChip(
-                      key: const Key('filler-matching'),
-                      matching == 0
-                          ? 'Nothing matches: the room plays only requests'
-                          : '${matching == 1 ? 'One track matches' : '$matching tracks match'} right now',
-                      tone: matching == 0 ? ChipTone.bad : ChipTone.neutral,
-                    ),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: _isDirty
+                    ? Text(
+                        'Save to see how many tracks match',
+                        style: TextStyle(color: muted),
+                      )
+                    : StatusChip(
+                        key: const Key('filler-matching'),
+                        matching == 0
+                            ? 'Nothing matches: the room plays only requests'
+                            : '${matching == 1 ? 'One track matches' : '$matching tracks match'} right now',
+                        tone: matching == 0 ? ChipTone.bad : ChipTone.neutral,
+                      ),
+              ),
             ),
             TextButton(
               key: const Key('filler-revert'),
