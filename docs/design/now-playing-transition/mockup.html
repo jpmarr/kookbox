@@ -398,10 +398,8 @@ function renderMorph(ts, m) {
   const a = ts.geo[m.from], b = ts.geo[m.to], k = m.k;
   const pos = a.map((g, i) => ({ x: lerp(g.x, b[i].x, k), y: lerp(g.y, b[i].y, k), s: lerp(1, b[i].h / g.h, k) }));
   const [, t, ar] = pos;
-  if (Math.abs(ar.y - t.y) < a[1].h * t.s) {
-    const gap = Math.max(0, b[2].x - (b[1].x + b[1].tw), a[2].x - (a[1].x + a[1].tw));
-    ar.x = Math.max(ar.x, t.x + a[1].tw * t.s + gap);
-  }
+  const follow = t.x + lerp(a[1].tw, b[1].tw, k) + (b[2].x - (b[1].x + b[1].tw));
+  ar.x += E.inOutSine(k) * Math.max(0, follow - ar.x);
   [...el.children].forEach((n, i) => {
     n.style.transform = `translate(${pos[i].x - a[i].x}px, ${pos[i].y - a[i].y}px) scale(${pos[i].s})`;
     n.style.opacity = lerp(a[i].alpha, b[i].alpha, k);
