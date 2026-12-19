@@ -13,14 +13,17 @@ void redirectWhenSignedOut(
 ) {
   ref.listen(roomProvider(roomId).select((v) => v.status), (_, status) {
     if (status != LinkStatus.unauthorized) return;
-    final session = ref.read(sessionProvider.notifier);
-    if (session.becomingDisplay) return;
-    session.signedOutByServer();
-    context.go(
-      Uri(
-        path: '/signin',
-        queryParameters: {'from': from, 'reason': 'signed-out'},
-      ).toString(),
-    );
+    if (ref.read(sessionProvider.notifier).becomingDisplay) return;
+    signedOut(ref, context, from);
   });
+}
+
+void signedOut(WidgetRef ref, BuildContext context, String from) {
+  ref.read(sessionProvider.notifier).signedOutByServer();
+  context.go(
+    Uri(
+      path: '/signin',
+      queryParameters: {'from': from, 'reason': 'signed-out'},
+    ).toString(),
+  );
 }

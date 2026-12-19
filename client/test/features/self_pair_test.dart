@@ -152,7 +152,10 @@ void main() {
     await tester.pump();
     await tester.pump();
     await tester.pump();
-    expect(browser.bodies[_self]!.last!['force'], true);
+    expect(browser.bodies[_self]!.map((b) => (b!['as'], b['force'])), [
+      ('u_jo', false),
+      ('u_jo', true),
+    ]);
     expect(find.byType(DisplayRoomView), findsOneWidget);
     await goLive(tester, browser.transports.last);
   });
@@ -172,5 +175,70 @@ void main() {
       find.textContaining("didn't keep the display sign-in"),
       findsOneWidget,
     );
+  });
+
+  testWidgets('a failed swap after the revocation goes to sign-in', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    final browser = await _room(
+      tester,
+      setUp: (b) {
+        b.gates[_self] = gate;
+        b.on(_self, (_) => const ApiResponse(500, {'error': 'internal error'}));
+      },
+    );
+    await _confirm(tester);
+    browser.transports.first.serverClose(4003);
+    await tester.pump();
+    browser.name = null;
+    gate.complete();
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(SignInPage), findsOneWidget);
+  });
+
+  testWidgets('an unreachable check after the swap asks for a reload', (
+    tester,
+  ) async {
+    await _room(
+      tester,
+      setUp: (b) => b.on(_self, (_) {
+        b.meFailure = 503;
+        return const ApiResponse(200, {'room': 'main'});
+      }),
+    );
+    await _confirm(tester);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.textContaining("Couldn't confirm the switch"), findsOneWidget);
+    expect(find.byType(DisplayRoomView), findsNothing);
+  });
+
+  testWidgets('a second tap while swapping does nothing', (tester) async {
+    final gate = Completer<void>();
+    final browser = await _room(
+      tester,
+      setUp: (b) {
+        b.gates[_self] = gate;
+        b.on(_self, (_) {
+          _becomesDisplay(b);
+          return const ApiResponse(200, {'room': 'main'});
+        });
+      },
+    );
+    await _confirm(tester);
+    await tester.tap(find.byKey(const Key('self-pair')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('self-pair-confirm')), findsNothing);
+    gate.complete();
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(browser.count(_self), 1);
+    expect(find.byType(DisplayRoomView), findsOneWidget);
+    await goLive(tester, browser.transports.last);
   });
 }

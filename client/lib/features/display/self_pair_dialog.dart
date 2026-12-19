@@ -2,10 +2,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../net/room_connection.dart';
 import '../../skin/skin.dart';
 import '../../state/providers.dart';
 import '../../ui/toast_host.dart';
 import '../room/handoff_sheet.dart';
+import '../signin/signed_out.dart';
 
 bool maySelfPair(SessionState session, String roomId) {
   final room = session.room(roomId);
@@ -22,6 +24,8 @@ Future<void> turnIntoDisplay(
   String roomId,
   String roomName,
 ) async {
+  final as = ref.read(sessionProvider).userId;
+  if (as == null || ref.read(sessionProvider.notifier).becomingDisplay) return;
   final ok = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
@@ -46,50 +50,68 @@ Future<void> turnIntoDisplay(
     ),
   );
   if (ok != true || !context.mounted) return;
-  await _swap(context, ref, roomId, force: false);
+  await _swap(context, ref, roomId, as, force: false);
 }
 
 Future<void> _swap(
   BuildContext context,
   WidgetRef ref,
-  String roomId, {
+  String roomId,
+  String as, {
   required bool force,
 }) async {
   final session = ref.read(sessionProvider.notifier);
   try {
-    await session.becomeDisplay(roomId, force: force);
+    await session.becomeDisplay(roomId, as: as, force: force);
   } on ApiError catch (e) {
     if (!context.mounted) return;
     if (e.status == 409 && e.body['lastSignIn'] == true) {
-      return _confirmLastSignIn(context, ref, roomId);
+      return _confirmLastSignIn(context, ref, roomId, as);
     }
-    showToast(context, ToastData(e.message, kind: ToastKind.error));
+    _failed(context, ref, roomId, e.message);
+    return;
+  } on StateError {
     return;
   } catch (e) {
     if (context.mounted) {
-      showToast(
+      _failed(
         context,
-        ToastData(
-          "Couldn't turn this browser into a display: $e",
-          kind: ToastKind.error,
-        ),
+        ref,
+        roomId,
+        "Couldn't turn this browser into a display: $e",
       );
     }
     return;
   }
+  if (!context.mounted) return;
   ref.invalidate(roomProvider(roomId));
-  if (context.mounted) context.go('/display');
+  context.go('/display');
+}
+
+void _failed(
+  BuildContext context,
+  WidgetRef ref,
+  String roomId,
+  String message,
+) {
+  if (ref.read(roomProvider(roomId)).status == LinkStatus.unauthorized) {
+    signedOut(ref, context, '/room/$roomId');
+    return;
+  }
+  showToast(context, ToastData(message, kind: ToastKind.error));
 }
 
 Future<void> _confirmLastSignIn(
   BuildContext context,
   WidgetRef ref,
   String roomId,
+  String as,
 ) async {
   final session = ref.read(sessionProvider);
   final ways = [
     if (session.canHandoff) 'add another device',
-    if (session.passkeys) 'add a passkey',
+    if (session.passkeys && ref.read(browserProvider).passkeysSupported)
+      'add a passkey',
   ];
   final choice = await showDialog<_LastSignIn>(
     context: context,
@@ -125,7 +147,7 @@ Future<void> _confirmLastSignIn(
     case _LastSignIn.addDevice:
       await showHandoff(context);
     case _LastSignIn.anyway:
-      await _swap(context, ref, roomId, force: true);
+      await _swap(context, ref, roomId, as, force: true);
     case null:
       break;
   }
