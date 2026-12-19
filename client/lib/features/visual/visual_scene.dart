@@ -35,9 +35,16 @@ enum VisualScene {
 const visualRoom = 'main';
 const visualNowMs = 200000;
 
-RoomState visualRoomState() {
+RoomState visualRoomState({bool comment = false}) {
   final playing = samplePlaying.deepCopy();
   final queue = [for (final e in sampleQueue) e.deepCopy()];
+  if (comment) {
+    queue[2]
+      ..dedication = 'One for Ben, who fixed the build at 2am'
+      ..dedicatedToUserId = 'demo:Ben'
+      ..dedicatedToName = 'Ben'
+      ..dedicatedToAvatar = 'bolt:amber';
+  }
   queue[1].poll = Poll(
     keepUserIds: ['demo:Ben'],
     skipUserIds: ['demo:Cat', 'demo:Dee'],
@@ -76,7 +83,9 @@ class VisualSceneView extends StatefulWidget {
 }
 
 class _VisualSceneViewState extends State<VisualSceneView> {
-  final _state = visualRoomState();
+  late final _state = visualRoomState(
+    comment: widget.scene == VisualScene.queue,
+  );
   late final _view = RoomView(LinkStatus.live, _state, serverOffsetMs: 0);
   late final _queue = QueueChoreographer(QueueView.of(_state));
   final _progress = ValueNotifier<double>(.42);

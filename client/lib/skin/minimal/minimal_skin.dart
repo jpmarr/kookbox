@@ -239,16 +239,17 @@ class MinimalSkin extends Skin {
                       ..._entryBadges(
                         e,
                         d.roomy && d.role == TileRole.queued ? u * 4 : u * 3,
-                        recipient: d.role != TileRole.history,
+                        recipient: d.role != TileRole.history && !d.roomy,
                       ),
                       Flexible(
                         child: Text(
                           [
                                 describeTrack(e.track),
-                                requester(e),
                                 ?d.detail,
+                                requester(e),
                                 if (e.dedication.isNotEmpty &&
-                                    d.role != TileRole.history)
+                                    d.role != TileRole.history &&
+                                    !d.roomy)
                                   recipientName(e) == null
                                       ? 'dedicated'
                                       : 'for ${recipientName(e)}',
@@ -265,6 +266,10 @@ class MinimalSkin extends Skin {
                       ),
                     ],
                   ),
+                  if (d.roomy &&
+                      d.role == TileRole.queued &&
+                      e.dedication.isNotEmpty)
+                    _comment(e, u),
                   if (d.poll case final poll? when d.role != TileRole.history)
                     _pollRow(context, poll),
                 ],
@@ -277,6 +282,28 @@ class MinimalSkin extends Skin {
       ),
     );
   }
+
+  Widget _comment(QueueEntry e, double u) => Padding(
+    key: const Key('tile-comment'),
+    padding: EdgeInsets.only(top: u / 2),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Flexible(
+          child: Text(
+            recipientName(e) == null
+                ? '“${e.dedication}”'
+                : '“${e.dedication}” — for ${recipientName(e)}',
+            style: const TextStyle(fontStyle: FontStyle.italic),
+          ),
+        ),
+        if (recipientBadge(e, u * 4) case final to?) ...[
+          SizedBox(width: u),
+          to,
+        ],
+      ],
+    ),
+  );
 
   List<Widget> _entryBadges(
     QueueEntry e,

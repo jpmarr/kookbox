@@ -85,6 +85,8 @@ class _PlayQueueState extends State<PlayQueue>
   final _pinOffset = ValueNotifier<double>(0);
   final _pinnedNow = ValueNotifier<bool>(false);
   var _pinLimit = double.infinity;
+  final _commented = <String, double>{};
+  var _extentsVersion = 0;
   final _progress = ValueNotifier<double>(0);
   final _skipping = <String>{};
   final _pending = <String, (String?, VoteChoice)>{};
@@ -141,6 +143,7 @@ class _PlayQueueState extends State<PlayQueue>
       for (final e in [?next.room.nowPlaying, ...next.room.queue]) e.id: e,
     };
     _skipping.retainAll(entries.keys);
+    _commented.removeWhere((id, _) => entries[id]?.dedication.isEmpty ?? true);
     if (next.status != LinkStatus.live) {
       _pending.clear();
       return;
@@ -543,9 +546,21 @@ class _PlayQueueState extends State<PlayQueue>
         alignment: Alignment.topCenter,
         minHeight: 0,
         maxHeight: double.infinity,
-        child: child,
+        child: role == TileRole.queued && e.dedication.isNotEmpty
+            ? SizeReporter(onHeight: (h) => _sized(e.id, h), child: child)
+            : child,
       ),
     );
+  }
+
+  void _sized(String id, double height) {
+    if (!mounted) return;
+    final was = _commented[id];
+    if (was != null && (was - height).abs() <= .5) return;
+    setState(() {
+      _commented[id] = height;
+      _extentsVersion++;
+    });
   }
 
   @override
@@ -589,8 +604,14 @@ class _PlayQueueState extends State<PlayQueue>
                   playingExtent:
                       _playingExtent ??
                       skin.tileExtent(TileRole.playing) * scale,
-                  extentOf: (e, role) =>
-                      role == TileRole.queued && pollRunning(e) ? polled : null,
+                  extentOf: (e, role) => role != TileRole.queued
+                      ? null
+                      : e.dedication.isNotEmpty && _commented[e.id] != null
+                      ? _commented[e.id]
+                      : pollRunning(e)
+                      ? polled
+                      : null,
+                  extentsVersion: _extentsVersion,
                   queueHeader: _UpNext(empty: empty),
                   queueHeaderExtent: (empty ? 88 : 40) * scale,
                   playingSlot: _slot,

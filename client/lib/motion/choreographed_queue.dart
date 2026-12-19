@@ -35,6 +35,7 @@ class ChoreographedQueue extends StatefulWidget {
     this.queueHeaderExtent = 0,
     this.playingSlot,
     this.extentOf,
+    this.extentsVersion = 0,
     this.pinOffset,
     this.pinLimit = double.infinity,
   });
@@ -53,6 +54,9 @@ class ChoreographedQueue extends StatefulWidget {
 
   /// Overrides the role's extent for one entry; read again whenever it changes.
   final double? Function(QueueEntry entry, TileRole role)? extentOf;
+
+  /// Bump when [extentOf] answers differently without a room change.
+  final int extentsVersion;
 
   /// The scroll position relative to the queue's top; the playing tile sticks there.
   final ValueListenable<double>? pinOffset;
@@ -139,7 +143,8 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
         old.historyExtent != widget.historyExtent ||
         old.historyLimit != widget.historyLimit ||
         old.gap != widget.gap ||
-        old.queueHeaderExtent != widget.queueHeaderExtent) {
+        old.queueHeaderExtent != widget.queueHeaderExtent ||
+        old.extentsVersion != widget.extentsVersion) {
       // The new extents already apply; start from what was drawn.
       _reconcile(from: _drawn);
     }

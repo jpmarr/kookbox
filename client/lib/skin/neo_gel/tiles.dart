@@ -554,6 +554,7 @@ class NeoGelQueueTile extends StatelessWidget {
     final played = d.role == TileRole.history;
     final scale = d.large ? 1.4 : 1.0;
     final roomy = d.roomy && !played;
+    final comment = roomy && e.dedication.isNotEmpty;
     final art = (played ? 26.0 : (roomy ? 48.0 : 38.0)) * scale;
     final glow = d.flash.clamp(0.0, 1.0);
     final muted = glassWhite(t, .55);
@@ -581,71 +582,81 @@ class NeoGelQueueTile extends StatelessWidget {
             d.poll?.controls,
             played: played,
             scale: scale,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Opacity(
-                    opacity: (d.skipping ? .4 : 1) * dim,
-                    child: Row(
-                      children: [
-                        ArtThumb(track: e.track, size: art, radius: 8 * scale),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                e.track.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style:
-                                    figtree(
-                                      (played ? 12 : (roomy ? 15 : 14)) * scale,
-                                      650,
-                                      t.color(Tk.onSurface),
-                                    ).copyWith(
-                                      decoration: d.skipping
-                                          ? TextDecoration.lineThrough
-                                          : null,
-                                    ),
-                              ),
-                              _subtitle(
-                                context,
-                                roomy ? scale * 12 / 11.5 : scale,
-                                muted,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                SourceBadge(e.track, size: spotifyMinSize * scale),
-                const SizedBox(width: 6),
-                if (d.skipping)
-                  Icon(
-                    Icons.skip_next,
-                    key: const Key('tile-skipping'),
-                    size: 22 * scale,
-                    color: t.color(Tk.danger),
-                  )
-                else
-                  KeyedSubtree(
-                    key: d.avatarAnchor,
+            child: _withComment(
+              comment ? e : null,
+              indent: art + 10,
+              opacity: d.skipping ? .4 : 1,
+              child: Row(
+                children: [
+                  Expanded(
                     child: Opacity(
-                      opacity: dim,
-                      child: avatarOrPie(
-                        context,
-                        e,
-                        roomy
-                            ? 34 * scale
-                            : math.max(22, 26 * scale) * (played ? .85 : 1),
-                        poll: played ? null : d.poll,
+                      opacity: (d.skipping ? .4 : 1) * dim,
+                      child: Row(
+                        children: [
+                          ArtThumb(
+                            track: e.track,
+                            size: art,
+                            radius: 8 * scale,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  e.track.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style:
+                                      figtree(
+                                        (played ? 12 : (roomy ? 15 : 14)) *
+                                            scale,
+                                        650,
+                                        t.color(Tk.onSurface),
+                                      ).copyWith(
+                                        decoration: d.skipping
+                                            ? TextDecoration.lineThrough
+                                            : null,
+                                      ),
+                                ),
+                                _subtitle(
+                                  context,
+                                  roomy ? scale * 12 / 11.5 : scale,
+                                  muted,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-              ],
+                  SourceBadge(e.track, size: spotifyMinSize * scale),
+                  const SizedBox(width: 6),
+                  if (d.skipping)
+                    Icon(
+                      Icons.skip_next,
+                      key: const Key('tile-skipping'),
+                      size: 22 * scale,
+                      color: t.color(Tk.danger),
+                    )
+                  else
+                    KeyedSubtree(
+                      key: d.avatarAnchor,
+                      child: Opacity(
+                        opacity: dim,
+                        child: avatarOrPie(
+                          context,
+                          e,
+                          roomy
+                              ? 34 * scale
+                              : math.max(22, 26 * scale) * (played ? .85 : 1),
+                          poll: played ? null : d.poll,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
@@ -658,7 +669,7 @@ class NeoGelQueueTile extends StatelessWidget {
     final e = d.entry;
     final played = d.role == TileRole.history;
     final voteFailed = d.voteFailed && !played;
-    final dedicated = e.dedication.isNotEmpty && !played;
+    final dedicated = e.dedication.isNotEmpty && !played && !d.roomy;
     final sub = [
       if (e.track.artist.isNotEmpty) e.track.artist,
       if (d.detail case final detail?)
@@ -780,6 +791,33 @@ Widget _dedicationMark(
           ),
       ],
     ),
+  );
+}
+
+Widget _withComment(
+  QueueEntry? e, {
+  required double indent,
+  required double opacity,
+  required Widget child,
+}) {
+  if (e == null) return child;
+  return Column(
+    key: const Key('tile-comment'),
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      child,
+      Padding(
+        padding: EdgeInsets.only(left: indent, top: 6, bottom: 2),
+        child: Opacity(
+          opacity: opacity,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Dedication(e, fontSize: 12.5, avatarSize: 28),
+          ),
+        ),
+      ),
+    ],
   );
 }
 

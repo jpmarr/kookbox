@@ -211,6 +211,38 @@ void main() {
     expect(find.text('UP NEXT'), findsOneWidget);
   });
 
+  for (final skin in skinIds) {
+    testWidgets('$skin: a queued request shows its comment in full', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const long =
+          'Turn it up for the last ten minutes of the day, everyone has '
+          'earned it after that release, and Sam owes us all a round';
+      await pumpQueue(
+        tester,
+        seeded([song('a', by: 'u:amy')..dedication = long, song('b')]),
+        skin: skin,
+      );
+      await settle(tester);
+      final comment = find.byKey(const Key('tile-comment'));
+      expect(comment, findsOneWidget);
+      expect(find.textContaining('Sam owes us all a round'), findsOneWidget);
+      expect(find.byKey(const Key('tile-dedication')), findsNothing);
+      final text = tester.widget<Text>(
+        find.textContaining('Sam owes us all a round'),
+      );
+      expect(text.maxLines, isNull, reason: 'wraps, never cut');
+      expect(
+        tester.getBottomLeft(comment).dy,
+        lessThanOrEqualTo(tester.getTopLeft(find.text('Song b')).dy),
+        reason: 'the tile grows to fit its comment',
+      );
+    });
+  }
+
   testWidgets('a queued tile keeps its due time in the menu notes', (
     tester,
   ) async {
