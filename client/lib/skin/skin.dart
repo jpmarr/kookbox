@@ -39,7 +39,6 @@ class QueueTileData {
   final int? position;
   final bool large;
 
-  /// The room's queue: a queued tile draws bigger art and avatar.
   final bool roomy;
 
   /// When it is due, or how it ended.
@@ -71,7 +70,6 @@ class PlayingData {
   final PollData? poll;
   final bool voteFailed;
 
-  /// Stuck to the top over the scrolling list, so it needs an opaque backing.
   final bool pinned;
   final int? elapsedMs;
   final ValueListenable<double>? progress;
@@ -390,7 +388,6 @@ class DockData {
   /// Null shows the request action alone.
   final TransportData? transport;
 
-  /// The request action, already built with [Skin.primaryAction].
   final Widget request;
 }
 
@@ -513,7 +510,6 @@ abstract class Skin {
     TileRole.queued => 58,
   };
 
-  /// Flow height of a queued tile in the room's queue, before text scaling.
   double get roomQueuedExtent => 68;
 
   /// Height of a library row, before text scaling.
@@ -546,7 +542,6 @@ abstract class Skin {
   Widget displayHero(BuildContext context, HeroData d);
   Widget primaryAction(BuildContext context, ActionData d);
 
-  /// The floating bar at the foot of the room: transport and the request action.
   Widget dock(BuildContext context, DockData d);
   Widget fx(BuildContext context, FxSlot slot, {required bool animate});
 

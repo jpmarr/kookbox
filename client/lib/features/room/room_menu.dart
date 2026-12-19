@@ -15,7 +15,6 @@ enum RoomMenuItem {
   signOut,
 }
 
-/// The room header's overflow: every action except the profile, behind one button.
 class RoomMenu extends ConsumerStatefulWidget {
   const RoomMenu({
     super.key,
@@ -27,7 +26,6 @@ class RoomMenu extends ConsumerStatefulWidget {
 
   final String roomId;
 
-  /// The items this viewer may use; join requests also poll for the badge.
   final Set<RoomMenuItem> items;
   final ValueChanged<RoomMenuItem> onSelected;
   final String signOutLabel;

@@ -52,7 +52,6 @@ class Wordmark extends StatelessWidget {
   }
 }
 
-/// Below this width the view tabs drop to a second header row.
 const headerTabsInlineWidth = 720.0;
 
 class RoomHeader extends StatelessWidget {

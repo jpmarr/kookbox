@@ -11,12 +11,10 @@ import '../../skin/skin_scope.dart';
 import '../../state/room_state.dart';
 import 'volume_control.dart';
 
-/// How far the room's scrolling content pads its foot to clear the dock.
 const dockClearance = 110.0;
 
 typedef ActorLookup = ActorData? Function(String userId);
 
-/// Who paused the room, for the now-playing tile; it carries no controls.
 TransportData pauseStatus(
   RoomState room, {
   String? self,
@@ -41,7 +39,6 @@ TransportData pauseStatus(
 
 int _wallClock() => DateTime.now().millisecondsSinceEpoch;
 
-/// The floating bar at the foot of the room: play/pause, volume and Request.
 class RoomDock extends StatefulWidget {
   const RoomDock({
     super.key,
