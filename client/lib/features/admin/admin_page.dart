@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../skin/skin.dart';
 import '../../skin/skin_scope.dart';
+import '../../state/api.dart';
 import '../../state/providers.dart';
 import '../../theme/core_tokens.dart';
 import '../../ui/avatar.dart';
@@ -14,6 +16,8 @@ import 'general_section.dart';
 import 'join_requests_section.dart';
 import 'members_section.dart';
 import 'policy_section.dart';
+import 'server_sections.dart';
+import 'spotify_section.dart';
 import 'tags_tab.dart';
 import 'theme_tab.dart';
 
@@ -31,9 +35,13 @@ enum AdminSection {
   theme('Theme', Icons.palette, AdminGroup.room),
   events('Events', Icons.event, AdminGroup.room),
   filler('Filler', Icons.queue_music, AdminGroup.room),
+  spotifyRoom('Spotify in this room', Icons.music_note, AdminGroup.room),
   members('Members', Icons.people, AdminGroup.people),
   joinRequests('Join requests', Icons.person_add_alt, AdminGroup.people),
   quotas('Quotas & time windows', Icons.schedule, AdminGroup.people),
+  rooms('Rooms', Icons.meeting_room, AdminGroup.server),
+  sources('Music sources', Icons.library_music, AdminGroup.server),
+  spotifyAccount('Spotify account', Icons.link, AdminGroup.server),
   tags('Library tags', Icons.sell, AdminGroup.server);
 
   const AdminSection(this.label, this.icon, this.group);
@@ -60,7 +68,11 @@ String adminPath(
   ).toString();
 }
 
-List<AdminSection> adminSections(SessionState session, String roomId) {
+List<AdminSection> adminSections(
+  SessionState session,
+  String roomId, {
+  bool spotify = false,
+}) {
   bool may(String perm) => session.serverOwner || session.may(roomId, perm);
   return [
     if (may('manage_room')) ...[
@@ -68,11 +80,17 @@ List<AdminSection> adminSections(SessionState session, String roomId) {
       AdminSection.theme,
       AdminSection.events,
       AdminSection.filler,
+      if (spotify) AdminSection.spotifyRoom,
     ],
     if (may('manage_members')) AdminSection.members,
     if (may('invite')) AdminSection.joinRequests,
     if (may('manage_room')) AdminSection.quotas,
-    if (session.serverOwner) AdminSection.tags,
+    if (session.serverOwner) ...[
+      AdminSection.rooms,
+      AdminSection.sources,
+      AdminSection.spotifyAccount,
+      AdminSection.tags,
+    ],
   ];
 }
 
@@ -92,11 +110,13 @@ class AdminPage extends ConsumerStatefulWidget {
     required this.roomId,
     this.section = AdminSection.general,
     this.user,
+    this.spotifyResult,
   });
 
   final String roomId;
   final AdminSection section;
   final String? user;
+  final String? spotifyResult;
 
   @override
   ConsumerState<AdminPage> createState() => _AdminPageState();
@@ -114,6 +134,22 @@ class _AdminPageState extends ConsumerState<AdminPage> {
   void initState() {
     super.initState();
     _open = this;
+    if (widget.spotifyResult case final result?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        showToast(
+          context,
+          ToastData(spotifyLinkMessage(result)),
+          key: const Key('spotify-link-result'),
+        );
+        Router.neglect(
+          context,
+          () => context.go(
+            adminPath(widget.roomId, section: AdminSection.spotifyAccount),
+          ),
+        );
+      });
+    }
   }
 
   @override
@@ -173,7 +209,15 @@ class _AdminPageState extends ConsumerState<AdminPage> {
     final roomId = widget.roomId;
     redirectWhenSignedOut(ref, context, roomId, adminPath(roomId));
     final session = ref.watch(sessionProvider);
-    final sections = adminSections(session, roomId);
+    final manage = session.may(roomId, 'manage_room') || session.serverOwner;
+    final spotify = manage
+        ? ref.watch(roomSpotifyProvider(roomId)).value
+        : null;
+    final sections = adminSections(
+      session,
+      roomId,
+      spotify: spotify?.configured ?? false,
+    );
     final roomPath = '/room/${Uri.encodeComponent(roomId)}';
     final roomName = _roomName(session, roomId);
     final t = context.tokens;
@@ -263,7 +307,10 @@ class _AdminPageState extends ConsumerState<AdminPage> {
       children: [
         for (final s in sections)
           if (!_opened.contains(s) ||
-              s == AdminSection.joinRequests && s != section)
+              s != section &&
+                  (s == AdminSection.joinRequests ||
+                      s == AdminSection.spotifyRoom ||
+                      s == AdminSection.spotifyAccount))
             const SizedBox.shrink()
           else
             switch (s) {
@@ -281,6 +328,16 @@ class _AdminPageState extends ConsumerState<AdminPage> {
                 roomId: roomId,
                 dirty: _fillerDirty,
               ),
+              AdminSection.spotifyRoom => SpotifySection(
+                key: ValueKey('spotify-room-$roomId'),
+                roomId: roomId,
+                part: SpotifyPart.room,
+              ),
+              AdminSection.spotifyAccount => SpotifySection(
+                key: ValueKey('spotify-account-$roomId'),
+                roomId: roomId,
+                part: SpotifyPart.account,
+              ),
               AdminSection.members => MembersSection(
                 key: ValueKey(roomId),
                 roomId: roomId,
@@ -296,6 +353,8 @@ class _AdminPageState extends ConsumerState<AdminPage> {
                 dirty: _policyDirty,
                 active: s == section,
               ),
+              AdminSection.rooms => RoomsSection(roomId: roomId),
+              AdminSection.sources => const SourcesSection(),
               AdminSection.tags => TagsTab(roomId: roomId),
             },
       ],
@@ -413,25 +472,28 @@ class _AdminMenu extends ConsumerWidget {
                   ),
           ),
           Expanded(
-            child: ListView(
-              children: [
-                for (final group in AdminGroup.values)
-                  if (sections.any((s) => s.group == group)) ...[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                      child: Text(group.label.toUpperCase(), style: dim),
-                    ),
-                    for (final s in sections)
-                      if (s.group == group)
-                        ListTile(
-                          key: Key('admin-section-${s.name}'),
-                          leading: Icon(s.icon),
-                          title: Text(s.label),
-                          selected: s == selected,
-                          onTap: () => onPick(context, s),
-                        ),
-                  ],
-              ],
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final group in AdminGroup.values)
+                    if (sections.any((s) => s.group == group)) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                        child: Text(group.label.toUpperCase(), style: dim),
+                      ),
+                      for (final s in sections)
+                        if (s.group == group)
+                          ListTile(
+                            key: Key('admin-section-${s.name}'),
+                            leading: Icon(s.icon),
+                            title: Text(s.label),
+                            selected: s == selected,
+                            onTap: () => onPick(context, s),
+                          ),
+                    ],
+                ],
+              ),
             ),
           ),
           const Divider(height: 1),

@@ -317,6 +317,54 @@ void main() {
       expect((t.rows[t.rowOf(node)!] as NodeRow).expanded, isFalse);
     });
 
+    test('a revealed artist keeps its row when the first page lands after the seek', () async {
+      final s = _Server();
+      final t = LibraryTree(s.browse, pageSize: 20);
+      t.load(t.rows.single as LoaderRow);
+      final row = t.reveal('12', 'A012');
+      await s.reply(
+        BrowseResult(nodes: _artists(12, 8), offset: 12, matched: true),
+        at: 1,
+      );
+      final node = (await row)!;
+      expect(t.rowOf(node), 1);
+
+      await s.reply(BrowseResult(nodes: _artists(0, 20)));
+      expect(t.rowOf(node), 12);
+      expect((t.rows[12] as NodeRow).expanded, isTrue);
+    });
+
+    test('a seek over loaded rows returns the row the tree shows', () async {
+      final s = _Server();
+      final t = LibraryTree(s.browse);
+      t.load(t.rows.single as LoaderRow);
+      await s.reply(BrowseResult(nodes: _artists(0, 3), more: true));
+      final row = t.seek('B');
+      await s.reply(
+        BrowseResult(nodes: _artists(2, 3), offset: 2, matched: true),
+      );
+      expect(t.rowOf((await row)!), 2);
+    });
+
+    test('a seek over rows that have since moved shows the new rows', () async {
+      final s = _Server();
+      final t = LibraryTree(s.browse);
+      t.load(t.rows.single as LoaderRow);
+      await s.reply(
+        BrowseResult(nodes: [_artist('1', 'Abba'), _artist('3', 'Cure')]),
+      );
+      final row = t.seek('B');
+      await s.reply(
+        BrowseResult(
+          nodes: [_artist('2', 'Blur'), _artist('3', 'Cure')],
+          offset: 1,
+          matched: true,
+        ),
+      );
+      expect((await row)?.title, 'Blur');
+      expect(_rows(t), ['Abba', 'Blur', 'Cure']);
+    });
+
     test('reveal opens the unknown artist without seeking', () async {
       final s = _Server();
       final t = LibraryTree(s.browse);

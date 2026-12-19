@@ -100,6 +100,20 @@ func (s *Source) GoString() string { return s.String() }
 // ID returns "subsonic:<name>".
 func (s *Source) ID() string { return s.id }
 
+// BaseURL is the server's address, without the key.
+func (s *Source) BaseURL() string { return s.c.String() }
+
+// Health reports the outcome of the latest contact with the server without contacting it.
+// Not ready with no problem means it hasn't been reached yet.
+func (s *Source) Health() (ready bool, problem string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.authErr != nil {
+		return false, s.authErr.Error()
+	}
+	return s.ready, s.lastErr
+}
+
 // Capabilities reports search, browse, art and ISRC support.
 func (s *Source) Capabilities() source.Caps {
 	return source.Caps{Search: true, Browse: true, Art: true, ISRC: true}

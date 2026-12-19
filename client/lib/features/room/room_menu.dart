@@ -10,7 +10,6 @@ enum RoomMenuItem {
   handoff,
   devices,
   admin,
-  spotify,
   signOut,
 }
 
@@ -132,8 +131,6 @@ class _RoomMenuState extends ConsumerState<RoomMenu> {
           _entry(RoomMenuItem.devices, Icons.key, 'My devices & passkeys'),
         if (items.contains(RoomMenuItem.admin))
           _entry(RoomMenuItem.admin, Icons.admin_panel_settings, 'Admin ↗'),
-        if (items.contains(RoomMenuItem.spotify))
-          _entry(RoomMenuItem.spotify, Icons.music_note, 'Spotify'),
         if (items.contains(RoomMenuItem.signOut)) ...[
           const PopupMenuDivider(),
           _entry(RoomMenuItem.signOut, Icons.logout, widget.signOutLabel),

@@ -14,15 +14,23 @@ import (
 	"github.com/jpmarr/kookbox/internal/store"
 )
 
-const pruneTimeout = 30 * time.Second
+const (
+	pruneTimeout = 30 * time.Second
+	musicEnv     = "KOOKBOX_MUSIC"
+)
 
-func startLibrary(ctx context.Context, logger *slog.Logger, st *store.Store, onChange func(), onAdded func(library.Additions)) (stop func(), err error) {
+func musicRoots() []string {
 	var roots []string
-	for _, r := range filepath.SplitList(os.Getenv("KOOKBOX_MUSIC")) {
+	for _, r := range filepath.SplitList(os.Getenv(musicEnv)) {
 		if strings.TrimSpace(r) != "" {
 			roots = append(roots, r)
 		}
 	}
+	return roots
+}
+
+func startLibrary(ctx context.Context, logger *slog.Logger, st *store.Store, onChange func(), onAdded func(library.Additions)) (stop func(), err error) {
+	roots := musicRoots()
 	if len(roots) == 0 {
 		logger.Info("no music library configured; set KOOKBOX_MUSIC to scan local files")
 		return func() {}, forgetLocalFiles(ctx, logger, st, onChange)

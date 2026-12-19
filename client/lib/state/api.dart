@@ -167,6 +167,22 @@ class PasskeyCeremony {
   String get id => json['ceremony'] as String? ?? '';
 }
 
+enum SourceHealth { ready, configured, unavailable, checking, off }
+
+class MusicSourceStatus {
+  const MusicSourceStatus({
+    required this.id,
+    required this.label,
+    required this.status,
+    this.detail = '',
+  });
+
+  final String id;
+  final String label;
+  final SourceHealth status;
+  final String detail;
+}
+
 class SpotifyStatus {
   const SpotifyStatus({
     this.configured = true,
@@ -675,6 +691,22 @@ class KookboxApi {
             label: d['label'] as String? ?? '',
             lastSeenAt: parseTime(d['lastSeenAt']),
             current: d['current'] == true,
+          ),
+    ];
+  }
+
+  Future<List<MusicSourceStatus>> musicSources() async {
+    final b = (await _call('GET', '/api/sources')).body;
+    return [
+      for (final s in b['sources'] as List? ?? const [])
+        if (s is Map)
+          MusicSourceStatus(
+            id: s['id'] as String? ?? '',
+            label: s['label'] as String? ?? '',
+            status:
+                SourceHealth.values.asNameMap()[s['status']] ??
+                SourceHealth.unavailable,
+            detail: s['detail'] as String? ?? '',
           ),
     ];
   }

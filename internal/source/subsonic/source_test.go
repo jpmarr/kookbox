@@ -1110,3 +1110,25 @@ func TestCompleteArtResetsBackoff(t *testing.T) {
 		t.Fatalf("backoff %v after a complete transfer", src.backoff)
 	}
 }
+
+func TestHealth(t *testing.T) {
+	f, srv := newFake(t, extAPIKey, extFormPost)
+	src, _ := newSource(t, srv)
+	if ready, problem := src.Health(); ready || problem != "" {
+		t.Fatalf("before contact: ready=%v problem=%q", ready, problem)
+	}
+	if src.BaseURL() != srv.URL {
+		t.Fatalf("BaseURL = %q, want %q", src.BaseURL(), srv.URL)
+	}
+	if err := src.Probe(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if ready, problem := src.Health(); !ready || problem != "" {
+		t.Fatalf("after probe: ready=%v problem=%q", ready, problem)
+	}
+	f.handlers["getSong"] = func(w http.ResponseWriter, _ url.Values) { fail(w, 44, "key revoked") }
+	_, _ = src.Resolve(t.Context(), source.TrackRef{Source: src.ID(), ID: "s1"})
+	if ready, problem := src.Health(); ready || !strings.Contains(problem, "key revoked") {
+		t.Fatalf("after auth failure: ready=%v problem=%q", ready, problem)
+	}
+}
