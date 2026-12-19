@@ -52,7 +52,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           final room = session.rooms.isEmpty
               ? (session.pending.firstOrNull ?? defaultRoom)
               : session.homeRoom(defaultRoom)!;
-          // Spotify's link callback lands on / with its result.
           final spotify = state.uri.queryParameters['spotify'];
           if (spotify != null) {
             return Uri(
