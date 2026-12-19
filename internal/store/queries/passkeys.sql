@@ -8,9 +8,6 @@ SELECT * FROM passkeys WHERE user_id = @user_id ORDER BY created_at;
 -- name: CountConfirmedPasskeys :one
 SELECT count(*) FROM passkeys WHERE user_id = @user_id AND rp_id = @rp_id;
 
--- name: CountUnconfirmedPasskeys :one
-SELECT count(*) FROM passkeys WHERE user_id = @user_id AND rp_id IS NULL;
-
 -- name: UsePasskey :one
 UPDATE passkeys SET sign_count = @sign_count, flags = @flags, last_used_at = @now, rp_id = @rp_id
 WHERE credential_id = @credential_id AND user_id = @user_id AND (rp_id IS NULL OR rp_id = @rp_id)

@@ -26,17 +26,6 @@ func (q *Queries) CountConfirmedPasskeys(ctx context.Context, arg CountConfirmed
 	return count, err
 }
 
-const countUnconfirmedPasskeys = `-- name: CountUnconfirmedPasskeys :one
-SELECT count(*) FROM passkeys WHERE user_id = ?1 AND rp_id IS NULL
-`
-
-func (q *Queries) CountUnconfirmedPasskeys(ctx context.Context, userID string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countUnconfirmedPasskeys, userID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const deletePasskey = `-- name: DeletePasskey :execrows
 DELETE FROM passkeys WHERE id = ?1 AND user_id = ?2
 `

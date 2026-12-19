@@ -1707,7 +1707,7 @@ void main() {
                   .isNotEmpty)
                 item,
           ],
-          [RoomMenuItem.display, RoomMenuItem.signOut],
+          [RoomMenuItem.openDisplay, RoomMenuItem.signOut],
         );
       },
     );

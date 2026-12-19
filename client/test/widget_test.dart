@@ -278,6 +278,47 @@ void main() {
     expect(find.text('Speaker off'), findsOneWidget);
   });
 
+  testWidgets('Open display opens the room display and keeps the sign-in', (
+    tester,
+  ) async {
+    final browser = await pumpApp(tester);
+    await tester.pumpAndSettle();
+    await goLive(tester, browser.transports.single);
+    await tester.tap(find.byKey(const Key('room-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('room-menu-openDisplay')));
+    await tester.pumpAndSettle();
+    expect(browser.opened, ['/display?room=main']);
+    expect(browser.calls.where((c) => c.startsWith('POST')), isEmpty);
+    expect(roomTitle('main'), findsOneWidget);
+  });
+
+  testWidgets('a member sees the display of their room with their sign-in', (
+    tester,
+  ) async {
+    final browser = await pumpApp(
+      tester,
+      at: '/display?room=main',
+      setUp: (b) => b.member('main', ['join']),
+    );
+    await tester.pump();
+    await goLive(tester, browser.transports.last);
+    expect(find.text('Now Song'), findsOneWidget);
+    expect(browser.audio.played.single, startsWith('/rooms/main/stream.mp3'));
+    expect(find.byKey(const Key('pair-code')), findsNothing);
+    expect(browser.calls.where((c) => c.contains('/api/display')), isEmpty);
+  });
+
+  testWidgets('the display of a room you are not in offers pairing', (
+    tester,
+  ) async {
+    final browser = await pumpApp(tester, at: '/display?room=elsewhere');
+    await tester.pump();
+    expect(browser.transports, isEmpty);
+    expect(browser.calls, contains('POST /api/display/pair'));
+    await tester.pump(const Duration(seconds: 3));
+  });
+
   testWidgets('the speaker works without storage', (tester) async {
     final browser = await pumpApp(
       tester,

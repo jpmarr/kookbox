@@ -75,7 +75,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           tab: AdminTab.parse(state.uri.queryParameters['tab']),
         ),
       ),
-      GoRoute(path: '/display', builder: (_, _) => const DisplayPage()),
+      GoRoute(
+        path: '/display',
+        builder: (_, state) =>
+            DisplayPage(room: state.uri.queryParameters['room']),
+      ),
       if (demosEnabled) ...[
         GoRoute(path: '/motion', builder: (_, _) => const MotionDemoPage()),
         GoRoute(path: '/skins', builder: (_, _) => const SkinsDemoPage()),

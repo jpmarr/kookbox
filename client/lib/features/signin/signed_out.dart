@@ -13,7 +13,6 @@ void redirectWhenSignedOut(
 ) {
   ref.listen(roomProvider(roomId).select((v) => v.status), (_, status) {
     if (status != LinkStatus.unauthorized) return;
-    if (ref.read(sessionProvider.notifier).becomingDisplay) return;
     signedOut(ref, context, from);
   });
 }

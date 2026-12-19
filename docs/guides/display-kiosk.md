@@ -14,12 +14,11 @@ The join QR on the display, and the pairing QR below, use `KOOKBOX_JOIN_URL`. Se
 Pairing makes the browser a display for one room. It's a separate member of that room, named *Display · \<room\>*, that can only watch. You need the server's owner or a moderator, signed in on a phone, with permission to invite.
 
 1. On the screen, open the `/display` address. A browser that isn't signed in shows *Make this screen a display*, a QR code and an eight-character code (`ABCD-EFGH`). The code renews itself every few minutes, so leave the page open.
-   - From a browser that is already signed in, the TV button in the room's header opens the same page. Pairing replaces that person's sign-in on this browser, and the screen asks first.
-   - **Shortcut:** if you are signed in on the screen itself and may pair displays, the TV button reads *Turn this browser into a display*. Confirm, and the screen becomes the room's display at once. No code and no phone are needed. This signs you out on that browser. If it was your only device and you have no passkey, a second prompt warns that you'll lose access to your account and offers to add another device first.
+   - **Shortcut:** if you are signed in on the screen itself, choose **Open display** in the room menu. The display opens in a new tab and you stay signed in. No code and no phone are needed. Use pairing instead for a screen you don't want signed in as you.
 2. On the phone, scan the QR. Or open `<join URL>/pair` and type the code.
 3. On *Add a display*, tap **Make it a display**. If you can invite to more than one room, choose the room first. Within a couple of seconds the screen switches to the room.
 
-The display stays paired across restarts of the server and the browser for 180 days of inactivity. It stops working if the person who approved it (or turned their own browser into it) can no longer invite people to that room. Pair it again in that case.
+The display stays paired across restarts of the server and the browser for 180 days of inactivity. It stops working if the person who approved it can no longer invite people to that room. Pair it again in that case.
 
 ## Remove a display
 

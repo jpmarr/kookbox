@@ -30,7 +30,6 @@ func (s *Service) Handler() http.Handler {
 	mux.Handle("POST /api/display/pair/preview", s.signedIn(s.servePreviewPairing))
 	mux.Handle("POST /api/display/pair/approve", s.signedIn(s.serveApprovePairing))
 	mux.HandleFunc("POST /api/display/pair/claim", s.serveClaimPairing)
-	mux.Handle("POST /api/display/pair/self", s.signedIn(s.serveSelfPairDisplay))
 	mux.Handle("POST /api/rooms/{room}/join-code", s.roomRoute(true, s.serveJoinCode))
 	mux.Handle("GET /api/rooms/{room}/join-settings", s.inRoom(s.serveGetJoinSettings))
 	mux.Handle("PUT /api/rooms/{room}/join-settings", s.inRoom(s.serveSetJoinSettings))

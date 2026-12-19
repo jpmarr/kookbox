@@ -6,8 +6,7 @@ import 'join_requests.dart';
 
 enum RoomMenuItem {
   joinRequests,
-  display,
-  selfPair,
+  openDisplay,
   handoff,
   devices,
   joinSettings,
@@ -126,17 +125,8 @@ class _RoomMenuState extends ConsumerState<RoomMenu> {
                   : null,
             ),
           ),
-        if (items.contains(RoomMenuItem.display))
-          _entry(RoomMenuItem.display, Icons.tv, 'Display'),
-        if (items.contains(RoomMenuItem.selfPair))
-          PopupMenuItem(
-            key: const Key('self-pair'),
-            value: RoomMenuItem.selfPair,
-            child: const ListTile(
-              leading: Icon(Icons.tv),
-              title: Text('Turn this browser into a display'),
-            ),
-          ),
+        if (items.contains(RoomMenuItem.openDisplay))
+          _entry(RoomMenuItem.openDisplay, Icons.tv, 'Open display'),
         if (items.contains(RoomMenuItem.handoff))
           _entry(RoomMenuItem.handoff, Icons.devices, 'Add another device'),
         if (items.contains(RoomMenuItem.devices))

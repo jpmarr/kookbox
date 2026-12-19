@@ -26,15 +26,20 @@ import 'pairing_screen.dart';
 import 'speaker.dart';
 
 class DisplayPage extends ConsumerWidget {
-  const DisplayPage({super.key});
+  const DisplayPage({super.key, this.room});
+
+  final String? room;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionProvider);
     if (session.unreachable) return const SessionRetry();
-    final room = session.displayRoom;
-    if (room == null) return const PairingScreen();
-    return DisplayRoomView(key: ValueKey(room), roomId: room);
+    final asked = room;
+    final id =
+        session.displayRoom ??
+        (asked != null && session.room(asked) != null ? asked : null);
+    if (id == null) return const PairingScreen();
+    return DisplayRoomView(key: ValueKey(id), roomId: id);
   }
 }
 
