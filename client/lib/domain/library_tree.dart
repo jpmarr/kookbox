@@ -71,7 +71,8 @@ class _Branch {
   final failed = <int>{};
   int? total;
 
-  void insert(int offset, List<Object> items, bool more) {
+  /// Rows already loaded win over the window so they stay identical; returns the row now at [offset].
+  Object? insert(int offset, List<Object> items, bool more) {
     final end = offset + items.length;
     final touching = segments
         .where((s) => s.start <= end && s.end >= offset)
@@ -79,10 +80,11 @@ class _Branch {
     final start = [offset, for (final s in touching) s.start].reduce(_min);
     final last = [end, for (final s in touching) s.end].reduce(_max);
     final merged = List<Object?>.filled(last - start, null);
+    merged.setAll(offset - start, items);
     for (final s in touching) {
       merged.setAll(s.start - start, s.items);
     }
-    merged.setAll(offset - start, items);
+    final kept = items.isEmpty ? null : merged[offset - start];
     segments
       ..removeWhere(touching.contains)
       ..add(_Segment(start, merged.cast<Object>().toList()))
@@ -93,6 +95,7 @@ class _Branch {
       final tail = segments.lastOrNull;
       if (tail != null && tail.end > end) tail.items.length = end - tail.start;
     }
+    return kept;
   }
 }
 
@@ -276,9 +279,9 @@ class LibraryTree extends ChangeNotifier {
           ),
         );
         if (gen != _gen) continue;
-        _branches['']!.insert(res.offset, _items(res), res.more);
+        final first = _branches['']!.insert(res.offset, _items(res), res.more);
         _changed();
-        if (res.matched && res.nodes.isNotEmpty) found = res.nodes.first;
+        if (res.matched && res.nodes.isNotEmpty) found = first as LibraryNode;
       } catch (_) {
         found = null;
       }
