@@ -263,6 +263,9 @@ func (s *Service) serveMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	me.Passkeys = me.Passkeys && s.passkeysAt(r)
+	if !me.Passkeys {
+		me.PasskeyCount = 0
+	}
 	writeJSON(w, http.StatusOK, me)
 }
 

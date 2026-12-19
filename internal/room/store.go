@@ -15,11 +15,12 @@ var ErrGone = errors.New("room: track gone")
 // Eligible reports whether a track may be drawn as filler now.
 type Eligible func(trackID int64, now time.Time) bool
 
-// DrawOpts narrows a filler draw. Exclusions never start a new shuffle cycle.
+// DrawOpts narrows a filler draw. Exclusions never start a new shuffle cycle; Avoid tracks are skipped without that limit.
 type DrawOpts struct {
 	Eligible      Eligible
 	ExcludeArtist int64
 	ExcludeTracks []int64
+	Avoid         []int64
 	SkipSources   []string
 	Season        Season
 }

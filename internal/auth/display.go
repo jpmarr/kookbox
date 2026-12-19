@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -451,7 +452,10 @@ func (s *Service) createDisplayTx(ctx context.Context, q *db.Queries, pairedBy s
 	return name, s.audit(ctx, q, "display_paired", pairedBy, j.Principal.UserID, j.RoomID, detail)
 }
 
-var errLastSignIn = fmt.Errorf("%w: this is the last way to sign in to the account", ErrConflict)
+var (
+	errLastSignIn            = fmt.Errorf("%w: this is the last way to sign in to the account", ErrConflict)
+	errLastSignInUnconfirmed = fmt.Errorf("%w; the account's passkeys have not signed in at this address yet", errLastSignIn)
+)
 
 // SelfPairDisplay swaps the actor's own session for a display of roomID that the actor paired.
 func (s *Service) SelfPairDisplay(ctx context.Context, actor Principal, roomID int64, as string, force bool) (Joined, error) {
@@ -521,9 +525,12 @@ func (s *Service) keepsAWayIn(ctx context.Context, q *db.Queries, userID string)
 		return err
 	}
 	if s.PasskeysEnabled() {
-		n, err := q.CountUserPasskeys(ctx, userID)
+		n, err := s.countConfirmedPasskeys(ctx, q, userID)
 		if err != nil || n > 0 {
 			return err
+		}
+		if n, err = q.CountUnconfirmedPasskeys(ctx, userID); err != nil || n > 0 {
+			return cmp.Or(err, errLastSignInUnconfirmed)
 		}
 	}
 	return errLastSignIn

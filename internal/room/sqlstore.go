@@ -181,13 +181,16 @@ func sourceLink(source, ref string) string {
 // Draw implements Store.
 func (s *SQLStore) Draw(ctx context.Context, roomID int64, opts DrawOpts, now time.Time) (t Track, ok bool, err error) {
 	d := drawer{
-		roomID: roomID, opts: opts, exclude: jsonIDs(opts.ExcludeTracks), now: now, sources: s.sources(), skip: jsonList(opts.SkipSources),
+		roomID: roomID, opts: opts, exclude: jsonIDs(slices.Concat(opts.ExcludeTracks, opts.Avoid)), now: now, sources: s.sources(), skip: jsonList(opts.SkipSources),
 		tags: jsonList(opts.Season.Tags),
 	}
 	narrowed := opts.ExcludeArtist != 0 || len(opts.ExcludeTracks) > 0
 	err = s.txExec(ctx, func(tx *sql.Tx, q *db.Queries) error {
 		cycle, err := q.GetRoomCycle(ctx, roomID)
 		if err != nil {
+			return err
+		}
+		if err := q.ReleaseCarried(ctx, db.ReleaseCarriedParams{RoomID: roomID, Cycle: cycle}); err != nil {
 			return err
 		}
 		id, found, err := d.choose(ctx, q, cycle)

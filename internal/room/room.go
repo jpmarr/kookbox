@@ -156,6 +156,7 @@ type Room struct {
 	// streamPaused is the player's confirmed transport; paused is the requested one.
 	streamPaused bool
 	unsaved      int64
+	avoid        []int64
 	lastHead     *Entry
 	lastStarted  *Entry
 	pendingGaps  []gap
@@ -1001,8 +1002,10 @@ func (r *Room) refill(ctx context.Context) error {
 		}
 	}()
 	skip := r.unplayable(ctx)
+	avoid := r.avoid
+	r.avoid = nil
 	for len(r.upcoming) < r.cfg.Upcoming {
-		t, ok, err := r.cfg.Store.Draw(ctx, r.cfg.ID, DrawOpts{Eligible: r.cfg.Eligible, SkipSources: skip, Season: r.season()}, time.Now())
+		t, ok, err := r.cfg.Store.Draw(ctx, r.cfg.ID, DrawOpts{Eligible: r.cfg.Eligible, SkipSources: skip, Season: r.season(), Avoid: avoid}, time.Now())
 		if err != nil || !ok {
 			return err
 		}

@@ -62,8 +62,10 @@ func (s *Service) Me(ctx context.Context, p Principal) (Me, error) {
 		}
 		me.CanHandoff = d.Dev == 0 && !d.DisplayRoomID.Valid
 		me.Passkeys = me.CanHandoff && s.PasskeysEnabled()
-		if me.PasskeyCount, err = s.st.CountUserPasskeys(ctx, p.UserID); err != nil {
-			return Me{}, err
+		if me.Passkeys {
+			if me.PasskeyCount, err = s.countConfirmedPasskeys(ctx, s.st.Queries, p.UserID); err != nil {
+				return Me{}, err
+			}
 		}
 	}
 	if p.Display != 0 {
@@ -280,7 +282,10 @@ func (s *Service) serveSelfPairDisplay(w http.ResponseWriter, r *http.Request, p
 	j, err := s.SelfPairDisplay(r.Context(), p, room, body.As, body.Force)
 	switch {
 	case errors.Is(err, errLastSignIn):
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "this is the last way to sign in to your account", "lastSignIn": true})
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error": "this is the last way to sign in to your account", "lastSignIn": true,
+			"unconfirmedPasskeys": errors.Is(err, errLastSignInUnconfirmed),
+		})
 		return
 	case errors.Is(err, errSignedInChanged):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "you are signed in as someone else now"})

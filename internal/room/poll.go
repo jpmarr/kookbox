@@ -246,6 +246,7 @@ func (r *Room) removeEntry(ctx context.Context, e *Entry, charged []Charge, even
 	change := func(head *Entry, up []*Entry) Change {
 		return Change{Removed: []*Entry{e}, Order: withHead(head, up), Drawn: []int64{e.Track.ID}, Charges: charged, Events: events}
 	}
+	r.avoid = append(r.avoid, e.Track.ID)
 	if e == r.head {
 		up, ops, err := r.commitDrop(ctx, dropSpec{after: r.boundary(nil), lead: e}, func(up []*Entry) Change { return change(nil, up) })
 		if err != nil {

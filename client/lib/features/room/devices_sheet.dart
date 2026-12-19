@@ -259,7 +259,9 @@ class _DevicesSheetState extends ConsumerState<DevicesSheet> {
                   leading: const Icon(Icons.key),
                   title: Text(p.name),
                   subtitle: Text(
-                    p.lastUsedAt == null
+                    p.otherAddress != null
+                        ? "Made for ${p.otherAddress} · can't sign in here"
+                        : p.lastUsedAt == null
                         ? 'Added ${ago(p.createdAt)}'
                         : 'Last used ${ago(p.lastUsedAt)}',
                   ),

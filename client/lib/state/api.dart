@@ -133,18 +133,21 @@ class PasskeyInfo {
     required this.name,
     this.createdAt,
     this.lastUsedAt,
+    this.otherAddress,
   });
 
   final String id;
   final String name;
   final DateTime? createdAt;
   final DateTime? lastUsedAt;
+  final String? otherAddress;
 
   static PasskeyInfo fromJson(Map<Object?, Object?> b) => PasskeyInfo(
     id: b['id'] as String? ?? '',
     name: b['name'] as String? ?? '',
     createdAt: parseTime(b['createdAt']),
     lastUsedAt: parseTime(b['lastUsedAt']),
+    otherAddress: b['otherAddress'] as String?,
   );
 }
 

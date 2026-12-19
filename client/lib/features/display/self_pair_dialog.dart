@@ -66,7 +66,13 @@ Future<void> _swap(
   } on ApiError catch (e) {
     if (!context.mounted) return;
     if (e.status == 409 && e.body['lastSignIn'] == true) {
-      return _confirmLastSignIn(context, ref, roomId, as);
+      return _confirmLastSignIn(
+        context,
+        ref,
+        roomId,
+        as,
+        unconfirmedPasskeys: e.body['unconfirmedPasskeys'] == true,
+      );
     }
     _failed(context, ref, roomId, e.message);
     return;
@@ -105,8 +111,9 @@ Future<void> _confirmLastSignIn(
   BuildContext context,
   WidgetRef ref,
   String roomId,
-  String as,
-) async {
+  String as, {
+  bool unconfirmedPasskeys = false,
+}) async {
   final session = ref.read(sessionProvider);
   final ways = [
     if (session.canHandoff) 'add another device',
@@ -119,8 +126,8 @@ Future<void> _confirmLastSignIn(
       key: const Key('self-pair-last-sign-in'),
       title: const Text('This is your only way in'),
       content: Text(
-        'No other device or passkey can sign in to your account. Once this '
-        'browser becomes a display, you will lose access to your account'
+        '${unconfirmedPasskeys ? "No other device can sign in to your account, and your passkeys haven't signed in at this address yet. If they don't work here, you" : 'No other device or passkey can sign in to your account. You'} '
+        'will lose access to your account once this browser becomes a display'
         '${ways.isEmpty ? '' : ' unless you ${ways.join(' or ')} first'}.',
       ),
       actions: [
