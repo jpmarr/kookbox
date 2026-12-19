@@ -200,40 +200,84 @@ func (r *Room) fillGaps(ctx context.Context, p *requestPlan, after *rules.Item) 
 	if len(gaps) == 0 {
 		return nil
 	}
-	var cands []*Entry
-	for _, g := range gaps {
-		sep, err := r.separator(ctx, p, g.artist)
-		if err != nil {
-			return err
-		}
-		if sep != nil {
-			cands = append(cands, sep)
-		}
+	cands, drawn, pick, err := r.separatorPicks(ctx, p, gaps)
+	if err != nil {
+		return err
 	}
-	drawn := len(cands)
-	tail := rules.RequestIndex(itemsOf(p.up))
-	for _, e := range p.up[tail:] {
-		if !slices.Contains(p.doomed, e) {
-			cands = append(cands, e)
-		}
-	}
-	for k, c := range rules.AssignSpares(gapArtists(gaps), artistsOf(cands)) {
+	for k, c := range pick {
 		if c < 0 {
 			continue
 		}
 		sep := cands[c]
-		if c >= drawn {
+		spare := c >= drawn
+		if spare {
 			p.up = without(p.up, sep)
 		}
 		i := slices.Index(p.up, gaps[k].before)
 		p.up = inserted(p.up, i, sep)
-		if c >= drawn {
+		if spare {
 			p.replacedOps.move(i, sep)
 		} else {
 			p.replacedOps.insert(i, sep)
 		}
 	}
 	return nil
+}
+
+// separatorPicks assigns each gap a candidate from fresh draws and the trailing fillers; the first drawn candidates are the draws.
+func (r *Room) separatorPicks(ctx context.Context, p *requestPlan, gaps []gap) (cands []*Entry, drawn int, pick []int, err error) {
+	var draws []*Entry
+	for _, g := range gaps {
+		sep, err := r.separator(ctx, p, g.artist)
+		if err != nil {
+			return nil, 0, nil, err
+		}
+		if sep != nil {
+			draws = append(draws, sep)
+		}
+	}
+	var spares []*Entry
+	for _, e := range p.up[rules.RequestIndex(itemsOf(p.up)):] {
+		if !slices.Contains(p.doomed, e) {
+			spares = append(spares, e)
+		}
+	}
+	cands = slices.Concat(draws, spares)
+	pick = rules.AssignSpares(gapArtists(gaps), artistsOf(cands))
+	more, err := r.donorDraws(ctx, p, gaps, cands, pick)
+	if err != nil || len(more) == 0 {
+		return cands, len(draws), pick, err
+	}
+	draws = append(draws, more...)
+	cands = slices.Concat(draws, spares)
+	return cands, len(draws), rules.AssignSpares(gapArtists(gaps), artistsOf(cands)), nil
+}
+
+// donorDraws draws, for each gap left open, a track that a filled gap could take instead, freeing that gap's pick; each filled gap donates once.
+func (r *Room) donorDraws(ctx context.Context, p *requestPlan, gaps []gap, cands []*Entry, pick []int) ([]*Entry, error) {
+	var more []*Entry
+	donated := make([]bool, len(gaps))
+	for g, c := range pick {
+		if c >= 0 {
+			continue
+		}
+		artist := gaps[g].artist
+		for h, d := range pick {
+			if d < 0 || donated[h] || gaps[h].artist == artist || cands[d].Track.ArtistID == artist {
+				continue
+			}
+			donated[h] = true
+			sep, err := r.separator(ctx, p, gaps[h].artist)
+			if err != nil {
+				return nil, err
+			}
+			if sep != nil {
+				more = append(more, sep)
+			}
+			break
+		}
+	}
+	return more, nil
 }
 
 // openGaps keeps one gap per run that still lacks a separator.

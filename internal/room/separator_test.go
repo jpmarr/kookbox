@@ -352,6 +352,35 @@ func TestDroppedSeparatorsShareTheSparesWithoutStranding(t *testing.T) {
 	})
 }
 
+func TestDroppedSeparatorDrawsDoNotStrandALaterGap(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := newMemStore(9, song)
+		for artist, ids := range map[int64][]int64{1: {2, 4}, 2: {5, 7, 9}, 3: {8}, 4: {3}, 5: {6}, 6: {1}} {
+			store.setArtist(artist, ids...)
+		}
+		var order []*Entry
+		for _, s := range strings.Fields("f1 r2 f3 r4 r5 f6 r7") {
+			e := &Entry{Track: store.tracks[int64(s[1]-'0')], Kind: Filler}
+			if s[0] == 'r' {
+				e.Kind, e.RequestedBy = Request, "dev:amy"
+			}
+			order = append(order, e)
+		}
+		if err := store.Commit(t.Context(), 1, Change{Order: order}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		p := &scriptedPlayer{}
+		r, _ := startRoom(t, Config{Store: store, Players: p.factory(), Upcoming: 6})
+		sub := &subscriber{}
+		join(t, r, sub, "", 0)
+		wantQueue(t, r, sub, "rA2 fD3 rA4 rB5 fE6 rB7")
+		store.remove(3)
+		store.remove(6)
+		r.LibraryChanged()
+		wantQueue(t, r, sub, "rA2 fB9 rA4 rB5 fC8 rB7")
+	})
+}
+
 func TestStartingTheNextOfConsecutiveRequestsKeepsThemTogether(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r, _, p, sub := storedRoom(t, "XBCAADE", "f1 r4 r5 f2 f3", func(*memStore) {})
