@@ -198,8 +198,7 @@ class QueueTileChrome extends StatefulWidget {
     this.quiet = false,
   });
 
-  /// Keeps hover overlays (notes tooltip, ⋯ button) off the tile, e.g. so
-  /// they don't cover a running vote. The menu itself still opens.
+  /// Hides the hover tooltip and ⋯ button; the menu still opens.
   final bool quiet;
   final List<String> notes;
   final void Function(Offset globalPosition) onMenu;
