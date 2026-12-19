@@ -243,6 +243,15 @@ const Event$json = {
       '9': 0,
       '10': 'musicAdded'
     },
+    {
+      '1': 'tags_changed',
+      '3': 31,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.TagsChanged',
+      '9': 0,
+      '10': 'tagsChanged'
+    },
   ],
   '8': [
     {'1': 'body'},
@@ -276,7 +285,8 @@ final $typed_data.Uint8List eventDescriptor = $convert.base64Decode(
     'Z2VkGBwgASgLMh0ua29va2JveC52MS5Sb29tRXZlbnRzQ2hhbmdlZEgAUhFyb29tRXZlbnRzQ2'
     'hhbmdlZBIzCglteV9yYXRpbmcYHSABKAsyFC5rb29rYm94LnYxLk15UmF0aW5nSABSCG15UmF0'
     'aW5nEjkKC211c2ljX2FkZGVkGB4gASgLMhYua29va2JveC52MS5NdXNpY0FkZGVkSABSCm11c2'
-    'ljQWRkZWRCBgoEYm9keQ==');
+    'ljQWRkZWQSPAoMdGFnc19jaGFuZ2VkGB8gASgLMhcua29va2JveC52MS5UYWdzQ2hhbmdlZEgA'
+    'Ugt0YWdzQ2hhbmdlZEIGCgRib2R5');
 
 @$core.Deprecated('Use snapshotDescriptor instead')
 const Snapshot$json = {
@@ -490,6 +500,15 @@ const RoomEventsChanged$json = {
 /// Descriptor for `RoomEventsChanged`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List roomEventsChangedDescriptor =
     $convert.base64Decode('ChFSb29tRXZlbnRzQ2hhbmdlZA==');
+
+@$core.Deprecated('Use tagsChangedDescriptor instead')
+const TagsChanged$json = {
+  '1': 'TagsChanged',
+};
+
+/// Descriptor for `TagsChanged`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List tagsChangedDescriptor =
+    $convert.base64Decode('CgtUYWdzQ2hhbmdlZA==');
 
 @$core.Deprecated('Use musicAddedDescriptor instead')
 const MusicAdded$json = {

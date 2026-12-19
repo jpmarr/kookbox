@@ -44,6 +44,7 @@ enum Event_Body {
   roomEventsChanged,
   myRating,
   musicAdded,
+  tagsChanged,
   notSet
 }
 
@@ -73,6 +74,7 @@ class Event extends $pb.GeneratedMessage {
     RoomEventsChanged? roomEventsChanged,
     MyRating? myRating,
     MusicAdded? musicAdded,
+    TagsChanged? tagsChanged,
   }) {
     final result = Event._();
     if (roomId != null) result.roomId = roomId;
@@ -99,6 +101,7 @@ class Event extends $pb.GeneratedMessage {
     if (roomEventsChanged != null) result.roomEventsChanged = roomEventsChanged;
     if (myRating != null) result.myRating = myRating;
     if (musicAdded != null) result.musicAdded = musicAdded;
+    if (tagsChanged != null) result.tagsChanged = tagsChanged;
     return result;
   }
 
@@ -133,6 +136,7 @@ class Event extends $pb.GeneratedMessage {
     28: Event_Body.roomEventsChanged,
     29: Event_Body.myRating,
     30: Event_Body.musicAdded,
+    31: Event_Body.tagsChanged,
     0: Event_Body.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -160,7 +164,8 @@ class Event extends $pb.GeneratedMessage {
       27,
       28,
       29,
-      30
+      30,
+      31
     ])
     ..aOS(1, _omitFieldNames ? '' : 'roomId')
     ..a<$fixnum.Int64>(2, _omitFieldNames ? '' : 'seq', $pb.PbFieldType.OU6,
@@ -208,6 +213,8 @@ class Event extends $pb.GeneratedMessage {
         subBuilder: MyRating.$_createMessage)
     ..aOM<MusicAdded>(30, _omitFieldNames ? '' : 'musicAdded',
         subBuilder: MusicAdded.$_createMessage)
+    ..aOM<TagsChanged>(31, _omitFieldNames ? '' : 'tagsChanged',
+        subBuilder: TagsChanged.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -251,6 +258,7 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(28)
   @$pb.TagNumber(29)
   @$pb.TagNumber(30)
+  @$pb.TagNumber(31)
   Event_Body whichBody() => _Event_BodyByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -273,6 +281,7 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(28)
   @$pb.TagNumber(29)
   @$pb.TagNumber(30)
+  @$pb.TagNumber(31)
   void clearBody() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -540,6 +549,18 @@ class Event extends $pb.GeneratedMessage {
   void clearMusicAdded() => $_clearField(30);
   @$pb.TagNumber(30)
   MusicAdded ensureMusicAdded() => $_ensure(23);
+
+  /// Zero seq, not replayed; only for clients that set JoinRoom.tags: refetch tags and tagged listings.
+  @$pb.TagNumber(31)
+  TagsChanged get tagsChanged => $_getN(24);
+  @$pb.TagNumber(31)
+  set tagsChanged(TagsChanged value) => $_setField(31, value);
+  @$pb.TagNumber(31)
+  $core.bool hasTagsChanged() => $_has(24);
+  @$pb.TagNumber(31)
+  void clearTagsChanged() => $_clearField(31);
+  @$pb.TagNumber(31)
+  TagsChanged ensureTagsChanged() => $_ensure(24);
 }
 
 /// The enclosing Event's seq is the boundary: the next event is seq + 1.
@@ -1106,6 +1127,47 @@ class RoomEventsChanged extends $pb.GeneratedMessage {
       _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<RoomEventsChanged>(
           RoomEventsChanged.$_createMessage);
   static RoomEventsChanged? _defaultInstance;
+}
+
+class TagsChanged extends $pb.GeneratedMessage {
+  factory TagsChanged() => TagsChanged._();
+
+  TagsChanged._();
+
+  factory TagsChanged.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TagsChanged()..mergeFromBuffer(data, registry);
+  factory TagsChanged.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TagsChanged()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'TagsChanged',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: TagsChanged.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TagsChanged clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TagsChanged copyWith(void Function(TagsChanged) updates) =>
+      super.copyWith((message) => updates(message as TagsChanged))
+          as TagsChanged;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use TagsChanged() / TagsChanged.new instead')
+  static TagsChanged create() => TagsChanged._();
+  static $pb.GeneratedMessage $_createMessage() => TagsChanged._();
+  @$core.override
+  TagsChanged createEmptyInstance() => TagsChanged._();
+  @$core.pragma('dart2js:noInline')
+  static TagsChanged getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<TagsChanged>(
+          TagsChanged.$_createMessage);
+  static TagsChanged? _defaultInstance;
 }
 
 /// Tracks newly in the local library; album and artist are set when they all share one.

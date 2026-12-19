@@ -271,15 +271,6 @@ type RoomTheme struct {
 	UpdatedBy sql.NullString
 }
 
-type RoomTrackSeason struct {
-	ID      int64
-	RoomID  int64
-	TrackID int64
-	Tag     sql.NullString
-	StartMd sql.NullInt64
-	EndMd   sql.NullInt64
-}
-
 type ShuffleBag struct {
 	RoomID          int64
 	TrackID         int64
@@ -311,6 +302,13 @@ type SpotifyOauthPending struct {
 	CreatedAt  int64
 }
 
+type Tag struct {
+	ID        int64
+	Name      string
+	Seasonal  int64
+	CreatedAt int64
+}
+
 type Track struct {
 	ID         int64
 	Source     string
@@ -330,6 +328,11 @@ type Track struct {
 	AddedBy    sql.NullString
 	Admitted   int64
 	ArtRef     sql.NullString
+}
+
+type TrackTag struct {
+	TrackID int64
+	TagID   int64
 }
 
 type TracksFt struct {

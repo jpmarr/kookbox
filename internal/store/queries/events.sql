@@ -21,25 +21,17 @@ ON CONFLICT (room_id, id) DO UPDATE SET
 -- name: DeleteRoomEvent :execrows
 DELETE FROM room_events WHERE room_id = ? AND id = ?;
 
--- name: ClearTrackSeasons :exec
-DELETE FROM room_track_seasons WHERE room_id = ? AND track_id = ?;
-
--- name: InsertTrackSeason :exec
-INSERT INTO room_track_seasons (room_id, track_id, tag, start_md, end_md) VALUES (?, ?, ?, ?, ?);
-
--- name: ListTrackSeasons :many
-SELECT tag, start_md, end_md FROM room_track_seasons WHERE room_id = ? AND track_id = ? ORDER BY id;
-
--- name: HasSeasonWindows :one
-SELECT EXISTS (SELECT 1 FROM room_track_seasons WHERE room_id = ? AND start_md IS NOT NULL);
-
 -- name: OutOfSeason :many
-SELECT DISTINCT s.track_id FROM room_track_seasons s
-WHERE s.room_id = @room_id AND s.track_id IN (SELECT value FROM json_each(CAST(@tracks AS TEXT)))
-    AND NOT EXISTS (SELECT 1 FROM room_track_seasons x WHERE x.room_id = s.room_id AND x.track_id = s.track_id
-        AND (x.tag IN (SELECT value FROM json_each(CAST(@season_tags AS TEXT)))
-            OR (x.start_md <= x.end_md AND CAST(@today AS INTEGER) BETWEEN x.start_md AND x.end_md)
-            OR (x.start_md > x.end_md AND (CAST(@today AS INTEGER) >= x.start_md OR CAST(@today AS INTEGER) <= x.end_md))));
+SELECT DISTINCT s.track_id FROM track_tags s JOIN tags g ON g.id = s.tag_id
+WHERE g.seasonal = 1 AND s.track_id IN (SELECT value FROM json_each(CAST(@tracks AS TEXT)))
+    AND NOT EXISTS (SELECT 1 FROM track_tags x JOIN tags h ON h.id = x.tag_id WHERE x.track_id = s.track_id
+        AND h.seasonal = 1 AND h.name IN (SELECT value FROM json_each(CAST(@season_tags AS TEXT))));
+
+-- name: ListAllRoomEventTags :many
+SELECT room_id, id, season_tags FROM room_events WHERE season_tags <> '[]';
+
+-- name: SetRoomEventTags :exec
+UPDATE room_events SET season_tags = ? WHERE room_id = ? AND id = ?;
 
 -- name: MarkPackInstalled :execrows
 INSERT INTO room_packs (room_id, pack, installed_at) VALUES (?, ?, ?)

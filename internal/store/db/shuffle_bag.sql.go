@@ -38,11 +38,9 @@ WHERE b.room_id = ?1 AND b.cycle = ?2
     AND t.source NOT IN (SELECT value FROM json_each(CAST(?4 AS TEXT)))
     AND NOT EXISTS (SELECT 1 FROM bans x WHERE x.room_id = b.room_id AND x.track_id = b.track_id
         AND (x.until IS NULL OR x.until > CAST(?5 AS INTEGER)))
-    AND (NOT EXISTS (SELECT 1 FROM room_track_seasons s WHERE s.room_id = b.room_id AND s.track_id = b.track_id)
-        OR EXISTS (SELECT 1 FROM room_track_seasons s WHERE s.room_id = b.room_id AND s.track_id = b.track_id
-            AND (s.tag IN (SELECT value FROM json_each(CAST(?6 AS TEXT)))
-                OR (s.start_md <= s.end_md AND CAST(?7 AS INTEGER) BETWEEN s.start_md AND s.end_md)
-                OR (s.start_md > s.end_md AND (CAST(?7 AS INTEGER) >= s.start_md OR CAST(?7 AS INTEGER) <= s.end_md)))))
+    AND (NOT EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id WHERE s.track_id = b.track_id AND g.seasonal = 1)
+        OR EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id WHERE s.track_id = b.track_id AND g.seasonal = 1
+            AND g.name IN (SELECT value FROM json_each(CAST(?6 AS TEXT)))))
 `
 
 type CountBagParams struct {
@@ -52,7 +50,6 @@ type CountBagParams struct {
 	SkipSources string
 	Now         int64
 	SeasonTags  string
-	Today       int64
 }
 
 func (q *Queries) CountBag(ctx context.Context, arg CountBagParams) (int64, error) {
@@ -63,7 +60,6 @@ func (q *Queries) CountBag(ctx context.Context, arg CountBagParams) (int64, erro
 		arg.SkipSources,
 		arg.Now,
 		arg.SeasonTags,
-		arg.Today,
 	)
 	var count int64
 	err := row.Scan(&count)
@@ -79,11 +75,9 @@ WHERE b.room_id = ?1 AND b.drawn_at IS NULL AND b.cycle = ?2
     AND t.source NOT IN (SELECT value FROM json_each(CAST(?4 AS TEXT)))
     AND NOT EXISTS (SELECT 1 FROM bans x WHERE x.room_id = b.room_id AND x.track_id = b.track_id
         AND (x.until IS NULL OR x.until > CAST(?5 AS INTEGER)))
-    AND (NOT EXISTS (SELECT 1 FROM room_track_seasons s WHERE s.room_id = b.room_id AND s.track_id = b.track_id)
-        OR EXISTS (SELECT 1 FROM room_track_seasons s WHERE s.room_id = b.room_id AND s.track_id = b.track_id
-            AND (s.tag IN (SELECT value FROM json_each(CAST(?6 AS TEXT)))
-                OR (s.start_md <= s.end_md AND CAST(?7 AS INTEGER) BETWEEN s.start_md AND s.end_md)
-                OR (s.start_md > s.end_md AND (CAST(?7 AS INTEGER) >= s.start_md OR CAST(?7 AS INTEGER) <= s.end_md)))))
+    AND (NOT EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id WHERE s.track_id = b.track_id AND g.seasonal = 1)
+        OR EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id WHERE s.track_id = b.track_id AND g.seasonal = 1
+            AND g.name IN (SELECT value FROM json_each(CAST(?6 AS TEXT)))))
 `
 
 type CountUndrawnParams struct {
@@ -93,7 +87,6 @@ type CountUndrawnParams struct {
 	SkipSources string
 	Now         int64
 	SeasonTags  string
-	Today       int64
 }
 
 func (q *Queries) CountUndrawn(ctx context.Context, arg CountUndrawnParams) (int64, error) {
@@ -104,7 +97,6 @@ func (q *Queries) CountUndrawn(ctx context.Context, arg CountUndrawnParams) (int
 		arg.SkipSources,
 		arg.Now,
 		arg.SeasonTags,
-		arg.Today,
 	)
 	var count int64
 	err := row.Scan(&count)
@@ -123,14 +115,11 @@ WHERE b.room_id = ?1 AND b.cycle = ?2 AND b.drawn_at IS NULL AND b.reserved_entr
     AND b.track_id NOT IN (SELECT value FROM json_each(CAST(?6 AS TEXT)))
     AND NOT EXISTS (SELECT 1 FROM bans x WHERE x.room_id = b.room_id AND x.track_id = b.track_id
         AND (x.until IS NULL OR x.until > CAST(?7 AS INTEGER)))
-    AND (NOT EXISTS (SELECT 1 FROM room_track_seasons s WHERE s.room_id = b.room_id AND s.track_id = b.track_id)
-        OR EXISTS (SELECT 1 FROM room_track_seasons s WHERE s.room_id = b.room_id AND s.track_id = b.track_id
-            AND (s.tag IN (SELECT value FROM json_each(CAST(?8 AS TEXT)))
-                OR (s.start_md <= s.end_md AND CAST(?9 AS INTEGER) BETWEEN s.start_md AND s.end_md)
-                OR (s.start_md > s.end_md AND (CAST(?9 AS INTEGER) >= s.start_md OR CAST(?9 AS INTEGER) <= s.end_md)))))
-    AND (CAST(?10 AS TEXT) = '[]' OR EXISTS (SELECT 1 FROM room_track_seasons s
-        WHERE s.room_id = b.room_id AND s.track_id = b.track_id
-            AND s.tag IN (SELECT value FROM json_each(CAST(?10 AS TEXT)))))
+    AND (NOT EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id WHERE s.track_id = b.track_id AND g.seasonal = 1)
+        OR EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id WHERE s.track_id = b.track_id AND g.seasonal = 1
+            AND g.name IN (SELECT value FROM json_each(CAST(?8 AS TEXT)))))
+    AND (CAST(?9 AS TEXT) = '[]' OR EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id
+        WHERE s.track_id = b.track_id AND g.name IN (SELECT value FROM json_each(CAST(?9 AS TEXT)))))
 ORDER BY random()
 LIMIT 1
 `
@@ -144,7 +133,6 @@ type DrawFillerParams struct {
 	ExcludeTracks string
 	Now           int64
 	SeasonTags    string
-	Today         int64
 	OnlyTags      string
 }
 
@@ -158,7 +146,6 @@ func (q *Queries) DrawFiller(ctx context.Context, arg DrawFillerParams) (int64, 
 		arg.ExcludeTracks,
 		arg.Now,
 		arg.SeasonTags,
-		arg.Today,
 		arg.OnlyTags,
 	)
 	var track_id int64

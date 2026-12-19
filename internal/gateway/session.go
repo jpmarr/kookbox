@@ -328,9 +328,7 @@ func (s *session) handle(cmd *kookboxv1.Command) {
 			return &kookboxv1.Result{Outcome: &kookboxv1.Result_ListRoomEvents{ListRoomEvents: ok}}
 		})
 	case *kookboxv1.Command_SetTrackSeasons:
-		roomCommand(s, id, kind.SetTrackSeasons, Room.SetTrackSeasons, func(ok *kookboxv1.SetTrackSeasonsResult) *kookboxv1.Result {
-			return &kookboxv1.Result{Outcome: &kookboxv1.Result_SetTrackSeasons{SetTrackSeasons: ok}}
-		})
+		s.reply(errorResult(id, kookboxv1.ErrorCode_ERROR_CODE_INVALID, "seasonal tracks are library tags now"))
 	case *kookboxv1.Command_Search:
 		if s.unavailable(id, s.g.cfg.Searcher == nil, "search is not available") {
 			return
@@ -352,6 +350,9 @@ func (s *session) handle(cmd *kookboxv1.Command) {
 		serviceCommand(s, id, kind.Rate, s.g.cfg.Rater.Rate, func(ok *kookboxv1.RateResult) *kookboxv1.Result {
 			return &kookboxv1.Result{Outcome: &kookboxv1.Result_Rate{Rate: ok}}
 		})
+	case *kookboxv1.Command_ListTags, *kookboxv1.Command_CreateTag, *kookboxv1.Command_ApplyTags, *kookboxv1.Command_TagSummary,
+		*kookboxv1.Command_RenameTag, *kookboxv1.Command_DeleteTag, *kookboxv1.Command_SetTagSeasonal:
+		s.tagCommand(id, cmd)
 	case *kookboxv1.Command_ListCharts:
 		if s.unavailable(id, s.g.cfg.Charter == nil, "charts are not available") {
 			return
@@ -398,7 +399,7 @@ func (s *session) join(id string, j *kookboxv1.JoinRoom) {
 			s.roomSlug.Store(nil)
 		}
 	}()
-	sub := &subscription{s: s, commandID: id, answered: make(chan bool, 1), policyWindows: j.GetPolicyWindows(), progress: j.GetProgress(), roomEvents: j.GetRoomEvents(), musicAdded: j.GetMusicAdded()}
+	sub := &subscription{s: s, commandID: id, answered: make(chan bool, 1), policyWindows: j.GetPolicyWindows(), progress: j.GetProgress(), roomEvents: j.GetRoomEvents(), musicAdded: j.GetMusicAdded(), tags: j.GetTags()}
 	room.Join(sub, j.GetEpoch(), j.GetLastSeq())
 
 	timer := time.NewTimer(joinTimeout)
@@ -455,6 +456,7 @@ type subscription struct {
 	progress      bool
 	roomEvents    bool
 	musicAdded    bool
+	tags          bool
 
 	mu    sync.Mutex
 	state int
@@ -487,6 +489,8 @@ func (sub *subscription) Progress() bool { return sub.progress }
 func (sub *subscription) RoomEvents() bool { return sub.roomEvents }
 
 func (sub *subscription) MusicAdded() bool { return sub.musicAdded }
+
+func (sub *subscription) Tags() bool { return sub.tags }
 
 func (sub *subscription) Joined(ok *kookboxv1.JoinRoomResult, e *kookboxv1.Error) bool {
 	sub.mu.Lock()

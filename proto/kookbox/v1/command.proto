@@ -25,12 +25,20 @@ message Command {
     PutRoomEvent put_room_event = 23;
     DeleteRoomEvent delete_room_event = 24;
     ListRoomEvents list_room_events = 25;
+    // Deprecated: always INVALID; tag tracks with ApplyTags instead.
     SetTrackSeasons set_track_seasons = 26;
     Rate rate = 27;
     ListCharts list_charts = 29;
     GetChart get_chart = 30;
     ClearDedication clear_dedication = 31;
     GetStats get_stats = 32;
+    ListTags list_tags = 33;
+    CreateTag create_tag = 34;
+    ApplyTags apply_tags = 35;
+    TagSummary tag_summary = 36;
+    RenameTag rename_tag = 37;
+    DeleteTag delete_tag = 38;
+    SetTagSeasonal set_tag_seasonal = 39;
   }
 }
 
@@ -46,6 +54,8 @@ message JoinRoom {
   // Opts in to RoomEventsChanged.
   bool room_events = 6;
   bool music_added = 7;
+  // Opts in to TagsChanged.
+  bool tags = 8;
 }
 
 message Request {
@@ -74,6 +84,8 @@ message Search {
   // A user whose ratings the filter and Track.rating use; empty: the caller. Another user's must be public.
   // Set without a rating filter it means SEARCH_FILTER_RATED.
   string rated_by = 7;
+  // Keeps only library tracks carrying this tag; the query may then be empty.
+  string tag = 8;
 }
 
 // Lists the library's artists, an artist's albums and loose tracks, or an album's tracks.
@@ -88,6 +100,8 @@ message Browse {
   SearchFilter filter = 5;
   // As Search.rated_by.
   string rated_by = 6;
+  // Keeps only nodes and tracks with a track carrying this tag.
+  string tag = 7;
 }
 
 // An empty ARTIST id is the unknown artist. A LOOSE node is an artist's tracks without an album; its id is the artist's.
@@ -299,6 +313,13 @@ message Result {
     GetChartResult get_chart = 31;
     ClearDedicationResult clear_dedication = 32;
     GetStatsResult get_stats = 33;
+    ListTagsResult list_tags = 34;
+    CreateTagResult create_tag = 35;
+    ApplyTagsResult apply_tags = 36;
+    TagSummaryResult tag_summary = 37;
+    RenameTagResult rename_tag = 38;
+    DeleteTagResult delete_tag = 39;
+    SetTagSeasonalResult set_tag_seasonal = 40;
   }
 }
 
@@ -372,13 +393,96 @@ message ListRoomEventsResult {
   string now_local = 4;
 }
 
-// Replaces a track's seasons in this room; none makes it play all year.
+// Deprecated: always INVALID.
 message SetTrackSeasons {
   TrackRef track = 1;
   repeated TrackSeason seasons = 2;
 }
 
 message SetTrackSeasonsResult {}
+
+// Library tags are lowercase slugs: 1-40 letters, digits or dashes. Anyone who may search can list them; changing
+// them needs a server owner.
+message ListTags {}
+
+message ListTagsResult {
+  repeated LibraryTag tags = 1;
+}
+
+// tracks counts the tag's live library tracks.
+message LibraryTag {
+  string name = 1;
+  bool seasonal = 2;
+  uint32 tracks = 3;
+}
+
+// A seasonal tag holds its tracks back from filler unless an active event's season tags name it. CONFLICT when the
+// tag exists.
+message CreateTag {
+  string name = 1;
+  bool seasonal = 2;
+}
+
+message CreateTagResult {}
+
+// A library track, or every live library track under a node. At most 500 targets, covering at most 5000 tracks.
+message TagTarget {
+  oneof target {
+    TrackRef track = 1;
+    BrowseNode node = 2;
+  }
+}
+
+// Adds and removes tags on the targets' tracks; an added tag that doesn't exist is created, not seasonal. A track
+// carries at most 32 tags.
+message ApplyTags {
+  repeated TagTarget targets = 1;
+  repeated string add = 2;
+  repeated string remove = 3;
+}
+
+message ApplyTagsResult {
+  uint32 tracks = 1;
+}
+
+// How many tracks the targets cover, and how many of them carry each tag.
+message TagSummary {
+  repeated TagTarget targets = 1;
+}
+
+message TagSummaryResult {
+  uint32 tracks = 1;
+  repeated TagCount tags = 2;
+}
+
+message TagCount {
+  string name = 1;
+  uint32 tracks = 2;
+}
+
+// Renaming to an existing tag merges into it, keeping that tag's seasonal flag. Room events' season tags follow.
+message RenameTag {
+  string from = 1;
+  string to = 2;
+}
+
+message RenameTagResult {
+  bool merged = 1;
+}
+
+// Removes the tag from its tracks and from room events' season tags.
+message DeleteTag {
+  string name = 1;
+}
+
+message DeleteTagResult {}
+
+message SetTagSeasonal {
+  string name = 1;
+  bool seasonal = 2;
+}
+
+message SetTagSeasonalResult {}
 
 // Non-merged searches also fill tracks, total and page from their single group.
 message SearchResult {

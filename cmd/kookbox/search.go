@@ -15,6 +15,7 @@ import (
 	"github.com/jpmarr/kookbox/internal/source/local"
 	"github.com/jpmarr/kookbox/internal/source/spotify"
 	"github.com/jpmarr/kookbox/internal/store"
+	"github.com/jpmarr/kookbox/internal/theme"
 )
 
 const (
@@ -54,6 +55,17 @@ type group struct {
 	offset int
 }
 
+// libFilter narrows a library listing; any part of it keeps the listing to the library.
+type libFilter struct {
+	filter  kookboxv1.SearchFilter
+	ratings store.Ratings
+	tag     string
+}
+
+func (f libFilter) set() bool {
+	return f.filter != kookboxv1.SearchFilter_SEARCH_FILTER_UNSPECIFIED || f.tag != ""
+}
+
 func searchErr(code kookboxv1.ErrorCode, detail string) *kookboxv1.Error {
 	return &kookboxv1.Error{Code: code, Detail: detail}
 }
@@ -65,30 +77,33 @@ func (s *sourceSearcher) Search(ctx context.Context, p auth.Principal, roomSlug 
 		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "join a room to search")
 	}
 	text := strings.TrimSpace(q.GetQuery())
-	filter := effectiveFilter(q.GetFilter(), q.GetRatedBy())
-	if text == "" && filter == kookboxv1.SearchFilter_SEARCH_FILTER_UNSPECIFIED {
+	f := libFilter{filter: effectiveFilter(q.GetFilter(), q.GetRatedBy()), tag: q.GetTag()}
+	if f.tag != "" && !theme.ValidSlug(f.tag) {
+		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown tag")
+	}
+	if text == "" && !f.set() {
 		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "empty query")
 	}
 	ctx, cancel := context.WithTimeout(ctx, cmp.Or(s.budget, searchBudget))
 	defer cancel()
-	ratings, e := s.ratings(ctx, p, filter, q.GetRatedBy())
-	if e != nil {
+	var e *kookboxv1.Error
+	if f.ratings, e = s.ratings(ctx, p, f.filter, q.GetRatedBy()); e != nil {
 		return nil, e
 	}
 	if q.GetMerged() && q.GetSource() == "" {
-		return s.merged(ctx, roomSlug, text, filter, ratings), nil
+		return s.merged(ctx, roomSlug, text, f), nil
 	}
-	return s.single(ctx, roomSlug, text, filter, ratings, q)
+	return s.single(ctx, roomSlug, text, f, q)
 }
 
-func (s *sourceSearcher) single(ctx context.Context, roomSlug, text string, filter kookboxv1.SearchFilter, ratings store.Ratings,
+func (s *sourceSearcher) single(ctx context.Context, roomSlug, text string, f libFilter,
 	q *kookboxv1.Search) (*kookboxv1.SearchResult, *kookboxv1.Error) {
 	src := cmp.Or(q.GetSource(), libraryGroup)
 	if src == library.Source {
 		src = libraryGroup
 	}
 	switch {
-	case src != libraryGroup && filter != kookboxv1.SearchFilter_SEARCH_FILTER_UNSPECIFIED:
+	case src != libraryGroup && f.set():
 		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "filters apply to the library only")
 	case src != libraryGroup && s.cat.byID[src] == nil:
 		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown source")
@@ -101,7 +116,7 @@ func (s *sourceSearcher) single(ctx context.Context, roomSlug, text string, filt
 	if reason := playable[src]; src != libraryGroup && reason != "" {
 		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, reason)
 	}
-	g := s.search(ctx, src, text, filter, ratings, playable, int(q.GetPage()), int(q.GetPageSize()))
+	g := s.search(ctx, src, text, f, playable, int(q.GetPage()), int(q.GetPageSize()))
 	switch {
 	case g.status == kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_OK:
 	case src == libraryGroup:
@@ -149,11 +164,11 @@ func (s *sourceSearcher) playable(ctx context.Context, roomID int64) map[string]
 	return out
 }
 
-func (s *sourceSearcher) merged(ctx context.Context, roomSlug, text string, filter kookboxv1.SearchFilter, ratings store.Ratings) *kookboxv1.SearchResult {
+func (s *sourceSearcher) merged(ctx context.Context, roomSlug, text string, f libFilter) *kookboxv1.SearchResult {
 	roomID, _ := s.room(ctx, roomSlug, libraryGroup)
 	playable := s.playable(ctx, roomID)
 	order := []string{libraryGroup}
-	if filter == kookboxv1.SearchFilter_SEARCH_FILTER_UNSPECIFIED && roomID != 0 {
+	if !f.set() && roomID != 0 {
 		for _, src := range s.cat.Remote() {
 			if playable[src.ID()] == "" {
 				order = append(order, src.ID())
@@ -166,7 +181,7 @@ func (s *sourceSearcher) merged(ctx context.Context, roomSlug, text string, filt
 	}
 	answers := make(chan answer, len(order))
 	for i, src := range order {
-		go func() { answers <- answer{i, s.search(ctx, src, text, filter, ratings, playable, 0, 0)} }()
+		go func() { answers <- answer{i, s.search(ctx, src, text, f, playable, 0, 0)} }()
 	}
 	groups := make([]*group, len(order))
 	collect := func(a answer) { groups[a.i] = &a.g }
@@ -201,7 +216,7 @@ func (s *sourceSearcher) merged(ctx context.Context, roomSlug, text string, filt
 	return out
 }
 
-func (s *sourceSearcher) search(ctx context.Context, src, text string, filter kookboxv1.SearchFilter, ratings store.Ratings,
+func (s *sourceSearcher) search(ctx context.Context, src, text string, f libFilter,
 	playable map[string]string, page, size int) group {
 	g := group{source: src}
 	var (
@@ -211,8 +226,8 @@ func (s *sourceSearcher) search(ctx context.Context, src, text string, filter ko
 	if src == libraryGroup {
 		size = clampSize(size, defaultSearchPage, maxSearchPage)
 		g.offset = page * size
-		q := local.LibraryQuery{Text: text, Sources: playableSources(playable), Ratings: ratings}
-		if filter == kookboxv1.SearchFilter_SEARCH_FILTER_RECENTLY_ADDED {
+		q := local.LibraryQuery{Text: text, Sources: playableSources(playable), Ratings: f.ratings, Tag: f.tag}
+		if f.filter == kookboxv1.SearchFilter_SEARCH_FILTER_RECENTLY_ADDED {
 			q.AddedSince = s.clock().Add(-recentlyAdded)
 		}
 		res, err = s.lib.SearchLibrary(ctx, q, source.Page{Offset: g.offset, Limit: size})
@@ -327,6 +342,7 @@ func renderTrack(t source.Track, also []string) *kookboxv1.Track {
 		ArtUrl:     t.Art.Path(),
 		Link:       remoteLink(t.Ref),
 		AlsoOn:     also,
+		Tags:       t.Tags,
 	}
 	if !t.AddedAt.IsZero() {
 		added := t.AddedAt.UnixMilli()

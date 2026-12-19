@@ -24,3 +24,11 @@ Three layers, resolved on the server and tweened on the client:
 - Every widget gets its colours, shapes, motion and effects through slots and tokens, never hard-coded. Lints and code review enforce this, and the cost is up-front discipline.
 - New effects (shaders or Flame FX) ship with client releases. Themes can only combine and parameterise what the build contains, which is acceptable because the client is embedded in the server binary.
 - The `/admin` theme editor and event scheduler are their own roadmap items, and `/display` is the showcase.
+
+## Addendum (user, 2026-12-19): seasonal tracks are library tags
+The per-room, per-track seasons (`room_track_seasons`, a tag and/or a yearly window) are replaced by library-wide tags, so there is one tag vocabulary.
+- A library tag can be marked **seasonal**. A track carrying a seasonal tag is held back from filler unless an active event's season tags name one of its seasonal tags.
+- An event's `season_share` boosts every track carrying one of its season tags, seasonal or not, so an event can also boost an ordinary tag such as `party`.
+- Per-track yearly windows are gone; dates come only from events. Per-room restriction is the job of room tag filters.
+- Renaming, merging or deleting a tag rewrites events' season tags to match.
+- `SetTrackSeasons` stays in the protocol, deprecated, and is always rejected.

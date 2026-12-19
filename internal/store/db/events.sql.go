@@ -10,20 +10,6 @@ import (
 	"database/sql"
 )
 
-const clearTrackSeasons = `-- name: ClearTrackSeasons :exec
-DELETE FROM room_track_seasons WHERE room_id = ? AND track_id = ?
-`
-
-type ClearTrackSeasonsParams struct {
-	RoomID  int64
-	TrackID int64
-}
-
-func (q *Queries) ClearTrackSeasons(ctx context.Context, arg ClearTrackSeasonsParams) error {
-	_, err := q.db.ExecContext(ctx, clearTrackSeasons, arg.RoomID, arg.TrackID)
-	return err
-}
-
 const deleteRoomEvent = `-- name: DeleteRoomEvent :execrows
 DELETE FROM room_events WHERE room_id = ? AND id = ?
 `
@@ -39,17 +25,6 @@ func (q *Queries) DeleteRoomEvent(ctx context.Context, arg DeleteRoomEventParams
 		return 0, err
 	}
 	return result.RowsAffected()
-}
-
-const hasSeasonWindows = `-- name: HasSeasonWindows :one
-SELECT EXISTS (SELECT 1 FROM room_track_seasons WHERE room_id = ? AND start_md IS NOT NULL)
-`
-
-func (q *Queries) HasSeasonWindows(ctx context.Context, roomID int64) (bool, error) {
-	row := q.db.QueryRowContext(ctx, hasSeasonWindows, roomID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
 }
 
 const insertRoomEventIfAbsent = `-- name: InsertRoomEventIfAbsent :execrows
@@ -105,27 +80,37 @@ func (q *Queries) InsertRoomEventIfAbsent(ctx context.Context, arg InsertRoomEve
 	return result.RowsAffected()
 }
 
-const insertTrackSeason = `-- name: InsertTrackSeason :exec
-INSERT INTO room_track_seasons (room_id, track_id, tag, start_md, end_md) VALUES (?, ?, ?, ?, ?)
+const listAllRoomEventTags = `-- name: ListAllRoomEventTags :many
+SELECT room_id, id, season_tags FROM room_events WHERE season_tags <> '[]'
 `
 
-type InsertTrackSeasonParams struct {
-	RoomID  int64
-	TrackID int64
-	Tag     sql.NullString
-	StartMd sql.NullInt64
-	EndMd   sql.NullInt64
+type ListAllRoomEventTagsRow struct {
+	RoomID     int64
+	ID         string
+	SeasonTags string
 }
 
-func (q *Queries) InsertTrackSeason(ctx context.Context, arg InsertTrackSeasonParams) error {
-	_, err := q.db.ExecContext(ctx, insertTrackSeason,
-		arg.RoomID,
-		arg.TrackID,
-		arg.Tag,
-		arg.StartMd,
-		arg.EndMd,
-	)
-	return err
+func (q *Queries) ListAllRoomEventTags(ctx context.Context) ([]ListAllRoomEventTagsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAllRoomEventTags)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAllRoomEventTagsRow{}
+	for rows.Next() {
+		var i ListAllRoomEventTagsRow
+		if err := rows.Scan(&i.RoomID, &i.ID, &i.SeasonTags); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listRoomEvents = `-- name: ListRoomEvents :many
@@ -188,44 +173,6 @@ func (q *Queries) ListRoomEvents(ctx context.Context, roomID int64) ([]ListRoomE
 	return items, nil
 }
 
-const listTrackSeasons = `-- name: ListTrackSeasons :many
-SELECT tag, start_md, end_md FROM room_track_seasons WHERE room_id = ? AND track_id = ? ORDER BY id
-`
-
-type ListTrackSeasonsParams struct {
-	RoomID  int64
-	TrackID int64
-}
-
-type ListTrackSeasonsRow struct {
-	Tag     sql.NullString
-	StartMd sql.NullInt64
-	EndMd   sql.NullInt64
-}
-
-func (q *Queries) ListTrackSeasons(ctx context.Context, arg ListTrackSeasonsParams) ([]ListTrackSeasonsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listTrackSeasons, arg.RoomID, arg.TrackID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListTrackSeasonsRow{}
-	for rows.Next() {
-		var i ListTrackSeasonsRow
-		if err := rows.Scan(&i.Tag, &i.StartMd, &i.EndMd); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const markPackInstalled = `-- name: MarkPackInstalled :execrows
 INSERT INTO room_packs (room_id, pack, installed_at) VALUES (?, ?, ?)
 ON CONFLICT (room_id, pack) DO NOTHING
@@ -246,28 +193,19 @@ func (q *Queries) MarkPackInstalled(ctx context.Context, arg MarkPackInstalledPa
 }
 
 const outOfSeason = `-- name: OutOfSeason :many
-SELECT DISTINCT s.track_id FROM room_track_seasons s
-WHERE s.room_id = ?1 AND s.track_id IN (SELECT value FROM json_each(CAST(?2 AS TEXT)))
-    AND NOT EXISTS (SELECT 1 FROM room_track_seasons x WHERE x.room_id = s.room_id AND x.track_id = s.track_id
-        AND (x.tag IN (SELECT value FROM json_each(CAST(?3 AS TEXT)))
-            OR (x.start_md <= x.end_md AND CAST(?4 AS INTEGER) BETWEEN x.start_md AND x.end_md)
-            OR (x.start_md > x.end_md AND (CAST(?4 AS INTEGER) >= x.start_md OR CAST(?4 AS INTEGER) <= x.end_md))))
+SELECT DISTINCT s.track_id FROM track_tags s JOIN tags g ON g.id = s.tag_id
+WHERE g.seasonal = 1 AND s.track_id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+    AND NOT EXISTS (SELECT 1 FROM track_tags x JOIN tags h ON h.id = x.tag_id WHERE x.track_id = s.track_id
+        AND h.seasonal = 1 AND h.name IN (SELECT value FROM json_each(CAST(?2 AS TEXT))))
 `
 
 type OutOfSeasonParams struct {
-	RoomID     int64
 	Tracks     string
 	SeasonTags string
-	Today      int64
 }
 
 func (q *Queries) OutOfSeason(ctx context.Context, arg OutOfSeasonParams) ([]int64, error) {
-	rows, err := q.db.QueryContext(ctx, outOfSeason,
-		arg.RoomID,
-		arg.Tracks,
-		arg.SeasonTags,
-		arg.Today,
-	)
+	rows, err := q.db.QueryContext(ctx, outOfSeason, arg.Tracks, arg.SeasonTags)
 	if err != nil {
 		return nil, err
 	}
@@ -301,6 +239,21 @@ type SetPackManagedParams struct {
 
 func (q *Queries) SetPackManaged(ctx context.Context, arg SetPackManagedParams) error {
 	_, err := q.db.ExecContext(ctx, setPackManaged, arg.Managed, arg.RoomID, arg.Pack)
+	return err
+}
+
+const setRoomEventTags = `-- name: SetRoomEventTags :exec
+UPDATE room_events SET season_tags = ? WHERE room_id = ? AND id = ?
+`
+
+type SetRoomEventTagsParams struct {
+	SeasonTags string
+	RoomID     int64
+	ID         string
+}
+
+func (q *Queries) SetRoomEventTags(ctx context.Context, arg SetRoomEventTagsParams) error {
+	_, err := q.db.ExecContext(ctx, setRoomEventTags, arg.SeasonTags, arg.RoomID, arg.ID)
 	return err
 }
 

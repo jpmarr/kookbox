@@ -224,6 +224,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	opts.searcher, opts.browser = searcher, searcher
 	opts.rater = &rater{st: st, access: authn.Access(), roomID: authn.RoomID, log: logger, now: time.Now}
 	opts.charter = &charter{st: st, access: authn.Access(), log: logger}
+	opts.tagger = &tagger{st: st, access: authn.Access(), changed: reg.TagsChanged, log: logger, now: time.Now}
 	opts.art = authn.MemberGate(newSourceSet(st, cat.sources...).serveArt(logger))
 	opts.pictures = authn.MemberGate(authn.PictureHandler())
 
@@ -270,6 +271,7 @@ type options struct {
 	searcher        gateway.Searcher
 	browser         gateway.Browser
 	rater           *rater
+	tagger          *tagger
 	charter         gateway.Charter
 	art             http.Handler
 	pictures        http.Handler
@@ -343,6 +345,7 @@ func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway
 		Searcher:       opts.searcher,
 		Browser:        opts.browser,
 		Rater:          opts.rater.service(),
+		Tagger:         opts.tagger.service(),
 		Charter:        opts.charter,
 		Projector:      opts.rater.projectorFunc(),
 		Auth:           authn,

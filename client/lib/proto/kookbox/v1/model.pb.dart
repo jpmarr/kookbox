@@ -167,6 +167,7 @@ class Track extends $pb.GeneratedMessage {
     $core.Iterable<$core.String>? alsoOn,
     $fixnum.Int64? addedUnixMs,
     $core.int? rating,
+    $core.Iterable<$core.String>? tags,
   }) {
     final result = Track._();
     if (ref != null) result.ref = ref;
@@ -179,6 +180,7 @@ class Track extends $pb.GeneratedMessage {
     if (alsoOn != null) result.alsoOn.addAll(alsoOn);
     if (addedUnixMs != null) result.addedUnixMs = addedUnixMs;
     if (rating != null) result.rating = rating;
+    if (tags != null) result.tags.addAll(tags);
     return result;
   }
 
@@ -206,6 +208,7 @@ class Track extends $pb.GeneratedMessage {
     ..pPS(8, _omitFieldNames ? '' : 'alsoOn')
     ..aInt64(9, _omitFieldNames ? '' : 'addedUnixMs')
     ..aI(10, _omitFieldNames ? '' : 'rating', fieldType: $pb.PbFieldType.OU3)
+    ..pPS(11, _omitFieldNames ? '' : 'tags')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -317,6 +320,10 @@ class Track extends $pb.GeneratedMessage {
   $core.bool hasRating() => $_has(9);
   @$pb.TagNumber(10)
   void clearRating() => $_clearField(10);
+
+  /// Library tracks only: the track's library tags, sorted.
+  @$pb.TagNumber(11)
+  $pb.PbList<$core.String> get tags => $_getList(10);
 }
 
 class QueueEntry extends $pb.GeneratedMessage {
@@ -1444,7 +1451,8 @@ class EventSpan extends $pb.GeneratedMessage {
 enum RoomEvent_Schedule { once, yearly, notSet }
 
 /// An event overlay. While active, patch_json overrides room tokens (higher priority wins), fx are added, and
-/// tracks with one of season_tags join the filler; season_share (0-100) is how often a filler draw prefers them.
+/// tracks held back by a seasonal library tag join the filler when season_tags names it; season_share (0-100) is how
+/// often a filler draw prefers tracks carrying any of season_tags.
 class RoomEvent extends $pb.GeneratedMessage {
   factory RoomEvent({
     $core.String? id,
@@ -1618,7 +1626,7 @@ class RoomEvent extends $pb.GeneratedMessage {
   YearlyWindow ensureYearly() => $_ensure(9);
 }
 
-/// A track plays as filler only while tag belongs to an active event or today is in window.
+/// Deprecated: seasonal tracks are library tags marked seasonal; SetTrackSeasons is rejected.
 class TrackSeason extends $pb.GeneratedMessage {
   factory TrackSeason({
     $core.String? tag,

@@ -26,15 +26,8 @@ type DrawOpts struct {
 
 // Season says which seasonal tracks are in play. Boost tries the active tags' tracks before the rest.
 type Season struct {
-	Today theme.MonthDay
 	Tags  []string
 	Boost bool
-}
-
-// TrackSeason limits a track's filler draws to while Tag's event is active or today is in Window.
-type TrackSeason struct {
-	Tag    string
-	Window *theme.Window
 }
 
 // StoredEvent is an event overlay as saved; Patch is token JSON checked against the room's skin on load.
@@ -152,11 +145,8 @@ type Store interface {
 	FollowPacks(ctx context.Context, roomID int64, events []StoredEvent, now time.Time) error
 	// DeleteEvent reports whether the event existed.
 	DeleteEvent(ctx context.Context, roomID int64, id string) (bool, error)
-	// SetTrackSeasons replaces a track's seasons in the room; none makes it play all year.
-	SetTrackSeasons(ctx context.Context, roomID, trackID int64, seasons []TrackSeason) error
-	TrackSeasons(ctx context.Context, roomID, trackID int64) ([]TrackSeason, error)
-	HasSeasonWindows(ctx context.Context, roomID int64) (bool, error)
-	OutOfSeason(ctx context.Context, roomID int64, trackIDs []int64, s Season) ([]int64, error)
+	// OutOfSeason returns the tracks held back by a seasonal tag the season doesn't bring in.
+	OutOfSeason(ctx context.Context, trackIDs []int64, s Season) ([]int64, error)
 	// QuotaUses returns charges after since, oldest first.
 	QuotaUses(ctx context.Context, roomID int64, since time.Time) ([]Charge, error)
 	Charge(ctx context.Context, roomID int64, c Charge) error

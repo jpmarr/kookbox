@@ -27,6 +27,7 @@ type LibraryBrowse struct {
 	Sources    []string
 	AddedSince time.Time
 	Ratings    store.Ratings
+	Tag        string
 	Seek       string
 }
 
@@ -54,7 +55,7 @@ type LibraryListing struct {
 // BrowseLibrary lists the library's artists, an artist's loose tracks and albums, or an album's or loose tracks.
 func (s *Source) BrowseLibrary(ctx context.Context, q LibraryBrowse, page source.Page) (LibraryListing, error) {
 	page = clampPage(page)
-	opts := store.BrowseOpts{Sources: q.Sources, Ratings: q.Ratings, Limit: page.Limit + 1, Offset: page.Offset}
+	opts := store.BrowseOpts{Sources: q.Sources, Ratings: q.Ratings, Tag: q.Tag, Limit: page.Limit + 1, Offset: page.Offset}
 	if !q.AddedSince.IsZero() {
 		opts.AddedSince = q.AddedSince.UnixMilli()
 	}
@@ -96,8 +97,8 @@ func (s *Source) BrowseLibrary(ctx context.Context, q LibraryBrowse, page source
 			return out, err
 		}
 		out.More = len(hits) > page.Limit
-		for _, h := range hits[:min(len(hits), page.Limit)] {
-			out.Tracks = append(out.Tracks, s.libraryTrack(h))
+		if out.Tracks, err = s.libraryTracks(ctx, hits[:min(len(hits), page.Limit)]); err != nil {
+			return out, err
 		}
 	}
 	return out, nil

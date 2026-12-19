@@ -132,6 +132,7 @@ const Track$json = {
       '10': 'rating',
       '17': true
     },
+    {'1': 'tags', '3': 11, '4': 3, '5': 9, '10': 'tags'},
   ],
   '8': [
     {'1': '_added_unix_ms'},
@@ -146,7 +147,8 @@ final $typed_data.Uint8List trackDescriptor = $convert.base64Decode(
     'bGJ1bRIfCgtkdXJhdGlvbl9tcxgFIAEoDVIKZHVyYXRpb25NcxIXCgdhcnRfdXJsGAYgASgJUg'
     'ZhcnRVcmwSEgoEbGluaxgHIAEoCVIEbGluaxIXCgdhbHNvX29uGAggAygJUgZhbHNvT24SJwoN'
     'YWRkZWRfdW5peF9tcxgJIAEoA0gAUgthZGRlZFVuaXhNc4gBARIbCgZyYXRpbmcYCiABKA1IAV'
-    'IGcmF0aW5niAEBQhAKDl9hZGRlZF91bml4X21zQgkKB19yYXRpbmc=');
+    'IGcmF0aW5niAEBEhIKBHRhZ3MYCyADKAlSBHRhZ3NCEAoOX2FkZGVkX3VuaXhfbXNCCQoHX3Jh'
+    'dGluZw==');
 
 @$core.Deprecated('Use queueEntryDescriptor instead')
 const QueueEntry$json = {

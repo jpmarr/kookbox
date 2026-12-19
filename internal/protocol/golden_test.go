@@ -284,6 +284,39 @@ func goldens() map[string]*kookboxv1.Envelope {
 		"result_ok_get_stats_zero": result(&kookboxv1.Result{CommandId: "c19", Outcome: &kookboxv1.Result_GetStats{
 			GetStats: &kookboxv1.GetStatsResult{},
 		}}),
+		"command_join_room_tags": command(&kookboxv1.Command{Id: "c22", Kind: &kookboxv1.Command_JoinRoom{JoinRoom: &kookboxv1.JoinRoom{RoomId: "main", Tags: true}}}),
+		"command_search_tag":     command(&kookboxv1.Command{Id: "c23", Kind: &kookboxv1.Command_Search{Search: &kookboxv1.Search{Merged: true, Tag: "80s"}}}),
+		"command_browse_tag":     command(&kookboxv1.Command{Id: "c24", Kind: &kookboxv1.Command_Browse{Browse: &kookboxv1.Browse{Tag: "xmas"}}}),
+		"result_ok_browse_tagged": result(&kookboxv1.Result{CommandId: "c24", Outcome: &kookboxv1.Result_Browse{Browse: &kookboxv1.BrowseResult{
+			Tracks: []*kookboxv1.Track{{Ref: &kookboxv1.TrackRef{Source: "local", Id: "1"}, Title: "Jóga", Tags: []string{"chill", "xmas"}}},
+		}}}),
+		"command_list_tags": command(&kookboxv1.Command{Id: "c25", Kind: &kookboxv1.Command_ListTags{ListTags: &kookboxv1.ListTags{}}}),
+		"result_ok_list_tags": result(&kookboxv1.Result{CommandId: "c25", Outcome: &kookboxv1.Result_ListTags{ListTags: &kookboxv1.ListTagsResult{
+			Tags: []*kookboxv1.LibraryTag{{Name: "80s", Tracks: 212}, {Name: "xmas", Seasonal: true, Tracks: 48}, {Name: "empty"}},
+		}}}),
+		"command_create_tag":   command(&kookboxv1.Command{Id: "c26", Kind: &kookboxv1.Command_CreateTag{CreateTag: &kookboxv1.CreateTag{Name: "xmas", Seasonal: true}}}),
+		"result_ok_create_tag": result(&kookboxv1.Result{CommandId: "c26", Outcome: &kookboxv1.Result_CreateTag{CreateTag: &kookboxv1.CreateTagResult{}}}),
+		"command_apply_tags": command(&kookboxv1.Command{Id: "c27", Kind: &kookboxv1.Command_ApplyTags{ApplyTags: &kookboxv1.ApplyTags{
+			Targets: []*kookboxv1.TagTarget{
+				{Target: &kookboxv1.TagTarget_Track{Track: &kookboxv1.TrackRef{Source: "local", Id: "1"}}},
+				{Target: &kookboxv1.TagTarget_Node{Node: &kookboxv1.BrowseNode{Kind: kookboxv1.BrowseKind_BROWSE_KIND_ALBUM, Id: "7"}}},
+			},
+			Add: []string{"80s", "party"}, Remove: []string{"xmas"},
+		}}}),
+		"result_ok_apply_tags": result(&kookboxv1.Result{CommandId: "c27", Outcome: &kookboxv1.Result_ApplyTags{ApplyTags: &kookboxv1.ApplyTagsResult{Tracks: 13}}}),
+		"command_tag_summary": command(&kookboxv1.Command{Id: "c28", Kind: &kookboxv1.Command_TagSummary{TagSummary: &kookboxv1.TagSummary{
+			Targets: []*kookboxv1.TagTarget{{Target: &kookboxv1.TagTarget_Node{Node: &kookboxv1.BrowseNode{Kind: kookboxv1.BrowseKind_BROWSE_KIND_ARTIST, Id: "42"}}}},
+		}}}),
+		"result_ok_tag_summary": result(&kookboxv1.Result{CommandId: "c28", Outcome: &kookboxv1.Result_TagSummary{TagSummary: &kookboxv1.TagSummaryResult{
+			Tracks: 2, Tags: []*kookboxv1.TagCount{{Name: "80s", Tracks: 2}, {Name: "xmas", Tracks: 1}},
+		}}}),
+		"command_rename_tag":         command(&kookboxv1.Command{Id: "c29", Kind: &kookboxv1.Command_RenameTag{RenameTag: &kookboxv1.RenameTag{From: "xmas", To: "christmas"}}}),
+		"result_ok_rename_tag":       result(&kookboxv1.Result{CommandId: "c29", Outcome: &kookboxv1.Result_RenameTag{RenameTag: &kookboxv1.RenameTagResult{Merged: true}}}),
+		"command_delete_tag":         command(&kookboxv1.Command{Id: "c30", Kind: &kookboxv1.Command_DeleteTag{DeleteTag: &kookboxv1.DeleteTag{Name: "party"}}}),
+		"result_ok_delete_tag":       result(&kookboxv1.Result{CommandId: "c30", Outcome: &kookboxv1.Result_DeleteTag{DeleteTag: &kookboxv1.DeleteTagResult{}}}),
+		"command_set_tag_seasonal":   command(&kookboxv1.Command{Id: "c31", Kind: &kookboxv1.Command_SetTagSeasonal{SetTagSeasonal: &kookboxv1.SetTagSeasonal{Name: "xmas", Seasonal: true}}}),
+		"result_ok_set_tag_seasonal": result(&kookboxv1.Result{CommandId: "c31", Outcome: &kookboxv1.Result_SetTagSeasonal{SetTagSeasonal: &kookboxv1.SetTagSeasonalResult{}}}),
+		"event_tags_changed":         event(&kookboxv1.Event{RoomId: "room-1", AtUnixMs: atMs, Body: &kookboxv1.Event_TagsChanged{TagsChanged: &kookboxv1.TagsChanged{}}}),
 		"result_ok_search_rated": result(&kookboxv1.Result{CommandId: "c15", Outcome: &kookboxv1.Result_Search{
 			Search: &kookboxv1.SearchResult{Groups: []*kookboxv1.SearchGroup{
 				{Source: "library", Label: "Library", Status: kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_OK, Tracks: []*kookboxv1.Track{

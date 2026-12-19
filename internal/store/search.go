@@ -29,13 +29,14 @@ type SearchHit struct {
 
 // SearchOpts selects a page of library tracks. Source or Sources narrow it to some sources.
 // With AddedSince set the query may be empty, and hits come newest first. With a rating filter it may also be
-// empty, and hits come most stars first.
+// empty, and hits come most stars first. With a Tag it may be empty too, and hits come by title.
 type SearchOpts struct {
 	Query      string
 	Source     string
 	Sources    []string
 	AddedSince int64
 	Ratings    Ratings
+	Tag        string
 	Limit      int
 	Offset     int
 }
@@ -46,7 +47,7 @@ const searchColumns = `SELECT t.id, t.source, t.source_ref, t.title, t.artist_id
 // SearchTracks finds tracks whose title, artist or album contain every word of the query as a prefix.
 func (s *Store) SearchTracks(ctx context.Context, opts SearchOpts) ([]SearchHit, error) {
 	match := ftsQuery(opts.Query)
-	if match == "" && opts.AddedSince == 0 && opts.Ratings.Min == 0 {
+	if match == "" && opts.AddedSince == 0 && opts.Ratings.Min == 0 && opts.Tag == "" {
 		return []SearchHit{}, nil
 	}
 	sources := opts.Sources
@@ -69,13 +70,15 @@ LEFT JOIN albums al ON al.id = t.album_id
 WHERE t.removed_at IS NULL AND t.admitted = 1
     AND (:sources = '[]' OR t.source IN (SELECT value FROM json_each(:sources)))
     AND (:since = 0 OR t.added_at >= :since)
-    AND ` + ratingFilter)
+    AND ` + ratingFilter + ` AND ` + tagFilter)
 	if match != "" {
 		q.WriteString(" AND tracks_fts MATCH :match")
 	}
 	switch {
 	case opts.AddedSince != 0:
 		q.WriteString(" ORDER BY t.added_at DESC, t.id DESC")
+	case match == "" && opts.Ratings.Min == 0:
+		q.WriteString(" ORDER BY t.title, t.id")
 	case match == "":
 		q.WriteString(` ORDER BY 13 DESC, (SELECT r.rated_at FROM ratings r WHERE ` + visibleRating + `) DESC, t.id`)
 	default:
@@ -83,7 +86,7 @@ WHERE t.removed_at IS NULL AND t.admitted = 1
 	}
 	q.WriteString(" LIMIT :limit OFFSET :offset")
 	args := append([]any{sql.Named("match", match), sql.Named("sources", string(srcJSON)), sql.Named("since", opts.AddedSince),
-		sql.Named("limit", opts.Limit), sql.Named("offset", opts.Offset)}, opts.Ratings.args()...)
+		sql.Named("limit", opts.Limit), sql.Named("offset", opts.Offset), sql.Named("tag", opts.Tag)}, opts.Ratings.args()...)
 	rows, err := s.DB.QueryContext(ctx, q.String(), args...)
 	if err != nil {
 		return nil, err

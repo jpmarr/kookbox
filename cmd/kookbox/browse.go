@@ -10,6 +10,7 @@ import (
 	"github.com/jpmarr/kookbox/internal/gateway"
 	"github.com/jpmarr/kookbox/internal/source"
 	"github.com/jpmarr/kookbox/internal/source/local"
+	"github.com/jpmarr/kookbox/internal/theme"
 )
 
 const (
@@ -28,6 +29,9 @@ func (s *sourceSearcher) Browse(ctx context.Context, p auth.Principal, roomSlug 
 	req, e := libraryBrowse(q)
 	if e != nil {
 		return nil, e
+	}
+	if req.Tag = q.GetTag(); req.Tag != "" && !theme.ValidSlug(req.Tag) {
+		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown tag")
 	}
 	ctx, cancel := context.WithTimeout(ctx, searchBudget)
 	defer cancel()
