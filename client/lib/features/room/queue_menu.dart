@@ -195,8 +195,12 @@ class QueueTileChrome extends StatefulWidget {
     required this.onMenu,
     required this.child,
     this.moreAlignment = Alignment.centerRight,
+    this.quiet = false,
   });
 
+  /// Keeps hover overlays (notes tooltip, ⋯ button) off the tile, e.g. so
+  /// they don't cover a running vote. The menu itself still opens.
+  final bool quiet;
   final List<String> notes;
   final void Function(Offset globalPosition) onMenu;
   final Widget child;
@@ -282,7 +286,7 @@ class _QueueTileChromeState extends State<QueueTileChrome> {
   @override
   Widget build(BuildContext context) {
     Widget child = widget.child;
-    if (widget.notes.isNotEmpty) {
+    if (widget.notes.isNotEmpty && !widget.quiet) {
       child = Tooltip(
         message: widget.notes.join('\n'),
         triggerMode: TooltipTriggerMode.manual,
@@ -313,7 +317,7 @@ class _QueueTileChromeState extends State<QueueTileChrome> {
         child: Stack(
           children: [
             child,
-            if (_hover || _focused)
+            if ((_hover && !widget.quiet) || _focused)
               Positioned.fill(
                 child: Align(
                   alignment: widget.moreAlignment,
