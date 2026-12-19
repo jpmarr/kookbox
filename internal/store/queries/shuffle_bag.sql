@@ -71,7 +71,8 @@ WHERE shuffle_bag.room_id = @room_id AND reserved_entry_id IS NOT NULL
 -- name: CountBag :one
 SELECT count(*) FROM shuffle_bag b
 JOIN tracks t ON t.id = b.track_id
-WHERE b.room_id = @room_id AND b.cycle = @cycle
+WHERE b.room_id = @room_id AND b.cycle = @cycle AND b.reserved_entry_id IS NULL
+    AND NOT EXISTS (SELECT 1 FROM queue_entries q WHERE q.room_id = b.room_id AND q.track_id = b.track_id)
     AND t.autoplay = 1 AND t.removed_at IS NULL
     AND (CAST(@sources AS TEXT) = '[]' OR t.source IN (SELECT value FROM json_each(CAST(@sources AS TEXT))))
     AND t.source NOT IN (SELECT value FROM json_each(CAST(@skip_sources AS TEXT)))
@@ -88,3 +89,8 @@ SELECT @room_id, t.id, @cycle FROM tracks t
 WHERE t.id = @track_id AND t.autoplay = 1 AND t.admitted = 1 AND t.removed_at IS NULL
 ON CONFLICT (room_id, track_id) DO UPDATE SET cycle = excluded.cycle, drawn_at = NULL
 WHERE shuffle_bag.cycle <> excluded.cycle AND shuffle_bag.reserved_entry_id IS NULL;
+
+-- name: ReleaseCarried :exec
+UPDATE shuffle_bag SET cycle = @cycle, drawn_at = NULL
+WHERE room_id = @room_id AND cycle < @cycle AND reserved_entry_id IS NULL
+    AND track_id IN (SELECT id FROM tracks WHERE autoplay = 1 AND removed_at IS NULL);

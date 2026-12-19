@@ -1341,7 +1341,7 @@ func TestUpcomingStaysFullAcrossCycles(t *testing.T) {
 		t.Run(fmt.Sprintf("L%d-N%d", tc.library, tc.upcoming), func(t *testing.T) {
 			st := openStore(t)
 			roomID := createRoom(t, st, "r")
-			addTracks(t, st, tc.library, song)
+			ids := addTracks(t, st, tc.library, song)
 			p := &scriptedPlayer{}
 			r, _ := startRoom(t, Config{ID: roomID, Slug: "r", Store: NewSQLStore(st), Players: p.factory(), Upcoming: tc.upcoming})
 			want := min(tc.upcoming, tc.library-1)
@@ -1368,8 +1368,8 @@ func TestUpcomingStaysFullAcrossCycles(t *testing.T) {
 			for _, id := range played {
 				counts[id]++
 			}
-			for id, n := range counts {
-				if n < cycles-1 || n > cycles+1 {
+			for _, id := range ids {
+				if n := counts[id]; n < cycles-1 || n > cycles+1 {
 					t.Fatalf("track %d played %d times in %d plays, want about %d: %v", id, n, len(played), cycles, played)
 				}
 			}
@@ -1377,5 +1377,28 @@ func TestUpcomingStaysFullAcrossCycles(t *testing.T) {
 				t.Fatalf("cycle %d after %d plays of a %d-track library", c, len(played), tc.library)
 			}
 		})
+	}
+}
+
+func TestSkippedTrackIsNotRequeuedAtCycleEnd(t *testing.T) {
+	st := openStore(t)
+	roomID := createRoom(t, st, "r")
+	addTracks(t, st, 3, song)
+	p := &scriptedPlayer{}
+	r, _ := startRoom(t, Config{ID: roomID, Slug: "r", Store: NewSQLStore(st), Players: p.factory(), Upcoming: 2, Permissions: dropPerms})
+	startCued(t, r, p)
+	var skipped int64
+	r.do(func() { skipped = r.upcoming[1].Track.ID })
+	if _, e := r.Skip(context.Background(), auth.Principal{UserID: "amy"}, &kookboxv1.Skip{EntryId: entryOf(t, r, skipped)}); e != nil {
+		t.Fatal(e)
+	}
+	var up []int64
+	r.do(func() {
+		for _, e := range r.upcoming {
+			up = append(up, e.Track.ID)
+		}
+	})
+	if slices.Contains(up, skipped) {
+		t.Fatalf("skipped track %d queued again: %v", skipped, up)
 	}
 }

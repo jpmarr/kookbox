@@ -208,7 +208,7 @@ func (m *memStore) pick(opts DrawOpts, now time.Time, only []string) (int64, boo
 	var ids []int64
 	for id, c := range m.bag {
 		if c == m.cycle && !m.drawn[id] && m.reserve[id] == 0 && m.live(id) && !m.queued(id) && !m.banned(id, now) &&
-			(opts.ExcludeArtist == 0 || m.tracks[id].ArtistID != opts.ExcludeArtist) && !slices.Contains(opts.ExcludeTracks, id) &&
+			(opts.ExcludeArtist == 0 || m.tracks[id].ArtistID != opts.ExcludeArtist) && !slices.Contains(opts.ExcludeTracks, id) && !slices.Contains(opts.Avoid, id) &&
 			!slices.Contains(opts.SkipSources, m.tracks[id].Source) &&
 			m.inSeason(id, opts.Season) && m.passes(id) && (only == nil || m.tagged(id, only)) {
 			ids = append(ids, id)
@@ -228,9 +228,6 @@ func (m *memStore) pick(opts DrawOpts, now time.Time, only []string) (int64, boo
 func (m *memStore) Draw(_ context.Context, _ int64, opts DrawOpts, now time.Time) (Track, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if id, ok := m.candidate(opts, now); ok {
-		return m.tracks[id], true, nil
-	}
 	m.fill()
 	if id, ok := m.candidate(opts, now); ok {
 		return m.tracks[id], true, nil
@@ -242,7 +239,10 @@ func (m *memStore) Draw(_ context.Context, _ int64, opts DrawOpts, now time.Time
 	for id, c := range m.bag {
 		if c == m.cycle && m.live(id) && !m.banned(id, now) && m.inSeason(id, opts.Season) && m.passes(id) &&
 			!slices.Contains(opts.SkipSources, m.tracks[id].Source) {
-			if !m.drawn[id] && m.reserve[id] == 0 && !m.queued(id) {
+			if m.reserve[id] != 0 || m.queued(id) {
+				continue
+			}
+			if !m.drawn[id] {
 				return Track{}, false, nil
 			}
 			live = true

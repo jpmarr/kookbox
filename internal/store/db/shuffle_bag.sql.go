@@ -32,7 +32,8 @@ func (q *Queries) AddToBag(ctx context.Context, arg AddToBagParams) error {
 const countBag = `-- name: CountBag :one
 SELECT count(*) FROM shuffle_bag b
 JOIN tracks t ON t.id = b.track_id
-WHERE b.room_id = ?1 AND b.cycle = ?2
+WHERE b.room_id = ?1 AND b.cycle = ?2 AND b.reserved_entry_id IS NULL
+    AND NOT EXISTS (SELECT 1 FROM queue_entries q WHERE q.room_id = b.room_id AND q.track_id = b.track_id)
     AND t.autoplay = 1 AND t.removed_at IS NULL
     AND (CAST(?3 AS TEXT) = '[]' OR t.source IN (SELECT value FROM json_each(CAST(?3 AS TEXT))))
     AND t.source NOT IN (SELECT value FROM json_each(CAST(?4 AS TEXT)))
@@ -227,6 +228,22 @@ type MarkPlayedParams struct {
 
 func (q *Queries) MarkPlayed(ctx context.Context, arg MarkPlayedParams) error {
 	_, err := q.db.ExecContext(ctx, markPlayed, arg.At, arg.RoomID, arg.TrackID)
+	return err
+}
+
+const releaseCarried = `-- name: ReleaseCarried :exec
+UPDATE shuffle_bag SET cycle = ?1, drawn_at = NULL
+WHERE room_id = ?2 AND cycle < ?1 AND reserved_entry_id IS NULL
+    AND track_id IN (SELECT id FROM tracks WHERE autoplay = 1 AND removed_at IS NULL)
+`
+
+type ReleaseCarriedParams struct {
+	Cycle  int64
+	RoomID int64
+}
+
+func (q *Queries) ReleaseCarried(ctx context.Context, arg ReleaseCarriedParams) error {
+	_, err := q.db.ExecContext(ctx, releaseCarried, arg.Cycle, arg.RoomID)
 	return err
 }
 

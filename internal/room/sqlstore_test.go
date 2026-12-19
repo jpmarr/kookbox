@@ -234,6 +234,39 @@ func TestBagRollsWhenRemainingTracksAreQueued(t *testing.T) {
 	}
 }
 
+func TestPlayedCarryoverRejoinsCurrentCycle(t *testing.T) {
+	st := openStore(t)
+	roomID := createRoom(t, st, "r")
+	addTracks(t, st, 5, time.Second)
+	s := NewSQLStore(st)
+	ctx := context.Background()
+	if _, _, err := s.Load(ctx, roomID); err != nil {
+		t.Fatal(err)
+	}
+	queue := queueFillers(t, s, roomID, 5)
+	queue = playHead(t, s, roomID, queue)
+	queue = playHead(t, s, roomID, queue)
+	tr, ok, err := s.Draw(ctx, roomID, DrawOpts{}, time.Now())
+	if err != nil || !ok {
+		t.Fatalf("draw: ok=%v err=%v", ok, err)
+	}
+	queue = append(queue, &Entry{Track: tr, Kind: Filler, CreatedAt: time.Now()})
+	if err := s.Commit(ctx, roomID, Change{Order: queue}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if c := cycleOf(t, st, roomID); c != 2 {
+		t.Fatalf("cycle %d, want 2", c)
+	}
+	carried := queue[0].Track.ID
+	playHead(t, s, roomID, queue)
+	if _, ok, err := s.Draw(ctx, roomID, DrawOpts{}, time.Now()); err != nil || !ok {
+		t.Fatalf("draw: ok=%v err=%v", ok, err)
+	}
+	if c, drawn, _ := bagRow(t, st, roomID, carried); c != 2 || drawn {
+		t.Fatalf("played carryover in cycle %d drawn %v, want it undrawn in cycle 2", c, drawn)
+	}
+}
+
 func TestBagRollsPastQueuedRequest(t *testing.T) {
 	st := openStore(t)
 	roomID := createRoom(t, st, "r")
