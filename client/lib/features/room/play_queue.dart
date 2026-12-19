@@ -9,6 +9,7 @@ import '../../domain/poll.dart';
 import '../../domain/queue_timing.dart';
 import '../../fx/fx_host.dart';
 import '../../motion/choreographed_queue.dart';
+import '../../motion/motion_scope.dart';
 import '../../motion/queue_choreographer.dart';
 import '../../net/room_connection.dart';
 import '../../protocol/protocol.dart';
@@ -85,7 +86,8 @@ class _PlayQueueState extends State<PlayQueue>
   final _slot = ValueNotifier<(double, double)?>(null);
   final _pinOffset = ValueNotifier<double>(0);
   final _pinnedNow = ValueNotifier<bool>(false);
-  var _pinLimit = double.infinity;
+  final _collapse = ValueNotifier<double>(0);
+  static const _collapseRange = 130.0;
   final _commented = <String, double>{};
   var _extentsVersion = 0;
   final _progress = ValueNotifier<double>(0);
@@ -168,6 +170,7 @@ class _PlayQueueState extends State<PlayQueue>
     _slot.dispose();
     _pinOffset.dispose();
     _pinnedNow.dispose();
+    _collapse.dispose();
     _progress.dispose();
     super.dispose();
   }
@@ -175,9 +178,12 @@ class _PlayQueueState extends State<PlayQueue>
   void _onScroll() {
     final at = (_scroll.hasClients ? _scroll.offset : 0.0) - widget.padding.top;
     _pinOffset.value = at;
-    final slot = _slot.value;
-    _pinnedNow.value =
-        slot != null && at - math.max(0, slot.$2 - _pinLimit) > slot.$1;
+    final past = switch (_slot.value) {
+      (final top, _) => at - top,
+      null => 0.0,
+    };
+    _pinnedNow.value = _slot.value != null && past > 0;
+    _collapse.value = (past / _collapseRange).clamp(0.0, 1.0);
   }
 
   int? get _elapsed {
@@ -419,15 +425,31 @@ class _PlayQueueState extends State<PlayQueue>
   }) => _polled(
     e,
     effects: effects,
-    builder: (context, poll, failed) => ValueListenableBuilder<bool>(
-      valueListenable: _pinnedNow,
-      builder: (context, pinned, _) => _playingPart(
-        e,
-        part,
-        pinned: pinned && effects,
-        poll: poll,
-        failed: failed,
-      ),
+    builder: (context, poll, failed) => ListenableBuilder(
+      listenable: Listenable.merge([_pinnedNow, _collapse]),
+      builder: (context, _) {
+        final collapse = effects ? _collapse.value : 0.0;
+        final tile = _playingPart(
+          e,
+          part,
+          pinned: _pinnedNow.value && effects,
+          collapse: collapse,
+          poll: poll,
+          failed: failed,
+        );
+        return GestureDetector(
+          key: const Key('now-playing-strip'),
+          behavior: HitTestBehavior.translucent,
+          onTap: collapse <= 0
+              ? null
+              : () => _scroll.animateTo(
+                  0,
+                  duration: MotionScope.of(context).profile.standard,
+                  curve: MotionScope.of(context).profile.move,
+                ),
+          child: tile,
+        );
+      },
     ),
   );
 
@@ -435,6 +457,7 @@ class _PlayQueueState extends State<PlayQueue>
     QueueEntry e,
     TilePart part, {
     bool pinned = false,
+    double collapse = 0,
     PollData? poll,
     bool failed = false,
   }) {
@@ -445,6 +468,7 @@ class _PlayQueueState extends State<PlayQueue>
         entry: e,
         part: part,
         pinned: pinned,
+        collapse: collapse,
         elapsedMs: current || _elapsed == null ? _elapsed : e.track.durationMs,
         progress: current ? _progress : _ended,
         poll: poll,
@@ -670,99 +694,79 @@ class _PlayQueueState extends State<PlayQueue>
     final empty = _room.queue.where((e) => e.id != nowPlaying?.id).isEmpty;
     final queued = skin.roomQueuedExtent * scale;
     final polled = queued + skin.pollControlsExtent * scale;
-    return LayoutBuilder(
-      builder: (context, box) {
-        final limit = box.maxHeight * .45;
-        if (limit != _pinLimit) {
-          _pinLimit = limit;
-          SchedulerBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _onScroll();
-          });
-        }
-        return Stack(
-          key: _stackKey,
-          children: [
-            NotificationListener<ScrollMetricsNotification>(
-              onNotification: (_) {
-                _onScroll();
-                return false;
-              },
-              child: ClipRect(
-                clipper: _PinClip(_pinnedNow, skin.pinnedTopInset),
-                child: ListView(
-                  controller: _scroll,
-                  padding: widget.padding,
-                  children: [
-                    if (nowPlaying == null)
-                      NowPlaying(
-                        entry: null,
-                        transport: _room.paused ? _status() : null,
-                      ),
-                    ChoreographedQueue(
-                      choreographer: widget.choreographer,
-                      historyLimit: playedLimit,
-                      gap: 0,
-                      historyExtent: skin.tileExtent(TileRole.history) * scale,
-                      queuedExtent: queued,
-                      playingExtent: skin.tileExtent(TileRole.playing) * scale,
-                      extentOf: (e, role) => role == TileRole.history
-                          ? null
-                          : role == TileRole.playing
-                          ? _playingExtents[e.id]
-                          : e.dedication.isNotEmpty && _commented[e.id] != null
-                          ? _commented[e.id]
-                          : pollRunning(e)
-                          ? polled
-                          : null,
-                      extentsVersion: _extentsVersion,
-                      queueHeader: _UpNext(empty: empty),
-                      queueHeaderExtent: (empty ? 88 : 40) * scale,
-                      playingSlot: _slot,
-                      pinOffset: _pinOffset,
-                      pinLimit: _pinLimit,
-                      builder: (context, e, role, flash) =>
-                          _tile(context, e, role, flash, due: due),
-                      layerBuilder: (context, e, role, layer, pinned, flash) =>
-                          _layer(
-                            context,
-                            e,
-                            role,
-                            layer,
-                            pinned,
-                            flash,
-                            due: due,
-                          ),
-                    ),
-                  ],
+    return Stack(
+      key: _stackKey,
+      children: [
+        NotificationListener<ScrollMetricsNotification>(
+          onNotification: (_) {
+            _onScroll();
+            return false;
+          },
+          child: ClipRect(
+            clipper: _PinClip(_pinnedNow, skin.pinnedTopInset),
+            child: ListView(
+              controller: _scroll,
+              padding: widget.padding,
+              children: [
+                if (nowPlaying == null)
+                  NowPlaying(
+                    entry: null,
+                    transport: _room.paused ? _status() : null,
+                  ),
+                ChoreographedQueue(
+                  choreographer: widget.choreographer,
+                  historyLimit: playedLimit,
+                  gap: 0,
+                  historyExtent: skin.tileExtent(TileRole.history) * scale,
+                  queuedExtent: queued,
+                  playingExtent: skin.tileExtent(TileRole.playing) * scale,
+                  extentOf: (e, role) => role == TileRole.history
+                      ? null
+                      : role == TileRole.playing
+                      ? _playingExtents[e.id]
+                      : e.dedication.isNotEmpty && _commented[e.id] != null
+                      ? _commented[e.id]
+                      : pollRunning(e)
+                      ? polled
+                      : null,
+                  extentsVersion: _extentsVersion,
+                  queueHeader: _UpNext(empty: empty),
+                  queueHeaderExtent: (empty ? 88 : 40) * scale,
+                  playingSlot: _slot,
+                  pinOffset: _pinOffset,
+                  builder: (context, e, role, flash) =>
+                      _tile(context, e, role, flash, due: due),
+                  layerBuilder: (context, e, role, layer, pinned, flash) =>
+                      _layer(context, e, role, layer, pinned, flash, due: due),
                 ),
+              ],
+            ),
+          ),
+        ),
+        if (nowPlaying != null) _measure(nowPlaying),
+        if (_room.queue.where((e) => e.id != nowPlaying?.id).firstOrNull
+            case final next?)
+          _measure(next),
+        for (final (id, at, colour) in _bursts)
+          Positioned(
+            key: ValueKey('burst-$id'),
+            left: at.dx - 70,
+            top: at.dy - 70,
+            width: 140,
+            height: 140,
+            child: IgnorePointer(
+              child: skin.pollBurst(
+                context,
+                colour,
+                onDone: () {
+                  if (mounted) {
+                    setState(() => _bursts.removeWhere((b) => b.$1 == id));
+                  }
+                },
               ),
             ),
-            if (nowPlaying != null) _measure(nowPlaying),
-            if (_room.queue.where((e) => e.id != nowPlaying?.id).firstOrNull
-                case final next?)
-              _measure(next),
-            for (final (id, at, colour) in _bursts)
-              Positioned(
-                key: ValueKey('burst-$id'),
-                left: at.dx - 70,
-                top: at.dy - 70,
-                width: 140,
-                height: 140,
-                child: IgnorePointer(
-                  child: skin.pollBurst(
-                    context,
-                    colour,
-                    onDone: () {
-                      if (mounted) {
-                        setState(() => _bursts.removeWhere((b) => b.$1 == id));
-                      }
-                    },
-                  ),
-                ),
-              ),
-          ],
-        );
-      },
+          ),
+      ],
     );
   }
 

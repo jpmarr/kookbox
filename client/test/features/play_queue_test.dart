@@ -444,84 +444,132 @@ void main() {
       .top;
 
   for (final skin in skinIds) {
-    testWidgets('$skin: the full playing tile sticks once scrolled past', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(400, 600);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final h = await pumpQueue(
-        tester,
-        seeded([for (var i = 0; i < 20; i++) song('q$i')]),
-        skin: skin,
-        canRate: true,
-      );
-      final tile = find.byKey(const Key('now-playing'));
-      expect(tile, findsOneWidget);
-      final rest = tester.getTopLeft(tile).dy;
-      final element = tile.evaluate().single;
-      expect(opaqueBehind(tester, tile), isFalse);
-      expect(listClipTop(tester), 0);
+    testWidgets(
+      '$skin: the playing tile shrinks to a strip once scrolled past',
+      (tester) async {
+        tester.view.physicalSize = const Size(400, 600);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final h = await pumpQueue(
+          tester,
+          seeded([for (var i = 0; i < 20; i++) song('q$i')]),
+          skin: skin,
+          canRate: true,
+        );
+        final tile = find.byKey(const Key('now-playing'));
+        expect(tile, findsOneWidget);
+        final rest = tester.getTopLeft(tile).dy;
+        final full = tester.getSize(tile).height;
+        final element = tile.evaluate().single;
+        expect(opaqueBehind(tester, tile), isFalse);
+        expect(listClipTop(tester), 0);
 
-      await tester.drag(find.byType(ListView), const Offset(0, -500));
-      await settle(tester);
-      expect(tile, findsOneWidget, reason: 'the tile itself, not a copy');
-      expect(
-        listClipTop(tester),
-        skin == 'neo-gel' ? 8 : 0,
-        reason: 'nothing scrolls through the gap above the pinned surface',
-      );
-      expect(identical(tile.evaluate().single, element), isTrue);
-      expect(tester.getTopLeft(tile).dy, closeTo(rest, 1));
-      expect(find.byKey(const Key('star-rater')), findsOneWidget);
-      expect(
-        find
-                .descendant(
-                  of: tile,
-                  matching: find.byType(LinearProgressIndicator),
-                )
-                .evaluate()
-                .isNotEmpty ||
-            find.byKey(const Key('elapsed')).evaluate().isNotEmpty,
-        isTrue,
-        reason: 'the full tile keeps its progress',
-      );
-      expect(
-        opaqueBehind(tester, tile),
-        isTrue,
-        reason: 'the list must not show through the pinned tile',
-      );
-      final hit = tester.getCenter(tile);
-      expect(
-        tester
-            .hitTestOnBinding(hit)
-            .path
-            .any((e) => e.target == tester.renderObject(tile)),
-        isTrue,
-        reason: 'taps land on the pinned tile, not the list beneath',
-      );
+        await tester.drag(find.byType(ListView), const Offset(0, -500));
+        await settle(tester);
+        expect(tile, findsOneWidget, reason: 'the tile itself, not a copy');
+        expect(
+          listClipTop(tester),
+          skin == 'neo-gel' ? 8 : 0,
+          reason: 'nothing scrolls through the gap above the pinned surface',
+        );
+        expect(identical(tile.evaluate().single, element), isTrue);
+        expect(tester.getTopLeft(tile).dy, closeTo(rest, 1));
+        expect(tester.getSize(tile).height, lessThan(full * .7));
+        expect(find.byKey(const Key('star-rater')), findsNothing);
+        expect(
+          find.descendant(
+            of: tile,
+            matching: find.byKey(const Key('track-progress')),
+          ),
+          findsOneWidget,
+          reason: 'the strip keeps its progress',
+        );
+        expect(
+          opaqueBehind(tester, tile),
+          isTrue,
+          reason: 'the list must not show through the pinned tile',
+        );
+        final hit = tester.getCenter(tile);
+        expect(
+          tester
+              .hitTestOnBinding(hit)
+              .path
+              .any((e) => e.target == tester.renderObject(tile)),
+          isTrue,
+          reason: 'taps land on the pinned tile, not the list beneath',
+        );
+        final below = Offset(hit.dx, tester.getBottomLeft(tile).dy + 20);
+        expect(
+          tester
+              .hitTestOnBinding(below)
+              .path
+              .any((e) => e.target == tester.renderObject(tile)),
+          isFalse,
+          reason: 'the queue shows, and takes taps, below the strip',
+        );
 
-      h.apply(
-        Event(
-          roomId: room,
-          seq: Int64(2),
-          trackChanged: TrackChanged(entry: song('q0')),
-        ),
-      );
-      h.apply(queueEvent(room, 3, [removeOp('q0')]));
-      await settle(tester);
-      final now = find.byKey(const Key('now-playing'));
-      expect(
-        find.descendant(of: now, matching: find.textContaining('Song q0')),
-        findsOneWidget,
-      );
-      expect(tester.getTopLeft(now).dy, lessThan(rest + 20));
+        h.apply(
+          Event(
+            roomId: room,
+            seq: Int64(2),
+            trackChanged: TrackChanged(entry: song('q0')),
+          ),
+        );
+        h.apply(queueEvent(room, 3, [removeOp('q0')]));
+        await settle(tester);
+        final now = find.byKey(const Key('now-playing'));
+        expect(
+          find.descendant(of: now, matching: find.textContaining('Song q0')),
+          findsOneWidget,
+        );
+        expect(tester.getTopLeft(now).dy, lessThan(rest + 20));
 
-      await tester.drag(find.byType(ListView), const Offset(0, 800));
-      await settle(tester);
-      expect(opaqueBehind(tester, now), isFalse);
-      expect(listClipTop(tester), 0);
-    });
+        await tester.drag(find.byType(ListView), const Offset(0, 800));
+        await settle(tester);
+        expect(opaqueBehind(tester, now), isFalse);
+        expect(listClipTop(tester), 0);
+      },
+    );
+
+    testWidgets(
+      '$skin: the tile shrinks with the scroll and a tap returns to the top',
+      (tester) async {
+        tester.view.physicalSize = const Size(400, 600);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await pumpQueue(
+          tester,
+          seeded([for (var i = 0; i < 20; i++) song('q$i')]),
+          skin: skin,
+          canRate: true,
+        );
+        final tile = find.byKey(const Key('now-playing'));
+        final list = tester.widget<ListView>(find.byType(ListView));
+        final scroll = list.controller!;
+        final top = scroll.position.pixels;
+        double height() => tester.getSize(tile).height;
+        final full = height();
+        final slot = tester.getTopLeft(tile).dy;
+
+        scroll.jumpTo(top + slot + 40);
+        await tester.pump();
+        final part = height();
+        scroll.jumpTo(top + slot + 300);
+        await tester.pump();
+        final strip = height();
+        expect(part, lessThan(full));
+        expect(strip, lessThan(part));
+        scroll.jumpTo(top + slot + 600);
+        await tester.pump();
+        expect(height(), closeTo(strip, .5), reason: 'the strip is the floor');
+
+        await tester.tap(find.byKey(const Key('now-playing-strip')));
+        await settle(tester);
+        expect(scroll.position.pixels, 0);
+        expect(height(), closeTo(full, .5));
+        expect(find.byKey(const Key('star-rater')), findsOneWidget);
+      },
+    );
 
     testWidgets('$skin: a track change with polls runs under a still frame', (
       tester,
@@ -659,7 +707,7 @@ void main() {
       expect(tester.getTopLeft(tile).dy, closeTo(pinned, 1));
     });
 
-    testWidgets('$skin: a tall pinned tile keeps to 45% of the view', (
+    testWidgets('$skin: a tall playing tile shrinks to the same strip', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(390, 600);
@@ -672,12 +720,10 @@ void main() {
         skin: skin,
       );
       final tile = find.byKey(const Key('now-playing'));
-      final height = tester.getSize(tile).height;
-      expect(height, greaterThan(600 * .45), reason: 'the fixture is tall');
+      expect(tester.getSize(tile).height, greaterThan(600 * .45));
       await tester.drag(find.byType(ListView), const Offset(0, -900));
       await settle(tester);
-      expect(tester.getBottomLeft(tile).dy, lessThanOrEqualTo(600 * .45 + 1));
-      expect(tester.getBottomLeft(tile).dy, greaterThan(600 * .3));
+      expect(tester.getBottomLeft(tile).dy, lessThan(600 * .25));
     });
   }
 

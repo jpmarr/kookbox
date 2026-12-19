@@ -322,6 +322,31 @@ extension TilePartPaints on TilePart {
 }
 
 /// Keeps [child]'s space when this part doesn't paint it.
+Widget folded(double collapse, Widget child) {
+  if (collapse <= 0) return child;
+  if (collapse >= 1) return const SizedBox.shrink();
+  return ClipRect(
+    child: Align(
+      alignment: AlignmentDirectional.topStart,
+      heightFactor: 1 - collapse,
+      child: Opacity(opacity: (1 - collapse * 2).clamp(0.0, 1.0), child: child),
+    ),
+  );
+}
+
+Widget topAligned(double collapse, Widget child) => LayoutBuilder(
+  builder: (context, box) => Align(
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+        minWidth: box.hasBoundedWidth ? box.maxWidth : 0,
+        minHeight: collapse > 0 || !box.hasBoundedHeight ? 0 : box.maxHeight,
+      ),
+      child: child,
+    ),
+  ),
+);
+
 Widget partOf(bool paints, Widget child) => paints
     ? child
     : Visibility(
