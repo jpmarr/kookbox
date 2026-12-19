@@ -11,6 +11,7 @@ import '../signin/signed_out.dart';
 import 'events_tab.dart';
 import 'filler_tab.dart';
 import 'general_section.dart';
+import 'server_sections.dart';
 import 'tags_tab.dart';
 import 'theme_tab.dart';
 
@@ -27,6 +28,8 @@ enum AdminSection {
   theme('Theme', Icons.palette, AdminGroup.room),
   events('Events', Icons.event, AdminGroup.room),
   filler('Filler', Icons.queue_music, AdminGroup.room),
+  rooms('Rooms', Icons.meeting_room, AdminGroup.server),
+  sources('Music sources', Icons.library_music, AdminGroup.server),
   tags('Library tags', Icons.sell, AdminGroup.server);
 
   const AdminSection(this.label, this.icon, this.group);
@@ -144,7 +147,11 @@ class _AdminPageState extends ConsumerState<AdminPage> {
         AdminSection.events,
         AdminSection.filler,
       ],
-      if (session.serverOwner) AdminSection.tags,
+      if (session.serverOwner) ...[
+        AdminSection.rooms,
+        AdminSection.sources,
+        AdminSection.tags,
+      ],
     ];
     final roomPath = '/room/${Uri.encodeComponent(roomId)}';
     final roomName = _roomName(session, roomId);
@@ -252,6 +259,8 @@ class _AdminPageState extends ConsumerState<AdminPage> {
                 roomId: roomId,
                 dirty: _fillerDirty,
               ),
+              AdminSection.rooms => RoomsSection(roomId: roomId),
+              AdminSection.sources => const SourcesSection(),
               AdminSection.tags => TagsTab(roomId: roomId),
             },
       ],
