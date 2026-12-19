@@ -362,7 +362,7 @@ function buildLanes() {
 
 function setPx(el, prop, v) { el.style[prop] = `${Math.round(v * 100) / 100}px`; }
 
-const debug = { frameTops: { A: [], C: [], D: [] } };
+const debug = { on: false, frameTops: { A: [], C: [], D: [] } };
 
 function renderLane(ls, s, ms) {
   const L = laneCfg(ls.base);
@@ -401,7 +401,7 @@ function renderLane(ls, s, ms) {
     const ex = ls.frame.querySelector('.extras');
     ex.style.opacity = r.frame.extras;
     ex.style.setProperty('--prog', r.frame.prog);
-    if (debug.frameTops[ls.base.key]) debug.frameTops[ls.base.key].push([s, ms, r.frame.top - scroll]);
+    if (debug.on && debug.frameTops[ls.base.key]) debug.frameTops[ls.base.key].push([s, ms, r.frame.top - scroll]);
     if (L.kind === 'proposed' && scroll > r.frame.top) renderPin(ls, L, r, limit);
   }
 }
@@ -457,7 +457,7 @@ function syncPlay() { document.getElementById('play').textContent = playing ? 'P
 document.getElementById('play').onclick = () => { playing = !playing; stopAt = null; syncPlay(); };
 document.getElementById('replay').onclick = () => { clock = 0; playing = true; stopAt = null; syncPlay(); };
 document.getElementById('step').onclick = () => {
-  const s = Math.floor(clock / CYCLE);
+  const s = Math.min(STEPS - 1, Math.floor(clock / CYCLE));
   const target = clock < s * CYCLE + HOLD ? s : (s + 1) % STEPS;
   clock = target * CYCLE;
   stopAt = clock + HOLD + 1300; playing = true; syncPlay();
