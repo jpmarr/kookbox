@@ -320,9 +320,6 @@ class Session extends Notifier<SessionState> {
   /// sign-out.
   bool get becomingDisplay => _becomingDisplay;
 
-  /// Turns this browser into a display of [room]. Throws [ApiError]; a 409
-  /// whose body has `lastSignIn` refuses to revoke the account's last way in
-  /// unless [force] is set.
   Future<void> becomeDisplay(String room, {bool force = false}) async {
     _becomingDisplay = true;
     try {

@@ -7,7 +7,6 @@ import '../../state/providers.dart';
 import '../../ui/toast_host.dart';
 import '../room/handoff_sheet.dart';
 
-/// Whether the session may turn this browser into a display of [roomId].
 bool maySelfPair(SessionState session, String roomId) {
   final room = session.room(roomId);
   return room != null &&

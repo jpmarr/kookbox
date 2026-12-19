@@ -453,9 +453,7 @@ func (s *Service) createDisplayTx(ctx context.Context, q *db.Queries, pairedBy s
 
 var errLastSignIn = fmt.Errorf("%w: this is the last way to sign in to the account", ErrConflict)
 
-// SelfPairDisplay turns the actor's own device into a display of roomID that the actor paired, revoking the
-// actor's session on it. As is the user the client saw signed in. Unless forced, it refuses to revoke the
-// actor's last way to sign in.
+// SelfPairDisplay swaps the actor's own session for a display of roomID that the actor paired.
 func (s *Service) SelfPairDisplay(ctx context.Context, actor Principal, roomID int64, as string, force bool) (Joined, error) {
 	if actor.Display != 0 || actor.DeviceID == "" {
 		return Joined{}, ErrForbidden
