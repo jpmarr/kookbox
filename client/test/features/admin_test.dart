@@ -561,7 +561,23 @@ void main() {
       await tester.pumpAndSettle();
       t.pushEvent(pb.Event(roomId: 'main', tagsChanged: pb.TagsChanged()));
       await tester.pumpAndSettle();
-      t.pushEvent(pb.Event(roomId: 'main', unbanned: pb.Unbanned()));
+      t.pushEvent(
+        pb.Event(
+          roomId: 'main',
+          unbanned: pb.Unbanned(target: pb.BanTarget(userId: 'amy')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      t.pushEvent(
+        pb.Event(
+          roomId: 'main',
+          unbanned: pb.Unbanned(
+            target: pb.BanTarget(
+              track: pb.TrackRef(source: 'local', id: '1'),
+            ),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(t.sent.where((c) => c.hasGetRoomTagFilter()).length, before + 3);
       expect(find.byKey(const Key('filler-only-kids')), findsOneWidget);

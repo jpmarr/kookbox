@@ -21,15 +21,16 @@ final roomTagFilterProvider = FutureProvider.autoDispose
       );
       if (!live) return Completer<pb.RoomTagFilterResult>().future;
       ref.listen(roomProvider(roomId), (_, next) {
-        switch (next.event?.whichBody()) {
-          case pb.Event_Body.tagsChanged ||
-              pb.Event_Body.roomEventsChanged ||
-              pb.Event_Body.banned ||
-              pb.Event_Body.unbanned ||
-              pb.Event_Body.musicAdded:
-            ref.invalidateSelf();
-          default:
-        }
+        final ev = next.event;
+        final stale = switch (ev?.whichBody()) {
+          pb.Event_Body.tagsChanged ||
+          pb.Event_Body.roomEventsChanged ||
+          pb.Event_Body.musicAdded => true,
+          pb.Event_Body.banned => ev!.banned.ban.target.hasTrack(),
+          pb.Event_Body.unbanned => ev!.unbanned.target.hasTrack(),
+          _ => false,
+        };
+        if (stale) ref.invalidateSelf();
       });
       return ref
           .read(roomProvider(roomId).notifier)
