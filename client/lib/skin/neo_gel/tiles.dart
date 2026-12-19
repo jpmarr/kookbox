@@ -461,21 +461,23 @@ class NeoGelPlayingTile extends StatelessWidget {
                   Padding(
                     padding: EdgeInsets.only(left: 8 * scale),
                     child: Align(
-                      alignment: Alignment.centerLeft,
                       widthFactor: c,
-                      child: Opacity(
-                        opacity: c,
-                        child: avatarOrPie(
-                          context,
-                          e,
-                          28 * scale,
-                          poll: PollData(
-                            keep: poll.keep,
-                            skip: poll.skip,
-                            remaining: poll.remaining,
-                            phase: poll.phase,
-                            presence: poll.presence,
-                            animate: false,
+                      child: Transform.scale(
+                        scale: c,
+                        child: Opacity(
+                          opacity: c,
+                          child: avatarOrPie(
+                            context,
+                            e,
+                            28 * scale,
+                            poll: PollData(
+                              keep: poll.keep,
+                              skip: poll.skip,
+                              remaining: poll.remaining,
+                              phase: poll.phase,
+                              presence: poll.presence,
+                              animate: false,
+                            ),
                           ),
                         ),
                       ),

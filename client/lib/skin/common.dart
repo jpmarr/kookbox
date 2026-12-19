@@ -322,14 +322,15 @@ extension TilePartPaints on TilePart {
 }
 
 Widget folded(double collapse, Widget child) {
-  final gone = collapse >= .5;
+  final f = (collapse * 1.5).clamp(0.0, 1.0);
+  final gone = f >= .5;
   return ClipRect(
-    clipBehavior: collapse > 0 ? Clip.hardEdge : Clip.none,
+    clipBehavior: f > 0 ? Clip.hardEdge : Clip.none,
     child: Align(
       alignment: AlignmentDirectional.topStart,
-      heightFactor: (1 - collapse).clamp(0.0, 1.0),
+      heightFactor: 1 - f,
       child: Opacity(
-        opacity: (1 - collapse * 2).clamp(0.0, 1.0),
+        opacity: (1 - f * 2).clamp(0.0, 1.0),
         child: IgnorePointer(
           ignoring: gone,
           child: ExcludeFocus(excluding: gone, child: child),
