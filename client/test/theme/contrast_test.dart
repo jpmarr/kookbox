@@ -4,7 +4,9 @@ import 'dart:ui' show Color;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kookbox_client/features/skins_demo/samples.dart';
 import 'package:kookbox_client/skin/registry.dart';
+import 'package:kookbox_client/theme/core_tokens.dart';
 import 'package:kookbox_client/theme/contrast.dart';
 import 'package:kookbox_client/theme/presets.dart';
 import 'package:kookbox_client/theme/resolver.dart';
@@ -49,6 +51,38 @@ void main() {
         final failing = checkContrast(
           skin.contrastPairs,
           resolveTheme(skin, room: patch).tokens,
+        ).where((r) => !r.passes);
+        expect(failing.map((r) => '$r'), isEmpty);
+      });
+    }
+  }
+
+  for (final skin in skins.values) {
+    test('${skin.id} holds accent text to the text threshold', () {
+      final accentText = skin.contrastPairs.where((p) => p.fg.key == Tk.accent);
+      expect(accentText, isNotEmpty);
+      for (final p in accentText) {
+        expect(p.min, textContrast, reason: p.label);
+      }
+    });
+
+    final event = christmas[skin.id];
+    if (event != null) {
+      test('${skin.id} Christmas pack passes every pair', () {
+        final v = skin.schema.validate(event.patch);
+        expect(v.errors, isEmpty);
+        final failing = checkContrast(
+          skin.contrastPairs,
+          resolveTheme(
+            skin,
+            events: [
+              EventOverlay(
+                id: event.id,
+                priority: event.priority,
+                patch: v.patch,
+              ),
+            ],
+          ).tokens,
         ).where((r) => !r.passes);
         expect(failing.map((r) => '$r'), isEmpty);
       });

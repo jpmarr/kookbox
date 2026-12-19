@@ -123,7 +123,6 @@ class MinimalSkin extends Skin {
       'Accent highlights',
       fg: ContrastLayer(Tk.accent),
       base: Tk.background,
-      min: uiContrast,
     ),
     ContrastPair(
       'Skip votes',

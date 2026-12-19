@@ -40,7 +40,7 @@ func TestChristmasPackReachesEveryClientAndDeletesCleanly(t *testing.T) {
 	conns := map[string]*websocket.Conn{"owner": s.owner.mustDial(), "member": guest.mustDial(), "display": kiosk.mustDial()}
 	for name, c := range conns {
 		th := joinedTheme(t, c)
-		if th.GetActiveEventId() != "christmas" || th.GetTokens()["color.accent"].GetColor() != "#FFFF4058" ||
+		if th.GetActiveEventId() != "christmas" || th.GetTokens()["color.accent"].GetColor() != "#FFFF4F65" ||
 			th.GetTokens()["gel.frost"].GetNumber() != 1 || !slices.Contains(th.GetFx(), "snow") {
 			t.Fatalf("%s joined with %v", name, th)
 		}

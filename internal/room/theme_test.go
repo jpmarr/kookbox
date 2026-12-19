@@ -71,22 +71,26 @@ func TestUpdateRoomTheme(t *testing.T) {
 		if e := f.setTheme("own", "plaid", `{}`); code(e) != invalid {
 			t.Fatalf("unknown skin: %v", e)
 		}
+		if e := f.setTheme("own", "", `{"color.accent":"#ff0000"}`); code(e) != invalid ||
+			!strings.Contains(e.GetDetail(), "Accent highlights is 3.71:1, needs 4.5") {
+			t.Fatalf("accent text below 4.5:1: %v", e)
+		}
 		if n := len(f.themeEvents()); n != 0 || f.store.themeSaves != 0 {
 			t.Fatalf("%d events, %d saves after rejected updates", n, f.store.themeSaves)
 		}
 
-		if e := f.setTheme("own", "", `{"color.accent":"#ff0000"}`); e != nil {
+		if e := f.setTheme("own", "", `{"color.accent":"#ff6666"}`); e != nil {
 			t.Fatal(e)
 		}
 		evs := f.themeEvents()
-		if len(evs) != 1 || token(evs[0], "color.accent") != "#FFFF0000" || evs[0].GetSkinId() != "neo-gel" {
+		if len(evs) != 1 || token(evs[0], "color.accent") != "#FFFF6666" || evs[0].GetSkinId() != "neo-gel" {
 			t.Fatalf("theme events %v", evs)
 		}
-		if f.store.themeSkin != "neo-gel" || string(f.store.themeTokens) != `{"color.accent":"#FFFF0000"}` {
+		if f.store.themeSkin != "neo-gel" || string(f.store.themeTokens) != `{"color.accent":"#FFFF6666"}` {
 			t.Fatalf("stored %s %s", f.store.themeSkin, f.store.themeTokens)
 		}
 
-		if e := f.setTheme("own", "neo-gel", `{"color.accent":"#FF0000"}`); e != nil {
+		if e := f.setTheme("own", "neo-gel", `{"color.accent":"#FF6666"}`); e != nil {
 			t.Fatal(e)
 		}
 		if n := len(f.themeEvents()); n != 1 {

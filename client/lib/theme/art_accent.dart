@@ -7,30 +7,21 @@ import 'tokens.dart';
 const _black = Color(0xFF000000);
 const _white = Color(0xFFFFFFFF);
 
-List<ContrastPair> _accentChecks(
-  List<ContrastPair> pairs, {
-  bool asText = false,
-}) => [
+List<ContrastPair> _accentChecks(List<ContrastPair> pairs) => [
   const ContrastPair(
     'Buttons',
     fg: ContrastLayer(Tk.onAccent),
     base: Tk.accent,
   ),
   for (final p in pairs)
-    if (p.keys.any((k) => k == Tk.accent || k == Tk.onAccent))
-      asText && p.fg.key == Tk.accent && p.min < textContrast
-          ? ContrastPair(
-              p.label,
-              fg: p.fg,
-              base: p.base,
-              layers: p.layers,
-              min: textContrast,
-            )
-          : p,
+    if (p.keys.any((k) => k == Tk.accent || k == Tk.onAccent)) p,
 ];
 
 bool _passes(ThemeTokens t, List<ContrastPair> checks) =>
     checks.every((p) => p.ratio(t) >= p.min);
+
+int _failures(ThemeTokens t, List<ContrastPair> checks) =>
+    checks.where((p) => p.ratio(t) < p.min).length;
 
 ThemeTokens? _nearestPassing(
   ThemeTokens t,
@@ -76,7 +67,7 @@ ThemeTokens artAccented(
         t.color(Tk.onAccent),
         _black,
         _white,
-      }, _accentChecks(pairs, asText: true)) ??
+      }, _accentChecks(pairs)) ??
       t;
 }
 
@@ -85,20 +76,27 @@ ThemeTokens readableAccent(
   ThemeTokens target,
   List<ContrastPair> pairs,
 ) {
-  final checks = _accentChecks(pairs);
+  final checks = [
+    for (final p in _accentChecks(pairs))
+      if (p.ratio(target) >= p.min) p,
+  ];
   if (_passes(frame, checks)) return frame;
   final accent = frame.color(Tk.accent);
-  return _nearestPassing(
-        frame,
-        Hsl.from(accent),
-        {frame.color(Tk.onAccent), target.color(Tk.onAccent), _black, _white},
-        checks,
-        alpha: accent.a,
-      ) ??
-      frame.apply(
-        TokenPatch({
-          Tk.accent: target.color(Tk.accent),
-          Tk.onAccent: target.color(Tk.onAccent),
-        }),
-      );
+  final nearest = _nearestPassing(
+    frame,
+    Hsl.from(accent),
+    {frame.color(Tk.onAccent), target.color(Tk.onAccent), _black, _white},
+    checks,
+    alpha: accent.a,
+  );
+  if (nearest != null) return nearest;
+  final fallback = frame.apply(
+    TokenPatch({
+      Tk.accent: target.color(Tk.accent),
+      Tk.onAccent: target.color(Tk.onAccent),
+    }),
+  );
+  return _failures(fallback, checks) < _failures(frame, checks)
+      ? fallback
+      : frame;
 }
