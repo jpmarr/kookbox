@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/jpmarr/kookbox/internal/auth"
 	"github.com/jpmarr/kookbox/internal/library"
@@ -91,10 +92,10 @@ func spotifyStatus(sp spotify.Status) sourceStatusJSON {
 		st.Status, st.Detail = statusOff, "Add a client ID under Spotify account"
 	case !sp.Linked:
 		st.Detail = "Not linked"
-	case sp.RelinkNeeded:
+	case sp.RelinkNeeded, !sp.ExpiresAt.IsZero() && time.Now().After(sp.ExpiresAt):
 		st.Detail = "Needs linking again"
 	case !sp.QuotaUntil.IsZero():
-		st.Detail = "Resting until " + sp.QuotaUntil.Format("15:04")
+		st.Detail = "Rate-limited by Spotify for now"
 	default:
 		st.Status = statusReady
 	}

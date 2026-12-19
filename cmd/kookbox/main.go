@@ -191,9 +191,9 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	opts.spotify = spot.handler()
 	opts.sources = &sourceStatuses{auth: authn, roots: musicRoots(), subsonic: remote, spotify: spot.acct.Status, log: logger}
 	if spot.clientID() != "" {
-		logger.Info("spotify enabled; link it from the room's Spotify settings", "redirect_uri", spotifyCfg.redirect.String())
+		logger.Info("spotify enabled; link it under Admin > Spotify account", "redirect_uri", spotifyCfg.redirect.String())
 	} else {
-		logger.Info("spotify not set up; the server owner can enter a client ID in the room menu under Spotify", "redirect_uri", spotifyCfg.redirect.String())
+		logger.Info("spotify not set up; the server owner can enter a client ID under Admin > Spotify account", "redirect_uri", spotifyCfg.redirect.String())
 	}
 	cat := newCatalog(st, logger, local.New(st, ""), remoteSources, spot)
 	cat.art = newArtFiller(st, cat.playableIn, logger.With("component", "artwork"))

@@ -92,8 +92,9 @@ func TestSourceStatuses(t *testing.T) {
 	}{
 		{spotify.Status{Configured: true}, statusUnavailable, "Not linked"},
 		{spotify.Status{Configured: true, Linked: true, RelinkNeeded: true}, statusUnavailable, "Needs linking again"},
-		{spotify.Status{Configured: true, Linked: true, QuotaUntil: time.Date(2026, 1, 1, 18, 30, 0, 0, time.Local)}, statusUnavailable, "Resting until 18:30"},
-		{spotify.Status{Configured: true, Linked: true}, statusReady, ""},
+		{spotify.Status{Configured: true, Linked: true, ExpiresAt: time.Now().Add(-time.Hour)}, statusUnavailable, "Needs linking again"},
+		{spotify.Status{Configured: true, Linked: true, QuotaUntil: time.Now().Add(time.Hour)}, statusUnavailable, "Rate-limited by Spotify for now"},
+		{spotify.Status{Configured: true, Linked: true, ExpiresAt: time.Now().Add(time.Hour)}, statusReady, ""},
 	} {
 		if got := spotifyStatus(tc.st); got.Status != tc.status || got.Detail != tc.detail {
 			t.Errorf("%+v: got %+v", tc.st, got)

@@ -7,8 +7,7 @@ import 'package:kookbox_client/protocol/protocol.dart';
 import 'package:kookbox_client/state/toast_prefs.dart';
 import 'package:flutter/foundation.dart';
 import 'package:kookbox_client/ui/picture_crop.dart';
-import 'package:material_ui/material_ui.dart'
-    show CheckboxListTile, SegmentedButton;
+import 'package:material_ui/material_ui.dart' show CheckboxListTile;
 
 import '../ui/picture_crop_test.dart' show onePixelPng;
 
@@ -212,101 +211,24 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets(
-    'role changes send only what changed and refetch on MemberChanged',
-    (tester) async {
-      final (browser, t) = await openUsers(tester);
-      await openMember(tester, 'u_bo');
-      await tester.tap(find.byKey(const Key('member-roles')));
-      await tester.pumpAndSettle();
-      final picker = find.byKey(const Key('role-picker'));
-      expect(tester.widget<SegmentedButton<String>>(picker).selected, {
-        'listener',
-      });
-      await tester.tap(find.descendant(of: picker, matching: find.text('dj')));
-      await tester.pump();
-      await tester.tap(
-        find.descendant(
-          of: find.byKey(const Key('override-skip')),
-          matching: find.text('Allow'),
-        ),
-      );
-      await tester.pump();
-      await tester.tap(find.byKey(const Key('role-save')));
-      await tester.pumpAndSettle();
-      expect(browser.bodies['PUT /api/rooms/main/members/u_bo']!.single, {
-        'role': 'dj',
-        'overrides': {'skip': true},
-      });
-
-      final before = browser.count('GET /api/rooms/main/members');
-      t.pushEvent(
-        Event(
-          roomId: 'main',
-          memberChanged: MemberChanged(userId: 'u_bo'),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(browser.count('GET /api/rooms/main/members'), before + 1);
-    },
-  );
-
-  testWidgets('demoting resets overrides to the new role', (tester) async {
-    final (browser, _) = await openUsers(tester);
-    await openMember(tester, 'u_al');
-    await tester.tap(find.byKey(const Key('member-roles')));
-    await tester.pumpAndSettle();
-    final vote = find.byKey(const Key('override-vote'));
-    expect(
-      tester.widget<SegmentedButton<Object>>(vote).selected.single.toString(),
-      contains('deny'),
-    );
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('role-picker')),
-        matching: find.text('listener'),
-      ),
-    );
-    await tester.pump();
-    expect(
-      tester.widget<SegmentedButton<Object>>(vote).selected.single.toString(),
-      contains('inherit'),
-    );
-    await tester.tap(find.descendant(of: vote, matching: find.text('Deny')));
-    await tester.pump();
-    await tester.tap(find.byKey(const Key('role-save')));
-    await tester.pumpAndSettle();
-    expect(browser.bodies['PUT /api/rooms/main/members/u_al']!.single, {
-      'role': 'listener',
-      'overrides': {'vote': false},
-    });
-  });
-
-  testWidgets('promoting keeps pending override edits', (tester) async {
-    final (browser, _) = await openUsers(tester);
+  testWidgets('Manage in admin opens the console at that member', (
+    tester,
+  ) async {
+    final (browser, t) = await openUsers(tester);
     await openMember(tester, 'u_bo');
-    await tester.tap(find.byKey(const Key('member-roles')));
+    await tester.tap(find.byKey(const Key('member-manage')));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('override-skip')),
-        matching: find.text('Deny'),
+    expect(browser.opened, ['/admin/main?section=members&user=u_bo']);
+
+    final before = browser.count('GET /api/rooms/main/members');
+    t.pushEvent(
+      Event(
+        roomId: 'main',
+        memberChanged: MemberChanged(userId: 'u_bo'),
       ),
     );
-    await tester.pump();
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('role-picker')),
-        matching: find.text('dj'),
-      ),
-    );
-    await tester.pump();
-    await tester.tap(find.byKey(const Key('role-save')));
     await tester.pumpAndSettle();
-    expect(browser.bodies['PUT /api/rooms/main/members/u_bo']!.single, {
-      'role': 'dj',
-      'overrides': {'skip': false},
-    });
+    expect(browser.count('GET /api/rooms/main/members'), before + 1);
   });
 
   testWidgets('a forbidden roster is not retried', (tester) async {
@@ -350,7 +272,7 @@ void main() {
     final (browser, _) = await openUsers(tester);
     await openMember(tester, 'u_jo');
     expect(find.byKey(const Key('member-ban')), findsNothing);
-    expect(find.byKey(const Key('member-roles')), findsNothing);
+    expect(find.byKey(const Key('member-manage')), findsNothing);
     await tester.tap(find.byKey(const Key('member-editProfile')));
     await tester.pumpAndSettle();
     await tester.enterText(
@@ -368,7 +290,7 @@ void main() {
     await openUsers(tester);
     await openMember(tester, 'dev:owner');
     expect(find.text('Olive'), findsWidgets);
-    for (final a in ['ban', 'unban', 'roles', 'editProfile']) {
+    for (final a in ['ban', 'unban', 'manage', 'editProfile']) {
       expect(find.byKey(Key('member-$a')), findsNothing);
     }
   });

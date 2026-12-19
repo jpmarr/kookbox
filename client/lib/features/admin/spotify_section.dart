@@ -1,89 +1,37 @@
 import 'package:clock/clock.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../protocol/protocol.dart';
 import '../../state/api.dart';
 import '../../state/providers.dart';
 import '../../skin/skin.dart';
 import '../../skin/skin_scope.dart';
-import 'spotify_import_sheet.dart';
+import '../room/spotify_import_sheet.dart';
+import 'admin_page.dart';
 
-Future<void> showSpotifySettings(
-  BuildContext context,
-  String roomId, {
-  Future<Result> Function(Command)? send,
-}) => showModalBottomSheet<void>(
-  context: context,
-  showDragHandle: true,
-  isScrollControlled: true,
-  builder: (_) => SpotifySettingsSheet(roomId: roomId, send: send),
-);
+enum SpotifyPart { account, room }
 
 String spotifyLinkMessage(String result) => switch (result) {
   'linked' =>
-    'Spotify is linked. Choose a device for this room in the Spotify settings.',
-  'expired' =>
-    'That Spotify link attempt expired. Try again from the Spotify settings.',
+    "Spotify is linked. Choose each room's device under Spotify in this room.",
+  'expired' => 'That Spotify link attempt expired. Try linking again.',
   'scope' => "Spotify didn't grant the playback permissions Kookbox needs. Try linking again.",
   'denied' => 'Spotify linking was cancelled.',
-  _ => 'Linking Spotify failed. Try again from the Spotify settings.',
+  _ => 'Linking Spotify failed. Try linking again.',
 };
 
-/// Shows how linking went after Spotify sends the owner back, then drops the result from the address.
-class SpotifyLinkResult extends StatefulWidget {
-  const SpotifyLinkResult({
-    super.key,
-    required this.roomId,
-    required this.result,
-    required this.child,
-  });
+class SpotifySection extends ConsumerStatefulWidget {
+  const SpotifySection({super.key, required this.roomId, required this.part});
 
   final String roomId;
-  final String result;
-  final Widget child;
+  final SpotifyPart part;
 
   @override
-  State<SpotifyLinkResult> createState() => _SpotifyLinkResultState();
+  ConsumerState<SpotifySection> createState() => _SpotifySectionState();
 }
 
-class _SpotifyLinkResultState extends State<SpotifyLinkResult> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      showToast(
-        context,
-        ToastData(spotifyLinkMessage(widget.result)),
-        key: const Key('spotify-link-result'),
-      );
-      final router = GoRouter.of(context);
-      Router.neglect(
-        context,
-        () => router.go('/room/${Uri.encodeComponent(widget.roomId)}'),
-      );
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
-}
-
-class SpotifySettingsSheet extends ConsumerStatefulWidget {
-  const SpotifySettingsSheet({super.key, required this.roomId, this.send});
-
-  final String roomId;
-  final Future<Result> Function(Command)? send;
-
-  @override
-  ConsumerState<SpotifySettingsSheet> createState() =>
-      _SpotifySettingsSheetState();
-}
-
-class _SpotifySettingsSheetState extends ConsumerState<SpotifySettingsSheet> {
+class _SpotifySectionState extends ConsumerState<SpotifySection> {
   SpotifyStatus? _status;
   RoomSpotify? _room;
   List<SpotifyDevice>? _devices;
@@ -97,6 +45,7 @@ class _SpotifySettingsSheetState extends ConsumerState<SpotifySettingsSheet> {
 
   KookboxApi get _api => ref.read(apiProvider);
   bool get _owner => ref.read(sessionProvider).serverOwner;
+  bool get _isAccount => widget.part == SpotifyPart.account;
 
   @override
   void initState() {
@@ -122,7 +71,7 @@ class _SpotifySettingsSheetState extends ConsumerState<SpotifySettingsSheet> {
         _loaded = true;
         _error = null;
       });
-      if (status != null && status.configured && status.linked) {
+      if (!_isAccount && status != null && status.configured && status.linked) {
         await _loadDevices();
       }
     } catch (e) {
@@ -167,6 +116,7 @@ class _SpotifySettingsSheetState extends ConsumerState<SpotifySettingsSheet> {
   }
 
   Future<void> _link() async {
+    if (!await confirmLeavingAdmin(context) || !mounted) return;
     setState(() => _busy = true);
     try {
       final url = await _api.beginSpotifyLink();
@@ -183,48 +133,37 @@ class _SpotifySettingsSheetState extends ConsumerState<SpotifySettingsSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     final room = _room;
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Spotify', style: text.titleLarge),
-              const SizedBox(height: 12),
-              if (!_loaded)
-                const Center(child: CircularProgressIndicator())
-              else if (room == null && _error == null)
-                const Text('Spotify is switched off on this server.')
-              else if (_status case final status? when !status.configured)
-                ..._setup(status)
-              else if (room != null) ...[
-                if (_status case final status?) ...[
-                  _app(status),
-                  ..._account(status),
-                ],
-                ..._roomSettings(room),
-              ],
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    _error!,
-                    key: const Key('spotify-error'),
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ),
+    return SingleChildScrollView(
+      padding: EdgeInsets.only(
+        bottom: 16 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!_loaded)
+            const Center(child: CircularProgressIndicator())
+          else if (room == null && _error == null)
+            const Text('Spotify is switched off on this server.')
+          else if (_isAccount) ...[
+            if (_status case final status? when !status.configured)
+              ..._setup(status)
+            else if (_status case final status?) ...[
+              _app(status),
+              ..._account(status),
             ],
-          ),
-        ),
+          ] else if (room != null)
+            ..._roomSettings(room),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                _error!,
+                key: const Key('spotify-error'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -562,7 +501,10 @@ class _SpotifySettingsSheetState extends ConsumerState<SpotifySettingsSheet> {
               label: const Text('Import a playlist into the library'),
               onPressed: _busy
                   ? null
-                  : () => showSpotifyImport(context, send: widget.send),
+                  : () => showSpotifyImport(
+                      context,
+                      send: ref.read(roomProvider(widget.roomId).notifier).send,
+                    ),
             ),
           )
         else
@@ -572,7 +514,6 @@ class _SpotifySettingsSheetState extends ConsumerState<SpotifySettingsSheet> {
             style: text.bodySmall,
           ),
       ],
-      const Divider(height: 32),
     ];
   }
 
@@ -581,7 +522,6 @@ class _SpotifySettingsSheetState extends ConsumerState<SpotifySettingsSheet> {
     final devices = _devices;
     final linked = _status?.linked ?? false;
     return [
-      Text('This room', style: text.titleMedium),
       ListTile(
         key: const Key('spotify-room-state'),
         contentPadding: EdgeInsets.zero,
@@ -591,6 +531,12 @@ class _SpotifySettingsSheetState extends ConsumerState<SpotifySettingsSheet> {
         ),
         subtitle: r.available ? null : Text(r.reason),
       ),
+      if (_owner && !linked)
+        Text(
+          'Link Spotify under Server → Spotify account to choose a device.',
+          key: const Key('spotify-link-first'),
+          style: text.bodySmall,
+        ),
       if (_owner && linked) ...[
         Row(
           children: [

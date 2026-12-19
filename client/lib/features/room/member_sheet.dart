@@ -13,6 +13,7 @@ import '../../state/api.dart';
 import '../../state/providers.dart';
 import '../../theme/core_tokens.dart';
 import '../../ui/avatar.dart';
+import '../admin/admin_page.dart';
 import 'avatar_editor.dart';
 import 'devices_sheet.dart';
 import 'toast_prefs_section.dart';
@@ -21,7 +22,7 @@ enum MemberAction {
   chart,
   editProfile,
   devices,
-  roles,
+  manage,
   removePicture,
   ban,
   unban,
@@ -35,14 +36,16 @@ List<MemberAction> memberActions(
   if (chart) MemberAction.chart,
   if (p.self) MemberAction.editProfile,
   if (p.self && canHandoff) MemberAction.devices,
-  if (p.manage?.edit ?? false) MemberAction.roles,
-  if (!p.self &&
-      (p.manage?.edit ?? false) &&
-      Avatar.pictureHash(p.avatar) != null)
-    MemberAction.removePicture,
+  if (p.manage?.edit ?? false) MemberAction.manage,
+  if (canRemovePicture(p)) MemberAction.removePicture,
   if ((p.manage?.ban ?? false) && p.ban == null) MemberAction.ban,
   if ((p.manage?.ban ?? false) && p.ban != null) MemberAction.unban,
 ];
+
+bool canRemovePicture(Person p) =>
+    !p.self &&
+    (p.manage?.edit ?? false) &&
+    Avatar.pictureHash(p.avatar) != null;
 
 Future<void> showMemberSheet(
   BuildContext context, {
@@ -63,7 +66,6 @@ Future<void> showMemberSheet(
     ),
   );
   if (picked == null || !context.mounted) return;
-  final target = BanTarget(userId: person.userId);
   switch (picked) {
     case MemberAction.chart:
       onChart?.call(person.userId);
@@ -71,44 +73,64 @@ Future<void> showMemberSheet(
       await showProfileSheet(context);
     case MemberAction.devices:
       await showDevices(context);
-    case MemberAction.roles:
-      await showModalBottomSheet<void>(
-        context: context,
-        showDragHandle: true,
-        isScrollControlled: true,
-        builder: (_) => RoleSheet(roomId: roomId, person: person),
-      );
+    case MemberAction.manage:
+      ProviderScope.containerOf(context, listen: false)
+          .read(browserProvider)
+          .openExternal(
+            adminPath(
+              roomId,
+              section: AdminSection.members,
+              user: person.userId,
+            ),
+          );
     case MemberAction.removePicture:
-      await _removePicture(context, roomId, person);
+      await removeMemberPicture(context, roomId, person);
     case MemberAction.ban:
-      final ban = await showDialog<Ban>(
-        context: context,
-        builder: (_) => BanDialog(
-          name: displayName(person),
-          avatar: person.avatar,
-          target: target,
-          serverOffsetMs: serverOffsetMs,
-        ),
-      );
-      if (ban != null && context.mounted) {
-        await _command(
-          context,
-          send,
-          Command(ban: ban),
-          'Could not ban ${displayName(person)}',
-        );
-      }
+      await banMember(context, person, send, serverOffsetMs);
     case MemberAction.unban:
-      await _command(
-        context,
-        send,
-        Command(unban: Unban(target: target)),
-        "Could not lift ${displayName(person)}'s ban",
-      );
+      await liftBan(context, person, send);
   }
 }
 
-Future<void> _removePicture(
+Future<void> banMember(
+  BuildContext context,
+  Person person,
+  Future<Result> Function(Command) send,
+  int Function() serverOffsetMs,
+) async {
+  final ban = await showDialog<Ban>(
+    context: context,
+    builder: (_) => BanDialog(
+      name: displayName(person),
+      avatar: person.avatar,
+      target: BanTarget(userId: person.userId),
+      serverOffsetMs: serverOffsetMs,
+    ),
+  );
+  if (ban != null && context.mounted) {
+    await _command(
+      context,
+      send,
+      Command(ban: ban),
+      'Could not ban ${displayName(person)}',
+    );
+  }
+}
+
+Future<void> liftBan(
+  BuildContext context,
+  Person person,
+  Future<Result> Function(Command) send,
+) => _command(
+  context,
+  send,
+  Command(
+    unban: Unban(target: BanTarget(userId: person.userId)),
+  ),
+  "Could not lift ${displayName(person)}'s ban",
+);
+
+Future<void> removeMemberPicture(
   BuildContext context,
   String roomId,
   Person person,
@@ -267,7 +289,7 @@ String _label(MemberAction a) => switch (a) {
   MemberAction.chart => 'Requests chart',
   MemberAction.editProfile => 'Edit profile…',
   MemberAction.devices => 'My devices & passkeys',
-  MemberAction.roles => 'Role & permissions…',
+  MemberAction.manage => 'Manage in admin ↗',
   MemberAction.removePicture => 'Remove picture',
   MemberAction.ban => 'Ban…',
   MemberAction.unban => 'Lift ban',
@@ -277,7 +299,7 @@ IconData _icon(MemberAction a) => switch (a) {
   MemberAction.chart => Icons.leaderboard_outlined,
   MemberAction.editProfile => Icons.edit_outlined,
   MemberAction.devices => Icons.devices,
-  MemberAction.roles => Icons.shield_outlined,
+  MemberAction.manage => Icons.open_in_new,
   MemberAction.removePicture => Icons.hide_image_outlined,
   MemberAction.ban => Icons.block,
   MemberAction.unban => Icons.lock_open,
@@ -402,219 +424,6 @@ class _BanDialogState extends State<BanDialog> {
       ),
     ],
   );
-}
-
-const _roleOrder = ['listener', 'dj', 'moderator', 'owner'];
-
-enum _Override { inherit, allow, deny }
-
-class RoleSheet extends ConsumerStatefulWidget {
-  const RoleSheet({super.key, required this.roomId, required this.person});
-
-  final String roomId;
-  final Person person;
-
-  @override
-  ConsumerState<RoleSheet> createState() => _RoleSheetState();
-}
-
-class _RoleSheetState extends ConsumerState<RoleSheet> {
-  late String _role = widget.person.role;
-  late final Map<String, bool> _was =
-      widget.person.member?.overrides ?? const {};
-  late final Map<String, _Override> _now = {
-    for (final e in _was.entries)
-      e.key: e.value ? _Override.allow : _Override.deny,
-  };
-  String? _error;
-  bool _busy = false;
-
-  MemberManage get _manage => widget.person.manage ?? const MemberManage();
-
-  bool get _demoting =>
-      _roleOrder.indexOf(_role) < _roleOrder.indexOf(widget.person.role);
-
-  Map<String, bool> get _base => _demoting ? const {} : _was;
-
-  void _pickRole(String role) => setState(() {
-    final wasDemoting = _demoting;
-    _role = role;
-    if (_demoting == wasDemoting) return;
-    _now
-      ..clear()
-      ..addAll({
-        for (final e in _base.entries)
-          e.key: e.value ? _Override.allow : _Override.deny,
-      });
-  });
-
-  List<String> get _perms => [
-    for (final p in permissionLabels.keys)
-      if (p != 'join' && (_manage.grantable.contains(p) || _was.containsKey(p)))
-        p,
-  ];
-
-  _Override _state(String p) => _now[p] ?? _Override.inherit;
-
-  bool _can(String p, _Override o) {
-    final grantable = _manage.grantable.contains(p);
-    return switch (o) {
-      _Override.allow => grantable || _base[p] == true,
-      _Override.inherit => grantable || _base[p] != false,
-      _Override.deny => true,
-    };
-  }
-
-  Future<void> _save() async {
-    final changes = <String, bool?>{};
-    for (final p in {..._base.keys, ..._now.keys}) {
-      final before = _base[p];
-      final after = switch (_state(p)) {
-        _Override.allow => true,
-        _Override.deny => false,
-        _Override.inherit => null,
-      };
-      if (before != after) changes[p] = after;
-    }
-    final role = _role != widget.person.role ? _role : null;
-    if (role == null && changes.isEmpty) return Navigator.pop(context);
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await ref
-          .read(apiProvider)
-          .setMember(
-            widget.roomId,
-            widget.person.userId,
-            role: role,
-            overrides: changes.isEmpty ? null : changes,
-          );
-      if (mounted) Navigator.pop(context);
-    } on ApiError catch (e) {
-      if (mounted) setState(() => _error = e.message);
-    } catch (e) {
-      if (mounted) setState(() => _error = '$e');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final roles =
-        {
-          ..._manage.roles,
-          widget.person.role,
-        }.where((r) => r.isNotEmpty).toList()..sort(
-          (a, b) => _roleOrder.indexOf(a).compareTo(_roleOrder.indexOf(b)),
-        );
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          0,
-          20,
-          16 + MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                AvatarBadge(
-                  userId: widget.person.userId,
-                  avatar: widget.person.avatar,
-                  name: displayName(widget.person),
-                  size: 32,
-                ),
-                const SizedBox(width: 12),
-                Flexible(
-                  child: Text(
-                    '${displayName(widget.person)}: role & permissions',
-                    style: text.titleMedium,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            SegmentedButton<String>(
-              key: const Key('role-picker'),
-              segments: [
-                for (final r in roles)
-                  ButtonSegment(
-                    value: r,
-                    label: Text(r),
-                    enabled: _manage.roles.contains(r),
-                  ),
-              ],
-              selected: {_role},
-              onSelectionChanged: (s) => _pickRole(s.first),
-            ),
-            if (_demoting && _was.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  'Lowering the role clears their permission overrides.',
-                  style: text.bodySmall?.copyWith(
-                    color: context.tokens.color(Tk.danger),
-                  ),
-                ),
-              ),
-            const SizedBox(height: 16),
-            Text('Overrides', style: text.labelLarge),
-            for (final p in _perms)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  children: [
-                    Expanded(child: Text(permissionLabels[p] ?? p)),
-                    SegmentedButton<_Override>(
-                      key: Key('override-$p'),
-                      showSelectedIcon: false,
-                      segments: [
-                        for (final o in _Override.values)
-                          ButtonSegment(
-                            value: o,
-                            label: Text(switch (o) {
-                              _Override.inherit => 'Role',
-                              _Override.allow => 'Allow',
-                              _Override.deny => 'Deny',
-                            }),
-                            enabled: _can(p, o),
-                          ),
-                      ],
-                      selected: {_state(p)},
-                      onSelectionChanged: (s) =>
-                          setState(() => _now[p] = s.first),
-                    ),
-                  ],
-                ),
-              ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: context.tokens.color(Tk.danger)),
-                ),
-              ),
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerRight,
-              child: FilledButton(
-                key: const Key('role-save'),
-                onPressed: _busy ? null : _save,
-                child: const Text('Save'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 Future<void> showProfileSheet(BuildContext context) =>

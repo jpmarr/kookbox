@@ -49,23 +49,25 @@ class RoomsSection extends ConsumerWidget {
                 subtitle: Text(
                   r.slug == roomId ? '${r.slug} · this console' : r.slug,
                 ),
-                trailing: Wrap(
-                  spacing: 4,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     if (r.slug != roomId)
-                      TextButton(
+                      IconButton(
                         key: Key('admin-rooms-manage-${r.slug}'),
+                        tooltip: 'Manage',
+                        icon: const Icon(Icons.tune),
                         onPressed: () => context.go(
                           adminPath(r.slug, section: AdminSection.rooms),
                         ),
-                        child: const Text('Manage'),
                       ),
-                    TextButton(
+                    IconButton(
                       key: Key('admin-rooms-open-${r.slug}'),
+                      tooltip: 'Open room',
+                      icon: const Icon(Icons.open_in_new),
                       onPressed: () => ref
                           .read(browserProvider)
                           .openExternal('/room/${Uri.encodeComponent(r.slug)}'),
-                      child: const Text('Open ↗'),
                     ),
                   ],
                 ),
