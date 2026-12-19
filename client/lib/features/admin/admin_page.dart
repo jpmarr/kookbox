@@ -11,12 +11,14 @@ import '../../theme/core_tokens.dart';
 import '../../ui/room_theme_sync.dart';
 import '../signin/signed_out.dart';
 import 'events_tab.dart';
+import 'filler_tab.dart';
 import 'tags_tab.dart';
 import 'theme_tab.dart';
 
 enum AdminTab {
   theme,
   events,
+  filler,
   tags;
 
   static AdminTab parse(String? s) =>
@@ -45,6 +47,7 @@ class _AdminPageState extends ConsumerState<AdminPage> {
   static _AdminPageState? _open;
   final _dirty = ValueNotifier(false);
   final _formDirty = ValueNotifier(false);
+  final _fillerDirty = ValueNotifier(false);
   late final _opened = {widget.tab};
 
   @override
@@ -58,11 +61,14 @@ class _AdminPageState extends ConsumerState<AdminPage> {
     if (_open == this) _open = null;
     _dirty.dispose();
     _formDirty.dispose();
+    _fillerDirty.dispose();
     super.dispose();
   }
 
   Future<bool> _confirmLeave() async {
-    if (!_dirty.value && !_formDirty.value) return true;
+    if (!_dirty.value && !_formDirty.value && !_fillerDirty.value) {
+      return true;
+    }
     if (!ref.read(sessionProvider).signedIn) return true;
     final ok = await showDialog<bool>(
       context: context,
@@ -71,7 +77,9 @@ class _AdminPageState extends ConsumerState<AdminPage> {
         content: Text(
           _dirty.value
               ? "The room theme draft hasn't been saved."
-              : "The event you're editing hasn't been saved.",
+              : _formDirty.value
+              ? "The event you're editing hasn't been saved."
+              : "The filler tags haven't been saved.",
         ),
         actions: [
           TextButton(
@@ -98,6 +106,7 @@ class _AdminPageState extends ConsumerState<AdminPage> {
     final tabs = [
       AdminTab.theme,
       AdminTab.events,
+      AdminTab.filler,
       if (session.serverOwner) AdminTab.tags,
     ];
     final roomPath = '/room/${Uri.encodeComponent(roomId)}';
@@ -185,6 +194,7 @@ class _AdminPageState extends ConsumerState<AdminPage> {
                             text: switch (tab) {
                               AdminTab.theme => 'Theme',
                               AdminTab.events => 'Events',
+                              AdminTab.filler => 'Filler',
                               AdminTab.tags => 'Library tags',
                             },
                           ),
@@ -216,6 +226,10 @@ class _AdminPageState extends ConsumerState<AdminPage> {
                                         AdminTab.events => EventsTab(
                                           roomId: roomId,
                                           formDirty: _formDirty,
+                                        ),
+                                        AdminTab.filler => FillerTab(
+                                          roomId: roomId,
+                                          dirty: _fillerDirty,
                                         ),
                                         AdminTab.tags => TagsTab(
                                           roomId: roomId,
