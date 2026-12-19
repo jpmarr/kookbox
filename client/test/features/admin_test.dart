@@ -584,6 +584,95 @@ void main() {
     });
   });
 
+  group('server', () {
+    const sources = ApiResponse(200, {
+      'sources': [
+        {
+          'id': 'local',
+          'label': 'Local files',
+          'status': 'configured',
+          'detail': '/music',
+        },
+        {
+          'id': 'subsonic:home',
+          'label': 'home',
+          'status': 'unavailable',
+          'detail': 'connection refused',
+        },
+        {'id': 'spotify', 'label': 'Spotify', 'status': 'ready', 'detail': ''},
+      ],
+    });
+
+    testWidgets('Rooms lists the rooms and switches the console', (
+      tester,
+    ) async {
+      wide(tester);
+      final browser = await openAdmin(
+        tester,
+        at: '/admin/main?section=rooms',
+        setUp: (b) => b
+          ..member('main', ['manage_room'])
+          ..member('party', ['manage_room']),
+      );
+      expect(find.byKey(const Key('admin-rooms-main')), findsOneWidget);
+      expect(find.byKey(const Key('admin-rooms-manage-main')), findsNothing);
+      await tester.tap(find.byKey(const Key('admin-rooms-open-party')));
+      expect(browser.opened, ['/room/party']);
+
+      await tester.tap(find.byKey(const Key('admin-rooms-manage-party')));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(const Key('admin-rooms-manage-main')), findsOneWidget);
+      expect(find.byKey(const Key('admin-rooms-manage-party')), findsNothing);
+      await goLive(tester, browser.transports.last, room: 'party');
+    });
+
+    testWidgets('Music sources shows each source and its status', (
+      tester,
+    ) async {
+      wide(tester);
+      var answer = sources;
+      final browser = await openAdmin(
+        tester,
+        at: '/admin/main?section=sources',
+        setUp: (b) => b.on('GET /api/sources', (_) => answer),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Configured'), findsOneWidget);
+      expect(find.text('connection refused'), findsOneWidget);
+      expect(find.text('Unavailable'), findsOneWidget);
+      expect(find.text('Ready'), findsOneWidget);
+      expect(browser.count('GET /api/sources'), 1);
+
+      answer = const ApiResponse(500, {'error': 'something went wrong'});
+      await tester.tap(find.byKey(const Key('admin-sources-refresh')));
+      await tester.pumpAndSettle();
+      expect(browser.count('GET /api/sources'), 2);
+      expect(find.byKey(const Key('admin-sources-error')), findsOneWidget);
+    });
+
+    testWidgets('room managers who do not own the server get neither', (
+      tester,
+    ) async {
+      wide(tester);
+      final browser = await pumpApp(
+        tester,
+        at: '/admin/main?section=sources',
+        setUp: (b) => b
+          ..member('main', ['manage_room'])
+          ..on('GET /api/rooms/main/join-settings', (_) => joinSettings),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      browser.transports.single.answer = answerEvents;
+      await goLive(tester, browser.transports.single);
+      await tester.pump();
+      expect(find.byKey(const Key('admin-section-rooms')), findsNothing);
+      expect(find.byKey(const Key('admin-section-sources')), findsNothing);
+      expect(browser.count('GET /api/sources'), 0);
+    });
+  });
+
   group('filler', () {
     final tags = [
       pb.LibraryTag(name: 'christmas', seasonal: true, tracks: 3),

@@ -405,19 +405,7 @@ func writeAPIError(w http.ResponseWriter, status int, msg string) {
 }
 
 func (s *spotifyService) principal(w http.ResponseWriter, r *http.Request) (auth.Principal, bool) {
-	p, err := s.auth.Authenticate(w, r)
-	switch {
-	case errors.Is(err, auth.ErrUnauthenticated):
-		writeAPIError(w, http.StatusUnauthorized, "sign in first")
-		return p, false
-	case err != nil:
-		writeAPIError(w, http.StatusForbidden, "not allowed")
-		return p, false
-	case p.Display != 0:
-		writeAPIError(w, http.StatusForbidden, "not allowed")
-		return p, false
-	}
-	return p, true
+	return apiPrincipal(s.auth, w, r)
 }
 
 func (s *spotifyService) owner(h func(http.ResponseWriter, *http.Request, auth.Principal)) http.HandlerFunc {

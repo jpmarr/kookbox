@@ -189,6 +189,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 		return err
 	}
 	opts.spotify = spot.handler()
+	opts.sources = &sourceStatuses{auth: authn, roots: musicRoots(), subsonic: remote, spotify: spot.acct.Status, log: logger}
 	if spot.clientID() != "" {
 		logger.Info("spotify enabled; link it under Admin > Spotify account", "redirect_uri", spotifyCfg.redirect.String())
 	} else {
@@ -268,6 +269,7 @@ type options struct {
 	art             http.Handler
 	pictures        http.Handler
 	spotify         http.Handler
+	sources         http.Handler
 	auth            *auth.Service
 	ping            func(context.Context) error
 	devAuth         bool
@@ -357,6 +359,9 @@ func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway
 		for _, pattern := range []string{"/api/spotify", "/api/spotify/", "/api/rooms/{room}/spotify", "/api/rooms/{room}/spotify/devices"} {
 			mux.Handle(pattern, opts.spotify)
 		}
+	}
+	if opts.sources != nil {
+		mux.Handle("GET /api/sources", opts.sources)
 	}
 	mux.Handle("GET /healthz", healthz(version, opts.ping))
 	var pages http.Handler

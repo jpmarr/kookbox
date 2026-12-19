@@ -15,6 +15,7 @@ import 'filler_tab.dart';
 import 'general_section.dart';
 import 'join_requests_section.dart';
 import 'members_section.dart';
+import 'server_sections.dart';
 import 'spotify_section.dart';
 import 'tags_tab.dart';
 import 'theme_tab.dart';
@@ -36,6 +37,8 @@ enum AdminSection {
   spotifyRoom('Spotify in this room', Icons.music_note, AdminGroup.room),
   members('Members', Icons.people, AdminGroup.people),
   joinRequests('Join requests', Icons.person_add_alt, AdminGroup.people),
+  rooms('Rooms', Icons.meeting_room, AdminGroup.server),
+  sources('Music sources', Icons.library_music, AdminGroup.server),
   spotifyAccount('Spotify account', Icons.link, AdminGroup.server),
   tags('Library tags', Icons.sell, AdminGroup.server);
 
@@ -80,6 +83,8 @@ List<AdminSection> adminSections(
     if (may('manage_members')) AdminSection.members,
     if (may('invite')) AdminSection.joinRequests,
     if (session.serverOwner) ...[
+      AdminSection.rooms,
+      AdminSection.sources,
       AdminSection.spotifyAccount,
       AdminSection.tags,
     ],
@@ -332,6 +337,8 @@ class _AdminPageState extends ConsumerState<AdminPage> {
                 key: ValueKey(roomId),
                 roomId: roomId,
               ),
+              AdminSection.rooms => RoomsSection(roomId: roomId),
+              AdminSection.sources => const SourcesSection(),
               AdminSection.tags => TagsTab(roomId: roomId),
             },
       ],
