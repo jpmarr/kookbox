@@ -29,7 +29,7 @@ This runs the kookbox binary as a LaunchAgent: it starts when you log in and res
 Copy [`deploy/launchd/com.kookbox.server.plist`](../../deploy/launchd/com.kookbox.server.plist) ([on GitHub](https://github.com/jpmarr/kookbox/blob/master/deploy/launchd/com.kookbox.server.plist)) to `~/Library/LaunchAgents/`, then edit it:
 
 - Replace `YOU` with your user name (`id -un`). launchd doesn't expand `~` or `$HOME`.
-- Set `KOOKBOX_MUSIC`, `TZ`, and `KOOKBOX_JOIN_URL` (your https address; see [https.md](https.md)). Without an https address yet, delete both `KOOKBOX_JOIN_URL` and `KOOKBOX_TRUSTED_PROXIES`. kookbox then works on this Mac only, while Snapcast speakers still play.
+- Set `KOOKBOX_MUSIC` and `TZ`.
 - Any other setting from the README's configuration table goes in `EnvironmentVariables` too.
 
 `PATH` covers both Homebrew prefixes, so kookbox finds ffmpeg. Without ffmpeg kookbox still starts and passes its health check, but rooms stay silent. Its log says so.
@@ -47,10 +47,10 @@ The log holds the single-use owner link and its QR code:
 tail -n 60 ~/Library/Logs/kookbox/kookbox.log
 ```
 
-With `KOOKBOX_JOIN_URL` set, the log line has two links. Open the `on_this_computer` link on this Mac to become the owner here, where passkeys and Spotify linking work, or scan the QR with your phone. Without a separate join URL there is only `url`; open that. Each start without an owner prints a new link, and earlier ones stop working. If you missed it, or the 30 minutes ran out, run this with the same data folder:
+Open the `on_this_computer` link on this Mac to become the owner. The log also names the address phones on your network open. If macOS asks whether kookbox may accept incoming network connections, allow it. If you missed the link, ran out of time, or are ever signed out, run this with the same data folder and open the link it prints. It signs you back in as the owner:
 
 ```sh
-KOOKBOX_DATA=~/Library/"Application Support"/kookbox KOOKBOX_JOIN_URL=https://… kookbox admin link
+KOOKBOX_DATA=~/Library/"Application Support"/kookbox kookbox admin link
 ```
 
 ## Day to day

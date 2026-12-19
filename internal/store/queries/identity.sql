@@ -12,6 +12,9 @@ SELECT * FROM users ORDER BY id;
 -- name: CountServerOwners :one
 SELECT count(*) FROM users WHERE server_owner = 1;
 
+-- name: FirstServerOwner :one
+SELECT id, name FROM users WHERE server_owner = 1 ORDER BY created_at, id LIMIT 1;
+
 -- name: InsertDevice :exec
 INSERT INTO devices (id, user_id, token_hash, label, dev, display_room_id, paired_by, created_at, last_seen_at, expires_at)
 VALUES (@id, @user_id, @token_hash, @label, @dev, @display_room_id, @paired_by, @created_at, @created_at, @expires_at);

@@ -480,7 +480,7 @@ func TestHTTPPasskeyFlow(t *testing.T) {
 	}
 	var session string
 	for _, ck := range rec.Result().Cookies() {
-		if ck.Name == insecureCookie {
+		if ck.Name == sessionCookie {
 			session = ck.Value
 		}
 	}
@@ -575,7 +575,10 @@ func TestPasskeyEdgeCases(t *testing.T) {
 }
 
 func TestJoinURLLinksAndPasskeyHost(t *testing.T) {
-	f := newFixture(t, func(c *Config) { c.PublicURL = "http://localhost:8080"; c.JoinURL = "https://kook.example.ts.net/" })
+	f := newFixture(t, func(c *Config) {
+		c.PublicURL = "http://localhost:8080"
+		c.JoinURL = func() string { return "https://kook.example.ts.net/" }
+	})
 	owner, cookie := f.owner()
 	if p, err := f.svc.StartPairing(t.Context()); err != nil || p.URL != "https://kook.example.ts.net/pair#c="+p.Code {
 		t.Fatalf("pairing %+v %v", p, err)

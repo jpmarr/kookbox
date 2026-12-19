@@ -253,7 +253,7 @@ func TestDisplayReloadedAfterRestart(t *testing.T) {
 	f := newFixture(t)
 	owner, _ := f.owner()
 	d, _ := f.display(owner, f.room)
-	again, err := New(t.Context(), Config{Store: f.st, InsecureCookies: true, Now: f.clk.Now, Logger: discard()})
+	again, err := New(t.Context(), Config{Store: f.st, Now: f.clk.Now, Logger: discard()})
 	if err != nil {
 		t.Fatal(err)
 	}

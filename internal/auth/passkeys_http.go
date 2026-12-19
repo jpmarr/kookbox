@@ -128,7 +128,7 @@ func (s *Service) servePasskeySignIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if j.Token != "" {
-		s.setCookie(w, j.Token, int(sessionTTL.Seconds()))
+		s.setCookie(w, r, j.Token, int(sessionTTL.Seconds()))
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"userId": j.Principal.UserID, "name": j.Principal.Name})
 }

@@ -46,3 +46,9 @@ Listeners are friends, family or colleagues joining a room, often from a phone a
 - go-webauthn: https://github.com/go-webauthn/webauthn
 - go-webauthn on pkg.go.dev: https://pkg.go.dev/github.com/go-webauthn/webauthn
 - Flutter web passkey packages: https://pub.dev/packages/passkeys, https://pub.dev/packages/web_authn_web
+
+## Addendum: simple by default (2026-12-19, user decision)
+- **Decision:** reverses the rejection above. With no configuration, links other devices open use this computer's private LAN address over plain http, looked up each time a link is made. `KOOKBOX_JOIN_URL` overrides it. https (ADR-0007) and passkeys are optional.
+- **Cookie:** one name, `kookbox_session`, `Secure` only when the request arrived over https (TLS or `X-Forwarded-Proto: https`), which amends §4. The legacy `__Host-kookbox_session` is still read and replaced, so no upgrade or setting change signs anyone out. `KOOKBOX_INSECURE_COOKIES` is ignored.
+- **Recovery:** a forced owner link (`kookbox admin link`, `KOOKBOX_BOOTSTRAP=1`) signs the device in as the first server owner, or makes one if there is none.
+- **Accepted costs:** on plain http, session tokens cross the LAN in clear, and LAN devices get no passkeys and no cross-origin isolation.

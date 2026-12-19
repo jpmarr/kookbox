@@ -122,19 +122,10 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	if opts.devAuth {
 		logger.Warn("dev auth enabled: anyone can sign in with any name and owns every room")
 	}
-	if opts.insecureCookies {
-		logger.Warn("session cookies are not Secure (KOOKBOX_INSECURE_COOKIES=1); use only on a trusted LAN")
-	} else if !strings.HasPrefix(opts.publicURL, "https://") && !isLocalhost(opts.publicURL) {
-		logger.Warn("session cookies are Secure but KOOKBOX_PUBLIC_URL is not https; browsers will not keep them", "url", opts.publicURL)
-	}
-	if isLocalhost(opts.joinURL) {
-		logger.Warn("QR codes and device links point at this computer, so phones can't open them; set KOOKBOX_JOIN_URL to an https address they can reach", "url", opts.joinURL)
-	} else if !opts.insecureCookies && !strings.HasPrefix(opts.joinURL, "https://") {
-		logger.Warn("KOOKBOX_JOIN_URL is not https; devices that open it will not keep their session cookie", "url", opts.joinURL)
-	}
+	logJoin(logger, opts)
 	authn, err := auth.New(ctx, auth.Config{
-		Store: st, InsecureCookies: opts.insecureCookies, DevAuth: opts.devAuth, TrustedProxies: opts.trustedProxies, Logger: logger,
-		PublicURL: opts.publicURL, JoinURL: opts.joinURL, DisablePasskeys: opts.disablePasskeys,
+		Store: st, DevAuth: opts.devAuth, TrustedProxies: opts.trustedProxies, Logger: logger,
+		PublicURL: opts.publicURL, JoinURL: opts.join, DisablePasskeys: opts.disablePasskeys,
 	})
 	if err != nil {
 		return err
@@ -282,7 +273,9 @@ type options struct {
 	devAuth         bool
 	devProxy        *url.URL
 	allowedOrigins  []string
-	insecureCookies bool
+	lanIP           func() (netip.Addr, bool)
+	inDocker        bool
+	port            string
 	forceBootstrap  bool
 	disablePasskeys bool
 	publicURL       string
@@ -293,18 +286,18 @@ type options struct {
 func optionsFromEnv(addr string) (options, error) {
 	opts := options{
 		devAuth:         os.Getenv("KOOKBOX_DEV_AUTH") == "1",
-		insecureCookies: os.Getenv("KOOKBOX_INSECURE_COOKIES") == "1",
 		forceBootstrap:  os.Getenv("KOOKBOX_BOOTSTRAP") == "1",
 		disablePasskeys: os.Getenv("KOOKBOX_PASSKEYS") == "0",
 		publicURL:       os.Getenv("KOOKBOX_PUBLIC_URL"),
 		joinURL:         os.Getenv("KOOKBOX_JOIN_URL"),
 	}
+	opts.port, opts.lanIP = lanAddr(addr)
+	_, err := os.Stat("/.dockerenv")
+	opts.inDocker = err == nil
 	if opts.publicURL == "" {
-		_, port, _ := net.SplitHostPort(addr)
-		opts.publicURL = "http://localhost:" + cmp.Or(port, "8080")
+		opts.publicURL = "http://localhost:" + opts.port
 	}
-	opts.joinURL = cmp.Or(opts.joinURL, opts.publicURL)
-	for _, kv := range [][2]string{{"KOOKBOX_PUBLIC_URL", opts.publicURL}, {"KOOKBOX_JOIN_URL", opts.joinURL}} {
+	for _, kv := range [][2]string{{"KOOKBOX_PUBLIC_URL", opts.publicURL}, {"KOOKBOX_JOIN_URL", cmp.Or(opts.joinURL, opts.publicURL)}} {
 		if !isOrigin(kv[1]) {
 			return opts, fmt.Errorf("%s: want http(s)://host[:port], got %q", kv[0], kv[1])
 		}

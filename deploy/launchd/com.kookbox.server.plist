@@ -13,16 +13,10 @@
 	<dict>
 		<key>PATH</key>
 		<string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
-		<key>KOOKBOX_ADDR</key>
-		<string>127.0.0.1:8080</string>
 		<key>KOOKBOX_DATA</key>
 		<string>/Users/YOU/Library/Application Support/kookbox</string>
 		<key>KOOKBOX_MUSIC</key>
 		<string>/Users/YOU/Music</string>
-		<key>KOOKBOX_JOIN_URL</key>
-		<string>https://your-mac.your-tailnet.ts.net</string>
-		<key>KOOKBOX_TRUSTED_PROXIES</key>
-		<string>127.0.0.1</string>
 		<key>TZ</key>
 		<string>Europe/London</string>
 	</dict>

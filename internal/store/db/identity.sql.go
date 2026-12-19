@@ -234,6 +234,22 @@ func (q *Queries) ExpiredDevices(ctx context.Context, arg ExpiredDevicesParams) 
 	return items, nil
 }
 
+const firstServerOwner = `-- name: FirstServerOwner :one
+SELECT id, name FROM users WHERE server_owner = 1 ORDER BY created_at, id LIMIT 1
+`
+
+type FirstServerOwnerRow struct {
+	ID   string
+	Name string
+}
+
+func (q *Queries) FirstServerOwner(ctx context.Context) (FirstServerOwnerRow, error) {
+	row := q.db.QueryRowContext(ctx, firstServerOwner)
+	var i FirstServerOwnerRow
+	err := row.Scan(&i.ID, &i.Name)
+	return i, err
+}
+
 const getDevice = `-- name: GetDevice :one
 SELECT id, user_id, label, dev, display_room_id, paired_by, created_at, last_seen_at, expires_at, revoked_at FROM devices WHERE id = ?
 `

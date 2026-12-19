@@ -180,7 +180,6 @@ func TestDevProxyOption(t *testing.T) {
 func TestOptionsFromEnv(t *testing.T) {
 	t.Setenv("KOOKBOX_PUBLIC_URL", "")
 	t.Setenv("KOOKBOX_JOIN_URL", "")
-	t.Setenv("KOOKBOX_INSECURE_COOKIES", "")
 	t.Setenv("KOOKBOX_BOOTSTRAP", "")
 	t.Setenv("KOOKBOX_DEV_AUTH", "1")
 	t.Setenv("KOOKBOX_DEV_PROXY", "http://localhost:5050")
@@ -188,16 +187,16 @@ func TestOptionsFromEnv(t *testing.T) {
 	t.Setenv("KOOKBOX_TRUSTED_PROXIES", "127.0.0.1")
 	opts, err := optionsFromEnv(":9090")
 	if err != nil || !opts.devAuth || opts.devProxy.Host != "localhost:5050" || len(opts.allowedOrigins) != 1 ||
-		opts.publicURL != "http://localhost:9090" || opts.joinURL != opts.publicURL || len(opts.trustedProxies) != 1 || opts.insecureCookies {
+		opts.publicURL != "http://localhost:9090" || len(opts.trustedProxies) != 1 || opts.port != "9090" {
 		t.Fatalf("opts=%+v err=%v", opts, err)
 	}
 	t.Setenv("KOOKBOX_PUBLIC_URL", "https://box.example.ts.net")
-	if opts, _ := optionsFromEnv(":9090"); opts.publicURL != "https://box.example.ts.net" || opts.joinURL != opts.publicURL {
+	if opts, _ := optionsFromEnv(":9090"); opts.publicURL != "https://box.example.ts.net" || opts.join() != opts.publicURL {
 		t.Errorf("public url %q join url %q", opts.publicURL, opts.joinURL)
 	}
 	t.Setenv("KOOKBOX_PUBLIC_URL", "")
 	t.Setenv("KOOKBOX_JOIN_URL", "https://box.example.ts.net")
-	if opts, _ := optionsFromEnv(":9090"); opts.publicURL != "http://localhost:9090" || opts.joinURL != "https://box.example.ts.net" {
+	if opts, _ := optionsFromEnv(":9090"); opts.publicURL != "http://localhost:9090" || opts.join() != "https://box.example.ts.net" {
 		t.Errorf("public url %q join url %q", opts.publicURL, opts.joinURL)
 	}
 	t.Setenv("KOOKBOX_JOIN_URL", "https://box.example/?source=qr")

@@ -7,7 +7,7 @@ A self-hosted group jukebox. A room keeps playing a no-repeat shuffle of its lib
 
 Start with [docs/architecture.md](docs/architecture.md). Then read the [legacy spec](docs/legacy-spec.md), [music sources & playback](docs/music-sources.md), the [client](docs/client.md), the [roadmap](docs/roadmap.md) and the [ADRs](docs/adr/).
 
-Setting up a home server: [HTTPS](docs/guides/https.md) (Tailscale Serve or Caddy), [a Mac host](docs/guides/mac-host.md), [a display kiosk](docs/guides/display-kiosk.md) and [Snapcast speakers](docs/guides/speakers-snapcast.md).
+Setting up a home server: [optional https](docs/guides/https.md), [a Mac host](docs/guides/mac-host.md), [a display kiosk](docs/guides/display-kiosk.md) and [Snapcast speakers](docs/guides/speakers-snapcast.md).
 
 Development
 -----------
@@ -19,6 +19,8 @@ make tools      # fetch the pinned code generators (once)
 make build      # Flutter web (wasm) build, embedded into bin/kookbox
 bin/kookbox     # serves http://localhost:8080 (set KOOKBOX_ADDR to change)
 ```
+
+On first start, open the owner link it prints, on this computer. The log also names the address phones on your network open. Show the join QR (on `/display` or in the room menu), and guests scan it. https and passkeys are optional.
 
 | Target | What it does |
 |---|---|
@@ -40,9 +42,8 @@ Configuration (environment):
 | `KOOKBOX_DATA` | `data` | Data directory (SQLite database) |
 | `KOOKBOX_ALLOWED_ORIGINS` | – | Extra origins allowed to open `/ws`, comma-separated (e.g. `https://kookbox.example.ts.net`). Same-host origins are always allowed |
 | `KOOKBOX_PUBLIC_URL` | `http://localhost:<port>` | The address people use on this computer. Its host is the passkey relying party ID: passkeys work only when it is `https://<hostname>` or `http://localhost`, and changing the host orphans existing passkeys |
-| `KOOKBOX_JOIN_URL` | `KOOKBOX_PUBLIC_URL` | The address other devices open from the owner link and the join, pairing and handoff QR codes. Set it to an `https://` address phones can reach (e.g. Tailscale Serve) when the public URL is `localhost`, which only this computer can open. Passkeys stay on the public URL's host, so devices signed in here use links and handoffs instead |
+| `KOOKBOX_JOIN_URL` | this computer's LAN address | The address other devices open from the owner link and the join, pairing and handoff QR codes. Set it in Docker, or for an https address ([docs/guides/https.md](docs/guides/https.md)) |
 | `KOOKBOX_PASSKEYS` | on | `0` turns passkey sign-in off |
-| `KOOKBOX_INSECURE_COOKIES` | – | `1` drops `Secure` from the session cookie, for plain-http LAN testing only. Browsers keep `Secure` cookies on `https://` and on `http://localhost` |
 | `KOOKBOX_TRUSTED_PROXIES` | – | Comma-separated proxy addresses or CIDRs (e.g. `127.0.0.1`) whose `X-Forwarded-For` is trusted for rate limiting |
 | `KOOKBOX_BOOTSTRAP` | – | `1` issues a new single-use owner link at startup even when an owner exists (recovery) |
 | `KOOKBOX_DEV_AUTH` | – | `1` enables name-only sign-in (`POST /api/dev/session`, or `/ws?dev_name=` for scripts); dev users own every room. Their sessions stop working when it is off. Development only |
@@ -67,7 +68,7 @@ Configuration (environment):
 
 The Spotify settings are checked at every start, even before Spotify is set up: a malformed `KOOKBOX_SPOTIFY_REDIRECT_URI`, `KOOKBOX_SPOTIFY_HANDOVER` or secret key stops the server with an error.
 
-Signing in: on first boot the server prints a single-use link and its QR code (valid 30 minutes) that makes you the owner. `kookbox admin link [--room main]` prints a fresh one against the existing database, even while the server runs (`docker exec <container> kookbox admin link`); it adds an owner without removing the others, so use it for recovery only. Owners and moderators create invite links with `POST /api/rooms/{room}/invites` `{"role":"listener|dj|moderator|owner","ttlSeconds":3600,"maxUses":10}`; the link is `<public URL>/join#t=<token>`. Each device gets a 180-day sliding session; `GET /api/me/devices` and `DELETE /api/me/devices/{id}` manage them, and a revoked device's sockets close with 4003. Room streams need a member's cookie or the room's stream key (`POST /api/rooms/{room}/stream-key`, then `/rooms/{room}/stream.mp3?k=<key>`).
+Signing in: on first boot the server prints a single-use link and its QR code (valid 30 minutes) that makes you the owner. `kookbox admin link [--room main]` prints a fresh one against the existing database, even while the server runs (`docker exec <container> kookbox admin link`); opening it signs you in as the existing owner, so use it whenever you're signed out. Owners and moderators create invite links with `POST /api/rooms/{room}/invites` `{"role":"listener|dj|moderator|owner","ttlSeconds":3600,"maxUses":10}`; the link is `<public URL>/join#t=<token>`. Each device gets a 180-day sliding session; `GET /api/me/devices` and `DELETE /api/me/devices/{id}` manage them, and a revoked device's sockets close with 4003. Room streams need a member's cookie or the room's stream key (`POST /api/rooms/{room}/stream-key`, then `/rooms/{room}/stream.mp3?k=<key>`).
 
 ## Docker
 
@@ -86,7 +87,7 @@ Then open http://localhost:8080. The compose file builds the image from this che
 - `--profile navidrome` adds Navidrome over the same music folder, published on 127.0.0.1:4533 only, because its first visitor creates the admin user. Create its admin user and an API key under **Players & API keys**, then set `KOOKBOX_SUBSONIC=navidrome=http://navidrome:4533` and `KOOKBOX_SUBSONIC_NAVIDROME_API_KEY`.
 - The sound-card sink works on Linux only: uncomment `devices: [/dev/snd]`. The image's user is already in the `audio` group.
 - On Docker Desktop, file-change events from the Mac's music folder may not reach the container. kookbox also rescans hourly.
-- For HTTPS (phones need it to stay signed in), put Tailscale Serve or Caddy in front, and publish kookbox on loopback only with `KOOKBOX_PORT=127.0.0.1:8080`. See [docs/guides/https.md](docs/guides/https.md).
+- Set `KOOKBOX_JOIN_URL=http://<this computer's LAN IP>:8080` in `deploy/.env`. Inside a container kookbox can't see that address itself. For optional https, see [docs/guides/https.md](docs/guides/https.md).
 
 Releases: pushing a tag `vX.Y.Z` (or `vX.Y.Z-rc.N` for a prerelease) builds the client, embeds it, and attaches static linux/darwin binaries with `SHA256SUMS` to a GitHub release. It also pushes the multi-arch image to GHCR, tagged `X.Y.Z`, `X.Y` and `latest`; prereleases get only `X.Y.Z-rc.N`. Running the workflow by hand builds everything without publishing. The first push creates the GHCR package as private, and the repository owner makes it public in the package settings.
 

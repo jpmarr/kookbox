@@ -1,0 +1,85 @@
+package main
+
+import (
+	"log/slog"
+	"net/netip"
+	"strings"
+	"testing"
+)
+
+func TestJoin(t *testing.T) {
+	ip := netip.MustParseAddr("192.168.1.20")
+	found := func() (netip.Addr, bool) { return ip, true }
+	none := func() (netip.Addr, bool) { return netip.Addr{}, false }
+	local := "http://localhost:8080"
+	for _, c := range []struct {
+		name string
+		o    options
+		want string
+	}{
+		{"detected", options{publicURL: local, lanIP: found, port: "8080"}, "http://192.168.1.20:8080"},
+		{"none found", options{publicURL: local, lanIP: none, port: "8080"}, local},
+		{"explicit wins", options{publicURL: local, joinURL: "https://box.example.ts.net", lanIP: found, port: "8080"}, "https://box.example.ts.net"},
+		{"reachable public URL wins", options{publicURL: "http://10.0.0.5:8080", lanIP: found, port: "8080"}, "http://10.0.0.5:8080"},
+		{"docker can't see the LAN", options{publicURL: local, lanIP: found, port: "8080", inDocker: true}, local},
+	} {
+		if got := c.o.join(); got != c.want {
+			t.Errorf("%s: join %q, want %q", c.name, got, c.want)
+		}
+	}
+	calls := 0
+	o := options{publicURL: local, port: "8080", lanIP: func() (netip.Addr, bool) { calls++; return ip, true }}
+	o.join()
+	o.join()
+	if calls != 2 {
+		t.Errorf("looked up %d times, want every call", calls)
+	}
+}
+
+func TestLANAddr(t *testing.T) {
+	for addr, want := range map[string]struct {
+		port string
+		ip   string
+		ok   bool
+	}{
+		"192.168.1.9:9000": {"9000", "192.168.1.9", true},
+		"127.0.0.1:8080":   {"8080", "127.0.0.1", false},
+		"localhost:8080":   {"8080", "127.0.0.1", false},
+	} {
+		port, lookup := lanAddr(addr)
+		ip, ok := lookup()
+		if port != want.port || ip.String() != want.ip || ok != want.ok {
+			t.Errorf("%s: port %q ip %v ok %v", addr, port, ip, ok)
+		}
+	}
+	if port, _ := lanAddr(":8080"); port != "8080" {
+		t.Errorf("port %q", port)
+	}
+	if ip, ok := detectLANIP(); ok && (!ip.Is4() || !ip.IsPrivate()) {
+		t.Errorf("detected %v", ip)
+	}
+}
+
+func TestLogJoin(t *testing.T) {
+	ip := func() (netip.Addr, bool) { return netip.MustParseAddr("192.168.1.20"), true }
+	none := func() (netip.Addr, bool) { return netip.Addr{}, false }
+	local := "http://localhost:8080"
+	t.Setenv("KOOKBOX_INSECURE_COOKIES", "1")
+	for _, c := range []struct {
+		o    options
+		want []string
+	}{
+		{options{publicURL: local, lanIP: ip, port: "8080"}, []string{"no longer used", "phones on your network open http://192.168.1.20:8080"}},
+		{options{publicURL: local, lanIP: none, port: "8080"}, []string{"set KOOKBOX_JOIN_URL"}},
+		{options{publicURL: local, lanIP: ip, port: "8080", inDocker: true}, []string{"set KOOKBOX_JOIN_URL"}},
+		{options{publicURL: local, joinURL: "http://192.168.1.20:8080", inDocker: true}, []string{"open http://192.168.1.20:8080"}},
+	} {
+		var out strings.Builder
+		logJoin(slog.New(slog.NewTextHandler(&out, nil)), c.o)
+		for _, want := range c.want {
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("%+v: log %q lacks %q", c.o, out.String(), want)
+			}
+		}
+	}
+}

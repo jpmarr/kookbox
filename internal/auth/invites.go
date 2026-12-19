@@ -39,8 +39,8 @@ func (s *Service) Bootstrap(ctx context.Context, roomID int64, force bool) (toke
 	return IssueBootstrap(ctx, s.st, roomID, force, s.now())
 }
 
-// IssueBootstrap is Bootstrap on a store with no Service, for the admin command. A forced link adds an
-// owner without removing the others.
+// IssueBootstrap is Bootstrap on a store with no Service, for the admin command. A forced link signs in as the
+// first server owner, or makes one if there is none.
 func IssueBootstrap(ctx context.Context, st *store.Store, roomID int64, force bool, now time.Time) (token string, ok bool, err error) {
 	err = st.InTx(ctx, func(q *db.Queries) error {
 		if !force {
@@ -243,9 +243,18 @@ func (s *Service) redeemTx(ctx context.Context, q *db.Queries, hash []byte, r Re
 		return err
 	}
 	now := s.now().UnixMilli()
-	who, name := r.Existing, r.Name
+	who, name, avatar := r.Existing, r.Name, r.Avatar
 	if out.owner && who != nil && strings.HasPrefix(who.UserID, devPrefix) {
 		name, who = who.Name, nil
+	}
+	if inv.Forced == 1 {
+		u, err := q.FirstServerOwner(ctx)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if err == nil {
+			who, avatar = &Principal{UserID: u.ID, Name: u.Name}, ""
+		}
 	}
 	if who != nil {
 		out.Principal = *who
@@ -255,7 +264,7 @@ func (s *Service) redeemTx(ctx context.Context, q *db.Queries, hash []byte, r Re
 	}
 	out.name = name
 	out.Principal.ServerOwner = out.Principal.ServerOwner || out.owner
-	out.avatar = r.Avatar
+	out.avatar = avatar
 	if who != nil && out.avatar != "" {
 		u, err := q.GetUser(ctx, who.UserID)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {

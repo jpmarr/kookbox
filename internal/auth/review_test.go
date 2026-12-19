@@ -191,7 +191,7 @@ func TestLeavingFrozenRevokesPersistedCodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	frozen := f.joinCode(d)
-	restarted, err := New(t.Context(), Config{Store: f.st, InsecureCookies: true, Now: f.clk.Now, Logger: discard()})
+	restarted, err := New(t.Context(), Config{Store: f.st, Now: f.clk.Now, Logger: discard()})
 	if err != nil {
 		t.Fatal(err)
 	}

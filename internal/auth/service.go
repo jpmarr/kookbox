@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -31,22 +30,21 @@ const (
 	handoffTTL     = 60 * time.Second
 	joinRequestTTL = 24 * time.Hour
 	staleInviteAge = 24 * time.Hour
-	secureCookie   = "__Host-kookbox_session"
-	insecureCookie = "kookbox_session"
+	sessionCookie  = "kookbox_session"
+	legacyCookie   = "__Host-kookbox_session"
 )
 
 // Config configures a Service.
 type Config struct {
-	Store           *store.Store
-	InsecureCookies bool
-	DevAuth         bool
-	TrustedProxies  []netip.Prefix
-	Logger          *slog.Logger
-	Now             func() time.Time
+	Store          *store.Store
+	DevAuth        bool
+	TrustedProxies []netip.Prefix
+	Logger         *slog.Logger
+	Now            func() time.Time
 	// PublicURL's host is the passkey relying party ID.
 	PublicURL string
-	// JoinURL prefixes the links other devices open from QR codes; empty means PublicURL.
-	JoinURL         string
+	// JoinURL returns the origin of links other devices open from QR codes; nil means PublicURL.
+	JoinURL         func() string
 	DisablePasskeys bool
 }
 
@@ -188,29 +186,51 @@ func (s *Service) nowNull() sql.NullInt64 {
 func nullString(v string) sql.NullString { return sql.NullString{String: v, Valid: v != ""} }
 
 func (s *Service) absURL(path string) string {
-	return strings.TrimSuffix(cmp.Or(s.cfg.JoinURL, s.cfg.PublicURL), "/") + path
-}
-
-func (s *Service) cookieName() string {
-	if s.cfg.InsecureCookies {
-		return insecureCookie
+	origin := s.cfg.PublicURL
+	if s.cfg.JoinURL != nil {
+		origin = s.cfg.JoinURL()
 	}
-	return secureCookie
+	return strings.TrimSuffix(origin, "/") + path
 }
 
-func (s *Service) setCookie(w http.ResponseWriter, value string, maxAge int) {
+func hasSessionCookie(r *http.Request) bool {
+	_, err := r.Cookie(sessionCookie)
+	_, legacyErr := r.Cookie(legacyCookie)
+	return err == nil || legacyErr == nil
+}
+
+// cookieSession uses the first session cookie that is still valid, so a stale one can't hide a good legacy one.
+func (s *Service) cookieSession(w http.ResponseWriter, r *http.Request, now time.Time) (Principal, error) {
+	err := ErrUnauthenticated
+	for _, name := range []string{sessionCookie, legacyCookie} {
+		c, cerr := r.Cookie(name)
+		if cerr != nil {
+			continue
+		}
+		var p Principal
+		if p, err = s.session(w, r, c.Value, now); !errors.Is(err, ErrUnauthenticated) {
+			return p, err
+		}
+	}
+	return Principal{}, err
+}
+
+func (s *Service) setCookie(w http.ResponseWriter, r *http.Request, value string, maxAge int) {
 	if w == nil {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name:     s.cookieName(),
+		Name:     sessionCookie,
 		Value:    value,
 		Path:     "/",
 		MaxAge:   maxAge,
 		HttpOnly: true,
-		Secure:   !s.cfg.InsecureCookies,
+		Secure:   r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"),
 		SameSite: http.SameSiteLaxMode,
 	})
+	if _, err := r.Cookie(legacyCookie); err == nil {
+		http.SetCookie(w, &http.Cookie{Name: legacyCookie, Path: "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
+	}
 }
 
 // OnRevoke calls fn for every revocation until cancel is called.
@@ -275,8 +295,7 @@ func (s *Service) DeviceActive(id string) bool {
 
 // Authenticate identifies the request's device session, sliding its expiry and refreshing the cookie on w.
 func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Principal, error) {
-	c, err := r.Cookie(s.cookieName())
-	if err != nil {
+	if !hasSessionCookie(r) {
 		return s.devName(r)
 	}
 	ip := ClientIP(r, s.cfg.TrustedProxies)
@@ -284,14 +303,15 @@ func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Principa
 	if s.failures.blocked(ip, now) {
 		return Principal{}, ErrRateLimited
 	}
-	p, err := s.session(r.Context(), w, c.Value, now)
+	p, err := s.cookieSession(w, r, now)
 	if errors.Is(err, ErrUnauthenticated) && !errors.Is(err, errDisplayLapsed) {
 		s.failures.allow(ip, now)
 	}
 	return p, err
 }
 
-func (s *Service) session(ctx context.Context, w http.ResponseWriter, raw string, now time.Time) (Principal, error) {
+func (s *Service) session(w http.ResponseWriter, r *http.Request, raw string, now time.Time) (Principal, error) {
+	ctx := r.Context()
 	hash, ok := hashToken(raw)
 	if !ok {
 		return Principal{}, ErrUnauthenticated
@@ -322,7 +342,7 @@ func (s *Service) session(ctx context.Context, w http.ResponseWriter, raw string
 			return Principal{}, errDisplayLapsed
 		}
 	}
-	if now.Sub(time.UnixMilli(row.LastSeenAt)) >= slideEvery {
+	if c, err := r.Cookie(sessionCookie); err != nil || c.Value != raw || now.Sub(time.UnixMilli(row.LastSeenAt)) >= slideEvery {
 		n, err := s.st.TouchDevice(ctx, db.TouchDeviceParams{Now: now.UnixMilli(), ExpiresAt: now.Add(sessionTTL).UnixMilli(), ID: row.ID})
 		if err != nil {
 			return Principal{}, err
@@ -330,7 +350,7 @@ func (s *Service) session(ctx context.Context, w http.ResponseWriter, raw string
 		if n == 0 {
 			return Principal{}, ErrUnauthenticated
 		}
-		s.setCookie(w, raw, int(sessionTTL.Seconds()))
+		s.setCookie(w, r, raw, int(sessionTTL.Seconds()))
 	}
 	return p, nil
 }
