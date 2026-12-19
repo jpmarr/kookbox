@@ -588,7 +588,8 @@ class _LegacyBoxState extends State<LegacyBox> {
         style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
         decoration: InputDecoration(
           isDense: true,
-          hintText: 'Mon-Fri;08:00-17:30;allow,2,60|;;allow',
+          hintText:
+              'Paste a legacy string, e.g. Mon-Fri;08:00-17:30;allow,2,60',
           errorText: _error,
         ),
         onChanged: (_) {

@@ -276,7 +276,7 @@ class _PolicySectionState extends ConsumerState<PolicySection> {
     ]..sort((a, b) => displayName(a).compareTo(displayName(b)));
     String nameOf(String id) => switch (people.where((p) => p.userId == id)) {
       final ps when ps.isNotEmpty => displayName(ps.first),
-      _ => members[id]?.name ?? id,
+      _ => members[id]?.name ?? (id == session.userId ? 'You' : id),
     };
     String roleOf(String id) =>
         people.where((p) => p.userId == id).firstOrNull?.role ?? '';
