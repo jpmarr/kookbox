@@ -35,6 +35,14 @@ func (ops *pendingOps) move(i int, e *Entry) {
 	*ops = append(*ops, pendingOp{kind: opMove, index: i, entry: e})
 }
 
+func (ops pendingOps) swap(old, e *Entry, kind opKind) {
+	for i := range ops {
+		if ops[i].entry == old {
+			ops[i].entry, ops[i].kind = e, kind
+		}
+	}
+}
+
 func (ops pendingOps) render(entry func(*Entry) *kookboxv1.QueueEntry) []*kookboxv1.QueueOp {
 	out := make([]*kookboxv1.QueueOp, len(ops))
 	for i, op := range ops {
@@ -61,6 +69,13 @@ type requestPlan struct {
 	exclude      []int64
 	doomed       []*Entry
 	gaps         []gap
+	fills        []fill
+}
+
+// fill is a separator drawn into a gap by artist.
+type fill struct {
+	entry  *Entry
+	artist int64
 }
 
 // gap is the slot just before entry before, which needs a filler not by artist; joined is the dropped request that held it, if any.
@@ -219,6 +234,7 @@ func (r *Room) fillGaps(ctx context.Context, p *requestPlan, after *rules.Item) 
 			p.replacedOps.move(i, sep)
 		} else {
 			p.replacedOps.insert(i, sep)
+			p.fills = append(p.fills, fill{entry: sep, artist: gaps[k].artist})
 		}
 	}
 	return nil
@@ -407,6 +423,9 @@ func (r *Room) place(ctx context.Context, p *requestPlan, after *rules.Item, e *
 	idx := pl.Index
 	if pl.NeedSeparator {
 		sep, err := r.separator(ctx, p, e.Track.ArtistID)
+		if err == nil && sep == nil {
+			sep, err = r.donorSeparator(ctx, p, e.Track.ArtistID)
+		}
 		if err != nil {
 			return err
 		}
@@ -419,6 +438,42 @@ func (r *Room) place(ctx context.Context, p *requestPlan, after *rules.Item, e *
 	p.up = inserted(p.up, idx, e)
 	p.requestedOps.insert(idx, e)
 	p.added = append(p.added, e)
+	return nil
+}
+
+// donorSeparator frees a separator drawn into a gap, not by artist, by refilling its gap with a fresh draw or a trailing filler.
+func (r *Room) donorSeparator(ctx context.Context, p *requestPlan, artist int64) (*Entry, error) {
+	for len(p.fills) > 0 {
+		f := p.fills[0]
+		p.fills = p.fills[1:]
+		if f.entry.Track.ArtistID == artist {
+			continue
+		}
+		sub, err := r.separator(ctx, p, f.artist)
+		if err != nil {
+			return nil, err
+		}
+		kind := opInsert
+		if sub == nil {
+			sub, kind = trailingFiller(p.up, f.artist), opMove
+		}
+		if sub == nil {
+			continue
+		}
+		p.up = without(p.up, sub)
+		p.up[slices.Index(p.up, f.entry)] = sub
+		p.replacedOps.swap(f.entry, sub, kind)
+		return f.entry, nil
+	}
+	return nil, nil
+}
+
+func trailingFiller(up []*Entry, notArtist int64) *Entry {
+	for _, e := range up[rules.RequestIndex(itemsOf(up)):] {
+		if e.Track.ArtistID != notArtist {
+			return e
+		}
+	}
 	return nil
 }
 
