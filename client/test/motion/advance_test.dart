@@ -272,6 +272,9 @@ void main() {
         expect((y - before[id]!).abs(), lessThan(12), reason: '$id jumped');
         before[id] = y;
       }
+      final req = tile(tester, 'req');
+      expect(req.top, greaterThanOrEqualTo(tile(tester, 'e').bottom - .5));
+      expect(tile(tester, 'f').top, greaterThanOrEqualTo(req.bottom - .5));
     }
     expect(frames, greaterThan(15), reason: 'the refill did not cut it short');
     await settle(tester);
@@ -295,10 +298,45 @@ void main() {
     await tester.pump();
     await tester.pump(frame * 12);
     final before = tile(tester, 'g').top;
+    final frameTop = rectOf(tester, const ValueKey('now-playing-frame')).top;
     push(track('e'));
     push(queueEvent('main', ++seq, [removeOp('e')]));
     await tester.pump();
     expect(tile(tester, 'g').top, closeTo(before, 12));
+    expect(
+      rectOf(tester, const ValueKey('now-playing-frame')).top,
+      closeTo(frameTop, .01),
+    );
+  });
+
+  testWidgets('the oldest played row fades out during the change', (
+    tester,
+  ) async {
+    await tester.pumpWidget(queue());
+    await warm(tester, 3);
+    push(track('d'));
+    push(queueEvent('main', ++seq, [removeOp('d')]));
+    await tester.pump();
+    await tester.pump(frame * 4);
+    expect(advancing(tester), isTrue);
+    expect(tile(tester, 'a').height, greaterThan(0));
+  });
+
+  testWidgets('a new entry promoted before it is drawn still changes', (
+    tester,
+  ) async {
+    await tester.pumpWidget(queue());
+    await warm(tester, 3);
+    push(track('d'));
+    push(queueEvent('main', ++seq, [removeOp('d')]));
+    await tester.pump();
+    await tester.pump(frame * 4);
+    push(queueEvent('main', ++seq, [insertOp(0, entry('x'))]));
+    push(track('x'));
+    push(queueEvent('main', ++seq, [removeOp('x')]));
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    expect(tile(tester, 'x').height, playing);
   });
 
   testWidgets('a second change mid-way lands every tile in order', (

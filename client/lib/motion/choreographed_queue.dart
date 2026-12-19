@@ -132,14 +132,15 @@ class _Advance {
     required this.u,
     required this.reduced,
     required this.leaving,
-  }) : slot = (start.tops[from]!, start.heights[from]!) {
+    (double, double)? slot,
+  }) : slot = slot ?? (start.tops[from]!, start.heights[from]!) {
     if (reduced) return;
     playing.partner = played..partner = playing;
     queued.partner = promoted..partner = queued;
   }
 
   final String from, to;
-  final _Geometry start;
+  _Geometry start;
   final (double, double) slot;
   _Geometry end;
   final Retarget<double> u;
@@ -177,6 +178,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
   _Advance? _adv;
   bool _advancing = false;
   _Geometry? _visible;
+  (double, double)? _frameDrawn;
   Map<String, double> _leaveTops = const {};
 
   MotionProfile get _p => _motion.profile;
@@ -374,10 +376,18 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
       return _absorb(adv, c);
     }
     final visible = _adv == null ? null : _visible;
+    final frame = _frameDrawn;
     _commit();
     if (!initial && widget.layerBuilder != null) {
       if (_advanceIn(c) case (final from, final to)) {
-        return _startAdvance(c, from, to, visible ?? _drawnGeometry());
+        final drawn = visible != null && visible.tops.containsKey(to);
+        return _startAdvance(
+          c,
+          from,
+          to,
+          drawn ? visible : _drawnGeometry(),
+          frame,
+        );
       }
     }
     final before = _before = from ?? visible?.tops ?? _tops();
@@ -478,11 +488,34 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
   void _retarget(_Advance adv, _Geometry visible) {
     final end = adv.end = _endGeometry();
     final g = adv.reduced ? 1.0 : adv.u.value.clamp(0.0, 1.0);
-    for (final MapEntry(key: id, value: to) in end.tops.entries) {
+    double rebase(double now, double to) =>
+        g >= 1 ? to : (now - g * to) / (1 - g);
+    final s = adv.start;
+    double? bottom;
+    for (final id in _flow) {
+      final to = end.tops[id];
+      if (to == null) continue;
+      final h = end.heights[id]!;
+      if (!s.tops.containsKey(id)) {
+        final now = bottom == null ? to : bottom + widget.gap;
+        s.tops[id] = rebase(now, to);
+        s.heights[id] = rebase(0, h);
+        bottom = now;
+        continue;
+      }
       final now = visible.tops[id];
-      if (now == null || !adv.start.tops.containsKey(id)) continue;
-      adv.start.tops[id] = g >= 1 ? to : (now - g * to) / (1 - g);
+      if (now == null) continue;
+      final height = visible.heights[id]!;
+      s.tops[id] = rebase(now, to);
+      if (id != adv.from && id != adv.to) s.heights[id] = rebase(height, h);
+      bottom = now + height;
     }
+    adv.start = _Geometry(
+      s.tops,
+      s.heights,
+      s.headerTop,
+      rebase(visible.extent, end.extent),
+    );
   }
 
   _Geometry _drawnGeometry() {
@@ -519,7 +552,13 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     return _Geometry(tops, heights, header, y);
   }
 
-  void _startAdvance(Choreography c, String from, String to, _Geometry start) {
+  void _startAdvance(
+    Choreography c,
+    String from,
+    String to,
+    _Geometry start,
+    (double, double)? slot,
+  ) {
     _leaveTops = start.tops;
     _advancing = true;
     try {
@@ -543,6 +582,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
       u: u,
       reduced: _p.reduced,
       leaving: leaving,
+      slot: slot,
     );
     u.animateTo(1, duration: _p.advance).then((ok) {
       if (ok && identical(_adv, adv)) {
@@ -575,6 +615,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
     if (adv == null) return;
     _adv = null;
     _visible = null;
+    _frameDrawn = null;
     adv.u.dispose();
     for (final id in adv.leaving) {
       final t = _tiles[id];
@@ -941,6 +982,8 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
       _ => 0,
     };
     final order = [
+      for (final id in adv.leaving)
+        if (_tiles.containsKey(id) && !_flow.contains(id)) id,
       for (final id in _flow)
         if (_tiles.containsKey(id)) id,
     ];
@@ -984,6 +1027,7 @@ class _ChoreographedQueueState extends State<ChoreographedQueue> {
       extent,
     );
     _drawn = _visible!.tops;
+    _frameDrawn = (frame.top, frame.height);
     _publishFrame(frame.top, frame.height);
 
     final extrasOpacity = u < timing.extrasOut
