@@ -14,6 +14,21 @@ import (
 type Layer struct {
 	Key   string  `json:"key"`
 	Alpha float64 `json:"alpha"`
+	Mix   *Mix    `json:"mix,omitempty"`
+}
+
+// Mix tints a layer's colour toward another token by T before it is painted.
+type Mix struct {
+	Key string  `json:"key"`
+	T   float64 `json:"t"`
+}
+
+func (l Layer) resolve(t Tokens) ColorLayer {
+	c := ColorLayer{Color: t[l.Key].Str, Alpha: l.Alpha}
+	if l.Mix != nil {
+		c.Mix = &ColorMix{t[l.Mix.Key].Str, l.Mix.T}
+	}
+	return c
 }
 
 // ContrastPair is text or a UI part (Fg) over Layers painted on the opaque Base, needing at least Min : 1.
@@ -40,16 +55,32 @@ func (p ContrastPair) validate(s *Schema) error {
 		if l.Alpha <= 0 || l.Alpha > 1 {
 			return fmt.Errorf("%s: alpha must be in (0, 1]", l.Key)
 		}
+		if l.Mix == nil {
+			continue
+		}
+		if sp, ok := s.Specs[l.Mix.Key]; !ok || sp.Type != Color {
+			return fmt.Errorf("%s: mix %s is not a colour token", l.Key, l.Mix.Key)
+		}
+		if l.Mix.T < 0 || l.Mix.T > 1 {
+			return fmt.Errorf("%s: mix t must be in [0, 1]", l.Key)
+		}
 	}
 	return nil
 }
 
 type rgb [3]float64
 
-// ColorLayer is a #AARRGGBB colour painted at an extra opacity.
+// ColorLayer is a #AARRGGBB colour, optionally tinted by Mix, painted at an extra opacity.
 type ColorLayer struct {
 	Color string
 	Alpha float64
+	Mix   *ColorMix
+}
+
+// ColorMix lerps a colour toward Color by T, channel by channel including alpha.
+type ColorMix struct {
+	Color string
+	T     float64
 }
 
 func parseARGB(s string) (a float64, c rgb) {
@@ -59,6 +90,14 @@ func parseARGB(s string) (a float64, c rgb) {
 
 func (l ColorLayer) over(under rgb) rgb {
 	a, c := parseARGB(l.Color)
+	if l.Mix != nil {
+		ma, mc := parseARGB(l.Mix.Color)
+		f := l.Mix.T
+		a += (ma - a) * f
+		for i := range c {
+			c[i] += (mc[i] - c[i]) * f
+		}
+	}
 	a *= l.Alpha
 	return rgb{c[0]*a + under[0]*(1-a), c[1]*a + under[1]*(1-a), c[2]*a + under[2]*(1-a)}
 }
@@ -78,7 +117,7 @@ func luminance(c rgb) float64 {
 func CompositeRatio(base string, layers []ColorLayer, fg ColorLayer) float64 {
 	alpha, opaque := parseARGB(base)
 	worst := math.Inf(1)
-	for _, under := range []rgb{opaque, ColorLayer{base, 1}.over(rgb{}), ColorLayer{base, 1}.over(rgb{1, 1, 1})} {
+	for _, under := range []rgb{opaque, ColorLayer{Color: base, Alpha: 1}.over(rgb{}), ColorLayer{Color: base, Alpha: 1}.over(rgb{1, 1, 1})} {
 		for _, l := range layers {
 			under = l.over(under)
 		}
@@ -95,9 +134,9 @@ func CompositeRatio(base string, layers []ColorLayer, fg ColorLayer) float64 {
 func (p ContrastPair) Ratio(t Tokens) float64 {
 	layers := make([]ColorLayer, len(p.Layers))
 	for i, l := range p.Layers {
-		layers[i] = ColorLayer{t[l.Key].Str, l.Alpha}
+		layers[i] = l.resolve(t)
 	}
-	return CompositeRatio(t[p.Base].Str, layers, ColorLayer{t[p.Fg.Key].Str, p.Fg.Alpha})
+	return CompositeRatio(t[p.Base].Str, layers, p.Fg.resolve(t))
 }
 
 // Failure is a pair below its minimum.

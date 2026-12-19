@@ -12,7 +12,7 @@ const _skinPresets = <String, Map<String, String?>>{
   'minimal': {
     'Default': null,
     'Ink': '{"color.accent": "#1F4FB8", "color.danger": "#B3141B"}',
-    'Forest': '{"color.accent": "#2E7D32", "radius.tile": 6}',
+    'Forest': '{"color.accent": "#2B752F", "radius.tile": 6}',
   },
 };
 

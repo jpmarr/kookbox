@@ -86,7 +86,7 @@ class NeoGelHero extends StatelessWidget {
           style: figtree(
             11.5,
             800,
-            Color.lerp(t.color(Tk.accent), t.color(Tk.onSurface), .45)!,
+            nowPlayingLabel.color(t),
           ).copyWith(letterSpacing: 1.8),
         ),
         const SizedBox(height: 5),

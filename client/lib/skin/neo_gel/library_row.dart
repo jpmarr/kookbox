@@ -99,14 +99,14 @@ class NeoGelLibraryRow extends StatelessWidget {
 
   double _pillsWidth(
     BuildContext context,
-    List<(String, Color, IconData?)> statuses,
+    List<(String, String, IconData?)> statuses,
   ) => statuses.fold(
     0.0,
     (w, s) =>
         w +
         23 +
         (s.$3 == null ? 0 : 14) +
-        textWidth(context, s.$1, figtree(10.5, 750, s.$2)),
+        textWidth(context, s.$1, figtree(10.5, 750, Colors.white)),
   );
 
   double _titleReserve(BuildContext context) =>
@@ -155,19 +155,19 @@ class NeoGelLibraryRow extends StatelessWidget {
     };
     final titleColour = banned ? t.color(Tk.danger) : t.color(Tk.onSurface);
     final statuses = [
-      if (d.isNew) ('New', t.color(Tk.accent), null),
-      if (d.queued case final q?) (q, t.color(NgTk.keep), Icons.queue_music),
-      if (d.banned case final b?) (b, t.color(Tk.danger), Icons.block),
+      if (d.isNew) ('New', Tk.accent, null),
+      if (d.queued case final q?) (q, NgTk.keep, Icons.queue_music),
+      if (d.banned case final b?) (b, Tk.danger, Icons.block),
     ];
     Widget? subtitle(bool fold) => fold && statuses.isNotEmpty
         ? Text.rich(
             TextSpan(
               children:
                   [
-                        for (final (label, colour, _) in statuses)
+                        for (final (label, key, _) in statuses)
                           TextSpan(
                             text: label,
-                            style: figtree(11.5, 750, colour),
+                            style: figtree(11.5, 750, t.color(key)),
                           ),
                         if (d.subtitle.isNotEmpty) TextSpan(text: d.subtitle),
                       ]
@@ -240,8 +240,8 @@ class NeoGelLibraryRow extends StatelessWidget {
                               ),
                             ),
                             if (!fold)
-                              for (final (label, colour, icon) in statuses)
-                                _Pill(label, colour, icon: icon),
+                              for (final (label, key, icon) in statuses)
+                                _Pill(label, key, icon: icon),
                           ],
                         );
                       },
@@ -279,32 +279,37 @@ class NeoGelLibraryRow extends StatelessWidget {
 }
 
 class _Pill extends StatelessWidget {
-  const _Pill(this.label, this.colour, {this.icon});
+  const _Pill(this.label, this.colourKey, {this.icon});
 
   final String label;
-  final Color colour;
+  final String colourKey;
   final IconData? icon;
 
   @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.only(left: 6),
-    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-    decoration: BoxDecoration(
-      color: colour.withValues(alpha: .16),
-      borderRadius: BorderRadius.circular(999),
-      border: Border.all(color: colour.withValues(alpha: .55)),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (icon != null) ...[
-          Icon(icon, size: 11, color: colour),
-          const SizedBox(width: 3),
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final colour = t.color(colourKey);
+    final ink = pillLabel(colourKey).color(t);
+    return Container(
+      margin: const EdgeInsets.only(left: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: colour.withValues(alpha: .16),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: colour.withValues(alpha: .55)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 11, color: ink),
+            const SizedBox(width: 3),
+          ],
+          Text(label, style: figtree(10.5, 750, ink)),
         ],
-        Text(label, style: figtree(10.5, 750, colour)),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 class _RequestButton extends StatelessWidget {

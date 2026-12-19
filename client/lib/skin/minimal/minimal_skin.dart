@@ -39,7 +39,7 @@ class MinimalSkin extends Skin {
       Tk.onSurface: const Color(0xFF151515),
       Tk.muted: const Color(0xFF5E5E5E),
       Tk.outline: const Color(0xFF151515),
-      Tk.accent: const Color(0xFFD7261E),
+      Tk.accent: const Color(0xFFC8231C),
       Tk.onAccent: const Color(0xFFFFFFFF),
       Tk.danger: const Color(0xFFB3141B),
       Tk.balloon: const Color(0xFF151515),
@@ -122,6 +122,22 @@ class MinimalSkin extends Skin {
     ContrastPair(
       'Accent highlights',
       fg: ContrastLayer(Tk.accent),
+      base: Tk.background,
+    ),
+    ContrastPair(
+      'Accent on surfaces',
+      fg: ContrastLayer(Tk.accent),
+      base: Tk.surface,
+    ),
+    ContrastPair(
+      'Accent on raised surfaces',
+      fg: ContrastLayer(Tk.accent),
+      base: Tk.surfaceAlt,
+    ),
+    ContrastPair(
+      'Accent on admin panels',
+      fg: ContrastLayer(Tk.accent),
+      layers: [ContrastLayer(Tk.onSurface, .06)],
       base: Tk.background,
     ),
     ContrastPair(

@@ -204,7 +204,7 @@
     "color.onSurface": "#FF151515",
     "color.muted": "#FF5E5E5E",
     "color.outline": "#FF151515",
-    "color.accent": "#FFD7261E",
+    "color.accent": "#FFC8231C",
     "color.onAccent": "#FFFFFFFF",
     "color.danger": "#FFB3141B",
     "color.balloon": "#FF151515",
@@ -292,6 +292,39 @@
         "key": "color.accent",
         "alpha": 1.0
       },
+      "base": "color.background",
+      "min": 4.5
+    },
+    {
+      "label": "Accent on surfaces",
+      "fg": {
+        "key": "color.accent",
+        "alpha": 1.0
+      },
+      "base": "color.surface",
+      "min": 4.5
+    },
+    {
+      "label": "Accent on raised surfaces",
+      "fg": {
+        "key": "color.accent",
+        "alpha": 1.0
+      },
+      "base": "color.surfaceAlt",
+      "min": 4.5
+    },
+    {
+      "label": "Accent on admin panels",
+      "fg": {
+        "key": "color.accent",
+        "alpha": 1.0
+      },
+      "layers": [
+        {
+          "key": "color.onSurface",
+          "alpha": 0.06
+        }
+      ],
       "base": "color.background",
       "min": 4.5
     },
