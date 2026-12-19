@@ -95,6 +95,7 @@ class _NeoGelBackgroundState extends ConsumerState<NeoGelBackground>
                   _motion,
                   () => _current,
                   level == FxLevel.full,
+                  level != FxLevel.off,
                 ),
         ),
       ),
@@ -111,6 +112,7 @@ class _ShaderBackground extends CustomPainter {
     this.motion,
     this.blobs,
     this.full,
+    this.animate,
   ) : super(repaint: repaint);
 
   final ui.FragmentShader shader;
@@ -119,9 +121,17 @@ class _ShaderBackground extends CustomPainter {
   final BlobMotion motion;
   final List<Color> Function() blobs;
   final bool full;
+  final bool animate;
+
+  BlobFrame _frame(double aspect) {
+    if (animate) return motion.sample(time.value, aspect);
+    motion.reset();
+    return (centres: BlobMotion.home(aspect), radii: BlobMotion.radii);
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
     shader
       ..setFloat(0, size.width)
       ..setFloat(1, size.height)
@@ -138,7 +148,7 @@ class _ShaderBackground extends CustomPainter {
       ..setFloat(i++, t.number(NgTk.grain))
       ..setFloat(i++, t.number(NgTk.scanline))
       ..setFloat(i++, full ? 1 : 0);
-    final frame = motion.sample(time.value, size.aspectRatio);
+    final frame = _frame(size.aspectRatio);
     for (final c in frame.centres) {
       shader
         ..setFloat(i++, c.dx)
@@ -152,7 +162,10 @@ class _ShaderBackground extends CustomPainter {
 
   @override
   bool shouldRepaint(_ShaderBackground old) =>
-      old.shader != shader || old.t != t || old.full != full;
+      old.shader != shader ||
+      old.t != t ||
+      old.full != full ||
+      old.animate != animate;
 }
 
 class _StaticBackground extends CustomPainter {

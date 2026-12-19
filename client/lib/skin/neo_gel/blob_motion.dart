@@ -8,6 +8,8 @@ class BlobMotion {
   static const timeScale = 0.06;
   static const maxStep = 0.05;
   static const radii = [0.13, 0.13, 0.14];
+  static const clearance = 0.12;
+  static const bound = 0.25;
 
   static List<Offset> home(double aspect) => [
     Offset(aspect * 0.08, 0.12),
@@ -25,7 +27,12 @@ class BlobMotion {
   List<Offset> _p = const [];
   List<Offset> _v = const [];
 
+  void reset() => _aspect = null;
+
   BlobFrame sample(double time, double aspect) {
+    if (!aspect.isFinite || aspect <= 0) {
+      return (centres: home(1), radii: radii);
+    }
     if (_aspect == null) {
       _p = home(aspect);
       _v = List.filled(3, Offset.zero);
@@ -48,8 +55,8 @@ class BlobMotion {
     final zone = keepOut(aspect);
     final hc = zone.center;
     final hw = Offset(
-      (zone.width / 2 + 0.12) * 1.3,
-      (zone.height / 2 + 0.12) * 1.3,
+      (zone.width / 2 + clearance) * 1.3,
+      (zone.height / 2 + clearance) * 1.3,
     );
     final force = <Offset>[];
     for (var i = 0; i < 3; i++) {
@@ -81,8 +88,8 @@ class BlobMotion {
     _p = [
       for (var i = 0; i < 3; i++)
         Offset(
-          (_p[i].dx + _v[i].dx * dt).clamp(-0.05, aspect + 0.05),
-          (_p[i].dy + _v[i].dy * dt).clamp(-0.05, 1.05),
+          (_p[i].dx + _v[i].dx * dt).clamp(-bound, aspect + bound),
+          (_p[i].dy + _v[i].dy * dt).clamp(-bound, 1 + bound),
         ),
     ];
   }
