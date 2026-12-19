@@ -1,6 +1,11 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/features/room/member_sheet.dart';
 import 'package:kookbox_client/features/room/room_menu.dart';
+import 'package:kookbox_client/features/room/room_shell.dart';
+import 'package:kookbox_client/skin/skin.dart';
 import 'package:kookbox_client/protocol/protocol.dart' show Result;
 import 'package:material_ui/material_ui.dart';
 
@@ -9,6 +14,13 @@ import '../support/fakes.dart';
 import '../support/skinned.dart';
 
 void main() {
+  setUpAll(() async {
+    final font = File('assets/fonts/Figtree-Variable.ttf').readAsBytesSync();
+    await (FontLoader(
+      'Figtree',
+    )..addFont(Future.value(ByteData.sublistView(font)))).load();
+  });
+
   void size(WidgetTester tester, Size s) {
     tester.view.physicalSize = s;
     tester.view.devicePixelRatio = 1;
@@ -62,6 +74,115 @@ void main() {
     });
   }
 
+  bool inline(WidgetTester tester) =>
+      (tester.getCenter(find.byKey(const Key('view-tabs'))).dy -
+              tester.getCenter(find.byKey(const Key('room-menu'))).dy)
+          .abs() <
+      4;
+
+  Future<double> cutoff(WidgetTester tester) async {
+    var w = 1000.0;
+    while (true) {
+      tester.view.physicalSize = Size(w - 1, 800);
+      await tester.pump();
+      if (!inline(tester)) break;
+      w--;
+    }
+    tester.view.physicalSize = Size(w, 800);
+    await tester.pump();
+    return w;
+  }
+
+  for (final skin in skinIds) {
+    testWidgets('$skin: the tabs drop only when the parts no longer fit', (
+      tester,
+    ) async {
+      size(tester, const Size(1000, 800));
+      final browser = await room(tester, skin: skin);
+      browser.transports.single.answer = (c) => Result();
+      final w = await cutoff(tester);
+      if (skin == 'neo-gel') expect(w, lessThan(700));
+      expect(inline(tester), isTrue);
+      final tabs = tester.getRect(find.byKey(const Key('view-tabs')));
+      final room_ = tester.getRect(find.byKey(const Key('room-name')));
+      final menu = tester.getRect(find.byKey(const Key('room-menu')));
+      expect(tabs.center.dx, closeTo(w / 2, 1));
+      expect(room_.right + 12, lessThanOrEqualTo(tabs.left + .5));
+      expect(tabs.right + 12, lessThanOrEqualTo(menu.left + .5));
+      expect(tester.takeException(), isNull);
+
+      for (final width in [w, w - 1]) {
+        tester.view.physicalSize = Size(width, 800);
+        await tester.pump();
+        final expected = inline(tester);
+        expect(expected, width == w);
+        for (final tab in [1, 2, 3, 0]) {
+          await tester.tap(
+            find
+                .descendant(
+                  of: find.byKey(const Key('view-tabs')),
+                  matching: find.byType(InkWell),
+                )
+                .at(tab),
+          );
+          await tester.pump(const Duration(milliseconds: 300));
+          await tester.pump(const Duration(milliseconds: 300));
+          expect(inline(tester), expected, reason: 'tab $tab at $width');
+        }
+      }
+    });
+
+    testWidgets('$skin: a long room name truncates before the tabs', (
+      tester,
+    ) async {
+      size(tester, const Size(1280, 800));
+      await pumpSkinned(
+        tester,
+        skin: skin,
+        RoomHeader(
+          roomId: 'the-very-long-saturday-night-kitchen-disco-karaoke-room',
+          name: 'jo',
+          tabs: TabBarData(
+            tabs: const [
+              (Icons.queue_music, 'Playlist'),
+              (Icons.library_music, 'Music'),
+              (Icons.people, 'Users'),
+              (Icons.bar_chart, 'Charts'),
+            ],
+            selected: 0,
+            onSelect: (_) {},
+          ),
+          menu: IconButton(
+            key: const Key('room-menu'),
+            onPressed: () {},
+            icon: const Icon(Icons.more_vert),
+          ),
+        ),
+      );
+      expect(inline(tester), isTrue);
+      final tabs = tester.getRect(find.byKey(const Key('view-tabs')));
+      final room_ = tester.getRect(find.byKey(const Key('room-name')));
+      expect(tabs.center.dx, closeTo(640, 1));
+      expect(room_.right + 12, lessThanOrEqualTo(tabs.left + .5));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('$skin: large text still lays the header out', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      size(tester, const Size(1280, 800));
+      await room(tester, skin: skin);
+      for (final width in [1280.0, 700.0, 390.0]) {
+        tester.view.physicalSize = Size(width, 800);
+        await tester.pump();
+        expect(tester.takeException(), isNull, reason: '$width');
+        final tabs = tester.getRect(find.byKey(const Key('view-tabs')));
+        expect(tabs.center.dx, closeTo(width / 2, 1), reason: '$width');
+        expect(tabs.width, lessThanOrEqualTo(width), reason: '$width');
+      }
+    });
+  }
+
   for (final skin in skinIds) {
     testWidgets('$skin: a listener\'s lone Request sits at the foot', (
       tester,
@@ -74,6 +195,21 @@ void main() {
       expect(request.right, greaterThan(390 - 90));
     });
   }
+
+  testWidgets('with Figtree, the tabs stay inline below the old 720 cutoff', (
+    tester,
+  ) async {
+    size(tester, const Size(721, 800));
+    await room(tester);
+    expect(inline(tester), isTrue);
+    tester.view.physicalSize = const Size(700, 800);
+    await tester.pump();
+    expect(inline(tester), isTrue);
+    expect(
+      tester.getCenter(find.byKey(const Key('view-tabs'))).dx,
+      closeTo(350, 1),
+    );
+  });
 
   testWidgets('a short landscape screen keeps the tabs on one row', (
     tester,
