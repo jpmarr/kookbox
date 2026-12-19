@@ -4,18 +4,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../protocol/protocol.dart';
 import '../../state/api.dart';
 import '../../state/providers.dart';
 import '../../skin/skin.dart';
 import '../../skin/skin_scope.dart';
+import 'spotify_import_sheet.dart';
 
-Future<void> showSpotifySettings(BuildContext context, String roomId) =>
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (_) => SpotifySettingsSheet(roomId: roomId),
-    );
+Future<void> showSpotifySettings(
+  BuildContext context,
+  String roomId, {
+  Future<Result> Function(Command)? send,
+}) => showModalBottomSheet<void>(
+  context: context,
+  showDragHandle: true,
+  isScrollControlled: true,
+  builder: (_) => SpotifySettingsSheet(roomId: roomId, send: send),
+);
 
 String spotifyLinkMessage(String result) => switch (result) {
   'linked' =>
@@ -68,9 +73,10 @@ class _SpotifyLinkResultState extends State<SpotifyLinkResult> {
 }
 
 class SpotifySettingsSheet extends ConsumerStatefulWidget {
-  const SpotifySettingsSheet({super.key, required this.roomId});
+  const SpotifySettingsSheet({super.key, required this.roomId, this.send});
 
   final String roomId;
+  final Future<Result> Function(Command)? send;
 
   @override
   ConsumerState<SpotifySettingsSheet> createState() =>
@@ -545,6 +551,27 @@ class _SpotifySettingsSheetState extends ConsumerState<SpotifySettingsSheet> {
             ),
         ],
       ),
+      if (s.linked && !s.relinkNeeded) ...[
+        const SizedBox(height: 8),
+        if (s.playlistsGranted)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: const Key('spotify-import'),
+              icon: const Icon(Icons.playlist_add),
+              label: const Text('Import a playlist into the library'),
+              onPressed: _busy
+                  ? null
+                  : () => showSpotifyImport(context, send: widget.send),
+            ),
+          )
+        else
+          Text(
+            'Link Spotify again to import your playlists into the library.',
+            key: const Key('spotify-playlists-relink'),
+            style: text.bodySmall,
+          ),
+      ],
       const Divider(height: 32),
     ];
   }

@@ -180,6 +180,7 @@ class SpotifyStatus {
     this.redirectUri = '',
     this.linkHere = false,
     this.linkFrom = '',
+    this.playlistsGranted = false,
   });
 
   final bool configured;
@@ -203,9 +204,88 @@ class SpotifyStatus {
   /// The origin to open Kookbox at to link Spotify.
   final String linkFrom;
 
+  /// Whether the link lets Kookbox read the account's playlists.
+  final bool playlistsGranted;
+
   bool expiresSoon(DateTime now) =>
       expiresAt != null &&
       expiresAt!.difference(now) < const Duration(days: 14);
+}
+
+class SpotifyPlaylist {
+  const SpotifyPlaylist({
+    required this.id,
+    required this.name,
+    this.owner = '',
+    this.collaborative = false,
+    this.tracks = 0,
+    this.importable = false,
+  });
+
+  final String id;
+  final String name;
+  final String owner;
+  final bool collaborative;
+  final int tracks;
+
+  /// Whether Spotify shares its tracks: the account owns it or collaborates on it.
+  final bool importable;
+}
+
+class SpotifyPlaylistPage {
+  const SpotifyPlaylistPage(this.playlists, {this.more = false});
+
+  final List<SpotifyPlaylist> playlists;
+  final bool more;
+}
+
+enum PlaylistImportState { idle, running, done, failed, cancelled }
+
+class PlaylistImport {
+  const PlaylistImport({
+    this.state = PlaylistImportState.idle,
+    this.playlist = '',
+    this.tags = const [],
+    this.total = 0,
+    this.done = 0,
+    this.added = 0,
+    this.existing = 0,
+    this.skipped = 0,
+    this.untagged = 0,
+    this.error = '',
+  });
+
+  factory PlaylistImport.fromJson(Map<Object?, Object?> m) => PlaylistImport(
+    state: PlaylistImportState.values.firstWhere(
+      (s) => s.name == m['state'],
+      orElse: () => PlaylistImportState.idle,
+    ),
+    playlist: m['playlist'] as String? ?? '',
+    tags: [
+      for (final t in m['tags'] as List? ?? const [])
+        if (t is String) t,
+    ],
+    total: (m['total'] as num?)?.toInt() ?? 0,
+    done: (m['done'] as num?)?.toInt() ?? 0,
+    added: (m['added'] as num?)?.toInt() ?? 0,
+    existing: (m['existing'] as num?)?.toInt() ?? 0,
+    skipped: (m['skipped'] as num?)?.toInt() ?? 0,
+    untagged: (m['untagged'] as num?)?.toInt() ?? 0,
+    error: m['error'] as String? ?? '',
+  );
+
+  final PlaylistImportState state;
+  final String playlist;
+  final List<String> tags;
+  final int total;
+  final int done;
+  final int added;
+  final int existing;
+  final int skipped;
+  final int untagged;
+  final String error;
+
+  bool get running => state == PlaylistImportState.running;
 }
 
 class RoomSpotify {
@@ -599,8 +679,48 @@ class KookboxApi {
       redirectUri: b['redirectUri'] as String? ?? '',
       linkHere: b['linkHere'] == true,
       linkFrom: b['linkFrom'] as String? ?? '',
+      playlistsGranted: b['playlistsGranted'] == true,
     );
   }
+
+  Future<SpotifyPlaylistPage> spotifyPlaylists({int offset = 0}) async {
+    final b = (await _call(
+      'GET',
+      '/api/spotify/playlists?offset=$offset',
+    )).body;
+    return SpotifyPlaylistPage([
+      for (final p in b['playlists'] as List? ?? const [])
+        if (p is Map)
+          SpotifyPlaylist(
+            id: p['id'] as String? ?? '',
+            name: p['name'] as String? ?? '',
+            owner: p['owner'] as String? ?? '',
+            collaborative: p['collaborative'] == true,
+            tracks: (p['tracks'] as num?)?.toInt() ?? 0,
+            importable: p['importable'] == true,
+          ),
+    ], more: b['more'] == true);
+  }
+
+  /// Starts importing a playlist, by id or link, tagging every track with [tags].
+  Future<PlaylistImport> importSpotifyPlaylist(
+    String playlist,
+    List<String> tags,
+  ) async => PlaylistImport.fromJson(
+    (await _call(
+      'POST',
+      '/api/spotify/imports',
+      {'playlist': playlist, 'tags': tags},
+      const {202},
+    )).body,
+  );
+
+  Future<PlaylistImport> spotifyImport() async => PlaylistImport.fromJson(
+    (await _call('GET', '/api/spotify/imports/current')).body,
+  );
+
+  Future<void> cancelSpotifyImport() =>
+      _call('DELETE', '/api/spotify/imports/current', null, const {204});
 
   Future<void> acknowledgeSpotifyTerms() =>
       _call('POST', '/api/spotify/terms', const {}, const {204});
