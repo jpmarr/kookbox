@@ -65,7 +65,7 @@ type Sink interface { Name() string; Run(ctx, subscribe Subscribe) error }
 | **Snapcast** | Sink | ✅ | Free | — | — | — | JSON-RPC; we write PCM over TCP | **MVP** (synced multi-room) |
 | Server sound card | Sink | ✅ | Free | — | — | — | oto/ALSA, or ffmpeg/aplay | **MVP-adjacent** (cheap) |
 | Chromecast | Sink | ✅ Default Media Receiver plays HTTP MP3/AAC/FLAC/Opus | Free | — | — | — | Cast protocol (go-chromecast) | **Post-MVP** |
-| Sonos (local UPnP) | Sink | ⚠ unofficial; `x-rincon-mp3radio://` with the room stream and concrete DIDL; plain http(s) or a wildcard MIME gives error 714 (2026) | Free | — | — | — | UPnP/SOAP | **Conditional go** (desk spike, [report](spikes/sonos-upnp.md)); live test pending |
+| Sonos (local UPnP) | Sink | ⚠ unofficial; `x-rincon-mp3radio://` with the room stream and concrete DIDL; plain http(s) or a wildcard MIME gives error 714 (2026) | Free | — | — | — | UPnP/SOAP | **Go** (live-tested on S2 98.1: the room stream plays unchanged, ~4 s delay; [report](spikes/sonos-upnp.md)) |
 | Sonos (official Control API) | Sink | ✅ but cloud only; `loadStreamUrl` only takes live streams; needs a public HTTPS URL in practice; sessions can't be auto-reclaimed | Free | Sonos account + app registration | — | — | Cloud REST | No-go for now |
 | AirPlay 2 | Sink | ✅ via an OwnTone sidecar (29.1.1, 2026) | Free | — | — | — | OwnTone API | **Later** |
 
