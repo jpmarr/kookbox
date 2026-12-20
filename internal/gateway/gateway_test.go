@@ -283,6 +283,7 @@ func TestInvalidCommands(t *testing.T) {
 		code kookboxv1.ErrorCode
 	}{
 		{&kookboxv1.Command{Kind: &kookboxv1.Command_Search{Search: &kookboxv1.Search{}}}, kookboxv1.ErrorCode_ERROR_CODE_INVALID},
+		{&kookboxv1.Command{Kind: &kookboxv1.Command_Ping{Ping: &kookboxv1.Ping{}}}, kookboxv1.ErrorCode_ERROR_CODE_INVALID},
 		{&kookboxv1.Command{Id: "unknown"}, kookboxv1.ErrorCode_ERROR_CODE_INVALID},
 		{&kookboxv1.Command{Id: "early", Kind: &kookboxv1.Command_Request{Request: &kookboxv1.Request{}}}, kookboxv1.ErrorCode_ERROR_CODE_INVALID},
 		{&kookboxv1.Command{Id: "noroom", Kind: &kookboxv1.Command_JoinRoom{JoinRoom: &kookboxv1.JoinRoom{RoomId: "nope"}}}, kookboxv1.ErrorCode_ERROR_CODE_INVALID},

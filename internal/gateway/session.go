@@ -248,7 +248,7 @@ func (s *session) read() {
 		if cmd == nil {
 			continue
 		}
-		if cmd.GetPing() != nil {
+		if cmd.GetPing() != nil && cmd.GetId() != "" {
 			s.reply(&kookboxv1.Result{CommandId: cmd.GetId(), Outcome: &kookboxv1.Result_Ping{Ping: &kookboxv1.PingResult{}}})
 			continue
 		}

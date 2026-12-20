@@ -130,6 +130,7 @@ class RoomConnection {
   bool _disposed = false;
   Timer? _liveness;
   bool _pinging = false;
+  bool _rejoinWhenAlive = false;
   int _authGen = 0;
   int _nextId = 0;
   final _pending = <String, Completer<Result>>{};
@@ -259,6 +260,10 @@ class RoomConnection {
   void _onFrame(Transport t, Uint8List data) {
     if (_transport != t || _disposed) return;
     if (_liveness != null) _armLiveness(t);
+    if (_rejoinWhenAlive) {
+      _rejoinWhenAlive = false;
+      _join(t);
+    }
     final Envelope env;
     try {
       env = Envelope.fromBuffer(data);
@@ -353,6 +358,7 @@ class RoomConnection {
     debugPrint('kookbox: dropping room link: $reason');
     _teardown(t);
     t.close(1000, reason);
+    _checkSession();
     if (retryNow) {
       _set(LinkStatus.reconnecting);
       start();
@@ -379,6 +385,7 @@ class RoomConnection {
     _liveness?.cancel();
     _liveness = null;
     _pinging = false;
+    _rejoinWhenAlive = false;
     unawaited(_frames?.cancel());
     _frames = null;
     for (final c in _pending.values) {
@@ -423,6 +430,7 @@ class RoomConnection {
         start();
       }
     } else if (_view.status == LinkStatus.live) {
+      _rejoinWhenAlive = true;
       _ping(t);
     }
   }

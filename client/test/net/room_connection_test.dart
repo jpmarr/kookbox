@@ -435,7 +435,14 @@ void main() {
       h.live(seq: 5);
       h.wakeups.add(null);
       h.flush();
-      expect(h.t.sent.last.hasPing(), isTrue);
+      final sent = h.t.sent.reversed.take(2).toList();
+      expect(sent.last.hasPing(), isTrue);
+      expect(
+        sent.first.joinRoom.lastSeq,
+        Int64(5),
+        reason: 'once alive, rejoin to refresh join-only state',
+      );
+      h.joined(epoch: 'e1', seq: 5, resumed: true);
       expect(h.status, LinkStatus.live);
       async.elapse(const Duration(seconds: 30));
       expect(h.transports, hasLength(1));
