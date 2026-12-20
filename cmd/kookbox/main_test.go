@@ -218,7 +218,7 @@ func TestOptionsFromEnv(t *testing.T) {
 		"KOOKBOX_PUBLIC_URL":      "box.example",
 		"KOOKBOX_JOIN_URL":        "ftp://box.example",
 		"KOOKBOX_TRUSTED_PROXIES": "nope",
-		"KOOKBOX_NAME_SERVICE":    "names.example",
+		"KOOKBOX_NAME_SERVICE":    "http://names.example",
 	} {
 		t.Run(key, func(t *testing.T) {
 			t.Setenv(key, bad)

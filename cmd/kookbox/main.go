@@ -311,8 +311,8 @@ func optionsFromEnv(addr string) (options, error) {
 		httpsAddr:       envOr("KOOKBOX_HTTPS_ADDR", ":8443"),
 	}
 	if svc := os.Getenv("KOOKBOX_NAME_SERVICE"); svc != "" && svc != "off" {
-		if u, err := url.Parse(svc); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return opts, fmt.Errorf("KOOKBOX_NAME_SERVICE: want off or http(s)://host[:port], got %q", svc)
+		if u, err := url.Parse(svc); err != nil || u.Host == "" || (u.Scheme != "https" && (u.Scheme != "http" || !isLocalhost(svc))) {
+			return opts, fmt.Errorf("KOOKBOX_NAME_SERVICE: want off, https://host or http://localhost:port, got %q", svc)
 		}
 		opts.nameService = svc
 	}

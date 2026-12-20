@@ -45,10 +45,10 @@ type creds struct {
 
 // Name is this install's https name and certificate.
 type Name struct {
-	cfg   Config
-	cache *certmagic.Cache
-	magic *certmagic.Config
-	http  *http.Client
+	cfg    Config
+	cache  *certmagic.Cache
+	magic  *certmagic.Config
+	http   *http.Client
 	manage func(context.Context, []string) error
 
 	mu        sync.Mutex
@@ -141,7 +141,7 @@ func (n *Name) tick(ctx context.Context) {
 	registered := n.creds.Secret != ""
 	n.mu.Unlock()
 	if !registered {
-		c, err := n.loadOrRegister(ctx)
+		c, fresh, err := n.loadOrRegister(ctx)
 		if err != nil {
 			n.warn("https name: can't register with the name service; phones join over http", "service", n.cfg.Service, "err", err)
 			return
@@ -149,11 +149,18 @@ func (n *Name) tick(ctx context.Context) {
 		n.mu.Lock()
 		n.creds = c
 		n.mu.Unlock()
+		// A new name must have its A record before certmagic looks it up, or resolvers cache NXDOMAIN.
+		if !fresh {
+			n.startManaging(ctx)
+		}
 	}
 	ip, ok := n.cfg.LANIP()
 	n.mu.Lock()
 	n.current = ip
 	stale := ok && ip != n.published
+	if stale {
+		n.published = netip.Addr{}
+	}
 	fqdn := n.creds.FQDN
 	n.mu.Unlock()
 	if !stale {
@@ -166,7 +173,13 @@ func (n *Name) tick(ctx context.Context) {
 	n.cfg.Log.Info("https name points at this computer", "name", fqdn, "ip", ip)
 	n.mu.Lock()
 	n.published = ip
-	start := !n.managing
+	n.mu.Unlock()
+	n.startManaging(ctx)
+}
+
+func (n *Name) startManaging(ctx context.Context) {
+	n.mu.Lock()
+	start, fqdn := !n.managing, n.creds.FQDN
 	n.managing = true
 	n.mu.Unlock()
 	if start {
@@ -186,17 +199,33 @@ func (n *Name) warn(msg string, args ...any) {
 	n.cfg.Log.Warn(msg, args...)
 }
 
-func (n *Name) loadOrRegister(ctx context.Context) (creds, error) {
-	var c creds
+func (n *Name) loadOrRegister(ctx context.Context) (c creds, fresh bool, err error) {
 	path := filepath.Join(n.cfg.Dir, "httpsname.json")
 	if b, err := os.ReadFile(path); err == nil {
 		if err := json.Unmarshal(b, &c); err != nil || c.Secret == "" || c.FQDN == "" {
-			return creds{}, fmt.Errorf("%s is unreadable; delete it to register a new name", path)
+			return creds{}, false, fmt.Errorf("%s is unreadable; delete it to register a new name", path)
 		}
-		return c, nil
+		return c, false, nil
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return creds{}, err
+		return creds{}, false, err
 	}
+	c, err = n.register(ctx)
+	if err != nil {
+		return creds{}, false, err
+	}
+	b, _ := json.Marshal(c)
+	if err := os.MkdirAll(n.cfg.Dir, 0o700); err != nil {
+		return creds{}, false, err
+	}
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		return creds{}, false, err
+	}
+	n.cfg.Log.Info("https name registered", "name", c.FQDN)
+	return c, true, nil
+}
+
+func (n *Name) register(ctx context.Context) (creds, error) {
+	var c creds
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, n.endpoint("/v1/register"), nil)
 	if err != nil {
 		return c, err
@@ -215,14 +244,6 @@ func (n *Name) loadOrRegister(ctx context.Context) (creds, error) {
 	if c.Label == "" || c.FQDN == "" || c.Secret == "" {
 		return creds{}, errors.New("register: incomplete reply")
 	}
-	b, _ := json.Marshal(c)
-	if err := os.MkdirAll(n.cfg.Dir, 0o700); err != nil {
-		return creds{}, err
-	}
-	if err := os.WriteFile(path, b, 0o600); err != nil {
-		return creds{}, err
-	}
-	n.cfg.Log.Info("https name registered", "name", c.FQDN)
 	return c, nil
 }
 
