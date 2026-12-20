@@ -34,10 +34,10 @@ func main() {
 		dns:   &route53DNS{r53: route53.NewFromConfig(cfg), zoneID: os.Getenv("ZONE_ID")},
 		now:   time.Now,
 	}
-	lambda.Start(newHandler(s, os.Getenv("ORIGIN_SECRET")))
+	lambda.Start(newHandler(s))
 }
 
-func newHandler(s *service, originSecret string) func(context.Context, json.RawMessage) (any, error) {
+func newHandler(s *service) func(context.Context, json.RawMessage) (any, error) {
 	h := s.handler()
 	return func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var sweep struct{ Sweep bool }
@@ -47,9 +47,6 @@ func newHandler(s *service, originSecret string) func(context.Context, json.RawM
 		var req events.LambdaFunctionURLRequest
 		if err := json.Unmarshal(raw, &req); err != nil {
 			return nil, err
-		}
-		if req.Headers["x-origin-verify"] != originSecret {
-			return events.LambdaFunctionURLResponse{StatusCode: http.StatusForbidden}, nil
 		}
 		r, err := toHTTP(ctx, req)
 		if err != nil {

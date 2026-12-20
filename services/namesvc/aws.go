@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -85,7 +86,7 @@ func (d *dynamoStore) touch(ctx context.Context, label, ip string, now time.Time
 	return err
 }
 
-func (d *dynamoStore) countRegistration(ctx context.Context, src string, limit int, now time.Time) (bool, error) {
+func (d *dynamoStore) count(ctx context.Context, src string, limit int, now time.Time) (bool, error) {
 	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
 		TableName:                 &d.table,
 		Key:                       key("rl#" + src + "#" + now.UTC().Format(time.DateOnly)),
@@ -100,12 +101,12 @@ func (d *dynamoStore) countRegistration(ctx context.Context, src string, limit i
 	return err == nil, err
 }
 
-func (d *dynamoStore) unusedSince(ctx context.Context, cutoff time.Time) (map[string]install, error) {
+func (d *dynamoStore) all(ctx context.Context) (map[string]install, error) {
 	found := map[string]install{}
 	p := dynamodb.NewScanPaginator(d.db, &dynamodb.ScanInput{
 		TableName:                 &d.table,
-		FilterExpression:          aws.String("begins_with(pk, :p) AND lastSeen < :cut"),
-		ExpressionAttributeValues: map[string]ddb.AttributeValue{":p": str(labelPrefix), ":cut": num(cutoff.Unix())},
+		FilterExpression:          aws.String("begins_with(pk, :p)"),
+		ExpressionAttributeValues: map[string]ddb.AttributeValue{":p": str(labelPrefix)},
 	})
 	for p.HasMorePages() {
 		page, err := p.NextPage(ctx)
@@ -147,8 +148,7 @@ type route53DNS struct {
 	zoneID string
 }
 
-// change waits for INSYNC, as Let's Encrypt validates as soon as we reply. Only
-// the sweep deletes A records, and nothing waits on those.
+// change waits for INSYNC after an upsert, as Let's Encrypt validates as soon as we reply.
 func (d *route53DNS) change(ctx context.Context, del bool, name, typ, value string) error {
 	action := r53.ChangeActionUpsert
 	if del {
@@ -171,7 +171,7 @@ func (d *route53DNS) change(ctx context.Context, del bool, name, typ, value stri
 	if err != nil {
 		return fmt.Errorf("route53 %s %s %s: %w", action, typ, name, err)
 	}
-	if del && typ == "A" {
+	if del {
 		return nil
 	}
 	start := time.Now()
@@ -182,4 +182,24 @@ func (d *route53DNS) change(ctx context.Context, del bool, name, typ, value stri
 	}
 	log.Printf("route53 %s %s %s %s (in sync after %s)", action, typ, name, value, time.Since(start).Round(time.Second))
 	return nil
+}
+
+func (d *route53DNS) list(ctx context.Context) ([]record, error) {
+	var recs []record
+	p := route53.NewListResourceRecordSetsPaginator(d.r53, &route53.ListResourceRecordSetsInput{HostedZoneId: &d.zoneID})
+	for p.HasMorePages() {
+		page, err := p.NextPage(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, rs := range page.ResourceRecordSets {
+			if rs.AliasTarget != nil {
+				continue
+			}
+			for _, rr := range rs.ResourceRecords {
+				recs = append(recs, record{name: strings.TrimSuffix(aws.ToString(rs.Name), "."), typ: string(rs.Type), value: aws.ToString(rr.Value)})
+			}
+		}
+	}
+	return recs, nil
 }

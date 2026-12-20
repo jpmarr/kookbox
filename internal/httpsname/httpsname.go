@@ -5,7 +5,9 @@ package httpsname
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -233,7 +235,7 @@ func (n *Name) loadOrRegister(ctx context.Context) (c creds, fresh bool, err err
 
 func (n *Name) register(ctx context.Context) (creds, error) {
 	var c creds
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, n.endpoint("/v1/register"), nil)
+	req, err := newRequest(ctx, http.MethodPost, n.endpoint("/v1/register"), nil)
 	if err != nil {
 		return c, err
 	}
@@ -260,14 +262,25 @@ var errUnauthorized = errors.New("unauthorized")
 
 func (n *Name) endpoint(path string) string { return strings.TrimSuffix(n.cfg.Service, "/") + path }
 
+// newRequest sends the body's SHA-256, which the service's CloudFront origin signing requires.
+func newRequest(ctx context.Context, method, url string, body []byte) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, method, url, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(body)
+	req.Header.Set("X-Amz-Content-Sha256", hex.EncodeToString(sum[:]))
+	return req, nil
+}
+
 func (n *Name) do(ctx context.Context, method, path string, body any) error {
 	b, _ := json.Marshal(body)
-	req, err := http.NewRequestWithContext(ctx, method, n.endpoint(path), bytes.NewReader(b))
+	req, err := newRequest(ctx, method, n.endpoint(path), b)
 	if err != nil {
 		return err
 	}
 	n.mu.Lock()
-	req.Header.Set("Authorization", "Bearer "+n.creds.Label+":"+n.creds.Secret)
+	req.Header.Set("Kookbox-Name-Auth", n.creds.Label+":"+n.creds.Secret)
 	n.mu.Unlock()
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := n.http.Do(req)

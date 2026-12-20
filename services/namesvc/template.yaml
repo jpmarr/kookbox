@@ -7,7 +7,6 @@ Parameters:
     Default: kookbox.direct
   ZoneId:
     Type: AWS::Route53::HostedZone::Id
-    Default: Z06084532GN0QWTR6UUT4
   ApiName:
     Type: String
     Default: api.kookbox.direct
@@ -18,6 +17,12 @@ Parameters:
     Type: String
   CodeKey:
     Type: String
+  BudgetEmail:
+    Type: String
+    Default: ""
+
+Conditions:
+  HasBudget: !Not [!Equals [!Ref BudgetEmail, ""]]
 
 Resources:
   Table:
@@ -55,8 +60,18 @@ Resources:
             Version: "2012-10-17"
             Statement:
               - Effect: Allow
-                Action: [route53:ChangeResourceRecordSets, route53:ListResourceRecordSets]
+                Action: route53:ListResourceRecordSets
                 Resource: !Sub arn:aws:route53:::hostedzone/${ZoneId}
+              - Effect: Allow
+                Action: route53:ChangeResourceRecordSets
+                Resource: !Sub arn:aws:route53:::hostedzone/${ZoneId}
+                Condition:
+                  ForAllValues:StringEquals:
+                    route53:ChangeResourceRecordSetsRecordTypes: [A, TXT]
+                  ForAllValues:StringLike:
+                    route53:ChangeResourceRecordSetsNormalizedRecordNames:
+                      - !Sub "????????.${Zone}"
+                      - !Sub "_acme-challenge.????????.${Zone}"
               - Effect: Allow
                 Action: route53:GetChange
                 Resource: arn:aws:route53:::change/*
@@ -78,6 +93,7 @@ Resources:
       Handler: bootstrap
       MemorySize: 128
       Timeout: 55
+      ReservedConcurrentExecutions: 10
       Role: !GetAtt Role.Arn
       Code: { S3Bucket: !Ref CodeBucket, S3Key: !Ref CodeKey }
       Environment:
@@ -86,30 +102,40 @@ Resources:
           ZONE_ID: !Ref ZoneId
           TABLE: !Ref Table
           ABUSE_CONTACT: !Ref AbuseContact
-          ORIGIN_SECRET: !Select [2, !Split ["/", !Ref AWS::StackId]]
       Tags: [{ Key: app, Value: kookbox-namesvc }]
 
   FunctionUrl:
     Type: AWS::Lambda::Url
     Properties:
       TargetFunctionArn: !Ref Function
-      AuthType: NONE
+      AuthType: AWS_IAM
 
-  UrlPermission:
+  CloudFrontUrlPermission:
     Type: AWS::Lambda::Permission
     Properties:
       FunctionName: !Ref Function
       Action: lambda:InvokeFunctionUrl
-      Principal: "*"
-      FunctionUrlAuthType: NONE
+      Principal: cloudfront.amazonaws.com
+      SourceArn: !Sub arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}
+      FunctionUrlAuthType: AWS_IAM
 
-  UrlInvokePermission:
+  CloudFrontInvokePermission:
     Type: AWS::Lambda::Permission
     Properties:
       FunctionName: !Ref Function
       Action: lambda:InvokeFunction
-      Principal: "*"
+      Principal: cloudfront.amazonaws.com
+      SourceArn: !Sub arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}
       InvokedViaFunctionUrl: true
+
+  OriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: kookbox-namesvc
+        OriginAccessControlOriginType: lambda
+        SigningBehavior: always
+        SigningProtocol: sigv4
 
   Certificate:
     Type: AWS::CertificateManager::Certificate
@@ -129,7 +155,7 @@ Resources:
         QueryStringsConfig: { QueryStringBehavior: none }
         HeadersConfig:
           HeaderBehavior: whitelist
-          Headers: [CloudFront-Viewer-Address, Content-Type]
+          Headers: [CloudFront-Viewer-Address, Content-Type, Kookbox-Name-Auth, X-Amz-Content-Sha256]
 
   Distribution:
     Type: AWS::CloudFront::Distribution
@@ -147,13 +173,11 @@ Resources:
         Origins:
           - Id: lambda
             DomainName: !Select [2, !Split ["/", !GetAtt FunctionUrl.FunctionUrl]]
+            OriginAccessControlId: !Ref OriginAccessControl
             CustomOriginConfig:
               OriginProtocolPolicy: https-only
               OriginSSLProtocols: [TLSv1.2]
               OriginReadTimeout: 60
-            OriginCustomHeaders:
-              - HeaderName: X-Origin-Verify
-                HeaderValue: !Select [2, !Split ["/", !Ref AWS::StackId]]
         DefaultCacheBehavior:
           TargetOriginId: lambda
           ViewerProtocolPolicy: https-only
@@ -173,6 +197,31 @@ Resources:
         - Name: !Ref ApiName
           Type: AAAA
           AliasTarget: { DNSName: !GetAtt Distribution.DomainName, HostedZoneId: Z2FDTNDATAQYW2 }
+
+  CaaRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref ZoneId
+      Name: !Ref Zone
+      Type: CAA
+      TTL: "3600"
+      ResourceRecords: ['0 issue "letsencrypt.org"', '0 issue "amazon.com"']
+
+  Budget:
+    Type: AWS::Budgets::Budget
+    Condition: HasBudget
+    Properties:
+      Budget:
+        BudgetName: kookbox-namesvc
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: 10, Unit: USD }
+        CostFilters: { TagKeyValue: ["user:app$kookbox-namesvc"] }
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 80 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref BudgetEmail }]
+        - Notification: { NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref BudgetEmail }]
 
   SweepRule:
     Type: AWS::Events::Rule

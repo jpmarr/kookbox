@@ -43,7 +43,7 @@ func (f *fakeStore) touch(_ context.Context, label, ip string, now time.Time) er
 	return nil
 }
 
-func (f *fakeStore) countRegistration(_ context.Context, src string, limit int, _ time.Time) (bool, error) {
+func (f *fakeStore) count(_ context.Context, src string, limit int, _ time.Time) (bool, error) {
 	if f.counts[src] >= limit {
 		return false, nil
 	}
@@ -51,14 +51,12 @@ func (f *fakeStore) countRegistration(_ context.Context, src string, limit int, 
 	return true, nil
 }
 
-func (f *fakeStore) unusedSince(_ context.Context, cutoff time.Time) (map[string]install, error) {
-	old := map[string]install{}
+func (f *fakeStore) all(context.Context) (map[string]install, error) {
+	all := map[string]install{}
 	for l, in := range f.installs {
-		if in.LastSeen.Before(cutoff) {
-			old[l] = in
-		}
+		all[l] = in
 	}
-	return old, nil
+	return all, nil
 }
 
 func (f *fakeStore) remove(_ context.Context, label string) error {
@@ -66,9 +64,22 @@ func (f *fakeStore) remove(_ context.Context, label string) error {
 	return nil
 }
 
-type fakeDNS struct{ records map[string]string }
+type fakeDNS struct {
+	records map[string]string
+	changes int
+}
+
+func (f *fakeDNS) list(context.Context) ([]record, error) {
+	var recs []record
+	for k, v := range f.records {
+		typ, name, _ := strings.Cut(k, " ")
+		recs = append(recs, record{name: name, typ: typ, value: v})
+	}
+	return recs, nil
+}
 
 func (f *fakeDNS) change(_ context.Context, del bool, name, typ, value string) error {
+	f.changes++
 	k := typ + " " + name
 	if del {
 		if f.records[k] != value {
@@ -94,18 +105,17 @@ func newHarness(t *testing.T) *harness {
 		dns: &fakeDNS{records: map[string]string{}}, now: time.Unix(1_800_000_000, 0)}
 	s := &service{zone: "example.test", abuse: "abuse@example.test", store: h.store, dns: h.dns,
 		now: func() time.Time { return h.now }}
-	h.call = newHandler(s, "origin-secret")
+	h.call = newHandler(s)
 	return h
 }
 
 func (h *harness) do(method, path, auth, body, viewer string) events.LambdaFunctionURLResponse {
 	h.t.Helper()
-	req := events.LambdaFunctionURLRequest{RawPath: path, Body: body,
-		Headers: map[string]string{"x-origin-verify": "origin-secret"}}
+	req := events.LambdaFunctionURLRequest{RawPath: path, Body: body, Headers: map[string]string{}}
 	req.RequestContext.HTTP.Method = method
 	req.RequestContext.HTTP.SourceIP = "130.176.0.1"
 	if auth != "" {
-		req.Headers["authorization"] = "Bearer " + auth
+		req.Headers["kookbox-name-auth"] = auth
 	}
 	if viewer != "" {
 		req.Headers["cloudfront-viewer-address"] = viewer
@@ -134,6 +144,8 @@ func (h *harness) register(viewer string) (label, auth string) {
 	return reg.Label, reg.Label + ":" + reg.Secret
 }
 
+const token = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJ0123-_x"
+
 func TestRegisterSetAAndACME(t *testing.T) {
 	h := newHarness(t)
 	label, auth := h.register("203.0.113.5:4000")
@@ -148,15 +160,24 @@ func TestRegisterSetAAndACME(t *testing.T) {
 		t.Errorf("stored ip = %q", h.store.installs[label].IP)
 	}
 
+	h.now = h.now.Add(time.Hour)
+	changes := h.dns.changes
+	if res := h.do(http.MethodPut, "/v1/a", auth, `{"ip":"192.168.1.20"}`, ""); res.StatusCode != http.StatusNoContent {
+		t.Fatalf("same A: %d %s", res.StatusCode, res.Body)
+	}
+	if h.dns.changes != changes || !h.store.installs[label].LastSeen.Equal(h.now) {
+		t.Errorf("same A: %d DNS changes, lastSeen %v", h.dns.changes-changes, h.store.installs[label].LastSeen)
+	}
+
 	txt := "TXT _acme-challenge." + label + ".example.test"
-	if res := h.do(http.MethodPut, "/v1/acme", auth, `{"value":"tok"}`, ""); res.StatusCode != http.StatusNoContent {
+	if res := h.do(http.MethodPut, "/v1/acme", auth, `{"value":"`+token+`"}`, ""); res.StatusCode != http.StatusNoContent {
 		t.Fatalf("put acme: %d", res.StatusCode)
 	}
-	if h.dns.records[txt] != `"tok"` {
+	if h.dns.records[txt] != `"`+token+`"` {
 		t.Errorf("TXT = %q", h.dns.records[txt])
 	}
 	for range 2 {
-		if res := h.do(http.MethodDelete, "/v1/acme", auth, `{"value":"tok"}`, ""); res.StatusCode != http.StatusNoContent {
+		if res := h.do(http.MethodDelete, "/v1/acme", auth, `{"value":"`+token+`"}`, ""); res.StatusCode != http.StatusNoContent {
 			t.Fatalf("delete acme: %d", res.StatusCode)
 		}
 	}
@@ -180,7 +201,11 @@ func TestRejectsBadAuthAndValues(t *testing.T) {
 		{http.MethodPut, "/v1/a", auth, `{"ip":"127.0.0.1"}`, http.StatusBadRequest},
 		{http.MethodPut, "/v1/a", auth, `{"ip":"fd00::1"}`, http.StatusBadRequest},
 		{http.MethodPut, "/v1/acme", auth, `{"value":""}`, http.StatusBadRequest},
-		{http.MethodPut, "/v1/acme", auth, `{"value":"a\" b"}`, http.StatusBadRequest},
+		{http.MethodPut, "/v1/acme", auth, `{"value":"tok"}`, http.StatusBadRequest},
+		{http.MethodPut, "/v1/acme", auth, `{"value":"` + token[1:] + `"}`, http.StatusBadRequest},
+		{http.MethodPut, "/v1/acme", auth, `{"value":"` + token + `x"}`, http.StatusBadRequest},
+		{http.MethodPut, "/v1/acme", auth, `{"value":"` + token[1:] + `+"}`, http.StatusBadRequest},
+		{http.MethodPut, "/v1/acme", auth, `{"value":"` + token[1:] + `/"}`, http.StatusBadRequest},
 	}
 	for _, c := range cases {
 		if res := h.do(c.method, c.path, c.auth, c.body, ""); res.StatusCode != c.want {
@@ -192,7 +217,7 @@ func TestRejectsBadAuthAndValues(t *testing.T) {
 	}
 }
 
-func TestRegistrationRateLimitPerViewer(t *testing.T) {
+func TestRegistrationRateLimits(t *testing.T) {
 	h := newHarness(t)
 	for range regsPerIPPerDay {
 		h.register("203.0.113.5:4000")
@@ -205,20 +230,52 @@ func TestRegistrationRateLimitPerViewer(t *testing.T) {
 	for i := range regsPerIPPerDay {
 		h.register(fmt.Sprintf("2001:db8:1:2::%x:443", i+1))
 	}
-	if res := h.do(http.MethodPost, "/v1/register", "", "", "2001:db8:1:2:ffff::1:443"); res.StatusCode != http.StatusTooManyRequests {
-		t.Errorf("same IPv6 /64 over the limit: got %d", res.StatusCode)
+	if res := h.do(http.MethodPost, "/v1/register", "", "", "2001:db8:1:ff::1:443"); res.StatusCode != http.StatusTooManyRequests {
+		t.Errorf("same IPv6 /56 over the limit: got %d", res.StatusCode)
+	}
+	h.register("2001:db8:1:100::1:443")
+
+	for i := len(h.store.installs); i < regsPerDay; i++ {
+		h.register(fmt.Sprintf("198.51.100.%d:4000", i))
+	}
+	if res := h.do(http.MethodPost, "/v1/register", "", "", "192.0.2.1:4000"); res.StatusCode != http.StatusTooManyRequests {
+		t.Errorf("over the global limit: got %d", res.StatusCode)
 	}
 }
 
-func TestSweepRemovesUnusedNames(t *testing.T) {
+func TestWriteRateLimitPerName(t *testing.T) {
+	h := newHarness(t)
+	_, auth := h.register("")
+	_, other := h.register("")
+	for i := range writesPerNamePerDay {
+		if res := h.do(http.MethodPut, "/v1/a", auth, `{"ip":"10.0.0.2"}`, ""); res.StatusCode != http.StatusNoContent {
+			t.Fatalf("write %d: %d", i, res.StatusCode)
+		}
+	}
+	if res := h.do(http.MethodPut, "/v1/a", auth, `{"ip":"10.0.0.2"}`, ""); res.StatusCode != http.StatusTooManyRequests {
+		t.Errorf("over the limit: got %d", res.StatusCode)
+	}
+	if res := h.do(http.MethodPut, "/v1/a", other, `{"ip":"10.0.0.2"}`, ""); res.StatusCode != http.StatusNoContent {
+		t.Errorf("another name: got %d", res.StatusCode)
+	}
+}
+
+func TestSweepCleansTheZone(t *testing.T) {
 	h := newHarness(t)
 	stale, staleAuth := h.register("")
 	h.do(http.MethodPut, "/v1/a", staleAuth, `{"ip":"10.0.0.2"}`, "")
 	never, _ := h.register("")
+	h.dns.records["A abcdefgh.example.test"] = "10.0.0.9"
+	h.dns.records["A api.example.test"] = "10.0.0.8"
+	h.dns.records["TXT example.test"] = `"keep"`
 	h.now = h.now.Add(60 * 24 * time.Hour)
 	live, liveAuth := h.register("")
 	h.do(http.MethodPut, "/v1/a", liveAuth, `{"ip":"10.0.0.3"}`, "")
+	h.do(http.MethodPut, "/v1/acme", liveAuth, `{"value":"`+token+`"}`, "")
+	fresh, freshAuth := h.register("")
 	h.now = h.now.Add(31 * 24 * time.Hour)
+	h.do(http.MethodPut, "/v1/acme", freshAuth, `{"value":"`+token+`"}`, "")
+	h.now = h.now.Add(time.Minute)
 
 	if _, err := h.call(context.Background(), json.RawMessage(`{"sweep":true}`)); err != nil {
 		t.Fatal(err)
@@ -228,27 +285,22 @@ func TestSweepRemovesUnusedNames(t *testing.T) {
 			t.Errorf("%s not removed", l)
 		}
 	}
-	if _, ok := h.dns.records["A "+stale+".example.test"]; ok {
-		t.Error("stale A record not deleted")
+	want := map[string]string{
+		"A " + live + ".example.test":                    "10.0.0.3",
+		"TXT _acme-challenge." + fresh + ".example.test": `"` + token + `"`,
+		"A api.example.test":                             "10.0.0.8",
+		"TXT example.test":                               `"keep"`,
 	}
-	if _, ok := h.store.installs[live]; !ok || h.dns.records["A "+live+".example.test"] != "10.0.0.3" {
+	if fmt.Sprint(h.dns.records) != fmt.Sprint(want) {
+		t.Errorf("records after sweep:\n got %v\nwant %v", h.dns.records, want)
+	}
+	if _, ok := h.store.installs[live]; !ok {
 		t.Error("live name removed")
 	}
 }
 
-func TestRequiresOriginSecretAndServesAbout(t *testing.T) {
+func TestServesAbout(t *testing.T) {
 	h := newHarness(t)
-	req := events.LambdaFunctionURLRequest{RawPath: "/v1/register"}
-	req.RequestContext.HTTP.Method = http.MethodPost
-	raw, _ := json.Marshal(req)
-	out, err := h.call(context.Background(), raw)
-	if err != nil || out.(events.LambdaFunctionURLResponse).StatusCode != http.StatusForbidden {
-		t.Errorf("without origin secret: %v %v", out, err)
-	}
-	if len(h.store.installs) != 0 {
-		t.Error("registered without origin secret")
-	}
-
 	res := h.do(http.MethodGet, "/", "", "", "")
 	if res.StatusCode != http.StatusOK || !strings.Contains(res.Body, "abuse@example.test") || !strings.Contains(res.Body, "publishes in DNS") {
 		t.Errorf("about: %d %q", res.StatusCode, res.Body)

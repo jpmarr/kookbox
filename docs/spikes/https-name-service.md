@@ -59,7 +59,7 @@ Limits to know about:
 - A zone holds 10,000 records by default. Each install uses one, plus a short-lived TXT. Beyond that the limit can be raised, for a small per-record fee.
 
 **What the user owns:**
-- the domain: `kookbox.direct` is bought, and its DNS is on Route 53 zone `Z06084532GN0QWTR6UUT4`. The Public Suffix List requires more than two years left on the registration, so renew it to 2+ years before applying;
+- the domain: `kookbox.direct` is bought, and its DNS is on Route 53 zone `Z06084532GN0QWTR6UUT4`. It was paid for 3 years at registration, which meets the Public Suffix List's requirement of more than two years left;
 - the AWS account and a deploy role;
 - an abuse contact address (for the PSL entry and the site);
 - a privacy line: "the name service sees your public IP when you register and your server's LAN IP, which it publishes in DNS";

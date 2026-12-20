@@ -1,13 +1,16 @@
 package httpsname
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -34,15 +37,23 @@ type fakeService struct {
 
 func (f *fakeService) handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /v1/register", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("POST /v1/register", func(w http.ResponseWriter, r *http.Request) {
+		if !bodyHashed(r) {
+			http.Error(w, "unsigned payload", http.StatusForbidden)
+			return
+		}
 		f.mu.Lock()
 		f.registers++
 		f.mu.Unlock()
 		_ = json.NewEncoder(w).Encode(creds{Label: "abc", FQDN: "abc.kookbox.direct", Secret: "s3cret"})
 	})
 	record := func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer abc:s3cret" {
+		if r.Header.Get("Kookbox-Name-Auth") != "abc:s3cret" {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if !bodyHashed(r) {
+			http.Error(w, "unsigned payload", http.StatusForbidden)
 			return
 		}
 		b, _ := io.ReadAll(r.Body)
@@ -58,6 +69,13 @@ func (f *fakeService) handler() http.Handler {
 	mux.HandleFunc("PUT /v1/acme", record)
 	mux.HandleFunc("DELETE /v1/acme", record)
 	return mux
+}
+
+func bodyHashed(r *http.Request) bool {
+	b, _ := io.ReadAll(r.Body)
+	r.Body = io.NopCloser(bytes.NewReader(b))
+	sum := sha256.Sum256(b)
+	return r.Header.Get("X-Amz-Content-Sha256") == hex.EncodeToString(sum[:])
 }
 
 func (f *fakeService) snapshot() (int, []string) {

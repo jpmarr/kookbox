@@ -13,16 +13,25 @@ import (
 	"log"
 	"net/http"
 	"net/netip"
+	"regexp"
 	"strings"
 	"time"
 )
 
 const (
-	regsPerIPPerDay = 10
-	expireAfter     = 90 * 24 * time.Hour
+	regsPerIPPerDay     = 10
+	regsPerDay          = 50
+	writesPerNamePerDay = 100
+	expireAfter         = 90 * 24 * time.Hour
+	challengeMaxAge     = time.Hour
+	authHeader          = "Kookbox-Name-Auth"
 )
 
-var errNotFound = errors.New("not found")
+var (
+	errNotFound = errors.New("not found")
+	labelRE     = regexp.MustCompile(`^[a-z2-7]{8}$`)
+	challengeRE = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
+)
 
 type install struct {
 	SecretHash string
@@ -35,13 +44,16 @@ type store interface {
 	create(ctx context.Context, label string, in install) (bool, error)
 	get(ctx context.Context, label string) (install, error)
 	touch(ctx context.Context, label, ip string, now time.Time) error
-	countRegistration(ctx context.Context, key string, limit int, now time.Time) (bool, error)
-	unusedSince(ctx context.Context, cutoff time.Time) (map[string]install, error)
+	count(ctx context.Context, key string, limit int, now time.Time) (bool, error)
+	all(ctx context.Context) (map[string]install, error)
 	remove(ctx context.Context, label string) error
 }
 
+type record struct{ name, typ, value string }
+
 type dns interface {
 	change(ctx context.Context, del bool, name, typ, value string) error
+	list(ctx context.Context) ([]record, error)
 }
 
 type service struct {
@@ -69,20 +81,15 @@ Gives each kookbox install a name under %s that points at its server on the
 home network, so phones can join it over https.
 
 Privacy: the name service sees your public IP when you register and your
-server's LAN IP, which it publishes in DNS. Names unused for 90 days are removed.
+server's LAN IP, which it publishes in DNS. Certificates for these names appear in
+public Certificate Transparency logs. Names unused for 90 days are removed.
 
 Abuse: %s
 `, s.zone, s.zone, s.abuse)
 }
 
 func (s *service) register(w http.ResponseWriter, r *http.Request) {
-	ok, err := s.store.countRegistration(r.Context(), rateKey(r.RemoteAddr), regsPerIPPerDay, s.now())
-	if err != nil {
-		serverError(w, "rate limit", err)
-		return
-	}
-	if !ok {
-		http.Error(w, "too many registrations", http.StatusTooManyRequests)
+	if !s.allow(w, r, rateKey(r.RemoteAddr), regsPerIPPerDay) || !s.allow(w, r, "global", regsPerDay) {
 		return
 	}
 	sec := randomSecret()
@@ -101,9 +108,21 @@ func (s *service) register(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *service) auth(next func(w http.ResponseWriter, r *http.Request, label string)) http.HandlerFunc {
+func (s *service) allow(w http.ResponseWriter, r *http.Request, key string, limit int) bool {
+	ok, err := s.store.count(r.Context(), key, limit, s.now())
+	if err != nil {
+		serverError(w, "rate limit", err)
+		return false
+	}
+	if !ok {
+		http.Error(w, "too many requests", http.StatusTooManyRequests)
+	}
+	return ok
+}
+
+func (s *service) auth(next func(w http.ResponseWriter, r *http.Request, label string, in install)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		label, sec, ok := strings.Cut(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), ":")
+		label, sec, ok := strings.Cut(r.Header.Get(authHeader), ":")
 		if !ok || label == "" {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
@@ -117,11 +136,13 @@ func (s *service) auth(next func(w http.ResponseWriter, r *http.Request, label s
 			serverError(w, "auth", err)
 			return
 		}
-		next(w, r, label)
+		if s.allow(w, r, "name#"+label, writesPerNamePerDay) {
+			next(w, r, label, in)
+		}
 	}
 }
 
-func (s *service) setA(w http.ResponseWriter, r *http.Request, label string) {
+func (s *service) setA(w http.ResponseWriter, r *http.Request, label string, in install) {
 	var body struct{ IP string }
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -132,21 +153,29 @@ func (s *service) setA(w http.ResponseWriter, r *http.Request, label string) {
 		http.Error(w, "only private IPv4 addresses (RFC 1918) are allowed", http.StatusBadRequest)
 		return
 	}
+	if ip.String() == in.IP {
+		s.touchAndReply(w, r, label, "")
+		return
+	}
 	if err := s.dns.change(r.Context(), false, label+"."+s.zone, "A", ip.String()); err != nil {
 		serverError(w, "set A", err)
 		return
 	}
-	if err := s.store.touch(r.Context(), label, ip.String(), s.now()); err != nil {
+	s.touchAndReply(w, r, label, ip.String())
+}
+
+func (s *service) touchAndReply(w http.ResponseWriter, r *http.Request, label, ip string) {
+	if err := s.store.touch(r.Context(), label, ip, s.now()); err != nil {
 		serverError(w, "touch", err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *service) acme(del bool) func(http.ResponseWriter, *http.Request, string) {
-	return func(w http.ResponseWriter, r *http.Request, label string) {
+func (s *service) acme(del bool) func(http.ResponseWriter, *http.Request, string, install) {
+	return func(w http.ResponseWriter, r *http.Request, label string, _ install) {
 		var body struct{ Value string }
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Value == "" || len(body.Value) > 255 || strings.Contains(body.Value, `"`) {
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || !challengeRE.MatchString(body.Value) {
 			http.Error(w, "bad value", http.StatusBadRequest)
 			return
 		}
@@ -158,31 +187,74 @@ func (s *service) acme(del bool) func(http.ResponseWriter, *http.Request, string
 			serverError(w, "acme", err)
 			return
 		}
-		if err := s.store.touch(r.Context(), label, "", s.now()); err != nil {
-			serverError(w, "touch", err)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
+		s.touchAndReply(w, r, label, "")
 	}
 }
 
 func (s *service) sweep(ctx context.Context) error {
-	old, err := s.store.unusedSince(ctx, s.now().Add(-expireAfter))
+	installs, err := s.store.all(ctx)
 	if err != nil {
 		return err
 	}
-	for label, in := range old {
-		if in.IP != "" {
-			if err := s.dns.change(ctx, true, label+"."+s.zone, "A", in.IP); err != nil && !errors.Is(err, errNotFound) {
-				return err
-			}
+	recs, err := s.dns.list(ctx)
+	if err != nil {
+		return err
+	}
+	now := s.now()
+	stale := func(typ string, in install, known bool) bool {
+		idle := now.Sub(in.LastSeen)
+		return !known || idle > expireAfter || typ == "TXT" && idle > challengeMaxAge
+	}
+	deleted := 0
+	for _, rec := range recs {
+		label := s.installLabel(rec)
+		if label == "" {
+			continue
 		}
-		if err := s.store.remove(ctx, label); err != nil {
+		if in, known := installs[label]; !stale(rec.typ, in, known) {
+			continue
+		}
+		in, err := s.store.get(ctx, label)
+		if err != nil && !errors.Is(err, errNotFound) {
 			return err
 		}
+		if !stale(rec.typ, in, err == nil) {
+			continue
+		}
+		if err := s.dns.change(ctx, true, rec.name, rec.typ, rec.value); err != nil && !errors.Is(err, errNotFound) {
+			return err
+		}
+		deleted++
 	}
-	log.Printf("sweep removed %d unused names", len(old))
+	removed := 0
+	for label, in := range installs {
+		if now.Sub(in.LastSeen) > expireAfter {
+			if err := s.store.remove(ctx, label); err != nil {
+				return err
+			}
+			removed++
+		}
+	}
+	log.Printf("sweep deleted %d records and removed %d unused names", deleted, removed)
 	return nil
+}
+
+func (s *service) installLabel(rec record) string {
+	host, ok := strings.CutSuffix(rec.name, "."+s.zone)
+	if !ok {
+		return ""
+	}
+	if rec.typ == "TXT" {
+		if host, ok = strings.CutPrefix(host, "_acme-challenge."); !ok {
+			return ""
+		}
+	} else if rec.typ != "A" {
+		return ""
+	}
+	if !labelRE.MatchString(host) {
+		return ""
+	}
+	return host
 }
 
 func rateKey(remoteAddr string) string {
@@ -195,7 +267,7 @@ func rateKey(remoteAddr string) string {
 		ip = ap.Addr()
 	}
 	if ip.Is6() && !ip.Is4In6() {
-		p, _ := ip.Prefix(64)
+		p, _ := ip.Prefix(56)
 		return p.String()
 	}
 	return ip.Unmap().String()

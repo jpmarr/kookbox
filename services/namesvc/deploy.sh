@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 # Builds and deploys the name service stack, then sets the zone's SOA TTL and
 # negative-caching minimum to 60 s. Uses the ambient AWS credentials.
+# BUDGET_EMAIL sets the cost alert recipient; later deploys keep it.
 set -euo pipefail
 
 cd "$(dirname "$0")"
 export AWS_REGION=us-east-1
 STACK=kookbox-namesvc
-ZONE_ID=Z06084532GN0QWTR6UUT4
+ZONE=kookbox.direct
+ZONE_ID=$(aws route53 list-hosted-zones-by-name --dns-name "$ZONE" --max-items 1 \
+  --query "HostedZones[?Name=='$ZONE.'].Id | [0]" --output text)
+ZONE_ID=${ZONE_ID#/hostedzone/}
+[ "$ZONE_ID" != None ] || { echo "no hosted zone for $ZONE" >&2; exit 1; }
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 BUCKET=kookbox-namesvc-code-$ACCOUNT
 
@@ -26,7 +31,8 @@ aws s3 cp --quiet "$build/namesvc.zip" "s3://$BUCKET/$KEY"
 
 aws cloudformation deploy --stack-name "$STACK" --template-file template.yaml \
   --capabilities CAPABILITY_NAMED_IAM --no-fail-on-empty-changeset \
-  --parameter-overrides CodeBucket="$BUCKET" CodeKey="$KEY" \
+  --parameter-overrides CodeBucket="$BUCKET" CodeKey="$KEY" Zone="$ZONE" ZoneId="$ZONE_ID" \
+    ${BUDGET_EMAIL:+BudgetEmail="$BUDGET_EMAIL"} \
   --tags app=kookbox-namesvc
 
 soa=$(aws route53 list-resource-record-sets --hosted-zone-id "$ZONE_ID" \
@@ -37,5 +43,11 @@ if [ "$(jq -c . <<<"$soa")" != "$want" ]; then
     --change-batch "{\"Changes\":[{\"Action\":\"UPSERT\",\"ResourceRecordSet\":$want}]}" >/dev/null
   echo "zone SOA set to TTL 60, minimum 60"
 fi
+
+aws route53 change-tags-for-resource --resource-type hostedzone --resource-id "$ZONE_ID" \
+  --add-tags Key=app,Value=kookbox-namesvc
+errs=$(aws ce update-cost-allocation-tags-status --cost-allocation-tags-status TagKey=app,Status=Active \
+  --query Errors --output text 2>&1 || true)
+[ -z "$errs" ] || echo "warning: couldn't activate the app cost-allocation tag (the budget won't see costs until it is): $errs" >&2
 
 aws cloudformation describe-stacks --stack-name "$STACK" --query 'Stacks[0].Outputs' --output table
