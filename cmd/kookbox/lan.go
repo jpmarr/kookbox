@@ -33,8 +33,7 @@ func (o options) join() string {
 	return "http://" + net.JoinHostPort(ip.String(), o.port)
 }
 
-// hostLANIP picks how to find this computer's LAN IP: KOOKBOX_LAN_IP if set, nil inside Docker (which only sees the
-// container), otherwise detection.
+// hostLANIP returns nil inside Docker, which only sees the container's address.
 func hostLANIP(env string) (func() (netip.Addr, bool), error) {
 	if env != "" {
 		ip, err := netip.ParseAddr(env)
