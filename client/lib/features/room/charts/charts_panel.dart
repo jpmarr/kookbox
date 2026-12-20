@@ -216,7 +216,7 @@ class _ChartsPanelState extends ConsumerState<ChartsPanel> {
     final at = box == null
         ? Offset.zero
         : box.localToGlobal(box.size.center(Offset.zero));
-    final pick = await showMenu<String>(
+    final pick = await showRowMenu<String>(
       context: context,
       position: RelativeRect.fromRect(
         at & Size.zero,

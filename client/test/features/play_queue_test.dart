@@ -8,6 +8,7 @@ import 'package:kookbox_client/skin/skin.dart';
 import 'package:kookbox_client/features/motion_demo/kookbot_simulator.dart';
 import 'package:kookbox_client/domain/choreography.dart';
 import 'package:kookbox_client/features/room/play_queue.dart';
+import 'package:kookbox_client/features/room/queue_menu.dart';
 import 'package:kookbox_client/features/room/room_dock.dart';
 import 'package:kookbox_client/motion/queue_choreographer.dart';
 import 'package:kookbox_client/net/room_connection.dart';
@@ -257,6 +258,20 @@ void main() {
     });
   }
 
+  testWidgets('a right-click outside the open menu closes it', (tester) async {
+    await pumpQueue(tester, seeded([song('a'), song('b')]));
+    final before = browserMenuSuppressors;
+    await tester.tap(find.text('Song a'), buttons: kSecondaryButton);
+    await settle(tester);
+    expect(menuItems(tester), contains('info'));
+    expect(browserMenuSuppressors, greaterThan(before));
+
+    await tester.tapAt(const Offset(5, 5), buttons: kSecondaryButton);
+    await settle(tester);
+    expect(menuItems(tester), isEmpty);
+    expect(browserMenuSuppressors, before);
+  });
+
   testWidgets('a queued tile keeps its due time in the menu notes', (
     tester,
   ) async {
@@ -399,9 +414,7 @@ void main() {
     expect(find.text("Locked: it can't be voted off"), findsOneWidget);
   });
 
-  testWidgets('hovering a tile with a running vote adds no overlays', (
-    tester,
-  ) async {
+  testWidgets('hovering a tile shows no notes tooltip', (tester) async {
     final running = Poll(
       skipUserIds: ['u:sam'],
       endsAtUnixMs: Int64(120000),
@@ -420,19 +433,21 @@ void main() {
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
     addTearDown(mouse.removePointer);
-    Finder notes(String text) => find.byWidgetPredicate(
-      (w) => w is Tooltip && (w.message ?? '').contains(text),
+    final notes = find.byWidgetPredicate(
+      (w) =>
+          w is Tooltip &&
+          RegExp('Due to play|Locked|vote').hasMatch(w.message ?? ''),
     );
 
     await mouse.moveTo(tester.getCenter(find.text('Song a')));
     await tester.pump(frame);
     expect(find.byTooltip('More'), findsNothing);
-    expect(notes('Skip vote started'), findsNothing);
+    expect(notes, findsNothing);
 
     await mouse.moveTo(tester.getCenter(find.text('Song b')));
     await tester.pump(frame);
     expect(find.byTooltip('More'), findsOneWidget);
-    expect(notes('Locked'), findsOneWidget);
+    expect(notes, findsNothing);
 
     await openMenu(tester, 'Song a');
     expect(find.textContaining('Skip vote started'), findsOneWidget);

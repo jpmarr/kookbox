@@ -505,10 +505,13 @@ void main() {
       ]),
     );
     await _settle(tester);
+    final before = browserMenuSuppressors;
     await tester.longPress(find.text('Dreams'));
     await tester.pumpAndSettle();
+    expect(browserMenuSuppressors, before + 1);
     await tester.tap(find.byKey(const Key('chart-menu-find')));
     await tester.pumpAndSettle();
+    expect(browserMenuSuppressors, before);
     expect(_host(tester).found, ['Fleetwood Mac Dreams']);
   });
 

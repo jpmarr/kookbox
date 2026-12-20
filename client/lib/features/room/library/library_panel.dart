@@ -711,7 +711,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
     if (actions.isEmpty) return;
     final overlay =
         Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final picked = await showMenu<_Action>(
+    final picked = await showRowMenu<_Action>(
       context: context,
       position: RelativeRect.fromRect(
         at & Size.zero,
@@ -842,7 +842,6 @@ class _LibraryPanelState extends State<LibraryPanel> {
     );
     return QueueTileChrome(
       key: key,
-      notes: const [],
       onMenu: (at) => _menu(at, title: t.title, actions: actions, track: t),
       child: row,
     );
@@ -901,7 +900,6 @@ class _LibraryPanelState extends State<LibraryPanel> {
           child: albumActions.isEmpty
               ? row
               : QueueTileChrome(
-                  notes: const [],
                   onMenu: (at) => _menu(
                     at,
                     title: node.title,

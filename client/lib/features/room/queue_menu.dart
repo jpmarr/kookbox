@@ -66,7 +66,7 @@ Future<QueueAction?> showQueueMenu(
 }) {
   final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
   final polling = pollRunning(e);
-  return showMenu<QueueAction>(
+  return showRowMenu<QueueAction>(
     context: context,
     position: RelativeRect.fromRect(at & Size.zero, Offset.zero & overlay.size),
     items: [
@@ -191,16 +191,14 @@ Future<void> showTrackInfo(
 class QueueTileChrome extends StatefulWidget {
   const QueueTileChrome({
     super.key,
-    required this.notes,
     required this.onMenu,
     required this.child,
     this.moreAlignment = Alignment.centerRight,
     this.quiet = false,
   });
 
-  /// Hides the hover tooltip and ⋯ button; the menu still opens.
+  /// Hides the hover ⋯ button; the menu still opens.
   final bool quiet;
-  final List<String> notes;
   final void Function(Offset globalPosition) onMenu;
   final Widget child;
   final Alignment moreAlignment;
@@ -211,15 +209,37 @@ class QueueTileChrome extends StatefulWidget {
 
 var _suppressors = 0;
 
+@visibleForTesting
+int get browserMenuSuppressors => _suppressors;
+
 void suppressBrowserMenu() {
-  if (kIsWeb && _suppressors++ == 0) {
+  if (_suppressors++ == 0 && kIsWeb) {
     unawaited(BrowserContextMenu.disableContextMenu());
   }
 }
 
 void restoreBrowserMenu() {
-  if (kIsWeb && --_suppressors == 0) {
+  if (--_suppressors == 0 && kIsWeb) {
     unawaited(BrowserContextMenu.enableContextMenu());
+  }
+}
+
+/// [showMenu] with the browser's context menu off while it is open, so a
+/// right-click outside dismisses it instead of opening the browser's menu.
+Future<T?> showRowMenu<T>({
+  required BuildContext context,
+  required RelativeRect position,
+  required List<PopupMenuEntry<T>> items,
+}) async {
+  suppressBrowserMenu();
+  try {
+    return await showMenu<T>(
+      context: context,
+      position: position,
+      items: items,
+    );
+  } finally {
+    restoreBrowserMenu();
   }
 }
 
@@ -284,14 +304,6 @@ class _QueueTileChromeState extends State<QueueTileChrome> {
 
   @override
   Widget build(BuildContext context) {
-    Widget child = widget.child;
-    if (widget.notes.isNotEmpty && !widget.quiet) {
-      child = Tooltip(
-        message: widget.notes.join('\n'),
-        triggerMode: TooltipTriggerMode.manual,
-        child: child,
-      );
-    }
     return FocusableActionDetector(
       shortcuts: const {
         SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
@@ -315,7 +327,7 @@ class _QueueTileChromeState extends State<QueueTileChrome> {
         onLongPressStart: (d) => widget.onMenu(d.globalPosition),
         child: Stack(
           children: [
-            child,
+            widget.child,
             if ((_hover && !widget.quiet) || _focused)
               Positioned.fill(
                 child: Align(
