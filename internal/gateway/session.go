@@ -53,6 +53,7 @@ type session struct {
 	endOnce    sync.Once
 	end        endReason
 	endErr     error
+	readErr    error
 	handled    atomic.Int64
 	ended      chan struct{}
 	cmdCtx     context.Context
@@ -96,12 +97,15 @@ func (s *session) logEnd(started time.Time) {
 	if s.end == endShutdown {
 		return
 	}
+	err := s.endErr
 	var ce websocket.CloseError
-	if errors.As(s.endErr, &ce) && ce.Reason == "" &&
-		(ce.Code == websocket.StatusNormalClosure || ce.Code == websocket.StatusGoingAway) {
-		return
+	if errors.As(s.readErr, &ce) {
+		err = s.readErr
+		if ce.Reason == "" && (ce.Code == websocket.StatusNormalClosure || ce.Code == websocket.StatusGoingAway) {
+			return
+		}
 	}
-	s.g.cfg.Log.Info("session ended", "reason", s.end.String(), "err", s.endErr,
+	s.g.cfg.Log.Info("session ended", "reason", s.end.String(), "err", err,
 		"user", s.principal.UserID, "device", s.principal.DeviceID,
 		"age", time.Since(started).Round(time.Second), "commands", s.handled.Load())
 }
@@ -223,6 +227,7 @@ func (s *session) read() {
 	for {
 		typ, data, err := s.conn.Read(s.ctx)
 		if err != nil {
+			s.readErr = err
 			s.terminateErr(endGone, err)
 			return
 		}
