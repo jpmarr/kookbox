@@ -8,8 +8,9 @@ abstract interface class Transport {
   Future<void> get ready;
   Stream<Uint8List> get frames;
   int? get closeCode;
+  String get closeReason;
   void send(Uint8List data);
-  void close([int code = 1000]);
+  void close([int code = 1000, String reason = '']);
 }
 
 enum AudioEvent { playing, stalled, ended, error }

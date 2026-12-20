@@ -347,6 +347,7 @@ class _WebTransport implements Transport {
       'close',
       ((web.CloseEvent e) {
         closeCode = e.code;
+        closeReason = e.reason;
         if (!_ready.isCompleted) {
           _ready.completeError(StateError('socket closed (${e.code})'));
         }
@@ -363,6 +364,9 @@ class _WebTransport implements Transport {
   int? closeCode;
 
   @override
+  String closeReason = '';
+
+  @override
   Future<void> get ready => _ready.future;
 
   @override
@@ -372,7 +376,7 @@ class _WebTransport implements Transport {
   void send(Uint8List data) => _ws.send(data.toJS);
 
   @override
-  void close([int code = 1000]) => _ws.close(code);
+  void close([int code = 1000, String reason = '']) => _ws.close(code, reason);
 }
 
 class _WebAudio implements AudioOutput {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -65,6 +66,7 @@ type Config struct {
 	AllowedOrigins []string
 	SendBuffer     int
 	Projector      Projector
+	Log            *slog.Logger
 
 	beforeWrite func()
 }
@@ -86,6 +88,9 @@ type Gateway struct {
 func New(cfg Config) *Gateway {
 	if cfg.SendBuffer <= 0 {
 		cfg.SendBuffer = defaultSendBuffer
+	}
+	if cfg.Log == nil {
+		cfg.Log = slog.Default()
 	}
 	if cfg.Projector == nil {
 		cfg.Projector = func(_ auth.Principal, ev *kookboxv1.Event) *kookboxv1.Event { return ev }

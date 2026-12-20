@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -29,6 +30,10 @@ const (
 	endAccess
 )
 
+var endNames = [...]string{"gone", "resync", "reload", "shutdown", "unsupported", "invalid", "flood", "revoked", "access"}
+
+func (r endReason) String() string { return endNames[r] }
+
 const reloadTimeout = 5 * time.Second
 
 type outbound struct {
@@ -47,6 +52,8 @@ type session struct {
 
 	endOnce    sync.Once
 	end        endReason
+	endErr     error
+	handled    atomic.Int64
 	ended      chan struct{}
 	cmdCtx     context.Context
 	cancelCmds context.CancelFunc
@@ -74,6 +81,7 @@ func newSession(g *Gateway, conn *websocket.Conn, p auth.Principal) *session {
 func (s *session) run() {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.ctx = ctx
+	started := time.Now()
 	var wg sync.WaitGroup
 	wg.Go(s.read)
 	wg.Go(s.dispatch)
@@ -81,11 +89,29 @@ func (s *session) run() {
 	s.write()
 	cancel()
 	wg.Wait()
+	s.logEnd(started)
 }
 
-func (s *session) terminate(r endReason) {
+func (s *session) logEnd(started time.Time) {
+	if s.end == endShutdown {
+		return
+	}
+	var ce websocket.CloseError
+	if errors.As(s.endErr, &ce) && ce.Reason == "" &&
+		(ce.Code == websocket.StatusNormalClosure || ce.Code == websocket.StatusGoingAway) {
+		return
+	}
+	s.g.cfg.Log.Info("session ended", "reason", s.end.String(), "err", s.endErr,
+		"user", s.principal.UserID, "device", s.principal.DeviceID,
+		"age", time.Since(started).Round(time.Second), "commands", s.handled.Load())
+}
+
+func (s *session) terminate(r endReason) { s.terminateErr(r, nil) }
+
+func (s *session) terminateErr(r endReason, err error) {
 	s.endOnce.Do(func() {
 		s.end = r
+		s.endErr = err
 		close(s.ended)
 		s.cancelCmds()
 	})
@@ -130,7 +156,7 @@ func (s *session) write() {
 			default:
 			}
 			if err := s.send(o); err != nil {
-				s.terminate(endGone)
+				s.terminateErr(endGone, err)
 				s.finish()
 				return
 			}
@@ -197,7 +223,7 @@ func (s *session) read() {
 	for {
 		typ, data, err := s.conn.Read(s.ctx)
 		if err != nil {
-			s.terminate(endGone)
+			s.terminateErr(endGone, err)
 			return
 		}
 		if typ != websocket.MessageBinary {
@@ -238,7 +264,7 @@ func (s *session) ping() {
 			err := s.conn.Ping(ctx)
 			cancel()
 			if err != nil {
-				s.terminate(endGone)
+				s.terminateErr(endGone, fmt.Errorf("ping: %w", err))
 				return
 			}
 		}
@@ -258,6 +284,7 @@ func (s *session) dispatch() {
 			default:
 			}
 			s.handle(cmd)
+			s.handled.Add(1)
 		}
 	}
 }

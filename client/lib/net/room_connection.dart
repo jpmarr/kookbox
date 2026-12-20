@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart';
 import 'package:fixnum/fixnum.dart';
 
 import '../platform/browser.dart';
@@ -86,6 +86,7 @@ class RoomConnection {
     Stream<void>? pageHides,
     Backoff? backoff,
     this.timeout = const Duration(seconds: 10),
+    this.commandTimeout = const Duration(seconds: 15),
     int Function()? localNow,
   }) : _localNow = localNow ?? (() => clock.now().millisecondsSinceEpoch),
        _backoff = backoff ?? Backoff(),
@@ -102,6 +103,9 @@ class RoomConnection {
   /// Called after every successful join, including silent rejoins on wake.
   final void Function()? onJoined;
   final Duration timeout;
+
+  /// Longer than the server's own 10s budget, so a slow answer isn't taken for a dead link.
+  final Duration commandTimeout;
   final Backoff _backoff;
   final int Function() _localNow;
 
@@ -194,7 +198,7 @@ class RoomConnection {
     try {
       await t.ready.timeout(timeout);
     } on TimeoutException {
-      return _drop(t);
+      return _drop(t, 'handshake timeout');
     } catch (_) {
       return;
     }
@@ -224,7 +228,7 @@ class RoomConnection {
     _awaitingSnapshot = false;
     _write(t, Command(id: id, joinRoom: join));
     _joinTimer?.cancel();
-    _joinTimer = Timer(timeout, () => _drop(t));
+    _joinTimer = Timer(commandTimeout, () => _drop(t, 'join timeout'));
   }
 
   void _onFrame(Transport t, Uint8List data) {
@@ -233,7 +237,7 @@ class RoomConnection {
     try {
       env = Envelope.fromBuffer(data);
     } catch (_) {
-      return _drop(t);
+      return _drop(t, 'bad frame');
     }
     if (needsReload(env)) {
       _set(LinkStatus.reloadRequired);
@@ -272,7 +276,7 @@ class RoomConnection {
         _set(LinkStatus.notMember, RoomState(roomId: roomId));
         t.close();
       default:
-        _drop(t);
+        _drop(t, 'join failed');
     }
   }
 
@@ -292,7 +296,7 @@ class RoomConnection {
       next = applyEvent(_view.room, ev);
     } on ResyncRequired {
       _resync = true;
-      return _drop(t, retryNow: true);
+      return _drop(t, 'resync', retryNow: true);
     }
     _awaitingSnapshot = false;
     if (isSnapshot) _resync = false;
@@ -315,10 +319,11 @@ class RoomConnection {
     _set(LinkStatus.live, room, replayed, event);
   }
 
-  void _drop(Transport t, {bool retryNow = false}) {
+  void _drop(Transport t, String reason, {bool retryNow = false}) {
     if (_transport != t) return;
+    debugPrint('kookbox: dropping room link: $reason');
     _teardown(t);
-    t.close();
+    t.close(1000, reason);
     if (retryNow) {
       _set(LinkStatus.reconnecting);
       start();
@@ -329,6 +334,7 @@ class RoomConnection {
 
   void _onClosed(Transport t) {
     if (_transport != t) return;
+    debugPrint('kookbox: room link closed: ${t.closeCode} ${t.closeReason}');
     _teardown(t);
     if (t.closeCode == closeProtocol) return _set(LinkStatus.reloadRequired);
     if (t.closeCode == closeRevoked) return _set(LinkStatus.unauthorized);
@@ -419,10 +425,12 @@ class RoomConnection {
     _write(t, cmd..id = id);
     final Result res;
     try {
-      res = await done.future.timeout(timeout);
+      res = await done.future.timeout(commandTimeout);
     } on TimeoutException {
       _pending.remove(id);
-      if (_transport == t) _drop(t, retryNow: true);
+      if (_transport == t) {
+        _drop(t, 'command timeout (${cmd.whichKind().name})', retryNow: true);
+      }
       throw CommandTimeout();
     }
     if (res.whichOutcome() == Result_Outcome.error) {

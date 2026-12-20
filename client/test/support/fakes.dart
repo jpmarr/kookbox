@@ -25,6 +25,9 @@ class FakeTransport implements Transport {
   int? closeCode;
 
   @override
+  String closeReason = '';
+
+  @override
   Future<void> get ready => _ready.future;
 
   @override
@@ -45,10 +48,11 @@ class FakeTransport implements Transport {
   }
 
   @override
-  void close([int code = 1000]) {
+  void close([int code = 1000, String reason = '']) {
     if (closed) return;
     closed = true;
     closeCode ??= code;
+    if (closeReason.isEmpty) closeReason = reason;
     _frames.close();
   }
 

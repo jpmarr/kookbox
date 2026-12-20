@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -841,5 +842,59 @@ func TestCharts(t *testing.T) {
 	defer ch.mu.Unlock()
 	if ch.room != "r1" {
 		t.Errorf("charts asked in %q", ch.room)
+	}
+}
+
+type syncBuffer struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+func waitNoSessions(t *testing.T, gw *Gateway) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		gw.mu.Lock()
+		n := len(gw.sessions)
+		gw.mu.Unlock()
+		if n == 0 {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("sessions did not end")
+}
+
+func TestAbnormalSessionEndIsLogged(t *testing.T) {
+	var buf syncBuffer
+	gw, url := newServer(t, Config{Hub: NoRooms{}, Log: slog.New(slog.NewTextHandler(&buf, nil))})
+
+	clean := mustDial(t, userURL(url, "clean"))
+	_ = clean.conn.Close(websocket.StatusNormalClosure, "")
+	waitNoSessions(t, gw)
+	if got := buf.String(); got != "" {
+		t.Fatalf("clean close logged %q", got)
+	}
+
+	gaveUp := mustDial(t, userURL(url, "gaveup"))
+	_ = gaveUp.conn.Close(websocket.StatusNormalClosure, "join timeout")
+	waitNoSessions(t, gw)
+	got := buf.String()
+	for _, want := range []string{"session ended", "reason=gone", "join timeout", "user=gaveup"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("log %q lacks %q", got, want)
+		}
 	}
 }

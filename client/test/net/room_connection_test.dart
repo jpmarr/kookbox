@@ -314,8 +314,9 @@ void main() {
     fakeAsync((async) {
       final h = Harness(async)..conn.start();
       h.openAndJoin();
-      async.elapse(const Duration(seconds: 10));
+      async.elapse(const Duration(seconds: 15));
       expect(h.t.closed, isTrue);
+      expect(h.t.closeReason, 'join timeout');
       expect(h.status, LinkStatus.reconnecting);
     });
   });
@@ -402,7 +403,7 @@ void main() {
       final h = Harness(async)..conn.start();
       h.openAndJoin();
       h.joined(epoch: 'e1', seq: 3);
-      async.elapse(const Duration(seconds: 10));
+      async.elapse(const Duration(seconds: 15));
       expect(h.t.closed, isTrue);
       expect(h.status, LinkStatus.reconnecting);
     });
@@ -417,7 +418,7 @@ void main() {
       h.openAndJoin();
       h.joined(epoch: 'e1', seq: 8, resumed: true);
       h.event(queueEvent(room, 6, []));
-      async.elapse(const Duration(seconds: 10));
+      async.elapse(const Duration(seconds: 15));
       expect(h.transports, hasLength(2));
       expect(h.t.closed, isTrue);
     });
@@ -439,7 +440,7 @@ void main() {
 
       h.wakeups.add(null);
       h.flush();
-      async.elapse(const Duration(seconds: 10));
+      async.elapse(const Duration(seconds: 15));
       expect(
         h.transports.first.closed,
         isTrue,
@@ -512,10 +513,28 @@ void main() {
       h.conn
           .send(Command(request: Request()))
           .catchError((Object _) => Result());
-      async.elapse(const Duration(seconds: 11));
+      async.elapse(const Duration(seconds: 16));
       expect(h.transports.first.closed, isTrue);
+      expect(h.transports.first.closeReason, 'command timeout (request)');
       expect(h.transports, hasLength(2));
       expect(h.openAndJoin().lastSeq, Int64(5));
+    });
+  });
+
+  test('an answer slower than the server budget keeps the link', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.live();
+      Result? got;
+      h.conn.send(Command(request: Request())).then((r) => got = r);
+      async.elapse(const Duration(seconds: 12));
+      h.t.pushResult(
+        Result(commandId: h.t.sent.last.id, request: RequestResult()),
+      );
+      h.flush();
+      expect(got, isNotNull);
+      expect(h.transports.single.closed, isFalse);
+      expect(h.status, LinkStatus.live);
     });
   });
 
@@ -621,7 +640,7 @@ void main() {
         err = e;
         return Result();
       });
-      async.elapse(const Duration(seconds: 11));
+      async.elapse(const Duration(seconds: 16));
       expect(err, isA<CommandTimeout>());
     });
   });
