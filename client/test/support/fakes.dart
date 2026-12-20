@@ -33,8 +33,11 @@ class FakeTransport implements Transport {
   @override
   Stream<Uint8List> get frames => _frames.stream;
 
-  Result? Function(Command)? answer = (c) =>
-      c.hasListTags() ? Result(listTags: ListTagsResult()) : null;
+  Result? Function(Command)? answer = (c) => c.hasListTags()
+      ? Result(listTags: ListTagsResult())
+      : c.hasPing()
+      ? Result(ping: PingResult())
+      : null;
 
   @override
   void send(Uint8List data) {

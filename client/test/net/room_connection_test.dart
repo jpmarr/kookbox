@@ -321,20 +321,25 @@ void main() {
     });
   });
 
-  test('auth: rejected is terminal, failures retry', () {
+  test('a drop checks the session: rejected is terminal, failures retry', () {
     fakeAsync((async) {
       final h = Harness(async, auth: AuthCheck.rejected)..conn.start();
       h.flush();
+      expect(h.transports, hasLength(1));
+      h.t.serverClose(1006);
+      h.flush();
       expect(h.status, LinkStatus.unauthorized);
-      expect(h.transports, isEmpty);
+      async.elapse(const Duration(minutes: 1));
+      expect(h.transports, hasLength(1));
     });
     fakeAsync((async) {
       final h = Harness(async, auth: AuthCheck.failed)..conn.start();
       h.flush();
+      h.t.serverClose(1006);
+      h.flush();
       expect(h.status, LinkStatus.reconnecting);
-      h.auth = AuthCheck.ok;
       async.elapse(const Duration(seconds: 1));
-      expect(h.transports, hasLength(1));
+      expect(h.transports, hasLength(2));
     });
   });
 
@@ -424,28 +429,46 @@ void main() {
     });
   });
 
-  test('a wakeup while live probes the socket by rejoining on it', () {
+  test('a wakeup while live probes the socket with a ping', () {
     fakeAsync((async) {
       final h = Harness(async)..conn.start();
       h.live(seq: 5);
       h.wakeups.add(null);
       h.flush();
-      final probe = h.t.sent.last.joinRoom;
-      expect(probe.epoch, 'e1');
-      expect(probe.lastSeq, Int64(5));
+      expect(h.t.sent.last.hasPing(), isTrue);
       expect(h.status, LinkStatus.live);
-      h.joined(epoch: 'e1', seq: 5, resumed: true);
       async.elapse(const Duration(seconds: 30));
       expect(h.transports, hasLength(1));
 
+      h.t.answer = null;
       h.wakeups.add(null);
       h.flush();
-      async.elapse(const Duration(seconds: 15));
+      async.elapse(const Duration(seconds: 5));
       expect(
         h.transports.first.closed,
         isTrue,
         reason: 'a half-open socket never answers',
       );
+      expect(h.transports.first.closeReason, 'no answer to ping');
+      expect(h.transports, hasLength(2), reason: 'reconnects at once');
+      expect(h.openAndJoin().lastSeq, Int64(5));
+    });
+  });
+
+  test('silence while live is probed, and any frame counts as an answer', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.live();
+      h.t.answer = null;
+      async.elapse(const Duration(seconds: 15));
+      expect(h.t.sent.last.hasPing(), isTrue);
+      async.elapse(const Duration(seconds: 4));
+      h.event(queueEvent(room, 6, []));
+      async.elapse(const Duration(seconds: 10));
+      expect(h.transports.single.closed, isFalse);
+      async.elapse(const Duration(seconds: 10));
+      expect(h.transports.first.closed, isTrue);
+      expect(h.transports, hasLength(2));
     });
   });
 
@@ -463,46 +486,6 @@ void main() {
       expect(h.transports, hasLength(2));
       final join = h.openAndJoin();
       expect(join.lastSeq, Int64(5));
-    });
-  });
-
-  test('leaving the page during sign-in check does not connect', () {
-    fakeAsync((async) {
-      final h = Harness(async, authDelay: const Duration(seconds: 1))
-        ..conn.start();
-      h.hides.add(null);
-      async.elapse(const Duration(minutes: 1));
-      expect(h.transports, isEmpty);
-      h.wakeups.add(null);
-      async.elapse(const Duration(seconds: 2));
-      expect(h.transports, hasLength(1));
-    });
-  });
-
-  test('showing the page again while a stale sign-in check runs connects', () {
-    fakeAsync((async) {
-      final h = Harness(async, authDelay: const Duration(seconds: 1))
-        ..conn.start();
-      h.hides.add(null);
-      h.wakeups.add(null);
-      async.elapse(const Duration(seconds: 3));
-      expect(h.transports, hasLength(1));
-    });
-  });
-
-  test('events replayed on a wakeup rejoin are marked replayed', () {
-    fakeAsync((async) {
-      final h = Harness(async)..conn.start();
-      h.live(seq: 5);
-      h.wakeups.add(null);
-      h.flush();
-      h.joined(epoch: 'e1', seq: 7, resumed: true);
-      h.views.clear();
-      h.event(queueEvent(room, 6, [insertOp(1, entry('b'))]));
-      h.event(queueEvent(room, 7, [insertOp(2, entry('c'))]));
-      h.event(queueEvent(room, 8, [insertOp(3, entry('d'))]));
-      expect([for (final v in h.views) v.replayed], [true, true, false]);
-      expect(h.views.every((v) => v.status == LinkStatus.live), isTrue);
     });
   });
 
@@ -538,19 +521,56 @@ void main() {
     });
   });
 
-  test('a hung sign-in or handshake times out and retries', () {
+  test('a hung session check never delays connecting', () {
     fakeAsync((async) {
       final h = Harness(async, authDelay: const Duration(minutes: 5))
         ..conn.start();
-      async.elapse(const Duration(seconds: 10));
-      expect(h.status, LinkStatus.reconnecting);
-      expect(h.transports, isEmpty);
-      h.authDelay = null;
-      async.elapse(const Duration(seconds: 1));
+      h.flush();
       expect(h.transports, hasLength(1));
+      h.live();
+      h.t.serverClose(1006);
+      async.elapse(const Duration(seconds: 1));
+      expect(h.transports, hasLength(2));
+    });
+  });
+
+  test('a hung handshake times out and retries', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
       async.elapse(const Duration(seconds: 10));
       expect(h.transports.first.closed, isTrue);
+      expect(h.transports.first.closeReason, 'handshake timeout');
       expect(h.status, LinkStatus.reconnecting);
+    });
+  });
+
+  test('a late rejection from the session check signs out', () {
+    fakeAsync((async) {
+      final h = Harness(
+        async,
+        auth: AuthCheck.rejected,
+        authDelay: const Duration(seconds: 3),
+      )..conn.start();
+      h.live();
+      async.elapse(const Duration(seconds: 3));
+      expect(h.status, LinkStatus.unauthorized);
+      expect(h.t.closed, isTrue);
+      async.elapse(const Duration(minutes: 1));
+      expect(h.transports, hasLength(1));
+    });
+  });
+
+  test('reconnect drops the socket and joins again', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.live(seq: 5);
+      h.conn
+        ..forgetSnapshot()
+        ..reconnect();
+      h.flush();
+      expect(h.transports.first.closeReason, 'user changed');
+      expect(h.transports, hasLength(2));
+      expect(h.openAndJoin().lastSeq, Int64.ZERO);
     });
   });
 
@@ -558,18 +578,15 @@ void main() {
     fakeAsync((async) {
       final h = Harness(async)..conn.start();
       h.live(seq: 5);
+      h.t.answer = null;
       h.wakeups.add(null);
       h.flush();
-      h.joined(epoch: 'e2', seq: 1);
-      async.elapse(const Duration(seconds: 5));
+      async.elapse(const Duration(seconds: 3));
       h.wakeups.add(null);
       h.flush();
-      expect(h.t.sent.where((c) => c.hasJoinRoom()), hasLength(2));
-      h.event(snapshotEvent(room, 1, epoch: 'e2'));
-      async.elapse(const Duration(seconds: 30));
-      expect(h.t.closed, isFalse);
-      expect(h.transports, hasLength(1));
-      expect(h.conn.view.room.epoch, 'e2');
+      expect(h.t.sent.where((c) => c.hasPing()), hasLength(1));
+      async.elapse(const Duration(seconds: 2));
+      expect(h.transports.first.closed, isTrue);
     });
   });
 

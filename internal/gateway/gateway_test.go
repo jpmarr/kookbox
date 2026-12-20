@@ -898,3 +898,20 @@ func TestAbnormalSessionEndIsLogged(t *testing.T) {
 		}
 	}
 }
+
+func TestPingIsAnsweredAheadOfQueuedCommands(t *testing.T) {
+	room := newFakeRoom("r1")
+	room.block = make(chan struct{})
+	defer close(room.block)
+	_, url := newServer(t, Config{Hub: fakeHub{"r1": room}})
+	c := mustDial(t, userURL(url, "a"))
+	c.join("j", "r1", "", 0)
+	c.result()
+	c.event()
+
+	c.send(&kookboxv1.Command{Id: "slow", Kind: &kookboxv1.Command_Request{Request: &kookboxv1.Request{}}})
+	c.send(&kookboxv1.Command{Id: "p", Kind: &kookboxv1.Command_Ping{Ping: &kookboxv1.Ping{}}})
+	if res := c.result(); res.GetCommandId() != "p" || res.GetPing() == nil {
+		t.Fatalf("want ping answer first, got %v", res)
+	}
+}

@@ -412,7 +412,7 @@ class Room extends Notifier<RoomView> {
 
   String? _userId;
 
-  // The WebSocket handshake hides a 401, so check the session before each connect.
+  // The WebSocket handshake hides a 401, so the connection checks the session after joins and drops.
   Future<AuthCheck> _authenticate() async {
     final int status;
     try {
@@ -421,7 +421,11 @@ class Room extends Notifier<RoomView> {
       return AuthCheck.failed;
     }
     final user = ref.read(sessionProvider).userId;
-    if (_userId != null && user != _userId) _conn.forgetSnapshot();
+    if (_userId != null && user != null && user != _userId) {
+      _conn
+        ..forgetSnapshot()
+        ..reconnect();
+    }
     _userId = user ?? _userId;
     return switch (status) {
       200 => AuthCheck.ok,

@@ -56,6 +56,7 @@ enum Command_Kind {
   getRoomTagFilter,
   setRoomTagFilter,
   getPolicies,
+  ping,
   notSet
 }
 
@@ -94,6 +95,7 @@ class Command extends $pb.GeneratedMessage {
     GetRoomTagFilter? getRoomTagFilter,
     SetRoomTagFilter? setRoomTagFilter,
     GetPolicies? getPolicies,
+    Ping? ping,
   }) {
     final result = Command._();
     if (id != null) result.id = id;
@@ -129,6 +131,7 @@ class Command extends $pb.GeneratedMessage {
     if (getRoomTagFilter != null) result.getRoomTagFilter = getRoomTagFilter;
     if (setRoomTagFilter != null) result.setRoomTagFilter = setRoomTagFilter;
     if (getPolicies != null) result.getPolicies = getPolicies;
+    if (ping != null) result.ping = ping;
     return result;
   }
 
@@ -174,6 +177,7 @@ class Command extends $pb.GeneratedMessage {
     40: Command_Kind.getRoomTagFilter,
     41: Command_Kind.setRoomTagFilter,
     42: Command_Kind.getPolicies,
+    43: Command_Kind.ping,
     0: Command_Kind.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -212,7 +216,8 @@ class Command extends $pb.GeneratedMessage {
       39,
       40,
       41,
-      42
+      42,
+      43
     ])
     ..aOS(1, _omitFieldNames ? '' : 'id')
     ..aOM<JoinRoom>(10, _omitFieldNames ? '' : 'joinRoom',
@@ -279,6 +284,8 @@ class Command extends $pb.GeneratedMessage {
         subBuilder: SetRoomTagFilter.$_createMessage)
     ..aOM<GetPolicies>(42, _omitFieldNames ? '' : 'getPolicies',
         subBuilder: GetPolicies.$_createMessage)
+    ..aOM<Ping>(43, _omitFieldNames ? '' : 'ping',
+        subBuilder: Ping.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -333,6 +340,7 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(40)
   @$pb.TagNumber(41)
   @$pb.TagNumber(42)
+  @$pb.TagNumber(43)
   Command_Kind whichKind() => _Command_KindByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -366,6 +374,7 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(40)
   @$pb.TagNumber(41)
   @$pb.TagNumber(42)
+  @$pb.TagNumber(43)
   void clearKind() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -729,6 +738,17 @@ class Command extends $pb.GeneratedMessage {
   void clearGetPolicies() => $_clearField(42);
   @$pb.TagNumber(42)
   GetPolicies ensureGetPolicies() => $_ensure(32);
+
+  @$pb.TagNumber(43)
+  Ping get ping => $_getN(33);
+  @$pb.TagNumber(43)
+  set ping(Ping value) => $_setField(43, value);
+  @$pb.TagNumber(43)
+  $core.bool hasPing() => $_has(33);
+  @$pb.TagNumber(43)
+  void clearPing() => $_clearField(43);
+  @$pb.TagNumber(43)
+  Ping ensurePing() => $_ensure(33);
 }
 
 /// An empty epoch or a zero last_seq asks for a Snapshot.
@@ -3092,6 +3112,85 @@ class GetPolicies extends $pb.GeneratedMessage {
   void clearPreviewUserId() => $_clearField(1);
 }
 
+/// Answered as soon as the server reads it, ahead of any queued commands.
+class Ping extends $pb.GeneratedMessage {
+  factory Ping() => Ping._();
+
+  Ping._();
+
+  factory Ping.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Ping()..mergeFromBuffer(data, registry);
+  factory Ping.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Ping()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Ping',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: Ping.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Ping clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Ping copyWith(void Function(Ping) updates) =>
+      super.copyWith((message) => updates(message as Ping)) as Ping;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use Ping() / Ping.new instead')
+  static Ping create() => Ping._();
+  static $pb.GeneratedMessage $_createMessage() => Ping._();
+  @$core.override
+  Ping createEmptyInstance() => Ping._();
+  @$core.pragma('dart2js:noInline')
+  static Ping getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<Ping>(Ping.$_createMessage);
+  static Ping? _defaultInstance;
+}
+
+class PingResult extends $pb.GeneratedMessage {
+  factory PingResult() => PingResult._();
+
+  PingResult._();
+
+  factory PingResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PingResult()..mergeFromBuffer(data, registry);
+  factory PingResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PingResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PingResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: PingResult.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PingResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PingResult copyWith(void Function(PingResult) updates) =>
+      super.copyWith((message) => updates(message as PingResult)) as PingResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use PingResult() / PingResult.new instead')
+  static PingResult create() => PingResult._();
+  static $pb.GeneratedMessage $_createMessage() => PingResult._();
+  @$core.override
+  PingResult createEmptyInstance() => PingResult._();
+  @$core.pragma('dart2js:noInline')
+  static PingResult getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<PingResult>(PingResult.$_createMessage);
+  static PingResult? _defaultInstance;
+}
+
 /// time_zone and now_local as in ListRoomEventsResult.
 class GetPoliciesResult extends $pb.GeneratedMessage {
   factory GetPoliciesResult({
@@ -3482,6 +3581,7 @@ enum Result_Outcome {
   getRoomTagFilter,
   setRoomTagFilter,
   getPolicies,
+  ping,
   notSet
 }
 
@@ -3521,6 +3621,7 @@ class Result extends $pb.GeneratedMessage {
     RoomTagFilterResult? getRoomTagFilter,
     RoomTagFilterResult? setRoomTagFilter,
     GetPoliciesResult? getPolicies,
+    PingResult? ping,
   }) {
     final result = Result._();
     if (commandId != null) result.commandId = commandId;
@@ -3557,6 +3658,7 @@ class Result extends $pb.GeneratedMessage {
     if (getRoomTagFilter != null) result.getRoomTagFilter = getRoomTagFilter;
     if (setRoomTagFilter != null) result.setRoomTagFilter = setRoomTagFilter;
     if (getPolicies != null) result.getPolicies = getPolicies;
+    if (ping != null) result.ping = ping;
     return result;
   }
 
@@ -3603,6 +3705,7 @@ class Result extends $pb.GeneratedMessage {
     41: Result_Outcome.getRoomTagFilter,
     42: Result_Outcome.setRoomTagFilter,
     43: Result_Outcome.getPolicies,
+    44: Result_Outcome.ping,
     0: Result_Outcome.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -3642,7 +3745,8 @@ class Result extends $pb.GeneratedMessage {
       40,
       41,
       42,
-      43
+      43,
+      44
     ])
     ..aOS(1, _omitFieldNames ? '' : 'commandId')
     ..aOM<Error>(10, _omitFieldNames ? '' : 'error',
@@ -3711,6 +3815,8 @@ class Result extends $pb.GeneratedMessage {
         subBuilder: RoomTagFilterResult.$_createMessage)
     ..aOM<GetPoliciesResult>(43, _omitFieldNames ? '' : 'getPolicies',
         subBuilder: GetPoliciesResult.$_createMessage)
+    ..aOM<PingResult>(44, _omitFieldNames ? '' : 'ping',
+        subBuilder: PingResult.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3766,6 +3872,7 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(41)
   @$pb.TagNumber(42)
   @$pb.TagNumber(43)
+  @$pb.TagNumber(44)
   Result_Outcome whichOutcome() => _Result_OutcomeByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -3800,6 +3907,7 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(41)
   @$pb.TagNumber(42)
   @$pb.TagNumber(43)
+  @$pb.TagNumber(44)
   void clearOutcome() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -4173,6 +4281,17 @@ class Result extends $pb.GeneratedMessage {
   void clearGetPolicies() => $_clearField(43);
   @$pb.TagNumber(43)
   GetPoliciesResult ensureGetPolicies() => $_ensure(33);
+
+  @$pb.TagNumber(44)
+  PingResult get ping => $_getN(34);
+  @$pb.TagNumber(44)
+  set ping(PingResult value) => $_setField(44, value);
+  @$pb.TagNumber(44)
+  $core.bool hasPing() => $_has(34);
+  @$pb.TagNumber(44)
+  void clearPing() => $_clearField(44);
+  @$pb.TagNumber(44)
+  PingResult ensurePing() => $_ensure(34);
 }
 
 /// resumed: missed events follow; otherwise a Snapshot follows.
