@@ -262,6 +262,7 @@ void main() {
       expect(server.browses.last.browse.node.id, '1');
       expect(_host.navigations.last.$1.artistId, '1');
       expect(_host.navigations.last.$1.artistName, 'Abba');
+      expect(_host.navigations.last.$2, isTrue);
       server.browse(
         BrowseResult(nodes: [_album('7', 'Gold', source: 'local')]),
       );
@@ -1169,6 +1170,7 @@ void main() {
       await tester.tap(find.text('Abba'));
       await _settle(tester);
       expect(_host.location.artistId, isNull);
+      expect(_host.navigations.last.$2, isTrue);
 
       await _open(
         tester,

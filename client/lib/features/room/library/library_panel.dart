@@ -930,9 +930,10 @@ class _LibraryPanelState extends State<LibraryPanel> {
       if (loc.artistId != r.node.ref.id) _opened = r.node.ref.id;
       widget.onNavigate(
         loc.copyWith(artist: () => r.node.ref.id, artistName: r.node.title),
+        replace: true,
       );
     } else if (loc.artistId == r.node.ref.id) {
-      widget.onNavigate(loc.copyWith(artist: () => null));
+      widget.onNavigate(loc.copyWith(artist: () => null), replace: true);
     }
   }
 
