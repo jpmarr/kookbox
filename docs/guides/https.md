@@ -97,7 +97,7 @@ The steps below use a subdomain of a domain you own, delegated to AWS Route 53: 
 
 ### Cloudflare instead
 
-Build with `--with github.com/caddy-dns/cloudflare`. Make an API token (My Profile → API Tokens) with **Zone → Zone → Read** and **Zone → DNS → Edit**, limited to your zone, and export it as `CF_API_TOKEN`. Use the Cloudflare `tls` block in the Caddyfile example. Other providers are listed at [caddy-dns](https://github.com/caddy-dns).
+Build with `--with github.com/caddy-dns/cloudflare`. Make an API token (My Profile → API Tokens) with **Zone → Zone → Read** and **Zone → DNS → Edit**, limited to your zone, and export it as `CF_API_TOKEN`. In the Caddyfile, use `dns cloudflare {env.CF_API_TOKEN}` in place of `dns route53`. Other providers are listed at [caddy-dns](https://github.com/caddy-dns).
 
 ## Install kookbox on your phone
 

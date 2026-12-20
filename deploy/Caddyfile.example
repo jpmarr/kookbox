@@ -6,8 +6,3 @@ jukebox.home.example.com {
 	}
 	reverse_proxy 127.0.0.1:8080
 }
-
-# With Cloudflare: build with github.com/caddy-dns/cloudflare, set CF_API_TOKEN, and use
-#	tls {
-#		dns cloudflare {env.CF_API_TOKEN}
-#	}
