@@ -63,7 +63,7 @@ func (f *fakeService) handler() http.Handler {
 			http.Error(w, "down", http.StatusBadGateway)
 			return
 		}
-		f.calls = append(f.calls, r.Method+" "+r.URL.Path+" "+string(b))
+		f.calls = append(f.calls, r.Method+" "+r.URL.RequestURI()+" "+string(b))
 	}
 	mux.HandleFunc("PUT /v1/a", record)
 	mux.HandleFunc("PUT /v1/acme", record)
@@ -239,7 +239,7 @@ func TestProviderWritesChallengeTXT(t *testing.T) {
 	if _, err := p.DeleteRecords(t.Context(), "kookbox.direct.", recs); err != nil {
 		t.Fatal(err)
 	}
-	if _, calls := f.snapshot(); len(calls) != 2 || calls[0] != `PUT /v1/acme {"value":"tok"}` || calls[1] != `DELETE /v1/acme {"value":"tok"}` {
+	if _, calls := f.snapshot(); len(calls) != 2 || calls[0] != `PUT /v1/acme {"value":"tok"}` || calls[1] != `DELETE /v1/acme?value=tok ` {
 		t.Fatalf("calls %q", calls)
 	}
 }

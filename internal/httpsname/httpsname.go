@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -274,7 +275,10 @@ func newRequest(ctx context.Context, method, url string, body []byte) (*http.Req
 }
 
 func (n *Name) do(ctx context.Context, method, path string, body any) error {
-	b, _ := json.Marshal(body)
+	var b []byte
+	if body != nil {
+		b, _ = json.Marshal(body)
+	}
 	req, err := newRequest(ctx, method, n.endpoint(path), b)
 	if err != nil {
 		return err
@@ -310,7 +314,14 @@ func (p *provider) DeleteRecords(ctx context.Context, _ string, recs []libdns.Re
 
 func (p *provider) each(ctx context.Context, method string, recs []libdns.Record) error {
 	for _, r := range recs {
-		if err := (*Name)(p).do(ctx, method, "/v1/acme", map[string]string{"value": r.RR().Data}); err != nil {
+		var err error
+		if method == http.MethodDelete {
+			// CloudFront can't sign a DELETE with a body.
+			err = (*Name)(p).do(ctx, method, "/v1/acme?value="+url.QueryEscape(r.RR().Data), nil)
+		} else {
+			err = (*Name)(p).do(ctx, method, "/v1/acme", map[string]string{"value": r.RR().Data})
+		}
+		if err != nil {
 			return err
 		}
 	}

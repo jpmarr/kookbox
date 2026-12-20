@@ -174,12 +174,18 @@ func (s *service) touchAndReply(w http.ResponseWriter, r *http.Request, label, i
 
 func (s *service) acme(del bool) func(http.ResponseWriter, *http.Request, string, install) {
 	return func(w http.ResponseWriter, r *http.Request, label string, _ install) {
-		var body struct{ Value string }
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || !challengeRE.MatchString(body.Value) {
+		// CloudFront can't sign a DELETE with a body, so DELETE takes the value in the query.
+		value := r.URL.Query().Get("value")
+		if !del {
+			var body struct{ Value string }
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			value = body.Value
+		}
+		if !challengeRE.MatchString(value) {
 			http.Error(w, "bad value", http.StatusBadRequest)
 			return
 		}
-		err := s.dns.change(r.Context(), del, "_acme-challenge."+label+"."+s.zone, "TXT", `"`+body.Value+`"`)
+		err := s.dns.change(r.Context(), del, "_acme-challenge."+label+"."+s.zone, "TXT", `"`+value+`"`)
 		if del && errors.Is(err, errNotFound) {
 			err = nil
 		}

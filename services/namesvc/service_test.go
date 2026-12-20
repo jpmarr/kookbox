@@ -111,7 +111,8 @@ func newHarness(t *testing.T) *harness {
 
 func (h *harness) do(method, path, auth, body, viewer string) events.LambdaFunctionURLResponse {
 	h.t.Helper()
-	req := events.LambdaFunctionURLRequest{RawPath: path, Body: body, Headers: map[string]string{}}
+	path, query, _ := strings.Cut(path, "?")
+	req := events.LambdaFunctionURLRequest{RawPath: path, RawQueryString: query, Body: body, Headers: map[string]string{}}
 	req.RequestContext.HTTP.Method = method
 	req.RequestContext.HTTP.SourceIP = "130.176.0.1"
 	if auth != "" {
@@ -177,7 +178,7 @@ func TestRegisterSetAAndACME(t *testing.T) {
 		t.Errorf("TXT = %q", h.dns.records[txt])
 	}
 	for range 2 {
-		if res := h.do(http.MethodDelete, "/v1/acme", auth, `{"value":"`+token+`"}`, ""); res.StatusCode != http.StatusNoContent {
+		if res := h.do(http.MethodDelete, "/v1/acme?value="+token, auth, "", ""); res.StatusCode != http.StatusNoContent {
 			t.Fatalf("delete acme: %d", res.StatusCode)
 		}
 	}
@@ -206,6 +207,7 @@ func TestRejectsBadAuthAndValues(t *testing.T) {
 		{http.MethodPut, "/v1/acme", auth, `{"value":"` + token + `x"}`, http.StatusBadRequest},
 		{http.MethodPut, "/v1/acme", auth, `{"value":"` + token[1:] + `+"}`, http.StatusBadRequest},
 		{http.MethodPut, "/v1/acme", auth, `{"value":"` + token[1:] + `/"}`, http.StatusBadRequest},
+		{http.MethodDelete, "/v1/acme", auth, `{"value":"` + token + `"}`, http.StatusBadRequest},
 	}
 	for _, c := range cases {
 		if res := h.do(c.method, c.path, c.auth, c.body, ""); res.StatusCode != c.want {

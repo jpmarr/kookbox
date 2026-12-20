@@ -152,10 +152,10 @@ Resources:
       OriginRequestPolicyConfig:
         Name: kookbox-namesvc
         CookiesConfig: { CookieBehavior: none }
-        QueryStringsConfig: { QueryStringBehavior: none }
+        QueryStringsConfig: { QueryStringBehavior: whitelist, QueryStrings: [value] }
         HeadersConfig:
           HeaderBehavior: whitelist
-          Headers: [CloudFront-Viewer-Address, Content-Type, Kookbox-Name-Auth, X-Amz-Content-Sha256]
+          Headers: [CloudFront-Viewer-Address, Content-Type, Kookbox-Name-Auth]
 
   Distribution:
     Type: AWS::CloudFront::Distribution
