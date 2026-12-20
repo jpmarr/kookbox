@@ -52,24 +52,61 @@ Friends need to be on the tailnet: invite them, or share just this machine with 
 
 Caddy proves to Let's Encrypt that you own the domain by writing a DNS record through your DNS provider's API. Nothing has to be reachable from the internet. LAN clients only need to reach port 443 on the server.
 
-1. **Build Caddy with your DNS provider's module.** The stock `brew` and `apt` builds don't include one. This example uses Cloudflare; the other providers are listed at [caddy-dns](https://github.com/caddy-dns).
+The steps below use a subdomain of a domain you own, delegated to AWS Route 53: `home.example.com`, with kookbox at `jukebox.home.example.com`. The rest of the domain stays wherever it is now, so this works even if your registrar's DNS has no usable API. A Route 53 hosted zone costs about $0.50 a month. If your domain's DNS is already at Cloudflare, see [Cloudflare instead](#cloudflare-instead).
+
+1. **Create the zone.** In the Route 53 console, choose **Hosted zones → Create hosted zone**, enter `home.example.com`, and keep it public. Note the zone ID and the four name servers listed in its `NS` record.
+2. **Delegate the subdomain.** At your current DNS host (GoDaddy, for example), add four `NS` records with the name `home`, one for each Route 53 name server. Check it, which can take a few minutes:
+   ```sh
+   dig NS home.example.com +short          # the four awsdns name servers
+   ```
+3. **Point the name at the server.** Give the server a fixed LAN address with a DHCP reservation on your router. Then, in the Route 53 zone, add an `A` record `jukebox.home.example.com → 192.168.1.20` (the server's address). Phones then resolve the name on any DNS, including Android's Private DNS and iCloud Private Relay. Some routers drop public answers that hold a private address (DNS rebinding protection). If phones on your Wi-Fi can't resolve the name but `dig @1.1.1.1 jukebox.home.example.com` works, allow `home.example.com` in that router setting.
+4. **Make an AWS key for Caddy.** In IAM, create a user with no console access and attach this policy, with your zone ID in place of `Z0123456789ABC`. It can change records in that zone only. Then create an access key for the user.
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       {
+         "Effect": "Allow",
+         "Action": ["route53:ChangeResourceRecordSets", "route53:ListResourceRecordSets", "route53:GetChange"],
+         "Resource": ["arn:aws:route53:::hostedzone/Z0123456789ABC", "arn:aws:route53:::change/*"]
+       },
+       {
+         "Effect": "Allow",
+         "Action": ["route53:ListHostedZones", "route53:ListHostedZonesByName"],
+         "Resource": "*"
+       }
+     ]
+   }
+   ```
+5. **Build Caddy with the Route 53 module.** The stock `brew` and `apt` builds don't include it.
    ```sh
    go install github.com/caddyserver/xcaddy/cmd/xcaddy@latest            # needs Go
-   "$(go env GOPATH)"/bin/xcaddy build --with github.com/caddy-dns/cloudflare   # writes ./caddy
-   ./caddy list-modules | grep dns.providers.cloudflare
+   "$(go env GOPATH)"/bin/xcaddy build --with github.com/caddy-dns/route53   # writes ./caddy
+   ./caddy list-modules | grep dns.providers.route53
    ```
-2. **Make a Cloudflare API token** (My Profile → API Tokens) with **Zone → Zone → Read** and **Zone → DNS → Edit**, limited to your zone.
-3. **Point the name at the server for LAN clients.** Add a record on your router or local DNS server, for example `kookbox.example.com → 192.168.1.20`. A public DNS record that holds a private address works too, but many routers block such answers (DNS rebinding protection). If phones can't resolve the name, allow the domain in that setting.
-4. **Configure and run Caddy** with [`deploy/Caddyfile.example`](../../deploy/Caddyfile.example) ([on GitHub](https://github.com/jpmarr/kookbox/blob/master/deploy/Caddyfile.example)):
+6. **Configure and run Caddy** with [`deploy/Caddyfile.example`](../../deploy/Caddyfile.example) ([on GitHub](https://github.com/jpmarr/kookbox/blob/master/deploy/Caddyfile.example)):
    ```sh
-   cp deploy/Caddyfile.example Caddyfile      # set your domain
-   export CF_API_TOKEN=…
+   cp deploy/Caddyfile.example Caddyfile      # set your host name
+   export AWS_ACCESS_KEY_ID=… AWS_SECRET_ACCESS_KEY=…
    ./caddy validate --config Caddyfile
    ./caddy run --config Caddyfile
    ```
-   On Linux, an ordinary user can't listen on port 443. Allow it once per build with `sudo setcap cap_net_bind_service=+ep ./caddy`, or set `AmbientCapabilities=CAP_NET_BIND_SERVICE` in its systemd unit.
-   Caddy keeps its certificates in its data directory (`~/Library/Application Support/Caddy` on a Mac, `~/.local/share/caddy` on Linux) and renews them by itself. To keep it running, give it a LaunchAgent or a systemd unit, like kookbox's in [mac-host.md](mac-host.md).
-5. Set `KOOKBOX_JOIN_URL` (or `KOOKBOX_PUBLIC_URL`) to `https://kookbox.example.com` and `KOOKBOX_TRUSTED_PROXIES=127.0.0.1`, then restart kookbox.
+   The first start takes a minute or so while Let's Encrypt checks the DNS record. On Linux, an ordinary user can't listen on port 443. Allow it once per build with `sudo setcap cap_net_bind_service=+ep ./caddy`, or set `AmbientCapabilities=CAP_NET_BIND_SERVICE` in its systemd unit. A Mac needs nothing extra.
+   Caddy keeps its certificates in its data directory (`~/Library/Application Support/Caddy` on a Mac, `~/.local/share/caddy` on Linux) and renews them by itself, so the AWS key must stay in its environment. To keep it running, give it a LaunchAgent or a systemd unit, like kookbox's in [mac-host.md](mac-host.md).
+7. Set `KOOKBOX_JOIN_URL` (or `KOOKBOX_PUBLIC_URL`) to `https://jukebox.home.example.com` and `KOOKBOX_TRUSTED_PROXIES=127.0.0.1`, then restart kookbox.
+
+### Cloudflare instead
+
+Build with `--with github.com/caddy-dns/cloudflare`. Make an API token (My Profile → API Tokens) with **Zone → Zone → Read** and **Zone → DNS → Edit**, limited to your zone, and export it as `CF_API_TOKEN`. Use the Cloudflare `tls` block in the Caddyfile example. Other providers are listed at [caddy-dns](https://github.com/caddy-dns).
+
+## Install kookbox on your phone
+
+Once the join QR points at an https address, guests can install kookbox and open it like an app, full-screen with its own icon.
+
+- **Android (Chrome):** scan the join QR, then choose **⋮ → Add to home screen → Install**. Chrome may also offer **Install** in a banner. Over plain http, Chrome only adds a bookmark that opens in a browser tab.
+- **iPhone (Safari):** scan the join QR, then choose **Share → Add to Home Screen** and leave **Open as Web App** on.
+
+The installed app starts at the room's home page and keeps the guest signed in.
 
 ## Docker
 

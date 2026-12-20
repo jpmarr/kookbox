@@ -1,8 +1,13 @@
-# Needs Caddy built with github.com/caddy-dns/cloudflare and CF_API_TOKEN set; see docs/guides/https.md.
+# Needs Caddy built with github.com/caddy-dns/route53 and AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY set; see docs/guides/https.md.
 
-kookbox.example.com {
+jukebox.home.example.com {
 	tls {
-		dns cloudflare {env.CF_API_TOKEN}
+		dns route53
 	}
 	reverse_proxy 127.0.0.1:8080
 }
+
+# With Cloudflare: build with github.com/caddy-dns/cloudflare, set CF_API_TOKEN, and use
+#	tls {
+#		dns cloudflare {env.CF_API_TOKEN}
+#	}
