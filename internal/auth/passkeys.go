@@ -109,7 +109,6 @@ func newPasskeys(publicURL string, name func() string) (*passkeys, error) {
 	return &passkeys{primary: primary, name: name, pending: map[string]ceremony{}}, err
 }
 
-// at returns the relying party for a request host, or nil when passkeys don't work there.
 func (p *passkeys) at(host string) *relyingParty {
 	if p == nil {
 		return nil
