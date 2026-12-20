@@ -97,14 +97,16 @@ The steps below use a subdomain of a domain you own, delegated to AWS Route 53: 
 
 ### Cloudflare instead
 
-Build with `--with github.com/caddy-dns/cloudflare`. Make an API token (My Profile → API Tokens) with **Zone → Zone → Read** and **Zone → DNS → Edit**, limited to your zone, and export it as `CF_API_TOKEN`. In the Caddyfile, use `dns cloudflare {env.CF_API_TOKEN}` in place of `dns route53`. Other providers are listed at [caddy-dns](https://github.com/caddy-dns).
+Build with `--with github.com/caddy-dns/cloudflare`. Make an API token (My Profile → API Tokens) with **Zone → Zone → Read** and **Zone → DNS → Edit**, limited to your zone, and export it as `CF_API_TOKEN`. In the Caddyfile, use `dns cloudflare {env.CF_API_TOKEN}` in place of `dns route53`. Point the name at the server as in step 3, with a **DNS only** (grey-cloud) `A` record or a record on your router. Other providers are listed at [caddy-dns](https://github.com/caddy-dns).
 
 ## Install kookbox on your phone
 
 Once the join QR points at an https address, guests can install kookbox and open it like an app, full-screen with its own icon.
 
-- **Android (Chrome):** scan the join QR, then choose **⋮ → Add to home screen → Install**. Chrome may also offer **Install** in a banner. Over plain http, Chrome only adds a bookmark that opens in a browser tab.
-- **iPhone (Safari):** scan the join QR, then choose **Share → Add to Home Screen** and leave **Open as Web App** on.
+Join the room first: scan the join QR, enter a name and tap **Join the room**. Installing before that leaves the app on the sign-in page.
+
+- **Android (Chrome):** choose **⋮ → Add to home screen → Install**. Chrome may also offer **Install** in a banner. Over plain http, Chrome only adds a bookmark that opens in a browser tab.
+- **iPhone (Safari):** choose **Share → Add to Home Screen** and leave **Open as Web App** on.
 
 The installed app starts at the room's home page and keeps the guest signed in.
 
