@@ -72,7 +72,7 @@ class VisualBrowser implements Browser {
   void reload() {}
 
   @override
-  void navigate(String url) {}
+  void navigate(String url, {bool replace = false}) {}
 
   @override
   Future<bool> reachable(String origin) async => false;

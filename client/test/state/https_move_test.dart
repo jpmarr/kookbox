@@ -25,9 +25,16 @@ void main() {
         final b = browserAt('http://192.168.1.5:8080$link');
         expect(await movedToHttps(b), isTrue, reason: link);
         expect(b.navigations, ['$name$link']);
+        expect(b.replacedHistory, isTrue);
       }
     },
   );
+
+  test('stays on http when the session lookup fails', () async {
+    final b = browserAt('http://192.168.1.5:8080/')
+      ..on('GET /api/me', (_) => throw Exception('offline'));
+    expect(await movedToHttps(b), isFalse);
+  });
 
   test('stays on http when the name does not answer', () async {
     final b = browserAt('http://192.168.1.5:8080/join#t=abc', up: false);

@@ -111,8 +111,8 @@ abstract interface class Browser {
   String assetUrl(String key);
   void reload();
 
-  /// Leaves the app for [url] in this tab.
-  void navigate(String url);
+  /// Leaves the app for [url] in this tab; [replace] drops this page from history.
+  void navigate(String url, {bool replace = false});
 
   /// Whether [origin] answers within a moment, so this device can resolve and trust it.
   Future<bool> reachable(String origin);

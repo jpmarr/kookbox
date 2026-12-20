@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -133,10 +134,11 @@ func TestPasskeysAfterAHostSwitch(t *testing.T) {
 }
 
 func TestPasskeysOnTheHTTPSName(t *testing.T) {
-	name := ""
+	name, joinURL := "", ""
 	f := newFixture(t, func(c *Config) {
 		c.PublicURL = "http://localhost:8080"
 		c.HTTPSName = func() string { return name }
+		c.JoinURL = func() string { return cmp.Or(joinURL, name, "http://192.168.1.5:8080") }
 	})
 	owner, cookie := f.owner()
 	const https = "abc.kookbox.direct:8443"
@@ -163,6 +165,11 @@ func TestPasskeysOnTheHTTPSName(t *testing.T) {
 	if rec := f.do(http.MethodGet, "/api/me", "", ""); !strings.Contains(rec.Body.String(), `"https":"`+name+`"`) {
 		t.Fatalf("signed-out me: %s", rec.Body)
 	}
+	joinURL = "http://kook.lan:8080"
+	if rec := f.do(http.MethodGet, "/api/me", "", ""); strings.Contains(rec.Body.String(), `"https"`) {
+		t.Fatalf("signed-out me with another join URL: %s", rec.Body)
+	}
+	joinURL = ""
 	if _, body := me(https); body["passkeys"] != true || body["passkeyCount"] != 0.0 {
 		t.Fatalf("me on the https name: %v", body)
 	}

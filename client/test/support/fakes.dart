@@ -324,7 +324,12 @@ class FakeBrowser implements Browser {
   final opened = <String>[];
 
   @override
-  void navigate(String url) => navigations.add(url);
+  void navigate(String url, {bool replace = false}) {
+    navigations.add(url);
+    if (replace) replacedHistory = true;
+  }
+
+  bool replacedHistory = false;
 
   final reachableOrigins = <String>{};
   Uri page = Uri.parse('http://localhost:8080/room/main');

@@ -181,12 +181,17 @@ class _WebBrowser implements Browser {
   void reload() => web.window.location.reload();
 
   @override
-  void navigate(String url) => web.window.location.assign(url);
+  void navigate(String url, {bool replace = false}) => replace
+      ? web.window.location.replace(url)
+      : web.window.location.assign(url);
 
   @override
   Future<bool> reachable(String origin) async {
     final abort = web.AbortController();
-    final timer = Timer(const Duration(milliseconds: 1500), abort.abort);
+    final timer = Timer(
+      const Duration(milliseconds: 1500),
+      () => abort.abort(),
+    );
     try {
       await web.window
           .fetch(

@@ -15,6 +15,7 @@ Future<void> main() async {
   usePathUrlStrategy();
   LicenseRegistry.addLicense(_fontLicences);
   final container = ProviderContainer();
+  if (await movedToHttps(container.read(browserProvider))) return;
   await startSession(container);
   runApp(
     UncontrolledProviderScope(container: container, child: const KookboxApp()),
@@ -28,7 +29,6 @@ Stream<LicenseEntry> _fontLicences() async* {
 }
 
 Future<void> startSession(ProviderContainer container) async {
-  if (await movedToHttps(container.read(browserProvider))) return;
   container
     ..read(joinTokenProvider)
     ..read(pairCodeProvider)
@@ -46,7 +46,12 @@ Future<bool> movedToHttps(Browser browser) async {
       host.startsWith('127.')) {
     return false;
   }
-  final res = await browser.api('GET', '/api/me');
+  final ApiResponse res;
+  try {
+    res = await browser.api('GET', '/api/me');
+  } catch (_) {
+    return false;
+  }
   final https = Uri.tryParse(
     res.status == 401 ? res.body['https'] as String? ?? '' : '',
   );
@@ -58,6 +63,7 @@ Future<bool> movedToHttps(Browser browser) async {
     page
         .replace(scheme: 'https', host: https.host, port: https.port)
         .toString(),
+    replace: true,
   );
   return true;
 }

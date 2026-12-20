@@ -251,7 +251,7 @@ func (s *Service) serveMe(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, ErrUnauthenticated) {
 		body := map[string]any{"error": "sign in first", "devAuth": s.cfg.DevAuth, "passkeys": s.passkeysAt(r)}
 		if s.cfg.HTTPSName != nil {
-			if u := s.cfg.HTTPSName(); u != "" {
+			if u := s.cfg.HTTPSName(); u != "" && s.absURL("") == strings.TrimSuffix(u, "/") {
 				body["https"] = u
 			}
 		}
