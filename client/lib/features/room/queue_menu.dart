@@ -224,8 +224,7 @@ void restoreBrowserMenu() {
   }
 }
 
-/// [showMenu] with the browser's context menu off while it is open, so a
-/// right-click outside dismisses it instead of opening the browser's menu.
+/// [showMenu] that keeps the browser's context menu off while it is open.
 Future<T?> showRowMenu<T>({
   required BuildContext context,
   required RelativeRect position,
