@@ -240,10 +240,14 @@ void main() {
       );
       expect(quiet.line, isNull);
       expect(quiet.wakeInMs, 600);
-      expect(
-        text(at(t0, status: LinkStatus.connecting, localNow: 1000, since: 0)),
-        'Connecting…',
+      final shown = at(
+        t0,
+        status: LinkStatus.connecting,
+        localNow: 1000,
+        since: 0,
       );
+      expect(text(shown), 'Connecting…');
+      expect(shown.line!.action, StripAction.retry);
     });
 
     test('a scheduled retry counts down and offers Retry now', () {
@@ -256,17 +260,14 @@ void main() {
       expect(text(s), 'Connection lost · retrying in **0:07**');
       expect(s.line!.action, StripAction.retry);
       expect(s.wakeInMs, 500);
-      expect(
-        text(
-          at(
-            t0,
-            status: LinkStatus.reconnecting,
-            localNow: 8000,
-            retryAt: 7500,
-          ),
-        ),
-        'Reconnecting…',
+      final attempting = at(
+        t0,
+        status: LinkStatus.reconnecting,
+        localNow: 8000,
+        retryAt: 7500,
       );
+      expect(text(attempting), 'Reconnecting…');
+      expect(attempting.line!.action, StripAction.retry);
     });
 
     test('the link beats a ban and the quota', () {

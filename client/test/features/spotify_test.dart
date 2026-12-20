@@ -11,6 +11,8 @@ const _link = 'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT';
 
 Result? _answerEvents(Command c) => c.hasListRoomEvents()
     ? Result(listRoomEvents: ListRoomEventsResult())
+    : c.hasPing()
+    ? Result(ping: PingResult())
     : null;
 
 Future<void> settle(WidgetTester tester) async {

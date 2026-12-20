@@ -121,7 +121,12 @@ StripState? _link(StripInput i) {
   final age = i.localNowMs - i.statusSinceMs;
   StripState quietly(String text) => age < connectingQuietMs
       ? (line: null, wakeInMs: connectingQuietMs - age)
-      : (line: StripLine(StripIcon.offline, [TextRun(text)]), wakeInMs: null);
+      : (
+          line: StripLine(StripIcon.offline, [
+            TextRun(text),
+          ], action: StripAction.retry),
+          wakeInMs: null,
+        );
   StripState fixed(String text, {StripAction? action}) => (
     line: StripLine(
       StripIcon.offline,
