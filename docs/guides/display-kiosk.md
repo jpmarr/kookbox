@@ -7,7 +7,7 @@ A display is a screen next to the speakers that shows the room on `/display` and
 - **On the server computer:** `http://localhost:8080/display`.
 - **On any other machine:** the address kookbox's log names for phones, e.g. `http://192.168.1.20:8080/display`.
 
-The screens warn when a QR code only works on this computer. Set `KOOKBOX_JOIN_URL` then.
+The screens warn when a QR code only works on this computer. Set `KOOKBOX_LAN_IP` (in Docker) or `KOOKBOX_JOIN_URL` then.
 
 ## Pair the screen
 

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/tls"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -22,7 +23,7 @@ func (o options) join() string {
 			return u
 		}
 	}
-	if !isLocalhost(o.publicURL) || o.lanIP == nil || o.inDocker {
+	if !isLocalhost(o.publicURL) || o.lanIP == nil {
 		return o.publicURL
 	}
 	ip, ok := o.lanIP()
@@ -32,7 +33,23 @@ func (o options) join() string {
 	return "http://" + net.JoinHostPort(ip.String(), o.port)
 }
 
-func lanAddr(addr string) (port string, lookup func() (netip.Addr, bool)) {
+// hostLANIP picks how to find this computer's LAN IP: KOOKBOX_LAN_IP if set, nil inside Docker (which only sees the
+// container), otherwise detection.
+func hostLANIP(env string) (func() (netip.Addr, bool), error) {
+	if env != "" {
+		ip, err := netip.ParseAddr(env)
+		if err != nil || !ip.Is4() || !ip.IsPrivate() {
+			return nil, fmt.Errorf("KOOKBOX_LAN_IP: want this computer's private IPv4 address, got %q", env)
+		}
+		return func() (netip.Addr, bool) { return ip, true }, nil
+	}
+	if _, err := os.Stat("/.dockerenv"); err == nil {
+		return nil, nil
+	}
+	return detectLANIP, nil
+}
+
+func lanAddr(addr string, auto func() (netip.Addr, bool)) (port string, lookup func() (netip.Addr, bool)) {
 	host, port, _ := net.SplitHostPort(addr)
 	port = cmp.Or(port, "8080")
 	if strings.EqualFold(host, "localhost") {
@@ -41,7 +58,7 @@ func lanAddr(addr string) (port string, lookup func() (netip.Addr, bool)) {
 	if ip, err := netip.ParseAddr(strings.Trim(host, "[]")); err == nil && !ip.IsUnspecified() {
 		return port, func() (netip.Addr, bool) { return ip.Unmap(), !ip.IsLoopback() }
 	}
-	return port, detectLANIP
+	return port, auto
 }
 
 func detectLANIP() (netip.Addr, bool) {
@@ -79,8 +96,8 @@ func startHTTPSName(ctx context.Context, log *slog.Logger, o *options, dataDir s
 	if o.nameService == "" {
 		return nil
 	}
-	if o.inDocker {
-		log.Info("https name off: kookbox can't see the host's LAN IP inside Docker")
+	if o.nameLANIP == nil {
+		log.Warn("https name off: kookbox can't see this computer's LAN IP inside Docker; set KOOKBOX_LAN_IP")
 		return nil
 	}
 	ln, err := net.Listen("tcp", o.httpsAddr)
@@ -90,7 +107,7 @@ func startHTTPSName(ctx context.Context, log *slog.Logger, o *options, dataDir s
 	}
 	_, port, _ := net.SplitHostPort(ln.Addr().String())
 	name := httpsname.Start(ctx, httpsname.Config{
-		Service: o.nameService, Dir: dataDir, Port: port, LANIP: detectLANIP, Log: log.With("component", "httpsname"),
+		Service: o.nameService, Dir: dataDir, Port: port, LANIP: o.nameLANIP, Log: log.With("component", "httpsname"),
 	})
 	o.httpsJoin = name.URL
 	return tls.NewListener(ln, name.TLSConfig())
@@ -102,7 +119,7 @@ func logJoin(log *slog.Logger, o options) {
 	}
 	join := o.join()
 	if isLocalhost(join) {
-		log.Warn("phones can't reach this address; set KOOKBOX_JOIN_URL to http://<this computer's LAN IP>:<port>", "url", join)
+		log.Warn("phones can't reach this address; set KOOKBOX_LAN_IP to this computer's LAN IP, or KOOKBOX_JOIN_URL", "url", join)
 		return
 	}
 	log.Info("phones on your network open "+join, "url", join)

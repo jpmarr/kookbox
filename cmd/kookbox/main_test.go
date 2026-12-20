@@ -187,6 +187,7 @@ func TestOptionsFromEnv(t *testing.T) {
 	t.Setenv("KOOKBOX_TRUSTED_PROXIES", "127.0.0.1")
 	t.Setenv("KOOKBOX_NAME_SERVICE", "off")
 	t.Setenv("KOOKBOX_HTTPS_ADDR", "")
+	t.Setenv("KOOKBOX_LAN_IP", "")
 	opts, err := optionsFromEnv(":9090")
 	if err != nil || !opts.devAuth || opts.devProxy.Host != "localhost:5050" || len(opts.allowedOrigins) != 1 ||
 		opts.publicURL != "http://localhost:9090" || len(opts.trustedProxies) != 1 || opts.port != "9090" ||
@@ -198,6 +199,16 @@ func TestOptionsFromEnv(t *testing.T) {
 		t.Errorf("name service %q", opts.nameService)
 	}
 	t.Setenv("KOOKBOX_NAME_SERVICE", "")
+	t.Setenv("KOOKBOX_LAN_IP", "192.168.1.20")
+	if opts, _ := optionsFromEnv(":9090"); opts.join() != "http://192.168.1.20:9090" {
+		t.Errorf("join %q", opts.join())
+	}
+	if opts, _ := optionsFromEnv("127.0.0.1:9090"); opts.join() != "http://localhost:9090" || opts.nameLANIP == nil {
+		t.Errorf("loopback bind: join %q", opts.join())
+	} else if ip, _ := opts.nameLANIP(); ip.String() != "192.168.1.20" {
+		t.Errorf("https name LAN IP %v", ip)
+	}
+	t.Setenv("KOOKBOX_LAN_IP", "")
 	t.Setenv("KOOKBOX_PUBLIC_URL", "https://box.example.ts.net")
 	if opts, _ := optionsFromEnv(":9090"); opts.publicURL != "https://box.example.ts.net" || opts.join() != opts.publicURL {
 		t.Errorf("public url %q join url %q", opts.publicURL, opts.joinURL)
@@ -219,6 +230,7 @@ func TestOptionsFromEnv(t *testing.T) {
 		"KOOKBOX_JOIN_URL":        "ftp://box.example",
 		"KOOKBOX_TRUSTED_PROXIES": "nope",
 		"KOOKBOX_NAME_SERVICE":    "http://names.example",
+		"KOOKBOX_LAN_IP":          "8.8.8.8",
 	} {
 		t.Run(key, func(t *testing.T) {
 			t.Setenv(key, bad)

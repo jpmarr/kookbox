@@ -1,15 +1,30 @@
 # Optional: https
 
-kookbox works over plain http: phones on your network scan the QR code and stay signed in. On plain http, though, the session cookie crosses your network unencrypted, phones can't use passkeys, and they render effects single-threaded. Add https if you want those, or want people to join from outside your network.
+kookbox works over plain http: phones on your network scan the QR code and stay signed in. On plain http, though, the session cookie crosses your network unencrypted, phones can't use passkeys, they render effects single-threaded, and they can't [install kookbox as an app](#install-kookbox-on-your-phone). Add https if you want those, or want people to join from outside your network.
 
 Pick one way to get https:
 
+- **Built-in:** kookbox gets its own name and certificate. No domain, account or proxy, but it works on your home network only.
 - **Tailscale Serve:** zero configuration, and only people on your tailnet can reach it. Good for a home box and friends you invite.
 - **Caddy with a DNS-01 certificate:** use this for your own domain, on the LAN or the internet. No port needs to be open for the certificate.
 
-## Which address goes where
+## Built-in https (kookbox.direct)
 
-There are two setups. Both work with either proxy.
+kookbox registers a random name such as `ab12cd34.kookbox.direct` with a name service. The name points at this computer's LAN address. kookbox gets a Let's Encrypt certificate for it through the same service and serves https on port 8443. About a minute after the first start, the join QR switches to `https://ab12cd34.kookbox.direct:8443`, and the log says `phones on your network can join over https at …`. Until then phones join over http as before.
+
+- **Turn it on** with `KOOKBOX_NAME_SERVICE=<the name service URL>`. The project doesn't run a public name service yet. Once it does, built-in https will be on by default, and `KOOKBOX_NAME_SERVICE=off` will turn it off.
+- **Only the QR changes.** `KOOKBOX_PUBLIC_URL` stays `http://localhost:8080`, so passkeys and the Spotify link on this computer keep working. This is the [home setup](#which-address-goes-where-tailscale-and-caddy) with nothing to configure. A `KOOKBOX_JOIN_URL` you set still wins, so remove an old `KOOKBOX_JOIN_URL=http://<LAN IP>:8080`.
+- **Port:** set `KOOKBOX_HTTPS_ADDR=:443` to drop the port from the address, if nothing else on the computer uses 443 (Tailscale, a NAS page or Caddy often do). On Linux, the binary needs `CAP_NET_BIND_SERVICE` for 443, as for [Caddy](#caddy-with-dns-01).
+- **Give the computer a fixed LAN address** with a DHCP reservation on your router. kookbox updates the name when the address changes, but phones may still have the old one cached for a minute or two.
+- **Docker:** set `KOOKBOX_LAN_IP` to the computer's LAN address, because a container can't see it, and uncomment `- "8443:8443"` in `deploy/docker-compose.yml`. The published port must match the one kookbox listens on (with `:443`, publish `443:443`). The certificate and the name's credentials live in the `kookbox-data` volume, so the name survives updates.
+- **Keep the data directory.** It holds `httpsname.json` (the name and its secret) and the certificate. Without them kookbox registers a new name, and QR codes and installed apps that use the old name stop working.
+- **If phones can't open the name:** some routers block DNS answers that point at a private address (DNS rebinding protection). If a phone on your Wi-Fi can't resolve the name but `dig @1.1.1.1 ab12cd34.kookbox.direct` works, allow `kookbox.direct` in that router setting, or set a public DNS server (such as 1.1.1.1) on the phone.
+- **Privacy:** the name service sees your public IP address when kookbox registers and whenever it updates the name, and it publishes your server's LAN address in public DNS. Nothing else goes through it: music, rooms and guests stay on your network.
+- **Home network only.** The name points at a LAN address, so it doesn't work from outside. For that, use Tailscale or your own domain below.
+
+## Which address goes where (Tailscale and Caddy)
+
+With a proxy there are two setups. Both work with either proxy.
 
 | | Home setup (recommended) | All-https setup |
 |---|---|---|
@@ -25,7 +40,7 @@ There are two setups. Both work with either proxy.
 Settings that go with either setup:
 
 - **Optionally bind kookbox to loopback**, so nothing reaches it around the proxy. For the binary, use `KOOKBOX_ADDR=127.0.0.1:8080`. With compose, use `KOOKBOX_PORT=127.0.0.1:8080` in `deploy/.env`: the container still listens on all its interfaces, and Docker publishes it on loopback only.
-- **`KOOKBOX_TRUSTED_PROXIES`:** the proxy's address, so rate limits apply per client rather than to the proxy. It is `127.0.0.1` when kookbox runs as a binary on the same machine. For Docker, see [Docker](#docker) below.
+- **`KOOKBOX_TRUSTED_PROXIES`:** the proxy's address, so rate limits apply per client rather than to the proxy. It is `127.0.0.1` when kookbox runs as a binary on the same machine. For Docker, see [Docker behind a proxy](#docker-behind-a-proxy) below.
 - **With compose, apply changes with `docker compose -f deploy/docker-compose.yml up -d`.** That recreates the container with the new `deploy/.env` and port. `docker compose restart` keeps the old ones.
 - **Leave `KOOKBOX_ALLOWED_ORIGINS` unset.** Both proxies pass the original `Host` header through, so the browser's origin matches. Don't configure a proxy to rewrite `Host`: `/ws` would then refuse the connection, and Spotify linking would break.
 
@@ -110,7 +125,7 @@ Join the room first: scan the join QR, enter a name and tap **Join the room**. I
 
 The installed app starts at the room's home page and keeps the guest signed in.
 
-## Docker
+## Docker behind a proxy
 
 The proxy on the host reaches kookbox through Docker's published port. kookbox therefore sees the compose network's gateway address, not `127.0.0.1`, on Docker Desktop and on Linux alike:
 
@@ -124,6 +139,8 @@ Set `KOOKBOX_TRUSTED_PROXIES` to that single address, not to the whole subnet. D
 
 From any machine that can reach the address:
 
+With built-in https, `<host>` is `<name>.kookbox.direct:8443`.
+
 ```sh
 curl -sI https://<host>/display | grep -i cross-origin     # COOP same-origin, COEP require-corp
 ```
@@ -132,4 +149,4 @@ Then, in a browser:
 
 - `https://<host>` opens the client, and the room connects.
 - In the console on that page, `crossOriginIsolated` is `true`.
-- On `/display`, the join QR points at the https address. A phone that scans it joins and stays signed in after a reload. If the QR still names `localhost`, the display says phones can't open it: set `KOOKBOX_JOIN_URL`.
+- On `/display`, the join QR points at the https address. A phone that scans it joins and stays signed in after a reload. If the QR still names `localhost`, the display says phones can't open it: set `KOOKBOX_JOIN_URL` (or `KOOKBOX_LAN_IP` in Docker).

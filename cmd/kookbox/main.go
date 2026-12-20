@@ -289,7 +289,7 @@ type options struct {
 	devProxy        *url.URL
 	allowedOrigins  []string
 	lanIP           func() (netip.Addr, bool)
-	inDocker        bool
+	nameLANIP       func() (netip.Addr, bool)
 	port            string
 	forceBootstrap  bool
 	disablePasskeys bool
@@ -316,9 +316,12 @@ func optionsFromEnv(addr string) (options, error) {
 		}
 		opts.nameService = svc
 	}
-	opts.port, opts.lanIP = lanAddr(addr)
-	_, err := os.Stat("/.dockerenv")
-	opts.inDocker = err == nil
+	auto, err := hostLANIP(os.Getenv("KOOKBOX_LAN_IP"))
+	if err != nil {
+		return opts, err
+	}
+	opts.nameLANIP = auto
+	opts.port, opts.lanIP = lanAddr(addr, auto)
 	if opts.publicURL == "" {
 		opts.publicURL = "http://localhost:" + opts.port
 	}

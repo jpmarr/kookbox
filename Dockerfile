@@ -45,7 +45,7 @@ RUN apt-get update \
  && install -d -o kookbox -g kookbox /music
 COPY --from=server /out/kookbox /usr/local/bin/kookbox
 ENV KOOKBOX_ADDR=:8080 KOOKBOX_DATA=/data KOOKBOX_MUSIC=/music
-EXPOSE 8080
+EXPOSE 8080 8443
 VOLUME /data
 USER kookbox
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD ["kookbox", "healthcheck"]

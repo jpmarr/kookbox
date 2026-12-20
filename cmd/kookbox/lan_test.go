@@ -21,7 +21,7 @@ func TestJoin(t *testing.T) {
 		{"none found", options{publicURL: local, lanIP: none, port: "8080"}, local},
 		{"explicit wins", options{publicURL: local, joinURL: "https://box.example.ts.net", lanIP: found, port: "8080"}, "https://box.example.ts.net"},
 		{"reachable public URL wins", options{publicURL: "http://10.0.0.5:8080", lanIP: found, port: "8080"}, "http://10.0.0.5:8080"},
-		{"docker can't see the LAN", options{publicURL: local, lanIP: found, port: "8080", inDocker: true}, local},
+		{"docker can't see the LAN", options{publicURL: local, port: "8080"}, local},
 		{"https name ready", options{publicURL: local, lanIP: found, port: "8080", httpsJoin: func() string { return "https://abc.kookbox.direct:8443" }}, "https://abc.kookbox.direct:8443"},
 		{"https name not ready", options{publicURL: local, lanIP: found, port: "8080", httpsJoin: func() string { return "" }}, "http://192.168.1.20:8080"},
 		{"explicit beats https name", options{publicURL: local, joinURL: "https://box.example.ts.net", httpsJoin: func() string { return "https://abc.kookbox.direct:8443" }}, "https://box.example.ts.net"},
@@ -49,17 +49,29 @@ func TestLANAddr(t *testing.T) {
 		"127.0.0.1:8080":   {"8080", "127.0.0.1", false},
 		"localhost:8080":   {"8080", "127.0.0.1", false},
 	} {
-		port, lookup := lanAddr(addr)
+		port, lookup := lanAddr(addr, detectLANIP)
 		ip, ok := lookup()
 		if port != want.port || ip.String() != want.ip || ok != want.ok {
 			t.Errorf("%s: port %q ip %v ok %v", addr, port, ip, ok)
 		}
 	}
-	if port, _ := lanAddr(":8080"); port != "8080" {
+	if port, lookup := lanAddr(":8080", nil); port != "8080" || lookup != nil {
 		t.Errorf("port %q", port)
 	}
 	if ip, ok := detectLANIP(); ok && (!ip.Is4() || !ip.IsPrivate()) {
 		t.Errorf("detected %v", ip)
+	}
+}
+
+func TestHostLANIP(t *testing.T) {
+	lookup, err := hostLANIP("192.168.1.20")
+	if ip, ok := lookup(); err != nil || !ok || ip.String() != "192.168.1.20" {
+		t.Errorf("ip %v ok %v err %v", ip, ok, err)
+	}
+	for _, bad := range []string{"8.8.8.8", "nope", "fd00::1", "127.0.0.1"} {
+		if _, err := hostLANIP(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
 	}
 }
 
@@ -73,9 +85,9 @@ func TestLogJoin(t *testing.T) {
 		want []string
 	}{
 		{options{publicURL: local, lanIP: ip, port: "8080"}, []string{"no longer used", "phones on your network open http://192.168.1.20:8080"}},
-		{options{publicURL: local, lanIP: none, port: "8080"}, []string{"set KOOKBOX_JOIN_URL"}},
-		{options{publicURL: local, lanIP: ip, port: "8080", inDocker: true}, []string{"set KOOKBOX_JOIN_URL"}},
-		{options{publicURL: local, joinURL: "http://192.168.1.20:8080", inDocker: true}, []string{"open http://192.168.1.20:8080"}},
+		{options{publicURL: local, lanIP: none, port: "8080"}, []string{"set KOOKBOX_LAN_IP"}},
+		{options{publicURL: local, port: "8080"}, []string{"set KOOKBOX_LAN_IP"}},
+		{options{publicURL: local, joinURL: "http://192.168.1.20:8080"}, []string{"open http://192.168.1.20:8080"}},
 	} {
 		var out strings.Builder
 		logJoin(slog.New(slog.NewTextHandler(&out, nil)), c.o)
