@@ -15,6 +15,7 @@ import (
 
 func TestMain(m *testing.M) {
 	roomPacks = func() []theme.Pack { return nil }
+	_ = os.Setenv("KOOKBOX_NAME_SERVICE", "off")
 	os.Exit(m.Run())
 }
 

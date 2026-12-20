@@ -17,6 +17,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -176,6 +177,23 @@ func TestURLNeedsCurrentARecordAndValidCert(t *testing.T) {
 	n.tick(ctx)
 	if _, calls := f.snapshot(); len(calls) != 3 {
 		t.Fatalf("unchanged IP re-published or managed twice: %q", calls)
+	}
+}
+
+func TestReregistersWhenTheNameExpired(t *testing.T) {
+	dir := t.TempDir()
+	stale, _ := json.Marshal(creds{Label: "old", FQDN: "old.kookbox.direct", Secret: "gone"})
+	if err := os.WriteFile(filepath.Join(dir, "httpsname.json"), stale, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	n, f, _ := setup(t, dir)
+	n.tick(t.Context())
+	n.tick(t.Context())
+	if regs, calls := f.snapshot(); regs != 1 || calls[len(calls)-1] != "manage abc.kookbox.direct" {
+		t.Fatalf("registers=%d calls=%q", regs, calls)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "httpsname.json")); !strings.Contains(string(b), "abc.kookbox.direct") {
+		t.Fatalf("creds not replaced: %s", b)
 	}
 }
 

@@ -310,7 +310,11 @@ func optionsFromEnv(addr string) (options, error) {
 		joinURL:         os.Getenv("KOOKBOX_JOIN_URL"),
 		httpsAddr:       envOr("KOOKBOX_HTTPS_ADDR", ":8443"),
 	}
-	if svc := envOr("KOOKBOX_NAME_SERVICE", "https://api.kookbox.direct"); svc != "off" {
+	svc := os.Getenv("KOOKBOX_NAME_SERVICE")
+	if svc == "" && plainInstall(addr, opts) {
+		svc = "https://api.kookbox.direct"
+	}
+	if svc != "" && svc != "off" {
 		if u, err := url.Parse(svc); err != nil || u.Host == "" || (u.Scheme != "https" && (u.Scheme != "http" || !isLocalhost(svc))) {
 			return opts, fmt.Errorf("KOOKBOX_NAME_SERVICE: want off, https://host or http://localhost:port, got %q", svc)
 		}
@@ -457,6 +461,13 @@ func isOrigin(raw string) bool {
 	u, err := url.Parse(raw)
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && u.User == nil &&
 		(u.Path == "" || u.Path == "/") && u.RawQuery == "" && !u.ForceQuery && u.Fragment == "" && !strings.Contains(raw, "#")
+}
+
+func plainInstall(addr string, o options) bool {
+	host, port, _ := net.SplitHostPort(addr)
+	_, httpsPort, _ := net.SplitHostPort(o.httpsAddr)
+	return o.joinURL == "" && (o.publicURL == "" || isLocalhost(o.publicURL)) &&
+		!strings.EqualFold(host, "localhost") && !isLoopbackIP(host) && port != httpsPort
 }
 
 func isLocalhost(raw string) bool {

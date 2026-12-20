@@ -166,7 +166,14 @@ func (n *Name) tick(ctx context.Context) {
 	if !stale {
 		return
 	}
-	if err := n.do(ctx, http.MethodPut, "/v1/a", map[string]string{"ip": ip.String()}); err != nil {
+	if err := n.do(ctx, http.MethodPut, "/v1/a", map[string]string{"ip": ip.String()}); errors.Is(err, errUnauthorized) {
+		n.cfg.Log.Warn("https name: the name service no longer knows this name; registering a new one", "name", fqdn)
+		_ = os.Remove(n.credsPath())
+		n.mu.Lock()
+		n.creds, n.managing = creds{}, false
+		n.mu.Unlock()
+		return
+	} else if err != nil {
 		n.warn("https name: can't point the name at this computer; phones join over http", "name", fqdn, "ip", ip, "err", err)
 		return
 	}
@@ -200,7 +207,7 @@ func (n *Name) warn(msg string, args ...any) {
 }
 
 func (n *Name) loadOrRegister(ctx context.Context) (c creds, fresh bool, err error) {
-	path := filepath.Join(n.cfg.Dir, "httpsname.json")
+	path := n.credsPath()
 	if b, err := os.ReadFile(path); err == nil {
 		if err := json.Unmarshal(b, &c); err != nil || c.Secret == "" || c.FQDN == "" {
 			return creds{}, false, fmt.Errorf("%s is unreadable; delete it to register a new name", path)
@@ -247,6 +254,10 @@ func (n *Name) register(ctx context.Context) (creds, error) {
 	return c, nil
 }
 
+func (n *Name) credsPath() string { return filepath.Join(n.cfg.Dir, "httpsname.json") }
+
+var errUnauthorized = errors.New("unauthorized")
+
 func (n *Name) endpoint(path string) string { return strings.TrimSuffix(n.cfg.Service, "/") + path }
 
 func (n *Name) do(ctx context.Context, method, path string, body any) error {
@@ -264,6 +275,9 @@ func (n *Name) do(ctx context.Context, method, path string, body any) error {
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusUnauthorized {
+		return fmt.Errorf("%s %s: %w", method, path, errUnauthorized)
+	}
 	if resp.StatusCode/100 != 2 {
 		return fmt.Errorf("%s %s: %s", method, path, resp.Status)
 	}

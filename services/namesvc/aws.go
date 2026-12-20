@@ -147,8 +147,8 @@ type route53DNS struct {
 	zoneID string
 }
 
-// change waits for INSYNC: Let's Encrypt validates as soon as we reply, and an
-// unsynced record fails validation.
+// change waits for INSYNC, as Let's Encrypt validates as soon as we reply. Only
+// the sweep deletes A records, and nothing waits on those.
 func (d *route53DNS) change(ctx context.Context, del bool, name, typ, value string) error {
 	action := r53.ChangeActionUpsert
 	if del {
@@ -170,6 +170,9 @@ func (d *route53DNS) change(ctx context.Context, del bool, name, typ, value stri
 	}
 	if err != nil {
 		return fmt.Errorf("route53 %s %s %s: %w", action, typ, name, err)
+	}
+	if del && typ == "A" {
+		return nil
 	}
 	start := time.Now()
 	if err := route53.NewResourceRecordSetsChangedWaiter(d.r53, func(o *route53.ResourceRecordSetsChangedWaiterOptions) {
