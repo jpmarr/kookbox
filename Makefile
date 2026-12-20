@@ -199,7 +199,6 @@ endif
 lint-ci:
 	$(GOTOOLS) actionlint
 
-# Deploys the kookbox.direct name service with the ambient AWS credentials.
 namesvc-deploy:
 	services/namesvc/deploy.sh
 
