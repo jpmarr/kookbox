@@ -49,7 +49,6 @@ type Name struct {
 	cache *certmagic.Cache
 	magic *certmagic.Config
 	http  *http.Client
-	// manage is magic.ManageAsync, replaced in tests.
 	manage func(context.Context, []string) error
 
 	mu        sync.Mutex
