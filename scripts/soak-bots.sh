@@ -42,7 +42,7 @@ for i in $(seq 1 "$tracks"); do
 		"$dir/$(printf '%03d' "$i").mp3"
 done
 
-KOOKBOX_ADDR="127.0.0.1:$port" KOOKBOX_PUBLIC_URL="http://127.0.0.1:$port" KOOKBOX_DATA="$work/data" \
+KOOKBOX_ADDR="127.0.0.1:$port" KOOKBOX_NAME_SERVICE=off KOOKBOX_PUBLIC_URL="http://127.0.0.1:$port" KOOKBOX_DATA="$work/data" \
 	KOOKBOX_MUSIC="$work/music" KOOKBOX_DEV_AUTH=1 KOOKBOX_PPROF_ADDR="127.0.0.1:$pprof_port" \
 	KOOKBOX_FFMPEG="$FFMPEG" GORACE="halt_on_error=1 exitcode=66" \
 	"$server" >"$out/server.log" 2>&1 &

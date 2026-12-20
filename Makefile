@@ -21,7 +21,7 @@ FLUTTER_BUILD_FLAGS := --wasm --web-content-hash --no-web-resources-cdn --releas
 
 .PHONY: all doctor tools gen check-gen golden gen-sql check-sql skin-schemas cue-sounds client client-visual visual visual-chromium visual-webkit visual-update embed build build-go cross run smoke \
 	docker docker-multi docker-smoke \
-	test test-go test-timing test-navidrome soak soak-spotify soak-spotify-smoke kookbot soak-bots soak-bots-long test-client lint lint-go lint-proto lint-client lint-ci secrets clean
+	test test-go test-timing test-navidrome soak soak-spotify soak-spotify-smoke kookbot soak-bots soak-bots-long test-client lint lint-go lint-proto lint-client lint-ci secrets clean namesvc-deploy
 
 .NOTPARALLEL:
 
@@ -131,6 +131,7 @@ test: test-go test-client
 
 test-go:
 	go test -race ./...
+	go -C services/namesvc test -race ./...
 
 test-timing:
 	go test -count=1 -run '^(TestSkipLatency|TestSoak)$$' -v ./internal/mixer
@@ -184,6 +185,8 @@ lint: lint-go lint-proto lint-client lint-ci
 lint-go:
 	go vet ./...
 	$(GOTOOLS) golangci-lint run ./...
+	go -C services/namesvc vet ./...
+	go -C services/namesvc tool -modfile=$(CURDIR)/tools/go.mod golangci-lint run ./...
 
 lint-proto:
 ifeq ($(strip $(PROTOS)),)
@@ -195,6 +198,10 @@ endif
 
 lint-ci:
 	$(GOTOOLS) actionlint
+
+# Deploys the kookbox.direct name service with the ambient AWS credentials.
+namesvc-deploy:
+	services/namesvc/deploy.sh
 
 lint-client:
 	cd client && "$(FLUTTER)" analyze

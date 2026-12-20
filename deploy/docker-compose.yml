@@ -17,8 +17,8 @@ services:
     restart: unless-stopped
     ports:
       - "${KOOKBOX_PORT:-8080}:8080"
-      # Built-in https (KOOKBOX_NAME_SERVICE): keep both sides 8443, the https address carries the port.
-      # - "8443:8443"
+      # Built-in https: keep both sides 8443, the https address carries the port.
+      - "8443:8443"
     env_file:
       - path: .env
         required: false

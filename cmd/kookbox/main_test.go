@@ -73,6 +73,7 @@ func TestServeShutsDownOnCancel(t *testing.T) {
 }
 
 func TestRunCancelledDuringStartupIsClean(t *testing.T) {
+	t.Setenv("KOOKBOX_NAME_SERVICE", "off")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if err := run(ctx, discard(), "127.0.0.1:0", t.TempDir()); err != nil {
@@ -199,6 +200,9 @@ func TestOptionsFromEnv(t *testing.T) {
 		t.Errorf("name service %q", opts.nameService)
 	}
 	t.Setenv("KOOKBOX_NAME_SERVICE", "")
+	if opts, _ := optionsFromEnv(":9090"); opts.nameService != "https://api.kookbox.direct" {
+		t.Errorf("default name service %q", opts.nameService)
+	}
 	t.Setenv("KOOKBOX_LAN_IP", "192.168.1.20")
 	if opts, _ := optionsFromEnv(":9090"); opts.join() != "http://192.168.1.20:9090" {
 		t.Errorf("join %q", opts.join())

@@ -44,7 +44,7 @@ Configuration (environment):
 | `KOOKBOX_PUBLIC_URL` | `http://localhost:<port>` | The address people use on this computer. Its host is the passkey relying party ID: passkeys work only when it is `https://<hostname>` or `http://localhost`, and changing the host orphans existing passkeys |
 | `KOOKBOX_JOIN_URL` | the https name once ready, else this computer's LAN address | The address other devices open from the owner link and the join, pairing and handoff QR codes. Set it for your own https address ([docs/guides/https.md](docs/guides/https.md)); it wins over the built-in https name |
 | `KOOKBOX_LAN_IP` | detected | This computer's private IPv4 address. Set it in Docker, where kookbox only sees the container's address. It becomes the http join address and the built-in https name's DNS record |
-| `KOOKBOX_NAME_SERVICE` | off | The name service URL that turns on [built-in https](docs/guides/https.md#built-in-https-kookboxdirect), or `off` |
+| `KOOKBOX_NAME_SERVICE` | `https://api.kookbox.direct` | The name service for [built-in https](docs/guides/https.md#built-in-https-kookboxdirect), or `off` |
 | `KOOKBOX_HTTPS_ADDR` | `:8443` | Listen address for built-in https, e.g. `:443` where that port is free |
 | `KOOKBOX_PASSKEYS` | on | `0` turns passkey sign-in off |
 | `KOOKBOX_TRUSTED_PROXIES` | – | Comma-separated proxy addresses or CIDRs (e.g. `127.0.0.1`) whose `X-Forwarded-For` is trusted for rate limiting |
@@ -91,7 +91,7 @@ Then open http://localhost:8080. The compose file builds the image from this che
 - The sound-card sink works on Linux only: uncomment `devices: [/dev/snd]`. The image's user is already in the `audio` group.
 - On Docker Desktop, file-change events from the Mac's music folder may not reach the container. kookbox also rescans hourly.
 - Set `KOOKBOX_LAN_IP=<this computer's LAN IP>` in `deploy/.env`, because inside a container kookbox can't see that address. Phones then join at `http://<that IP>:8080`. If you changed the host side of `KOOKBOX_PORT`, set `KOOKBOX_JOIN_URL=http://<LAN IP>:<port>` instead. An older `deploy/.env` with `KOOKBOX_JOIN_URL=http://<LAN IP>:8080` keeps working, but swap it for `KOOKBOX_LAN_IP`, or the QR will never switch to built-in https.
-- For built-in https, also set `KOOKBOX_NAME_SERVICE` and uncomment the `8443:8443` port in `deploy/docker-compose.yml`. Keep both sides 8443. The certificate and the name's credentials live in the `kookbox-data` volume. See [docs/guides/https.md](docs/guides/https.md).
+- Built-in https is on by default once `KOOKBOX_LAN_IP` is set, on the `8443:8443` port in `deploy/docker-compose.yml`. Keep both sides 8443. The certificate and the name's credentials live in the `kookbox-data` volume. See [docs/guides/https.md](docs/guides/https.md).
 
 Releases: pushing a tag `vX.Y.Z` (or `vX.Y.Z-rc.N` for a prerelease) builds the client, embeds it, and attaches static linux/darwin binaries with `SHA256SUMS` to a GitHub release. It also pushes the multi-arch image to GHCR, tagged `X.Y.Z`, `X.Y` and `latest`; prereleases get only `X.Y.Z-rc.N`. Running the workflow by hand builds everything without publishing. The first push creates the GHCR package as private, and the repository owner makes it public in the package settings.
 
