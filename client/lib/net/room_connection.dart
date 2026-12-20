@@ -110,7 +110,7 @@ class RoomConnection {
   final Backoff _backoff;
   final int Function() _localNow;
 
-  static const idleBeforePing = Duration(seconds: 15);
+  static const idleBeforePing = Duration(seconds: 5);
   static const pingDeadline = Duration(seconds: 5);
 
   RoomView _view;
@@ -404,7 +404,10 @@ class RoomConnection {
   }
 
   void retryNow() {
-    if (_retry?.isActive ?? false) start();
+    if (_disposed || _terminal || _view.status == LinkStatus.live) return;
+    final t = _transport;
+    if (t != null) return _drop(t, 'retry now', retryNow: true);
+    start();
   }
 
   /// Records the caller's rating of [entryId] while it is still the one playing.

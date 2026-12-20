@@ -182,9 +182,28 @@ void main() {
       h.flush();
       expect(h.transports, hasLength(2));
       expect(h.conn.view.retryAtLocalMs, isNull);
+    });
+  });
+
+  test('retryNow replaces a hung handshake or a pending join at once', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.flush();
       h.conn.retryNow();
       h.flush();
       expect(h.transports, hasLength(2));
+      expect(h.transports.first.closed, isTrue);
+      expect(h.transports.first.closeReason, 'retry now');
+      h.openAndJoin();
+      h.conn.retryNow();
+      h.flush();
+      expect(h.transports, hasLength(3));
+      expect(h.transports[1].closeReason, 'retry now');
+      h.live();
+      h.conn.retryNow();
+      h.flush();
+      expect(h.transports, hasLength(3), reason: 'a live link is kept');
+      expect(h.t.closed, isFalse);
     });
   });
 
@@ -467,11 +486,11 @@ void main() {
       final h = Harness(async)..conn.start();
       h.live();
       h.t.answer = null;
-      async.elapse(const Duration(seconds: 15));
+      async.elapse(RoomConnection.idleBeforePing);
       expect(h.t.sent.last.hasPing(), isTrue);
       async.elapse(const Duration(seconds: 4));
       h.event(queueEvent(room, 6, []));
-      async.elapse(const Duration(seconds: 10));
+      async.elapse(const Duration(seconds: 4));
       expect(h.transports.single.closed, isFalse);
       async.elapse(const Duration(seconds: 10));
       expect(h.transports.first.closed, isTrue);
@@ -517,10 +536,9 @@ void main() {
       h.live();
       Result? got;
       h.conn.send(Command(request: Request())).then((r) => got = r);
+      final id = h.t.sent.last.id;
       async.elapse(const Duration(seconds: 12));
-      h.t.pushResult(
-        Result(commandId: h.t.sent.last.id, request: RequestResult()),
-      );
+      h.t.pushResult(Result(commandId: id, request: RequestResult()));
       h.flush();
       expect(got, isNotNull);
       expect(h.transports.single.closed, isFalse);
