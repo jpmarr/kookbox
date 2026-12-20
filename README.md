@@ -41,7 +41,7 @@ Configuration (environment):
 | `KOOKBOX_ADDR` | `:8080` | Listen address |
 | `KOOKBOX_DATA` | `data` | Data directory (SQLite database) |
 | `KOOKBOX_ALLOWED_ORIGINS` | – | Extra origins allowed to open `/ws`, comma-separated (e.g. `https://kookbox.example.ts.net`). Same-host origins are always allowed |
-| `KOOKBOX_PUBLIC_URL` | `http://localhost:<port>` | The address people use on this computer. Its host is the passkey relying party ID: passkeys work only when it is `https://<hostname>` or `http://localhost`, and changing the host orphans existing passkeys |
+| `KOOKBOX_PUBLIC_URL` | `http://localhost:<port>` | The address people use on this computer. Passkeys work on it when it is `https://<hostname>` or `http://localhost`, and on the [built-in https](docs/guides/https.md#built-in-https-kookboxdirect) name; changing the host orphans passkeys made on it |
 | `KOOKBOX_JOIN_URL` | the https name once ready, else this computer's LAN address | The address other devices open from the owner link and the join, pairing and handoff QR codes. Set it for your own https address ([docs/guides/https.md](docs/guides/https.md)); it wins over the built-in https name |
 | `KOOKBOX_LAN_IP` | detected | This computer's private IPv4 address. Set it in Docker, where kookbox only sees the container's address. It becomes the http join address and the built-in https name's DNS record |
 | `KOOKBOX_NAME_SERVICE` | `https://api.kookbox.direct` (unless a proxy setup) | The name service for [built-in https](docs/guides/https.md#built-in-https-kookboxdirect), or `off` |

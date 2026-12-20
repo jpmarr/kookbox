@@ -41,10 +41,12 @@ type Config struct {
 	TrustedProxies []netip.Prefix
 	Logger         *slog.Logger
 	Now            func() time.Time
-	// PublicURL's host is the passkey relying party ID.
+	// PublicURL's host is a passkey relying party ID.
 	PublicURL string
 	// JoinURL returns the origin of links other devices open from QR codes; nil means PublicURL.
-	JoinURL         func() string
+	JoinURL func() string
+	// HTTPSName returns the built-in https name's origin once it works, else ""; its host is another relying party ID.
+	HTTPSName       func() string
 	DisablePasskeys bool
 }
 
@@ -99,7 +101,7 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 	}
 	if !cfg.DisablePasskeys {
 		var err error
-		if s.passkeys, err = newPasskeys(cfg.PublicURL); err != nil {
+		if s.passkeys, err = newPasskeys(cfg.PublicURL, cfg.HTTPSName); err != nil {
 			cfg.Logger.Warn("passkeys off: the public URL's host can't be a passkey relying party ID", "url", cfg.PublicURL, "err", err)
 		}
 	}

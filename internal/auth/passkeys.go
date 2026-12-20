@@ -46,22 +46,36 @@ type PasskeyCeremony struct {
 
 type ceremony struct {
 	userID  string
+	rp      *relyingParty
 	data    webauthn.SessionData
 	expires time.Time
 }
 
-type passkeys struct {
+type relyingParty struct {
 	wa     *webauthn.WebAuthn
+	origin string
 	scheme string
 	host   string
+}
+
+func (rp *relyingParty) id() string { return rp.wa.Config.RPID }
+
+func (rp *relyingParty) serves(host string) bool {
+	return strings.EqualFold(withPort(host, rp.scheme), withPort(rp.host, rp.scheme))
+}
+
+type passkeys struct {
+	primary *relyingParty
+	name    func() string
 
 	mu      sync.Mutex
+	named   *relyingParty
 	pending map[string]ceremony
 }
 
-// newPasskeys returns nil when publicURL is not a secure context WebAuthn accepts: https, or http on localhost.
-func newPasskeys(publicURL string) (*passkeys, error) {
-	u, err := url.Parse(publicURL)
+// newRelyingParty returns nil when origin is not a secure context WebAuthn accepts: https, or http on localhost.
+func newRelyingParty(origin string) (*relyingParty, error) {
+	u, err := url.Parse(origin)
 	if err != nil || u.Hostname() == "" {
 		return nil, nil
 	}
@@ -70,10 +84,11 @@ func newPasskeys(publicURL string) (*passkeys, error) {
 	if !secure || net.ParseIP(host) != nil {
 		return nil, nil
 	}
+	origin = u.Scheme + "://" + u.Host
 	wa, err := webauthn.New(&webauthn.Config{
 		RPID:          host,
 		RPDisplayName: "kookbox",
-		RPOrigins:     []string{u.Scheme + "://" + u.Host},
+		RPOrigins:     []string{origin},
 		Timeouts: webauthn.TimeoutsConfig{
 			Login:        webauthn.TimeoutConfig{Enforce: true, Timeout: ceremonyTTL, TimeoutUVD: ceremonyTTL},
 			Registration: webauthn.TimeoutConfig{Enforce: true, Timeout: ceremonyTTL, TimeoutUVD: ceremonyTTL},
@@ -82,10 +97,49 @@ func newPasskeys(publicURL string) (*passkeys, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &passkeys{wa: wa, scheme: u.Scheme, host: u.Host, pending: map[string]ceremony{}}, nil
+	return &relyingParty{wa: wa, origin: origin, scheme: u.Scheme, host: u.Host}, nil
 }
 
-func (p *passkeys) start(userID string, data *webauthn.SessionData, now time.Time) (string, time.Time) {
+// newPasskeys returns nil when neither publicURL nor the https name can host passkeys.
+func newPasskeys(publicURL string, name func() string) (*passkeys, error) {
+	primary, err := newRelyingParty(publicURL)
+	if primary == nil && name == nil {
+		return nil, err
+	}
+	return &passkeys{primary: primary, name: name, pending: map[string]ceremony{}}, err
+}
+
+// at returns the relying party for a request host, or nil when passkeys don't work there.
+func (p *passkeys) at(host string) *relyingParty {
+	if p == nil {
+		return nil
+	}
+	if p.primary != nil && p.primary.serves(host) {
+		return p.primary
+	}
+	if p.name == nil {
+		return nil
+	}
+	origin := strings.TrimSuffix(p.name(), "/")
+	if origin == "" {
+		return nil
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.named == nil || p.named.origin != origin {
+		rp, err := newRelyingParty(origin)
+		if err != nil || rp == nil {
+			return nil
+		}
+		p.named = rp
+	}
+	if !p.named.serves(host) {
+		return nil
+	}
+	return p.named
+}
+
+func (p *passkeys) start(userID string, rp *relyingParty, data *webauthn.SessionData, now time.Time) (string, time.Time) {
 	id, _ := newToken()
 	exp := now.Add(ceremonyTTL)
 	p.mu.Lock()
@@ -104,20 +158,20 @@ func (p *passkeys) start(userID string, data *webauthn.SessionData, now time.Tim
 		}
 		delete(p.pending, oldest)
 	}
-	p.pending[id] = ceremony{userID: userID, data: *data, expires: exp}
+	p.pending[id] = ceremony{userID: userID, rp: rp, data: *data, expires: exp}
 	return id, exp
 }
 
 // take removes and returns a live ceremony begun for userID ("" for sign-in).
-func (p *passkeys) take(id, userID string, now time.Time) (webauthn.SessionData, bool) {
+func (p *passkeys) take(id, userID string, now time.Time) (ceremony, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	c, ok := p.pending[id]
 	delete(p.pending, id)
 	if !ok || c.userID != userID || !now.Before(c.expires) {
-		return webauthn.SessionData{}, false
+		return ceremony{}, false
 	}
-	return c.data, true
+	return c, true
 }
 
 type passkeyUser struct {
@@ -173,29 +227,16 @@ func (s *Service) passkeyUser(ctx context.Context, q *db.Queries, userID string)
 	return pu, rows, nil
 }
 
-// PasskeysEnabled reports whether the public URL lets browsers use passkeys here.
+// PasskeysEnabled reports whether the public URL or the https name can host passkeys.
 func (s *Service) PasskeysEnabled() bool { return s.passkeys != nil }
 
-func (s *Service) rpID() string {
-	if s.passkeys == nil {
-		return ""
-	}
-	return s.passkeys.wa.Config.RPID
+func knownRPID(rp *relyingParty) sql.NullString { return sql.NullString{String: rp.id(), Valid: true} }
+
+func (s *Service) countConfirmedPasskeys(ctx context.Context, q *db.Queries, userID string, rp *relyingParty) (int64, error) {
+	return q.CountConfirmedPasskeys(ctx, db.CountConfirmedPasskeysParams{UserID: userID, RpID: knownRPID(rp)})
 }
 
-func (s *Service) knownRPID() sql.NullString { return sql.NullString{String: s.rpID(), Valid: true} }
-
-func (s *Service) countConfirmedPasskeys(ctx context.Context, q *db.Queries, userID string) (int64, error) {
-	return q.CountConfirmedPasskeys(ctx, db.CountConfirmedPasskeysParams{UserID: userID, RpID: s.knownRPID()})
-}
-
-func (s *Service) passkeysAt(r *http.Request) bool {
-	if s.passkeys == nil {
-		return false
-	}
-	p := s.passkeys
-	return strings.EqualFold(withPort(r.Host, p.scheme), withPort(p.host, p.scheme))
-}
+func (s *Service) passkeysAt(r *http.Request) bool { return s.passkeys.at(r.Host) != nil }
 
 func withPort(host, scheme string) string {
 	if _, _, err := net.SplitHostPort(host); err == nil {
@@ -227,10 +268,14 @@ func (s *Service) passkeyActor(ctx context.Context, q *db.Queries, actor Princip
 	return nil
 }
 
-// BeginPasskeyRegistration starts adding a passkey for the actor. Display and dev sessions may not.
-func (s *Service) BeginPasskeyRegistration(ctx context.Context, actor Principal) (PasskeyCeremony, error) {
+// BeginPasskeyRegistration starts adding a passkey for the actor on host. Display and dev sessions may not.
+func (s *Service) BeginPasskeyRegistration(ctx context.Context, actor Principal, host string) (PasskeyCeremony, error) {
 	if err := s.passkeyActor(ctx, s.st.Queries, actor); err != nil {
 		return PasskeyCeremony{}, err
+	}
+	rp := s.passkeys.at(host)
+	if rp == nil {
+		return PasskeyCeremony{}, ErrNotFound
 	}
 	user, _, err := s.passkeyUser(ctx, s.st.Queries, actor.UserID)
 	if err != nil {
@@ -239,7 +284,7 @@ func (s *Service) BeginPasskeyRegistration(ctx context.Context, actor Principal)
 	if len(user.creds) >= maxPasskeysPerUser {
 		return PasskeyCeremony{}, ErrConflict
 	}
-	creation, data, err := s.passkeys.wa.BeginRegistration(user,
+	creation, data, err := rp.wa.BeginRegistration(user,
 		webauthn.WithAuthenticatorSelection(protocol.AuthenticatorSelection{
 			ResidentKey:        protocol.ResidentKeyRequirementRequired,
 			RequireResidentKey: protocol.ResidentKeyRequired(),
@@ -253,7 +298,7 @@ func (s *Service) BeginPasskeyRegistration(ctx context.Context, actor Principal)
 		return PasskeyCeremony{}, err
 	}
 	now := s.now()
-	id, exp := s.passkeys.start(actor.UserID, data, now)
+	id, exp := s.passkeys.start(actor.UserID, rp, data, now)
 	return PasskeyCeremony{Ceremony: id, Options: creation.Response, ExpiresAt: exp, ServerNow: now}, nil
 }
 
@@ -262,7 +307,7 @@ func (s *Service) FinishPasskeyRegistration(ctx context.Context, actor Principal
 	if err := s.passkeyActor(ctx, s.st.Queries, actor); err != nil {
 		return Passkey{}, err
 	}
-	data, ok := s.passkeys.take(ceremonyID, actor.UserID, s.now())
+	c, ok := s.passkeys.take(ceremonyID, actor.UserID, s.now())
 	if !ok {
 		return Passkey{}, ErrPasskeyInvalid
 	}
@@ -287,7 +332,7 @@ func (s *Service) FinishPasskeyRegistration(ctx context.Context, actor Principal
 		if len(user.creds) >= maxPasskeysPerUser {
 			return ErrConflict
 		}
-		cred, err := s.passkeys.wa.CreateCredential(user, data, parsed)
+		cred, err := c.rp.wa.CreateCredential(user, c.data, parsed)
 		if err != nil {
 			s.cfg.Logger.Info("passkey registration refused", "user", actor.UserID, "err", err)
 			return ErrPasskeyInvalid
@@ -303,7 +348,7 @@ func (s *Service) FinishPasskeyRegistration(ctx context.Context, actor Principal
 			ID: newID("pk_"), UserID: actor.UserID, CredentialID: cred.ID, PublicKey: cred.PublicKey,
 			AttestationType: cred.AttestationType, AttestationFormat: cred.AttestationFormat, Aaguid: cred.Authenticator.AAGUID,
 			SignCount: int64(cred.Authenticator.SignCount), Flags: int64(cred.Flags.MsgpByte()), Transports: strings.Join(transports, ","),
-			Name: name, CreatedAt: s.now().UnixMilli(), RpID: s.knownRPID(),
+			Name: name, CreatedAt: s.now().UnixMilli(), RpID: knownRPID(c.rp),
 		}
 		if err := q.InsertPasskey(ctx, db.InsertPasskeyParams{
 			ID: row.ID, UserID: row.UserID, CredentialID: row.CredentialID, PublicKey: row.PublicKey,
@@ -320,11 +365,11 @@ func (s *Service) FinishPasskeyRegistration(ctx context.Context, actor Principal
 	if err != nil {
 		return Passkey{}, err
 	}
-	return passkeyOf(row, s.rpID()), nil
+	return passkeyOf(row, c.rp.id()), nil
 }
 
-// ListPasskeys lists the actor's passkeys.
-func (s *Service) ListPasskeys(ctx context.Context, actor Principal) ([]Passkey, error) {
+// ListPasskeys lists the actor's passkeys, marking those made for an address other than host.
+func (s *Service) ListPasskeys(ctx context.Context, actor Principal, host string) ([]Passkey, error) {
 	if s.passkeys == nil {
 		return nil, ErrNotFound
 	}
@@ -335,9 +380,13 @@ func (s *Service) ListPasskeys(ctx context.Context, actor Principal) ([]Passkey,
 	if err != nil {
 		return nil, err
 	}
+	rpID := ""
+	if rp := s.passkeys.at(host); rp != nil {
+		rpID = rp.id()
+	}
 	out := make([]Passkey, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, passkeyOf(r, s.rpID()))
+		out = append(out, passkeyOf(r, rpID))
 	}
 	return out, nil
 }
@@ -384,17 +433,18 @@ func (s *Service) RemovePasskey(ctx context.Context, actor Principal, id string)
 	})
 }
 
-// BeginPasskeySignIn starts a usernameless sign-in.
-func (s *Service) BeginPasskeySignIn() (PasskeyCeremony, error) {
-	if s.passkeys == nil {
+// BeginPasskeySignIn starts a usernameless sign-in on host.
+func (s *Service) BeginPasskeySignIn(host string) (PasskeyCeremony, error) {
+	rp := s.passkeys.at(host)
+	if rp == nil {
 		return PasskeyCeremony{}, ErrNotFound
 	}
-	assertion, data, err := s.passkeys.wa.BeginDiscoverableLogin(webauthn.WithUserVerification(protocol.VerificationPreferred))
+	assertion, data, err := rp.wa.BeginDiscoverableLogin(webauthn.WithUserVerification(protocol.VerificationPreferred))
 	if err != nil {
 		return PasskeyCeremony{}, err
 	}
 	now := s.now()
-	id, exp := s.passkeys.start("", data, now)
+	id, exp := s.passkeys.start("", rp, data, now)
 	return PasskeyCeremony{Ceremony: id, Options: assertion.Response, ExpiresAt: exp, ServerNow: now}, nil
 }
 
@@ -407,7 +457,7 @@ func (s *Service) PasskeySignIn(ctx context.Context, ceremonyID string, response
 	if existing != nil && existing.Display != 0 {
 		return Joined{}, ErrForbidden
 	}
-	data, ok := s.passkeys.take(ceremonyID, "", s.now())
+	c, ok := s.passkeys.take(ceremonyID, "", s.now())
 	if !ok {
 		return Joined{}, ErrPasskeyInvalid
 	}
@@ -434,7 +484,7 @@ func (s *Service) PasskeySignIn(ctx context.Context, ceremonyID string, response
 			u, err = q.GetUser(ctx, pu.id)
 			return pu, err
 		}
-		cred, err := s.passkeys.wa.ValidateDiscoverableLogin(handler, data, parsed)
+		cred, err := c.rp.wa.ValidateDiscoverableLogin(handler, c.data, parsed)
 		if err != nil {
 			s.cfg.Logger.Info("passkey sign-in refused", "err", err)
 			return ErrPasskeyInvalid
@@ -447,7 +497,7 @@ func (s *Service) PasskeySignIn(ctx context.Context, ceremonyID string, response
 		}
 		pkID, err := q.UsePasskey(ctx, db.UsePasskeyParams{
 			SignCount: int64(cred.Authenticator.SignCount), Flags: int64(cred.Flags.MsgpByte()), Now: s.nowNull(),
-			CredentialID: cred.ID, UserID: u.ID, RpID: s.knownRPID(),
+			CredentialID: cred.ID, UserID: u.ID, RpID: knownRPID(c.rp),
 		})
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrPasskeyInvalid

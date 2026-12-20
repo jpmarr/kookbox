@@ -114,6 +114,9 @@ abstract interface class Browser {
   /// Leaves the app for [url] in this tab.
   void navigate(String url);
 
+  /// Whether [origin] answers within a moment, so this device can resolve and trust it.
+  Future<bool> reachable(String origin);
+
   /// Steps the tab's history by [delta] entries, as the browser's back and forward buttons do.
   void historyGo(int delta);
 

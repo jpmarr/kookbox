@@ -129,13 +129,13 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	logJoin(logger, opts)
 	authn, err := auth.New(ctx, auth.Config{
 		Store: st, DevAuth: opts.devAuth, TrustedProxies: opts.trustedProxies, Logger: logger,
-		PublicURL: opts.publicURL, JoinURL: opts.join, DisablePasskeys: opts.disablePasskeys,
+		PublicURL: opts.publicURL, JoinURL: opts.join, HTTPSName: opts.httpsJoin, DisablePasskeys: opts.disablePasskeys,
 	})
 	if err != nil {
 		return err
 	}
 	if authn.PasskeysEnabled() {
-		logger.Info("passkeys enabled; they are bound to this host, so changing KOOKBOX_PUBLIC_URL's host orphans them", "url", opts.publicURL)
+		logger.Info("passkeys enabled; each is bound to the address it was made on (KOOKBOX_PUBLIC_URL or the https name)", "url", opts.publicURL)
 	} else if !opts.disablePasskeys {
 		logger.Info("passkeys off: KOOKBOX_PUBLIC_URL must be https on a hostname, or http://localhost", "url", opts.publicURL)
 	}

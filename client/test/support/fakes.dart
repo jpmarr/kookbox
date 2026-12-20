@@ -168,7 +168,7 @@ class FakeBrowser implements Browser {
   }
 
   @override
-  Uri get base => Uri.parse('http://kookbox.test:8080/room/main');
+  Uri get base => page;
 
   @override
   String get deviceLabel => 'Test';
@@ -325,6 +325,13 @@ class FakeBrowser implements Browser {
 
   @override
   void navigate(String url) => navigations.add(url);
+
+  final reachableOrigins = <String>{};
+  Uri page = Uri.parse('http://localhost:8080/room/main');
+
+  @override
+  Future<bool> reachable(String origin) async =>
+      reachableOrigins.contains(origin);
 
   final historySteps = <int>[];
 

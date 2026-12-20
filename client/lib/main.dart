@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app/router.dart';
 import 'motion/motion_scope.dart';
+import 'platform/browser.dart';
 import 'skin/skin_scope.dart';
 import 'state/providers.dart';
 import 'ui/toast_host.dart';
@@ -27,11 +28,38 @@ Stream<LicenseEntry> _fontLicences() async* {
 }
 
 Future<void> startSession(ProviderContainer container) async {
+  if (await movedToHttps(container.read(browserProvider))) return;
   container
     ..read(joinTokenProvider)
     ..read(pairCodeProvider)
     ..read(fragmentWatcherProvider);
   await container.read(sessionProvider.notifier).start();
+}
+
+/// Runs before any link fragment is read, so invite, handoff and pairing links carry over to the https name.
+Future<bool> movedToHttps(Browser browser) async {
+  final page = browser.base;
+  final host = page.host;
+  if (page.scheme != 'http' ||
+      host == 'localhost' ||
+      host == '::1' ||
+      host.startsWith('127.')) {
+    return false;
+  }
+  final res = await browser.api('GET', '/api/me');
+  final https = Uri.tryParse(
+    res.status == 401 ? res.body['https'] as String? ?? '' : '',
+  );
+  if (https == null || https.scheme != 'https' || https.host.isEmpty) {
+    return false;
+  }
+  if (!await browser.reachable(https.origin)) return false;
+  browser.navigate(
+    page
+        .replace(scheme: 'https', host: https.host, port: https.port)
+        .toString(),
+  );
+  return true;
 }
 
 class KookboxApp extends ConsumerWidget {

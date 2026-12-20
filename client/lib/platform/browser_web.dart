@@ -184,6 +184,30 @@ class _WebBrowser implements Browser {
   void navigate(String url) => web.window.location.assign(url);
 
   @override
+  Future<bool> reachable(String origin) async {
+    final abort = web.AbortController();
+    final timer = Timer(const Duration(milliseconds: 1500), abort.abort);
+    try {
+      await web.window
+          .fetch(
+            '$origin/healthz'.toJS,
+            web.RequestInit(
+              mode: 'no-cors',
+              cache: 'no-store',
+              credentials: 'omit',
+              signal: abort.signal,
+            ),
+          )
+          .toDart;
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      timer.cancel();
+    }
+  }
+
+  @override
   void historyGo(int delta) => web.window.history.go(delta);
 
   @override

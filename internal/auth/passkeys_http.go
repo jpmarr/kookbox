@@ -22,11 +22,7 @@ func decodePasskey(w http.ResponseWriter, r *http.Request, v any) error {
 }
 
 func (s *Service) serveBeginPasskeyRegistration(w http.ResponseWriter, r *http.Request, p Principal) {
-	if !s.passkeysAt(r) {
-		s.fail(w, ErrNotFound)
-		return
-	}
-	c, err := s.BeginPasskeyRegistration(r.Context(), p)
+	c, err := s.BeginPasskeyRegistration(r.Context(), p, r.Host)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -52,7 +48,7 @@ func (s *Service) serveFinishPasskeyRegistration(w http.ResponseWriter, r *http.
 }
 
 func (s *Service) serveListPasskeys(w http.ResponseWriter, r *http.Request, p Principal) {
-	pks, err := s.ListPasskeys(r.Context(), p)
+	pks, err := s.ListPasskeys(r.Context(), p, r.Host)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -87,11 +83,7 @@ func (s *Service) serveBeginPasskeySignIn(w http.ResponseWriter, r *http.Request
 	if _, ok := s.openRoute(w, r, s.passkeyLogins); !ok {
 		return
 	}
-	if !s.passkeysAt(r) {
-		s.fail(w, ErrNotFound)
-		return
-	}
-	c, err := s.BeginPasskeySignIn()
+	c, err := s.BeginPasskeySignIn(r.Host)
 	if err != nil {
 		s.fail(w, err)
 		return

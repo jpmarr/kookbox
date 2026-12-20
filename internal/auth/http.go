@@ -249,7 +249,13 @@ func signedInAs(p *Principal) string {
 func (s *Service) serveMe(w http.ResponseWriter, r *http.Request) {
 	p, err := s.Authenticate(w, r)
 	if errors.Is(err, ErrUnauthenticated) {
-		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "sign in first", "devAuth": s.cfg.DevAuth, "passkeys": s.passkeysAt(r)})
+		body := map[string]any{"error": "sign in first", "devAuth": s.cfg.DevAuth, "passkeys": s.passkeysAt(r)}
+		if s.cfg.HTTPSName != nil {
+			if u := s.cfg.HTTPSName(); u != "" {
+				body["https"] = u
+			}
+		}
+		writeJSON(w, http.StatusUnauthorized, body)
 		return
 	}
 	if err != nil {
@@ -261,9 +267,13 @@ func (s *Service) serveMe(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	me.Passkeys = me.Passkeys && s.passkeysAt(r)
-	if !me.Passkeys {
-		me.PasskeyCount = 0
+	if rp := s.passkeys.at(r.Host); me.Passkeys && rp != nil {
+		if me.PasskeyCount, err = s.countConfirmedPasskeys(r.Context(), s.st.Queries, p.UserID, rp); err != nil {
+			s.fail(w, err)
+			return
+		}
+	} else {
+		me.Passkeys = false
 	}
 	writeJSON(w, http.StatusOK, me)
 }

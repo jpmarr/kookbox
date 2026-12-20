@@ -75,6 +75,9 @@ class VisualBrowser implements Browser {
   void navigate(String url) {}
 
   @override
+  Future<bool> reachable(String origin) async => false;
+
+  @override
   void historyGo(int delta) {}
 
   @override

@@ -152,7 +152,7 @@ func newPasskeyFixture(t *testing.T) *fixture {
 
 func (f *fixture) register(p Principal, a *authenticator, name string) Passkey {
 	f.t.Helper()
-	c, err := f.svc.BeginPasskeyRegistration(f.t.Context(), p)
+	c, err := f.svc.BeginPasskeyRegistration(f.t.Context(), p, f.host)
 	if err != nil {
 		f.t.Fatalf("begin registration: %v", err)
 	}
@@ -165,7 +165,7 @@ func (f *fixture) register(p Principal, a *authenticator, name string) Passkey {
 
 func (f *fixture) passkeySignIn(a *authenticator, existing *Principal, replace bool) (Joined, error) {
 	f.t.Helper()
-	c, err := f.svc.BeginPasskeySignIn()
+	c, err := f.svc.BeginPasskeySignIn(f.host)
 	if err != nil {
 		f.t.Fatalf("begin sign-in: %v", err)
 	}
@@ -192,7 +192,7 @@ func TestPasskeyRegisterAndSignIn(t *testing.T) {
 	if err := f.st.DB.QueryRowContext(t.Context(), `SELECT passkey_id FROM devices WHERE id = ?`, j.Principal.DeviceID).Scan(&linked); err != nil || linked != pk.ID {
 		t.Errorf("device passkey %q %v", linked, err)
 	}
-	pks, err := f.svc.ListPasskeys(t.Context(), lis)
+	pks, err := f.svc.ListPasskeys(t.Context(), lis, f.host)
 	if err != nil || len(pks) != 1 || pks[0].LastUsedAt == nil {
 		t.Fatalf("list %+v %v", pks, err)
 	}
@@ -214,7 +214,7 @@ func TestPasskeyCeremoniesAreSingleUseAndBound(t *testing.T) {
 	lis, _ := f.join(f.invite(owner, f.room, rules.RoleListener), "Lee")
 	a := newAuthenticator(t)
 
-	c, err := f.svc.BeginPasskeyRegistration(t.Context(), lis)
+	c, err := f.svc.BeginPasskeyRegistration(t.Context(), lis, f.host)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +227,7 @@ func TestPasskeyCeremoniesAreSingleUseAndBound(t *testing.T) {
 	}
 	f.register(lis, a, "")
 
-	in, err := f.svc.BeginPasskeySignIn()
+	in, err := f.svc.BeginPasskeySignIn(f.host)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +239,7 @@ func TestPasskeyCeremoniesAreSingleUseAndBound(t *testing.T) {
 		t.Errorf("replayed sign-in: %v", err)
 	}
 
-	late, err := f.svc.BeginPasskeySignIn()
+	late, err := f.svc.BeginPasskeySignIn(f.host)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +248,7 @@ func TestPasskeyCeremoniesAreSingleUseAndBound(t *testing.T) {
 		t.Errorf("expired ceremony: %v", err)
 	}
 
-	reg, err := f.svc.BeginPasskeyRegistration(t.Context(), lis)
+	reg, err := f.svc.BeginPasskeyRegistration(t.Context(), lis, f.host)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,15 +289,15 @@ func TestPasskeyRegistrationGuards(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.BeginPasskeyRegistration(t.Context(), dev); !errors.Is(err, ErrForbidden) {
+	if _, err := f.svc.BeginPasskeyRegistration(t.Context(), dev, f.host); !errors.Is(err, ErrForbidden) {
 		t.Errorf("dev device: %v", err)
 	}
-	if _, err := f.svc.BeginPasskeyRegistration(t.Context(), Principal{UserID: "dev:x", Name: "x"}); !errors.Is(err, ErrForbidden) {
+	if _, err := f.svc.BeginPasskeyRegistration(t.Context(), Principal{UserID: "dev:x", Name: "x"}, f.host); !errors.Is(err, ErrForbidden) {
 		t.Errorf("dev_name: %v", err)
 	}
 	owner, _ := f.owner()
 	d, _ := f.display(owner, f.room)
-	if _, err := f.svc.BeginPasskeyRegistration(t.Context(), d); !errors.Is(err, ErrForbidden) {
+	if _, err := f.svc.BeginPasskeyRegistration(t.Context(), d, f.host); !errors.Is(err, ErrForbidden) {
 		t.Errorf("display: %v", err)
 	}
 	a := newAuthenticator(t)
@@ -306,7 +306,7 @@ func TestPasskeyRegistrationGuards(t *testing.T) {
 		t.Errorf("display signed in with a passkey: %v", err)
 	}
 
-	c, err := f.svc.BeginPasskeyRegistration(t.Context(), owner)
+	c, err := f.svc.BeginPasskeyRegistration(t.Context(), owner, f.host)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -316,7 +316,7 @@ func TestPasskeyRegistrationGuards(t *testing.T) {
 	for i := range maxPasskeysPerUser - 1 {
 		f.register(owner, newAuthenticator(t), fmt.Sprint("key ", i))
 	}
-	if _, err := f.svc.BeginPasskeyRegistration(t.Context(), owner); !errors.Is(err, ErrConflict) {
+	if _, err := f.svc.BeginPasskeyRegistration(t.Context(), owner, f.host); !errors.Is(err, ErrConflict) {
 		t.Errorf("over the cap: %v", err)
 	}
 }
@@ -408,7 +408,7 @@ func TestPasskeysEnabledOnlyInASecureContext(t *testing.T) {
 	if f.svc.PasskeysEnabled() {
 		t.Error("KOOKBOX_PASSKEYS=0 ignored")
 	}
-	if _, err := f.svc.BeginPasskeySignIn(); !errors.Is(err, ErrNotFound) {
+	if _, err := f.svc.BeginPasskeySignIn(f.host); !errors.Is(err, ErrNotFound) {
 		t.Errorf("begin while off: %v", err)
 	}
 	if rec := f.do(http.MethodPost, "/api/passkey/begin", "", "{}"); rec.Code != http.StatusNotFound {
@@ -417,18 +417,18 @@ func TestPasskeysEnabledOnlyInASecureContext(t *testing.T) {
 }
 
 func TestCeremonyStoreIsBounded(t *testing.T) {
-	p, err := newPasskeys(testOrigin)
+	p, err := newPasskeys(testOrigin, nil)
 	if err != nil || p == nil {
 		t.Fatal(err)
 	}
 	clk := &clock{}
 	first := ""
 	for i := range maxCeremonies + 10 {
-		_, data, err := p.wa.BeginDiscoverableLogin()
+		_, data, err := p.primary.wa.BeginDiscoverableLogin()
 		if err != nil {
 			t.Fatal(err)
 		}
-		id, _ := p.start("", data, clk.Now())
+		id, _ := p.start("", p.primary, data, clk.Now())
 		if i == 0 {
 			first = id
 		}
@@ -519,7 +519,7 @@ func TestPasskeyRegistrationRefusesNonDiscoverable(t *testing.T) {
 	owner, _ := f.owner()
 	a := newAuthenticator(t)
 	a.rk = false
-	c, err := f.svc.BeginPasskeyRegistration(t.Context(), owner)
+	c, err := f.svc.BeginPasskeyRegistration(t.Context(), owner, f.host)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -533,7 +533,7 @@ func TestPasskeyRegistrationRefusedAfterRevocation(t *testing.T) {
 	owner, _ := f.owner()
 	lis, _ := f.join(f.invite(owner, f.room, rules.RoleListener), "Lee")
 	a := newAuthenticator(t)
-	c, err := f.svc.BeginPasskeyRegistration(t.Context(), lis)
+	c, err := f.svc.BeginPasskeyRegistration(t.Context(), lis, f.host)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -543,7 +543,7 @@ func TestPasskeyRegistrationRefusedAfterRevocation(t *testing.T) {
 	if _, err := f.svc.FinishPasskeyRegistration(t.Context(), lis, c.Ceremony, a.create(c), ""); !errors.Is(err, ErrUnauthenticated) {
 		t.Errorf("revoked device added a passkey: %v", err)
 	}
-	if pks, _ := f.svc.ListPasskeys(t.Context(), lis); len(pks) != 0 {
+	if pks, _ := f.svc.ListPasskeys(t.Context(), lis, f.host); len(pks) != 0 {
 		t.Errorf("passkeys %+v", pks)
 	}
 }
@@ -555,7 +555,7 @@ func TestPasskeyEdgeCases(t *testing.T) {
 	a := newAuthenticator(t)
 	pk := f.register(owner, a, "")
 
-	c, err := f.svc.BeginPasskeyRegistration(t.Context(), lis)
+	c, err := f.svc.BeginPasskeyRegistration(t.Context(), lis, f.host)
 	if err != nil {
 		t.Fatal(err)
 	}
