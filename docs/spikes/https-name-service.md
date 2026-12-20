@@ -90,4 +90,4 @@ Dependencies: certmagic brings in about 10 modules (acmez, zap, x/crypto/acme, l
 
 ## Clean-up
 
-The spike's labels (`ynngzd4x`, `i44ylbjf`, `rlxpqcxz`) and their records are removed from the zone when the card closes. The zone `kookbox.direct` stays for the real service. The spike IAM key (`kookbox-namesvc-spike`) can be deleted, or kept, scoped as it is, for building the real service.
+The spike's labels (`ynngzd4x`, `i44ylbjf`, `rlxpqcxz`) and their A records have been deleted from the zone, and every spike process has been stopped. The zone `kookbox.direct` stays for the real service. The spike IAM key (`kookbox-namesvc-spike`) can be deleted, or kept, scoped as it is, for building the real service.
