@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:fixnum/fixnum.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/net/backoff.dart';
 import 'package:kookbox_client/net/room_connection.dart';
@@ -689,6 +690,30 @@ void main() {
       });
       async.elapse(const Duration(seconds: 16));
       expect(err, isA<CommandTimeout>());
+    });
+  });
+
+  test('a command answered after a second is logged as slow', () {
+    fakeAsync((async) {
+      final logged = <String>[];
+      final print = debugPrint;
+      debugPrint = (m, {wrapWidth}) => logged.add(m ?? '');
+      addTearDown(() => debugPrint = print);
+      final h = Harness(async)..conn.start();
+      h.live();
+
+      for (final wait in [Duration.zero, const Duration(milliseconds: 1200)]) {
+        h.conn.send(Command(browse: Browse()));
+        h.flush();
+        async.elapse(wait);
+        h.t.pushResult(
+          Result(commandId: h.t.sent.last.id, browse: BrowseResult()),
+        );
+        h.flush();
+      }
+      expect(logged.where((m) => m.contains('slow command')), [
+        'kookbox: slow command browse: 1200ms',
+      ]);
     });
   });
 

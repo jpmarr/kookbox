@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -914,5 +915,45 @@ func TestPingIsAnsweredAheadOfQueuedCommands(t *testing.T) {
 	c.send(&kookboxv1.Command{Id: "p", Kind: &kookboxv1.Command_Ping{Ping: &kookboxv1.Ping{}}})
 	if res := c.result(); res.GetCommandId() != "p" || res.GetPing() == nil {
 		t.Fatalf("want ping answer first, got %v", res)
+	}
+}
+
+func TestSlowCommandsAreLoggedWithTheirQueueWait(t *testing.T) {
+	var buf syncBuffer
+	room := newFakeRoom("r1")
+	room.block = make(chan struct{})
+	_, url := newServer(t, Config{Hub: fakeHub{"r1": room}, Browser: &fakeBrowser{},
+		Log: slog.New(slog.NewTextHandler(&buf, nil)), slowCommand: 50 * time.Millisecond})
+	c := mustDial(t, userURL(url, "a"))
+	c.join("j", "r1", "", 0)
+	c.result()
+	c.event()
+
+	c.send(&kookboxv1.Command{Id: "slow", Kind: &kookboxv1.Command_Request{Request: &kookboxv1.Request{}}})
+	c.send(&kookboxv1.Command{Id: "b", Kind: &kookboxv1.Command_Browse{Browse: &kookboxv1.Browse{}}})
+	time.Sleep(100 * time.Millisecond)
+	close(room.block)
+	for _, id := range []string{"slow", "b"} {
+		if res := c.result(); res.GetCommandId() != id {
+			t.Fatalf("want %s, got %v", id, res)
+		}
+	}
+	wants := []*regexp.Regexp{
+		regexp.MustCompile(`"slow command" kind=request queued=\S+ took=[1-9]\d\dms user=a`),
+		regexp.MustCompile(`"slow command" kind=browse queued=[1-9]\d\dms`),
+	}
+	got := ""
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if got = buf.String(); wants[0].MatchString(got) && wants[1].MatchString(got) {
+			break
+		}
+	}
+	for _, want := range wants {
+		if !want.MatchString(got) {
+			t.Errorf("log %q lacks %q", got, want)
+		}
+	}
+	if strings.Contains(got, "kind=join_room") {
+		t.Errorf("fast join logged: %q", got)
 	}
 }

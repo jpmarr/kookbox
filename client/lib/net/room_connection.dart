@@ -112,6 +112,7 @@ class RoomConnection {
 
   static const idleBeforePing = Duration(seconds: 5);
   static const pingDeadline = Duration(seconds: 5);
+  static const slowCommand = Duration(seconds: 1);
 
   RoomView _view;
   int? _freshOffset;
@@ -470,9 +471,15 @@ class RoomConnection {
     final done = Completer<Result>();
     _pending[id] = done;
     _write(t, cmd..id = id);
+    final took = clock.stopwatch()..start();
     final Result res;
     try {
       res = await done.future.timeout(commandTimeout);
+      if (took.elapsed >= slowCommand) {
+        debugPrint(
+          'kookbox: slow command ${cmd.whichKind().name}: ${took.elapsedMilliseconds}ms',
+        );
+      }
     } on TimeoutException {
       _pending.remove(id);
       if (_transport == t) {

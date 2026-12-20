@@ -35,6 +35,7 @@ const (
 	writeTimeout      = 10 * time.Second
 	pingInterval      = 30 * time.Second
 	pingTimeout       = 10 * time.Second
+	slowCommand       = time.Second
 )
 
 // Authenticator identifies the user behind an upgrade request and may refresh their session cookie on w.
@@ -69,6 +70,7 @@ type Config struct {
 	Log            *slog.Logger
 
 	beforeWrite func()
+	slowCommand time.Duration
 }
 
 // Gateway serves /ws.
@@ -91,6 +93,9 @@ func New(cfg Config) *Gateway {
 	}
 	if cfg.Log == nil {
 		cfg.Log = slog.Default()
+	}
+	if cfg.slowCommand <= 0 {
+		cfg.slowCommand = slowCommand
 	}
 	if cfg.Projector == nil {
 		cfg.Projector = func(_ auth.Principal, ev *kookboxv1.Event) *kookboxv1.Event { return ev }
