@@ -218,7 +218,11 @@ class RoomConnection {
   void _armLiveness(Transport t) {
     _pinging = false;
     _liveness?.cancel();
-    _liveness = Timer(idleBeforePing, () => _ping(t));
+    _liveness = Timer(
+      idleBeforePing,
+      // An outstanding command has its own timeout, and its answer may be slow.
+      () => _pending.isEmpty ? _ping(t) : _armLiveness(t),
+    );
   }
 
   void _ping(Transport t) {

@@ -538,6 +538,11 @@ void main() {
       h.conn.send(Command(request: Request())).then((r) => got = r);
       final id = h.t.sent.last.id;
       async.elapse(const Duration(seconds: 12));
+      expect(
+        h.t.sent.where((c) => c.hasPing()),
+        isEmpty,
+        reason: 'no idle probe while a command is outstanding',
+      );
       h.t.pushResult(Result(commandId: id, request: RequestResult()));
       h.flush();
       expect(got, isNotNull);
