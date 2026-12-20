@@ -36,6 +36,11 @@ func (r endReason) String() string { return endNames[r] }
 
 const reloadTimeout = 5 * time.Second
 
+type queued struct {
+	cmd *kookboxv1.Command
+	at  time.Time
+}
+
 type outbound struct {
 	env *kookboxv1.Envelope
 	ev  *kookboxv1.Event
@@ -48,7 +53,7 @@ type session struct {
 	ctx       context.Context
 
 	out  chan outbound
-	cmds chan *kookboxv1.Command
+	cmds chan queued
 
 	endOnce    sync.Once
 	end        endReason
@@ -71,7 +76,7 @@ func newSession(g *Gateway, conn *websocket.Conn, p auth.Principal) *session {
 		conn:       conn,
 		principal:  p,
 		out:        make(chan outbound, g.cfg.SendBuffer),
-		cmds:       make(chan *kookboxv1.Command, commandBuffer),
+		cmds:       make(chan queued, commandBuffer),
 		ended:      make(chan struct{}),
 		cmdCtx:     cmdCtx,
 		cancelCmds: cancelCmds,
@@ -253,7 +258,7 @@ func (s *session) read() {
 			continue
 		}
 		select {
-		case s.cmds <- cmd:
+		case s.cmds <- queued{cmd, time.Now()}:
 		default:
 			s.terminate(endFlood)
 			return
@@ -286,16 +291,35 @@ func (s *session) dispatch() {
 		select {
 		case <-s.ended:
 			return
-		case cmd := <-s.cmds:
+		case q := <-s.cmds:
 			select {
 			case <-s.ended:
 				return
 			default:
 			}
-			s.handle(cmd)
+			start := time.Now()
+			s.handle(q.cmd)
 			s.handled.Add(1)
+			s.logSlow(q, start)
 		}
 	}
+}
+
+func (s *session) logSlow(q queued, start time.Time) {
+	took := time.Since(start)
+	waited := start.Sub(q.at)
+	if waited+took < s.g.cfg.slowCommand {
+		return
+	}
+	s.g.cfg.Log.Info("slow command", "kind", kindName(q.cmd), "queued", waited.Round(time.Millisecond),
+		"took", took.Round(time.Millisecond), "user", s.principal.UserID, "device", s.principal.DeviceID)
+}
+
+func kindName(cmd *kookboxv1.Command) string {
+	if f := cmd.ProtoReflect().WhichOneof(cmd.ProtoReflect().Descriptor().Oneofs().ByName("kind")); f != nil {
+		return string(f.Name())
+	}
+	return "unknown"
 }
 
 func (s *session) handle(cmd *kookboxv1.Command) {
