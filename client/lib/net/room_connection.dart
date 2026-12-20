@@ -209,7 +209,6 @@ class RoomConnection {
     _set(LinkStatus.unauthorized);
   }
 
-  /// Drops the socket and connects again, so the server authenticates the current user.
   void reconnect() {
     final t = _transport;
     if (t != null) _drop(t, 'user changed', retryNow: true);
