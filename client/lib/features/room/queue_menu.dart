@@ -322,6 +322,7 @@ class _QueueTileChromeState extends State<QueueTileChrome> {
         setState(() => _hover = v);
       },
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onSecondaryTapUp: (d) => widget.onMenu(d.globalPosition),
         onLongPressStart: (d) => widget.onMenu(d.globalPosition),
         child: Stack(
