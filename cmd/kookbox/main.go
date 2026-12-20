@@ -122,6 +122,10 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	if opts.devAuth {
 		logger.Warn("dev auth enabled: anyone can sign in with any name and owns every room")
 	}
+	httpsLn := startHTTPSName(ctx, logger, &opts, dataDir)
+	if httpsLn != nil {
+		defer func() { _ = httpsLn.Close() }()
+	}
 	logJoin(logger, opts)
 	authn, err := auth.New(ctx, auth.Config{
 		Store: st, DevAuth: opts.devAuth, TrustedProxies: opts.trustedProxies, Logger: logger,
@@ -227,21 +231,28 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	}
 	mux, gw := newMux(files, version, opts)
 	streams.Register(mux, authn.StreamGate(authn.RoomID))
-	return serve(ctx, logger, ln, mux, gw.Shutdown)
+	lns := []net.Listener{ln}
+	if httpsLn != nil {
+		lns = append(lns, httpsLn)
+	}
+	return serve(ctx, logger, mux, gw.Shutdown, lns...)
 }
 
-func serve(ctx context.Context, logger *slog.Logger, ln net.Listener, handler http.Handler, onShutdown func(context.Context) error) error {
+func serve(ctx context.Context, logger *slog.Logger, handler http.Handler, onShutdown func(context.Context) error, lns ...net.Listener) error {
 	srv := &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
-	errc := make(chan error, 1)
-	go func() { errc <- srv.Serve(ln) }()
-	logger.Info("kookbox listening", "addr", ln.Addr().String(), "version", version)
+	errc := make(chan error, len(lns))
+	for _, ln := range lns {
+		go func() { errc <- srv.Serve(ln) }()
+		logger.Info("kookbox listening", "addr", ln.Addr().String(), "version", version)
+	}
 
 	select {
 	case err := <-errc:
+		_ = srv.Close()
 		return err
 	case <-ctx.Done():
 	}
@@ -253,8 +264,10 @@ func serve(ctx context.Context, logger *slog.Logger, ln net.Listener, handler ht
 	if err := errors.Join(srv.Shutdown(shutdownCtx), <-hookErr); err != nil {
 		return err
 	}
-	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
-		return err
+	for range lns {
+		if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
 	}
 	return nil
 }
@@ -282,6 +295,9 @@ type options struct {
 	disablePasskeys bool
 	publicURL       string
 	joinURL         string
+	httpsJoin       func() string
+	nameService     string
+	httpsAddr       string
 	trustedProxies  []netip.Prefix
 }
 
@@ -292,6 +308,13 @@ func optionsFromEnv(addr string) (options, error) {
 		disablePasskeys: os.Getenv("KOOKBOX_PASSKEYS") == "0",
 		publicURL:       os.Getenv("KOOKBOX_PUBLIC_URL"),
 		joinURL:         os.Getenv("KOOKBOX_JOIN_URL"),
+		httpsAddr:       envOr("KOOKBOX_HTTPS_ADDR", ":8443"),
+	}
+	if svc := os.Getenv("KOOKBOX_NAME_SERVICE"); svc != "" && svc != "off" {
+		if u, err := url.Parse(svc); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return opts, fmt.Errorf("KOOKBOX_NAME_SERVICE: want off or http(s)://host[:port], got %q", svc)
+		}
+		opts.nameService = svc
 	}
 	opts.port, opts.lanIP = lanAddr(addr)
 	_, err := os.Stat("/.dockerenv")

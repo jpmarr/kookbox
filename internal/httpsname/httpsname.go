@@ -1,0 +1,311 @@
+// Package httpsname gives an install a <label>.kookbox.direct name from the kookbox name service, keeps its A
+// record on the LAN IP and serves a Let's Encrypt certificate for it, obtained by DNS-01 through the service.
+package httpsname
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/caddyserver/certmagic"
+	"github.com/libdns/libdns"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+)
+
+// Config sets up a Name.
+type Config struct {
+	Service string
+	Dir     string
+	Port    string
+	LANIP   func() (netip.Addr, bool)
+	Log     *slog.Logger
+	// CA defaults to Let's Encrypt production.
+	CA       string
+	Interval time.Duration
+}
+
+type creds struct {
+	Label  string `json:"label"`
+	FQDN   string `json:"fqdn"`
+	Secret string `json:"secret"`
+}
+
+// Name is this install's https name and certificate.
+type Name struct {
+	cfg   Config
+	cache *certmagic.Cache
+	magic *certmagic.Config
+	http  *http.Client
+	// manage is magic.ManageAsync, replaced in tests.
+	manage func(context.Context, []string) error
+
+	mu        sync.Mutex
+	creds     creds
+	published netip.Addr
+	current   netip.Addr
+	managing  bool
+	lastWarn  string
+}
+
+// Start returns at once; registration, the A record and the certificate are handled in the background until ctx ends.
+func Start(ctx context.Context, cfg Config) *Name {
+	n := newName(cfg)
+	go n.run(ctx)
+	return n
+}
+
+func newName(cfg Config) *Name {
+	if cfg.Interval == 0 {
+		cfg.Interval = 30 * time.Second
+	}
+	n := &Name{cfg: cfg, http: &http.Client{Timeout: 2 * time.Minute}}
+	logger := zap.New(slogCore{log: cfg.Log.With("component", "certmagic")})
+	n.cache = certmagic.NewCache(certmagic.CacheOptions{
+		GetConfigForCert: func(certmagic.Certificate) (*certmagic.Config, error) { return n.magic, nil },
+		Logger:           logger,
+	})
+	n.magic = certmagic.New(n.cache, certmagic.Config{
+		Storage: &certmagic.FileStorage{Path: filepath.Join(cfg.Dir, "certmagic")},
+		Logger:  logger,
+	})
+	ca := cfg.CA
+	if ca == "" {
+		ca = certmagic.LetsEncryptProductionCA
+	}
+	n.magic.Issuers = []certmagic.Issuer{certmagic.NewACMEIssuer(n.magic, certmagic.ACMEIssuer{
+		CA:          ca,
+		Agreed:      true,
+		DNS01Solver: &certmagic.DNS01Solver{DNSManager: certmagic.DNSManager{DNSProvider: (*provider)(n)}},
+		Logger:      logger,
+	})}
+	n.manage = n.magic.ManageAsync
+	return n
+}
+
+// TLSConfig serves the name's certificate once it has one.
+func (n *Name) TLSConfig() *tls.Config {
+	c := n.magic.TLSConfig()
+	c.NextProtos = append([]string{"h2", "http/1.1"}, c.NextProtos...)
+	return c
+}
+
+// URL is the https origin once the name points at this host's current LAN IP and has a valid certificate, else "".
+func (n *Name) URL() string {
+	n.mu.Lock()
+	fqdn, ready := n.creds.FQDN, n.published.IsValid() && n.published == n.current
+	n.mu.Unlock()
+	if !ready {
+		return ""
+	}
+	for _, c := range n.cache.AllMatchingCertificates(fqdn) {
+		if !c.Expired() {
+			return "https://" + net.JoinHostPort(fqdn, n.cfg.Port)
+		}
+	}
+	return ""
+}
+
+func (n *Name) run(ctx context.Context) {
+	defer n.cache.Stop()
+	t := time.NewTicker(n.cfg.Interval)
+	defer t.Stop()
+	announced := false
+	for {
+		n.tick(ctx)
+		if u := n.URL(); u != "" && !announced {
+			n.cfg.Log.Info("phones on your network can join over https at "+u, "url", u)
+			announced = true
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+func (n *Name) tick(ctx context.Context) {
+	n.mu.Lock()
+	registered := n.creds.Secret != ""
+	n.mu.Unlock()
+	if !registered {
+		c, err := n.loadOrRegister(ctx)
+		if err != nil {
+			n.warn("https name: can't register with the name service; phones join over http", "service", n.cfg.Service, "err", err)
+			return
+		}
+		n.mu.Lock()
+		n.creds = c
+		n.mu.Unlock()
+	}
+	ip, ok := n.cfg.LANIP()
+	n.mu.Lock()
+	n.current = ip
+	stale := ok && ip != n.published
+	fqdn := n.creds.FQDN
+	n.mu.Unlock()
+	if !stale {
+		return
+	}
+	if err := n.do(ctx, http.MethodPut, "/v1/a", map[string]string{"ip": ip.String()}); err != nil {
+		n.warn("https name: can't point the name at this computer; phones join over http", "name", fqdn, "ip", ip, "err", err)
+		return
+	}
+	n.cfg.Log.Info("https name points at this computer", "name", fqdn, "ip", ip)
+	n.mu.Lock()
+	n.published = ip
+	start := !n.managing
+	n.managing = true
+	n.mu.Unlock()
+	if start {
+		if err := n.manage(ctx, []string{fqdn}); err != nil {
+			n.cfg.Log.Warn("https name: certificate", "name", fqdn, "err", err)
+		}
+	}
+}
+
+// warn skips a repeat of the previous warning, so a service that stays down logs once.
+func (n *Name) warn(msg string, args ...any) {
+	key := fmt.Sprint(append([]any{msg}, args...)...)
+	if key == n.lastWarn {
+		return
+	}
+	n.lastWarn = key
+	n.cfg.Log.Warn(msg, args...)
+}
+
+func (n *Name) loadOrRegister(ctx context.Context) (creds, error) {
+	var c creds
+	path := filepath.Join(n.cfg.Dir, "httpsname.json")
+	if b, err := os.ReadFile(path); err == nil {
+		if err := json.Unmarshal(b, &c); err != nil || c.Secret == "" || c.FQDN == "" {
+			return creds{}, fmt.Errorf("%s is unreadable; delete it to register a new name", path)
+		}
+		return c, nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return creds{}, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, n.endpoint("/v1/register"), nil)
+	if err != nil {
+		return c, err
+	}
+	resp, err := n.http.Do(req)
+	if err != nil {
+		return c, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return c, fmt.Errorf("register: %s", resp.Status)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&c); err != nil {
+		return c, err
+	}
+	if c.Label == "" || c.FQDN == "" || c.Secret == "" {
+		return creds{}, errors.New("register: incomplete reply")
+	}
+	b, _ := json.Marshal(c)
+	if err := os.MkdirAll(n.cfg.Dir, 0o700); err != nil {
+		return creds{}, err
+	}
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		return creds{}, err
+	}
+	n.cfg.Log.Info("https name registered", "name", c.FQDN)
+	return c, nil
+}
+
+func (n *Name) endpoint(path string) string { return strings.TrimSuffix(n.cfg.Service, "/") + path }
+
+func (n *Name) do(ctx context.Context, method, path string, body any) error {
+	b, _ := json.Marshal(body)
+	req, err := http.NewRequestWithContext(ctx, method, n.endpoint(path), bytes.NewReader(b))
+	if err != nil {
+		return err
+	}
+	n.mu.Lock()
+	req.Header.Set("Authorization", "Bearer "+n.creds.Label+":"+n.creds.Secret)
+	n.mu.Unlock()
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := n.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode/100 != 2 {
+		return fmt.Errorf("%s %s: %s", method, path, resp.Status)
+	}
+	return nil
+}
+
+// provider is the libdns side of DNS-01: the service only writes this install's _acme-challenge TXT.
+type provider Name
+
+func (p *provider) AppendRecords(ctx context.Context, _ string, recs []libdns.Record) ([]libdns.Record, error) {
+	return recs, p.each(ctx, http.MethodPut, recs)
+}
+
+func (p *provider) DeleteRecords(ctx context.Context, _ string, recs []libdns.Record) ([]libdns.Record, error) {
+	return recs, p.each(ctx, http.MethodDelete, recs)
+}
+
+func (p *provider) each(ctx context.Context, method string, recs []libdns.Record) error {
+	for _, r := range recs {
+		if err := (*Name)(p).do(ctx, method, "/v1/acme", map[string]string{"value": r.RR().Data}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// slogCore sends certmagic's zap logs to slog.
+type slogCore struct {
+	log    *slog.Logger
+	fields []zapcore.Field
+}
+
+func (c slogCore) Enabled(l zapcore.Level) bool { return l >= zapcore.InfoLevel }
+
+func (c slogCore) With(fs []zapcore.Field) zapcore.Core {
+	return slogCore{log: c.log, fields: append(append([]zapcore.Field(nil), c.fields...), fs...)}
+}
+
+func (c slogCore) Check(e zapcore.Entry, ce *zapcore.CheckedEntry) *zapcore.CheckedEntry {
+	if c.Enabled(e.Level) {
+		return ce.AddCore(e, c)
+	}
+	return ce
+}
+
+func (c slogCore) Write(e zapcore.Entry, fs []zapcore.Field) error {
+	enc := zapcore.NewMapObjectEncoder()
+	for _, f := range append(c.fields, fs...) {
+		f.AddTo(enc)
+	}
+	args := make([]any, 0, 2*len(enc.Fields))
+	for k, v := range enc.Fields {
+		args = append(args, k, v)
+	}
+	level := slog.LevelInfo
+	if e.Level >= zapcore.ErrorLevel {
+		level = slog.LevelError
+	} else if e.Level == zapcore.WarnLevel {
+		level = slog.LevelWarn
+	}
+	c.log.Log(context.Background(), level, e.Message, args...)
+	return nil
+}
+
+func (slogCore) Sync() error { return nil }

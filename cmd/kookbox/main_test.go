@@ -57,7 +57,7 @@ func TestServeShutsDownOnCancel(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	mux, gw := newMux(fstest.MapFS{}, "dev", options{})
-	go func() { done <- serve(ctx, discard(), ln, mux, gw.Shutdown) }()
+	go func() { done <- serve(ctx, discard(), mux, gw.Shutdown, ln) }()
 
 	waitHealthy(t, "http://"+ln.Addr().String()+"/healthz", done)
 	cancel()
@@ -185,11 +185,19 @@ func TestOptionsFromEnv(t *testing.T) {
 	t.Setenv("KOOKBOX_DEV_PROXY", "http://localhost:5050")
 	t.Setenv("KOOKBOX_ALLOWED_ORIGINS", "https://box.example.ts.net")
 	t.Setenv("KOOKBOX_TRUSTED_PROXIES", "127.0.0.1")
+	t.Setenv("KOOKBOX_NAME_SERVICE", "off")
+	t.Setenv("KOOKBOX_HTTPS_ADDR", "")
 	opts, err := optionsFromEnv(":9090")
 	if err != nil || !opts.devAuth || opts.devProxy.Host != "localhost:5050" || len(opts.allowedOrigins) != 1 ||
-		opts.publicURL != "http://localhost:9090" || len(opts.trustedProxies) != 1 || opts.port != "9090" {
+		opts.publicURL != "http://localhost:9090" || len(opts.trustedProxies) != 1 || opts.port != "9090" ||
+		opts.nameService != "" || opts.httpsAddr != ":8443" {
 		t.Fatalf("opts=%+v err=%v", opts, err)
 	}
+	t.Setenv("KOOKBOX_NAME_SERVICE", "https://names.example")
+	if opts, _ := optionsFromEnv(":9090"); opts.nameService != "https://names.example" {
+		t.Errorf("name service %q", opts.nameService)
+	}
+	t.Setenv("KOOKBOX_NAME_SERVICE", "")
 	t.Setenv("KOOKBOX_PUBLIC_URL", "https://box.example.ts.net")
 	if opts, _ := optionsFromEnv(":9090"); opts.publicURL != "https://box.example.ts.net" || opts.join() != opts.publicURL {
 		t.Errorf("public url %q join url %q", opts.publicURL, opts.joinURL)
@@ -210,6 +218,7 @@ func TestOptionsFromEnv(t *testing.T) {
 		"KOOKBOX_PUBLIC_URL":      "box.example",
 		"KOOKBOX_JOIN_URL":        "ftp://box.example",
 		"KOOKBOX_TRUSTED_PROXIES": "nope",
+		"KOOKBOX_NAME_SERVICE":    "names.example",
 	} {
 		t.Run(key, func(t *testing.T) {
 			t.Setenv(key, bad)

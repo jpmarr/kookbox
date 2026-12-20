@@ -22,6 +22,9 @@ func TestJoin(t *testing.T) {
 		{"explicit wins", options{publicURL: local, joinURL: "https://box.example.ts.net", lanIP: found, port: "8080"}, "https://box.example.ts.net"},
 		{"reachable public URL wins", options{publicURL: "http://10.0.0.5:8080", lanIP: found, port: "8080"}, "http://10.0.0.5:8080"},
 		{"docker can't see the LAN", options{publicURL: local, lanIP: found, port: "8080", inDocker: true}, local},
+		{"https name ready", options{publicURL: local, lanIP: found, port: "8080", httpsJoin: func() string { return "https://abc.kookbox.direct:8443" }}, "https://abc.kookbox.direct:8443"},
+		{"https name not ready", options{publicURL: local, lanIP: found, port: "8080", httpsJoin: func() string { return "" }}, "http://192.168.1.20:8080"},
+		{"explicit beats https name", options{publicURL: local, joinURL: "https://box.example.ts.net", httpsJoin: func() string { return "https://abc.kookbox.direct:8443" }}, "https://box.example.ts.net"},
 	} {
 		if got := c.o.join(); got != c.want {
 			t.Errorf("%s: join %q, want %q", c.name, got, c.want)

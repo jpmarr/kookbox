@@ -2,16 +2,25 @@ package main
 
 import (
 	"cmp"
+	"context"
+	"crypto/tls"
 	"log/slog"
 	"net"
 	"net/netip"
 	"os"
 	"strings"
+
+	"github.com/jpmarr/kookbox/internal/httpsname"
 )
 
 func (o options) join() string {
 	if o.joinURL != "" {
 		return o.joinURL
+	}
+	if o.httpsJoin != nil {
+		if u := o.httpsJoin(); u != "" {
+			return u
+		}
 	}
 	if !isLocalhost(o.publicURL) || o.lanIP == nil || o.inDocker {
 		return o.publicURL
@@ -62,6 +71,29 @@ func detectLANIP() (netip.Addr, bool) {
 		}
 	}
 	return netip.Addr{}, false
+}
+
+// startHTTPSName serves https on a kookbox.direct name when a name service is configured; the join URL switches to
+// it once the name has a certificate.
+func startHTTPSName(ctx context.Context, log *slog.Logger, o *options, dataDir string) net.Listener {
+	if o.nameService == "" {
+		return nil
+	}
+	if o.inDocker {
+		log.Info("https name off: kookbox can't see the host's LAN IP inside Docker")
+		return nil
+	}
+	ln, err := net.Listen("tcp", o.httpsAddr)
+	if err != nil {
+		log.Warn("https name off: can't listen for https; phones join over http", "addr", o.httpsAddr, "err", err)
+		return nil
+	}
+	_, port, _ := net.SplitHostPort(ln.Addr().String())
+	name := httpsname.Start(ctx, httpsname.Config{
+		Service: o.nameService, Dir: dataDir, Port: port, LANIP: detectLANIP, Log: log.With("component", "httpsname"),
+	})
+	o.httpsJoin = name.URL
+	return tls.NewListener(ln, name.TLSConfig())
 }
 
 func logJoin(log *slog.Logger, o options) {
