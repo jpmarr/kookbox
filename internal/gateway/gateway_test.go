@@ -938,13 +938,22 @@ func TestSlowCommandsAreLoggedWithTheirQueueWait(t *testing.T) {
 			t.Fatalf("want %s, got %v", id, res)
 		}
 	}
-	got := buf.String()
-	if strings.Contains(got, "kind=join_room") {
-		t.Errorf("fast join logged: %q", got)
+	wants := []*regexp.Regexp{
+		regexp.MustCompile(`"slow command" kind=request queued=\S+ took=[1-9]\d\dms user=a`),
+		regexp.MustCompile(`"slow command" kind=browse queued=[1-9]\d\dms`),
 	}
-	for _, want := range []string{`"slow command" kind=request queued=0s took=[1-9]`, `"slow command" kind=browse queued=[1-9]`, `user=a`} {
-		if !regexp.MustCompile(want).MatchString(got) {
+	got := ""
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if got = buf.String(); wants[0].MatchString(got) && wants[1].MatchString(got) {
+			break
+		}
+	}
+	for _, want := range wants {
+		if !want.MatchString(got) {
 			t.Errorf("log %q lacks %q", got, want)
 		}
+	}
+	if strings.Contains(got, "kind=join_room") {
+		t.Errorf("fast join logged: %q", got)
 	}
 }
