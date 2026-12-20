@@ -403,6 +403,15 @@ const Command$json = {
       '9': 0,
       '10': 'getPolicies'
     },
+    {
+      '1': 'ping',
+      '3': 43,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.Ping',
+      '9': 0,
+      '10': 'ping'
+    },
   ],
   '8': [
     {'1': 'kind'},
@@ -445,7 +454,8 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     'gudjEuR2V0Um9vbVRhZ0ZpbHRlckgAUhBnZXRSb29tVGFnRmlsdGVyEk0KE3NldF9yb29tX3Rh'
     'Z19maWx0ZXIYKSABKAsyHC5rb29rYm94LnYxLlNldFJvb21UYWdGaWx0ZXJIAFIQc2V0Um9vbV'
     'RhZ0ZpbHRlchI8CgxnZXRfcG9saWNpZXMYKiABKAsyFy5rb29rYm94LnYxLkdldFBvbGljaWVz'
-    'SABSC2dldFBvbGljaWVzQgYKBGtpbmQ=');
+    'SABSC2dldFBvbGljaWVzEiYKBHBpbmcYKyABKAsyEC5rb29rYm94LnYxLlBpbmdIAFIEcGluZ0'
+    'IGCgRraW5k');
 
 @$core.Deprecated('Use joinRoomDescriptor instead')
 const JoinRoom$json = {
@@ -1111,6 +1121,23 @@ const GetPolicies$json = {
 final $typed_data.Uint8List getPoliciesDescriptor = $convert.base64Decode(
     'CgtHZXRQb2xpY2llcxImCg9wcmV2aWV3X3VzZXJfaWQYASABKAlSDXByZXZpZXdVc2VySWQ=');
 
+@$core.Deprecated('Use pingDescriptor instead')
+const Ping$json = {
+  '1': 'Ping',
+};
+
+/// Descriptor for `Ping`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List pingDescriptor = $convert.base64Decode('CgRQaW5n');
+
+@$core.Deprecated('Use pingResultDescriptor instead')
+const PingResult$json = {
+  '1': 'PingResult',
+};
+
+/// Descriptor for `PingResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List pingResultDescriptor =
+    $convert.base64Decode('CgpQaW5nUmVzdWx0');
+
 @$core.Deprecated('Use getPoliciesResultDescriptor instead')
 const GetPoliciesResult$json = {
   '1': 'GetPoliciesResult',
@@ -1508,6 +1535,15 @@ const Result$json = {
       '9': 0,
       '10': 'getPolicies'
     },
+    {
+      '1': 'ping',
+      '3': 44,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.PingResult',
+      '9': 0,
+      '10': 'ping'
+    },
   ],
   '8': [
     {'1': 'outcome'},
@@ -1554,7 +1590,8 @@ final $typed_data.Uint8List resultDescriptor = $convert.base64Decode(
     'IfLmtvb2tib3gudjEuUm9vbVRhZ0ZpbHRlclJlc3VsdEgAUhBnZXRSb29tVGFnRmlsdGVyElAK'
     'E3NldF9yb29tX3RhZ19maWx0ZXIYKiABKAsyHy5rb29rYm94LnYxLlJvb21UYWdGaWx0ZXJSZX'
     'N1bHRIAFIQc2V0Um9vbVRhZ0ZpbHRlchJCCgxnZXRfcG9saWNpZXMYKyABKAsyHS5rb29rYm94'
-    'LnYxLkdldFBvbGljaWVzUmVzdWx0SABSC2dldFBvbGljaWVzQgkKB291dGNvbWU=');
+    'LnYxLkdldFBvbGljaWVzUmVzdWx0SABSC2dldFBvbGljaWVzEiwKBHBpbmcYLCABKAsyFi5rb2'
+    '9rYm94LnYxLlBpbmdSZXN1bHRIAFIEcGluZ0IJCgdvdXRjb21l');
 
 @$core.Deprecated('Use joinRoomResultDescriptor instead')
 const JoinRoomResult$json = {

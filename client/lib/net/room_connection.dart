@@ -97,10 +97,11 @@ class RoomConnection {
 
   final String roomId;
   final Transport Function() connect;
+
+  /// Checked in the background, never before connecting: after a roam it can hang on a dead pooled connection.
   final Future<AuthCheck> Function() authenticate;
   final void Function(RoomView) onChange;
 
-  /// Called after every successful join, including silent rejoins on wake.
   final void Function()? onJoined;
   final Duration timeout;
 
@@ -109,6 +110,9 @@ class RoomConnection {
   final Backoff _backoff;
   final int Function() _localNow;
 
+  static const idleBeforePing = Duration(seconds: 15);
+  static const pingDeadline = Duration(seconds: 5);
+
   RoomView _view;
   int? _freshOffset;
   Transport? _transport;
@@ -116,7 +120,6 @@ class RoomConnection {
   StreamSubscription<void>? _wakeups;
   StreamSubscription<void>? _hides;
   bool _hidden = false;
-  int _attempt = 0;
   Timer? _retry;
   int? _retryAt;
   Timer? _joinTimer;
@@ -125,13 +128,14 @@ class RoomConnection {
   bool _awaitingSnapshot = false;
   bool _resync = false;
   bool _disposed = false;
-  bool _opening = false;
+  Timer? _liveness;
+  bool _pinging = false;
+  bool _rejoinWhenAlive = false;
+  int _authGen = 0;
   int _nextId = 0;
   final _pending = <String, Completer<Result>>{};
 
   RoomView get view => _view;
-
-  bool get _syncing => _joinTimer?.isActive ?? false;
 
   void start() => unawaited(_open());
 
@@ -162,32 +166,11 @@ class RoomConnection {
   }
 
   Future<void> _open() async {
-    if (_disposed || _terminal || _opening || _transport != null) return;
+    if (_disposed || _terminal || _transport != null) return;
     _retry?.cancel();
     _retry = null;
-    _opening = true;
     _hidden = false;
-    final attempt = _attempt;
     if (_view.retryAtLocalMs != null) _set(_view.status);
-    AuthCheck? auth;
-    try {
-      auth = await authenticate().timeout(timeout);
-    } catch (_) {}
-    _opening = false;
-    if (_disposed) return;
-    if (attempt != _attempt) {
-      if (!_hidden) start();
-      return;
-    }
-    if (auth == null) return _scheduleRetry();
-    switch (auth) {
-      case AuthCheck.rejected:
-        return _set(LinkStatus.unauthorized);
-      case AuthCheck.failed:
-        return _scheduleRetry();
-      case AuthCheck.ok:
-    }
-
     final t = connect();
     _transport = t;
     _freshOffset = null;
@@ -204,6 +187,49 @@ class RoomConnection {
     }
     if (_transport != t || _disposed) return;
     _join(t);
+  }
+
+  void _checkSession() {
+    final gen = ++_authGen;
+    unawaited(
+      authenticate().timeout(timeout).then((auth) {
+        if (gen == _authGen && auth == AuthCheck.rejected) _signedOut();
+      }, onError: (Object _) {}),
+    );
+  }
+
+  void _signedOut() {
+    if (_disposed) return;
+    _retry?.cancel();
+    _retry = null;
+    final t = _transport;
+    if (t != null) {
+      _teardown(t);
+      t.close();
+    }
+    _set(LinkStatus.unauthorized);
+  }
+
+  void reconnect() {
+    final t = _transport;
+    if (t != null) _drop(t, 'user changed', retryNow: true);
+  }
+
+  void _armLiveness(Transport t) {
+    _pinging = false;
+    _liveness?.cancel();
+    _liveness = Timer(idleBeforePing, () => _ping(t));
+  }
+
+  void _ping(Transport t) {
+    if (_transport != t || _pinging) return;
+    _pinging = true;
+    _liveness?.cancel();
+    _write(t, Command(id: _newId(), ping: Ping()));
+    _liveness = Timer(
+      pingDeadline,
+      () => _drop(t, 'no answer to ping', retryNow: true),
+    );
   }
 
   void _join(Transport t) {
@@ -233,6 +259,11 @@ class RoomConnection {
 
   void _onFrame(Transport t, Uint8List data) {
     if (_transport != t || _disposed) return;
+    if (_liveness != null) _armLiveness(t);
+    if (_rejoinWhenAlive) {
+      _rejoinWhenAlive = false;
+      _join(t);
+    }
     final Envelope env;
     try {
       env = Envelope.fromBuffer(data);
@@ -264,6 +295,7 @@ class RoomConnection {
         final j = res.joinRoom;
         _joinTarget = j.seq;
         onJoined?.call();
+        _checkSession();
         final resumed = j.resumed && j.epoch == _view.room.epoch;
         _awaitingSnapshot = !resumed;
         if (resumed && _view.room.seq >= j.seq) _goLive();
@@ -275,6 +307,7 @@ class RoomConnection {
           when res.error.code == ErrorCode.ERROR_CODE_DENIED:
         _set(LinkStatus.notMember, RoomState(roomId: roomId));
         t.close();
+        _checkSession();
       default:
         _drop(t, 'join failed');
     }
@@ -315,6 +348,7 @@ class RoomConnection {
 
   void _goLive([RoomState? room, bool replayed = false, Event? event]) {
     _joinTimer?.cancel();
+    if (_transport case final t?) _armLiveness(t);
     _backoff.reset();
     _set(LinkStatus.live, room, replayed, event);
   }
@@ -324,6 +358,7 @@ class RoomConnection {
     debugPrint('kookbox: dropping room link: $reason');
     _teardown(t);
     t.close(1000, reason);
+    _checkSession();
     if (retryNow) {
       _set(LinkStatus.reconnecting);
       start();
@@ -338,6 +373,7 @@ class RoomConnection {
     _teardown(t);
     if (t.closeCode == closeProtocol) return _set(LinkStatus.reloadRequired);
     if (t.closeCode == closeRevoked) return _set(LinkStatus.unauthorized);
+    _checkSession();
     _scheduleRetry();
   }
 
@@ -346,6 +382,10 @@ class RoomConnection {
     _joinId = null;
     _joinTarget = null;
     _joinTimer?.cancel();
+    _liveness?.cancel();
+    _liveness = null;
+    _pinging = false;
+    _rejoinWhenAlive = false;
     unawaited(_frames?.cancel());
     _frames = null;
     for (final c in _pending.values) {
@@ -381,7 +421,7 @@ class RoomConnection {
     if (room.myRating != null) _set(_view.status, room.withMyRating(null));
   }
 
-  // A socket can look open after the device sleeps; rejoining on it proves it.
+  // A socket can look open after the device sleeps or changes network; a ping proves it.
   void _wake() {
     final t = _transport;
     if (t == null) {
@@ -389,8 +429,9 @@ class RoomConnection {
         _hidden = false;
         start();
       }
-    } else if (_view.status == LinkStatus.live && !_syncing) {
-      _join(t);
+    } else if (_view.status == LinkStatus.live) {
+      _rejoinWhenAlive = true;
+      _ping(t);
     }
   }
 
@@ -400,7 +441,6 @@ class RoomConnection {
     _retry?.cancel();
     _retry = null;
     _hidden = true;
-    _attempt++;
     final t = _transport;
     if (t != null) {
       _teardown(t);

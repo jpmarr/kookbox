@@ -283,6 +283,7 @@ func TestInvalidCommands(t *testing.T) {
 		code kookboxv1.ErrorCode
 	}{
 		{&kookboxv1.Command{Kind: &kookboxv1.Command_Search{Search: &kookboxv1.Search{}}}, kookboxv1.ErrorCode_ERROR_CODE_INVALID},
+		{&kookboxv1.Command{Kind: &kookboxv1.Command_Ping{Ping: &kookboxv1.Ping{}}}, kookboxv1.ErrorCode_ERROR_CODE_INVALID},
 		{&kookboxv1.Command{Id: "unknown"}, kookboxv1.ErrorCode_ERROR_CODE_INVALID},
 		{&kookboxv1.Command{Id: "early", Kind: &kookboxv1.Command_Request{Request: &kookboxv1.Request{}}}, kookboxv1.ErrorCode_ERROR_CODE_INVALID},
 		{&kookboxv1.Command{Id: "noroom", Kind: &kookboxv1.Command_JoinRoom{JoinRoom: &kookboxv1.JoinRoom{RoomId: "nope"}}}, kookboxv1.ErrorCode_ERROR_CODE_INVALID},
@@ -896,5 +897,22 @@ func TestAbnormalSessionEndIsLogged(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Fatalf("log %q lacks %q", got, want)
 		}
+	}
+}
+
+func TestPingIsAnsweredAheadOfQueuedCommands(t *testing.T) {
+	room := newFakeRoom("r1")
+	room.block = make(chan struct{})
+	defer close(room.block)
+	_, url := newServer(t, Config{Hub: fakeHub{"r1": room}})
+	c := mustDial(t, userURL(url, "a"))
+	c.join("j", "r1", "", 0)
+	c.result()
+	c.event()
+
+	c.send(&kookboxv1.Command{Id: "slow", Kind: &kookboxv1.Command_Request{Request: &kookboxv1.Request{}}})
+	c.send(&kookboxv1.Command{Id: "p", Kind: &kookboxv1.Command_Ping{Ping: &kookboxv1.Ping{}}})
+	if res := c.result(); res.GetCommandId() != "p" || res.GetPing() == nil {
+		t.Fatalf("want ping answer first, got %v", res)
 	}
 }

@@ -43,6 +43,7 @@ message Command {
     GetRoomTagFilter get_room_tag_filter = 40;
     SetRoomTagFilter set_room_tag_filter = 41;
     GetPolicies get_policies = 42;
+    Ping ping = 43;
   }
 }
 
@@ -293,6 +294,11 @@ message GetPolicies {
   string preview_user_id = 1;
 }
 
+// Answered as soon as the server reads it, ahead of any queued commands.
+message Ping {}
+
+message PingResult {}
+
 // time_zone and now_local as in ListRoomEventsResult.
 message GetPoliciesResult {
   repeated ScopedPolicy policies = 1;
@@ -359,6 +365,7 @@ message Result {
     RoomTagFilterResult get_room_tag_filter = 41;
     RoomTagFilterResult set_room_tag_filter = 42;
     GetPoliciesResult get_policies = 43;
+    PingResult ping = 44;
   }
 }
 
