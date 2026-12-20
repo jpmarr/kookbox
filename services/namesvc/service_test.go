@@ -269,6 +269,7 @@ func TestSweepCleansTheZone(t *testing.T) {
 	never, _ := h.register("")
 	h.dns.records["A abcdefgh.example.test"] = "10.0.0.9"
 	h.dns.records["A api.example.test"] = "10.0.0.8"
+	h.dns.records["A calendar.example.test"] = "203.0.113.9"
 	h.dns.records["TXT example.test"] = `"keep"`
 	h.now = h.now.Add(60 * 24 * time.Hour)
 	live, liveAuth := h.register("")
@@ -291,6 +292,7 @@ func TestSweepCleansTheZone(t *testing.T) {
 		"A " + live + ".example.test":                    "10.0.0.3",
 		"TXT _acme-challenge." + fresh + ".example.test": `"` + token + `"`,
 		"A api.example.test":                             "10.0.0.8",
+		"A calendar.example.test":                        "203.0.113.9",
 		"TXT example.test":                               `"keep"`,
 	}
 	if fmt.Sprint(h.dns.records) != fmt.Sprint(want) {

@@ -73,7 +73,9 @@ func newName(cfg Config) *Name {
 	if cfg.Interval == 0 {
 		cfg.Interval = 30 * time.Second
 	}
-	n := &Name{cfg: cfg, http: &http.Client{Timeout: 2 * time.Minute}}
+	n := &Name{cfg: cfg, http: &http.Client{Timeout: 2 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}}
 	logger := zap.New(slogCore{log: cfg.Log.With("via", "certmagic")})
 	n.cache = certmagic.NewCache(certmagic.CacheOptions{
 		GetConfigForCert: func(certmagic.Certificate) (*certmagic.Config, error) { return n.magic, nil },

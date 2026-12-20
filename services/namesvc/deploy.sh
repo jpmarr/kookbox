@@ -9,7 +9,7 @@ export AWS_REGION=us-east-1
 STACK=kookbox-namesvc
 ZONE=kookbox.direct
 ZONE_ID=$(aws route53 list-hosted-zones-by-name --dns-name "$ZONE" --max-items 1 \
-  --query "HostedZones[?Name=='$ZONE.'].Id | [0]" --output text)
+  --query "HostedZones[?Name=='$ZONE.' && Config.PrivateZone==\`false\`].Id | [0]" --output text)
 ZONE_ID=${ZONE_ID#/hostedzone/}
 [ "$ZONE_ID" != None ] || { echo "no hosted zone for $ZONE" >&2; exit 1; }
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)

@@ -174,7 +174,7 @@ func (s *service) touchAndReply(w http.ResponseWriter, r *http.Request, label, i
 
 func (s *service) acme(del bool) func(http.ResponseWriter, *http.Request, string, install) {
 	return func(w http.ResponseWriter, r *http.Request, label string, _ install) {
-		// CloudFront can't sign a DELETE with a body, so DELETE takes the value in the query.
+		// CloudFront can't sign a DELETE with a body.
 		value := r.URL.Query().Get("value")
 		if !del {
 			var body struct{ Value string }
@@ -254,7 +254,7 @@ func (s *service) installLabel(rec record) string {
 		if host, ok = strings.CutPrefix(host, "_acme-challenge."); !ok {
 			return ""
 		}
-	} else if rec.typ != "A" {
+	} else if ip, err := netip.ParseAddr(rec.value); rec.typ != "A" || err != nil || !ip.Is4() || !ip.IsPrivate() {
 		return ""
 	}
 	if !labelRE.MatchString(host) {
