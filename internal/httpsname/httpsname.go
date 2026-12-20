@@ -71,7 +71,7 @@ func newName(cfg Config) *Name {
 		cfg.Interval = 30 * time.Second
 	}
 	n := &Name{cfg: cfg, http: &http.Client{Timeout: 2 * time.Minute}}
-	logger := zap.New(slogCore{log: cfg.Log.With("component", "certmagic")})
+	logger := zap.New(slogCore{log: cfg.Log.With("via", "certmagic")})
 	n.cache = certmagic.NewCache(certmagic.CacheOptions{
 		GetConfigForCert: func(certmagic.Certificate) (*certmagic.Config, error) { return n.magic, nil },
 		Logger:           logger,
@@ -318,7 +318,7 @@ func (c slogCore) Write(e zapcore.Entry, fs []zapcore.Field) error {
 	for k, v := range enc.Fields {
 		args = append(args, k, v)
 	}
-	level := slog.LevelInfo
+	level := slog.LevelDebug
 	if e.Level >= zapcore.ErrorLevel {
 		level = slog.LevelError
 	} else if e.Level == zapcore.WarnLevel {
