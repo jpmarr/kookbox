@@ -1261,6 +1261,33 @@ class MinimalSkin extends Skin {
   }
 
   @override
+  Widget quotaBadge(BuildContext context, QuotaBadgeData d) {
+    final t = context.tokens;
+    final colour = d.tone == StripTone.normal
+        ? t.color(Tk.onSurface)
+        : t.color(Tk.danger);
+    return Container(
+      constraints: const BoxConstraints(minWidth: 20),
+      height: 20,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: t.color(Tk.background),
+        border: Border.all(color: colour, width: 1.5),
+      ),
+      child: Text(
+        d.label,
+        style: _label(t).copyWith(
+          color: colour,
+          letterSpacing: 0,
+          fontWeight: FontWeight.w800,
+          height: 1,
+        ),
+      ),
+    );
+  }
+
+  @override
   Widget displayHero(BuildContext context, HeroData d) {
     final t = context.tokens;
     final u = t.number(Tk.spaceUnit);
