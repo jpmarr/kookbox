@@ -386,13 +386,14 @@ class GlassPanel extends StatelessWidget {
     this.fill = .06,
     this.rim = .08,
     this.blur = false,
+    this.clipChild = true,
     this.padding,
     this.rimColor,
     this.base,
   });
 
   final double radius, fill, rim;
-  final bool blur;
+  final bool blur, clipChild;
   final EdgeInsetsGeometry? padding;
   final Color? rimColor;
   final Color? base;
@@ -411,16 +412,22 @@ class GlassPanel extends StatelessWidget {
       ),
       child: child,
     );
-    if (blur && context.fxLevel == FxLevel.full) {
-      panel = ClipRRect(
-        borderRadius: r,
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: panel,
-        ),
-      );
-    }
-    return panel;
+    if (!blur || context.fxLevel != FxLevel.full) return panel;
+    Widget frosted(Widget child) => ClipRRect(
+      borderRadius: r,
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        child: child,
+      ),
+    );
+    if (clipChild) return frosted(panel);
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(child: frosted(const SizedBox.expand())),
+        panel,
+      ],
+    );
   }
 }
 

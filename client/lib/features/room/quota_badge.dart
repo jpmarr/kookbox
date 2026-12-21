@@ -11,6 +11,7 @@ import '../../skin/skin_scope.dart';
 import '../../ui/wall_clock.dart';
 
 const _maxWakeMs = 3600 * 1000;
+const _overhang = 8.0;
 
 class QuotaBadge extends StatefulWidget {
   const QuotaBadge({
@@ -69,8 +70,8 @@ class _QuotaBadgeState extends State<QuotaBadge> {
         widget.child,
         if (line != null && badge != null)
           Positioned(
-            top: 0,
-            right: 0,
+            top: -_overhang,
+            right: -_overhang,
             child: Semantics(
               button: true,
               label: plainText(line.runs),

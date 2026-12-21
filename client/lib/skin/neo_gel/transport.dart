@@ -200,6 +200,7 @@ class NeoGelDock extends StatelessWidget {
         base: _dockBase(t).withValues(alpha: .72),
         rim: .12,
         blur: true,
+        clipChild: false,
         padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
         child: Row(
           children: [

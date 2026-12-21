@@ -17,7 +17,7 @@ Widget badged(RoomView v) => Center(
   child: QuotaBadge(
     view: v,
     self: 'u_me',
-    child: const SizedBox(width: 48, height: 48),
+    child: const SizedBox(key: Key('button'), width: 48, height: 48),
   ),
 );
 
@@ -46,6 +46,28 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.textContaining('of 5 requests left'), findsOneWidget);
+    });
+
+    testWidgets('$skin: badge hangs over the top-right corner', (tester) async {
+      await pumpSkinned(
+        tester,
+        badged(
+          view(
+            PermissionWindow(
+              permission: 'request_track',
+              allowed: true,
+              limited: true,
+              remaining: 3,
+              limit: 5,
+            ),
+          ),
+        ),
+        skin: skin,
+      );
+      final button = tester.getRect(find.byKey(const Key('button')));
+      final badge = tester.getRect(find.byKey(const Key('quota-badge')));
+      expect(badge.top, lessThan(button.top));
+      expect(badge.right, greaterThan(button.right));
     });
   }
 
