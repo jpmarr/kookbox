@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Builds and deploys the name service stack, then sets the zone's SOA TTL and
-# negative-caching minimum to 60 s. Uses the ambient AWS credentials.
+# negative-caching minimum to 60 s. Deploys into the kookbox-namesvc member
+# account through the AWS_PROFILE of that name (override with AWS_PROFILE).
 # BUDGET_EMAIL sets the cost alert recipient; later deploys keep it.
 set -euo pipefail
 
 cd "$(dirname "$0")"
 export AWS_REGION=us-east-1
+export AWS_PROFILE=${AWS_PROFILE:-kookbox-namesvc}
 STACK=kookbox-namesvc
 ZONE=kookbox.direct
 ZONE_ID=$(aws route53 list-hosted-zones-by-name --dns-name "$ZONE" --max-items 1 \
@@ -13,6 +15,8 @@ ZONE_ID=$(aws route53 list-hosted-zones-by-name --dns-name "$ZONE" --max-items 1
 ZONE_ID=${ZONE_ID#/hostedzone/}
 [ "$ZONE_ID" != None ] || { echo "no hosted zone for $ZONE" >&2; exit 1; }
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+MGMT=$(aws organizations describe-organization --query Organization.MasterAccountId --output text 2>/dev/null || true)
+[ "$ACCOUNT" != "$MGMT" ] || { echo "refusing to deploy into the organisation's management account ($ACCOUNT); use the kookbox-namesvc profile" >&2; exit 1; }
 BUCKET=kookbox-namesvc-code-$ACCOUNT
 
 build=$(mktemp -d)
@@ -46,8 +50,5 @@ fi
 
 aws route53 change-tags-for-resource --resource-type hostedzone --resource-id "$ZONE_ID" \
   --add-tags Key=app,Value=kookbox-namesvc
-errs=$(aws ce update-cost-allocation-tags-status --cost-allocation-tags-status TagKey=app,Status=Active \
-  --query Errors --output text 2>&1 || true)
-[ -z "$errs" ] || echo "warning: couldn't activate the app cost-allocation tag (the budget won't see costs until it is): $errs" >&2
 
 aws cloudformation describe-stacks --stack-name "$STACK" --query 'Stacks[0].Outputs' --output table
