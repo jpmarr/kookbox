@@ -113,6 +113,20 @@ func TestHasClient(t *testing.T) {
 	}
 }
 
+func TestBuildID(t *testing.T) {
+	for _, tc := range []struct {
+		files fstest.MapFS
+		want  string
+	}{
+		{fstest.MapFS{"build-id": {Data: []byte("20261221120000\n")}}, "20261221120000"},
+		{fstest.MapFS{".keep": {}}, ""},
+	} {
+		if got := BuildID(tc.files); got != tc.want {
+			t.Errorf("BuildID = %q, want %q", got, tc.want)
+		}
+	}
+}
+
 func TestDistIsRooted(t *testing.T) {
 	if _, err := Dist().Open(".keep"); err != nil {
 		t.Fatalf("Dist() is not rooted at dist/: %v", err)

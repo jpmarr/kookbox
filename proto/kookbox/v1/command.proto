@@ -374,6 +374,8 @@ message JoinRoomResult {
   string epoch = 1;
   uint64 seq = 2;
   bool resumed = 3;
+  // Identifies the client build the server serves; empty for an unstamped build.
+  string build_id = 4;
 }
 
 message RequestResult {

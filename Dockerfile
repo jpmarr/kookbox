@@ -15,7 +15,9 @@ WORKDIR /src/client
 COPY client/pubspec.yaml client/pubspec.lock ./
 RUN flutter pub get
 COPY client/ ./
-RUN flutter build web --wasm --web-content-hash --no-web-resources-cdn --release
+RUN id=$(date -u +%Y%m%d%H%M%S) \
+ && flutter build web --wasm --web-content-hash --no-web-resources-cdn --release --dart-define=KOOKBOX_BUILD_ID=$id \
+ && printf '%s' "$id" > build/web/build-id
 
 FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-${DEBIAN} AS server
 ARG TARGETOS TARGETARCH VERSION=dev

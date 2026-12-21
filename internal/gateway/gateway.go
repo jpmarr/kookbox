@@ -68,6 +68,8 @@ type Config struct {
 	SendBuffer     int
 	Projector      Projector
 	Log            *slog.Logger
+	// BuildID is sent on every join so clients running another build reload.
+	BuildID string
 
 	beforeWrite func()
 	slowCommand time.Duration

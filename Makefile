@@ -68,7 +68,9 @@ check-sql: gen-sql
 		test -z "$$untracked" || { echo "$$untracked"; echo "generated code is untracked: run make gen-sql and commit it"; exit 1; }
 
 client:
-	cd client && "$(FLUTTER)" pub get && "$(FLUTTER)" build web $(FLUTTER_BUILD_FLAGS)
+	id=$$(date -u +%Y%m%d%H%M%S) && cd client && "$(FLUTTER)" pub get && \
+		"$(FLUTTER)" build web $(FLUTTER_BUILD_FLAGS) --dart-define=KOOKBOX_BUILD_ID=$$id && \
+		printf '%s' "$$id" > build/web/build-id
 
 client-visual:
 	cd client && "$(FLUTTER)" pub get && "$(FLUTTER)" build web $(FLUTTER_BUILD_FLAGS) \

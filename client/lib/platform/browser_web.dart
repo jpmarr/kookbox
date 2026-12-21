@@ -98,6 +98,13 @@ class _WebBrowser implements Browser {
   }
 
   @override
+  String? readSession(String key) => web.window.sessionStorage.getItem(key);
+
+  @override
+  void writeSession(String key, String value) =>
+      web.window.sessionStorage.setItem(key, value);
+
+  @override
   String? readSetting(String key) => web.window.localStorage.getItem(key);
 
   @override

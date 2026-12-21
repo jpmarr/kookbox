@@ -93,6 +93,10 @@ abstract interface class Browser {
   String? readSetting(String key);
   void writeSetting(String key, String? value);
 
+  /// Per-tab storage that survives a reload.
+  String? readSession(String key);
+  void writeSession(String key, String value);
+
   bool get passkeysSupported;
 
   /// Runs `navigator.credentials.create` with the server's JSON options and

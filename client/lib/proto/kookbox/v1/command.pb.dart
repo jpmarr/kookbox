@@ -4300,11 +4300,13 @@ class JoinRoomResult extends $pb.GeneratedMessage {
     $core.String? epoch,
     $fixnum.Int64? seq,
     $core.bool? resumed,
+    $core.String? buildId,
   }) {
     final result = JoinRoomResult._();
     if (epoch != null) result.epoch = epoch;
     if (seq != null) result.seq = seq;
     if (resumed != null) result.resumed = resumed;
+    if (buildId != null) result.buildId = buildId;
     return result;
   }
 
@@ -4325,6 +4327,7 @@ class JoinRoomResult extends $pb.GeneratedMessage {
     ..a<$fixnum.Int64>(2, _omitFieldNames ? '' : 'seq', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
     ..aOB(3, _omitFieldNames ? '' : 'resumed')
+    ..aOS(4, _omitFieldNames ? '' : 'buildId')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4375,6 +4378,16 @@ class JoinRoomResult extends $pb.GeneratedMessage {
   $core.bool hasResumed() => $_has(2);
   @$pb.TagNumber(3)
   void clearResumed() => $_clearField(3);
+
+  /// Identifies the client build the server serves; empty for an unstamped build.
+  @$pb.TagNumber(4)
+  $core.String get buildId => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set buildId($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasBuildId() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearBuildId() => $_clearField(4);
 }
 
 class RequestResult extends $pb.GeneratedMessage {

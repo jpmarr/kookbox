@@ -135,6 +135,7 @@ class FakeBrowser implements Browser {
   final gates = <String, Completer<void>>{};
   final calls = <String>[];
   final settings = <String, String>{};
+  final session = <String, String>{};
   final transports = <FakeTransport>[];
   final audio = FakeAudio();
   final otherAudio = <String, FakeAudio>{};
@@ -293,6 +294,12 @@ class FakeBrowser implements Browser {
     if (storageFails) throw StateError('storage unavailable');
     value == null ? settings.remove(key) : settings[key] = value;
   }
+
+  @override
+  String? readSession(String key) => session[key];
+
+  @override
+  void writeSession(String key, String value) => session[key] = value;
 
   @override
   Stream<void> get wakeups => wakeupController.stream;
