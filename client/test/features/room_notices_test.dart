@@ -193,7 +193,7 @@ void main() {
     expect(rich('You can request in 1:05'), findsNothing);
     final badge = find.byKey(const Key('quota-badge'));
     expect(
-      find.descendant(of: badge, matching: find.text('1:05')),
+      find.descendant(of: badge, matching: find.text('2m')),
       findsOneWidget,
     );
     await tester.tap(badge);

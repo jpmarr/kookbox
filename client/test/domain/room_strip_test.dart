@@ -144,7 +144,7 @@ void main() {
       );
       final s = q(t0, r: soon);
       expect(quota(s), 'You can request in **4:05**');
-      expect(s.badge, '4:05');
+      expect(s.badge, '5m');
       expect(s.line!.tone, StripTone.warning);
       final later = room(
         w: window(
@@ -156,8 +156,10 @@ void main() {
       );
       final l = q(t0, r: later);
       expect(quota(l), 'You can request at **@180m**');
-      expect(l.badge, '0');
-      expect(l.wakeInMs, 2 * hour + 1);
+      expect(l.badge, '3h');
+      expect(q(t0 + hour, r: later).badge, '2h');
+      expect(q(t0 + 30 * minute, r: later).wakeInMs, 30 * minute);
+      expect(l.wakeInMs, hour);
       expect(
         quota(q(t0 + 2 * hour + 1, r: later)),
         'You can request in **60:00**',
@@ -192,6 +194,7 @@ void main() {
         w: window(allowed: false, limited: true, limit: 3, retry: t0 + 1000),
       );
       expect(quota(q(t0 + 999, r: r)), 'You can request in **0:01**');
+      expect(q(t0 + 999, r: r).badge, '1s');
       expect(quota(q(t0 + 1000, r: r)), 'Checking…');
       expect(q(t0 + 1000, r: r).badge, isNull);
       expect(q(t0 + 1000, r: r).wakeInMs, isNull);

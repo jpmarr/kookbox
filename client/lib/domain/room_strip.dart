@@ -135,18 +135,26 @@ QuotaState quotaState(StripInput i) {
   if (w == null) return none;
   final s = _quota(w, i);
   final line = s.line;
+  final badge = line == null || line == _checking ? null : _badge(w, i);
+  final wake = s.wakeInMs;
+  if (badge == null || !badge.endsWith('h') || wake == null) {
+    return (line: line, badge: badge, wakeInMs: wake);
+  }
+  final left = w.retryAtUnixMs.toInt() - i.serverNowMs;
   return (
     line: line,
-    badge: line == null || line == _checking ? null : _badge(w, i),
-    wakeInMs: s.wakeInMs,
+    badge: badge,
+    wakeInMs: min(wake, (left - 1) % 3600000 + 1),
   );
 }
 
 String? _badge(PermissionWindow w, StripInput i) {
   if (w.allowed) return w.limited ? '${w.remaining}' : null;
   if (!w.hasRetryAtUnixMs()) return '✕';
-  final left = w.retryAtUnixMs.toInt() - i.serverNowMs;
-  return left < countdownLimitMs ? formatSeconds(left) : '0';
+  final s = max(1, ((w.retryAtUnixMs.toInt() - i.serverNowMs) / 1000).ceil());
+  if (s < 60) return '${s}s';
+  if (s < 3600) return '${(s / 60).ceil()}m';
+  return '${(s / 3600).ceil()}h';
 }
 
 StripState? _link(StripInput i) {
