@@ -8,6 +8,9 @@ export '../proto/kookbox/v1/model.pb.dart';
 
 final int protocolVersion = ProtocolVersion.PROTOCOL_VERSION_V1.value;
 
+/// Stamped by `make client`; empty in development builds.
+const clientBuildId = String.fromEnvironment('KOOKBOX_BUILD_ID');
+
 bool needsReload(Envelope env) =>
     env.protocol != protocolVersion ||
     (env.hasEvent() && env.event.whichBody() == Event_Body.reload);

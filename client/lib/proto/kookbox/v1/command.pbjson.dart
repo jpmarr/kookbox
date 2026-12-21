@@ -1600,13 +1600,14 @@ const JoinRoomResult$json = {
     {'1': 'epoch', '3': 1, '4': 1, '5': 9, '10': 'epoch'},
     {'1': 'seq', '3': 2, '4': 1, '5': 4, '10': 'seq'},
     {'1': 'resumed', '3': 3, '4': 1, '5': 8, '10': 'resumed'},
+    {'1': 'build_id', '3': 4, '4': 1, '5': 9, '10': 'buildId'},
   ],
 };
 
 /// Descriptor for `JoinRoomResult`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List joinRoomResultDescriptor = $convert.base64Decode(
     'Cg5Kb2luUm9vbVJlc3VsdBIUCgVlcG9jaBgBIAEoCVIFZXBvY2gSEAoDc2VxGAIgASgEUgNzZX'
-    'ESGAoHcmVzdW1lZBgDIAEoCFIHcmVzdW1lZA==');
+    'ESGAoHcmVzdW1lZBgDIAEoCFIHcmVzdW1lZBIZCghidWlsZF9pZBgEIAEoCVIHYnVpbGRJZA==');
 
 @$core.Deprecated('Use requestResultDescriptor instead')
 const RequestResult$json = {

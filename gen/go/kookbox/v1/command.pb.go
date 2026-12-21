@@ -3722,10 +3722,12 @@ func (*Result_Ping) isResult_Outcome() {}
 
 // resumed: missed events follow; otherwise a Snapshot follows.
 type JoinRoomResult struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Epoch         string                 `protobuf:"bytes,1,opt,name=epoch,proto3" json:"epoch,omitempty"`
-	Seq           uint64                 `protobuf:"varint,2,opt,name=seq,proto3" json:"seq,omitempty"`
-	Resumed       bool                   `protobuf:"varint,3,opt,name=resumed,proto3" json:"resumed,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Epoch   string                 `protobuf:"bytes,1,opt,name=epoch,proto3" json:"epoch,omitempty"`
+	Seq     uint64                 `protobuf:"varint,2,opt,name=seq,proto3" json:"seq,omitempty"`
+	Resumed bool                   `protobuf:"varint,3,opt,name=resumed,proto3" json:"resumed,omitempty"`
+	// Identifies the client build the server serves; empty for an unstamped build.
+	BuildId       string `protobuf:"bytes,4,opt,name=build_id,json=buildId,proto3" json:"build_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3779,6 +3781,13 @@ func (x *JoinRoomResult) GetResumed() bool {
 		return x.Resumed
 	}
 	return false
+}
+
+func (x *JoinRoomResult) GetBuildId() string {
+	if x != nil {
+		return x.BuildId
+	}
+	return ""
 }
 
 type RequestResult struct {
@@ -6134,11 +6143,12 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\x13set_room_tag_filter\x18* \x01(\v2\x1f.kookbox.v1.RoomTagFilterResultH\x00R\x10setRoomTagFilter\x12B\n" +
 	"\fget_policies\x18+ \x01(\v2\x1d.kookbox.v1.GetPoliciesResultH\x00R\vgetPolicies\x12,\n" +
 	"\x04ping\x18, \x01(\v2\x16.kookbox.v1.PingResultH\x00R\x04pingB\t\n" +
-	"\aoutcome\"R\n" +
+	"\aoutcome\"m\n" +
 	"\x0eJoinRoomResult\x12\x14\n" +
 	"\x05epoch\x18\x01 \x01(\tR\x05epoch\x12\x10\n" +
 	"\x03seq\x18\x02 \x01(\x04R\x03seq\x12\x18\n" +
-	"\aresumed\x18\x03 \x01(\bR\aresumed\",\n" +
+	"\aresumed\x18\x03 \x01(\bR\aresumed\x12\x19\n" +
+	"\bbuild_id\x18\x04 \x01(\tR\abuildId\",\n" +
 	"\rRequestResult\x12\x1b\n" +
 	"\tentry_ids\x18\x01 \x03(\tR\bentryIds\"\f\n" +
 	"\n" +

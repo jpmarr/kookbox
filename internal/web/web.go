@@ -37,6 +37,15 @@ func HasClient(files fs.FS) bool {
 	return err == nil && !info.IsDir()
 }
 
+// BuildID returns the id stamped on the client build in files, or "" when it has none.
+func BuildID(files fs.FS) string {
+	data, err := fs.ReadFile(files, "build-id")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(data))
+}
+
 var noCacheFiles = map[string]bool{
 	shellName:                   true,
 	"flutter_bootstrap.js":      true,

@@ -14,7 +14,12 @@ import '../support/fakes.dart';
 const room = 'main';
 
 class Harness {
-  Harness(this.async, {this.auth = AuthCheck.ok, this.authDelay}) {
+  Harness(
+    this.async, {
+    this.auth = AuthCheck.ok,
+    this.authDelay,
+    String buildId = 'b1',
+  }) {
     conn = RoomConnection(
       roomId: room,
       connect: () {
@@ -27,6 +32,8 @@ class Harness {
         return auth;
       },
       onChange: views.add,
+      onNewBuild: newBuilds.add,
+      buildId: buildId,
       wakeups: wakeups.stream,
       pageHides: hides.stream,
       backoff: Backoff(random: Random(0)),
@@ -42,6 +49,7 @@ class Harness {
   late final RoomConnection conn;
   final transports = <FakeTransport>[];
   final views = <RoomView>[];
+  final newBuilds = <String>[];
   final wakeups = StreamController<void>.broadcast();
   final hides = StreamController<void>.broadcast();
 
@@ -59,7 +67,12 @@ class Harness {
     return cmd.joinRoom;
   }
 
-  void joined({required String epoch, required int seq, bool resumed = false}) {
+  void joined({
+    required String epoch,
+    required int seq,
+    bool resumed = false,
+    String buildId = '',
+  }) {
     t.pushResult(
       Result(
         commandId: t.sent.last.id,
@@ -67,6 +80,7 @@ class Harness {
           epoch: epoch,
           seq: Int64(seq),
           resumed: resumed,
+          buildId: buildId,
         ),
       ),
     );
@@ -299,6 +313,32 @@ void main() {
       h.flush();
       expect(h.status, LinkStatus.reloadRequired);
     });
+  });
+
+  test('a join from a server with another build requires a reload', () {
+    fakeAsync((async) {
+      final h = Harness(async)..conn.start();
+      h.openAndJoin();
+      h.joined(epoch: 'e1', seq: 1, buildId: 'b2');
+      expect(h.status, LinkStatus.reloadRequired);
+      expect(h.newBuilds, ['b2']);
+      expect(h.t.closed, isTrue);
+      async.elapse(const Duration(minutes: 1));
+      expect(h.transports, hasLength(1));
+    });
+  });
+
+  test('a matching or unstamped build joins as usual', () {
+    for (final (client, server) in [('b1', 'b1'), ('b1', ''), ('', 'b2')]) {
+      fakeAsync((async) {
+        final h = Harness(async, buildId: client)..conn.start();
+        h.openAndJoin();
+        h.joined(epoch: 'e1', seq: 1, buildId: server);
+        h.event(snapshotEvent(room, 1));
+        expect(h.status, LinkStatus.live, reason: '$client vs $server');
+        expect(h.newBuilds, isEmpty);
+      });
+    }
   });
 
   test('unknown room is terminal; other join errors retry', () {
