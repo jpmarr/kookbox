@@ -112,6 +112,20 @@ func startHTTPSName(ctx context.Context, log *slog.Logger, o *options, dataDir s
 	return tls.NewListener(ln, name.TLSConfig())
 }
 
+// savedHTTPSJoin points the join link at the https name a server on this data dir would serve, without starting it.
+func savedHTTPSJoin(o *options, dataDir string) {
+	if o.nameService == "" || o.nameLANIP == nil {
+		return
+	}
+	fqdn := httpsname.SavedFQDN(dataDir)
+	if fqdn == "" {
+		return
+	}
+	_, port, _ := net.SplitHostPort(o.httpsAddr)
+	url := "https://" + net.JoinHostPort(fqdn, port)
+	o.httpsJoin = func() string { return url }
+}
+
 func logJoin(log *slog.Logger, o options) {
 	if os.Getenv("KOOKBOX_INSECURE_COOKIES") != "" {
 		log.Warn("KOOKBOX_INSECURE_COOKIES is no longer used; remove it")

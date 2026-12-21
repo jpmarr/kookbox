@@ -3,6 +3,8 @@ package main
 import (
 	"log/slog"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -36,6 +38,35 @@ func TestJoin(t *testing.T) {
 	o.join()
 	if calls != 2 {
 		t.Errorf("looked up %d times, want every call", calls)
+	}
+}
+
+func TestSavedHTTPSJoin(t *testing.T) {
+	found := func() (netip.Addr, bool) { return netip.MustParseAddr("192.168.1.20"), true }
+	named := t.TempDir()
+	if err := os.WriteFile(filepath.Join(named, "httpsname.json"), []byte(`{"label":"abc","fqdn":"abc.kookbox.direct","secret":"s"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	base := options{publicURL: "http://localhost:8080", lanIP: found, nameLANIP: found, port: "8080", nameService: "https://api.kookbox.direct", httpsAddr: ":8443"}
+	for _, c := range []struct {
+		name string
+		edit func(*options)
+		dir  string
+		want string
+	}{
+		{"saved name", func(*options) {}, named, "https://abc.kookbox.direct:8443/join#t=a"},
+		{"KOOKBOX_HTTPS_ADDR port", func(o *options) { o.httpsAddr = "0.0.0.0:9443" }, named, "https://abc.kookbox.direct:9443/join#t=a"},
+		{"no name yet", func(*options) {}, t.TempDir(), "http://192.168.1.20:8080/join#t=a"},
+		{"name service off", func(o *options) { o.nameService = "" }, named, "http://192.168.1.20:8080/join#t=a"},
+		{"docker can't see the LAN", func(o *options) { o.nameLANIP = nil }, named, "http://192.168.1.20:8080/join#t=a"},
+		{"KOOKBOX_JOIN_URL wins", func(o *options) { o.joinURL = "https://box.example.ts.net" }, named, "https://box.example.ts.net/join#t=a"},
+	} {
+		o := base
+		c.edit(&o)
+		savedHTTPSJoin(&o, c.dir)
+		if scan, here := ownerLinks(o, "/join#t=a"); scan != c.want || here != "http://localhost:8080/join#t=a" {
+			t.Errorf("%s: links %q %q, want %q", c.name, scan, here, c.want)
+		}
 	}
 }
 

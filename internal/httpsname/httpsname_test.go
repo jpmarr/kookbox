@@ -243,3 +243,22 @@ func TestProviderWritesChallengeTXT(t *testing.T) {
 		t.Fatalf("calls %q", calls)
 	}
 }
+
+func TestSavedFQDN(t *testing.T) {
+	dir := t.TempDir()
+	for _, c := range []struct{ file, want string }{
+		{"", ""},
+		{`{"fqdn":"abc.kookbox.direct","secret":"s"}`, "abc.kookbox.direct"},
+		{`{"fqdn":"abc.kookbox.direct"}`, ""},
+		{`not json`, ""},
+	} {
+		if c.file != "" {
+			if err := os.WriteFile(filepath.Join(dir, "httpsname.json"), []byte(c.file), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := SavedFQDN(dir); got != c.want {
+			t.Errorf("%q: SavedFQDN %q, want %q", c.file, got, c.want)
+		}
+	}
+}

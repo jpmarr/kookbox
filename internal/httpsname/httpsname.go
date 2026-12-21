@@ -212,14 +212,8 @@ func (n *Name) warn(msg string, args ...any) {
 }
 
 func (n *Name) loadOrRegister(ctx context.Context) (c creds, fresh bool, err error) {
-	path := n.credsPath()
-	if b, err := os.ReadFile(path); err == nil {
-		if err := json.Unmarshal(b, &c); err != nil || c.Secret == "" || c.FQDN == "" {
-			return creds{}, false, fmt.Errorf("%s is unreadable; delete it to register a new name", path)
-		}
-		return c, false, nil
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return creds{}, false, err
+	if c, err := readCreds(n.cfg.Dir); !errors.Is(err, os.ErrNotExist) {
+		return c, false, err
 	}
 	c, err = n.register(ctx)
 	if err != nil {
@@ -229,7 +223,7 @@ func (n *Name) loadOrRegister(ctx context.Context) (c creds, fresh bool, err err
 	if err := os.MkdirAll(n.cfg.Dir, 0o700); err != nil {
 		return creds{}, false, err
 	}
-	if err := os.WriteFile(path, b, 0o600); err != nil {
+	if err := os.WriteFile(n.credsPath(), b, 0o600); err != nil {
 		return creds{}, false, err
 	}
 	n.cfg.Log.Info("https name registered", "name", c.FQDN)
@@ -259,7 +253,27 @@ func (n *Name) register(ctx context.Context) (creds, error) {
 	return c, nil
 }
 
-func (n *Name) credsPath() string { return filepath.Join(n.cfg.Dir, "httpsname.json") }
+func (n *Name) credsPath() string { return credsPath(n.cfg.Dir) }
+
+func credsPath(dir string) string { return filepath.Join(dir, "httpsname.json") }
+
+func readCreds(dir string) (creds, error) {
+	var c creds
+	b, err := os.ReadFile(credsPath(dir))
+	if err != nil {
+		return creds{}, err
+	}
+	if err := json.Unmarshal(b, &c); err != nil || c.Secret == "" || c.FQDN == "" {
+		return creds{}, fmt.Errorf("%s is unreadable; delete it to register a new name", credsPath(dir))
+	}
+	return c, nil
+}
+
+// SavedFQDN is the name this install registered, read from dir without contacting the name service, or "".
+func SavedFQDN(dir string) string {
+	c, _ := readCreds(dir)
+	return c.FQDN
+}
 
 var errUnauthorized = errors.New("unauthorized")
 

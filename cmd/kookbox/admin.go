@@ -44,6 +44,7 @@ func admin(ctx context.Context, args []string, out io.Writer, addr, dataDir stri
 	if err != nil {
 		return err
 	}
+	savedHTTPSJoin(&opts, dataDir)
 	path, err := adminLink(ctx, filepath.Join(dataDir, "kookbox.db"), *slug)
 	if err != nil {
 		return err
