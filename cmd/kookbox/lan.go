@@ -95,9 +95,15 @@ func detectLANIP() (netip.Addr, bool) {
 }
 
 func chooseLANIP(cands []lanCand, route netip.Addr) (lanCand, bool) {
+	var subnet netip.Prefix
+	for _, c := range cands {
+		if c.prefix.Addr() == route {
+			subnet = c.prefix
+		}
+	}
 	var lan []lanCand
 	for _, c := range cands {
-		if c.prefix.Contains(route) {
+		if subnet.IsValid() && subnet.Contains(c.prefix.Addr()) {
 			lan = append(lan, c)
 		}
 	}
@@ -167,7 +173,7 @@ func isWiFi(iface string) bool {
 }
 
 var macWiFi = sync.OnceValue(func() map[string]bool {
-	out, _ := exec.Command("networksetup", "-listallhardwareports").Output()
+	out, _ := exec.Command("/usr/sbin/networksetup", "-listallhardwareports").Output()
 	return wifiPorts(string(out))
 })
 

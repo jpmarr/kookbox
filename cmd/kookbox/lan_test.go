@@ -135,6 +135,7 @@ func TestChooseLANIP(t *testing.T) {
 	wifi := lanCand{prefix: netip.MustParsePrefix("192.168.1.20/24"), iface: "en0", wifi: true}
 	eth2 := lanCand{prefix: netip.MustParsePrefix("192.168.1.50/24"), iface: "en10"}
 	bridge := lanCand{prefix: netip.MustParsePrefix("192.168.64.1/24"), iface: "bridge100"}
+	wide := lanCand{prefix: netip.MustParsePrefix("192.168.64.1/16"), iface: "bridge101"}
 	for _, c := range []struct {
 		name  string
 		cands []lanCand
@@ -146,6 +147,7 @@ func TestChooseLANIP(t *testing.T) {
 		{"ethernet unplugged", []lanCand{wifi}, "192.168.1.20", "en0"},
 		{"two wired, route decides", []lanCand{eth, eth2}, "192.168.1.50", "en10"},
 		{"bridge off the LAN", []lanCand{bridge, wifi}, "192.168.1.20", "en0"},
+		{"wide bridge overlapping the LAN", []lanCand{wide, wifi}, "192.168.1.20", "en0"},
 		{"no route", []lanCand{bridge, wifi}, "", "bridge100"},
 		{"route off every interface", []lanCand{wifi, eth}, "10.8.0.2", "en0"},
 		{"nothing", nil, "192.168.1.20", ""},
