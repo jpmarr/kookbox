@@ -9,7 +9,10 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"os/exec"
+	"runtime"
 	"strings"
+	"sync"
 
 	"github.com/jpmarr/kookbox/internal/httpsname"
 )
@@ -60,33 +63,128 @@ func lanAddr(addr string, auto func() (netip.Addr, bool)) (port string, lookup f
 	return port, auto
 }
 
+type lanCand struct {
+	prefix netip.Prefix
+	iface  string
+	wifi   bool
+}
+
+var lastLANIP struct {
+	sync.Mutex
+	ip netip.Addr
+}
+
+// detectLANIP prefers a wired address on the default route's subnet, so a computer on the LAN by Ethernet and Wi-Fi
+// keeps one address whichever interface the route uses.
 func detectLANIP() (netip.Addr, bool) {
-	// A UDP dial sends nothing; it only picks the default route's source address.
-	if c, err := net.Dial("udp4", "192.0.2.1:9"); err == nil {
-		ap, err := netip.ParseAddrPort(c.LocalAddr().String())
-		_ = c.Close()
-		if ip := ap.Addr().Unmap(); err == nil && ip.Is4() && ip.IsPrivate() {
-			return ip, true
-		}
-	}
-	ifaces, err := net.Interfaces()
-	if err != nil {
+	c, ok := chooseLANIP(lanCands(), routeIP())
+	if !ok {
 		return netip.Addr{}, false
 	}
+	ip := c.prefix.Addr()
+	lastLANIP.Lock()
+	changed := ip != lastLANIP.ip
+	lastLANIP.ip = ip
+	lastLANIP.Unlock()
+	if changed {
+		link := "wired"
+		if c.wifi {
+			link = "wifi"
+		}
+		slog.Default().Info("LAN address "+ip.String(), "ip", ip, "iface", c.iface, "link", link)
+	}
+	return ip, true
+}
+
+func chooseLANIP(cands []lanCand, route netip.Addr) (lanCand, bool) {
+	var lan []lanCand
+	for _, c := range cands {
+		if c.prefix.Contains(route) {
+			lan = append(lan, c)
+		}
+	}
+	if len(lan) == 0 {
+		if len(cands) == 0 {
+			return lanCand{}, false
+		}
+		return cands[0], true
+	}
+	best := lan[0]
+	for _, c := range lan[1:] {
+		if c.wifi != best.wifi {
+			if !c.wifi {
+				best = c
+			}
+		} else if c.prefix.Addr() == route {
+			best = c
+		}
+	}
+	return best, true
+}
+
+func routeIP() netip.Addr {
+	// A UDP dial sends nothing; it only picks the default route's source address.
+	c, err := net.Dial("udp4", "192.0.2.1:9")
+	if err != nil {
+		return netip.Addr{}
+	}
+	defer c.Close()
+	ap, err := netip.ParseAddrPort(c.LocalAddr().String())
+	if err != nil {
+		return netip.Addr{}
+	}
+	return ap.Addr().Unmap()
+}
+
+func lanCands() []lanCand {
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return nil
+	}
+	var cands []lanCand
 	for _, iface := range ifaces {
-		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+		const want = net.FlagUp | net.FlagRunning
+		if iface.Flags&want != want || iface.Flags&(net.FlagLoopback|net.FlagPointToPoint) != 0 {
 			continue
 		}
 		addrs, _ := iface.Addrs()
 		for _, a := range addrs {
-			if p, err := netip.ParsePrefix(a.String()); err == nil {
-				if ip := p.Addr().Unmap(); ip.Is4() && ip.IsPrivate() {
-					return ip, true
-				}
+			if p, err := netip.ParsePrefix(a.String()); err == nil && p.Addr().Is4() && p.Addr().IsPrivate() {
+				cands = append(cands, lanCand{prefix: p, iface: iface.Name, wifi: isWiFi(iface.Name)})
 			}
 		}
 	}
-	return netip.Addr{}, false
+	return cands
+}
+
+func isWiFi(iface string) bool {
+	switch runtime.GOOS {
+	case "darwin":
+		return macWiFi()[iface]
+	case "linux":
+		_, err := os.Stat("/sys/class/net/" + iface + "/wireless")
+		return err == nil
+	}
+	return false
+}
+
+var macWiFi = sync.OnceValue(func() map[string]bool {
+	out, _ := exec.Command("networksetup", "-listallhardwareports").Output()
+	return wifiPorts(string(out))
+})
+
+func wifiPorts(listing string) map[string]bool {
+	ports := map[string]bool{}
+	wifi := false
+	for line := range strings.Lines(listing) {
+		if port, ok := strings.CutPrefix(line, "Hardware Port: "); ok {
+			port = strings.TrimSpace(port)
+			wifi = port == "Wi-Fi" || port == "AirPort"
+		} else if dev, ok := strings.CutPrefix(line, "Device: "); ok && wifi {
+			ports[strings.TrimSpace(dev)] = true
+		}
+	}
+	return ports
 }
 
 // startHTTPSName serves https on a kookbox.direct name when a name service is configured; the join URL switches to

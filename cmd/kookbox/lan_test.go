@@ -129,3 +129,50 @@ func TestLogJoin(t *testing.T) {
 		}
 	}
 }
+
+func TestChooseLANIP(t *testing.T) {
+	eth := lanCand{prefix: netip.MustParsePrefix("192.168.1.49/24"), iface: "en7"}
+	wifi := lanCand{prefix: netip.MustParsePrefix("192.168.1.20/24"), iface: "en0", wifi: true}
+	eth2 := lanCand{prefix: netip.MustParsePrefix("192.168.1.50/24"), iface: "en10"}
+	bridge := lanCand{prefix: netip.MustParsePrefix("192.168.64.1/24"), iface: "bridge100"}
+	for _, c := range []struct {
+		name  string
+		cands []lanCand
+		route string
+		want  string
+	}{
+		{"route via wifi", []lanCand{wifi, eth}, "192.168.1.20", "en7"},
+		{"route via ethernet", []lanCand{wifi, eth}, "192.168.1.49", "en7"},
+		{"ethernet unplugged", []lanCand{wifi}, "192.168.1.20", "en0"},
+		{"two wired, route decides", []lanCand{eth, eth2}, "192.168.1.50", "en10"},
+		{"bridge off the LAN", []lanCand{bridge, wifi}, "192.168.1.20", "en0"},
+		{"no route", []lanCand{bridge, wifi}, "", "bridge100"},
+		{"route off every interface", []lanCand{wifi, eth}, "10.8.0.2", "en0"},
+		{"nothing", nil, "192.168.1.20", ""},
+	} {
+		route, _ := netip.ParseAddr(c.route)
+		got, ok := chooseLANIP(c.cands, route)
+		if got.iface != c.want || ok != (c.want != "") {
+			t.Errorf("%s: chose %q ok %v, want %q", c.name, got.iface, ok, c.want)
+		}
+	}
+}
+
+func TestWiFiPorts(t *testing.T) {
+	got := wifiPorts(`
+Hardware Port: AX88179A
+Device: en7
+Ethernet Address: c8:a3:62:3c:89:c9
+
+Hardware Port: Wi-Fi
+Device: en0
+Ethernet Address: 60:3e:5f:88:ed:ee
+
+Hardware Port: Thunderbolt 1
+Device: en1
+Ethernet Address: 36:5e:18:ac:13:00
+`)
+	if len(got) != 1 || !got["en0"] {
+		t.Errorf("wifi ports %v, want en0", got)
+	}
+}
