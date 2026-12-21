@@ -571,3 +571,9 @@ class ArtThumb extends StatelessWidget {
     avatarColourNames[(from + 2 + (h ~/ n) % (n - 3)) % n],
   );
 }
+
+Color barBase(ThemeTokens t, double alpha) => Color.lerp(
+  t.color(Tk.backgroundAlt),
+  t.color(Tk.background),
+  .2,
+)!.withValues(alpha: alpha);

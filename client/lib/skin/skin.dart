@@ -380,11 +380,24 @@ class StatusData {
 
 /// The room status strip: connection, ban or quota.
 class QuotaData {
-  const QuotaData({required this.line, this.actionLabel, this.onAction});
+  const QuotaData({
+    required this.line,
+    this.actionLabel,
+    this.onAction,
+    this.floating = false,
+  });
 
   final StripLine line;
+  final bool floating;
   final String? actionLabel;
   final VoidCallback? onAction;
+}
+
+class QuotaBadgeData {
+  const QuotaBadgeData({required this.label, this.tone = StripTone.normal});
+
+  final String label;
+  final StripTone tone;
 }
 
 class HeroData {
@@ -586,6 +599,7 @@ abstract class Skin {
   Widget libraryRow(BuildContext context, LibraryRowData d);
   Widget statusOverlay(BuildContext context, StatusData d);
   Widget quotaStrip(BuildContext context, QuotaData d);
+  Widget quotaBadge(BuildContext context, QuotaBadgeData d);
   Widget displayHero(BuildContext context, HeroData d);
   Widget primaryAction(BuildContext context, ActionData d);
 

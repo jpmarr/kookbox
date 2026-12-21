@@ -20,11 +20,13 @@ class RoomStatusStrip extends StatefulWidget {
     required this.onReload,
     this.self,
     this.personal = true,
+    this.floating = false,
   });
 
   final RoomView view;
   final String? self;
   final bool personal;
+  final bool floating;
   final VoidCallback onRetry;
   final VoidCallback onReload;
 
@@ -94,6 +96,7 @@ class _RoomStatusStripState extends State<RoomStatusStrip> {
                   context,
                   QuotaData(
                     line: line,
+                    floating: widget.floating,
                     actionLabel: switch (line.action) {
                       StripAction.retry => 'Retry now',
                       StripAction.reload => 'Reload',

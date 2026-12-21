@@ -167,7 +167,9 @@ void main() {
     expect(find.text('Sam wants to skip Filler One'), findsNothing);
   });
 
-  testWidgets('an exhausted quota counts down in the strip', (tester) async {
+  testWidgets('an exhausted quota counts down on the request button', (
+    tester,
+  ) async {
     final t = await liveRoom(tester);
     final now = clock.now().millisecondsSinceEpoch;
     t.pushEvent(
@@ -186,6 +188,15 @@ void main() {
         ),
       ),
     );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(rich('You can request in 1:05'), findsNothing);
+    final badge = find.byKey(const Key('quota-badge'));
+    expect(
+      find.descendant(of: badge, matching: find.text('2m')),
+      findsOneWidget,
+    );
+    await tester.tap(badge);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(rich('You can request in 1:05'), findsOneWidget);

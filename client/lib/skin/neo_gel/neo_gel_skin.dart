@@ -337,6 +337,10 @@ class NeoGelSkin extends Skin {
   Widget quotaStrip(BuildContext context, QuotaData d) => NeoGelQuotaStrip(d);
 
   @override
+  Widget quotaBadge(BuildContext context, QuotaBadgeData d) =>
+      NeoGelQuotaBadge(d);
+
+  @override
   Widget displayHero(BuildContext context, HeroData d) => NeoGelHero(d);
 
   @override

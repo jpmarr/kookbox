@@ -19,11 +19,7 @@ class NeoGelTabBar extends StatelessWidget {
     final motion = MotionScope.of(context).profile;
     return GlassPanel(
       radius: 24,
-      base: Color.lerp(
-        t.color(Tk.backgroundAlt),
-        t.color(Tk.background),
-        .2,
-      )!.withValues(alpha: .72),
+      base: barBase(t, .72),
       rim: .12,
       blur: true,
       padding: const EdgeInsets.all(8),

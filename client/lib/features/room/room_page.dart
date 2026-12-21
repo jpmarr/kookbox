@@ -180,6 +180,14 @@ class _RoomViewState extends ConsumerState<_RoomView> {
           ]..sort(
             (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
           ));
+    final live = view.status == LinkStatus.live;
+    final strip = RoomStatusStrip(
+      view: view,
+      self: session.userId,
+      floating: !live,
+      onRetry: room.retryNow,
+      onReload: () => ref.read(browserProvider).reload(),
+    );
     return RoomThemeSync(
       roomId: roomId,
       child: AmbientArtSync(
@@ -190,7 +198,6 @@ class _RoomViewState extends ConsumerState<_RoomView> {
             child: Column(
               children: [
                 RoomHeader(
-                  roomId: roomId,
                   name: name,
                   avatar: session.avatar,
                   userId: session.userId,
@@ -241,12 +248,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                     },
                   ),
                 ),
-                RoomStatusStrip(
-                  view: view,
-                  self: session.userId,
-                  onRetry: room.retryNow,
-                  onReload: () => ref.read(browserProvider).reload(),
-                ),
+                if (live) strip,
                 RoomNoticeFeed(
                   key: ValueKey('notices-$roomId'),
                   roomId: roomId,
@@ -254,118 +256,140 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                   bottomInset: dockClearance - 14,
                 ),
                 Expanded(
-                  child: IndexedStack(
-                    index: tab,
+                  child: Stack(
                     children: [
-                      PlayQueue(
-                        view: view,
-                        choreographer: _queue,
-                        send: room.send,
-                        onFind: _find,
-                        onChart: (t) => _chart(requestersOf(t)),
-                        self: session.userId,
-                        canSkip: session.may(roomId, 'skip'),
-                        canModerateDedications: session.may(
-                          roomId,
-                          'moderate_dedications',
-                        ),
-                        canVote: session.may(roomId, 'vote'),
-                        onRated: session.userId == null
-                            ? null
-                            : (id, stars) {
-                                room.rated(id, stars);
-                                setState(() => _ratingsGen++);
-                              },
-                        actorOf: (id) => _actor(id, members, view, session),
-                        padding: const EdgeInsets.only(bottom: dockClearance),
-                        active: tab == 0,
-                      ),
-                      TickerMode(
-                        enabled: tab == 1,
-                        child: LibraryPanel(
-                          key: ValueKey('library-${session.userId}'),
-                          active: tab == 1,
-                          raters: raters,
-                          me: session.userId == null
-                              ? null
-                              : ActorData(
-                                  name: session.name ?? 'You',
-                                  avatar: session.avatar,
-                                  userId: session.userId,
+                      IndexedStack(
+                        index: tab,
+                        children: [
+                          PlayQueue(
+                            view: view,
+                            choreographer: _queue,
+                            send: room.send,
+                            onFind: _find,
+                            onChart: (t) => _chart(requestersOf(t)),
+                            self: session.userId,
+                            canSkip: session.may(roomId, 'skip'),
+                            canModerateDedications: session.may(
+                              roomId,
+                              'moderate_dedications',
+                            ),
+                            canVote: session.may(roomId, 'vote'),
+                            onRated: session.userId == null
+                                ? null
+                                : (id, stars) {
+                                    room.rated(id, stars);
+                                    setState(() => _ratingsGen++);
+                                  },
+                            actorOf: (id) => _actor(id, members, view, session),
+                            padding: const EdgeInsets.only(
+                              bottom: dockClearance,
+                            ),
+                            active: tab == 0,
+                          ),
+                          TickerMode(
+                            enabled: tab == 1,
+                            child: LibraryPanel(
+                              key: ValueKey('library-${session.userId}'),
+                              active: tab == 1,
+                              raters: raters,
+                              me: session.userId == null
+                                  ? null
+                                  : ActorData(
+                                      name: session.name ?? 'You',
+                                      avatar: session.avatar,
+                                      userId: session.userId,
+                                    ),
+                              ratingsGen: _ratingsGen,
+                              tagsGen: _tagsGen,
+                              onRated: session.userId == null
+                                  ? null
+                                  : room.rated,
+                              addRestOfAlbum: session.serverOwner
+                                  ? (id) async {
+                                      final job = await importSpotifyAlbum(
+                                        ref.read(apiProvider),
+                                        id,
+                                      );
+                                      return (
+                                        message: importOutcome(job),
+                                        ok:
+                                            job.state !=
+                                            PlaylistImportState.failed,
+                                      );
+                                    }
+                                  : null,
+                              send: room.send,
+                              view: view,
+                              location: location,
+                              onNavigate: _navigate,
+                              onHistory: ref.read(browserProvider).historyGo,
+                              recipients: recipients,
+                              permissions: LibraryPermissions(
+                                request: view.room.allows(
+                                  'request_track',
+                                  fallback:
+                                      !session.isMember(roomId) ||
+                                      session.may(roomId, 'request_track'),
                                 ),
-                          ratingsGen: _ratingsGen,
-                          tagsGen: _tagsGen,
-                          onRated: session.userId == null ? null : room.rated,
-                          addRestOfAlbum: session.serverOwner
-                              ? (id) async {
-                                  final job = await importSpotifyAlbum(
-                                    ref.read(apiProvider),
-                                    id,
-                                  );
-                                  return (
-                                    message: importOutcome(job),
-                                    ok: job.state != PlaylistImportState.failed,
-                                  );
-                                }
-                              : null,
-                          send: room.send,
-                          view: view,
-                          location: location,
-                          onNavigate: _navigate,
-                          onHistory: ref.read(browserProvider).historyGo,
-                          recipients: recipients,
-                          permissions: LibraryPermissions(
-                            request: view.room.allows(
-                              'request_track',
-                              fallback:
-                                  !session.isMember(roomId) ||
-                                  session.may(roomId, 'request_track'),
+                                requestAlbum: view.room.allows(
+                                  'request_album',
+                                  fallback: session.may(
+                                    roomId,
+                                    'request_album',
+                                  ),
+                                ),
+                                lock: view.room.allows(
+                                  'request_locked',
+                                  fallback: session.may(
+                                    roomId,
+                                    'request_locked',
+                                  ),
+                                ),
+                                ban: view.room.allows(
+                                  'ban_track',
+                                  fallback: session.may(roomId, 'ban_track'),
+                                ),
+                                tags: session.serverOwner,
+                              ),
+                              sources: (view.room.epoch, spotify?.available),
+                              finder: _finder,
+                              padding: const EdgeInsets.only(
+                                bottom: dockClearance,
+                              ),
                             ),
-                            requestAlbum: view.room.allows(
-                              'request_album',
-                              fallback: session.may(roomId, 'request_album'),
-                            ),
-                            lock: view.room.allows(
-                              'request_locked',
-                              fallback: session.may(roomId, 'request_locked'),
-                            ),
-                            ban: view.room.allows(
-                              'ban_track',
-                              fallback: session.may(roomId, 'ban_track'),
-                            ),
-                            tags: session.serverOwner,
                           ),
-                          sources: (view.room.epoch, spotify?.available),
-                          finder: _finder,
-                          padding: const EdgeInsets.only(bottom: dockClearance),
-                        ),
-                      ),
-                      UsersView(
-                        roomId: roomId,
-                        send: room.send,
-                        onChart: (userId) => _chart(requestsOf(userId)),
-                      ),
-                      TickerMode(
-                        enabled: tab == 3,
-                        child: ChartsPanel(
-                          key: ValueKey('charts-$roomId'),
-                          roomId: roomId,
-                          send: room.send,
-                          location: location,
-                          onNavigate: _navigate,
-                          onHistory: ref.read(browserProvider).historyGo,
-                          onFind: _find,
-                          live: view.status == LinkStatus.live,
-                          active: tab == 3,
-                          canRequest: view.room.allows(
-                            'request_track',
-                            fallback:
-                                !session.isMember(roomId) ||
-                                session.may(roomId, 'request_track'),
+                          UsersView(
+                            roomId: roomId,
+                            send: room.send,
+                            onChart: (userId) => _chart(requestsOf(userId)),
                           ),
-                          padding: const EdgeInsets.only(bottom: dockClearance),
-                        ),
+                          TickerMode(
+                            enabled: tab == 3,
+                            child: ChartsPanel(
+                              key: ValueKey('charts-$roomId'),
+                              roomId: roomId,
+                              send: room.send,
+                              location: location,
+                              onNavigate: _navigate,
+                              onHistory: ref.read(browserProvider).historyGo,
+                              onFind: _find,
+                              live: view.status == LinkStatus.live,
+                              active: tab == 3,
+                              canRequest: view.room.allows(
+                                'request_track',
+                                fallback:
+                                    !session.isMember(roomId) ||
+                                    session.may(roomId, 'request_track'),
+                              ),
+                              padding: const EdgeInsets.only(
+                                bottom: dockClearance,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
+                      if (!live)
+                        Positioned(top: 0, left: 0, right: 0, child: strip),
                     ],
                   ),
                 ),

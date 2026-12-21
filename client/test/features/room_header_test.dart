@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/features/room/member_sheet.dart';
 import 'package:kookbox_client/features/room/room_menu.dart';
 import 'package:kookbox_client/features/room/room_shell.dart';
-import 'package:kookbox_client/skin/skin.dart';
+import 'package:kookbox_client/features/room/status_strip.dart';
 import 'package:kookbox_client/protocol/protocol.dart' show Result;
 import 'package:material_ui/material_ui.dart';
 
@@ -101,14 +101,13 @@ void main() {
       final browser = await room(tester, skin: skin);
       browser.transports.single.answer = (c) => Result();
       final w = await cutoff(tester);
-      if (skin == 'neo-gel') expect(w, lessThan(700));
+      if (skin == 'neo-gel') expect(w, lessThanOrEqualTo(475));
       expect(inline(tester), isTrue);
       final tabs = tester.getRect(find.byKey(const Key('view-tabs')));
-      final room_ = tester.getRect(find.byKey(const Key('room-name')));
+      final lead = tester.getRect(find.byType(Wordmark));
       final menu = tester.getRect(find.byKey(const Key('room-menu')));
-      expect(tabs.center.dx, closeTo(w / 2, 1));
-      expect(room_.right + 12, lessThanOrEqualTo(tabs.left + .5));
-      expect(tabs.right + 12, lessThanOrEqualTo(menu.left + .5));
+      expect(lead.right + 8, lessThanOrEqualTo(tabs.left + .5));
+      expect(tabs.right + 8, lessThanOrEqualTo(menu.left + .5));
       expect(tester.takeException(), isNull);
 
       for (final width in [w, w - 1]) {
@@ -132,41 +131,6 @@ void main() {
       }
     });
 
-    testWidgets('$skin: a long room name truncates before the tabs', (
-      tester,
-    ) async {
-      size(tester, const Size(1280, 800));
-      await pumpSkinned(
-        tester,
-        skin: skin,
-        RoomHeader(
-          roomId: 'the-very-long-saturday-night-kitchen-disco-karaoke-room',
-          name: 'jo',
-          tabs: TabBarData(
-            tabs: const [
-              (Icons.queue_music, 'Playlist'),
-              (Icons.library_music, 'Music'),
-              (Icons.people, 'Users'),
-              (Icons.bar_chart, 'Charts'),
-            ],
-            selected: 0,
-            onSelect: (_) {},
-          ),
-          menu: IconButton(
-            key: const Key('room-menu'),
-            onPressed: () {},
-            icon: const Icon(Icons.more_vert),
-          ),
-        ),
-      );
-      expect(inline(tester), isTrue);
-      final tabs = tester.getRect(find.byKey(const Key('view-tabs')));
-      final room_ = tester.getRect(find.byKey(const Key('room-name')));
-      expect(tabs.center.dx, closeTo(640, 1));
-      expect(room_.right + 12, lessThanOrEqualTo(tabs.left + .5));
-      expect(tester.takeException(), isNull);
-    });
-
     testWidgets('$skin: large text still lays the header out', (tester) async {
       tester.platformDispatcher.textScaleFactorTestValue = 1.5;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -177,8 +141,8 @@ void main() {
         await tester.pump();
         expect(tester.takeException(), isNull, reason: '$width');
         final tabs = tester.getRect(find.byKey(const Key('view-tabs')));
-        expect(tabs.center.dx, closeTo(width / 2, 1), reason: '$width');
-        expect(tabs.width, lessThanOrEqualTo(width), reason: '$width');
+        expect(tabs.left, greaterThanOrEqualTo(0), reason: '$width');
+        expect(tabs.right, lessThanOrEqualTo(width), reason: '$width');
       }
     });
   }
@@ -193,6 +157,43 @@ void main() {
       final request = tester.getRect(find.byKey(const Key('request')));
       expect(request.bottom, greaterThan(844 - 120));
       expect(request.right, greaterThan(390 - 90));
+    });
+  }
+
+  for (final skin in skinIds) {
+    testWidgets('$skin: on a Fold-width phone the tabs share the top row', (
+      tester,
+    ) async {
+      size(tester, const Size(475, 751));
+      await room(tester, skin: skin);
+      if (skin == 'neo-gel') expect(inline(tester), isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('$skin: the connection strip floats over the content', (
+      tester,
+    ) async {
+      size(tester, const Size(475, 751));
+      final browser = await room(tester, skin: skin);
+      final content = find.byType(IndexedStack).first;
+      final top = tester.getRect(content).top;
+      browser.transports.single.serverClose(1006);
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      final strip = find.byType(RoomStatusStrip);
+      expect(
+        find.textContaining(
+          RegExp('onnect', caseSensitive: false),
+          findRichText: true,
+        ),
+        findsWidgets,
+      );
+      expect(tester.getRect(content).top, top);
+      expect(tester.getRect(strip).top, closeTo(top, .5));
+      await goLive(tester, browser.transports.last);
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.getRect(content).top, top);
     });
   }
 
@@ -223,14 +224,8 @@ void main() {
     expect(tabs.center.dx, closeTo(320, 1));
     tester.view.physicalSize = const Size(568, 320);
     await tester.pump();
-    final name = tester.getRect(find.byKey(const Key('room-name')));
-    expect(name.width, greaterThan(20), reason: 'the room name stays visible');
-    expect(
-      name.right + 12,
-      lessThanOrEqualTo(
-        tester.getRect(find.byKey(const Key('view-tabs'))).left + .5,
-      ),
-    );
+    expect(inline(tester), isTrue);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a text-scale change on a mounted header moves the cutoff', (

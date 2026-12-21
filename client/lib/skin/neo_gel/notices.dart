@@ -182,6 +182,8 @@ class NeoGelQuotaStrip extends StatelessWidget {
       radius: 999,
       fill: .07,
       rim: .1,
+      blur: d.floating,
+      base: d.floating ? barBase(t, .85) : null,
       rimColor: line.tone == StripTone.normal
           ? null
           : accent.withValues(alpha: .45),
@@ -205,6 +207,38 @@ class NeoGelQuotaStrip extends StatelessWidget {
             GelButton(onPressed: d.onAction, child: Text(d.actionLabel!)),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class NeoGelQuotaBadge extends StatelessWidget {
+  const NeoGelQuotaBadge(this.d, {super.key});
+
+  final QuotaBadgeData d;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final fill = d.tone == StripTone.normal
+        ? t.color(Tk.balloon)
+        : t.color(NgTk.accentAlt);
+    return Container(
+      constraints: const BoxConstraints(minWidth: 22),
+      height: 22,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: t.color(Tk.background), width: 2),
+      ),
+      child: Text(
+        d.label,
+        style: figtree(11.5, 800, t.color(Tk.onBalloon)).copyWith(
+          height: 1,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
       ),
     );
   }
