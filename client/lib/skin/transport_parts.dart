@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/core_tokens.dart';
+import '../ui/avatar.dart';
 import 'skin.dart';
 import 'skin_scope.dart';
 
@@ -231,4 +232,57 @@ class _TransportButtonState extends State<TransportButton> {
       ),
     );
   }
+}
+
+/// Overlays a progress bar with the paused knob at [value] and the pauser's
+/// avatar beside it, on whichever side keeps it within the bar.
+class PausedHandle extends StatelessWidget {
+  const PausedHandle({
+    super.key,
+    required this.value,
+    required this.transport,
+    required this.knob,
+    required this.knobSize,
+    required this.avatarSize,
+  });
+
+  final double value;
+  final TransportData transport;
+  final Widget knob;
+  final double knobSize, avatarSize;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final width = box.maxWidth, height = box.maxHeight;
+      final x = width * value.clamp(0.0, 1.0);
+      final gap = knobSize / 4;
+      var avatarLeft = x + knobSize / 2 + gap;
+      if (avatarLeft + avatarSize > width) {
+        avatarLeft = x - knobSize / 2 - gap - avatarSize;
+      }
+      final by = transport.pausedBy;
+      return Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: x - knobSize / 2,
+            top: (height - knobSize) / 2,
+            child: Semantics(
+              key: const Key('paused-by'),
+              label: transport.status,
+              child: SizedBox.square(dimension: knobSize, child: knob),
+            ),
+          ),
+          if (by != null)
+            Positioned(
+              key: const Key('pauser'),
+              left: avatarLeft,
+              top: (height - avatarSize) / 2,
+              child: actorBadge(by, avatarSize),
+            ),
+        ],
+      );
+    },
+  );
 }

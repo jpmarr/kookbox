@@ -383,11 +383,8 @@ class NeoGelPlayingTile extends StatelessWidget {
     }
     return (height) => ValueListenableBuilder<double>(
       valueListenable: listenable,
-      builder: (context, v, _) => NeoGelProgress(
-        value: v,
-        height: height,
-        paused: d.transport?.paused ?? false,
-      ),
+      builder: (context, v, _) =>
+          NeoGelProgress(value: v, height: height, transport: d.transport),
     );
   }
 
@@ -454,7 +451,7 @@ class NeoGelPlayingTile extends StatelessWidget {
                 Expanded(
                   child: ConstrainedBox(
                     constraints: BoxConstraints(minHeight: art),
-                    child: _details(context, e, scale, c),
+                    child: _details(context, e, scale, c, bar: bar != null),
                   ),
                 ),
                 if (d.poll case final poll? when c > 0)
@@ -563,7 +560,13 @@ class NeoGelPlayingTile extends StatelessWidget {
     );
   }
 
-  Widget _details(BuildContext context, QueueEntry e, double scale, double c) {
+  Widget _details(
+    BuildContext context,
+    QueueEntry e,
+    double scale,
+    double c, {
+    required bool bar,
+  }) {
     final t = context.tokens;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -615,7 +618,7 @@ class NeoGelPlayingTile extends StatelessWidget {
             style: figtree(13 * scale, 500, glassWhite(t, .66)),
           ),
         ),
-        if (d.transport?.status case final status?)
+        if (d.transport?.status case final status? when !bar)
           folded(
             c,
             Padding(
