@@ -253,7 +253,10 @@ class FakeBrowser implements Browser {
           ...joinResponse.body,
           'userId': 'u_$name',
           'name': name,
+          'avatar': avatar,
         });
+      case 'POST /api/join/preview':
+        return const ApiResponse(200, {});
       case 'DELETE /api/session':
         if (signOutStatus != 204) return ApiResponse(signOutStatus);
         name = null;

@@ -21,6 +21,7 @@ const maxBody = 4 << 10
 func (s *Service) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/join", s.serveJoin)
+	mux.HandleFunc("POST /api/join/preview", s.servePreviewInvite)
 	mux.HandleFunc("GET /api/me", s.serveMe)
 	mux.HandleFunc("GET /api/avatars", serveAvatars)
 	mux.Handle("DELETE /api/session", s.authed(true, s.serveSignOut))
@@ -236,7 +237,11 @@ func (s *Service) serveJoin(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.cfg.Logger.Warn("room slug lookup failed", "room", j.RoomID, "err", err)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"userId": j.Principal.UserID, "name": j.Principal.Name, "room": slug, "pending": j.Pending})
+	var avatar *string
+	if a := s.access.Avatar(j.Principal.UserID); a != "" {
+		avatar = &a
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"userId": j.Principal.UserID, "name": j.Principal.Name, "avatar": avatar, "room": slug, "pending": j.Pending})
 }
 
 func signedInAs(p *Principal) string {

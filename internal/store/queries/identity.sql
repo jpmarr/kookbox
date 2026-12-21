@@ -83,6 +83,10 @@ UPDATE invites SET uses = uses + 1
 WHERE token_hash = @token_hash AND revoked_at IS NULL AND expires_at > @now AND (max_uses IS NULL OR uses < max_uses)
 RETURNING id, room_id, role, bootstrap, forced, display, created_by;
 
+-- name: LiveForcedInvite :one
+SELECT count(*) FROM invites
+WHERE token_hash = @token_hash AND forced = 1 AND revoked_at IS NULL AND expires_at > @now AND (max_uses IS NULL OR uses < max_uses);
+
 -- name: ListInvites :many
 SELECT id, room_id, role, max_uses, uses, expires_at, created_by, created_at
 FROM invites

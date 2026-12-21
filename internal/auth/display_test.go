@@ -147,6 +147,7 @@ func TestDisplayRestrictedOverHTTP(t *testing.T) {
 		{http.MethodPost, "/api/handoff/preview", `{"token":"x"}`},
 		{http.MethodPost, "/api/handoff", `{"token":"x"}`},
 		{http.MethodPost, "/api/join", inviteBody},
+		{http.MethodPost, "/api/join/preview", `{"token":"x"}`},
 		{http.MethodPost, "/api/display/pair/preview", `{"code":"x"}`},
 		{http.MethodPost, "/api/display/pair/approve", `{"code":"x","room":"main"}`},
 		{http.MethodGet, "/api/rooms/main/invites", ""},

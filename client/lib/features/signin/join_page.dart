@@ -2,8 +2,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../state/api.dart';
 import '../../state/providers.dart';
 import '../../ui/avatar.dart';
+
+final _ownerLinkProvider = FutureProvider.autoDispose
+    .family<HandoffPreview?, String>((ref, token) async {
+      try {
+        return await ref.read(apiProvider).previewInvite(token);
+      } catch (_) {
+        return null;
+      }
+    });
 
 class JoinPage extends ConsumerStatefulWidget {
   const JoinPage({super.key});
@@ -25,7 +35,7 @@ class _JoinPageState extends ConsumerState<JoinPage> {
     super.dispose();
   }
 
-  Future<void> _submit(String token) async {
+  Future<void> _submit(String token, {HandoffPreview? owner}) async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -37,8 +47,8 @@ class _JoinPageState extends ConsumerState<JoinPage> {
           .read(sessionProvider.notifier)
           .join(
             token,
-            _name.text.trim(),
-            avatar: signedIn ? null : _avatar.key,
+            owner?.name ?? _name.text.trim(),
+            avatar: signedIn || owner != null ? null : _avatar.key,
           );
       if (!mounted) return;
       setState(() => _joined = true);
@@ -59,6 +69,10 @@ class _JoinPageState extends ConsumerState<JoinPage> {
   Widget build(BuildContext context) {
     final token = ref.watch(joinTokenProvider);
     final session = ref.watch(sessionProvider);
+    final preview = token == null || token.isEmpty
+        ? null
+        : ref.watch(_ownerLinkProvider(token));
+    final owner = preview?.value;
     return Scaffold(
       body: Center(
         child: SingleChildScrollView(
@@ -73,7 +87,7 @@ class _JoinPageState extends ConsumerState<JoinPage> {
                   style: Theme.of(context).textTheme.displaySmall,
                 ),
                 const SizedBox(height: 12),
-                if (_joined)
+                if (_joined || (preview?.isLoading ?? false))
                   const CircularProgressIndicator()
                 else if (token == null || token.isEmpty)
                   const Text(
@@ -81,7 +95,23 @@ class _JoinPageState extends ConsumerState<JoinPage> {
                     textAlign: TextAlign.center,
                   )
                 else ...[
-                  if (session.signedIn)
+                  if (owner != null)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AvatarBadge(
+                          userId: owner.userId,
+                          avatar: owner.avatar,
+                          name: owner.name,
+                          size: 32,
+                        ),
+                        const SizedBox(width: 10),
+                        Flexible(
+                          child: Text(owner.name, key: const Key('join-owner')),
+                        ),
+                      ],
+                    )
+                  else if (session.signedIn)
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -136,8 +166,12 @@ class _JoinPageState extends ConsumerState<JoinPage> {
                   const SizedBox(height: 12),
                   FilledButton(
                     key: const Key('join-submit'),
-                    onPressed: _busy ? null : () => _submit(token),
-                    child: const Text('Join the room'),
+                    onPressed: _busy
+                        ? null
+                        : () => _submit(token, owner: owner),
+                    child: Text(
+                      owner != null ? 'Sign in as owner' : 'Join the room',
+                    ),
                   ),
                 ],
               ],

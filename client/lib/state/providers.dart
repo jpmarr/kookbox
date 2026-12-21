@@ -199,7 +199,7 @@ class Session extends Notifier<SessionState> {
     state = SessionState(
       userId: res.body['userId'] as String?,
       name: res.body['name'] as String?,
-      avatar: avatar,
+      avatar: res.body['avatar'] as String?,
       devAuth: state.devAuth,
       pending: pending && room.isNotEmpty ? [room] : const [],
       denied: {...state.denied}..remove(room),

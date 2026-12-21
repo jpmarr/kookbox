@@ -1,8 +1,14 @@
+import 'dart:async';
+
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/platform/browser.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
+import 'package:kookbox_client/features/signin/join_page.dart';
+import 'package:kookbox_client/state/providers.dart';
+import 'package:kookbox_client/ui/avatar.dart';
 
 import 'support/app.dart';
 import 'support/skinned.dart';
@@ -124,6 +130,44 @@ void main() {
     await tester.tap(find.byKey(const Key('join-submit')));
     await tester.pumpAndSettle();
     expect(browser.posted, ['join:tok:Gus']);
+    expect(roomTitle('main'), findsOneWidget);
+    await goLive(tester, browser.transports.single);
+  });
+
+  testWidgets('an owner link signs in as the owner, not someone new', (
+    tester,
+  ) async {
+    final browser = await pumpApp(
+      tester,
+      name: null,
+      devAuth: false,
+      joinToken: 'tok',
+      at: '/join',
+      setUp: (b) => b.on(
+        'POST /api/join/preview',
+        (_) => const ApiResponse(200, {
+          'signInAs': {'userId': 'u_Jim', 'name': 'Jim', 'avatar': 'bolt:teal'},
+        }),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(browser.bodies['POST /api/join/preview']!.single, {'token': 'tok'});
+    expect(find.byKey(const Key('join-owner')), findsOneWidget);
+    expect(find.byKey(const Key('join-name')), findsNothing);
+    expect(find.byType(AvatarPicker), findsNothing);
+    browser.avatar = 'bolt:teal';
+    final me = browser.gates['GET /api/me'] = Completer<void>();
+    await tester.tap(find.text('Sign in as owner'));
+    await tester.pump();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(JoinPage)),
+    );
+    expect(container.read(sessionProvider).avatar, 'bolt:teal');
+    me.complete();
+    browser.gates.remove('GET /api/me');
+    await tester.pumpAndSettle();
+    expect(browser.posted, ['join:tok:Jim']);
+    expect(browser.lastJoin?.containsKey('avatar'), isFalse);
     expect(roomTitle('main'), findsOneWidget);
     await goLive(tester, browser.transports.single);
   });
