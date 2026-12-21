@@ -2,8 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../motion/motion_scope.dart';
 import '../../theme/core_tokens.dart';
+import '../../theme/tokens.dart';
 import '../skin.dart';
 import '../skin_scope.dart';
+import '../transport_parts.dart';
 import 'materials.dart';
 
 class NeoGelTabBar extends StatelessWidget {
@@ -125,17 +127,19 @@ class NeoGelProgress extends StatelessWidget {
     super.key,
     required this.value,
     this.height = 6,
-    this.paused = false,
+    this.transport,
   });
 
   final double value, height;
-  final bool paused;
+  final TransportData? transport;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final v = value.clamp(0.0, 1.0);
     final knob = height * 2.4;
+    final pause = transport?.paused ?? false ? transport : null;
+    final paused = pause != null;
     return SizedBox(
       key: const Key('track-progress'),
       height: knob,
@@ -174,31 +178,47 @@ class NeoGelProgress extends StatelessWidget {
                         ],
                 ),
               ),
-              Positioned(
-                left: x - knob / 2,
-                child: Container(
-                  width: knob,
-                  height: knob,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: t.color(Tk.onSurface),
-                    boxShadow: [
-                      BoxShadow(
-                        color: glassWhite(t, .2),
-                        spreadRadius: height * .6,
+              if (pause == null)
+                Positioned(left: x - knob / 2, child: _knob(t, knob))
+              else
+                Positioned.fill(
+                  child: PausedHandle(
+                    value: v,
+                    transport: pause,
+                    knobSize: height * 3.6,
+                    avatarSize: height * 3.6,
+                    knob: _knob(
+                      t,
+                      height * 3.6,
+                      child: Icon(
+                        Icons.pause_rounded,
+                        size: height * 2.6,
+                        color: t.color(Tk.background).withValues(alpha: 1),
                       ),
-                      BoxShadow(
-                        color: t.color(NgTk.accentAlt).withValues(alpha: .9),
-                        blurRadius: 14,
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
             ],
           );
         },
       ),
     );
   }
+
+  Widget _knob(ThemeTokens t, double size, {Widget? child}) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: t.color(Tk.onSurface),
+      boxShadow: [
+        BoxShadow(color: glassWhite(t, .2), spreadRadius: height * .6),
+        BoxShadow(
+          color: t.color(NgTk.accentAlt).withValues(alpha: .9),
+          blurRadius: 14,
+        ),
+      ],
+    ),
+    child: child,
+  );
 }

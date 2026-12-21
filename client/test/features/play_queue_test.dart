@@ -973,6 +973,7 @@ void main() {
         final h = await pumpQueue(tester, withVolume(50), skin: skin);
         expect(find.byKey(const Key('transport-bar')), findsNothing);
         expect(find.byKey(const Key('paused-by')), findsNothing);
+        final bar = tester.getRect(find.byKey(const Key('track-progress')));
         h.apply(
           control(
             3,
@@ -986,9 +987,11 @@ void main() {
         );
         await tester.pump();
         expect(
-          find.textContaining(RegExp('paused by amy', caseSensitive: false)),
+          find.bySemanticsLabel(RegExp('paused by amy', caseSensitive: false)),
           findsOneWidget,
         );
+        expect(tester.getRect(find.byKey(const Key('track-progress'))), bar);
+        expect(find.byKey(const Key('pauser')), findsOneWidget);
         expect(find.byKey(const Key('transport-bar')), findsNothing);
       });
 
@@ -1016,7 +1019,7 @@ void main() {
         );
         await tester.pump();
         expect(
-          find.textContaining(RegExp('paused by you', caseSensitive: false)),
+          find.bySemanticsLabel(RegExp('paused by you', caseSensitive: false)),
           findsOneWidget,
         );
         await tester.tap(find.byKey(const Key('transport-toggle')));

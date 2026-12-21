@@ -492,14 +492,36 @@ class MinimalSkin extends Skin {
                     padding: EdgeInsets.only(top: u, right: u * 2),
                     child: ValueListenableBuilder<double>(
                       valueListenable: progress,
-                      builder: (context, v, _) => LinearProgressIndicator(
-                        key: const Key('track-progress'),
-                        value: v.clamp(0.0, 1.0),
-                        minHeight: u / 2,
-                        color: d.transport?.paused ?? false
-                            ? t.color(Tk.muted)
-                            : t.color(Tk.accent),
-                        backgroundColor: t.color(Tk.surfaceAlt),
+                      builder: (context, v, _) => Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          LinearProgressIndicator(
+                            key: const Key('track-progress'),
+                            value: v.clamp(0.0, 1.0),
+                            minHeight: u / 2,
+                            color: d.transport?.paused ?? false
+                                ? t.color(Tk.muted)
+                                : t.color(Tk.accent),
+                            backgroundColor: t.color(Tk.surfaceAlt),
+                          ),
+                          if (d.transport case final pause? when pause.paused)
+                            Positioned.fill(
+                              child: PausedHandle(
+                                value: v,
+                                transport: pause,
+                                knobSize: u * 2.5,
+                                avatarSize: u * 2.5,
+                                knob: ColoredBox(
+                                  color: t.color(Tk.onSurface),
+                                  child: Icon(
+                                    Icons.pause,
+                                    size: u * 2,
+                                    color: t.color(Tk.surface),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ),
@@ -509,15 +531,19 @@ class MinimalSkin extends Skin {
               folded(
                 c,
                 extras(
-                  StarRater(
-                    value: rating,
-                    onRate: d.onRate,
-                    colour: t.color(Tk.onSurface),
-                    emptyColour: t.color(Tk.muted),
+                  Padding(
+                    padding: EdgeInsets.only(top: u),
+                    child: StarRater(
+                      value: rating,
+                      onRate: d.onRate,
+                      colour: t.color(Tk.onSurface),
+                      emptyColour: t.color(Tk.muted),
+                    ),
                   ),
                 ),
               ),
-            if (d.transport?.status case final status?)
+            if (d.transport?.status case final status?
+                when e == null || d.progress == null || d.elapsedMs == null)
               folded(
                 c,
                 extras(
