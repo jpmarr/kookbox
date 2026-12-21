@@ -13,15 +13,6 @@ const workdays = allDays & ~weekend;
 const quotaPermissions = ['request_track', 'request_album', 'vote', 'skip'];
 
 const _dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const _longDayNames = [
-  'sunday',
-  'monday',
-  'tuesday',
-  'wednesday',
-  'thursday',
-  'friday',
-  'saturday',
-];
 
 const weekOrder = [1, 2, 3, 4, 5, 6, 0];
 
@@ -105,7 +96,8 @@ class TimeRule {
   int get hashCode => Object.hash(days, from, to, deny, count, windowMinutes);
 
   @override
-  String toString() => formatLegacy([this]);
+  String toString() =>
+      'TimeRule(${daysLabel(days)}, $from-$to, ${effectLabel(this)})';
 }
 
 bool sameRules(List<TimeRule> a, List<TimeRule> b) {
@@ -208,146 +200,6 @@ String effectLabel(TimeRule r) => r.deny
     : r.limited
     ? 'Allow, ${r.count} per ${r.windowMinutes} min'
     : 'Allow';
-
-class LegacyFormatException implements Exception {
-  LegacyFormatException(this.message);
-  final String message;
-  @override
-  String toString() => message;
-}
-
-int? _parseDay(String s) {
-  final t = s.trim().toLowerCase();
-  for (var d = 0; d < 7; d++) {
-    if (t == _dayNames[d].toLowerCase() || t == _longDayNames[d]) return d;
-  }
-  return null;
-}
-
-/// Legacy `days;hh:mm-hh:mm;allow|disallow[,count,window]` rules joined by `|`; ends include their minute.
-List<TimeRule> parseLegacy(String s) {
-  if (s.trim().isEmpty) throw LegacyFormatException('Empty policy');
-  final rules = <TimeRule>[];
-  final specs = s.split('|');
-  for (var i = 0; i < specs.length; i++) {
-    try {
-      rules.add(_parseLegacyRule(specs[i]).normalize());
-    } on LegacyFormatException catch (e) {
-      throw LegacyFormatException('Rule ${i + 1}: ${e.message}');
-    }
-  }
-  final problem = validateRules(rules);
-  if (problem != null) throw LegacyFormatException(problem);
-  return rules;
-}
-
-TimeRule _parseLegacyRule(String spec) {
-  final parts = spec.split(';');
-  if (parts.length != 3) throw LegacyFormatException('want days;times;effect');
-  final days = _parseLegacyDays(parts[0]);
-  final (from, to) = _parseLegacyTimes(parts[1]);
-  final fields = parts[2].trim().split(',');
-  final bool deny;
-  switch (fields[0].trim().toLowerCase()) {
-    case 'allow' || 'allowed':
-      deny = false;
-    case 'disallow' || 'deny':
-      deny = true;
-    default:
-      throw LegacyFormatException('unknown effect "${fields[0]}"');
-  }
-  int? count, window;
-  if (fields.length == 3) {
-    count = int.tryParse(fields[1].trim());
-    window = int.tryParse(fields[2].trim());
-    if (count == null || window == null) {
-      throw LegacyFormatException('bad quota "${parts[2]}"');
-    }
-    if (deny) throw LegacyFormatException('only allow can have a quota');
-    if (count < 1 || count > maxQuotaCount) {
-      throw LegacyFormatException('allow from 1 to $maxQuotaCount uses');
-    }
-    if (window < 1 || window > dayMinutes) {
-      throw LegacyFormatException('the window must be 1 to $dayMinutes min');
-    }
-  } else if (fields.length != 1) {
-    throw LegacyFormatException('want effect or effect,count,windowMinutes');
-  }
-  return TimeRule(
-    days: days,
-    from: from,
-    to: to,
-    deny: deny,
-    count: count,
-    windowMinutes: window,
-  );
-}
-
-int _parseLegacyDays(String s) {
-  final t = s.trim();
-  switch (t.toLowerCase()) {
-    case '':
-      return allDays;
-    case 'weekday' || 'weekdays':
-      return workdays;
-    case 'weekend' || 'weekends':
-      return weekend;
-  }
-  final dash = t.indexOf('-');
-  if (dash >= 0) {
-    final a = _parseDay(t.substring(0, dash));
-    final b = _parseDay(t.substring(dash + 1));
-    if (a == null || b == null) {
-      throw LegacyFormatException('bad day range "$t"');
-    }
-    var w = 0;
-    for (var d = a; ; d = (d + 1) % 7) {
-      w |= 1 << d;
-      if (d == b) return w;
-    }
-  }
-  var w = 0;
-  for (final f in t.split(',')) {
-    final d = _parseDay(f);
-    if (d == null) throw LegacyFormatException('unknown day "$f"');
-    w |= 1 << d;
-  }
-  return w;
-}
-
-(int, int) _parseLegacyTimes(String s) {
-  final t = s.trim();
-  if (t.isEmpty) return (0, dayMinutes);
-  final dash = t.indexOf('-');
-  final from = dash < 0 ? null : parseMinute(t.substring(0, dash));
-  var to = dash < 0 ? null : parseMinute(t.substring(dash + 1));
-  if (from == null || to == null || from == dayMinutes) {
-    throw LegacyFormatException('bad times "$t"');
-  }
-  if (to < dayMinutes) to++;
-  return (from, to);
-}
-
-String formatLegacy(List<TimeRule> rules) => rules
-    .map((r) => r.normalize())
-    .map((r) => '${_legacyDays(r.days)};${_legacyTimes(r)};${_legacyEffect(r)}')
-    .join('|');
-
-String _legacyDays(int days) => switch (days) {
-  allDays => '',
-  workdays => 'Mon-Fri',
-  _ => [
-    for (var d = 0; d < 7; d++)
-      if (days & (1 << d) != 0) _dayNames[d],
-  ].join(','),
-};
-
-String _legacyTimes(TimeRule r) => r.wholeDay
-    ? ''
-    : '${formatMinute(r.from)}-${formatMinute((r.to + dayMinutes - 1) % dayMinutes)}';
-
-String _legacyEffect(TimeRule r) =>
-    '${r.deny ? 'disallow' : 'allow'}${r.limited ? ',${r.count},${r.windowMinutes}' : ''}';
 
 int _category(int days) {
   final n = _bitCount(days);

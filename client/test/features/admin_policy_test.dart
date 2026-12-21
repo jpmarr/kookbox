@@ -16,27 +16,33 @@ const _members = ApiResponse(200, {
   ],
 });
 
-pb.ScopedPolicy _room(String perm, String legacy) => pb.ScopedPolicy(
+pb.ScopedPolicy _room(String perm) => pb.ScopedPolicy(
   permission: perm,
   roomDefault: true,
-  spec: rulesToProto(parseLegacy(legacy)),
+  spec: rulesToProto(const [TimeRule()]),
 );
 
 final _policies = [
-  for (final p in quotaPermissions) _room(p, ';;allow'),
+  for (final p in quotaPermissions) _room(p),
   pb.ScopedPolicy(
     permission: 'request_track',
     role: 'listener',
-    spec: rulesToProto(
-      parseLegacy(
-        'Mon-Fri;08:00-17:29;allow,2,60|;;allow|Mon-Fri;00:00-07:59;deny',
+    spec: rulesToProto(const [
+      TimeRule(
+        days: workdays,
+        from: 480,
+        to: 1050,
+        count: 2,
+        windowMinutes: 60,
       ),
-    ),
+      TimeRule(),
+      TimeRule(days: workdays, to: 480, deny: true),
+    ]),
   ),
   pb.ScopedPolicy(
     permission: 'skip',
     userId: 'u_cl',
-    spec: rulesToProto(parseLegacy(';;deny')),
+    spec: rulesToProto(const [TimeRule(deny: true)]),
   ),
 ];
 
@@ -110,11 +116,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  String legacy(WidgetTester tester) => tester
-      .widget<TextField>(find.byKey(const Key('policy-legacy')))
-      .controller!
-      .text;
-
   bool enabled(WidgetTester tester, String key) =>
       tester.widget<ButtonStyleButton>(find.byKey(Key(key))).enabled;
 
@@ -134,25 +135,20 @@ void main() {
     await open(tester);
     expect(find.text('Times in Europe/London'), findsOneWidget);
     expect(find.byKey(const Key('policy-user-u_cl')), findsOneWidget);
-    expect(legacy(tester), ';;allow');
+    expect(find.byKey(const Key('policy-rule-0')), findsOneWidget);
+    expect(find.byKey(const Key('policy-rule-1')), findsNothing);
     expect(find.byKey(const Key('policy-now')), findsOneWidget);
+    expect(find.byKey(const Key('policy-legacy')), findsNothing);
 
     await tap(tester, 'policy-role-listener');
-    expect(
-      legacy(tester),
-      'Mon-Fri;08:00-17:29;allow,2,60|;;allow|Mon-Fri;00:00-07:59;disallow',
-    );
     expect(find.text('2 / hour'), findsWidgets);
     expect(find.byKey(const Key('policy-rule-2')), findsOneWidget);
 
     await tap(tester, 'policy-role-dj');
     expect(find.byKey(const Key('policy-inherited')), findsOneWidget);
-    expect(legacy(tester), '');
   });
 
-  testWidgets('editing a rule updates the legacy string and saves', (
-    tester,
-  ) async {
+  testWidgets('editing a rule saves it', (tester) async {
     final (_, t) = await open(tester);
     expect(enabled(tester, 'policy-save'), isFalse);
     await tap(tester, 'policy-perm-skip');
@@ -163,41 +159,26 @@ void main() {
     await tester.enterText(find.byKey(const Key('policy-rule-0-count')), '3');
     await tester.enterText(find.byKey(const Key('policy-rule-0-window')), '30');
     await tester.pumpAndSettle();
-    expect(legacy(tester), ';;allow,3,30');
     expect(find.text('3 / 30 min'), findsWidgets);
 
     await tap(tester, 'policy-rule-0-day-0');
-    expect(legacy(tester), 'Mon,Tue,Wed,Thu,Fri,Sat;;allow,3,30');
 
     await tap(tester, 'policy-save');
     final c = t.sent.lastWhere((c) => c.hasSetPolicy()).setPolicy;
     expect(c.permission, 'skip');
     expect(c.roomDefault, isTrue);
-    expect(
-      formatLegacy(rulesFromProto(c.spec)),
-      'Mon,Tue,Wed,Thu,Fri,Sat;;allow,3,30',
-    );
+    expect(rulesFromProto(c.spec), [
+      const TimeRule(days: allDays & ~1, count: 3, windowMinutes: 30),
+    ]);
     expect(enabled(tester, 'policy-save'), isFalse);
   });
 
-  testWidgets('a pasted legacy string replaces the rules', (tester) async {
+  testWidgets('copying inherited rules overrides the role', (tester) async {
     await open(tester);
     await tap(tester, 'policy-role-dj');
-    await tester.enterText(
-      find.byKey(const Key('policy-legacy')),
-      'Funday;;allow',
-    );
-    await tap(tester, 'policy-legacy-apply');
-    expect(find.textContaining('unknown day'), findsOneWidget);
-
-    await tester.enterText(
-      find.byKey(const Key('policy-legacy')),
-      'Sat,Sun;;allowed|;;disallow',
-    );
-    await tap(tester, 'policy-legacy-apply');
+    await tap(tester, 'policy-copy-inherited');
     expect(find.byKey(const Key('policy-inherited')), findsNothing);
-    expect(find.byKey(const Key('policy-rule-1')), findsOneWidget);
-    expect(legacy(tester), 'Sun,Sat;;allow|;;disallow');
+    expect(find.byKey(const Key('policy-rule-0')), findsOneWidget);
     expect(find.text('Role: DJ •'), findsOneWidget);
   });
 
@@ -268,7 +249,10 @@ void main() {
     await tester.pump();
     await tap(tester, 'policy-save');
     final c = t.sent.lastWhere((c) => c.hasSetPolicy()).setPolicy;
-    expect(formatLegacy(rulesFromProto(c.spec)), ';;allow|;22:00-23:59;allow');
+    expect(rulesFromProto(c.spec), [
+      const TimeRule(),
+      const TimeRule(from: 22 * 60),
+    ]);
   });
 
   testWidgets('saving refreshes the default preview', (tester) async {

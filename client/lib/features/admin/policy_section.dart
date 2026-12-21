@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -397,16 +396,6 @@ class _PolicySectionState extends ConsumerState<PolicySection> {
     final timeline = AdminPanel(
       child: WeekTimeline(rules: shown, now: now, dimmed: inherited != null),
     );
-    final legacy = AdminPanel(
-      child: AbsorbPointer(
-        absorbing: _saving,
-        child: LegacyBox(
-          key: ValueKey(('legacy', key, _gen)),
-          rules: rules,
-          onApply: (r) => _edit(key, r, external: true),
-        ),
-      ),
-    );
     final preview = AdminPanel(
       child: PolicyPreviewPanel(
         roomId: roomId,
@@ -421,13 +410,7 @@ class _PolicySectionState extends ConsumerState<PolicySection> {
     return LayoutBuilder(
       builder: (context, box) {
         final wide = box.maxWidth >= 980;
-        final main = [
-          rulesPanel,
-          const SizedBox(height: 12),
-          timeline,
-          const SizedBox(height: 12),
-          legacy,
-        ];
+        final main = [rulesPanel, const SizedBox(height: 12), timeline];
         return ListView(
           key: const Key('policy-section'),
           padding: const EdgeInsets.only(bottom: 24),
@@ -524,21 +507,3 @@ String whyFailed(Object e) => switch (e) {
   ApiError(:final message) => message,
   _ => '$e',
 };
-
-Future<void> copyText(BuildContext context, String text) async {
-  var copied = true;
-  try {
-    await Clipboard.setData(ClipboardData(text: text));
-  } catch (_) {
-    copied = false;
-  }
-  if (context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          copied ? 'Copied' : "Couldn't copy: select the text and copy it",
-        ),
-      ),
-    );
-  }
-}
