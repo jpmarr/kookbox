@@ -112,7 +112,6 @@ func startHTTPSName(ctx context.Context, log *slog.Logger, o *options, dataDir s
 	return tls.NewListener(ln, name.TLSConfig())
 }
 
-// savedHTTPSJoin points the join link at the https name a server on this data dir would serve, without starting it.
 func savedHTTPSJoin(o *options, dataDir string) {
 	if o.nameService == "" || o.nameLANIP == nil {
 		return
