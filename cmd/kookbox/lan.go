@@ -74,8 +74,6 @@ var lastLANIP struct {
 	ip netip.Addr
 }
 
-// detectLANIP prefers a wired address on the default route's subnet, so a computer on the LAN by Ethernet and Wi-Fi
-// keeps one address whichever interface the route uses.
 func detectLANIP() (netip.Addr, bool) {
 	c, ok := chooseLANIP(lanCands(), routeIP())
 	if !ok {
