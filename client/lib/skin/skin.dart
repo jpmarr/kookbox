@@ -388,8 +388,6 @@ class QuotaData {
   });
 
   final StripLine line;
-
-  /// Drawn over content rather than in its own row.
   final bool floating;
   final String? actionLabel;
   final VoidCallback? onAction;
