@@ -93,7 +93,6 @@ Resources:
       Handler: bootstrap
       MemorySize: 128
       Timeout: 55
-      ReservedConcurrentExecutions: 10
       Role: !GetAtt Role.Arn
       Code: { S3Bucket: !Ref CodeBucket, S3Key: !Ref CodeKey }
       Environment:
