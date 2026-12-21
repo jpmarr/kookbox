@@ -1231,23 +1231,28 @@ class MinimalSkin extends Skin {
       StripTone.danger => t.color(Tk.danger),
       _ => t.color(Tk.onSurface),
     };
+    final text = Text.rich(
+      runsSpan(
+        [
+          for (final r in d.line.runs)
+            TextRun(r.text.toUpperCase(), strong: r.strong),
+        ],
+        _label(t).copyWith(color: colour),
+        const TextStyle(fontWeight: FontWeight.w800),
+      ),
+    );
     return Container(
       padding: EdgeInsets.symmetric(horizontal: u * 2, vertical: u * .5),
-      decoration: BoxDecoration(border: Border(bottom: _side(t))),
+      decoration: d.floating
+          ? BoxDecoration(
+              color: t.color(Tk.surface),
+              border: Border.fromBorderSide(_side(t)),
+            )
+          : BoxDecoration(border: Border(bottom: _side(t))),
       child: Row(
+        mainAxisSize: d.floating ? MainAxisSize.min : MainAxisSize.max,
         children: [
-          Expanded(
-            child: Text.rich(
-              runsSpan(
-                [
-                  for (final r in d.line.runs)
-                    TextRun(r.text.toUpperCase(), strong: r.strong),
-                ],
-                _label(t).copyWith(color: colour),
-                const TextStyle(fontWeight: FontWeight.w800),
-              ),
-            ),
-          ),
+          if (d.floating) Flexible(child: text) else Expanded(child: text),
           if (d.actionLabel != null)
             TextButton(onPressed: d.onAction, child: Text(d.actionLabel!)),
         ],

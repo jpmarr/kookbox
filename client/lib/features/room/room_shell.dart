@@ -61,7 +61,6 @@ const headerShortMinWidth = 560.0;
 class RoomHeader extends StatelessWidget {
   const RoomHeader({
     super.key,
-    required this.roomId,
     required this.tabs,
     required this.menu,
     this.name,
@@ -70,7 +69,6 @@ class RoomHeader extends StatelessWidget {
     this.onProfile,
   });
 
-  final String roomId;
   final TabBarData tabs;
   final Widget menu;
   final String? name, avatar, userId;
@@ -101,28 +99,18 @@ class RoomHeader extends StatelessWidget {
         ],
       ),
     );
-    final room = Text(
-      roomId,
-      key: const Key('room-name'),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: Theme.of(context).textTheme.labelLarge?.copyWith(color: muted),
-    );
     final actions = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         menu,
         if (name != null)
-          Padding(
-            padding: const EdgeInsets.only(left: 2),
-            child: _ProfileButton(
-              onPressed: onProfile,
-              child: AvatarBadge(
-                userId: userId,
-                avatar: avatar,
-                name: name!,
-                size: 34,
-              ),
+          _ProfileButton(
+            onPressed: onProfile,
+            child: AvatarBadge(
+              userId: userId,
+              avatar: avatar,
+              name: name!,
+              size: 34,
             ),
           ),
       ],
@@ -135,10 +123,8 @@ class RoomHeader extends StatelessWidget {
       data: IconThemeData(color: muted, size: 22),
       child: _HeaderLayout(
         short: MediaQuery.sizeOf(context).height < headerShortHeight,
-        nameFloor: MediaQuery.textScalerOf(context).scale(48),
         children: [
           lead,
-          room,
           KeyedSubtree(
             key: const Key('view-tabs'),
             child: FittedBox(
@@ -159,29 +145,23 @@ class RoomHeader extends StatelessWidget {
   }
 }
 
-/// Children: lead, name, tabs, actions, then an unpainted probe — the tab
-/// bar at its widest selection — that decides whether the tabs fit inline.
+/// Children: lead, tabs, actions, then an unpainted probe — the tab bar at
+/// its widest selection — that decides whether the tabs fit inline.
 class _HeaderLayout extends MultiChildRenderObjectWidget {
-  const _HeaderLayout({
-    required this.short,
-    required this.nameFloor,
-    required super.children,
-  });
+  const _HeaderLayout({required this.short, required super.children});
 
   final bool short;
-  final double nameFloor;
 
   @override
   MultiChildRenderObjectElement createElement() => _HeaderLayoutElement(this);
 
   @override
   _RenderHeader createRenderObject(BuildContext context) =>
-      _RenderHeader(short, nameFloor);
+      _RenderHeader(short);
 
   @override
-  void updateRenderObject(BuildContext context, _RenderHeader render) => render
-    ..short = short
-    ..nameFloor = nameFloor;
+  void updateRenderObject(BuildContext context, _RenderHeader render) =>
+      render.short = short;
 }
 
 class _HeaderLayoutElement extends MultiChildRenderObjectElement {
@@ -189,7 +169,7 @@ class _HeaderLayoutElement extends MultiChildRenderObjectElement {
 
   @override
   void debugVisitOnstageChildren(ElementVisitor visitor) =>
-      children.take(4).forEach(visitor);
+      children.take(3).forEach(visitor);
 }
 
 class _HeaderParentData extends ContainerBoxParentData<RenderBox> {}
@@ -198,9 +178,9 @@ class _RenderHeader extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _HeaderParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _HeaderParentData> {
-  _RenderHeader(this._short, this._nameFloor);
+  _RenderHeader(this._short);
 
-  static const _pad = 12.0, _gap = 12.0, _nameGap = 6.0;
+  static const _pad = 12.0, _gap = 12.0, _tight = 8.0, _minScale = .8;
 
   bool _short;
   set short(bool v) {
@@ -209,14 +189,7 @@ class _RenderHeader extends RenderBox
     markNeedsLayout();
   }
 
-  double _nameFloor;
-  set nameFloor(double v) {
-    if (v == _nameFloor) return;
-    _nameFloor = v;
-    markNeedsLayout();
-  }
-
-  List<RenderBox> get _shown => getChildrenAsList().take(4).toList();
+  List<RenderBox> get _shown => getChildrenAsList().take(3).toList();
 
   @override
   void setupParentData(RenderBox child) {
@@ -227,9 +200,8 @@ class _RenderHeader extends RenderBox
 
   @override
   void performLayout() {
-    final [lead, name, tabs, actions, probe] = getChildrenAsList();
+    final [lead, tabs, actions, probe] = getChildrenAsList();
     final width = constraints.maxWidth;
-    final w = width - 2 * _pad;
     Size measure(RenderBox child) {
       child.layout(const BoxConstraints(), parentUsesSize: true);
       return child.size;
@@ -237,55 +209,55 @@ class _RenderHeader extends RenderBox
 
     final probeW = measure(probe).width;
     final actionsW = measure(actions).width;
-    final nameMin = min(measure(name).width, _nameFloor);
-    final roomFloor = measure(lead).width + _nameGap + nameMin;
-    final side = max(actionsW, roomFloor);
-    final fits = probeW + 2 * (_gap + side) <= w;
-    final inline = fits || _short && width >= headerShortMinWidth;
-
-    void layoutRoom(double slot) {
-      lead.layout(
-        BoxConstraints(maxWidth: max(0, slot - _nameGap - nameMin)),
-        parentUsesSize: true,
-      );
-      name.layout(
-        BoxConstraints(maxWidth: max(0, slot - lead.size.width - _nameGap)),
-        parentUsesSize: true,
-      );
-    }
+    final leadW = measure(lead).width;
+    final side = max(actionsW, leadW);
+    final centred = probeW + 2 * (_pad + _gap + side) <= width;
+    final between = width - leadW - actionsW - 4 * _tight;
+    final squeezed = !centred && between >= probeW * _minScale;
+    final short = _short && width >= headerShortMinWidth;
+    final pad = squeezed ? _tight : _pad;
+    final w = width - 2 * pad;
 
     void place(RenderBox child, double x, double y) =>
         (child.parentData! as _HeaderParentData).offset = Offset(x, y);
 
-    if (inline) {
-      final tabsMax = fits
+    if (centred || squeezed || short) {
+      final tabsMax = centred
           ? w - 2 * (_gap + side)
+          : squeezed
+          ? between
           : min(width / 2, w - 2 * (_gap + actionsW));
       tabs.layout(
         BoxConstraints(maxWidth: max(0, tabsMax)),
         parentUsesSize: true,
       );
-      layoutRoom((w - tabs.size.width) / 2 - _gap);
-      final h = [
-        lead,
-        name,
-        tabs,
-        actions,
-      ].map((c) => c.size.height).reduce(max);
+      lead.layout(
+        BoxConstraints(
+          maxWidth: centred || squeezed
+              ? leadW
+              : max(0, (w - tabs.size.width) / 2 - _gap),
+        ),
+        parentUsesSize: true,
+      );
+      final h = [lead, tabs, actions].map((c) => c.size.height).reduce(max);
       double mid(RenderBox c) => 6 + (h - c.size.height) / 2;
-      place(lead, _pad, mid(lead));
-      place(name, _pad + lead.size.width + _nameGap, mid(name));
-      place(tabs, (width - tabs.size.width) / 2, mid(tabs));
-      place(actions, width - _pad - actionsW, mid(actions));
+      final tabsX = squeezed
+          ? pad + leadW + _tight + (between - tabs.size.width) / 2
+          : (width - tabs.size.width) / 2;
+      place(lead, pad, mid(lead));
+      place(tabs, tabsX, mid(tabs));
+      place(actions, width - pad - actionsW, mid(actions));
       size = constraints.constrain(Size(width, 6 + h + 4));
     } else {
-      layoutRoom(w - 8 - actionsW);
+      lead.layout(
+        BoxConstraints(maxWidth: max(0, w - 8 - actionsW)),
+        parentUsesSize: true,
+      );
       tabs.layout(BoxConstraints(maxWidth: max(0, w)), parentUsesSize: true);
-      final h = [lead, name, actions].map((c) => c.size.height).reduce(max);
+      final h = [lead, actions].map((c) => c.size.height).reduce(max);
       double mid(RenderBox c) => 6 + (h - c.size.height) / 2;
-      place(lead, _pad, mid(lead));
-      place(name, _pad + lead.size.width + _nameGap, mid(name));
-      place(actions, width - _pad - actionsW, mid(actions));
+      place(lead, pad, mid(lead));
+      place(actions, width - pad - actionsW, mid(actions));
       place(tabs, (width - tabs.size.width) / 2, 6 + h + 6);
       size = constraints.constrain(
         Size(width, 6 + h + 6 + tabs.size.height + 2),
@@ -338,7 +310,7 @@ class _ProfileButton extends StatelessWidget {
         key: const Key('profile-button'),
         customBorder: const CircleBorder(),
         onTap: onPressed,
-        child: Padding(padding: const EdgeInsets.all(5), child: child),
+        child: Padding(padding: const EdgeInsets.all(3), child: child),
       ),
     ),
   );

@@ -380,9 +380,17 @@ class StatusData {
 
 /// The room status strip: connection, ban or quota.
 class QuotaData {
-  const QuotaData({required this.line, this.actionLabel, this.onAction});
+  const QuotaData({
+    required this.line,
+    this.actionLabel,
+    this.onAction,
+    this.floating = false,
+  });
 
   final StripLine line;
+
+  /// Drawn over content rather than in its own row.
+  final bool floating;
   final String? actionLabel;
   final VoidCallback? onAction;
 }

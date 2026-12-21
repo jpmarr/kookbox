@@ -100,6 +100,12 @@ class _RoomMenuState extends ConsumerState<RoomMenu> {
     Widget button(int pending) => PopupMenuButton<RoomMenuItem>(
       key: const Key('room-menu'),
       tooltip: 'More',
+      style: IconButton.styleFrom(
+        fixedSize: const Size.square(40),
+        minimumSize: Size.zero,
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
       icon: Badge.count(
         key: const Key('room-menu-badge'),
         count: pending,

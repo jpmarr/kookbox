@@ -182,6 +182,8 @@ class NeoGelQuotaStrip extends StatelessWidget {
       radius: 999,
       fill: .07,
       rim: .1,
+      blur: d.floating,
+      base: d.floating ? barBase(t, .85) : null,
       rimColor: line.tone == StripTone.normal
           ? null
           : accent.withValues(alpha: .45),
