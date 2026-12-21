@@ -234,8 +234,6 @@ class _TransportButtonState extends State<TransportButton> {
   }
 }
 
-/// Overlays a progress bar with the paused knob at [value] and the pauser's
-/// avatar beside it, on whichever side keeps it within the bar.
 class PausedHandle extends StatelessWidget {
   const PausedHandle({
     super.key,
