@@ -37,6 +37,9 @@ class _QuotaBadgeState extends State<QuotaBadge> {
     super.dispose();
   }
 
+  void _explain(StripLine line) =>
+      showToast(context, ToastData.rich(line.runs, tag: 'quota'));
+
   @override
   Widget build(BuildContext context) {
     final view = widget.view;
@@ -66,17 +69,17 @@ class _QuotaBadgeState extends State<QuotaBadge> {
         widget.child,
         if (line != null && badge != null)
           Positioned(
-            top: -6,
-            right: -6,
+            top: 0,
+            right: 0,
             child: Semantics(
               button: true,
               label: plainText(line.runs),
               excludeSemantics: true,
+              onTap: () => _explain(line),
               child: GestureDetector(
                 key: const Key('quota-badge'),
                 behavior: HitTestBehavior.opaque,
-                onTap: () =>
-                    showToast(context, ToastData.rich(line.runs, tag: 'quota')),
+                onTap: () => _explain(line),
                 child: context.skin.quotaBadge(
                   context,
                   QuotaBadgeData(label: badge, tone: line.tone),

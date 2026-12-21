@@ -194,7 +194,7 @@ void main() {
       expect(quota(q(t0 + 999, r: r)), 'You can request in **0:01**');
       expect(quota(q(t0 + 1000, r: r)), 'Checking…');
       expect(q(t0 + 1000, r: r).badge, isNull);
-      expect(at(t0 + 1000, r: r).wakeInMs, isNull);
+      expect(q(t0 + 1000, r: r).wakeInMs, isNull);
       final next = room(w: window(limited: true, remaining: 3, limit: 3));
       expect(quota(q(t0 + 1000, r: next)), '**3** of 3 requests left');
       final change = room(w: window(change: t0 + minute));
