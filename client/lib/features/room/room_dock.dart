@@ -10,6 +10,7 @@ import '../../protocol/protocol.dart';
 import '../../skin/skin.dart';
 import '../../skin/skin_scope.dart';
 import '../../state/room_state.dart';
+import 'quota_badge.dart';
 import 'volume_control.dart';
 
 const dockClearance = 110.0;
@@ -206,15 +207,19 @@ class _RoomDockState extends State<RoomDock> {
               context,
               DockData(
                 transport: _transport(),
-                request: FxAnchor(
-                  id: 'request',
-                  child: skin.primaryAction(
-                    context,
-                    ActionData(
-                      key: const Key('request'),
-                      icon: Icons.add,
-                      label: 'Request a track',
-                      onPressed: widget.onRequest,
+                request: QuotaBadge(
+                  view: widget.view,
+                  self: widget.self,
+                  child: FxAnchor(
+                    id: 'request',
+                    child: skin.primaryAction(
+                      context,
+                      ActionData(
+                        key: const Key('request'),
+                        icon: Icons.add,
+                        label: 'Request a track',
+                        onPressed: widget.onRequest,
+                      ),
                     ),
                   ),
                 ),

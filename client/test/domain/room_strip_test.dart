@@ -37,6 +37,26 @@ RoomState room({PermissionWindow? w, List<BanInfo> bans = const []}) =>
       policy: {'request_track': ?w},
     );
 
+StripInput input(
+  int serverNow, {
+  RoomState? r,
+  LinkStatus status = LinkStatus.live,
+  int localNow = 0,
+  int since = -100000,
+  int? retryAt,
+  bool personal = true,
+}) => StripInput(
+  status: status,
+  room: r ?? room(),
+  localNowMs: localNow,
+  serverNowMs: serverNow,
+  statusSinceMs: since,
+  retryAtLocalMs: retryAt,
+  self: me,
+  personal: personal,
+  wallClock: (ms) => '@${(ms - t0) ~/ minute}m',
+);
+
 StripState at(
   int serverNow, {
   RoomState? r,
@@ -46,38 +66,41 @@ StripState at(
   int? retryAt,
   bool personal = true,
 }) => stripState(
-  StripInput(
+  input(
+    serverNow,
+    r: r,
     status: status,
-    room: r ?? room(),
-    localNowMs: localNow,
-    serverNowMs: serverNow,
-    statusSinceMs: since,
-    retryAtLocalMs: retryAt,
-    self: me,
+    localNow: localNow,
+    since: since,
+    retryAt: retryAt,
     personal: personal,
-    wallClock: (ms) => '@${(ms - t0) ~/ minute}m',
   ),
 );
 
+QuotaState q(int serverNow, {RoomState? r, LinkStatus? status}) =>
+    quotaState(input(serverNow, r: r, status: status ?? LinkStatus.live));
+
 String? text(StripState s) => s.line?.toString();
+String? quota(QuotaState s) => s.line?.toString();
 
 void main() {
   group('quota', () {
     test(
       'no window or an unlimited one with no change ahead shows nothing',
       () {
-        expect(text(at(t0)), isNull);
-        expect(text(at(t0, r: room(w: window()))), isNull);
+        expect(quota(q(t0)), isNull);
+        expect(quota(q(t0, r: room(w: window()))), isNull);
       },
     );
 
     test('unlimited until a change in the next 12 hours', () {
       final r = room(w: window(change: t0 + 13 * hour));
-      final far = at(t0, r: r);
+      final far = q(t0, r: r);
       expect(far.line, isNull);
       expect(far.wakeInMs, hour);
-      final near = at(t0 + hour, r: r);
-      expect(text(near), 'Unlimited requests until **@780m**');
+      final near = q(t0 + hour, r: r);
+      expect(quota(near), 'Unlimited requests until **@780m**');
+      expect(near.badge, isNull);
       expect(near.wakeInMs, 12 * hour);
     });
 
@@ -85,12 +108,13 @@ void main() {
       final r = room(
         w: window(limited: true, remaining: 2, limit: 5, resets: t0 + 754000),
       );
-      final s = at(t0, r: r);
-      expect(text(s), '**2** of 5 requests left · another in **12:34**');
+      final s = q(t0, r: r);
+      expect(quota(s), '**2** of 5 requests left · another in **12:34**');
       expect(s.line!.tone, StripTone.normal);
+      expect(s.badge, '2');
       expect(s.wakeInMs, 1000);
-      expect(text(at(t0 + 500, r: r)), contains('**12:34**'));
-      expect(text(at(t0 + 1000, r: r)), contains('**12:33**'));
+      expect(quota(q(t0 + 500, r: r)), contains('**12:34**'));
+      expect(quota(q(t0 + 1000, r: r)), contains('**12:33**'));
     });
 
     test('a reset after the rule changes is not advertised', () {
@@ -103,8 +127,8 @@ void main() {
           change: t0 + hour,
         ),
       );
-      final s = at(t0, r: r);
-      expect(text(s), '**1** of 3 requests left');
+      final s = q(t0, r: r);
+      expect(quota(s), '**1** of 3 requests left');
       expect(s.wakeInMs, hour);
     });
 
@@ -118,8 +142,9 @@ void main() {
           retry: t0 + 245000,
         ),
       );
-      final s = at(t0, r: soon);
-      expect(text(s), 'You can request in **4:05**');
+      final s = q(t0, r: soon);
+      expect(quota(s), 'You can request in **4:05**');
+      expect(s.badge, '4:05');
       expect(s.line!.tone, StripTone.warning);
       final later = room(
         w: window(
@@ -129,11 +154,12 @@ void main() {
           retry: t0 + 3 * hour,
         ),
       );
-      final l = at(t0, r: later);
-      expect(text(l), 'You can request at **@180m**');
+      final l = q(t0, r: later);
+      expect(quota(l), 'You can request at **@180m**');
+      expect(l.badge, '0');
       expect(l.wakeInMs, 2 * hour + 1);
       expect(
-        text(at(t0 + 2 * hour + 1, r: later)),
+        quota(q(t0 + 2 * hour + 1, r: later)),
         'You can request in **60:00**',
       );
     });
@@ -151,28 +177,28 @@ void main() {
             retry: t0 + 3 * 24 * hour,
           ),
         );
-        expect(text(at(t0, r: r)), 'You can request at **@4320m**');
+        expect(quota(q(t0, r: r)), 'You can request at **@4320m**');
       },
     );
 
     test('closed with no retry ahead', () {
-      expect(
-        text(at(t0, r: room(w: window(allowed: false)))),
-        'Requests are closed',
-      );
+      final s = q(t0, r: room(w: window(allowed: false)));
+      expect(quota(s), 'Requests are closed');
+      expect(s.badge, '✕');
     });
 
     test('a passed deadline shows "Checking…" until the server re-sends', () {
       final r = room(
         w: window(allowed: false, limited: true, limit: 3, retry: t0 + 1000),
       );
-      expect(text(at(t0 + 999, r: r)), 'You can request in **0:01**');
-      expect(text(at(t0 + 1000, r: r)), 'Checking…');
+      expect(quota(q(t0 + 999, r: r)), 'You can request in **0:01**');
+      expect(quota(q(t0 + 1000, r: r)), 'Checking…');
+      expect(q(t0 + 1000, r: r).badge, isNull);
       expect(at(t0 + 1000, r: r).wakeInMs, isNull);
       final next = room(w: window(limited: true, remaining: 3, limit: 3));
-      expect(text(at(t0 + 1000, r: next)), '**3** of 3 requests left');
+      expect(quota(q(t0 + 1000, r: next)), '**3** of 3 requests left');
       final change = room(w: window(change: t0 + minute));
-      expect(text(at(t0 + minute, r: change)), 'Checking…');
+      expect(quota(q(t0 + minute, r: change)), 'Checking…');
     });
 
     test('never negative and ceiled to whole seconds', () {
@@ -198,7 +224,11 @@ void main() {
       expect(text(s), "You're banned until **@60m**");
       expect(s.line!.tone, StripTone.danger);
       expect(s.wakeInMs, hour);
-      expect(text(at(t0 + hour, r: r)), '**1** of 3 requests left');
+      expect(at(t0 + hour, r: r).line, isNull);
+      final banned = q(t0, r: r);
+      expect(banned.badge, isNull);
+      expect(banned.wakeInMs, hour);
+      expect(q(t0 + hour, r: r).badge, '1');
     });
 
     test('a permanent ban', () {
@@ -231,6 +261,12 @@ void main() {
   });
 
   group('connection', () {
+    test('the quota is not part of the strip and hides while offline', () {
+      final r = room(w: window(limited: true, remaining: 2, limit: 5));
+      expect(at(t0, r: r).line, isNull);
+      expect(q(t0, r: r, status: LinkStatus.reconnecting).badge, isNull);
+    });
+
     test('a quick connect stays quiet, then says so', () {
       final quiet = at(
         t0,

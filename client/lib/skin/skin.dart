@@ -387,6 +387,13 @@ class QuotaData {
   final VoidCallback? onAction;
 }
 
+class QuotaBadgeData {
+  const QuotaBadgeData({required this.label, this.tone = StripTone.normal});
+
+  final String label;
+  final StripTone tone;
+}
+
 class HeroData {
   const HeroData({
     required this.entry,
@@ -586,6 +593,7 @@ abstract class Skin {
   Widget libraryRow(BuildContext context, LibraryRowData d);
   Widget statusOverlay(BuildContext context, StatusData d);
   Widget quotaStrip(BuildContext context, QuotaData d);
+  Widget quotaBadge(BuildContext context, QuotaBadgeData d);
   Widget displayHero(BuildContext context, HeroData d);
   Widget primaryAction(BuildContext context, ActionData d);
 

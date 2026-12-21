@@ -91,30 +91,63 @@ StripState stripState(StripInput i) {
     return link ?? (line: null, wakeInMs: null);
   }
   if (!i.personal) return (line: null, wakeInMs: null);
+  final ban = _ban(i);
+  if (ban == null) return (line: null, wakeInMs: null);
+  if (!ban.hasUntilUnixMs()) {
+    return (
+      line: const StripLine(StripIcon.banned, [
+        TextRun("You're banned"),
+      ], tone: StripTone.danger),
+      wakeInMs: null,
+    );
+  }
+  final until = ban.untilUnixMs.toInt();
+  return (
+    line: StripLine(StripIcon.banned, [
+      const TextRun("You're banned until "),
+      TextRun(i.wallClock(until), strong: true),
+    ], tone: StripTone.danger),
+    wakeInMs: until - i.serverNowMs,
+  );
+}
+
+BanInfo? _ban(StripInput i) {
   final self = i.self;
-  if (self != null) {
-    final ban = activeBan(i.room, self, i.serverNowMs);
-    if (ban != null) {
-      if (!ban.hasUntilUnixMs()) {
-        return (
-          line: const StripLine(StripIcon.banned, [
-            TextRun("You're banned"),
-          ], tone: StripTone.danger),
-          wakeInMs: null,
-        );
-      }
-      final until = ban.untilUnixMs.toInt();
-      return (
-        line: StripLine(StripIcon.banned, [
-          const TextRun("You're banned until "),
-          TextRun(i.wallClock(until), strong: true),
-        ], tone: StripTone.danger),
-        wakeInMs: until - i.serverNowMs,
-      );
-    }
+  return self == null ? null : activeBan(i.room, self, i.serverNowMs);
+}
+
+/// The request quota as a compact [badge] for the request button, with the full sentence in [line].
+typedef QuotaState = ({StripLine? line, String? badge, int? wakeInMs});
+
+QuotaState quotaState(StripInput i) {
+  const none = (line: null, badge: null, wakeInMs: null);
+  if (i.status != LinkStatus.live || !i.personal) return none;
+  final ban = _ban(i);
+  if (ban != null) {
+    return ban.hasUntilUnixMs()
+        ? (
+            line: null,
+            badge: null,
+            wakeInMs: ban.untilUnixMs.toInt() - i.serverNowMs,
+          )
+        : none;
   }
   final w = i.room.policy['request_track'];
-  return w == null ? (line: null, wakeInMs: null) : _quota(w, i);
+  if (w == null) return none;
+  final s = _quota(w, i);
+  final line = s.line;
+  return (
+    line: line,
+    badge: line == null || line == _checking ? null : _badge(w, i),
+    wakeInMs: s.wakeInMs,
+  );
+}
+
+String? _badge(PermissionWindow w, StripInput i) {
+  if (w.allowed) return w.limited ? '${w.remaining}' : null;
+  if (!w.hasRetryAtUnixMs()) return '✕';
+  final left = w.retryAtUnixMs.toInt() - i.serverNowMs;
+  return left < countdownLimitMs ? formatSeconds(left) : '0';
 }
 
 StripState? _link(StripInput i) {
