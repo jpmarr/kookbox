@@ -116,7 +116,6 @@ BanInfo? _ban(StripInput i) {
   return self == null ? null : activeBan(i.room, self, i.serverNowMs);
 }
 
-/// The request quota as a compact [badge] for the request button, with the full sentence in [line].
 typedef QuotaState = ({StripLine? line, String? badge, int? wakeInMs});
 
 QuotaState quotaState(StripInput i) {
