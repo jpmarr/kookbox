@@ -694,6 +694,23 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 	return items, nil
 }
 
+const liveForcedInvite = `-- name: LiveForcedInvite :one
+SELECT count(*) FROM invites
+WHERE token_hash = ?1 AND forced = 1 AND revoked_at IS NULL AND expires_at > ?2 AND (max_uses IS NULL OR uses < max_uses)
+`
+
+type LiveForcedInviteParams struct {
+	TokenHash []byte
+	Now       int64
+}
+
+func (q *Queries) LiveForcedInvite(ctx context.Context, arg LiveForcedInviteParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, liveForcedInvite, arg.TokenHash, arg.Now)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const revokeAllIssuedInvites = `-- name: RevokeAllIssuedInvites :exec
 UPDATE invites SET revoked_at = ?1 WHERE room_id = ?2 AND created_by = ?3 AND revoked_at IS NULL
 `

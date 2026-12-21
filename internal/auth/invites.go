@@ -160,6 +160,31 @@ type Redemption struct {
 	Existing *Principal
 }
 
+// PreviewInvite names the owner a live forced owner link signs in as, without using it. It returns nil for
+// any other link, including a forced link on a server with no owner yet.
+func (s *Service) PreviewInvite(ctx context.Context, raw string) (*HandoffPreview, error) {
+	hash, ok := hashToken(raw)
+	if !ok {
+		return nil, nil
+	}
+	n, err := s.st.LiveForcedInvite(ctx, db.LiveForcedInviteParams{TokenHash: hash, Now: s.now().UnixMilli()})
+	if err != nil || n == 0 {
+		return nil, err
+	}
+	u, err := s.st.FirstServerOwner(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	pv := &HandoffPreview{UserID: u.ID, Name: u.Name}
+	if a := iconAvatar(s.access.Avatar(u.ID)); a != "" {
+		pv.Avatar = &a
+	}
+	return pv, nil
+}
+
 type redeemed struct {
 	Joined
 	inviteID string

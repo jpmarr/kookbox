@@ -202,6 +202,39 @@ func TestBootstrapExpires(t *testing.T) {
 	}
 }
 
+func TestPreviewInviteNamesTheOwnerOfAForcedLink(t *testing.T) {
+	f := newFixture(t)
+	fresh, _, _ := f.svc.Bootstrap(t.Context(), f.room, true)
+	if pv, err := f.svc.PreviewInvite(t.Context(), fresh); pv != nil || err != nil {
+		t.Errorf("forced link with no owner: %+v %v", pv, err)
+	}
+	boot, _, _ := f.svc.Bootstrap(t.Context(), f.room, false)
+	if pv, err := f.svc.PreviewInvite(t.Context(), boot); pv != nil || err != nil {
+		t.Errorf("unforced bootstrap: %+v %v", pv, err)
+	}
+	owner, err := f.svc.Redeem(t.Context(), Redemption{Token: boot, Name: "Olive", Avatar: "bolt:teal"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pv, err := f.svc.PreviewInvite(t.Context(), f.invite(owner.Principal, f.room, rules.RoleListener)); pv != nil || err != nil {
+		t.Errorf("guest invite: %+v %v", pv, err)
+	}
+	forced, _, _ := f.svc.Bootstrap(t.Context(), f.room, true)
+	for range 2 {
+		rec := f.do(http.MethodPost, "/api/join/preview", "", `{"token":"`+forced+`"}`)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"signInAs":{"userId":"`+owner.Principal.UserID+`","name":"Olive","avatar":"bolt:teal"}`) {
+			t.Fatalf("preview = %d %s", rec.Code, rec.Body)
+		}
+	}
+	rec := f.do(http.MethodPost, "/api/join", "", `{"token":"`+forced+`","name":"Olive","as":""}`)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"avatar":"bolt:teal"`) || !strings.Contains(rec.Body.String(), `"userId":"`+owner.Principal.UserID+`"`) {
+		t.Fatalf("join = %d %s", rec.Code, rec.Body)
+	}
+	if rec := f.do(http.MethodPost, "/api/join/preview", "", `{"token":"`+forced+`"}`); rec.Code != http.StatusOK || rec.Body.String() != "{}\n" {
+		t.Errorf("used link preview = %d %q", rec.Code, rec.Body)
+	}
+}
+
 func TestInviteRolesAndCaps(t *testing.T) {
 	f := newFixture(t)
 	owner, _ := f.owner()

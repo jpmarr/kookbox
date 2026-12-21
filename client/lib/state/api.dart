@@ -623,6 +623,19 @@ class KookboxApi {
     );
   }
 
+  /// The owner a forced owner link signs in as; null for any other link.
+  Future<HandoffPreview?> previewInvite(String token) async {
+    final b = (await _call('POST', '/api/join/preview', {'token': token})).body;
+    if (b['signInAs'] case final Map<String, Object?> o) {
+      return HandoffPreview(
+        userId: o['userId'] as String? ?? '',
+        name: o['name'] as String? ?? '',
+        avatar: o['avatar'] as String?,
+      );
+    }
+    return null;
+  }
+
   /// Null when the server has passkeys off.
   Future<PasskeyCeremony?> beginPasskeySignIn() async {
     final res = await _call('POST', '/api/passkey/begin', const {}, const {

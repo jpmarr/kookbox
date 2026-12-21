@@ -122,6 +122,29 @@ func (s *Service) servePreviewHandoff(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, pv)
 }
 
+func (s *Service) servePreviewInvite(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.openRoute(w, r, s.previews); !ok {
+		return
+	}
+	var body struct {
+		Token string `json:"token"`
+	}
+	if err := decode(w, r, &body); err != nil {
+		s.fail(w, err)
+		return
+	}
+	pv, err := s.PreviewInvite(r.Context(), body.Token)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	out := map[string]any{}
+	if pv != nil {
+		out["signInAs"] = pv
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 func (s *Service) serveRedeemHandoff(w http.ResponseWriter, r *http.Request) {
 	who, ok := s.openRoute(w, r, s.handoffs)
 	if !ok {

@@ -80,6 +80,7 @@ type Service struct {
 	pictureSlot   chan struct{}
 	claims        *limiter
 	handoffs      *limiter
+	previews      *limiter
 	passkeyLogins *limiter
 }
 
@@ -98,6 +99,7 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 		failures:  newLimiter(30, 10), joins: newLimiter(10, 5), actions: newLimiter(60, 20), claims: newLimiter(60, 30), handoffs: newLimiter(20, 10),
 		pictureSlot:   make(chan struct{}, 2),
 		passkeyLogins: newLimiter(20, 10),
+		previews:      newLimiter(60, 30),
 	}
 	if !cfg.DisablePasskeys {
 		var err error
