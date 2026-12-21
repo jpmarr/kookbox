@@ -46,6 +46,12 @@ class VisualBrowser implements Browser {
   void writeSetting(String key, String? value) {}
 
   @override
+  String? readSession(String key) => null;
+
+  @override
+  void writeSession(String key, String value) {}
+
+  @override
   bool get passkeysSupported => false;
 
   @override

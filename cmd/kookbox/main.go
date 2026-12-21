@@ -377,6 +377,7 @@ func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway
 		Auth:           authn,
 		Revocations:    revocations,
 		AllowedOrigins: opts.allowedOrigins,
+		BuildID:        web.BuildID(files),
 	})
 	mux.Handle("GET /ws", gw)
 	if opts.art != nil {

@@ -572,6 +572,7 @@ func (sub *subscription) Joined(ok *kookboxv1.JoinRoomResult, e *kookboxv1.Error
 	}
 	res := failure(sub.commandID, e, ok == nil)
 	if res == nil {
+		ok.BuildId = sub.s.g.cfg.BuildID
 		res = &kookboxv1.Result{CommandId: sub.commandID, Outcome: &kookboxv1.Result_JoinRoom{JoinRoom: ok}}
 	}
 	accepted := sub.s.reply(res) && ok != nil

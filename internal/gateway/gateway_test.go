@@ -103,6 +103,15 @@ func TestFiftyClientsReceiveOrderedEvents(t *testing.T) {
 	}
 }
 
+func TestJoinCarriesBuildID(t *testing.T) {
+	_, url := newServer(t, Config{Hub: fakeHub{"r1": newFakeRoom("r1")}, BuildID: "b42"})
+	c := mustDial(t, userURL(url, "u1"))
+	c.join("j", "r1", "", 0)
+	if got := c.result().GetJoinRoom().GetBuildId(); got != "b42" {
+		t.Fatalf("build id = %q, want b42", got)
+	}
+}
+
 func TestResumeCursor(t *testing.T) {
 	room := newFakeRoom("r1")
 	for range 10 {

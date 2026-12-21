@@ -353,6 +353,16 @@ final fragmentWatcherProvider = Provider<void>((ref) {
   ref.onDispose(sub.cancel);
 });
 
+const _reloadedForKey = 'kookbox.reloadedForBuild';
+
+/// Reloads at most once per [serverBuild] in this tab, so a reload that
+/// still gets the old client leaves the "new version" prompt instead of looping.
+void reloadForBuild(Browser browser, String serverBuild) {
+  if (browser.readSession(_reloadedForKey) == serverBuild) return;
+  browser.writeSession(_reloadedForKey, serverBuild);
+  browser.reload();
+}
+
 class Room extends Notifier<RoomView> {
   Room(this.roomId);
 
@@ -375,6 +385,7 @@ class Room extends Notifier<RoomView> {
       authenticate: _authenticate,
       onChange: _onChange,
       onJoined: _onJoined,
+      onNewBuild: (build) => reloadForBuild(browser, build),
       wakeups: browser.wakeups,
       pageHides: browser.pageHides,
     );

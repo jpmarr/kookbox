@@ -82,6 +82,8 @@ class RoomConnection {
     required this.authenticate,
     required this.onChange,
     this.onJoined,
+    this.onNewBuild,
+    this.buildId = clientBuildId,
     Stream<void>? wakeups,
     Stream<void>? pageHides,
     Backoff? backoff,
@@ -103,6 +105,8 @@ class RoomConnection {
   final void Function(RoomView) onChange;
 
   final void Function()? onJoined;
+  final void Function(String serverBuild)? onNewBuild;
+  final String buildId;
   final Duration timeout;
 
   /// Longer than the server's own 10s budget, so a slow answer isn't taken for a dead link.
@@ -298,6 +302,14 @@ class RoomConnection {
     switch (res.whichOutcome()) {
       case Result_Outcome.joinRoom:
         final j = res.joinRoom;
+        if (buildId.isNotEmpty &&
+            j.buildId.isNotEmpty &&
+            j.buildId != buildId) {
+          _set(LinkStatus.reloadRequired);
+          t.close();
+          onNewBuild?.call(j.buildId);
+          return;
+        }
         _joinTarget = j.seq;
         onJoined?.call();
         _checkSession();
