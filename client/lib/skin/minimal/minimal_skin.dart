@@ -531,11 +531,14 @@ class MinimalSkin extends Skin {
               folded(
                 c,
                 extras(
-                  StarRater(
-                    value: rating,
-                    onRate: d.onRate,
-                    colour: t.color(Tk.onSurface),
-                    emptyColour: t.color(Tk.muted),
+                  Padding(
+                    padding: EdgeInsets.only(top: u),
+                    child: StarRater(
+                      value: rating,
+                      onRate: d.onRate,
+                      colour: t.color(Tk.onSurface),
+                      emptyColour: t.color(Tk.muted),
+                    ),
                   ),
                 ),
               ),
