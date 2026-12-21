@@ -714,11 +714,11 @@ class NeoGelQueueTile extends StatelessWidget {
     final muted = glassWhite(t, .55);
     final dim = played ? .5 : 1.0;
     final faded = (d.skipping ? .4 : 1) * dim;
-    final surface = d.part.surface;
+    final tiled = d.part.surface && !played;
     final panel = GlassPanel(
       radius: t.number(Tk.radiusTile),
-      fill: surface ? (.06 + .06 * glow) * dim : 0,
-      rim: surface ? (.08 + .3 * glow) * dim : 0,
+      fill: tiled ? .06 + .06 * glow : 0,
+      rim: tiled ? .08 + .3 * glow : 0,
       padding: EdgeInsets.fromLTRB(6, played ? 4 : 6, 10, played ? 4 : 6),
       child: d.part == TilePart.surface
           ? const SizedBox.expand()
@@ -819,7 +819,7 @@ class NeoGelQueueTile extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(t.number(Tk.radiusTile)),
-          boxShadow: glow > 0 && surface
+          boxShadow: glow > 0 && tiled
               ? [
                   BoxShadow(
                     color: t.color(Tk.accent).withValues(alpha: .5 * glow),
