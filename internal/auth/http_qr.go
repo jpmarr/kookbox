@@ -123,7 +123,7 @@ func (s *Service) servePreviewHandoff(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) servePreviewInvite(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.openRoute(w, r, s.handoffs); !ok {
+	if _, ok := s.openRoute(w, r, s.previews); !ok {
 		return
 	}
 	var body struct {
