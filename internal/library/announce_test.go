@@ -52,13 +52,13 @@ func nextAdditions(t *testing.T, ch <-chan Additions, within time.Duration) (Add
 }
 
 func TestAnnouncerWaitsForQuiet(t *testing.T) {
-	a := released(80*time.Millisecond, time.Hour)
+	a := released(200*time.Millisecond, time.Hour)
 	defer a.stop()
 	for range 4 {
 		a.add(map[int64]AlbumDelta{1: gain(1, "Album", "Artist")})
 		time.Sleep(30 * time.Millisecond)
 	}
-	if got, ok := nextAdditions(t, a.out, 40*time.Millisecond); ok {
+	if got, ok := nextAdditions(t, a.out, 100*time.Millisecond); ok {
 		t.Fatalf("announced before quiet: %+v", got)
 	}
 	got, ok := nextAdditions(t, a.out, time.Second)
