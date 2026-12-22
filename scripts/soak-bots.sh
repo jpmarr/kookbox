@@ -71,5 +71,8 @@ if grep -nE 'WARNING: DATA RACE|^panic:|room handler panicked|room handler faile
 	echo "soak-bots: FAIL: server log shows a race, panic or room handler failure"
 	status=1
 fi
-[ "$status" -eq 0 ] || tail -n 50 "$out/server.log"
+if [ "$status" -ne 0 ]; then
+	grep -n 'level=ERROR' "$out/server.log" | tail -n 20 || true
+	tail -n 50 "$out/server.log"
+fi
 exit "$status"

@@ -63,13 +63,17 @@ type fakeSource struct {
 
 func (f *fakeSource) ID() string { return f.id }
 
-func (f *fakeSource) Search(_ context.Context, _ source.Query, p source.Page) (source.Results, error) {
+func (f *fakeSource) Search(ctx context.Context, _ source.Query, p source.Page) (source.Results, error) {
 	f.mu.Lock()
 	f.got = append(f.got, p)
 	f.calls++
 	f.mu.Unlock()
 	if f.wait > 0 {
-		<-time.After(f.wait)
+		select {
+		case <-time.After(f.wait):
+		case <-ctx.Done():
+			return source.Results{}, ctx.Err()
+		}
 	}
 	return f.res, f.err
 }
@@ -241,6 +245,38 @@ func TestMergedSearchAcceptanceBudget(t *testing.T) {
 	}
 	if got := groupSummary(out); !slices.Equal(got, []string{"library:OK 1", "subsonic:home:TIMED_OUT"}) {
 		t.Fatalf("groups %v", got)
+	}
+}
+
+func TestLibrarySearchIsNotCutOffByTheRemoteBudget(t *testing.T) {
+	lib := &fakeLibrary{wait: 200 * time.Millisecond, res: source.Results{Tracks: []source.Track{{Ref: source.TrackRef{Source: "local", ID: "1"}}}}}
+	s := testSearcher(lib)
+	s.budget = 50 * time.Millisecond
+	for _, src := range []string{"", "library", "local"} {
+		out, e := s.Search(t.Context(), auth.Principal{}, "main", &kookboxv1.Search{Query: "x", Source: src})
+		if e != nil || len(out.GetTracks()) != 1 {
+			t.Fatalf("source %q: %v %v", src, out, e)
+		}
+	}
+}
+
+func TestCancelledLibrarySearchIsNotInternal(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	_, e := testSearcher(&fakeLibrary{wait: time.Second}).Search(ctx, auth.Principal{}, "main", &kookboxv1.Search{Query: "x"})
+	if e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE {
+		t.Fatalf("error %v, want UNAVAILABLE", e)
+	}
+}
+
+func TestRemoteSearchKeepsTheBudget(t *testing.T) {
+	slow := &fakeSource{id: "subsonic:slow", wait: time.Second}
+	s := testSearcher(&fakeLibrary{}, slow)
+	s.budget = 50 * time.Millisecond
+	start := time.Now()
+	_, e := s.Search(t.Context(), auth.Principal{}, "main", &kookboxv1.Search{Query: "x", Source: "subsonic:slow"})
+	if took := time.Since(start); took > 400*time.Millisecond || e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE {
+		t.Fatalf("took %v, error %v", took, e)
 	}
 }
 

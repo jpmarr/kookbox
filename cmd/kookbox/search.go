@@ -84,13 +84,17 @@ func (s *sourceSearcher) Search(ctx context.Context, p auth.Principal, roomSlug 
 	if text == "" && !f.set() {
 		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "empty query")
 	}
-	ctx, cancel := context.WithTimeout(ctx, cmp.Or(s.budget, searchBudget))
-	defer cancel()
+	merged := q.GetMerged() && q.GetSource() == ""
+	if src := q.GetSource(); merged || (src != "" && src != libraryGroup && src != library.Source) {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, cmp.Or(s.budget, searchBudget))
+		defer cancel()
+	}
 	var e *kookboxv1.Error
 	if f.ratings, e = s.ratings(ctx, p, f.filter, q.GetRatedBy()); e != nil {
 		return nil, e
 	}
-	if q.GetMerged() && q.GetSource() == "" {
+	if merged {
 		return s.merged(ctx, roomSlug, text, f), nil
 	}
 	return s.single(ctx, roomSlug, text, f, q)
@@ -119,6 +123,8 @@ func (s *sourceSearcher) single(ctx context.Context, roomSlug, text string, f li
 	g := s.search(ctx, src, text, f, playable, int(q.GetPage()), int(q.GetPageSize()))
 	switch {
 	case g.status == kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_OK:
+	case src == libraryGroup && g.status == kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_TIMED_OUT:
+		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "search took too long, try again")
 	case src == libraryGroup:
 		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INTERNAL, "search failed")
 	default:
