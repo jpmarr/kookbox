@@ -418,9 +418,6 @@ func TestArt(t *testing.T) {
 
 func fakeFFmpeg(t *testing.T) (bin, argsFile string) {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("fake ffmpeg is a shell script")
-	}
 	dir := t.TempDir()
 	argsFile = filepath.Join(dir, "args")
 	bin = filepath.Join(dir, "ffmpeg")
@@ -432,8 +429,8 @@ func fakeFFmpeg(t *testing.T) (bin, argsFile string) {
 }
 
 func TestOpenStreamsIntoDecoder(t *testing.T) {
-	if _, err := exec.LookPath("sh"); err != nil {
-		t.Skip("no sh")
+	if _, err := exec.LookPath("sh"); err != nil || runtime.GOOS == "windows" {
+		t.Skip("fake ffmpeg is a shell script")
 	}
 	f, srv := newFake(t, extAPIKey, extFormPost, "transcodeOffset")
 	f.handlers["stream"] = func(w http.ResponseWriter, _ url.Values) {

@@ -97,7 +97,7 @@ Releases: pushing a tag `vX.Y.Z` (or `vX.Y.Z-rc.N` for a prerelease) builds the 
 
 ## Linux
 
-Run the release binary under systemd with [`deploy/systemd/kookbox.service`](deploy/systemd/kookbox.service): install ffmpeg (`apt install ffmpeg`), copy the binary to `/usr/local/bin/kookbox`, and set `KOOKBOX_MUSIC` (and `TZ`) in the unit. Then `sudo cp deploy/systemd/kookbox.service /etc/systemd/system/ && sudo systemctl enable --now kookbox`, and `journalctl -u kookbox` shows the first-boot owner link. The database goes in `/var/lib/kookbox`. The unit runs kookbox as a throwaway user (`DynamicUser`), so the music folder must be world-readable. The sound-card sink also needs `SupplementaryGroups=audio`.
+Run the release binary under systemd with [`deploy/systemd/kookbox.service`](deploy/systemd/kookbox.service) ([on GitHub](https://github.com/jpmarr/kookbox/blob/master/deploy/systemd/kookbox.service)): install ffmpeg (`apt install ffmpeg`), copy the binary to `/usr/local/bin/kookbox`, and set `KOOKBOX_MUSIC` (and `TZ`) in the unit. Save it as `/etc/systemd/system/kookbox.service`, then run `sudo systemctl enable --now kookbox`, and `journalctl -u kookbox` shows the first-boot owner link. The database goes in `/var/lib/kookbox`. The unit runs kookbox as a throwaway user (`DynamicUser`), so the music folder must be world-readable. The sound-card sink also needs `SupplementaryGroups=audio`.
 
 ## Windows
 
