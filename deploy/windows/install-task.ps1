@@ -11,7 +11,7 @@ foreach ($f in $exe, $launcher) {
 $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 
 Stop-ScheduledTask -TaskName kookbox -ErrorAction SilentlyContinue
-Get-Process kookbox -ErrorAction SilentlyContinue | Where-Object Path -eq $exe | Stop-Process
+Get-Process kookbox -ErrorAction SilentlyContinue | Where-Object Path -eq $exe | Stop-Process -Force
 
 $trigger = New-ScheduledTaskTrigger -AtStartup
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType S4U
