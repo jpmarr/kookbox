@@ -36,6 +36,18 @@ jobs:
       - run: make test-timing
       - run: make lint-go lint-ci
 
+  go-windows:
+    runs-on: windows-latest
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - run: choco install ffmpeg -y --no-progress
+      - run: go vet ./...
+      - run: go test ./...
+
   navidrome:
     runs-on: ubuntu-latest
     steps:

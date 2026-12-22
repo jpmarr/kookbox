@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -428,8 +429,8 @@ func fakeFFmpeg(t *testing.T) (bin, argsFile string) {
 }
 
 func TestOpenStreamsIntoDecoder(t *testing.T) {
-	if _, err := exec.LookPath("sh"); err != nil {
-		t.Skip("no sh")
+	if _, err := exec.LookPath("sh"); err != nil || runtime.GOOS == "windows" {
+		t.Skip("fake ffmpeg is a shell script")
 	}
 	f, srv := newFake(t, extAPIKey, extFormPost, "transcodeOffset")
 	f.handlers["stream"] = func(w http.ResponseWriter, _ url.Values) {

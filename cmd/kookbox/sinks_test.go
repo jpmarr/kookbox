@@ -31,6 +31,9 @@ func TestParseSinks(t *testing.T) {
 			"party": {snap("a:3", "a:1705", "kookbox"), {kind: "soundcard"}},
 		},
 	} {
+		if runtime.GOOS == "windows" && strings.Contains(in, "soundcard") {
+			continue
+		}
 		got, err := parseSinks(in)
 		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("parseSinks(%q) = %+v, %v; want %+v", in, got, err, want)
@@ -59,6 +62,9 @@ func TestParseSinksErrors(t *testing.T) {
 		"main=snapcast://h a=snapcast://h:4953":                     "rooms main and a both use",
 		"main=soundcard: b=soundcard:":                              "both use soundcard",
 	} {
+		if runtime.GOOS == "windows" && strings.Contains(in, "soundcard") {
+			continue
+		}
 		_, err := parseSinks(in)
 		if err == nil || !strings.Contains(err.Error(), wantErr) {
 			t.Errorf("parseSinks(%q) = %v, want %q", in, err, wantErr)

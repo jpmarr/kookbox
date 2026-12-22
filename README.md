@@ -27,7 +27,7 @@ On first start, open the owner link it prints, on this computer. The log also na
 | `make test` | Go tests (with `-race`) and Flutter tests |
 | `make lint` | go vet, golangci-lint, buf lint/format, flutter analyze, dart format, actionlint |
 | `make gen` / `make check-gen` | Regenerate the protobuf code for Go and Dart / fail if it is stale |
-| `make cross` | Static linux/amd64, linux/arm64, darwin/arm64 and darwin/amd64 binaries (needs `make client embed` first) |
+| `make cross` | Static linux/amd64, linux/arm64, darwin/arm64, darwin/amd64 and windows/amd64 binaries (needs `make client embed` first) |
 | `make docker` / `make docker-smoke` | Build the image for this machine as `kookbox:local` / and check it runs (health, uid, ffmpeg, backup) |
 | `make docker-multi` | Build the linux/amd64 + linux/arm64 image without loading it |
 | `make smoke` | Build, start the binary and check it serves the client |
@@ -94,7 +94,27 @@ Then open http://localhost:8080. The compose file builds the image from this che
 - Set `KOOKBOX_LAN_IP=<this computer's LAN IP>` in `deploy/.env`, because inside a container kookbox can't see that address. Phones then join at `http://<that IP>:8080`. If you changed the host side of `KOOKBOX_PORT`, set `KOOKBOX_JOIN_URL=http://<LAN IP>:<port>` instead. An older `deploy/.env` with `KOOKBOX_JOIN_URL=http://<LAN IP>:8080` keeps working, but swap it for `KOOKBOX_LAN_IP`, or the QR will never switch to built-in https.
 - Built-in https is on by default once `KOOKBOX_LAN_IP` is set, on the `8443:8443` port in `deploy/docker-compose.yml`. Keep both sides 8443. The certificate and the name's credentials live in the `kookbox-data` volume. See [docs/guides/https.md](docs/guides/https.md).
 
-Releases: pushing a tag `vX.Y.Z` (or `vX.Y.Z-rc.N` for a prerelease) builds the client, embeds it, and attaches static linux/darwin binaries with `SHA256SUMS` to a GitHub release. It also pushes the multi-arch image to GHCR, tagged `X.Y.Z`, `X.Y` and `latest`; prereleases get only `X.Y.Z-rc.N`. Running the workflow by hand builds everything without publishing. The first push creates the GHCR package as private, and the repository owner makes it public in the package settings.
+Releases: pushing a tag `vX.Y.Z` (or `vX.Y.Z-rc.N` for a prerelease) builds the client, embeds it, and attaches static linux/darwin binaries (`.tar.gz`) and a windows/amd64 `.zip` with `SHA256SUMS` to a GitHub release. It also pushes the multi-arch image to GHCR, tagged `X.Y.Z`, `X.Y` and `latest`; prereleases get only `X.Y.Z-rc.N`. Running the workflow by hand builds everything without publishing. The first push creates the GHCR package as private, and the repository owner makes it public in the package settings.
+
+## Linux
+
+Run the release binary under systemd with [`deploy/systemd/kookbox.service`](deploy/systemd/kookbox.service) ([on GitHub](https://github.com/jpmarr/kookbox/blob/master/deploy/systemd/kookbox.service)): install ffmpeg (`apt install ffmpeg`), copy the binary to `/usr/local/bin/kookbox`, and set `KOOKBOX_MUSIC` (and `TZ`) in the unit. Save it as `/etc/systemd/system/kookbox.service`, then run `sudo systemctl enable --now kookbox`, and `journalctl -u kookbox` shows the first-boot owner link. The database goes in `/var/lib/kookbox`. The unit runs kookbox as a throwaway user (`DynamicUser`), so the music folder must be world-readable. The sound-card sink also needs `SupplementaryGroups=audio`.
+
+## Windows
+
+Download `kookbox_<version>_windows_amd64.zip` (it also runs on Windows on Arm) and check it against `SHA256SUMS` (`Get-FileHash kookbox_<version>_windows_amd64.zip`). Then:
+
+1. Install ffmpeg so that `ffmpeg` and `ffprobe` are on `PATH`, e.g. `winget install Gyan.FFmpeg`, then open a new terminal.
+2. Start it from PowerShell with an absolute data folder. The default, `data`, is relative to wherever you start it:
+   ```powershell
+   $env:KOOKBOX_DATA = "$env:LOCALAPPDATA\kookbox"
+   $env:KOOKBOX_MUSIC = "$env:USERPROFILE\Music"
+   .\kookbox.exe
+   ```
+   `%LOCALAPPDATA%` is private to your Windows account. Keep the data folder there, because kookbox can't check Windows permissions on the Spotify `secret.key` the way it does on Linux and macOS.
+3. When Windows Defender Firewall asks, allow kookbox on **Private networks**, or phones on your Wi-Fi can't join. Your network must be set to Private.
+
+There is no sound-card sink or Windows service yet: kookbox runs in a console window and plays through the browser stream or Snapcast.
 
 ## Backups
 

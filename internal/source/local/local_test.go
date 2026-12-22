@@ -216,7 +216,11 @@ func TestOpenDecodesPCM(t *testing.T) {
 	_, st, root := setup(t)
 	src := New(st, ffmpeg)
 	encodeSine(t, ffmpeg, filepath.Join(root, "A", "B", "tone.flac"), 2)
-	encodeSine(t, ffmpeg, filepath.Join(root, "A", "B", "tone:colon.mp3"), 2)
+	colon := "tone:colon.mp3"
+	if runtime.GOOS == "windows" {
+		colon = "tone-colon.mp3"
+	}
+	encodeSine(t, ffmpeg, filepath.Join(root, "A", "B", colon), 2)
 	scanAll(t, st, root)
 	ctx := t.Context()
 	res, err := src.Search(ctx, source.Query{Text: "tone"}, source.Page{Limit: 5})

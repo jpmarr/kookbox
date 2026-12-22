@@ -154,20 +154,22 @@ func lanCands() []lanCand {
 		addrs, _ := iface.Addrs()
 		for _, a := range addrs {
 			if p, err := netip.ParsePrefix(a.String()); err == nil && p.Addr().Is4() && p.Addr().IsPrivate() {
-				cands = append(cands, lanCand{prefix: p, iface: iface.Name, wifi: isWiFi(iface.Name)})
+				cands = append(cands, lanCand{prefix: p, iface: iface.Name, wifi: isWiFi(iface)})
 			}
 		}
 	}
 	return cands
 }
 
-func isWiFi(iface string) bool {
+func isWiFi(iface net.Interface) bool {
 	switch runtime.GOOS {
 	case "darwin":
-		return macWiFi()[iface]
+		return macWiFi()[iface.Name]
 	case "linux":
-		_, err := os.Stat("/sys/class/net/" + iface + "/wireless")
+		_, err := os.Stat("/sys/class/net/" + iface.Name + "/wireless")
 		return err == nil
+	case "windows":
+		return winWiFi(iface.Index)
 	}
 	return false
 }

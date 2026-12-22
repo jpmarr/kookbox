@@ -83,7 +83,11 @@ jobs:
             cp README.md "$stage/"
             tar -czf "dist/kookbox_${VERSION}_${os}_${arch}.tar.gz" -C "$stage" kookbox README.md
           done
-          (cd dist && sha256sum ./*.tar.gz | sed 's| \./| |' >SHA256SUMS)
+          stage=$(mktemp -d)
+          cp bin/kookbox-windows-amd64.exe "$stage/kookbox.exe"
+          cp README.md "$stage/"
+          (cd "$stage" && zip -q "$GITHUB_WORKSPACE/dist/kookbox_${VERSION}_windows_amd64.zip" kookbox.exe README.md)
+          (cd dist && sha256sum ./*.tar.gz ./*.zip | sed 's| \./| |' >SHA256SUMS)
           cat dist/SHA256SUMS
       - uses: actions/upload-artifact@v7.0.2
         with:
