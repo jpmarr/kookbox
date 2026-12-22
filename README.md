@@ -53,6 +53,7 @@ Configuration (environment):
 | `KOOKBOX_DEV_PROXY` | – | Serve the client from a `flutter run` web server instead of the embedded build |
 | `KOOKBOX_PPROF_ADDR` | – | Serve the goroutine and heap profiles (`/debug/pprof/goroutine`, `/debug/pprof/heap`) on this separate address, e.g. `127.0.0.1:6060`. No authentication: keep it on loopback |
 | `KOOKBOX_SINKS` | – | Extra outputs for room streams, `;`-separated `<room>=<sink>`: `snapcast://host[:4953][?control=host:1705\|off&stream=kookbox]` or `soundcard:[device]` (ALSA name on Linux, e.g. `plughw:1,0`; AudioToolbox device index on macOS). See [Snapcast](#snapcast) |
+| `KOOKBOX_CAPTURE` | – | Live audio input per room, `;`-separated `<room>=<format>:<device>` (an ffmpeg input device). Mixed into the room stream while the room plays tracks on a device. See [Capture input](#capture-input) |
 | `KOOKBOX_SUBSONIC` | – | Navidrome/OpenSubsonic servers, comma-separated `<name>=<base URL>` (e.g. `home=http://nas.lan:4533`). Each becomes the source `subsonic:<name>` |
 | `KOOKBOX_SUBSONIC_<NAME>_API_KEY` | – | Required per server: an API key from Navidrome's **Players & API keys** menu. Or `…_API_KEY_FILE` to read it from a file. It is removed from the environment at startup and never sent to browsers |
 | `KOOKBOX_SUBSONIC_<NAME>_FORMAT` | `raw` | Optional stream format to ask the server for (`raw` = original file, or e.g. `mp3`, `opus`). With a bitrate cap and no format, the server picks the format |
@@ -120,6 +121,22 @@ Spotify plays on the host's own Spotify Connect device (the desktop app, a speak
 **Back up `secret.key` together with `kookbox.db`.** The key seals the Spotify token stored in the database. If they are separated, or the key is lost, Kookbox can't read the token and the owner must link Spotify again; nothing else is affected. Kookbox refuses to start if `secret.key` is damaged or readable by other users, rather than silently replacing it.
 
 A link lasts 180 days, and Spotify account reminds you to link again before it expires. Spotify tracks always start after a hard cut, never crossfaded. Rooms marked **Venue or commercial use** cannot use Spotify. Requested Spotify tracks join the library but never play in the background shuffle.
+
+## Capture input
+
+A room can take live audio from a loopback device, line-in or sound-card input. While the room plays a track on a device (a Spotify Connect device, for example), kookbox captures that input with ffmpeg and plays it into the room stream. Browser speakers, Snapcast and sound-card sinks then hear it, and the timing stays lined up as for any other track. The rest of the time the input is closed.
+
+```sh
+KOOKBOX_CAPTURE="main=avfoundation::BlackHole 2ch"     # macOS: BlackHole, by name or index (ffmpeg -f avfoundation -list_devices true -i "")
+KOOKBOX_CAPTURE="main=pulse:kookbox.monitor"            # Linux: a PulseAudio/PipeWire monitor source (pactl list short sources)
+KOOKBOX_CAPTURE="main=alsa:hw:Loopback,1"               # Linux: the ALSA loopback module
+KOOKBOX_CAPTURE="main=dshow:audio=CABLE Output (VB-Audio Virtual Cable)"   # Windows: ffmpeg -list_devices true -f dshow -i dummy
+```
+
+- Leave the device's own volume at 100%. The room's volume control sets the stream's level.
+- Everything that reaches the captured input is mixed in, so route only the app you mean to capture.
+- If the input fails, kookbox logs it and retries every 2 s.
+- You are responsible for having the right to capture and redistribute whatever you route into this input.
 
 ## Snapcast
 

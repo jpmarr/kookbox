@@ -3,12 +3,14 @@ package main
 import (
 	"context"
 	"fmt"
+	"iter"
 	"log/slog"
 	"net"
 	"net/netip"
 	"net/url"
 	"os"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -151,8 +153,9 @@ func startSinks(ctx context.Context, specs []sinkSpec, ffmpeg string, subscribe 
 	}
 }
 
-func warnUnknownSinkRooms(ctx context.Context, logger *slog.Logger, st *store.Store, sinks roomSinks) {
-	if len(sinks) == 0 {
+func warnUnknownRooms(ctx context.Context, logger *slog.Logger, st *store.Store, env string, slugs iter.Seq[string]) {
+	named := slices.Collect(slugs)
+	if len(named) == 0 {
 		return
 	}
 	rooms, err := st.ListRooms(ctx)
@@ -163,9 +166,9 @@ func warnUnknownSinkRooms(ctx context.Context, logger *slog.Logger, st *store.St
 	for _, r := range rooms {
 		known[r.Slug] = true
 	}
-	for slug := range sinks {
+	for _, slug := range named {
 		if !known[slug] {
-			logger.Warn("KOOKBOX_SINKS names a room that does not exist", "room", slug)
+			logger.Warn(env+" names a room that does not exist", "room", slug)
 		}
 	}
 }

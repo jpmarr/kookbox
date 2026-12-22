@@ -16,12 +16,15 @@ import (
 	"github.com/jpmarr/kookbox/internal/source"
 )
 
-// Input is what ffmpeg reads: a file path, or a stream piped to its stdin.
+// Input is what ffmpeg reads: a file path, a stream piped to its stdin, or a capture device read with the
+// demuxer DeviceFormat (e.g. avfoundation, pulse, dshow).
 // Formats, when set, restricts ffmpeg to those demuxers and to the input's own protocol.
 type Input struct {
-	Path    string
-	Stream  io.ReadCloser
-	Formats string
+	Path         string
+	Stream       io.ReadCloser
+	Device       string
+	DeviceFormat string
+	Formats      string
 }
 
 // Decoder is a running ffmpeg producing PCM on Read. Close kills and reaps it.
@@ -42,8 +45,11 @@ type Decoder struct {
 
 // Start runs ffmpeg on in, beginning offset into the audio. It takes ownership of in.Stream.
 func Start(ctx context.Context, ffmpeg string, in Input, offset time.Duration) (*Decoder, error) {
-	if (in.Path == "") == (in.Stream == nil) {
-		return nil, errors.New("decode: want exactly one of Path or Stream")
+	if n := btoi(in.Path != "") + btoi(in.Stream != nil) + btoi(in.Device != ""); n != 1 {
+		return nil, errors.New("decode: want exactly one of Path, Stream or Device")
+	}
+	if (in.Device == "") != (in.DeviceFormat == "") {
+		return nil, errors.New("decode: a Device needs a DeviceFormat")
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	cmd := exec.CommandContext(ctx, ffmpeg, args(in, offset)...)
@@ -94,11 +100,14 @@ func args(in Input, offset time.Duration) []string {
 		}
 		a = append(a, "-protocol_whitelist", proto, "-format_whitelist", in.Formats)
 	}
-	if in.Stream != nil {
+	switch {
+	case in.Device != "":
+		a = append(a, "-f", in.DeviceFormat, "-i", in.Device)
+	case in.Stream != nil:
 		// Input-side seeking on a pipe lands short; seeking on the output decodes and discards exactly.
 		a = append(a, "-i", "pipe:0")
 		a = append(a, seek...)
-	} else {
+	default:
 		a = append(a, seek...)
 		a = append(a, "-i", "file:"+in.Path)
 	}
@@ -182,3 +191,10 @@ func (d *Decoder) PID() int { return d.cmd.Process.Pid }
 
 // Reaped reports whether ffmpeg has been waited for.
 func (d *Decoder) Reaped() bool { return d.cmd.ProcessState != nil }
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}

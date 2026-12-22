@@ -125,7 +125,7 @@ func TestRoomPlayerFeedsSinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	factory := mixerPlayers(t.Context(), discard(), mixer.NewStreams(), nil, filepath.Join(t.TempDir(), "no-ffmpeg"), 0, sinks)
+	factory := mixerPlayers(t.Context(), discard(), mixer.NewStreams(), nil, filepath.Join(t.TempDir(), "no-ffmpeg"), 0, sinks, nil)
 	_, stop, err := factory("r", func(room.PlayerEvent) {})
 	if err != nil {
 		t.Fatal(err)

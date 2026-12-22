@@ -258,6 +258,39 @@ func TestFormatsArgs(t *testing.T) {
 	}
 }
 
+func TestDeviceArgs(t *testing.T) {
+	got := strings.Join(args(Input{Device: ":BlackHole 2ch", DeviceFormat: "avfoundation"}, 0), " ")
+	if !strings.Contains(got, "-f avfoundation -i :BlackHole 2ch -map 0:a:0") {
+		t.Errorf("device args: %s", got)
+	}
+}
+
+func TestDeviceInput(t *testing.T) {
+	ffmpeg := ffmpegOrSkip(t)
+	d, err := Start(t.Context(), ffmpeg, Input{Device: "sine=f=440:d=0.5", DeviceFormat: "lavfi"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	n, err := io.Copy(io.Discard, d)
+	if err != nil || n < 40000 {
+		t.Fatalf("read %d bytes, err %v", n, err)
+	}
+}
+
+func TestInputNeedsOneKind(t *testing.T) {
+	for name, in := range map[string]Input{
+		"none":        {},
+		"two":         {Path: "/a", Device: "x", DeviceFormat: "lavfi"},
+		"no format":   {Device: "x"},
+		"format only": {Path: "/a", DeviceFormat: "lavfi"},
+	} {
+		if _, err := Start(t.Context(), "ffmpeg", in, 0); err == nil {
+			t.Errorf("%s: want an error", name)
+		}
+	}
+}
+
 type closedPipeReader struct{ r io.Reader }
 
 func (c closedPipeReader) Read(p []byte) (int, error) {

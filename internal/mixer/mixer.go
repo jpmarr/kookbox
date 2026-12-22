@@ -80,12 +80,14 @@ const (
 	cmdSkip
 	cmdPause
 	cmdResume
+	cmdInput
 )
 
 type command struct {
-	kind cmdKind
-	deck *deck
-	item string
+	kind  cmdKind
+	deck  *deck
+	input *input
+	item  string
 }
 
 // Mixer plays a room's items as one paced stream: Cue the next item, Skip, Pause and Resume, and serve listeners over HTTP.
@@ -110,6 +112,7 @@ type Mixer struct {
 	current  *deck
 	cue      *deck
 	fading   []*deck
+	input    *input
 	paused   bool
 
 	events  *eventQueue
@@ -170,6 +173,21 @@ func (m *Mixer) Cue(it *Item) {
 	m.cmds = append(m.cmds, command{kind: cmdCue, deck: d})
 }
 
+// SetInput mixes a live source into the stream on top of any item, replacing an earlier one; nil stops it.
+// Its Open is called again after a failure until the input is replaced.
+func (m *Mixer) SetInput(it *Item) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		return
+	}
+	var in *input
+	if it != nil {
+		in = startInput(m.ctx, it, &m.decks, m.log)
+	}
+	m.cmds = append(m.cmds, command{kind: cmdInput, input: in})
+}
+
 // Skip ends the current item with a short fade and starts the cue, if any.
 func (m *Mixer) Skip() { m.post(cmdSkip) }
 
@@ -218,6 +236,9 @@ func (m *Mixer) Run(ctx context.Context) error {
 	for _, c := range m.cmds {
 		if c.deck != nil {
 			c.deck.retire()
+		}
+		if c.input != nil {
+			c.input.retire()
 		}
 	}
 	m.cmds = nil
@@ -308,6 +329,11 @@ func (m *Mixer) applyCommands() {
 				m.paused = false
 				m.emit(m.currentEvent(Resumed))
 			}
+		case cmdInput:
+			if m.input != nil {
+				m.input.retire()
+			}
+			m.input = c.input
 		}
 	}
 }
@@ -342,13 +368,22 @@ func (m *Mixer) skip() {
 
 func (m *Mixer) mixBlock(out []byte) {
 	from, to := m.gain, math.Float32frombits(m.target.Load())
-	if m.current == nil && len(m.fading) == 0 {
+	if m.current == nil && len(m.fading) == 0 && m.input == nil {
 		from = to
+	}
+	if m.input != nil {
+		m.input.trim()
 	}
 	for f := range blockFrames {
 		var l, r float32
 		if !m.paused {
 			l, r = m.mixFrame()
+		}
+		if m.input != nil {
+			il, ir := m.input.next()
+			if !m.paused {
+				l, r = l+il, r+ir
+			}
 		}
 		g := from + (to-from)*float32(f+1)/blockFrames
 		l, r = l*g, r*g
@@ -363,6 +398,9 @@ func (m *Mixer) mixBlock(out []byte) {
 	}
 	if m.current != nil {
 		m.current.ring.signal()
+	}
+	if m.input != nil {
+		m.input.ring.signal()
 	}
 }
 

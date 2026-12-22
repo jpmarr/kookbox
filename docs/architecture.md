@@ -99,6 +99,7 @@ The room actor owns a **timeline of segments**. The current segment says which p
 
 - **Stream segment** (local and Subsonic tracks): the mixer decodes and crossfades consecutive stream tracks and encodes one continuous room stream at `/rooms/{id}/stream.mp3`. Browser speakers, Snapcast, and later Chromecast and Sonos all consume this one URL.
 - **Connect segment** (Spotify tracks): the Spotify Connect player tells the host's Spotify device to play the track via the Web API, and the mixer emits silence (or pauses). Boundaries are **hard cuts**: Spotify's terms forbid mixing its audio with other audio. See [music-sources.md](music-sources.md#spotify).
+- A room with a capture input (`KOOKBOX_CAPTURE`) mixes that input into its stream during device segments (`Mixer.SetInput`). Device events are then stamped with stream positions, so the heard timeline covers device tracks too.
 
 Because a networked speaker buffers audio, "now playing" events carry the **stream position** at which a track starts. The `/display` speaker reports its playback offset, so on-screen progress and animations line up with what people actually hear.
 
@@ -116,7 +117,7 @@ The mixer never calls back into the room for work. The room cues the next item a
 - Each item is decoded into its own ring buffer. A cued item starts decoding at once, so a skip doesn't wait for ffmpeg.
 - One goroutine produces 20 ms blocks against the monotonic clock. After a stall it catches up rather than dropping time, so the stream clock (`StreamPos`: 48 kHz sample frames since start) tracks wall time.
 - Transitions are gapless or an equal-power crossfade. The crossfade starts when the outgoing item has reached EOF and has no more than the crossfade length buffered, so durations are never trusted. A skip fades out over 10 ms.
-- Idle, paused or external segments are silence, and the encoder never stops.
+- Idle, paused or external segments are silence (or a room's capture input), and the encoder never stops.
 - Encoding uses one ffmpeg libmp3lame process per room (320 kbps CBR, 48 kHz, no bit reservoir). Every frame is 960 bytes and 1152 samples, and the encoder delay is 1105 samples. If the encoder stalls or dies, it is restarted, every listener is disconnected, and the stream **epoch** is bumped.
 
 **HTTP**

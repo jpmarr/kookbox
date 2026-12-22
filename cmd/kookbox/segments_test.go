@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -420,5 +421,143 @@ func TestSegmentsFollowTheDeviceWithoutEchoingIt(t *testing.T) {
 	defer next.mu.Unlock()
 	if next == d || !next.paused || next.volume != 20 {
 		t.Fatalf("new device paused %v volume %d", next.paused, next.volume)
+	}
+}
+
+type liveFakeStream struct {
+	fakeStream
+	pos   atomic.Int64
+	lives []bool
+}
+
+func (s *liveFakeStream) at(d time.Duration) { s.pos.Store(int64(d)) }
+
+func (s *liveFakeStream) transport(kind room.PlayerEventKind) {
+	s.emit(room.PlayerEvent{Kind: kind, Pos: s.Position(), OnStream: true})
+}
+
+func (s *liveFakeStream) Pause()  { s.transport(room.Paused) }
+func (s *liveFakeStream) Resume() { s.transport(room.Resumed) }
+
+func (s *liveFakeStream) Live(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lives = append(s.lives, on)
+}
+
+func (s *liveFakeStream) Position() time.Duration { return time.Duration(s.pos.Load()) }
+
+func (s *liveFakeStream) liveLog() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return fmt.Sprint(s.lives)
+}
+
+func newLiveSegments(t *testing.T, r *fakeRouter) (room.Player, *liveFakeStream, *recorder) {
+	t.Helper()
+	stream := &liveFakeStream{}
+	inner := func(_ string, emit func(room.PlayerEvent)) (room.Player, func(), error) {
+		stream.emit = emit
+		return stream, func() {}, nil
+	}
+	rec := &recorder{ch: make(chan room.PlayerEvent, 32)}
+	p, stop, err := segmentPlayers(inner, r, 0)("main", rec.emit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(stop)
+	return p, stream, rec
+}
+
+func (r *recorder) next(t *testing.T, kind room.PlayerEventKind, entry string) room.PlayerEvent {
+	t.Helper()
+	select {
+	case ev := <-r.ch:
+		if ev.Kind != kind || ev.EntryID != entry {
+			t.Fatalf("event %+v, want kind %d for %s", ev, kind, entry)
+		}
+		return ev
+	case <-time.After(2 * time.Second):
+		t.Fatalf("no event %d for %s", kind, entry)
+	}
+	return room.PlayerEvent{}
+}
+
+func TestSegmentsCaptureRunsWhileTheDeviceSidePlays(t *testing.T) {
+	r := &fakeRouter{device: "dev"}
+	p, stream, rec := newLiveSegments(t, r)
+	p.Cue(spotifyItem("s"))
+	time.Sleep(20 * time.Millisecond)
+	if got := stream.liveLog(); got != "[true]" {
+		t.Fatalf("live after a device cue: %s", got)
+	}
+	d := r.player(t)
+	d.emit(room.PlayerEvent{Kind: room.Started, EntryID: "s"})
+	rec.want(t, room.Started, "s")
+	p.Cue(spotifyItem("t"))
+	time.Sleep(20 * time.Millisecond)
+	d.emit(room.PlayerEvent{Kind: room.Ended, EntryID: "s"})
+	rec.want(t, room.Ended, "s")
+	d.emit(room.PlayerEvent{Kind: room.Started, EntryID: "t"})
+	rec.want(t, room.Started, "t")
+	p.Cue(localItem("a", time.Minute))
+	time.Sleep(20 * time.Millisecond)
+	if got := stream.liveLog(); got != "[true]" {
+		t.Fatalf("live toggled across device tracks: %s", got)
+	}
+	d.emit(room.PlayerEvent{Kind: room.Ended, EntryID: "t"})
+	rec.want(t, room.Ended, "t")
+	time.Sleep(20 * time.Millisecond)
+	if got := stream.liveLog(); got != "[true false]" {
+		t.Fatalf("live after returning to the stream: %s", got)
+	}
+	if got := fmt.Sprint(stream.log()); got != "[a]" {
+		t.Fatalf("stream cues %s", got)
+	}
+}
+
+func TestSegmentsCaptureTimesDeviceEventsOnTheStream(t *testing.T) {
+	r := &fakeRouter{device: "dev"}
+	p, stream, rec := newLiveSegments(t, r)
+	p.SetVolume(30)
+	p.Cue(spotifyItem("s"))
+	time.Sleep(20 * time.Millisecond)
+	d := r.player(t)
+
+	stream.at(10 * time.Second)
+	d.emit(room.PlayerEvent{Kind: room.Started, EntryID: "s", Elapsed: 2 * time.Second})
+	if ev := rec.next(t, room.Started, "s"); !ev.OnStream || ev.Pos != 10*time.Second || ev.Elapsed != 2*time.Second {
+		t.Fatalf("started %+v", ev)
+	}
+	stream.at(12 * time.Second)
+	p.Pause()
+	if ev := rec.next(t, room.Paused, "s"); ev.Pos != 12*time.Second || ev.Elapsed != 4*time.Second {
+		t.Fatalf("paused %+v", ev)
+	}
+	stream.at(20 * time.Second)
+	p.Resume()
+	if ev := rec.next(t, room.Resumed, "s"); ev.Elapsed != 4*time.Second {
+		t.Fatalf("resumed %+v", ev)
+	}
+	stream.at(21 * time.Second)
+	d.emit(room.PlayerEvent{Kind: room.Ended, EntryID: "s"})
+	if ev := rec.next(t, room.Ended, "s"); !ev.OnStream || ev.Pos != 21*time.Second || ev.Elapsed != 5*time.Second {
+		t.Fatalf("ended %+v", ev)
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.volume != -1 {
+		t.Fatalf("device sent volume %d; the mixer sets the level", d.volume)
+	}
+}
+
+func TestSegmentsWithoutCaptureLeaveDeviceEventsOffTheStream(t *testing.T) {
+	r := &fakeRouter{device: "dev"}
+	p, rec := newTestSegments(t, r, 0)
+	p.Cue(spotifyItem("s"))
+	time.Sleep(20 * time.Millisecond)
+	r.player(t).emit(room.PlayerEvent{Kind: room.Started, EntryID: "s", Elapsed: time.Second})
+	if ev := rec.next(t, room.Started, "s"); ev.OnStream || ev.Pos != 0 {
+		t.Fatalf("started %+v", ev)
 	}
 }

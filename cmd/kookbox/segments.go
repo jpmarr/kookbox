@@ -26,6 +26,12 @@ type devicePlayer interface {
 	Stop()
 }
 
+// liveStream is a stream side that can mix in the room's capture input while the device side plays.
+type liveStream interface {
+	Live(on bool)
+	Position() time.Duration
+}
+
 type deviceRouter interface {
 	Owns(source string) bool
 	Device(ctx context.Context, slug string) (string, error)
@@ -59,6 +65,14 @@ type segmentPlayer struct {
 	volume      int
 	drainGen    int
 	draining    bool
+
+	live   liveStream
+	liveOn bool
+	// clock tracks the device entry's progress against the stream, so events that carry no elapsed time get one.
+	clock struct {
+		pos, elapsed time.Duration
+		running      bool
+	}
 }
 
 func newSegmentPlayer(slug string, devices deviceRouter, handover time.Duration, emit func(room.PlayerEvent)) *segmentPlayer {
@@ -68,6 +82,7 @@ func newSegmentPlayer(slug string, devices deviceRouter, handover time.Duration,
 
 func (p *segmentPlayer) start(stream room.Player) {
 	p.stream = stream
+	p.live, _ = stream.(liveStream)
 	go p.run()
 }
 
@@ -140,7 +155,7 @@ func (p *segmentPlayer) SetVolume(v int) {
 	p.post(func() {
 		p.volume = v
 		p.stream.SetVolume(v)
-		if p.device != nil {
+		if p.device != nil && p.live == nil {
 			p.device.SetVolume(v)
 		}
 	})
@@ -171,6 +186,7 @@ func (p *segmentPlayer) run() {
 		for _, cmd := range cmds {
 			cmd()
 		}
+		p.syncLive()
 	}
 }
 
@@ -264,21 +280,65 @@ func (p *segmentPlayer) giveDevice() {
 			p.device.Stop()
 		}
 		p.device, p.deviceID = p.devices.NewPlayer(p.slug, id, func(ev room.PlayerEvent) {
+			if p.live != nil {
+				ev.Pos = p.live.Position()
+			}
 			p.post(func() { p.fromDevice(ev) })
 		}), id
 		if p.paused {
 			p.device.Pause()
 		}
-		if p.volume >= 0 {
+		if p.volume >= 0 && p.live == nil {
 			p.device.SetVolume(p.volume)
 		}
 	}
 	p.give(deviceSide, it)
 }
 
-func (p *segmentPlayer) fromStream(ev room.PlayerEvent) { p.event(streamSide, ev) }
+func (p *segmentPlayer) fromStream(ev room.PlayerEvent) {
+	if p.liveOn && p.active == deviceSide && ev.EntryID == "" && (ev.Kind == room.Paused || ev.Kind == room.Resumed) {
+		ev.EntryID, ev.Elapsed = p.playing, p.elapsedAt(ev.Pos)
+		p.clock.pos, p.clock.elapsed, p.clock.running = ev.Pos, ev.Elapsed, ev.Kind == room.Resumed
+	}
+	p.event(streamSide, ev)
+}
 
-func (p *segmentPlayer) fromDevice(ev room.PlayerEvent) { p.event(deviceSide, ev) }
+func (p *segmentPlayer) fromDevice(ev room.PlayerEvent) {
+	if p.liveOn {
+		ev.OnStream = true
+		switch ev.Kind {
+		case room.Started, room.Seeked, room.HeldExternally, room.ReleasedExternally:
+			running := p.clock.running
+			switch ev.Kind {
+			case room.Started:
+				running = !p.paused
+			case room.HeldExternally, room.ReleasedExternally:
+				running = ev.Kind == room.ReleasedExternally
+			}
+			p.clock.pos, p.clock.elapsed, p.clock.running = ev.Pos, ev.Elapsed, running
+		default:
+			ev.Elapsed = p.elapsedAt(ev.Pos)
+		}
+	} else {
+		ev.Pos = 0
+	}
+	p.event(deviceSide, ev)
+}
+
+func (p *segmentPlayer) elapsedAt(pos time.Duration) time.Duration {
+	if !p.clock.running {
+		return p.clock.elapsed
+	}
+	return p.clock.elapsed + max(pos-p.clock.pos, 0)
+}
+
+func (p *segmentPlayer) syncLive() {
+	want := p.live != nil && (p.given == deviceSide || p.active == deviceSide)
+	if want != p.liveOn {
+		p.liveOn = want
+		p.live.Live(want)
+	}
+}
 
 func (p *segmentPlayer) event(from side, ev room.PlayerEvent) {
 	switch ev.Kind {

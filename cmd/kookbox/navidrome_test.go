@@ -63,7 +63,7 @@ func TestNavidromeThroughTheMixer(t *testing.T) {
 	var mu sync.Mutex
 	events := map[room.PlayerEventKind]room.PlayerEvent{}
 	got := make(chan struct{}, 16)
-	factory := mixerPlayers(t.Context(), discard(), mixer.NewStreams(), set.open, ffmpeg, 0, nil)
+	factory := mixerPlayers(t.Context(), discard(), mixer.NewStreams(), set.open, ffmpeg, 0, nil, nil)
 	player, stop, err := factory("it", func(e room.PlayerEvent) {
 		mu.Lock()
 		events[e.Kind] = e

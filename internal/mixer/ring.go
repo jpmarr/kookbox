@@ -56,6 +56,8 @@ func (r *ring) pop() (l, rt int16, ok bool) {
 	return l, rt, true
 }
 
+func (r *ring) drop(n int) { r.read.Store(r.read.Load() + uint64(n)) }
+
 func (r *ring) signal() {
 	select {
 	case r.space <- struct{}{}:
