@@ -44,7 +44,10 @@ func sinksFromEnv() (roomSinks, error) {
 	}
 	for _, specs := range s {
 		for i, spec := range specs {
-			if prog, _, _ := sink.Player(runtime.GOOS, spec.device); spec.kind != "soundcard" || prog != "ffplay" {
+			if spec.kind != "soundcard" {
+				continue
+			}
+			if prog, _, _ := sink.Player(runtime.GOOS, spec.device); prog != "ffplay" {
 				continue
 			}
 			if specs[i].ffplay, err = exec.LookPath(envOr("KOOKBOX_FFPLAY", "ffplay")); err != nil {

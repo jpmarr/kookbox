@@ -82,15 +82,16 @@ func outputArgs(goos, device string) ([]string, error) {
 
 // Run implements Sink.
 func (s *SoundCard) Run(ctx context.Context, subscribe Subscribe) error {
-	bin, args := s.FFmpeg, ffmpegArgs(s.output)
-	if s.output == nil {
-		prog, a, err := Player(runtime.GOOS, s.Device)
-		if err != nil {
-			return err
-		}
-		if args = a; prog == "ffplay" {
-			bin = s.FFplay
-		}
+	prog, args, err := Player(runtime.GOOS, s.Device)
+	if s.output != nil {
+		prog, args, err = "ffmpeg", ffmpegArgs(s.output), nil
+	}
+	if err != nil {
+		return err
+	}
+	bin := s.FFmpeg
+	if prog == "ffplay" {
+		bin = s.FFplay
 	}
 	parent := ctx
 	ctx, cancel := context.WithCancel(ctx)
