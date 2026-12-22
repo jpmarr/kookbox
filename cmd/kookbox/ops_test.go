@@ -26,7 +26,7 @@ func TestBackupFromEnv(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !cfg.enabled || cfg.dir != "/data/backups" || cfg.hour != 3 || cfg.minute != 30 || cfg.keep != 7 {
+	if !cfg.enabled || cfg.dir != filepath.Join("/data", "backups") || cfg.hour != 3 || cfg.minute != 30 || cfg.keep != 7 {
 		t.Fatalf("defaults %+v", cfg)
 	}
 	cfg, err = backupFromEnv(fakeEnv{"KOOKBOX_BACKUP": "0", "KOOKBOX_BACKUP_DIR": "/b", "KOOKBOX_BACKUP_AT": "23:05", "KOOKBOX_BACKUP_KEEP": "2"}.env(), "/data")

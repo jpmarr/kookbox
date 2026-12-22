@@ -108,7 +108,7 @@ func TestRemovedRootIsNeverCuedAfterRestart(t *testing.T) {
 		if err := st.DB.QueryRow("SELECT source_ref FROM tracks WHERE id = ?", id).Scan(&ref); err != nil {
 			t.Fatal(err)
 		}
-		return strings.Contains(ref, "/A/")
+		return strings.Contains(filepath.ToSlash(ref), "/A/")
 	}
 
 	first := boot(t, st, a, func(r *cueRecorder) bool { return len(r.ids()) > 0 })

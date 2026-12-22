@@ -109,6 +109,7 @@ cross:
 	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/kookbox-linux-arm64 ./cmd/kookbox
 	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/kookbox-darwin-arm64 ./cmd/kookbox
 	CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/kookbox-darwin-amd64 ./cmd/kookbox
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/kookbox-windows-amd64.exe ./cmd/kookbox
 
 IMAGE ?= kookbox:local
 DOCKER_BUILD_ARGS := --build-arg GO_VERSION=$(GO_VERSION) --build-arg FLUTTER_VERSION=$(FLUTTER_VERSION) \

@@ -20,6 +20,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -146,7 +147,7 @@ func TestRegistersOnceAndKeepsSecretPrivate(t *testing.T) {
 		t.Fatalf("registers=%d calls=%q", regs, calls)
 	}
 	info, err := os.Stat(filepath.Join(dir, "httpsname.json"))
-	if err != nil || info.Mode().Perm() != 0o600 {
+	if err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Fatalf("creds file: %v %v", info, err)
 	}
 
