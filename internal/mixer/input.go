@@ -15,7 +15,6 @@ const (
 	inputRetry      = 2 * time.Second
 )
 
-// input is a live source mixed on top of the room's items; it reopens after a failure until retired.
 type input struct {
 	*deck
 	priming bool

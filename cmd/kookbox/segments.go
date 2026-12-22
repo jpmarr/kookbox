@@ -26,7 +26,6 @@ type devicePlayer interface {
 	Stop()
 }
 
-// liveStream is a stream side that can mix in the room's capture input while the device side plays.
 type liveStream interface {
 	Live(on bool)
 	Position() time.Duration
