@@ -112,6 +112,47 @@ func TestBagNoRepeatsWithinCycle(t *testing.T) {
 	}
 }
 
+func TestBagFavoursRatedAndAvoidsVotedOff(t *testing.T) {
+	st := openStore(t)
+	ctx := t.Context()
+	roomID := createRoom(t, st, "r")
+	ids := addTracks(t, st, 3, time.Second)
+	liked, plain, disliked := ids[0], ids[1], ids[2]
+	if _, err := st.DB.ExecContext(ctx, `INSERT INTO users (id, name, created_at) VALUES ('u1', 'Amy', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB.ExecContext(ctx, `INSERT INTO ratings (user_id, track_id, stars, rated_at) VALUES ('u1', ?, 3, 1)`, liked); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		if _, err := st.DB.ExecContext(ctx, `INSERT INTO play_events (room_id, track_id, kind, at) VALUES (?, ?, 'voted_off', 1)`, roomID, disliked); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := NewSQLStore(st)
+	if _, _, err := s.Load(ctx, roomID); err != nil {
+		t.Fatal(err)
+	}
+	const cycles = 150
+	first := map[int64]int{}
+	for range cycles {
+		for i := range 3 {
+			tr, ok, err := s.Draw(ctx, roomID, DrawOpts{}, time.Now())
+			if err != nil || !ok {
+				t.Fatalf("draw: ok=%v err=%v", ok, err)
+			}
+			if i == 0 {
+				first[tr.ID]++
+			}
+			playOut(t, s, roomID, tr)
+		}
+	}
+	// Expected first-draw shares: liked 3/5.5, plain 2/5.5, disliked 0.5/5.5.
+	if first[liked] < cycles*2/5 || first[disliked] > cycles/5 || first[liked] <= first[plain] {
+		t.Fatalf("first draws liked=%d plain=%d disliked=%d of %d", first[liked], first[plain], first[disliked], cycles)
+	}
+}
+
 func TestBagSmallLibraryDoesNotBurnCycles(t *testing.T) {
 	st := openStore(t)
 	roomID := createRoom(t, st, "r")

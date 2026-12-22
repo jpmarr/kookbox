@@ -125,7 +125,9 @@ WHERE b.room_id = ?1 AND b.cycle = ?2 AND b.drawn_at IS NULL AND b.reserved_entr
     AND (CAST(?9 AS TEXT) = '[]' OR EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id
         WHERE s.track_id = b.track_id AND g.name IN (SELECT value FROM json_each(CAST(?9 AS TEXT)))))
     AND NOT EXISTS (SELECT 1 FROM room_filtered_tracks v WHERE v.room_id = b.room_id AND v.track_id = b.track_id)
-ORDER BY random()
+ORDER BY -ln(((random() & 1073741823) + 1.0) / 1073741825.0)
+    * (1 + (SELECT count(*) FROM play_events e WHERE e.room_id = b.room_id AND e.track_id = b.track_id AND e.kind = 'voted_off'))
+    / coalesce((SELECT avg(r.stars) FROM ratings r WHERE r.track_id = b.track_id), 2.0)
 LIMIT 1
 `
 
@@ -141,6 +143,7 @@ type DrawFillerParams struct {
 	OnlyTags      string
 }
 
+// Weighted shuffle: key -ln(u)/w, w = avg stars (unrated 2) / (1 + times voted off here).
 func (q *Queries) DrawFiller(ctx context.Context, arg DrawFillerParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, drawFiller,
 		arg.RoomID,
