@@ -85,8 +85,8 @@ jobs:
           done
           stage=$(mktemp -d)
           cp bin/kookbox-windows-amd64.exe "$stage/kookbox.exe"
-          cp README.md "$stage/"
-          (cd "$stage" && zip -q "$GITHUB_WORKSPACE/dist/kookbox_${VERSION}_windows_amd64.zip" kookbox.exe README.md)
+          cp README.md deploy/windows/kookbox.cmd deploy/windows/install-task.ps1 "$stage/"
+          (cd "$stage" && zip -q "$GITHUB_WORKSPACE/dist/kookbox_${VERSION}_windows_amd64.zip" kookbox.exe README.md kookbox.cmd install-task.ps1)
           (cd dist && sha256sum ./*.tar.gz ./*.zip | sed 's| \./| |' >SHA256SUMS)
           cat dist/SHA256SUMS
       - uses: actions/upload-artifact@v7.0.2

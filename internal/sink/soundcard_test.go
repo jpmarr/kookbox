@@ -16,24 +16,28 @@ import (
 	"github.com/jpmarr/kookbox/internal/mixer"
 )
 
-func TestOutputArgs(t *testing.T) {
+func TestPlayer(t *testing.T) {
+	ffplay := []string{"-nodisp", "-autoexit", "-nostats", "-hide_banner", "-loglevel", "error",
+		"-f", "s16le", "-sample_rate", "48000", "-ch_layout", "stereo", "-i", "pipe:0"}
 	for _, tc := range []struct {
 		goos, device string
-		want         []string
-		ok           bool
+		prog         string
+		tail         []string
 	}{
-		{"darwin", "", []string{"-f", "audiotoolbox", "-"}, true},
-		{"darwin", "2", []string{"-f", "audiotoolbox", "-audio_device_index", "2", "-"}, true},
-		{"darwin", "02", []string{"-f", "audiotoolbox", "-audio_device_index", "2", "-"}, true},
-		{"darwin", "-1", nil, false},
-		{"darwin", "hw:1", nil, false},
-		{"linux", "", []string{"-f", "alsa", "default"}, true},
-		{"linux", "plughw:1,0", []string{"-f", "alsa", "plughw:1,0"}, true},
-		{"windows", "", nil, false},
+		{"darwin", "", "ffmpeg", []string{"-f", "audiotoolbox", "-"}},
+		{"darwin", "2", "ffmpeg", []string{"-f", "audiotoolbox", "-audio_device_index", "2", "-"}},
+		{"darwin", "02", "ffmpeg", []string{"-f", "audiotoolbox", "-audio_device_index", "2", "-"}},
+		{"darwin", "-1", "", nil},
+		{"darwin", "hw:1", "", nil},
+		{"linux", "", "ffmpeg", []string{"-f", "alsa", "default"}},
+		{"linux", "plughw:1,0", "ffmpeg", []string{"-f", "alsa", "plughw:1,0"}},
+		{"windows", "", "ffplay", ffplay},
+		{"windows", "Speakers", "", nil},
+		{"plan9", "", "", nil},
 	} {
-		got, err := OutputArgs(tc.goos, tc.device)
-		if (err == nil) != tc.ok || !slices.Equal(got, tc.want) {
-			t.Errorf("OutputArgs(%q, %q) = %q, %v", tc.goos, tc.device, got, err)
+		prog, args, err := Player(tc.goos, tc.device)
+		if (err == nil) != (tc.prog != "") || prog != tc.prog || !slices.Equal(args[max(0, len(args)-len(tc.tail)):], tc.tail) {
+			t.Errorf("Player(%q, %q) = %q, %q, %v", tc.goos, tc.device, prog, args, err)
 		}
 	}
 }

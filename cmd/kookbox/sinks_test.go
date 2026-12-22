@@ -31,9 +31,6 @@ func TestParseSinks(t *testing.T) {
 			"party": {snap("a:3", "a:1705", "kookbox"), {kind: "soundcard"}},
 		},
 	} {
-		if runtime.GOOS == "windows" && strings.Contains(in, "soundcard") {
-			continue
-		}
 		got, err := parseSinks(in)
 		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("parseSinks(%q) = %+v, %v; want %+v", in, got, err, want)
@@ -62,9 +59,6 @@ func TestParseSinksErrors(t *testing.T) {
 		"main=snapcast://h a=snapcast://h:4953":                     "rooms main and a both use",
 		"main=soundcard: b=soundcard:":                              "both use soundcard",
 	} {
-		if runtime.GOOS == "windows" && strings.Contains(in, "soundcard") {
-			continue
-		}
 		_, err := parseSinks(in)
 		if err == nil || !strings.Contains(err.Error(), wantErr) {
 			t.Errorf("parseSinks(%q) = %v, want %q", in, err, wantErr)
@@ -86,6 +80,22 @@ func TestParseSinksErrors(t *testing.T) {
 		if _, err := parseSinks("main=soundcard:hw:1"); err == nil {
 			t.Error("non-numeric AudioToolbox device accepted")
 		}
+	}
+	if runtime.GOOS == "windows" {
+		if _, err := parseSinks("main=soundcard:Speakers"); err == nil || !strings.Contains(err.Error(), "SDL_AUDIO_DEVICE_NAME") {
+			t.Errorf("windows device: %v", err)
+		}
+	}
+}
+
+func TestSinksFromEnvNeedsFFplayOnWindows(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("ffplay plays the sound card only on Windows")
+	}
+	t.Setenv("KOOKBOX_SINKS", "main=soundcard:")
+	t.Setenv("KOOKBOX_FFPLAY", filepath.Join(t.TempDir(), "missing.exe"))
+	if _, err := sinksFromEnv(); err == nil || !strings.Contains(err.Error(), "ffplay") {
+		t.Fatalf("sinksFromEnv = %v", err)
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"sync/atomic"
@@ -17,10 +18,12 @@ import (
 
 var errOutputStalled = errors.New("sink: sound card stopped accepting audio")
 
-// SoundCard plays the room's PCM on the server's own audio output through ffmpeg: AudioToolbox on macOS, ALSA on Linux.
+// SoundCard plays the room's PCM on the server's own audio output: through ffmpeg with AudioToolbox on macOS
+// or ALSA on Linux, and through ffplay on Windows, where ffmpeg has no audio output device.
 // Device is an ALSA device name, or an AudioToolbox device index; empty means the default output.
 type SoundCard struct {
 	FFmpeg string
+	FFplay string
 	Device string
 	Log    *slog.Logger
 
@@ -35,8 +38,29 @@ func (s *SoundCard) Name() string {
 	return "soundcard " + s.Device
 }
 
-// OutputArgs returns ffmpeg's output arguments for the device on goos.
-func OutputArgs(goos, device string) ([]string, error) {
+var pcmInput = []string{"-f", "s16le", "-sample_rate", strconv.Itoa(mixer.SampleRate), "-ch_layout", "stereo", "-i", "pipe:0"}
+
+// Player returns the program ("ffmpeg" or "ffplay") and the arguments that play the room's PCM from stdin
+// on the device on goos.
+func Player(goos, device string) (string, []string, error) {
+	if goos == "windows" {
+		if device != "" {
+			return "", nil, fmt.Errorf("sound card %q: on Windows, soundcard: plays to the default output; set SDL_AUDIO_DEVICE_NAME to pick another", device)
+		}
+		return "ffplay", append([]string{"-nodisp", "-autoexit", "-nostats", "-hide_banner", "-loglevel", "error"}, pcmInput...), nil
+	}
+	out, err := outputArgs(goos, device)
+	if err != nil {
+		return "", nil, err
+	}
+	return "ffmpeg", ffmpegArgs(out), nil
+}
+
+func ffmpegArgs(output []string) []string {
+	return append(append([]string{"-nostdin", "-hide_banner", "-loglevel", "error"}, pcmInput...), output...)
+}
+
+func outputArgs(goos, device string) ([]string, error) {
 	switch goos {
 	case "darwin":
 		if device == "" {
@@ -58,19 +82,20 @@ func OutputArgs(goos, device string) ([]string, error) {
 
 // Run implements Sink.
 func (s *SoundCard) Run(ctx context.Context, subscribe Subscribe) error {
-	out := s.output
-	if out == nil {
-		var err error
-		if out, err = OutputArgs(runtime.GOOS, s.Device); err != nil {
+	bin, args := s.FFmpeg, ffmpegArgs(s.output)
+	if s.output == nil {
+		prog, a, err := Player(runtime.GOOS, s.Device)
+		if err != nil {
 			return err
+		}
+		if args = a; prog == "ffplay" {
+			bin = s.FFplay
 		}
 	}
 	parent := ctx
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	args := append([]string{"-nostdin", "-hide_banner", "-loglevel", "error",
-		"-f", "s16le", "-ar", strconv.Itoa(mixer.SampleRate), "-ac", "2", "-i", "pipe:0"}, out...)
-	cmd := exec.CommandContext(ctx, s.FFmpeg, args...)
+	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.WaitDelay = 2 * time.Second
 	stderr := procio.NewStderr()
 	cmd.Stderr = stderr
@@ -103,5 +128,5 @@ func (s *SoundCard) Run(ctx context.Context, subscribe Subscribe) error {
 	if stalled.Load() {
 		err = errOutputStalled
 	}
-	return fmt.Errorf("ffmpeg: %w: %s", errors.Join(err, werr), stderr.Text())
+	return fmt.Errorf("%s: %w: %s", filepath.Base(bin), errors.Join(err, werr), stderr.Text())
 }

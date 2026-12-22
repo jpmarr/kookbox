@@ -3,3 +3,4 @@
 /client/pubspec.lock linguist-generated=true
 /tools/**/pubspec.lock linguist-generated=true
 /testdata/**/*.binpb binary
+/deploy/windows/*.cmd text eol=crlf

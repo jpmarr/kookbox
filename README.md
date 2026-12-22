@@ -52,7 +52,8 @@ Configuration (environment):
 | `KOOKBOX_DEV_AUTH` | – | `1` enables name-only sign-in (`POST /api/dev/session`, or `/ws?dev_name=` for scripts); dev users own every room. Their sessions stop working when it is off. Development only |
 | `KOOKBOX_DEV_PROXY` | – | Serve the client from a `flutter run` web server instead of the embedded build |
 | `KOOKBOX_PPROF_ADDR` | – | Serve the goroutine and heap profiles (`/debug/pprof/goroutine`, `/debug/pprof/heap`) on this separate address, e.g. `127.0.0.1:6060`. No authentication: keep it on loopback |
-| `KOOKBOX_SINKS` | – | Extra outputs for room streams, `;`-separated `<room>=<sink>`: `snapcast://host[:4953][?control=host:1705\|off&stream=kookbox]` or `soundcard:[device]` (ALSA name on Linux, e.g. `plughw:1,0`; AudioToolbox device index on macOS). See [Snapcast](#snapcast) |
+| `KOOKBOX_SINKS` | – | Extra outputs for room streams, `;`-separated `<room>=<sink>`: `snapcast://host[:4953][?control=host:1705\|off&stream=kookbox]` or `soundcard:[device]` (ALSA name on Linux, e.g. `plughw:1,0`; AudioToolbox device index on macOS; no device on Windows, see [Windows](#windows)). See [Snapcast](#snapcast) |
+| `KOOKBOX_FFPLAY` | `ffplay` | Path to ffplay, which plays `soundcard:` on Windows |
 | `KOOKBOX_CAPTURE` | – | Live audio input per room, `;`-separated `<room>=<format>:<device>` (an ffmpeg input device). Mixed into the room stream while the room plays tracks on a device. See [Capture input](#capture-input) |
 | `KOOKBOX_SUBSONIC` | – | Navidrome/OpenSubsonic servers, comma-separated `<name>=<base URL>` (e.g. `home=http://nas.lan:4533`). Each becomes the source `subsonic:<name>` |
 | `KOOKBOX_SUBSONIC_<NAME>_API_KEY` | – | Required per server: an API key from Navidrome's **Players & API keys** menu. Or `…_API_KEY_FILE` to read it from a file. It is removed from the environment at startup and never sent to browsers |
@@ -114,7 +115,17 @@ Download `kookbox_<version>_windows_amd64.zip` (it also runs on Windows on Arm) 
    `%LOCALAPPDATA%` is private to your Windows account. Keep the data folder there, because kookbox can't check Windows permissions on the Spotify `secret.key` the way it does on Linux and macOS.
 3. When Windows Defender Firewall asks, allow kookbox on **Private networks**, or phones on your Wi-Fi can't join. Your network must be set to Private.
 
-There is no sound-card sink or Windows service yet: kookbox runs in a console window and plays through the browser stream or Snapcast.
+`soundcard:` plays through `ffplay`, which comes with the Gyan and BtbN ffmpeg builds. It plays to the default output device. To use another device, set `SDL_AUDIO_DEVICE_NAME` to its name as shown in Sound settings, e.g. `Speakers (Realtek(R) Audio)`.
+
+### Start with Windows
+
+The zip includes `kookbox.cmd`, a launcher, and `install-task.ps1`, which installs a scheduled task (both also in [`deploy/windows`](https://github.com/jpmarr/kookbox/tree/master/deploy/windows)). Keep them next to `kookbox.exe` and edit the settings in `kookbox.cmd`. Then run this in an administrator PowerShell, signed in as the Windows user that kookbox should run as:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install-task.ps1
+```
+
+The task starts kookbox when Windows starts, before anyone signs in, and restarts it if it fails. It also allows kookbox through the firewall on Private networks. kookbox appends its output, including the first-run owner link, to `kookbox.log` in the data folder. The task can't use network credentials, so keep the music folder on this PC rather than on a password-protected share. To remove it: `Unregister-ScheduledTask kookbox; Remove-NetFirewallRule -DisplayName kookbox`.
 
 ## Backups
 
@@ -175,7 +186,7 @@ Setting up speakers that keep running: [docs/guides/speakers-snapcast.md](docs/g
 - kookbox logs the stream's status and connected client count from snapserver's JSON-RPC port (1705). Set `?control=off` to skip this.
 - Snapclients play about 1 s (snapserver's `buffer`) behind the stream clock.
 - In Docker, `--profile snapcast` runs a snapserver next to kookbox. See [Docker](#docker).
-- `soundcard:` plays the room on the server's own audio output through ffmpeg. In Docker it needs `/dev/snd` and the `audio` group. On Linux, use `plughw:` or `default` rather than `hw:`, which only accepts the card's native format.
+- `soundcard:` plays the room on the server's own audio output through ffmpeg (ffplay on Windows). In Docker it needs `/dev/snd` and the `audio` group. On Linux, use `plughw:` or `default` rather than `hw:`, which only accepts the card's native format.
 
 Client development against a live server: run the Flutter web server, then point kookbox at it, so `/ws` and the client share an origin and stay cross-origin isolated.
 

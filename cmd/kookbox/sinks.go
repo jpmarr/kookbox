@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"os/exec"
 	"runtime"
 	"slices"
 	"strconv"
@@ -31,6 +32,7 @@ type sinkSpec struct {
 	control string
 	stream  string
 	device  string
+	ffplay  string
 }
 
 type roomSinks map[string][]sinkSpec
@@ -39,6 +41,16 @@ func sinksFromEnv() (roomSinks, error) {
 	s, err := parseSinks(os.Getenv("KOOKBOX_SINKS"))
 	if err != nil {
 		return nil, fmt.Errorf("KOOKBOX_SINKS: %w", err)
+	}
+	for _, specs := range s {
+		for i, spec := range specs {
+			if prog, _, _ := sink.Player(runtime.GOOS, spec.device); spec.kind != "soundcard" || prog != "ffplay" {
+				continue
+			}
+			if specs[i].ffplay, err = exec.LookPath(envOr("KOOKBOX_FFPLAY", "ffplay")); err != nil {
+				return nil, fmt.Errorf("KOOKBOX_SINKS: soundcard needs ffplay on PATH (or KOOKBOX_FFPLAY): %w", err)
+			}
+		}
 	}
 	return s, nil
 }
@@ -72,13 +84,13 @@ func (s sinkSpec) output() string {
 	if s.kind == "snapcast" {
 		return "snapcast " + s.addr
 	}
-	args, _ := sink.OutputArgs(runtime.GOOS, s.device)
+	_, args, _ := sink.Player(runtime.GOOS, s.device)
 	return "soundcard " + strings.Join(args, " ")
 }
 
 func parseSink(raw string) (sinkSpec, error) {
 	if device, ok := strings.CutPrefix(raw, "soundcard:"); ok {
-		if _, err := sink.OutputArgs(runtime.GOOS, device); err != nil {
+		if _, _, err := sink.Player(runtime.GOOS, device); err != nil {
 			return sinkSpec{}, err
 		}
 		return sinkSpec{kind: "soundcard", device: device}, nil
@@ -135,7 +147,7 @@ func hostPort(hp, defaultPort string) (string, error) {
 
 func (s sinkSpec) build(ffmpeg string, log *slog.Logger) sink.Sink {
 	if s.kind == "soundcard" {
-		return &sink.SoundCard{FFmpeg: ffmpeg, Device: s.device, Log: log}
+		return &sink.SoundCard{FFmpeg: ffmpeg, FFplay: s.ffplay, Device: s.device, Log: log}
 	}
 	return &sink.Snapcast{Addr: s.addr, Control: s.control, Stream: s.stream, Log: log}
 }
