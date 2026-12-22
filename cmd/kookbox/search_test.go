@@ -59,6 +59,8 @@ type fakeSource struct {
 	res   source.Results
 	err   error
 	wait  time.Duration
+
+	cancellable bool
 }
 
 func (f *fakeSource) ID() string { return f.id }
@@ -69,9 +71,13 @@ func (f *fakeSource) Search(ctx context.Context, _ source.Query, p source.Page) 
 	f.calls++
 	f.mu.Unlock()
 	if f.wait > 0 {
+		done := ctx.Done()
+		if !f.cancellable {
+			done = nil
+		}
 		select {
 		case <-time.After(f.wait):
-		case <-ctx.Done():
+		case <-done:
 			return source.Results{}, ctx.Err()
 		}
 	}
@@ -270,7 +276,7 @@ func TestCancelledLibrarySearchIsNotInternal(t *testing.T) {
 }
 
 func TestRemoteSearchKeepsTheBudget(t *testing.T) {
-	slow := &fakeSource{id: "subsonic:slow", wait: time.Second}
+	slow := &fakeSource{id: "subsonic:slow", wait: time.Second, cancellable: true}
 	s := testSearcher(&fakeLibrary{}, slow)
 	s.budget = 50 * time.Millisecond
 	start := time.Now()
