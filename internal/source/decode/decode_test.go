@@ -263,6 +263,10 @@ func TestDeviceArgs(t *testing.T) {
 	if !strings.Contains(got, "-f avfoundation -i :BlackHole 2ch -map 0:a:0") {
 		t.Errorf("device args: %s", got)
 	}
+	got = strings.Join(args(Input{Device: "audio=CABLE Output", DeviceFormat: "dshow"}, 0), " ")
+	if !strings.Contains(got, "-audio_buffer_size 50 -f dshow -i audio=CABLE Output") {
+		t.Errorf("dshow args: %s", got)
+	}
 }
 
 func TestDeviceInput(t *testing.T) {

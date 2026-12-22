@@ -102,6 +102,9 @@ func args(in Input, offset time.Duration) []string {
 	}
 	switch {
 	case in.Device != "":
+		if in.DeviceFormat == "dshow" {
+			a = append(a, "-audio_buffer_size", "50")
+		}
 		a = append(a, "-f", in.DeviceFormat, "-i", in.Device)
 	case in.Stream != nil:
 		// Input-side seeking on a pipe lands short; seeking on the output decodes and discards exactly.

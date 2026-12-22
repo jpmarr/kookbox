@@ -526,7 +526,7 @@ func TestSegmentsCaptureTimesDeviceEventsOnTheStream(t *testing.T) {
 
 	stream.at(10 * time.Second)
 	d.emit(room.PlayerEvent{Kind: room.Started, EntryID: "s", Elapsed: 2 * time.Second})
-	if ev := rec.next(t, room.Started, "s"); !ev.OnStream || ev.Pos != 10*time.Second || ev.Elapsed != 2*time.Second {
+	if ev := rec.next(t, room.Started, "s"); !ev.OnStream || ev.Pos != 8*time.Second || ev.Elapsed != 0 {
 		t.Fatalf("started %+v", ev)
 	}
 	stream.at(12 * time.Second)
@@ -540,8 +540,16 @@ func TestSegmentsCaptureTimesDeviceEventsOnTheStream(t *testing.T) {
 		t.Fatalf("resumed %+v", ev)
 	}
 	stream.at(21 * time.Second)
+	d.emit(room.PlayerEvent{Kind: room.Stalled, EntryID: "s"})
+	if ev := rec.next(t, room.Stalled, "s"); ev.Elapsed != 5*time.Second {
+		t.Fatalf("stalled %+v", ev)
+	}
+	stream.at(25 * time.Second)
+	d.emit(room.PlayerEvent{Kind: room.Unstalled, EntryID: "s"})
+	rec.next(t, room.Unstalled, "s")
+	stream.at(26 * time.Second)
 	d.emit(room.PlayerEvent{Kind: room.Ended, EntryID: "s"})
-	if ev := rec.next(t, room.Ended, "s"); !ev.OnStream || ev.Pos != 21*time.Second || ev.Elapsed != 5*time.Second {
+	if ev := rec.next(t, room.Ended, "s"); !ev.OnStream || ev.Pos != 26*time.Second || ev.Elapsed != 6*time.Second {
 		t.Fatalf("ended %+v", ev)
 	}
 	d.mu.Lock()

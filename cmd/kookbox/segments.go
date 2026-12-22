@@ -311,12 +311,20 @@ func (p *segmentPlayer) fromDevice(ev room.PlayerEvent) {
 			switch ev.Kind {
 			case room.Started:
 				running = !p.paused
+				back := min(ev.Elapsed, ev.Pos)
+				ev.Pos, ev.Elapsed = ev.Pos-back, ev.Elapsed-back
 			case room.HeldExternally, room.ReleasedExternally:
 				running = ev.Kind == room.ReleasedExternally
 			}
 			p.clock.pos, p.clock.elapsed, p.clock.running = ev.Pos, ev.Elapsed, running
 		default:
 			ev.Elapsed = p.elapsedAt(ev.Pos)
+			switch ev.Kind {
+			case room.Stalled:
+				p.clock.pos, p.clock.elapsed, p.clock.running = ev.Pos, ev.Elapsed, false
+			case room.Unstalled:
+				p.clock.pos, p.clock.running = ev.Pos, !p.paused
+			}
 		}
 	} else {
 		ev.Pos = 0
