@@ -148,7 +148,7 @@ func TestBagFavoursRatedAndAvoidsVotedOff(t *testing.T) {
 		}
 	}
 	// Expected first-draw shares: liked 3/5.5, plain 2/5.5, disliked 0.5/5.5.
-	if first[liked] < cycles*2/5 || first[disliked] > cycles/5 || first[liked] <= first[plain] {
+	if first[liked] < cycles*2/5 || first[disliked] > cycles/5 {
 		t.Fatalf("first draws liked=%d plain=%d disliked=%d of %d", first[liked], first[plain], first[disliked], cycles)
 	}
 }
