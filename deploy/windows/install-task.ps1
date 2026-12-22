@@ -1,8 +1,6 @@
 #Requires -RunAsAdministrator
 # Registers a "kookbox" scheduled task that runs kookbox.cmd as you when Windows starts,
 # and lets phones on Private networks reach it. Keep this next to kookbox.exe and kookbox.cmd.
-# -AtLogOn starts it when you sign in instead, in your desktop session.
-param([switch]$AtLogOn)
 
 $ErrorActionPreference = 'Stop'
 $exe = Join-Path $PSScriptRoot 'kookbox.exe'
@@ -12,16 +10,13 @@ foreach ($f in $exe, $launcher) {
 }
 $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 
-if ($AtLogOn) {
-    $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
-    $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive
-} else {
-    $trigger = New-ScheduledTaskTrigger -AtStartup
-    $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType S4U
-}
+Stop-ScheduledTask -TaskName kookbox -ErrorAction SilentlyContinue
+Stop-Process -Name kookbox -ErrorAction SilentlyContinue
+
+$trigger = New-ScheduledTaskTrigger -AtStartup
+$principal = New-ScheduledTaskPrincipal -UserId $user -LogonType S4U
 $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\cmd.exe" -Argument "/c `"`"$launcher`"`"" -WorkingDirectory $PSScriptRoot
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -Priority 5 `
-    -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) `
     -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskName kookbox -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
 

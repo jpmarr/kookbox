@@ -125,7 +125,7 @@ The zip includes `kookbox.cmd`, a launcher, and `install-task.ps1`, which instal
 powershell -ExecutionPolicy Bypass -File .\install-task.ps1
 ```
 
-The task starts kookbox when Windows starts, before anyone signs in, and restarts it if it fails. It also allows kookbox through the firewall on Private networks. kookbox appends its output, including the first-run owner link, to `kookbox.log` in the data folder. The task can't use network credentials, so keep the music folder on this PC rather than on a password-protected share. To remove it: `Unregister-ScheduledTask kookbox; Remove-NetFirewallRule -DisplayName kookbox`.
+The task starts kookbox when Windows starts, before anyone signs in, and `kookbox.cmd` starts it again if it stops. It also allows kookbox through the firewall on Private networks. kookbox appends its output, including the first-run owner link, to `kookbox.log` in the data folder. The task can't use network credentials, so keep the music folder on this PC rather than on a password-protected share. Stopping the task doesn't stop kookbox itself, so stop both: `Stop-ScheduledTask kookbox; Stop-Process -Name kookbox`. To upgrade, stop both, replace `kookbox.exe`, then run the installer again. Running it again also restarts kookbox after you edit `kookbox.cmd`. To remove everything: `Stop-ScheduledTask kookbox; Stop-Process -Name kookbox; Unregister-ScheduledTask kookbox; Remove-NetFirewallRule -DisplayName kookbox`.
 
 ## Backups
 
