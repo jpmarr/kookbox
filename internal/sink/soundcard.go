@@ -38,8 +38,6 @@ func (s *SoundCard) Name() string {
 	return "soundcard " + s.Device
 }
 
-var pcmInput = []string{"-f", "s16le", "-sample_rate", strconv.Itoa(mixer.SampleRate), "-ch_layout", "stereo", "-i", "pipe:0"}
-
 // Player returns the program ("ffmpeg" or "ffplay") and the arguments that play the room's PCM from stdin
 // on the device on goos.
 func Player(goos, device string) (string, []string, error) {
@@ -47,7 +45,8 @@ func Player(goos, device string) (string, []string, error) {
 		if device != "" {
 			return "", nil, fmt.Errorf("sound card %q: on Windows, soundcard: plays to the default output; set SDL_AUDIO_DEVICE_NAME to pick another", device)
 		}
-		return "ffplay", append([]string{"-nodisp", "-autoexit", "-nostats", "-hide_banner", "-loglevel", "error"}, pcmInput...), nil
+		return "ffplay", []string{"-nodisp", "-autoexit", "-nostats", "-hide_banner", "-loglevel", "error",
+			"-f", "s16le", "-sample_rate", strconv.Itoa(mixer.SampleRate), "-ch_layout", "stereo", "-i", "pipe:0"}, nil
 	}
 	out, err := outputArgs(goos, device)
 	if err != nil {
@@ -57,7 +56,8 @@ func Player(goos, device string) (string, []string, error) {
 }
 
 func ffmpegArgs(output []string) []string {
-	return append(append([]string{"-nostdin", "-hide_banner", "-loglevel", "error"}, pcmInput...), output...)
+	return append([]string{"-nostdin", "-hide_banner", "-loglevel", "error",
+		"-f", "s16le", "-ar", strconv.Itoa(mixer.SampleRate), "-ac", "2", "-i", "pipe:0"}, output...)
 }
 
 func outputArgs(goos, device string) ([]string, error) {

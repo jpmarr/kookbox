@@ -11,7 +11,7 @@ foreach ($f in $exe, $launcher) {
 $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 
 Stop-ScheduledTask -TaskName kookbox -ErrorAction SilentlyContinue
-Stop-Process -Name kookbox -ErrorAction SilentlyContinue
+Get-Process kookbox -ErrorAction SilentlyContinue | Where-Object Path -eq $exe | Stop-Process
 
 $trigger = New-ScheduledTaskTrigger -AtStartup
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType S4U
@@ -24,4 +24,4 @@ Remove-NetFirewallRule -DisplayName kookbox -ErrorAction SilentlyContinue
 New-NetFirewallRule -DisplayName kookbox -Direction Inbound -Action Allow -Profile Private -Program $exe | Out-Null
 
 Start-ScheduledTask -TaskName kookbox
-Write-Host "kookbox is running as $user. Its log, with the first-run owner link, is kookbox.log in the data folder set in kookbox.cmd."
+Write-Host "Started the kookbox task as $user. Check kookbox.log in the data folder set in kookbox.cmd: it shows the first-run owner link, or why kookbox could not start."
