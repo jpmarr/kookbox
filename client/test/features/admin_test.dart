@@ -270,6 +270,28 @@ void main() {
       expect(save(tester, 'theme-apply').onPressed, isNotNull);
     });
 
+    testWidgets('Save as offers Replace with the chips scrolled away', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await openAdmin(tester, savedThemes: [cosy]);
+      final chip = find.byKey(const Key('saved-theme-Cosy'));
+      expect(chip, findsOneWidget);
+      await tester.drag(
+        find.byKey(const Key('preview-strip')),
+        const Offset(0, -3000),
+      );
+      await tester.pumpAndSettle();
+      expect(chip, findsNothing);
+      await tester.tap(find.byKey(const Key('theme-save-as')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('theme-name')), 'Cosy');
+      await tester.pump();
+      expect(find.text('Replace'), findsOneWidget);
+    });
+
     testWidgets('Save as needs a valid draft, not an edited one', (
       tester,
     ) async {
@@ -335,6 +357,7 @@ void main() {
           : answer(c);
       await goLive(tester, t);
       await tester.pump(const Duration(seconds: 1));
+      expect(saveAs(tester).onPressed, isNull);
       t.answer = (c) => c.hasListSavedThemes()
           ? pb.Result(listSavedThemes: pb.ListSavedThemesResult(themes: [cosy]))
           : answer(c);

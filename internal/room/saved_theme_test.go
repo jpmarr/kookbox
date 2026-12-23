@@ -120,6 +120,11 @@ func TestSavedThemesRejected(t *testing.T) {
 		if e := f.saveTheme("own", strings.Repeat("é", 40), "", ""); e != nil {
 			t.Errorf("40-character name: %v", e)
 		}
+		f.r.do(func() { f.r.bans[BanTarget{UserID: "own"}] = Ban{} })
+		if e := f.deleteTheme("own", "A"); code(e) != kookboxv1.ErrorCode_ERROR_CODE_BANNED {
+			t.Errorf("banned manager: %v", e)
+		}
+		f.r.do(func() { delete(f.r.bans, BanTarget{UserID: "own"}) })
 		f.store.mu.Lock()
 		f.store.themeErr = errors.New("disk full")
 		f.store.mu.Unlock()

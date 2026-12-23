@@ -26,6 +26,20 @@ type SavedTheme struct {
 	Tokens     []byte
 }
 
+type msgMaySaveThemes struct {
+	by    string
+	reply chan *kookboxv1.Error
+}
+
+func (m msgMaySaveThemes) errReply() chan *kookboxv1.Error { return m.reply }
+
+func (r *Room) maySaveThemes(ctx context.Context, p auth.Principal) *kookboxv1.Error {
+	if e := r.allowed(p, rules.ManageRoom, savedThemesDenied); e != nil {
+		return e
+	}
+	return r.ask(ctx, msgMaySaveThemes{by: p.UserID, reply: make(chan *kookboxv1.Error, 1)})
+}
+
 func themeName(raw string) (string, *kookboxv1.Error) {
 	name := strings.TrimSpace(raw)
 	if n := utf8.RuneCountInString(name); n == 0 || n > maxThemeName {
@@ -41,7 +55,7 @@ func (r *Room) savedThemeFailed(doing string, err error) *kookboxv1.Error {
 
 // ListSavedThemes leaves out themes for unknown skins and drops tokens their skin no longer accepts.
 func (r *Room) ListSavedThemes(ctx context.Context, p auth.Principal, _ *kookboxv1.ListSavedThemes) (*kookboxv1.ListSavedThemesResult, *kookboxv1.Error) {
-	if e := r.allowed(p, rules.ManageRoom, savedThemesDenied); e != nil {
+	if e := r.maySaveThemes(ctx, p); e != nil {
 		return nil, e
 	}
 	saved, err := r.cfg.Store.SavedThemes(ctx)
@@ -62,7 +76,7 @@ func (r *Room) ListSavedThemes(ctx context.Context, p auth.Principal, _ *kookbox
 
 // SaveTheme creates the named theme or replaces the one with that name.
 func (r *Room) SaveTheme(ctx context.Context, p auth.Principal, req *kookboxv1.SaveTheme) (*kookboxv1.SaveThemeResult, *kookboxv1.Error) {
-	if e := r.allowed(p, rules.ManageRoom, savedThemesDenied); e != nil {
+	if e := r.maySaveThemes(ctx, p); e != nil {
 		return nil, e
 	}
 	name, e := themeName(req.GetTheme().GetName())
@@ -79,9 +93,9 @@ func (r *Room) SaveTheme(ctx context.Context, p auth.Principal, req *kookboxv1.S
 	return &kookboxv1.SaveThemeResult{}, nil
 }
 
-// RenameSavedTheme renames a saved theme; names differing only in letter case are the same name.
+// RenameSavedTheme fails with CONFLICT when another theme has the new name.
 func (r *Room) RenameSavedTheme(ctx context.Context, p auth.Principal, req *kookboxv1.RenameSavedTheme) (*kookboxv1.RenameSavedThemeResult, *kookboxv1.Error) {
-	if e := r.allowed(p, rules.ManageRoom, savedThemesDenied); e != nil {
+	if e := r.maySaveThemes(ctx, p); e != nil {
 		return nil, e
 	}
 	to, e := themeName(req.GetTo())
@@ -102,7 +116,7 @@ func (r *Room) RenameSavedTheme(ctx context.Context, p auth.Principal, req *kook
 
 // DeleteSavedTheme succeeds when the theme is already gone.
 func (r *Room) DeleteSavedTheme(ctx context.Context, p auth.Principal, req *kookboxv1.DeleteSavedTheme) (*kookboxv1.DeleteSavedThemeResult, *kookboxv1.Error) {
-	if e := r.allowed(p, rules.ManageRoom, savedThemesDenied); e != nil {
+	if e := r.maySaveThemes(ctx, p); e != nil {
 		return nil, e
 	}
 	if err := r.cfg.Store.DeleteSavedTheme(ctx, req.GetName()); err != nil {

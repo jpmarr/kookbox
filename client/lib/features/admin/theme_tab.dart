@@ -153,7 +153,7 @@ class _ThemeTabState extends ConsumerState<ThemeTab> {
     final draft = (_skinId, encodeOverrides(_values));
     final answer = await showDialog<(ThemeNameAction, String)>(
       context: context,
-      builder: (_) => ThemeNameDialog.saveAs(others: _savedNames()),
+      builder: (_) => ThemeNameDialog.saveAs(otherNames: _savedNames()),
     );
     if (answer == null || !mounted) return;
     final (_, name) = answer;
@@ -177,7 +177,7 @@ class _ThemeTabState extends ConsumerState<ThemeTab> {
       context: context,
       builder: (_) => ThemeNameDialog.manage(
         initial: t.name,
-        others: _savedNames(except: t.name),
+        otherNames: _savedNames(except: t.name),
       ),
     );
     if (answer == null || !mounted) return;
@@ -226,7 +226,8 @@ class _ThemeTabState extends ConsumerState<ThemeTab> {
     ];
     final errors = {for (final e in validation.errors) e.key ?? '': e.message};
     final live = view.status == LinkStatus.live;
-    final canSaveAs =
+    final savedThemes = ref.watch(savedThemesProvider(widget.roomId));
+    final valid =
         live &&
         !_saving &&
         errors.isEmpty &&
@@ -250,7 +251,7 @@ class _ThemeTabState extends ConsumerState<ThemeTab> {
       }),
     );
     final toolbar = _Toolbar(
-      roomId: widget.roomId,
+      savedThemes: savedThemes,
       skins: skins,
       skinId: _skinId,
       values: _values,
@@ -259,6 +260,7 @@ class _ThemeTabState extends ConsumerState<ThemeTab> {
       onValues: (v) => _edit(() => _values = v),
       onPickSaved: _pick,
       onManageSaved: _manage,
+      onRetrySaved: () => ref.invalidate(savedThemesProvider(widget.roomId)),
       onJsonInvalid: (bad) => _setUnparsed('json', bad),
     );
     final contrast = ContrastPanel(results: results);
@@ -281,8 +283,8 @@ class _ThemeTabState extends ConsumerState<ThemeTab> {
                     '${failing.length == 1 ? 'issue' : 'issues'} to save'),
       serverError: _serverError != null,
       saving: _saving,
-      canSaveAs: canSaveAs,
-      canSave: canSaveAs && widget.dirty.value,
+      canSaveAs: valid && savedThemes.hasValue,
+      canSave: valid && widget.dirty.value,
       canDiscard: widget.dirty.value && !_saving,
       onSaveAs: _saveAs,
       onSave: _save,
@@ -408,7 +410,7 @@ class _ThemeTabState extends ConsumerState<ThemeTab> {
 
 class _Toolbar extends StatelessWidget {
   const _Toolbar({
-    required this.roomId,
+    required this.savedThemes,
     required this.skins,
     required this.skinId,
     required this.values,
@@ -417,10 +419,11 @@ class _Toolbar extends StatelessWidget {
     required this.onValues,
     required this.onPickSaved,
     required this.onManageSaved,
+    required this.onRetrySaved,
     required this.onJsonInvalid,
   });
 
-  final String roomId;
+  final AsyncValue<List<pb.SavedTheme>> savedThemes;
   final Map<String, Skin> skins;
   final String skinId;
   final Map<String, Object?> values;
@@ -428,6 +431,7 @@ class _Toolbar extends StatelessWidget {
   final ValueChanged<String> onSkin;
   final ValueChanged<Map<String, Object?>> onValues;
   final ValueChanged<pb.SavedTheme> onPickSaved, onManageSaved;
+  final VoidCallback onRetrySaved;
   final ValueChanged<bool> onJsonInvalid;
 
   @override
@@ -470,12 +474,13 @@ class _Toolbar extends StatelessWidget {
         ],
       ),
       SavedThemeChips(
-        roomId: roomId,
+        saved: savedThemes,
         skins: skins,
         skinId: skinId,
         enabled: enabled,
         onPick: onPickSaved,
         onManage: onManageSaved,
+        onRetry: onRetrySaved,
       ),
       _AdvancedJson(
         values: values,

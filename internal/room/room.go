@@ -711,6 +711,8 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 		r.profileChanged(m)
 	case msgSetPolicy:
 		m.reply <- r.setPolicy(m)
+	case msgMaySaveThemes:
+		m.reply <- r.still(m.by, rules.ManageRoom, savedThemesDenied)
 	case msgSetTheme:
 		e := r.setTheme(m)
 		var err error

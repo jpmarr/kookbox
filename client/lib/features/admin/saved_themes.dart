@@ -21,26 +21,27 @@ final savedThemesProvider = FutureProvider.autoDispose
           .then((r) => r.listSavedThemes.themes);
     });
 
-class SavedThemeChips extends ConsumerWidget {
+class SavedThemeChips extends StatelessWidget {
   const SavedThemeChips({
     super.key,
-    required this.roomId,
+    required this.saved,
     required this.skins,
     required this.skinId,
     required this.enabled,
     required this.onPick,
     required this.onManage,
+    required this.onRetry,
   });
 
-  final String roomId;
+  final AsyncValue<List<pb.SavedTheme>> saved;
   final Map<String, Skin> skins;
   final String skinId;
   final bool enabled;
   final ValueChanged<pb.SavedTheme> onPick, onManage;
+  final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final saved = ref.watch(savedThemesProvider(roomId));
+  Widget build(BuildContext context) {
     final themes = [
       for (final t in saved.value ?? const <pb.SavedTheme>[])
         if (skins.containsKey(t.skinId)) t,
@@ -71,7 +72,7 @@ class SavedThemeChips extends ConsumerWidget {
               key: const Key('saved-themes-retry'),
               avatar: const Icon(Icons.refresh, size: 16),
               label: const Text("Couldn't load saved themes. Retry"),
-              onPressed: () => ref.invalidate(savedThemesProvider(roomId)),
+              onPressed: onRetry,
             ),
         ],
       ),
@@ -81,21 +82,18 @@ class SavedThemeChips extends ConsumerWidget {
 
 enum ThemeNameAction { save, delete }
 
-/// Asks for a saved theme's name; pops the chosen action and the trimmed name.
 class ThemeNameDialog extends StatefulWidget {
-  const ThemeNameDialog.saveAs({super.key, required this.others})
+  const ThemeNameDialog.saveAs({super.key, required this.otherNames})
     : initial = null;
 
   const ThemeNameDialog.manage({
     super.key,
     required String this.initial,
-    required this.others,
+    required this.otherNames,
   });
 
   final String? initial;
-
-  /// The other saved themes' names.
-  final List<String> others;
+  final List<String> otherNames;
 
   @override
   State<ThemeNameDialog> createState() => _ThemeNameDialogState();
@@ -114,7 +112,7 @@ class _ThemeNameDialogState extends State<ThemeNameDialog> {
   Widget build(BuildContext context) {
     final manage = widget.initial != null;
     final name = _name.text.trim();
-    final taken = widget.others.any(
+    final taken = widget.otherNames.any(
       (o) => o.toLowerCase() == name.toLowerCase(),
     );
     final ok = name.isNotEmpty && name != widget.initial && !(manage && taken);
