@@ -62,6 +62,7 @@ type requestPlan struct {
 	up           []*Entry
 	added        []*Entry
 	requested    []*Entry
+	replaced     []*Entry
 	trimmed      []*Entry
 	rejected     rules.Rejection
 	replacedOps  pendingOps
@@ -97,7 +98,7 @@ func (p *requestPlan) cut(i int) {
 }
 
 func itemOf(e *Entry) rules.Item {
-	return rules.Item{TrackID: e.Track.ID, ArtistID: e.Track.ArtistID, Request: e.Kind == Request}
+	return rules.Item{TrackID: e.Track.ID, ISRC: e.Track.ISRC, ArtistID: e.Track.ArtistID, Request: e.Kind == Request}
 }
 
 func itemsOf(es []*Entry) []rules.Item {
@@ -147,26 +148,17 @@ func (r *Room) planRequest(ctx context.Context, entries []*Entry, consecutiveOK 
 	}
 	playing, after := itemPtr(r.head), itemPtr(r.boundary(r.head))
 	items := itemsOf(p.up)
-	seen := map[int64]bool{}
 	var accepted []*Entry
 	for _, e := range entries {
-		why := rules.Check(playing, items, e.Track.ID)
-		if why == rules.Accepted && seen[e.Track.ID] {
-			why = rules.AlreadyRequested
-		}
-		if why != rules.Accepted {
+		if why := rules.Check(playing, items, itemOf(e)); why != rules.Accepted {
 			if p.rejected == rules.Accepted {
 				p.rejected = why
 			}
 			continue
 		}
-		seen[e.Track.ID] = true
 		e.CreatedAt = time.Now()
-		req := takeCopy(p, after, items, e)
-		if req != e {
-			items = itemsOf(p.up)
-		}
-		accepted = append(accepted, req)
+		accepted = append(accepted, takeCopies(p, after, e))
+		items = append(items, itemOf(e))
 	}
 	if err := r.fillGaps(ctx, p, after); err != nil {
 		return nil, err
@@ -190,23 +182,31 @@ func (r *Room) planRequest(ctx context.Context, entries []*Entry, consecutiveOK 
 	return p, nil
 }
 
-// takeCopy turns the track's upcoming filler copy, if any, into the request, keeping its entry id for the player.
-func takeCopy(p *requestPlan, after *rules.Item, items []rules.Item, e *Entry) *Entry {
-	i := rules.FillerCopy(items, e.Track.ID)
-	if i < 0 {
-		return e
+// takeCopies removes the song's upcoming filler copies; a copy of the same track becomes the request, keeping its entry id for the player.
+func takeCopies(p *requestPlan, after *rules.Item, e *Entry) *Entry {
+	req := e
+	for {
+		items := itemsOf(p.up)
+		i := rules.FillerCopy(items, itemOf(e))
+		if i < 0 {
+			return req
+		}
+		artist, separates := rules.Separates(after, items, i)
+		c := p.up[i]
+		p.cut(i)
+		p.replacedOps.remove(c)
+		if separates {
+			p.gaps = append(p.gaps, gap{before: p.up[i], artist: artist})
+		}
+		if c.Track.ID != e.Track.ID {
+			p.replaced = append(p.replaced, c)
+			continue
+		}
+		taken := *e
+		taken.ID = c.ID
+		req = &taken
+		p.requested = append(p.requested, req)
 	}
-	artist, separates := rules.Separates(after, items, i)
-	c := p.up[i]
-	req := *e
-	req.ID = c.ID
-	p.cut(i)
-	p.requested = append(p.requested, &req)
-	p.replacedOps.remove(c)
-	if separates {
-		p.gaps = append(p.gaps, gap{before: p.up[i], artist: artist})
-	}
-	return &req
 }
 
 func (r *Room) fillGaps(ctx context.Context, p *requestPlan, after *rules.Item) error {

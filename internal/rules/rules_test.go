@@ -53,7 +53,7 @@ func TestCheck(t *testing.T) {
 		{"upcoming filler is fine", "fA1", "rB2 fC3", 3, Accepted},
 		{"new track", "fA1", "rB2 fC3", 9, Accepted},
 	} {
-		if got := Check(playing(tc.playing), items(tc.queue), tc.track); got != tc.want {
+		if got := Check(playing(tc.playing), items(tc.queue), Item{TrackID: tc.track}); got != tc.want {
 			t.Errorf("%s: Check = %v, want %v", tc.name, got, tc.want)
 		}
 	}
@@ -70,8 +70,37 @@ func TestFillerCopy(t *testing.T) {
 		{"rA1 fB2 fC3", 1, -1},
 		{"rA1 fB2 fC3", 9, -1},
 	} {
-		if got := FillerCopy(items(tc.queue), tc.track); got != tc.want {
+		if got := FillerCopy(items(tc.queue), Item{TrackID: tc.track}); got != tc.want {
 			t.Errorf("FillerCopy(%q, %d) = %d, want %d", tc.queue, tc.track, got, tc.want)
+		}
+	}
+}
+
+func TestSameSong(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		a, b Item
+		want bool
+	}{
+		{"same track", Item{TrackID: 1}, Item{TrackID: 1, ISRC: "X"}, true},
+		{"another release", Item{TrackID: 1, ISRC: "X"}, Item{TrackID: 2, ISRC: "X"}, true},
+		{"another recording", Item{TrackID: 1, ISRC: "X"}, Item{TrackID: 2, ISRC: "Y"}, false},
+		{"both unknown", Item{TrackID: 1}, Item{TrackID: 2}, false},
+		{"one unknown", Item{TrackID: 1, ISRC: "X"}, Item{TrackID: 2}, false},
+	} {
+		if got := tc.a.SameSong(tc.b); got != tc.want {
+			t.Errorf("%s: SameSong = %v, want %v", tc.name, got, tc.want)
+		}
+		upcoming := []Item{{TrackID: 9, Request: true}, tc.a}
+		if got := FillerCopy(upcoming, tc.b) == 1; got != tc.want {
+			t.Errorf("%s: filler copy found = %v, want %v", tc.name, got, tc.want)
+		}
+		if got := Check(&tc.a, nil, tc.b) == Playing; got != tc.want {
+			t.Errorf("%s: playing = %v, want %v", tc.name, got, tc.want)
+		}
+		upcoming[1].Request = true
+		if got := Check(nil, upcoming, tc.b) == AlreadyRequested; got != tc.want {
+			t.Errorf("%s: already requested = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }

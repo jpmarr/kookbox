@@ -138,7 +138,13 @@ func (m *memStore) TrackID(_ context.Context, source, ref string) (int64, error)
 }
 
 func (m *memStore) queued(id int64) bool {
-	return slices.ContainsFunc(m.queue, func(e *Entry) bool { return e.Track.ID == id })
+	song := itemOf(&Entry{Track: m.tracks[id]})
+	return slices.ContainsFunc(m.queue, func(e *Entry) bool { return itemOf(e).SameSong(song) })
+}
+
+func (m *memStore) released(id int64, among []int64) bool {
+	song := itemOf(&Entry{Track: m.tracks[id]})
+	return slices.ContainsFunc(among, func(o int64) bool { return itemOf(&Entry{Track: m.tracks[o]}).SameSong(song) })
 }
 
 func (m *memStore) setArtist(artist int64, ids ...int64) {
@@ -147,6 +153,16 @@ func (m *memStore) setArtist(artist int64, ids ...int64) {
 	for _, id := range ids {
 		t := m.tracks[id]
 		t.ArtistID = artist
+		m.tracks[id] = t
+	}
+}
+
+func (m *memStore) setISRC(isrc string, ids ...int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, id := range ids {
+		t := m.tracks[id]
+		t.ISRC = isrc
 		m.tracks[id] = t
 	}
 }
@@ -208,7 +224,7 @@ func (m *memStore) pick(opts DrawOpts, now time.Time, only []string) (int64, boo
 	var ids []int64
 	for id, c := range m.bag {
 		if c == m.cycle && !m.drawn[id] && m.reserve[id] == 0 && m.live(id) && !m.queued(id) && !m.banned(id, now) &&
-			(opts.ExcludeArtist == 0 || m.tracks[id].ArtistID != opts.ExcludeArtist) && !slices.Contains(opts.ExcludeTracks, id) && !slices.Contains(opts.Avoid, id) &&
+			(opts.ExcludeArtist == 0 || m.tracks[id].ArtistID != opts.ExcludeArtist) && !m.released(id, opts.ExcludeTracks) && !m.released(id, opts.Avoid) &&
 			!slices.Contains(opts.SkipSources, m.tracks[id].Source) &&
 			m.inSeason(id, opts.Season) && m.passes(id, opts.Season) && (only == nil || m.tagged(id, only)) {
 			ids = append(ids, id)

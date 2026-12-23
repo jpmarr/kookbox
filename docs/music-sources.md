@@ -42,7 +42,7 @@ type Sink interface { Name() string; Run(ctx, subscribe Subscribe) error }
   2. **External device:** `ExternalDevice` sources (Spotify) are played by a device player that remote-controls hardware we don't own the audio for.
 - The room's **timeline** switches between models per track, with hard cuts at model boundaries.
 - A source can be used for requests in a room only if that room has a player that accepts its delivery kind. For example, a room with no Spotify Connect device simply hides Spotify results.
-- **Track identity:** `TrackRef` is source-qualified. A local track's id is its library id; every other source's id is the source's own id, including tracks already in the library. ISRC is captured when available and drives the "also on" note in search. It is display only, and each copy plays from its own source.
+- **Track identity:** `TrackRef` is source-qualified. A local track's id is its library id; every other source's id is the source's own id, including tracks already in the library. ISRC is captured when available and drives the "also on" note in search. The queue treats tracks with the same ISRC as one song: requesting one release replaces the shuffle filler of another, and a song that is playing or already requested can't be requested again as another release. Each copy plays from its own source.
 
 ## 2. Candidate matrix
 

@@ -52,11 +52,17 @@ func (Listener) Outranks(string, string) bool { return false }
 // Spectator implements Permissions.
 func (Listener) Spectator(string) bool { return false }
 
-// Item is one queue entry as the rules see it. ArtistID 0 means unknown.
+// Item is one queue entry as the rules see it. ArtistID 0 and an empty ISRC mean unknown.
 type Item struct {
 	TrackID  int64
+	ISRC     string
 	ArtistID int64
 	Request  bool
+}
+
+// SameSong reports whether both are one track, or releases of one recording.
+func (it Item) SameSong(o Item) bool {
+	return it.TrackID == o.TrackID || it.ISRC != "" && it.ISRC == o.ISRC
 }
 
 // Rejection says why a track can't be requested.
@@ -69,23 +75,23 @@ const (
 	AlreadyRequested
 )
 
-// Check rejects the playing track and tracks already requested.
-func Check(playing *Item, upcoming []Item, trackID int64) Rejection {
-	if playing != nil && playing.TrackID == trackID {
+// Check rejects the playing song and songs already requested.
+func Check(playing *Item, upcoming []Item, song Item) Rejection {
+	if playing != nil && playing.SameSong(song) {
 		return Playing
 	}
 	for _, it := range upcoming {
-		if it.Request && it.TrackID == trackID {
+		if it.Request && it.SameSong(song) {
 			return AlreadyRequested
 		}
 	}
 	return Accepted
 }
 
-// FillerCopy returns the index of the track's upcoming filler copy, or -1.
-func FillerCopy(upcoming []Item, trackID int64) int {
+// FillerCopy returns the index of the song's first upcoming filler copy, or -1.
+func FillerCopy(upcoming []Item, song Item) int {
 	for i, it := range upcoming {
-		if !it.Request && it.TrackID == trackID {
+		if !it.Request && it.SameSong(song) {
 			return i
 		}
 	}
