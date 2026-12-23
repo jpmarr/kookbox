@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../../domain/library_location.dart';
+import '../../../domain/library_tree.dart';
 import '../../../net/room_connection.dart';
 import '../../../protocol/protocol.dart';
 
@@ -15,6 +16,7 @@ class ResultGroup {
       label = g.label,
       status = g.status,
       detail = g.detail,
+      nodes = g.nodes,
       tracks = [...g.tracks],
       more = g.more;
 
@@ -22,7 +24,13 @@ class ResultGroup {
   final String label;
   final SearchGroupStatus status;
   final String detail;
+
+  /// Matching artists and albums, shown as covers.
+  final List<LibraryNode> nodes;
   final List<Track> tracks;
+
+  /// What is under the open cover.
+  LibraryTree? tree;
   bool more;
   int page = 0;
   bool loading = false;
@@ -39,8 +47,10 @@ class ResultGroup {
     SearchGroupStatus.SEARCH_GROUP_STATUS_TIMED_OUT => "didn't answer in time",
     SearchGroupStatus.SEARCH_GROUP_STATUS_UNAVAILABLE => detail,
     SearchGroupStatus.SEARCH_GROUP_STATUS_FAILED => 'search failed',
-    _ => tracks.isEmpty ? 'no matches' : null,
+    _ => tracks.isEmpty && nodes.isEmpty ? 'no matches' : null,
   };
+
+  bool isOpen(LibraryNode n) => tree?.root == n.ref;
 }
 
 /// Groups a result. A server without merged search answers with one flat library page.
@@ -63,6 +73,19 @@ final class GroupHeaderRow extends ResultRow {
   const GroupHeaderRow(this.group);
 
   final ResultGroup group;
+}
+
+final class CoversRow extends ResultRow {
+  const CoversRow(this.group);
+
+  final ResultGroup group;
+}
+
+final class OpenCoverRow extends ResultRow {
+  const OpenCoverRow(this.group, this.row);
+
+  final ResultGroup group;
+  final TreeRow row;
 }
 
 final class ResultTrackRow extends ResultRow {
@@ -95,7 +118,7 @@ class LibrarySearch extends ChangeNotifier {
   String? _error;
   bool _searching = false;
   String? _queued;
-  String _text = '';
+  String _text = '', _shownText = '';
   var _filter = const ListingFilter();
   bool refreshWhenLive = false;
   List<ResultRow>? _rows;
@@ -110,6 +133,8 @@ class LibrarySearch extends ChangeNotifier {
   List<ResultRow> get rows => _rows ??= [
     for (final g in _groups) ...[
       if (_groups.length > 1 || g.note != null) GroupHeaderRow(g),
+      if (g.nodes.isNotEmpty) CoversRow(g),
+      for (final r in g.tree?.rows ?? const <TreeRow>[]) OpenCoverRow(g, r),
       for (final t in g.tracks) ResultTrackRow(g, t),
       if (g.more) MoreRow(g),
     ],
@@ -150,10 +175,13 @@ class LibrarySearch extends ChangeNotifier {
       );
       if (_disposed || generation != _generation) return;
       final seen = <String>{};
-      _set([
+      final groups = [
         for (final g in groupsOf(res.search))
           ResultGroup(g)..tracks.retainWhere((t) => seen.add(trackKey(t))),
-      ], null);
+      ];
+      if (text == _shownText) _keepOpen(groups);
+      _shownText = text;
+      _set(groups, null);
     } catch (e) {
       if (e is Disconnected) refreshWhenLive = true;
       if (_disposed || generation != _generation) return;
@@ -168,7 +196,39 @@ class LibrarySearch extends ChangeNotifier {
     }
   }
 
+  void _keepOpen(List<ResultGroup> groups) {
+    for (final g in groups) {
+      for (final old in _groups.where((o) => o.source == g.source)) {
+        if (g.nodes.any(old.isOpen)) {
+          g.tree = old.tree;
+          old.tree = null;
+        }
+      }
+    }
+  }
+
+  /// Opens a cover in place of the group's open one, or closes it.
+  void toggle(ResultGroup g, LibraryNode node) {
+    final wasOpen = g.isOpen(node);
+    g.tree?.dispose();
+    g.tree = wasOpen
+        ? null
+        : (LibraryTree(
+            (b) async =>
+                (await send(Command(browse: b..source = g.source))).browse,
+            root: node.ref,
+          )..addListener(_changed));
+    _changed();
+  }
+
+  void _closeAll() {
+    for (final g in _groups) {
+      g.tree?.dispose();
+    }
+  }
+
   void _set(List<ResultGroup> groups, String? error) {
+    _closeAll();
     _groups = groups;
     _error = error;
     _changed();
@@ -239,6 +299,7 @@ class LibrarySearch extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _closeAll();
     super.dispose();
   }
 }

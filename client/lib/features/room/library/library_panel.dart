@@ -19,6 +19,7 @@ import '../../../ui/source_badge.dart';
 import '../../../ui/track_info.dart';
 import '../../../ui/wall_clock.dart';
 import '../queue_menu.dart';
+import 'cover_strip.dart';
 import 'filter_sheet.dart';
 import 'library_actions.dart';
 import 'search_results.dart';
@@ -837,22 +838,26 @@ class _LibraryPanelState extends State<LibraryPanel> {
     );
   }
 
-  Widget _treeRow(TreeRow r, LibraryMarks marks) {
+  /// A row of the library's tree, or of an open cover's in [group].
+  Widget _treeRow(TreeRow r, LibraryMarks marks, [ResultGroup? group]) {
+    final tree = group?.tree ?? _tree;
     final skin = context.skin;
     switch (r) {
       case LoaderRow():
         if (!r.failed) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted && _live && widget.active) _tree.load(r);
+            if (mounted && _live && widget.active) tree.load(r);
           });
         }
         return skin.libraryRow(
           context,
           LibraryRowData(
             kind: r.failed ? LibraryRowKind.failed : LibraryRowKind.loading,
-            title: r.failed ? "Couldn't load · tap to retry" : 'Fetching…',
+            title: r.failed
+                ? '${_loadError(group, r.error)} · tap to retry'
+                : 'Fetching…',
             depth: r.depth,
-            onTap: r.failed ? () => _tree.retry(r) : null,
+            onTap: r.failed ? () => tree.retry(r) : null,
           ),
         );
       case NodeRow(:final node):
@@ -862,31 +867,42 @@ class _LibraryPanelState extends State<LibraryPanel> {
           _ => LibraryRowKind.artist,
         };
         final isNew = marks.isNew(node.newestAddedUnixMs.toInt());
-        final albumActions = [
+        final albumActions = <_Action>[
           if (node.hasAlbum() && widget.permissions.requestAlbum && _live)
             _Action.requestAlbum,
           if (widget.addRestOfAlbum != null &&
               _live &&
               node.album.source == 'spotify')
             _Action.addRestOfAlbum,
-          if (_canRate && node.ref.id.isNotEmpty) _Action.rate,
-          if (_canTag && node.ref.id.isNotEmpty) _Action.tags,
+          if (group == null && node.ref.id.isNotEmpty) ...[
+            if (_canRate) _Action.rate,
+            if (_canTag) _Action.tags,
+          ],
         ];
         final row = skin.libraryRow(
           context,
           LibraryRowData(
             kind: kind,
             title: node.title,
-            subtitle: node.year > 0 ? '${node.year}' : '',
+            subtitle: [
+              if (node.year > 0) '${node.year}',
+              if (node.subtitle.isNotEmpty) node.subtitle,
+            ].join(' · '),
             depth: r.depth,
             expanded: r.expanded,
             isNew: isNew,
             menu: albumActions.isNotEmpty,
-            onTap: () => _toggle(r),
+            onTap: group == null ? () => _toggle(r) : () => tree.toggle(r),
+            cover: group == null
+                ? null
+                : NodeCover(node, size: LibraryRowData.coverSize),
+            sourceBadge: group == null
+                ? null
+                : NodeSourceBadge(node, source: group.source),
           ),
         );
         return KeyedSubtree(
-          key: ValueKey('node-${r.key}'),
+          key: ValueKey('node-${group?.id ?? ''}${r.key}'),
           child: albumActions.isEmpty
               ? row
               : QueueTileChrome(
@@ -909,6 +925,14 @@ class _LibraryPanelState extends State<LibraryPanel> {
         );
     }
   }
+
+  static String _loadError(ResultGroup? group, Object? error) =>
+      switch (error) {
+        CommandError(error: Error(:final detail))
+            when group != null && detail.isNotEmpty =>
+          detail,
+        _ => "Couldn't load",
+      };
 
   void _toggle(NodeRow r) {
     _treeFocus.requestFocus();
@@ -942,6 +966,14 @@ class _LibraryPanelState extends State<LibraryPanel> {
             ),
           ),
         );
+      case CoversRow(:final group):
+        return CoverStrip(
+          key: PageStorageKey('covers-${group.id}-${_search.text}'),
+          group: group,
+          onTap: _live ? (node) => _search.toggle(group, node) : null,
+        );
+      case OpenCoverRow(:final group, :final row):
+        return _treeRow(row, marks, group);
       case ResultTrackRow(:final track):
         final also = track.alsoOn.isEmpty
             ? ''
@@ -1097,7 +1129,11 @@ class _LibraryPanelState extends State<LibraryPanel> {
         key: const Key('library-results'),
         controller: _scroll,
         padding: widget.padding,
-        itemExtent: extent,
+        itemExtentBuilder: (i, _) => i >= rows.length
+            ? null
+            : rows[i] is CoversRow
+            ? CoverStrip.extent(context)
+            : extent,
         itemCount: rows.length,
         itemBuilder: (_, i) => _resultRow(rows[i], marks),
       );

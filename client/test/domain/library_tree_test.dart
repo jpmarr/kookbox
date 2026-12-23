@@ -79,10 +79,29 @@ void main() {
     expect(t.empty, isFalse);
   });
 
+  test(
+    'a rooted tree lists what is under its node, and keeps why it failed',
+    () async {
+      final s = _Server();
+      final root = _album('x', 'Gold').ref;
+      final t = LibraryTree(s.browse, root: root);
+      t.load(t.rows.single as LoaderRow);
+      expect(s.asked.single.node, root);
+      await s.fail();
+      expect('${(t.rows.single as LoaderRow).error}', contains('boom'));
+      t
+        ..refresh()
+        ..load(t.rows.single as LoaderRow);
+      expect(s.asked.last.node, root);
+      await s.reply(BrowseResult(tracks: [_track('1')]));
+      expect(_rows(t), ['T1']);
+    },
+  );
+
   test('an empty library says so', () async {
     final s = _Server();
     final t = LibraryTree(s.browse)
-      ..load(LoaderRow(0, branch: '', offset: 0, limit: 100, failed: false));
+      ..load(LoaderRow(0, branch: '', offset: 0, limit: 100));
     await s.reply(BrowseResult());
     expect(t.rows, isEmpty);
     expect(t.empty, isTrue);

@@ -45,6 +45,8 @@ class _Server {
 
   void browse(BrowseResult r) =>
       _browses.removeAt(0).complete(Result(browse: r));
+
+  void failBrowse(Object e) => _browses.removeAt(0).completeError(e);
 }
 
 class _Host extends StatefulWidget {
@@ -904,6 +906,157 @@ void main() {
       await _settle(tester);
       expect(find.byKey(const Key('library-tree')), findsOneWidget);
       server.reply(SearchResult());
+    });
+  });
+
+  group('covers', () {
+    final artist = _artist('ar', 'Abba'), album = _album('al', 'Gold');
+    SearchResult found({List<Track> tracks = const []}) => SearchResult(
+      groups: [
+        _g('library', []),
+        _g('spotify', tracks)..nodes.addAll([artist, album]),
+      ],
+    );
+    Finder cover(String id) => find.byKey(ValueKey('cover-spotify-$id'));
+
+    Future<_Server> search(
+      WidgetTester tester, {
+      String skin = 'neo-gel',
+    }) async {
+      final server = await _pump(
+        tester,
+        skin: skin,
+        canRate: true,
+        permissions: const LibraryPermissions(
+          request: true,
+          requestAlbum: true,
+          tags: true,
+        ),
+      );
+      server.browse(BrowseResult());
+      await _type(tester, 'abba');
+      server.reply(found(tracks: [_t('spotify', 's1')]));
+      await _settle(tester);
+      return server;
+    }
+
+    for (final skin in ['neo-gel', 'minimal']) {
+      testWidgets('$skin: an artist opens to albums, then tracks to request', (
+        tester,
+      ) async {
+        final server = await search(tester, skin: skin);
+        final before = server.browses.length;
+        await tester.tap(cover('ar'));
+        await _settle(tester);
+        expect(server.browses, hasLength(before + 1));
+        expect(server.browses.last.browse.source, 'spotify');
+        expect(server.browses.last.browse.node, artist.ref);
+        server.browse(
+          BrowseResult(
+            nodes: [
+              _album('a1', 'Arrival')
+                ..year = 1976
+                ..subtitle = 'Single',
+            ],
+          ),
+        );
+        await _settle(tester);
+        expect(
+          find.textContaining(RegExp('1976 · single', caseSensitive: false)),
+          findsOneWidget,
+        );
+        expect(
+          find.ancestor(
+            of: find.text('Arrival'),
+            matching: find.byType(QueueTileChrome),
+          ),
+          findsNothing,
+        );
+        await tester.tap(find.text('Arrival'));
+        await _settle(tester);
+        expect(server.browses.last.browse.node.id, 'a1');
+        server.browse(BrowseResult(tracks: [_t('spotify', 't1')]));
+        await _settle(tester);
+        expect(_host.navigations.where((n) => n.$1.artistId != null), isEmpty);
+        await tester.tap(
+          find
+              .descendant(
+                of: find.byKey(const ValueKey('track-spotify/t1')),
+                matching: find.byWidgetPredicate(
+                  (w) => w is ButtonStyleButton || w is IconButton,
+                ),
+              )
+              .first,
+        );
+        await _settle(tester);
+        expect(server.sent.last.request.track.id, 't1');
+        await _frames(tester);
+      });
+    }
+
+    testWidgets(
+      'another cover replaces the open one, and a second tap closes',
+      (tester) async {
+        final server = await search(tester);
+        await tester.tap(cover('ar'));
+        await _settle(tester);
+        server.browse(BrowseResult(nodes: [_album('a1', 'Arrival')]));
+        await _settle(tester);
+        await tester.tap(cover('al'));
+        await _settle(tester);
+        expect(find.text('Arrival'), findsNothing);
+        server.browse(BrowseResult(tracks: [_t('spotify', 't1')]));
+        await _settle(tester);
+        expect(find.text('spotify t1'), findsOneWidget);
+        await tester.tap(cover('al'));
+        await _settle(tester);
+        expect(find.text('spotify t1'), findsNothing);
+        expect(find.text('spotify s1'), findsOneWidget);
+      },
+    );
+
+    testWidgets('a rerun keeps the open cover; a new search closes it', (
+      tester,
+    ) async {
+      final server = await search(tester);
+      await tester.tap(cover('al'));
+      await _settle(tester);
+      server.browse(BrowseResult(tracks: [_t('spotify', 't1')]));
+      await _settle(tester);
+      _host.update(() => _host.ratingsGen++);
+      await _settle(tester);
+      server.reply(found());
+      await _settle(tester);
+      expect(find.text('spotify t1'), findsOneWidget);
+      await _type(tester, 'abba gold');
+      server.reply(found());
+      await _settle(tester);
+      expect(cover('al'), findsOneWidget);
+      expect(find.text('spotify t1'), findsNothing);
+      expect(find.text('no matches'), findsOneWidget);
+    });
+
+    testWidgets('a cover that fails says why and retries', (tester) async {
+      final server = await search(tester);
+      await tester.tap(cover('al'));
+      await _settle(tester);
+      server.failBrowse(
+        CommandError(
+          Error(
+            code: ErrorCode.ERROR_CODE_UNAVAILABLE,
+            detail: 'Spotify is resting for the rest of the hour',
+          ),
+        ),
+      );
+      await _settle(tester);
+      final row = find.text(
+        'Spotify is resting for the rest of the hour · tap to retry',
+      );
+      expect(row, findsOneWidget);
+      final asked = server.browses.length;
+      await tester.tap(row);
+      await _settle(tester);
+      expect(server.browses, hasLength(asked + 1));
     });
   });
 

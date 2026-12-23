@@ -44,12 +44,14 @@ final class LoaderRow extends TreeRow {
     required this.branch,
     required this.offset,
     required this.limit,
-    required this.failed,
+    this.error,
   });
 
   final String branch;
   final int offset, limit;
-  final bool failed;
+  final Object? error;
+
+  bool get failed => error != null;
 }
 
 String nodeKey(BrowseNode n) => '${n.kind.value}:${n.id}';
@@ -68,7 +70,7 @@ class _Branch {
 
   final BrowseNode? ref;
   final segments = <_Segment>[];
-  final failed = <int>{};
+  final errors = <int, Object>{};
   int? total;
 
   /// Rows already loaded keep their object when the window has the same item there; returns the row now at
@@ -123,15 +125,22 @@ class _Fetch {
   String get id => '$branch@$offset';
 }
 
-/// The library as a flattened list of visible rows, loaded a window at a time as rows come into view.
+/// The library, or what is under [root], as a flattened list of visible rows, loaded a window at a time as rows
+/// come into view.
 class LibraryTree extends ChangeNotifier {
-  LibraryTree(this._browse, {this.pageSize = 100, this.maxInFlight = 2});
+  LibraryTree(
+    this._browse, {
+    this.root,
+    this.pageSize = 100,
+    this.maxInFlight = 2,
+  });
 
   final BrowseCall _browse;
+  final BrowseNode? root;
   final int pageSize, maxInFlight;
 
   var _filter = const ListingFilter();
-  var _branches = <String, _Branch>{'': _Branch(null)};
+  late var _branches = <String, _Branch>{'': _Branch(root)};
   final _expanded = <String>{};
   var _gen = 0;
   List<TreeRow>? _rows;
@@ -155,7 +164,7 @@ class LibraryTree extends ChangeNotifier {
   void reset({ListingFilter? filter}) {
     _gen++;
     if (filter != null) _filter = filter;
-    _branches = {'': _Branch(null)};
+    _branches = {'': _Branch(root)};
     _expanded.clear();
     _waiting.clear();
     _inFlight.clear();
@@ -192,7 +201,7 @@ class LibraryTree extends ChangeNotifier {
   }
 
   void retry(LoaderRow row) {
-    _branches[row.branch]?.failed.remove(row.offset);
+    _branches[row.branch]?.errors.remove(row.offset);
     _changed();
   }
 
@@ -219,8 +228,8 @@ class LibraryTree extends ChangeNotifier {
       if (f.gen == _gen && branch != null) {
         branch.insert(f.offset, _items(res), res.more);
       }
-    } catch (_) {
-      if (f.gen == _gen) branch?.failed.add(f.offset);
+    } catch (e) {
+      if (f.gen == _gen) branch?.errors[f.offset] = e;
     } finally {
       _running--;
       if (f.gen == _gen) {
@@ -369,7 +378,7 @@ class LibraryTree extends ChangeNotifier {
       branch: key,
       offset: offset,
       limit: limit,
-      failed: b.failed.contains(offset),
+      error: b.errors[offset],
     );
     var pos = 0;
     for (final s in b.segments) {

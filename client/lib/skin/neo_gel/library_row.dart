@@ -67,7 +67,14 @@ class NeoGelLibraryRow extends StatelessWidget {
                     ),
                   ),
                 const SizedBox(width: 10),
-                Text(d.title, style: figtree(12.5, 550, muted)),
+                Expanded(
+                  child: Text(
+                    d.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: figtree(12.5, 550, muted),
+                  ),
+                ),
               ],
             ),
           ),
@@ -230,6 +237,10 @@ class NeoGelLibraryRow extends StatelessWidget {
                 children: [
                   SizedBox(width: 32, child: Center(child: leading)),
                   const SizedBox(width: 10),
+                  if (d.cover case final cover?) ...[
+                    cover,
+                    const SizedBox(width: 10),
+                  ],
                   Expanded(
                     child: LayoutBuilder(
                       builder: (context, inner) {

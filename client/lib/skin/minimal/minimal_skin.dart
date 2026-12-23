@@ -1021,7 +1021,12 @@ class MinimalSkin extends Skin {
             padding: EdgeInsets.only(left: indent),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: Text(d.title.toUpperCase(), style: _label(t)),
+              child: Text(
+                d.title.toUpperCase(),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: _label(t),
+              ),
             ),
           ),
         );
@@ -1095,6 +1100,11 @@ class MinimalSkin extends Skin {
                         d.expanded ? Icons.expand_more : Icons.chevron_right,
                         size: 18,
                         color: t.color(Tk.muted),
+                      ),
+                    if (d.cover case final cover?)
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: u * 2),
+                        child: cover,
                       ),
                     Expanded(
                       child: Column(

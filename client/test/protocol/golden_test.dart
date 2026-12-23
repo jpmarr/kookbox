@@ -440,6 +440,45 @@ Map<String, Envelope> goldens() => {
       request: RequestResult(entryIds: ['e1', 'e2']),
     ),
   ),
+  'command_browse_source': command(
+    Command(
+      id: 'c11',
+      browse: Browse(
+        source: 'spotify',
+        node: BrowseNode(
+          kind: BrowseKind.BROWSE_KIND_ALBUM,
+          id: '4aawyAB9vmqN3uQ7FjRGTy',
+        ),
+      ),
+    ),
+  ),
+  'result_ok_search_nodes': result(
+    Result(
+      commandId: 'c5',
+      search: SearchResult(
+        groups: [
+          SearchGroup(
+            source: 'spotify',
+            label: 'Spotify',
+            status: SearchGroupStatus.SEARCH_GROUP_STATUS_OK,
+            nodes: [
+              LibraryNode(
+                ref: BrowseNode(
+                  kind: BrowseKind.BROWSE_KIND_ALBUM,
+                  id: '4aawyAB9vmqN3uQ7FjRGTy',
+                ),
+                title: 'Début',
+                year: 1993,
+                subtitle: 'Björk',
+                artUrl: '/art/spotify/ab',
+                link: 'https://open.spotify.com/album/4aawyAB9vmqN3uQ7FjRGTy',
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  ),
   'command_browse': command(
     Command(
       id: 'c11',

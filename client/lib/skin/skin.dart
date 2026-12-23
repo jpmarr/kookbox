@@ -478,6 +478,7 @@ class LibraryRowData {
     this.othersRating = false,
     this.tags = const [],
     this.selected,
+    this.cover,
   });
 
   final LibraryRowKind kind;
@@ -512,6 +513,11 @@ class LibraryRowData {
 
   /// Whether a selecting listing has the row ticked; null when the listing is not selecting.
   final bool? selected;
+
+  /// An artist's or album's artwork, [coverSize] square.
+  final Widget? cover;
+
+  static const coverSize = 32.0;
 
   int get stars => track != null && track!.hasRating() ? track!.rating : 0;
 }
