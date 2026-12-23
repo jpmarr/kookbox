@@ -99,10 +99,11 @@ type openFunc func(ctx context.Context, t room.Track, offset time.Duration) (io.
 func mixerPlayers(ctx context.Context, logger *slog.Logger, streams *mixer.Streams, open openFunc, ffmpeg string, crossfade time.Duration, sinks roomSinks, captures roomCaptures) room.PlayerFactory {
 	return func(slug string, emit func(room.PlayerEvent)) (room.Player, func(), error) {
 		m := mixer.New(mixer.Config{
-			Crossfade: crossfade,
-			Encoder:   mixer.FFmpegEncoder(ffmpeg),
-			Logger:    logger.With("room", slug),
-			OnEvent:   func(e mixer.Event) { forwardMixerEvent(e, emit) },
+			Crossfade:   crossfade,
+			Encoder:     mixer.FFmpegEncoder(ffmpeg),
+			FullEncoder: mixer.FFmpegEncoder(ffmpeg),
+			Logger:      logger.With("room", slug),
+			OnEvent:     func(e mixer.Event) { forwardMixerEvent(e, emit) },
 		})
 		streams.Add(slug, m)
 		ctx, cancel := context.WithCancel(ctx)

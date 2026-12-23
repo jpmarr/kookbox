@@ -103,6 +103,7 @@ class TransportData {
     this.live = true,
     this.onToggle,
     this.volume,
+    this.localVolume = false,
     this.onVolume,
     this.onVolumeEnd,
     this.onVolumeCancel,
@@ -120,6 +121,9 @@ class TransportData {
 
   /// Null hides the volume slider; a null value disables it.
   final ValueListenable<int?>? volume;
+
+  /// The slider sets this device's own level, not the room's.
+  final bool localVolume;
   final ValueChanged<int>? onVolume, onVolumeEnd;
   final VoidCallback? onVolumeCancel;
 

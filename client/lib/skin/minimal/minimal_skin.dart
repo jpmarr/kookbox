@@ -623,8 +623,12 @@ class MinimalSkin extends Skin {
                 valueListenable: volume,
                 builder: (context, v, _) => Row(
                   children: [
-                    if (!compact) ...[
-                      Icon(volumeIcon(v), size: 16, color: t.color(Tk.muted)),
+                    if (!compact || d.localVolume) ...[
+                      Icon(
+                        volumeIcon(v, local: d.localVolume),
+                        size: 16,
+                        color: t.color(Tk.muted),
+                      ),
                       const SizedBox(width: 8),
                     ],
                     Expanded(

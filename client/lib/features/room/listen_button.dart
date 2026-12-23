@@ -23,10 +23,7 @@ class ListenButton extends StatelessWidget {
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: status,
     builder: (context, status, _) {
-      final on = switch (status) {
-        SpeakerStatus.off || SpeakerStatus.blocked => false,
-        _ => true,
-      };
+      final on = status.listening;
       final ink = context.tokens.color(Tk.onAccent);
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 3),

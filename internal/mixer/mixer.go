@@ -70,7 +70,9 @@ type Config struct {
 	Crossfade time.Duration
 	OnEvent   func(Event)
 	Encoder   EncoderFactory
-	Logger    *slog.Logger
+	// FullEncoder encodes the stream before volume, served with level=full; nil leaves that stream unavailable.
+	FullEncoder EncoderFactory
+	Logger      *slog.Logger
 }
 
 type cmdKind int
@@ -116,9 +118,8 @@ type Mixer struct {
 	paused   bool
 
 	events  *eventQueue
-	pcm     chan PCMBlock
-	stall   chan struct{}
-	fan     *fanout
+	out     *mp3Output
+	full    *mp3Output
 	tap     pcmTap
 	anchors anchors
 	stats   stats
@@ -126,11 +127,8 @@ type Mixer struct {
 
 type stats struct {
 	underruns atomic.Int64
-	restarts  atomic.Int64
-	overflows atomic.Int64
 	lagged    atomic.Int64
 	lateMax   atomic.Int64
-	encErr    atomic.Pointer[error]
 }
 
 // New creates a mixer. Run must be called for it to produce audio.
@@ -150,9 +148,8 @@ func New(cfg Config) *Mixer {
 		xf:     framesFor(min(max(cfg.Crossfade, 0), MaxCrossfade)),
 		slots:  make(chan struct{}, maxDecoders),
 		events: newEventQueue(),
-		pcm:    make(chan PCMBlock, 50),
-		stall:  make(chan struct{}, 1),
-		fan:    newFanout(),
+		out:    newMP3Output(cfg.Encoder, cfg.Logger),
+		full:   newMP3Output(cfg.FullEncoder, cfg.Logger.With("stream", "full")),
 		gain:   1,
 	}
 	m.target.Store(math.Float32bits(1))
@@ -228,7 +225,8 @@ func (m *Mixer) Run(ctx context.Context) error {
 	defer m.cancel()
 	var wg sync.WaitGroup
 	wg.Go(func() { m.events.deliver(ctx, m.cfg.OnEvent) })
-	wg.Go(func() { m.superviseEncoder(ctx) })
+	wg.Go(func() { m.out.supervise(ctx) })
+	wg.Go(func() { m.full.supervise(ctx) })
 	m.loop(ctx)
 
 	m.mu.Lock()
@@ -246,7 +244,7 @@ func (m *Mixer) Run(ctx context.Context) error {
 	m.cancel()
 	m.decks.Wait()
 	m.tap.close()
-	m.fan.close()
+	m.closeStreams()
 	wg.Wait()
 	return nil
 }
@@ -269,14 +267,15 @@ func (m *Mixer) loop(ctx context.Context) {
 		}
 		for produced+blockFrames <= due {
 			m.applyCommands()
-			block := make([]byte, blockFrames*frameBytes)
+			block, full := make([]byte, blockFrames*frameBytes), make([]byte, blockFrames*frameBytes)
 			pos := m.framePos
-			m.mixBlock(block)
+			m.mixBlock(block, full)
 			b := PCMBlock{Pos: pos, Data: block}
 			if n := m.tap.publish(b); n > 0 {
 				m.stats.lagged.Add(int64(n))
 			}
-			m.sendPCM(b)
+			m.out.send(b)
+			m.full.send(PCMBlock{Pos: pos, Data: full})
 			produced += blockFrames
 		}
 		timer.Reset(time.Until(start.Add(framesDuration(produced + blockFrames))))
@@ -289,18 +288,6 @@ func framesSince(d time.Duration) int64 {
 
 func framesDuration(frames int64) time.Duration {
 	return time.Duration(frames/SampleRate)*time.Second + time.Duration(frames%SampleRate)*time.Second/SampleRate
-}
-
-func (m *Mixer) sendPCM(b PCMBlock) {
-	select {
-	case m.pcm <- b:
-	default:
-		m.stats.overflows.Add(1)
-		select {
-		case m.stall <- struct{}{}:
-		default:
-		}
-	}
 }
 
 func (m *Mixer) applyCommands() {
@@ -366,7 +353,7 @@ func (m *Mixer) skip() {
 	}
 }
 
-func (m *Mixer) mixBlock(out []byte) {
+func (m *Mixer) mixBlock(out, full []byte) {
 	from, to := m.gain, math.Float32frombits(m.target.Load())
 	if m.current == nil && len(m.fading) == 0 && m.input == nil {
 		from = to
@@ -386,9 +373,8 @@ func (m *Mixer) mixBlock(out []byte) {
 			}
 		}
 		g := from + (to-from)*float32(f+1)/blockFrames
-		l, r = l*g, r*g
-		binary.LittleEndian.PutUint16(out[f*frameBytes:], uint16(clamp(l)))
-		binary.LittleEndian.PutUint16(out[f*frameBytes+2:], uint16(clamp(r)))
+		putFrame(full[f*frameBytes:], l, r)
+		putFrame(out[f*frameBytes:], l*g, r*g)
 		m.framePos++
 	}
 	m.gain = to
@@ -402,6 +388,11 @@ func (m *Mixer) mixBlock(out []byte) {
 	if m.input != nil {
 		m.input.ring.signal()
 	}
+}
+
+func putFrame(b []byte, l, r float32) {
+	binary.LittleEndian.PutUint16(b, uint16(clamp(l)))
+	binary.LittleEndian.PutUint16(b[2:], uint16(clamp(r)))
 }
 
 func clamp(v float32) int16 {

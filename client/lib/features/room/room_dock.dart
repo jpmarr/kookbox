@@ -10,6 +10,7 @@ import '../../protocol/protocol.dart';
 import '../../skin/skin.dart';
 import '../../skin/skin_scope.dart';
 import '../../state/room_state.dart';
+import '../display/speaker.dart';
 import 'quota_badge.dart';
 import 'volume_control.dart';
 
@@ -54,6 +55,8 @@ class RoomDock extends StatefulWidget {
     this.canTransport = false,
     this.canVolume = false,
     this.canSkip = false,
+    this.listening,
+    this.onLevelChosen,
     this.clock = _wallClock,
   });
 
@@ -63,6 +66,10 @@ class RoomDock extends StatefulWidget {
   final String? self;
   final ActorLookup? actorOf;
   final bool canTransport, canVolume, canSkip;
+
+  /// This device's speaker while it plays; the slider then sets its level.
+  final Speaker? listening;
+  final ValueChanged<int>? onLevelChosen;
   final int Function() clock;
 
   @override
@@ -91,7 +98,9 @@ class _RoomDockState extends State<RoomDock> {
   @override
   void didUpdateWidget(RoomDock old) {
     super.didUpdateWidget(old);
-    if (widget.view.status != LinkStatus.live) _volume.cancel();
+    if (widget.view.status != LinkStatus.live || widget.listening != null) {
+      _volume.cancel();
+    }
     _volume.sync(_room.volume);
   }
 
@@ -167,6 +176,7 @@ class _RoomDockState extends State<RoomDock> {
     final volume = widget.canVolume && !banned;
     final skip = widget.canSkip && !banned;
     if (!toggle && !volume && !skip) return null;
+    final speaker = widget.listening;
     final status = pauseStatus(
       _room,
       self: widget.self,
@@ -180,9 +190,17 @@ class _RoomDockState extends State<RoomDock> {
       busy: _toggling,
       live: widget.view.status == LinkStatus.live,
       onToggle: toggle ? _toggle : null,
-      volume: volume ? _volume.shown : null,
-      onVolume: _volume.drag,
-      onVolumeEnd: (v) => unawaited(_volume.end(v)),
+      volume: speaker != null
+          ? (speaker.canSetLevel ? speaker.level : null)
+          : (volume ? _volume.shown : null),
+      localVolume: speaker != null,
+      onVolume: speaker?.setLevel ?? _volume.drag,
+      onVolumeEnd: speaker != null
+          ? (v) {
+              speaker.setLevel(v);
+              widget.onLevelChosen?.call(v);
+            }
+          : (v) => unawaited(_volume.end(v)),
       onVolumeCancel: _volume.cancel,
       onSkip: skip ? _skip : null,
       skipReady:

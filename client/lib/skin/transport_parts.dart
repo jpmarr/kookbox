@@ -38,7 +38,8 @@ class PaintedKnob extends SliderComponentShape {
   );
 }
 
-IconData volumeIcon(int? v) => switch (v) {
+IconData volumeIcon(int? v, {bool local = false}) => switch (v) {
+  _ when local => Icons.headphones,
   null || 0 => Icons.volume_off_rounded,
   < 40 => Icons.volume_down_rounded,
   _ => Icons.volume_up_rounded,
@@ -66,12 +67,14 @@ class _VolumeSliderState extends State<VolumeSlider> {
   var _dragging = false;
 
   bool get _live =>
-      widget.d.live && widget.value != null && widget.d.onVolume != null;
+      (widget.d.live || widget.d.localVolume) &&
+      widget.value != null &&
+      widget.d.onVolume != null;
 
   @override
   void didUpdateWidget(VolumeSlider old) {
     super.didUpdateWidget(old);
-    if (!_live) _dragging = false;
+    if (!_live || old.d.localVolume != widget.d.localVolume) _dragging = false;
   }
 
   @override
@@ -94,7 +97,9 @@ class _VolumeSliderState extends State<VolumeSlider> {
           key: const Key('volume-slider'),
           value: (widget.value ?? 0).toDouble(),
           max: 100,
-          semanticFormatterCallback: (v) => 'Room volume ${v.round()}',
+          semanticFormatterCallback: (v) =>
+              '${widget.d.localVolume ? 'This device’s volume' : 'Room volume'} '
+              '${v.round()}',
           onChangeStart: live ? (_) => _dragging = true : null,
           onChanged: live
               ? (v) {

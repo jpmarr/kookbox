@@ -14,7 +14,7 @@ const (
 	writeTimeout   = 5 * time.Second
 	firstFrameWait = 5 * time.Second
 	anchorTTL      = time.Minute
-	maxAnchors     = 64
+	maxAnchors     = 4 * maxListeners
 )
 
 var sidPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -27,6 +27,7 @@ type Anchor struct {
 
 type anchorEntry struct {
 	Anchor
+	fan     *fanout
 	token   uint64
 	expires time.Time
 }
@@ -37,7 +38,7 @@ type anchors struct {
 	next uint64
 }
 
-func (a *anchors) set(sid string, an Anchor) uint64 {
+func (a *anchors) set(sid string, an Anchor, fan *fanout) uint64 {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.m == nil {
@@ -61,7 +62,7 @@ func (a *anchors) set(sid string, an Anchor) uint64 {
 		delete(a.m, victim)
 	}
 	a.next++
-	a.m[sid] = anchorEntry{Anchor: an, token: a.next}
+	a.m[sid] = anchorEntry{Anchor: an, fan: fan, token: a.next}
 	return a.next
 }
 
@@ -74,14 +75,14 @@ func (a *anchors) release(sid string, token uint64) {
 	}
 }
 
-func (a *anchors) get(sid string) (Anchor, bool) {
+func (a *anchors) get(sid string) (anchorEntry, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	e, ok := a.m[sid]
 	if !ok || (!e.expires.IsZero() && time.Now().After(e.expires)) {
-		return Anchor{}, false
+		return anchorEntry{}, false
 	}
-	return e.Anchor, true
+	return e, true
 }
 
 func streamHeaders(h http.Header) {
@@ -91,14 +92,24 @@ func streamHeaders(h http.Header) {
 	h.Set("X-Content-Type-Options", "nosniff")
 }
 
-// ServeHTTP streams the room's MP3. An optional sid query parameter records the listener's anchor.
+// ServeHTTP streams the room's MP3. An optional sid query parameter records the listener's anchor,
+// and level=full selects the stream before the room volume.
 func (m *Mixer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	sid := r.URL.Query().Get("sid")
 	if sid != "" && !sidPattern.MatchString(sid) {
 		http.Error(w, "invalid sid", http.StatusBadRequest)
 		return
 	}
-	if m.EncoderErr() != nil {
+	out := m.out
+	switch r.URL.Query().Get("level") {
+	case "":
+	case "full":
+		out = m.full
+	default:
+		http.Error(w, "invalid level", http.StatusBadRequest)
+		return
+	}
+	if out.err() != nil {
 		http.Error(w, "stream unavailable", http.StatusServiceUnavailable)
 		return
 	}
@@ -107,12 +118,12 @@ func (m *Mixer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		return
 	}
-	l, burst, epoch, err := m.fan.subscribe()
+	l, burst, epoch, err := out.fan.subscribe()
 	if err != nil {
 		http.Error(w, "stream unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	defer m.fan.unsubscribe(l)
+	defer out.fan.unsubscribe(l)
 
 	if len(burst) == 0 {
 		t := time.NewTimer(firstFrameWait)
@@ -132,7 +143,7 @@ func (m *Mixer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	an := Anchor{FirstFrameStreamPosMs: burst[0].pos.Millis(), Epoch: epoch}
 	if sid != "" {
-		token := m.anchors.set(sid, an)
+		token := m.anchors.set(sid, an, out.fan)
 		defer m.anchors.release(sid, token)
 	}
 	h := w.Header()
@@ -187,7 +198,7 @@ func (m *Mixer) serveAnchor(w http.ResponseWriter, r *http.Request) {
 		Anchor
 		LiveStreamPosMs int64  `json:"liveStreamPosMs"`
 		LiveEpoch       uint64 `json:"liveEpoch"`
-	}{an, m.Position().Millis(), m.fan.currentEpoch()})
+	}{an.Anchor, m.Position().Millis(), an.fan.currentEpoch()})
 }
 
 // Streams maps room ids to their mixers for HTTP.
@@ -213,7 +224,7 @@ func (s *Streams) Remove(roomID string) {
 	delete(s.rooms, roomID)
 	s.mu.Unlock()
 	if m != nil {
-		m.fan.close()
+		m.closeStreams()
 	}
 }
 
@@ -222,7 +233,7 @@ func (s *Streams) Close() {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	for _, m := range s.rooms {
-		m.fan.close()
+		m.closeStreams()
 	}
 }
 
