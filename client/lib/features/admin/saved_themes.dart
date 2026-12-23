@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../net/room_connection.dart';
 import '../../protocol/protocol.dart' as pb;
 import '../../skin/skin.dart';
+import '../../skin/skin_scope.dart';
 import '../../state/providers.dart';
+import '../../theme/core_tokens.dart';
 
 final savedThemesProvider = FutureProvider.autoDispose
     .family<List<pb.SavedTheme>, String>((ref, roomId) {
@@ -60,6 +62,7 @@ class SavedThemeChips extends StatelessWidget {
                 t.skinId == skinId
                     ? t.name
                     : '${t.name} · ${skins[t.skinId]!.name}',
+                style: TextStyle(color: context.tokens.color(Tk.onSurface)),
               ),
               isEnabled: enabled,
               onPressed: () => onPick(t),

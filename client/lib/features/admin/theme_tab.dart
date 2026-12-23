@@ -731,7 +731,7 @@ class _SaveBar extends StatelessWidget {
   Widget build(BuildContext context) => Wrap(
     alignment: WrapAlignment.end,
     crossAxisAlignment: WrapCrossAlignment.center,
-    spacing: 10,
+    spacing: 8,
     runSpacing: 8,
     children: [
       if (problem case final p?)
