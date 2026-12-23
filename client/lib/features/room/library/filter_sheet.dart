@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/library_location.dart';
@@ -31,69 +32,56 @@ class FilterLabel extends StatelessWidget {
   );
 }
 
-/// Picks what the library shows; each pick goes to [onChanged] at once.
+typedef FilterOptions = ({
+  ListingFilter listing,
+  List<LibraryTag> tags,
+  List<ActorData> raters,
+});
+
 Future<void> showFilterSheet(
   BuildContext context, {
-  required ListingFilter listing,
+  required ValueListenable<FilterOptions> options,
   required ValueChanged<ListingFilter> onChanged,
-  required List<LibraryTag> tags,
-  required List<ActorData> raters,
   ActorData? me,
 }) => showModalBottomSheet<void>(
   context: context,
   showDragHandle: true,
-  builder: (_) => _FilterSheet(
-    listing: listing,
-    onChanged: onChanged,
-    tags: tags,
-    raters: raters,
-    me: me,
+  builder: (_) => ValueListenableBuilder(
+    valueListenable: options,
+    builder: (_, options, _) =>
+        _FilterSheet(options: options, onChanged: onChanged, me: me),
   ),
 );
 
-class _FilterSheet extends StatefulWidget {
+class _FilterSheet extends StatelessWidget {
   const _FilterSheet({
-    required this.listing,
+    required this.options,
     required this.onChanged,
-    required this.tags,
-    required this.raters,
     required this.me,
   });
 
-  final ListingFilter listing;
+  final FilterOptions options;
   final ValueChanged<ListingFilter> onChanged;
-  final List<LibraryTag> tags;
-  final List<ActorData> raters;
   final ActorData? me;
 
-  @override
-  State<_FilterSheet> createState() => _FilterSheetState();
-}
+  void _set(LibraryFilter filter, String ratedBy, String tag) =>
+      onChanged(ListingFilter(filter, filter.byRating ? ratedBy : '', tag));
 
-class _FilterSheetState extends State<_FilterSheet> {
-  late var _listing = widget.listing;
-
-  void _set(LibraryFilter filter, String ratedBy, String tag) {
-    final to = ListingFilter(filter, filter.byRating ? ratedBy : '', tag);
-    if (to == _listing) return;
-    setState(() => _listing = to);
-    widget.onChanged(to);
-  }
-
-  Widget _section(String title, List<Widget> chips) => Padding(
-    padding: const EdgeInsets.only(bottom: 16),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(title, style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: 8),
-        Wrap(spacing: 8, runSpacing: 4, children: chips),
-      ],
-    ),
-  );
+  Widget _section(BuildContext context, String title, List<Widget> chips) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 4, children: chips),
+          ],
+        ),
+      );
 
   Widget _rater(String key, String userId, String name, ActorData? actor) {
-    final ListingFilter(:filter, :ratedBy, :tag) = _listing;
+    final ListingFilter(:filter, :ratedBy, :tag) = options.listing;
     return ChoiceChip(
       key: Key('rated-by-$key'),
       avatar: actor == null ? null : actorBadge(actor, 24),
@@ -107,14 +95,14 @@ class _FilterSheetState extends State<_FilterSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final ListingFilter(:filter, :ratedBy, :tag) = _listing;
+    final ListingFilter(:filter, :ratedBy, :tag) = options.listing;
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          _section('Show', [
+          _section(context, 'Show', [
             for (final f in LibraryFilter.values)
               ChoiceChip(
                 key: Key('filter-${f.code ?? 'all'}'),
@@ -123,15 +111,15 @@ class _FilterSheetState extends State<_FilterSheet> {
                 onSelected: (_) => _set(f, ratedBy, tag),
               ),
           ]),
-          if (widget.raters.isNotEmpty)
-            _section('Whose ratings', [
-              _rater('me', '', 'Mine', widget.me),
-              for (final r in widget.raters)
+          if (options.raters.isNotEmpty)
+            _section(context, 'Whose ratings', [
+              _rater('me', '', 'Mine', me),
+              for (final r in options.raters)
                 if (r.userId case final id?) _rater(id, id, r.name, r),
             ]),
-          if (widget.tags.isNotEmpty)
-            _section('Tag', [
-              for (final t in widget.tags)
+          if (options.tags.isNotEmpty)
+            _section(context, 'Tag', [
+              for (final t in options.tags)
                 ChoiceChip(
                   key: Key('tag-${t.name}'),
                   avatar: t.seasonal

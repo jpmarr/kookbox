@@ -149,6 +149,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
   Object? _marksFor;
   List<LibraryTag> _tags = const [];
   var _tagsStale = true;
+  late final _filterOptions = ValueNotifier(_currentOptions);
 
   /// Opened by a tap, so already on screen and not revealed.
   String? _opened;
@@ -158,6 +159,8 @@ class _LibraryPanelState extends State<LibraryPanel> {
 
   bool get _live => widget.view.status == LinkStatus.live;
   ListingFilter get _listing => widget.location.listing;
+  FilterOptions get _currentOptions =>
+      (listing: _listing, tags: _tags, raters: widget.raters ?? const []);
   bool get _searching => _controller.text.trim().isNotEmpty;
 
   @override
@@ -220,6 +223,11 @@ class _LibraryPanelState extends State<LibraryPanel> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _dropRater());
     }
     _catchUp();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncFilterOptions());
+  }
+
+  void _syncFilterOptions() {
+    if (mounted) _filterOptions.value = _currentOptions;
   }
 
   void _ratingsChanged() {
@@ -232,6 +240,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
       final res = await widget.send(Command(listTags: ListTags()));
       if (!mounted) return;
       setState(() => _tags = res.listTags.tags);
+      _syncFilterOptions();
       final tag = widget.location.tag;
       if (tag.isNotEmpty && !_tags.any((t) => t.name == tag)) _clearTag();
     } catch (_) {
@@ -240,7 +249,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
   }
 
   void _setListing(ListingFilter to) {
-    if (to == _listing) return;
+    if (!mounted || to == _listing) return;
     _debounce?.cancel();
     widget.onNavigate(
       widget.location.copyWith(
@@ -333,6 +342,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
     _controller.dispose();
     _scroll.dispose();
     _treeFocus.dispose();
+    _filterOptions.dispose();
     super.dispose();
   }
 
@@ -976,10 +986,8 @@ class _LibraryPanelState extends State<LibraryPanel> {
       onPressed: _live
           ? () => showFilterSheet(
               context,
-              listing: _listing,
+              options: _filterOptions,
               onChanged: _setListing,
-              tags: _tags,
-              raters: widget.raters ?? const [],
               me: widget.me,
             )
           : null,
@@ -1158,7 +1166,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
                   enabled: _live,
                   decoration: InputDecoration(
                     labelText: 'Search',
-                    prefixIcon: const Icon(Icons.search),
+                    prefixIcon: searching ? null : const Icon(Icons.search),
                     suffixIcon: searching
                         ? IconButton(
                             key: const Key('search-clear'),

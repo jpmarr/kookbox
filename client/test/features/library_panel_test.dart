@@ -1855,6 +1855,13 @@ void main() {
       await tester.tap(find.byKey(const Key('tag-party')));
       await tester.pump();
       await tester.tap(find.byKey(const Key('filter-2')));
+      await tester.pump();
+      _host.update(() => _host.location = _host.location.copyWith(tag: ''));
+      await _frames(tester);
+      ChoiceChip chip(String key) => tester.widget(find.byKey(Key(key)));
+      expect(chip('tag-party').selected, isFalse);
+      expect(chip('filter-2').selected, isTrue);
+      await tester.tap(find.byKey(const Key('tag-party')));
       await _closeFilters(tester);
       expect(_host.location.listing.filter, LibraryFilter.two);
       expect(_host.location.tag, 'party');
@@ -1905,6 +1912,16 @@ void main() {
       await _frames(tester);
       expect(tag, findsNothing);
       expect(_host.location.toQuery(), {'tab': 'music'});
+    });
+
+    testWidgets('a narrow phone keeps room to read the search', (tester) async {
+      tester.view
+        ..physicalSize = const Size(360, 780)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tagged_(tester);
+      await _type(tester, 'fleetwood');
+      expect(tester.getSize(find.byType(EditableText)).width, greaterThan(85));
     });
 
     testWidgets('a tag that no longer exists drops from the listing', (
