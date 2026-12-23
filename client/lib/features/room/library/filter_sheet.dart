@@ -84,7 +84,9 @@ class _FilterSheet extends StatelessWidget {
     final ListingFilter(:filter, :ratedBy, :tag) = options.listing;
     return ChoiceChip(
       key: Key('rated-by-$key'),
-      avatar: actor == null ? null : actorBadge(actor, 24),
+      avatar: actor == null
+          ? null
+          : ExcludeSemantics(child: actorBadge(actor, 24)),
       showCheckmark: false,
       label: Text(name),
       selected: filter.byRating && ratedBy == userId,
