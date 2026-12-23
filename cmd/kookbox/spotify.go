@@ -263,8 +263,7 @@ func (s *spotifyService) notePlayback(deviceID string, ev room.PlayerEvent) room
 	switch {
 	case ev.Kind == room.Started:
 	case errors.Is(ev.Err, spotify.ErrNoActiveDevice):
-		fault = &room.UnavailableError{Offline: true,
-			Reason: "the room's Spotify device is offline: open Spotify on it"}
+		fault = &room.UnavailableError{Offline: true, Reason: "the room's Spotify device is offline"}
 	case errors.Is(ev.Err, spotify.ErrPremiumRequired):
 		fault = &room.UnavailableError{Reason: "the host's Spotify account needs Premium"}
 	default:
