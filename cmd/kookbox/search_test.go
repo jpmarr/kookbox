@@ -61,6 +61,12 @@ type fakeSource struct {
 	wait  time.Duration
 
 	cancellable bool
+	browsed     []source.NodeRef
+}
+
+func (f *fakeSource) Browse(_ context.Context, n source.NodeRef, _ source.Page) (source.Results, error) {
+	f.browsed = append(f.browsed, n)
+	return f.res, f.err
 }
 
 func (f *fakeSource) ID() string { return f.id }

@@ -31,6 +31,10 @@ func TestSearchFollowsTheRoomsLimit(t *testing.T) {
 	if e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_DENIED || nav.calls != 0 {
 		t.Fatalf("paging a hidden source: %v, %d calls", e, nav.calls)
 	}
+	album := &kookboxv1.Browse{Source: "subsonic:home", Node: &kookboxv1.BrowseNode{Kind: kookboxv1.BrowseKind_BROWSE_KIND_ALBUM, Id: "a"}}
+	if _, e := s.Browse(t.Context(), auth.Principal{}, "main", album); e.GetCode() != kookboxv1.ErrorCode_ERROR_CODE_DENIED || len(nav.browsed) != 0 {
+		t.Fatalf("opening a hidden source's album: %v %v", nav.browsed, e)
+	}
 	if _, e := s.Browse(t.Context(), auth.Principal{}, "main", &kookboxv1.Browse{}); e != nil || !slices.Equal(lib.browsed[0].Within.Only, []string{"xmas"}) {
 		t.Fatalf("browsed %v %v", lib.browsed, e)
 	}

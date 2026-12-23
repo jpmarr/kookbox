@@ -235,6 +235,18 @@ func goldens() map[string]*kookboxv1.Envelope {
 				Matched: true,
 			},
 		}}),
+		"command_browse_source": command(&kookboxv1.Command{Id: "c11", Kind: &kookboxv1.Command_Browse{
+			Browse: &kookboxv1.Browse{Source: "spotify", Node: &kookboxv1.BrowseNode{Kind: kookboxv1.BrowseKind_BROWSE_KIND_ALBUM, Id: "4aawyAB9vmqN3uQ7FjRGTy"}},
+		}}),
+		"result_ok_search_nodes": result(&kookboxv1.Result{CommandId: "c5", Outcome: &kookboxv1.Result_Search{
+			Search: &kookboxv1.SearchResult{Groups: []*kookboxv1.SearchGroup{{
+				Source: "spotify", Label: "Spotify", Status: kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_OK,
+				Nodes: []*kookboxv1.LibraryNode{{
+					Ref:   &kookboxv1.BrowseNode{Kind: kookboxv1.BrowseKind_BROWSE_KIND_ALBUM, Id: "4aawyAB9vmqN3uQ7FjRGTy"},
+					Title: "Début", Year: 1993, Subtitle: "Björk", ArtUrl: "/art/spotify/ab", Link: "https://open.spotify.com/album/4aawyAB9vmqN3uQ7FjRGTy",
+				}},
+			}}},
+		}}),
 		"command_rate_track": command(&kookboxv1.Command{Id: "c13", Kind: &kookboxv1.Command_Rate{Rate: &kookboxv1.Rate{
 			Stars: 2, NowPlaying: &kookboxv1.TrackRef{Source: "local", Id: "1"}, Target: &kookboxv1.Rate_Track{Track: &kookboxv1.TrackRef{Source: "local", Id: "1"}},
 		}}}),

@@ -1236,7 +1236,10 @@ type Browse struct {
 	// As Search.rated_by.
 	RatedBy string `protobuf:"bytes,6,opt,name=rated_by,json=ratedBy,proto3" json:"rated_by,omitempty"`
 	// Keeps only nodes and tracks with a track carrying this tag.
-	Tag           string `protobuf:"bytes,7,opt,name=tag,proto3" json:"tag,omitempty"`
+	Tag string `protobuf:"bytes,7,opt,name=tag,proto3" json:"tag,omitempty"`
+	// A source id: lists one of that source's artists or albums, named by node, instead of the library. The seek,
+	// filter, rated_by and tag fields don't apply.
+	Source        string `protobuf:"bytes,8,opt,name=source,proto3" json:"source,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1316,6 +1319,13 @@ func (x *Browse) GetRatedBy() string {
 func (x *Browse) GetTag() string {
 	if x != nil {
 		return x.Tag
+	}
+	return ""
+}
+
+func (x *Browse) GetSource() string {
+	if x != nil {
+		return x.Source
 	}
 	return ""
 }
@@ -1458,7 +1468,11 @@ type LibraryNode struct {
 	Year              uint32                 `protobuf:"varint,3,opt,name=year,proto3" json:"year,omitempty"`
 	NewestAddedUnixMs int64                  `protobuf:"varint,4,opt,name=newest_added_unix_ms,json=newestAddedUnixMs,proto3" json:"newest_added_unix_ms,omitempty"`
 	// Set when every track of the album is from one source, so it can be requested whole.
-	Album         *AlbumRef `protobuf:"bytes,5,opt,name=album,proto3" json:"album,omitempty"`
+	Album *AlbumRef `protobuf:"bytes,5,opt,name=album,proto3" json:"album,omitempty"`
+	// Outside the library only: an album's artist or kind, its artwork, and its page at the source.
+	Subtitle      string `protobuf:"bytes,6,opt,name=subtitle,proto3" json:"subtitle,omitempty"`
+	ArtUrl        string `protobuf:"bytes,7,opt,name=art_url,json=artUrl,proto3" json:"art_url,omitempty"`
+	Link          string `protobuf:"bytes,8,opt,name=link,proto3" json:"link,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1526,6 +1540,27 @@ func (x *LibraryNode) GetAlbum() *AlbumRef {
 		return x.Album
 	}
 	return nil
+}
+
+func (x *LibraryNode) GetSubtitle() string {
+	if x != nil {
+		return x.Subtitle
+	}
+	return ""
+}
+
+func (x *LibraryNode) GetArtUrl() string {
+	if x != nil {
+		return x.ArtUrl
+	}
+	return ""
+}
+
+func (x *LibraryNode) GetLink() string {
+	if x != nil {
+		return x.Link
+	}
+	return ""
 }
 
 // Sets the caller's stars (0 clears) on a library track, or on every live library track under a node now.
@@ -5734,7 +5769,9 @@ type SearchGroup struct {
 	More   bool              `protobuf:"varint,4,opt,name=more,proto3" json:"more,omitempty"`
 	Status SearchGroupStatus `protobuf:"varint,5,opt,name=status,proto3,enum=kookbox.v1.SearchGroupStatus" json:"status,omitempty"`
 	// Why the source can't answer, for UNAVAILABLE.
-	Detail        string `protobuf:"bytes,6,opt,name=detail,proto3" json:"detail,omitempty"`
+	Detail string `protobuf:"bytes,6,opt,name=detail,proto3" json:"detail,omitempty"`
+	// Matching artists, then albums, on the first page only; open them with Browse.source.
+	Nodes         []*LibraryNode `protobuf:"bytes,7,rep,name=nodes,proto3" json:"nodes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5809,6 +5846,13 @@ func (x *SearchGroup) GetDetail() string {
 		return x.Detail
 	}
 	return ""
+}
+
+func (x *SearchGroup) GetNodes() []*LibraryNode {
+	if x != nil {
+		return x.Nodes
+	}
+	return nil
 }
 
 type Error struct {
@@ -5962,7 +6006,7 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\x06merged\x18\x05 \x01(\bR\x06merged\x120\n" +
 	"\x06filter\x18\x06 \x01(\x0e2\x18.kookbox.v1.SearchFilterR\x06filter\x12\x19\n" +
 	"\brated_by\x18\a \x01(\tR\aratedBy\x12\x10\n" +
-	"\x03tag\x18\b \x01(\tR\x03tag\"\xd5\x01\n" +
+	"\x03tag\x18\b \x01(\tR\x03tag\"\xed\x01\n" +
 	"\x06Browse\x12*\n" +
 	"\x04node\x18\x01 \x01(\v2\x16.kookbox.v1.BrowseNodeR\x04node\x12\x16\n" +
 	"\x06offset\x18\x02 \x01(\rR\x06offset\x12\x14\n" +
@@ -5970,7 +6014,8 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\x04seek\x18\x04 \x01(\tR\x04seek\x120\n" +
 	"\x06filter\x18\x05 \x01(\x0e2\x18.kookbox.v1.SearchFilterR\x06filter\x12\x19\n" +
 	"\brated_by\x18\x06 \x01(\tR\aratedBy\x12\x10\n" +
-	"\x03tag\x18\a \x01(\tR\x03tag\"H\n" +
+	"\x03tag\x18\a \x01(\tR\x03tag\x12\x16\n" +
+	"\x06source\x18\b \x01(\tR\x06source\"H\n" +
 	"\n" +
 	"BrowseNode\x12*\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x16.kookbox.v1.BrowseKindR\x04kind\x12\x0e\n" +
@@ -5980,13 +6025,16 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\x06tracks\x18\x02 \x03(\v2\x11.kookbox.v1.TrackR\x06tracks\x12\x12\n" +
 	"\x04more\x18\x03 \x01(\bR\x04more\x12\x16\n" +
 	"\x06offset\x18\x04 \x01(\rR\x06offset\x12\x18\n" +
-	"\amatched\x18\x05 \x01(\bR\amatched\"\xbe\x01\n" +
+	"\amatched\x18\x05 \x01(\bR\amatched\"\x87\x02\n" +
 	"\vLibraryNode\x12(\n" +
 	"\x03ref\x18\x01 \x01(\v2\x16.kookbox.v1.BrowseNodeR\x03ref\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x12\n" +
 	"\x04year\x18\x03 \x01(\rR\x04year\x12/\n" +
 	"\x14newest_added_unix_ms\x18\x04 \x01(\x03R\x11newestAddedUnixMs\x12*\n" +
-	"\x05album\x18\x05 \x01(\v2\x14.kookbox.v1.AlbumRefR\x05album\"\xb9\x01\n" +
+	"\x05album\x18\x05 \x01(\v2\x14.kookbox.v1.AlbumRefR\x05album\x12\x1a\n" +
+	"\bsubtitle\x18\x06 \x01(\tR\bsubtitle\x12\x17\n" +
+	"\aart_url\x18\a \x01(\tR\x06artUrl\x12\x12\n" +
+	"\x04link\x18\b \x01(\tR\x04link\"\xb9\x01\n" +
 	"\x04Rate\x12\x14\n" +
 	"\x05stars\x18\x01 \x01(\rR\x05stars\x125\n" +
 	"\vnow_playing\x18\x02 \x01(\v2\x14.kookbox.v1.TrackRefR\n" +
@@ -6245,14 +6293,15 @@ const file_kookbox_v1_command_proto_rawDesc = "" +
 	"\x06tracks\x18\x01 \x03(\v2\x11.kookbox.v1.TrackR\x06tracks\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\rR\x05total\x12\x12\n" +
 	"\x04page\x18\x03 \x01(\rR\x04page\x12/\n" +
-	"\x06groups\x18\x04 \x03(\v2\x17.kookbox.v1.SearchGroupR\x06groups\"\xc9\x01\n" +
+	"\x06groups\x18\x04 \x03(\v2\x17.kookbox.v1.SearchGroupR\x06groups\"\xf8\x01\n" +
 	"\vSearchGroup\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12)\n" +
 	"\x06tracks\x18\x03 \x03(\v2\x11.kookbox.v1.TrackR\x06tracks\x12\x12\n" +
 	"\x04more\x18\x04 \x01(\bR\x04more\x125\n" +
 	"\x06status\x18\x05 \x01(\x0e2\x1d.kookbox.v1.SearchGroupStatusR\x06status\x12\x16\n" +
-	"\x06detail\x18\x06 \x01(\tR\x06detail\"\xa5\x01\n" +
+	"\x06detail\x18\x06 \x01(\tR\x06detail\x12-\n" +
+	"\x05nodes\x18\a \x03(\v2\x17.kookbox.v1.LibraryNodeR\x05nodes\"\xa5\x01\n" +
 	"\x05Error\x12)\n" +
 	"\x04code\x18\x01 \x01(\x0e2\x15.kookbox.v1.ErrorCodeR\x04code\x12,\n" +
 	"\x10retry_at_unix_ms\x18\x02 \x01(\x03H\x00R\rretryAtUnixMs\x88\x01\x01\x12\x16\n" +
@@ -6515,12 +6564,13 @@ var file_kookbox_v1_command_proto_depIdxs = []int32{
 	81,  // 109: kookbox.v1.SearchResult.groups:type_name -> kookbox.v1.SearchGroup
 	85,  // 110: kookbox.v1.SearchGroup.tracks:type_name -> kookbox.v1.Track
 	3,   // 111: kookbox.v1.SearchGroup.status:type_name -> kookbox.v1.SearchGroupStatus
-	4,   // 112: kookbox.v1.Error.code:type_name -> kookbox.v1.ErrorCode
-	113, // [113:113] is the sub-list for method output_type
-	113, // [113:113] is the sub-list for method input_type
-	113, // [113:113] is the sub-list for extension type_name
-	113, // [113:113] is the sub-list for extension extendee
-	0,   // [0:113] is the sub-list for field type_name
+	12,  // 112: kookbox.v1.SearchGroup.nodes:type_name -> kookbox.v1.LibraryNode
+	4,   // 113: kookbox.v1.Error.code:type_name -> kookbox.v1.ErrorCode
+	114, // [114:114] is the sub-list for method output_type
+	114, // [114:114] is the sub-list for method input_type
+	114, // [114:114] is the sub-list for extension type_name
+	114, // [114:114] is the sub-list for extension extendee
+	0,   // [0:114] is the sub-list for field type_name
 }
 
 func init() { file_kookbox_v1_command_proto_init() }

@@ -16,6 +16,7 @@ const (
 
 type cacheKey struct {
 	source, text  string
+	node          source.NodeRef
 	offset, limit int
 }
 
@@ -35,17 +36,26 @@ func newSearchCache() *searchCache {
 }
 
 func (c *searchCache) search(ctx context.Context, src source.MusicSource, text string, page source.Page) (source.Results, error) {
-	if c == nil {
-		return src.Search(ctx, source.Query{Text: text}, page)
-	}
 	key := cacheKey{source: src.ID(), text: strings.ToLower(text), offset: page.Offset, limit: page.Limit}
+	return c.get(key, func() (source.Results, error) { return src.Search(ctx, source.Query{Text: text}, page) })
+}
+
+func (c *searchCache) browse(ctx context.Context, src source.MusicSource, node source.NodeRef, page source.Page) (source.Results, error) {
+	key := cacheKey{source: src.ID(), node: node, offset: page.Offset, limit: page.Limit}
+	return c.get(key, func() (source.Results, error) { return src.Browse(ctx, node, page) })
+}
+
+func (c *searchCache) get(key cacheKey, fetch func() (source.Results, error)) (source.Results, error) {
+	if c == nil {
+		return fetch()
+	}
 	c.mu.Lock()
 	hit, ok := c.entries[key]
 	c.mu.Unlock()
 	if ok && c.now().Sub(hit.at) < searchCacheTTL {
 		return hit.res, nil
 	}
-	res, err := src.Search(ctx, source.Query{Text: text}, page)
+	res, err := fetch()
 	if err != nil {
 		return res, err
 	}

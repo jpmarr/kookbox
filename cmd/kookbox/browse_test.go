@@ -112,3 +112,49 @@ func TestSourceSearcherBrowseFailure(t *testing.T) {
 		t.Fatalf("error %v", e)
 	}
 }
+
+func TestBrowseSource(t *testing.T) {
+	node := func(kind kookboxv1.BrowseKind) *kookboxv1.BrowseNode {
+		return &kookboxv1.BrowseNode{Kind: kind, Id: "x"}
+	}
+	album := node(kookboxv1.BrowseKind_BROWSE_KIND_ALBUM)
+	art := &source.ArtRef{Source: "subsonic:home", ID: "c"}
+	cases := []struct {
+		name     string
+		q        *kookboxv1.Browse
+		err      error
+		wantCode kookboxv1.ErrorCode
+		want     string
+	}{
+		{name: "artist", q: &kookboxv1.Browse{Source: "subsonic:home", Node: node(kookboxv1.BrowseKind_BROWSE_KIND_ARTIST)}},
+		{name: "unknown source", q: &kookboxv1.Browse{Source: "nope", Node: album}, wantCode: kookboxv1.ErrorCode_ERROR_CODE_INVALID, want: "unknown source"},
+		{name: "no node", q: &kookboxv1.Browse{Source: "subsonic:home"}, wantCode: kookboxv1.ErrorCode_ERROR_CODE_INVALID, want: "name an artist or album to open"},
+		{name: "gone", q: &kookboxv1.Browse{Source: "subsonic:home", Node: album}, err: source.ErrNotFound,
+			wantCode: kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, want: "home no longer has that"},
+		{name: "down", q: &kookboxv1.Browse{Source: "subsonic:home", Node: album}, err: source.ErrUnavailable,
+			wantCode: kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, want: "home isn't answering right now"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			src := &fakeSource{id: "subsonic:home", err: c.err, res: source.Results{More: true, Nodes: []source.Node{
+				{Ref: source.NodeRef{Source: "subsonic:home", Kind: source.NodeAlbum, ID: "a"}, Title: "Gold", Year: 1992, Subtitle: "Single", Art: art},
+			}}}
+			s := testSearcher(&fakeLibrary{}, src)
+			s.cache = newSearchCache()
+			out, e := s.Browse(t.Context(), auth.Principal{}, "main", c.q)
+			if e.GetCode() != c.wantCode || e.GetDetail() != c.want {
+				t.Fatalf("error %v", e)
+			}
+			if e != nil {
+				return
+			}
+			n := out.GetNodes()[0]
+			if !out.GetMore() || n.GetTitle() != "Gold" || n.GetSubtitle() != "Single" || n.GetArtUrl() != art.Path() || n.GetRef().GetId() != "a" {
+				t.Fatalf("result %v", out)
+			}
+			if _, e := s.Browse(t.Context(), auth.Principal{}, "main", c.q); e != nil || len(src.browsed) != 1 {
+				t.Fatalf("a repeat asked the source again: %v %v", src.browsed, e)
+			}
+		})
+	}
+}

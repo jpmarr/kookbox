@@ -109,6 +109,9 @@ type Node struct {
 	Ref   NodeRef
 	Title string
 	Year  int
+	// Subtitle is an album's artist or kind.
+	Subtitle string
+	Art      *ArtRef
 }
 
 // Results is one page of browse or search output.

@@ -580,6 +580,7 @@ const Browse$json = {
     },
     {'1': 'rated_by', '3': 6, '4': 1, '5': 9, '10': 'ratedBy'},
     {'1': 'tag', '3': 7, '4': 1, '5': 9, '10': 'tag'},
+    {'1': 'source', '3': 8, '4': 1, '5': 9, '10': 'source'},
   ],
 };
 
@@ -588,7 +589,8 @@ final $typed_data.Uint8List browseDescriptor = $convert.base64Decode(
     'CgZCcm93c2USKgoEbm9kZRgBIAEoCzIWLmtvb2tib3gudjEuQnJvd3NlTm9kZVIEbm9kZRIWCg'
     'ZvZmZzZXQYAiABKA1SBm9mZnNldBIUCgVsaW1pdBgDIAEoDVIFbGltaXQSEgoEc2VlaxgEIAEo'
     'CVIEc2VlaxIwCgZmaWx0ZXIYBSABKA4yGC5rb29rYm94LnYxLlNlYXJjaEZpbHRlclIGZmlsdG'
-    'VyEhkKCHJhdGVkX2J5GAYgASgJUgdyYXRlZEJ5EhAKA3RhZxgHIAEoCVIDdGFn');
+    'VyEhkKCHJhdGVkX2J5GAYgASgJUgdyYXRlZEJ5EhAKA3RhZxgHIAEoCVIDdGFnEhYKBnNvdXJj'
+    'ZRgIIAEoCVIGc291cmNl');
 
 @$core.Deprecated('Use browseNodeDescriptor instead')
 const BrowseNode$json = {
@@ -673,6 +675,9 @@ const LibraryNode$json = {
       '6': '.kookbox.v1.AlbumRef',
       '10': 'album'
     },
+    {'1': 'subtitle', '3': 6, '4': 1, '5': 9, '10': 'subtitle'},
+    {'1': 'art_url', '3': 7, '4': 1, '5': 9, '10': 'artUrl'},
+    {'1': 'link', '3': 8, '4': 1, '5': 9, '10': 'link'},
   ],
 };
 
@@ -681,7 +686,8 @@ final $typed_data.Uint8List libraryNodeDescriptor = $convert.base64Decode(
     'CgtMaWJyYXJ5Tm9kZRIoCgNyZWYYASABKAsyFi5rb29rYm94LnYxLkJyb3dzZU5vZGVSA3JlZh'
     'IUCgV0aXRsZRgCIAEoCVIFdGl0bGUSEgoEeWVhchgDIAEoDVIEeWVhchIvChRuZXdlc3RfYWRk'
     'ZWRfdW5peF9tcxgEIAEoA1IRbmV3ZXN0QWRkZWRVbml4TXMSKgoFYWxidW0YBSABKAsyFC5rb2'
-    '9rYm94LnYxLkFsYnVtUmVmUgVhbGJ1bQ==');
+    '9rYm94LnYxLkFsYnVtUmVmUgVhbGJ1bRIaCghzdWJ0aXRsZRgGIAEoCVIIc3VidGl0bGUSFwoH'
+    'YXJ0X3VybBgHIAEoCVIGYXJ0VXJsEhIKBGxpbmsYCCABKAlSBGxpbms=');
 
 @$core.Deprecated('Use rateDescriptor instead')
 const Rate$json = {
@@ -2213,6 +2219,14 @@ const SearchGroup$json = {
       '10': 'status'
     },
     {'1': 'detail', '3': 6, '4': 1, '5': 9, '10': 'detail'},
+    {
+      '1': 'nodes',
+      '3': 7,
+      '4': 3,
+      '5': 11,
+      '6': '.kookbox.v1.LibraryNode',
+      '10': 'nodes'
+    },
   ],
 };
 
@@ -2221,7 +2235,8 @@ final $typed_data.Uint8List searchGroupDescriptor = $convert.base64Decode(
     'CgtTZWFyY2hHcm91cBIWCgZzb3VyY2UYASABKAlSBnNvdXJjZRIUCgVsYWJlbBgCIAEoCVIFbG'
     'FiZWwSKQoGdHJhY2tzGAMgAygLMhEua29va2JveC52MS5UcmFja1IGdHJhY2tzEhIKBG1vcmUY'
     'BCABKAhSBG1vcmUSNQoGc3RhdHVzGAUgASgOMh0ua29va2JveC52MS5TZWFyY2hHcm91cFN0YX'
-    'R1c1IGc3RhdHVzEhYKBmRldGFpbBgGIAEoCVIGZGV0YWls');
+    'R1c1IGc3RhdHVzEhYKBmRldGFpbBgGIAEoCVIGZGV0YWlsEi0KBW5vZGVzGAcgAygLMhcua29v'
+    'a2JveC52MS5MaWJyYXJ5Tm9kZVIFbm9kZXM=');
 
 @$core.Deprecated('Use errorDescriptor instead')
 const Error$json = {

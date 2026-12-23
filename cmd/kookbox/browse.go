@@ -1,15 +1,19 @@
 package main
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 
 	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
 	"github.com/jpmarr/kookbox/internal/auth"
 	"github.com/jpmarr/kookbox/internal/gateway"
+	"github.com/jpmarr/kookbox/internal/library"
 	"github.com/jpmarr/kookbox/internal/source"
 	"github.com/jpmarr/kookbox/internal/source/local"
+	"github.com/jpmarr/kookbox/internal/source/spotify"
 	"github.com/jpmarr/kookbox/internal/theme"
 )
 
@@ -21,10 +25,13 @@ const (
 
 var _ gateway.Browser = (*sourceSearcher)(nil)
 
-// Browse lists the library tree over the sources playable in the joined room.
+// Browse lists the library tree over the sources playable in the joined room, or one source's artist or album.
 func (s *sourceSearcher) Browse(ctx context.Context, p auth.Principal, roomSlug string, q *kookboxv1.Browse) (*kookboxv1.BrowseResult, *kookboxv1.Error) {
 	if s.access != nil && !s.access.CanSearch(p.UserID) {
 		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_DENIED, "join a room to browse")
+	}
+	if src := q.GetSource(); src != "" && src != libraryGroup && src != library.Source {
+		return s.browseSource(ctx, roomSlug, src, q)
 	}
 	req, e := libraryBrowse(q)
 	if e != nil {
@@ -59,6 +66,68 @@ func (s *sourceSearcher) Browse(ctx context.Context, p auth.Principal, roomSlug 
 		out.Tracks = append(out.Tracks, renderTrack(t, nil))
 	}
 	return out, nil
+}
+
+func (s *sourceSearcher) browseSource(ctx context.Context, roomSlug, id string, q *kookboxv1.Browse) (*kookboxv1.BrowseResult, *kookboxv1.Error) {
+	src := s.cat.byID[id]
+	if src == nil {
+		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "unknown source")
+	}
+	node := source.NodeRef{Source: id, ID: q.GetNode().GetId()}
+	switch q.GetNode().GetKind() {
+	case kookboxv1.BrowseKind_BROWSE_KIND_ARTIST:
+		node.Kind = source.NodeArtist
+	case kookboxv1.BrowseKind_BROWSE_KIND_ALBUM:
+		node.Kind = source.NodeAlbum
+	default:
+		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_INVALID, "name an artist or album to open")
+	}
+	if limit := s.limit(roomSlug); limit.SearchOnly {
+		return nil, libraryOnly(limit)
+	}
+	ctx, cancel := context.WithTimeout(ctx, cmp.Or(s.budget, searchBudget))
+	defer cancel()
+	roomID, e := s.room(ctx, roomSlug, id)
+	if e != nil {
+		return nil, e
+	}
+	if reason := s.playable(ctx, roomID)[id]; reason != "" {
+		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, reason)
+	}
+	page := source.Page{Offset: int(q.GetOffset()), Limit: clampSize(int(q.GetLimit()), defaultBrowsePage, maxBrowsePage)}
+	res, err := s.cache.browse(ctx, src, node, page)
+	switch {
+	case err == nil:
+	case ctx.Err() != nil:
+		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, sourceLabel(id)+" didn't answer in time")
+	case errors.Is(err, source.ErrNotFound):
+		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, sourceLabel(id)+" no longer has that")
+	default:
+		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, cmp.Or(s.cat.searchError(id, err), sourceLabel(id)+" couldn't open that"))
+	}
+	out := &kookboxv1.BrowseResult{More: res.More, Offset: q.GetOffset()}
+	for _, n := range res.Nodes {
+		out.Nodes = append(out.Nodes, renderSourceNode(n))
+	}
+	for _, t := range res.Tracks {
+		out.Tracks = append(out.Tracks, renderTrack(t, nil))
+	}
+	return out, nil
+}
+
+func renderSourceNode(n source.Node) *kookboxv1.LibraryNode {
+	kind, page := kookboxv1.BrowseKind_BROWSE_KIND_ARTIST, "artist"
+	if n.Ref.Kind == source.NodeAlbum {
+		kind, page = kookboxv1.BrowseKind_BROWSE_KIND_ALBUM, "album"
+	}
+	out := &kookboxv1.LibraryNode{
+		Ref:   &kookboxv1.BrowseNode{Kind: kind, Id: n.Ref.ID},
+		Title: validUTF8(n.Title), Year: uint32(max(n.Year, 0)), Subtitle: validUTF8(n.Subtitle), ArtUrl: n.Art.Path(),
+	}
+	if n.Ref.Source == spotify.ID {
+		out.Link = "https://open.spotify.com/" + page + "/" + n.Ref.ID
+	}
+	return out
 }
 
 func libraryBrowse(q *kookboxv1.Browse) (local.LibraryBrowse, *kookboxv1.Error) {

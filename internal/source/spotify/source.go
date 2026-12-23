@@ -23,8 +23,8 @@ const (
 )
 
 var (
-	trackID = regexp.MustCompile(`^[0-9A-Za-z]{22}$`)
-	imageID = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	idPattern = regexp.MustCompile(`^[0-9A-Za-z]{22}$`)
+	imageID   = regexp.MustCompile(`^[0-9a-f]{40}$`)
 )
 
 // Source is the Spotify catalogue. Its tracks play on a Connect device, never through the mixer.
@@ -41,19 +41,22 @@ func NewSource(a *Account) *Source { return &Source{a: a} }
 func (*Source) ID() string { return ID }
 
 // Capabilities implements source.MusicSource.
-func (*Source) Capabilities() source.Caps { return source.Caps{Search: true, Art: true, ISRC: true} }
+func (*Source) Capabilities() source.Caps {
+	return source.Caps{Search: true, Browse: true, Art: true, ISRC: true}
+}
 
 // Delivery implements source.MusicSource.
 func (*Source) Delivery() source.DeliveryKind { return source.ExternalDevice }
 
 // ValidTrackID reports whether id looks like a Spotify track id.
-func ValidTrackID(id string) bool { return trackID.MatchString(id) }
+func ValidTrackID(id string) bool { return idPattern.MatchString(id) }
 
 // URI is the Spotify URI for a track id.
 func URI(id string) string { return "spotify:track:" + id }
 
 // Search reads exactly the raw window [Offset, Offset+Limit) of Spotify's results, so pages stay disjoint even
-// though unplayable tracks are dropped. Spotify's total is unreliable and ignored.
+// though unplayable tracks are dropped. Spotify's total is unreliable and ignored. Offset 0 also returns matching
+// artists and albums.
 func (s *Source) Search(ctx context.Context, q source.Query, page source.Page) (source.Results, error) {
 	text := strings.TrimSpace(q.Text)
 	if text == "" || page.Limit <= 0 {
@@ -67,10 +70,30 @@ func (s *Source) Search(ctx context.Context, q source.Query, page source.Page) (
 			Tracks struct {
 				Items []apiTrack `json:"items"`
 			} `json:"tracks"`
+			Artists struct {
+				Items []apiArtist `json:"items"`
+			} `json:"artists"`
+			Albums struct {
+				Items []apiAlbum `json:"items"`
+			} `json:"albums"`
 		}
-		qs := url.Values{"q": {text}, "type": {"track"}, "limit": {strconv.Itoa(limit)}, "offset": {strconv.Itoa(offset)}}
+		types := "track"
+		if offset == 0 {
+			types = "track,artist,album"
+		}
+		qs := url.Values{"q": {text}, "type": {types}, "limit": {strconv.Itoa(limit)}, "offset": {strconv.Itoa(offset)}}
 		if _, err := s.a.call(ctx, http.MethodGet, "/search", qs, nil, &body); err != nil {
 			return source.Results{}, err
+		}
+		for _, a := range body.Artists.Items {
+			if n, ok := a.node(); ok {
+				out.Nodes = append(out.Nodes, n)
+			}
+		}
+		for _, al := range body.Albums.Items {
+			if n, ok := al.node(al.artist()); ok {
+				out.Nodes = append(out.Nodes, n)
+			}
 		}
 		for _, t := range body.Tracks.Items {
 			if tr, ok := t.track(); ok {
@@ -84,11 +107,6 @@ func (s *Source) Search(ctx context.Context, q source.Query, page source.Page) (
 	}
 	out.More = offset < maxOffset
 	return out, nil
-}
-
-// Browse implements source.MusicSource; Spotify is search-only.
-func (*Source) Browse(context.Context, source.NodeRef, source.Page) (source.Results, error) {
-	return source.Results{}, fmt.Errorf("%w: spotify has no browse", source.ErrUnavailable)
 }
 
 // Resolve fetches one track.
@@ -135,25 +153,26 @@ func (s *Source) Art(ctx context.Context, ref source.ArtRef) (io.ReadCloser, str
 	}{io.LimitReader(resp.Body, maxArt+1), resp.Body}, typ, nil
 }
 
+type apiImage struct {
+	URL   string `json:"url"`
+	Width int    `json:"width"`
+}
+
+type apiArtist struct {
+	ID     string     `json:"id"`
+	Name   string     `json:"name"`
+	Images []apiImage `json:"images"`
+}
+
 type apiTrack struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	DurationMS  int64  `json:"duration_ms"`
-	DiscNumber  int    `json:"disc_number"`
-	TrackNumber int    `json:"track_number"`
-	IsPlayable  *bool  `json:"is_playable"`
-	Artists     []struct {
-		Name string `json:"name"`
-	} `json:"artists"`
-	Album struct {
-		ID          string `json:"id"`
-		Name        string `json:"name"`
-		TotalTracks int    `json:"total_tracks"`
-		Images      []struct {
-			URL   string `json:"url"`
-			Width int    `json:"width"`
-		} `json:"images"`
-	} `json:"album"`
+	ID          string      `json:"id"`
+	Name        string      `json:"name"`
+	DurationMS  int64       `json:"duration_ms"`
+	DiscNumber  int         `json:"disc_number"`
+	TrackNumber int         `json:"track_number"`
+	IsPlayable  *bool       `json:"is_playable"`
+	Artists     []apiArtist `json:"artists"`
+	Album       apiAlbum    `json:"album"`
 	ExternalIDs struct {
 		ISRC string `json:"isrc"`
 	} `json:"external_ids"`
@@ -163,32 +182,34 @@ func (t apiTrack) track() (source.Track, bool) {
 	if !ValidTrackID(t.ID) || (t.IsPlayable != nil && !*t.IsPlayable) {
 		return source.Track{}, false
 	}
-	names := make([]string, 0, len(t.Artists))
-	for _, a := range t.Artists {
-		if a.Name != "" {
-			names = append(names, a.Name)
-		}
-	}
 	tr := source.Track{
 		Ref:      source.TrackRef{Source: ID, ID: t.ID},
 		Title:    t.Name,
-		Artist:   strings.Join(names, ", "),
+		Artist:   artistNames(t.Artists),
 		Album:    t.Album.Name,
 		DiscNo:   t.DiscNumber,
 		TrackNo:  t.TrackNumber,
 		Duration: time.Duration(t.DurationMS) * time.Millisecond,
 		ISRC:     t.ExternalIDs.ISRC,
 	}
-	if id := t.imageID(); id != "" {
-		tr.Art = &source.ArtRef{Source: ID, ID: id}
-	}
+	tr.Art = artOf(t.Album.Images)
 	return tr, true
 }
 
-// imageID picks the widest image no wider than artWidth (Spotify lists widest first).
-func (t apiTrack) imageID() string {
+func artistNames(artists []apiArtist) string {
+	names := make([]string, 0, len(artists))
+	for _, a := range artists {
+		if a.Name != "" {
+			names = append(names, a.Name)
+		}
+	}
+	return strings.Join(names, ", ")
+}
+
+// artOf picks the widest image no wider than artWidth (Spotify lists widest first).
+func artOf(images []apiImage) *source.ArtRef {
 	best := ""
-	for _, img := range t.Album.Images {
+	for _, img := range images {
 		id, ok := strings.CutPrefix(img.URL, "https://i.scdn.co/image/")
 		if !ok || !imageID.MatchString(id) {
 			continue
@@ -200,5 +221,8 @@ func (t apiTrack) imageID() string {
 			}
 		}
 	}
-	return best
+	if best == "" {
+		return nil
+	}
+	return &source.ArtRef{Source: ID, ID: best}
 }

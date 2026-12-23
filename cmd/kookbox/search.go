@@ -49,6 +49,7 @@ var _ gateway.Searcher = (*sourceSearcher)(nil)
 
 type group struct {
 	source string
+	nodes  []source.Node
 	tracks []source.Track
 	more   bool
 	status kookboxv1.SearchGroupStatus
@@ -102,7 +103,7 @@ func (s *sourceSearcher) Search(ctx context.Context, p auth.Principal, roomSlug 
 		return s.merged(ctx, roomSlug, text, f, limit.SearchOnly), nil
 	}
 	if src := q.GetSource(); limit.SearchOnly && src != "" && src != libraryGroup && src != library.Source {
-		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_DENIED, limit.SearchEvent+" is on: only the library can be searched")
+		return nil, libraryOnly(limit)
 	}
 	return s.single(ctx, roomSlug, text, f, q)
 }
@@ -254,7 +255,7 @@ func (s *sourceSearcher) search(ctx context.Context, src, text string, f libFilt
 	}
 	switch {
 	case err == nil:
-		g.tracks, g.more, g.status = slices.Clone(res.Tracks), res.More, kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_OK
+		g.nodes, g.tracks, g.more, g.status = res.Nodes, slices.Clone(res.Tracks), res.More, kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_OK
 	case ctx.Err() != nil:
 		g.status = kookboxv1.SearchGroupStatus_SEARCH_GROUP_STATUS_TIMED_OUT
 	case src == libraryGroup:
@@ -351,6 +352,9 @@ func render(g *group, idx map[string][]string) *kookboxv1.SearchGroup {
 		label = sourceLabel(g.source)
 	}
 	out := &kookboxv1.SearchGroup{Source: g.source, Label: label, More: g.more, Status: g.status, Detail: g.detail}
+	for _, n := range g.nodes {
+		out.Nodes = append(out.Nodes, renderSourceNode(n))
+	}
 	for _, t := range g.tracks {
 		out.Tracks = append(out.Tracks, renderTrack(t, alsoOn(idx, t)))
 	}
@@ -388,3 +392,7 @@ func remoteLink(ref source.TrackRef) string {
 }
 
 func validUTF8(s string) string { return strings.ToValidUTF8(s, "�") }
+
+func libraryOnly(l theme.ActiveLimit) *kookboxv1.Error {
+	return searchErr(kookboxv1.ErrorCode_ERROR_CODE_DENIED, l.SearchEvent+" is on: only the library can be searched")
+}

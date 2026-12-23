@@ -1190,6 +1190,7 @@ class Browse extends $pb.GeneratedMessage {
     SearchFilter? filter,
     $core.String? ratedBy,
     $core.String? tag,
+    $core.String? source,
   }) {
     final result = Browse._();
     if (node != null) result.node = node;
@@ -1199,6 +1200,7 @@ class Browse extends $pb.GeneratedMessage {
     if (filter != null) result.filter = filter;
     if (ratedBy != null) result.ratedBy = ratedBy;
     if (tag != null) result.tag = tag;
+    if (source != null) result.source = source;
     return result;
   }
 
@@ -1224,6 +1226,7 @@ class Browse extends $pb.GeneratedMessage {
         enumValues: SearchFilter.values)
     ..aOS(6, _omitFieldNames ? '' : 'ratedBy')
     ..aOS(7, _omitFieldNames ? '' : 'tag')
+    ..aOS(8, _omitFieldNames ? '' : 'source')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1315,6 +1318,17 @@ class Browse extends $pb.GeneratedMessage {
   $core.bool hasTag() => $_has(6);
   @$pb.TagNumber(7)
   void clearTag() => $_clearField(7);
+
+  /// A source id: lists one of that source's artists or albums, named by node, instead of the library. The seek,
+  /// filter, rated_by and tag fields don't apply.
+  @$pb.TagNumber(8)
+  $core.String get source => $_getSZ(7);
+  @$pb.TagNumber(8)
+  set source($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasSource() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearSource() => $_clearField(8);
 }
 
 /// An empty ARTIST id is the unknown artist. A LOOSE node is an artist's tracks without an album; its id is the artist's.
@@ -1490,6 +1504,9 @@ class LibraryNode extends $pb.GeneratedMessage {
     $core.int? year,
     $fixnum.Int64? newestAddedUnixMs,
     $0.AlbumRef? album,
+    $core.String? subtitle,
+    $core.String? artUrl,
+    $core.String? link,
   }) {
     final result = LibraryNode._();
     if (ref != null) result.ref = ref;
@@ -1497,6 +1514,9 @@ class LibraryNode extends $pb.GeneratedMessage {
     if (year != null) result.year = year;
     if (newestAddedUnixMs != null) result.newestAddedUnixMs = newestAddedUnixMs;
     if (album != null) result.album = album;
+    if (subtitle != null) result.subtitle = subtitle;
+    if (artUrl != null) result.artUrl = artUrl;
+    if (link != null) result.link = link;
     return result;
   }
 
@@ -1520,6 +1540,9 @@ class LibraryNode extends $pb.GeneratedMessage {
     ..aInt64(4, _omitFieldNames ? '' : 'newestAddedUnixMs')
     ..aOM<$0.AlbumRef>(5, _omitFieldNames ? '' : 'album',
         subBuilder: $0.AlbumRef.$_createMessage)
+    ..aOS(6, _omitFieldNames ? '' : 'subtitle')
+    ..aOS(7, _omitFieldNames ? '' : 'artUrl')
+    ..aOS(8, _omitFieldNames ? '' : 'link')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1593,6 +1616,34 @@ class LibraryNode extends $pb.GeneratedMessage {
   void clearAlbum() => $_clearField(5);
   @$pb.TagNumber(5)
   $0.AlbumRef ensureAlbum() => $_ensure(4);
+
+  /// Outside the library only: an album's artist or kind, its artwork, and its page at the source.
+  @$pb.TagNumber(6)
+  $core.String get subtitle => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set subtitle($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasSubtitle() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearSubtitle() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.String get artUrl => $_getSZ(6);
+  @$pb.TagNumber(7)
+  set artUrl($core.String value) => $_setString(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasArtUrl() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearArtUrl() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.String get link => $_getSZ(7);
+  @$pb.TagNumber(8)
+  set link($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasLink() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearLink() => $_clearField(8);
 }
 
 enum Rate_Target { track, node, notSet }
@@ -6721,6 +6772,7 @@ class SearchGroup extends $pb.GeneratedMessage {
     $core.bool? more,
     SearchGroupStatus? status,
     $core.String? detail,
+    $core.Iterable<LibraryNode>? nodes,
   }) {
     final result = SearchGroup._();
     if (source != null) result.source = source;
@@ -6729,6 +6781,7 @@ class SearchGroup extends $pb.GeneratedMessage {
     if (more != null) result.more = more;
     if (status != null) result.status = status;
     if (detail != null) result.detail = detail;
+    if (nodes != null) result.nodes.addAll(nodes);
     return result;
   }
 
@@ -6753,6 +6806,8 @@ class SearchGroup extends $pb.GeneratedMessage {
     ..aE<SearchGroupStatus>(5, _omitFieldNames ? '' : 'status',
         enumValues: SearchGroupStatus.values)
     ..aOS(6, _omitFieldNames ? '' : 'detail')
+    ..pPM<LibraryNode>(7, _omitFieldNames ? '' : 'nodes',
+        subBuilder: LibraryNode.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -6826,6 +6881,10 @@ class SearchGroup extends $pb.GeneratedMessage {
   $core.bool hasDetail() => $_has(5);
   @$pb.TagNumber(6)
   void clearDetail() => $_clearField(6);
+
+  /// Matching artists, then albums, on the first page only; open them with Browse.source.
+  @$pb.TagNumber(7)
+  $pb.PbList<LibraryNode> get nodes => $_getList(6);
 }
 
 class Error extends $pb.GeneratedMessage {
