@@ -383,3 +383,46 @@ func TestHoldEndsWithAnEmptyQueue(t *testing.T) {
 		}
 	})
 }
+
+func TestSkippingAHeldEntryCuesTheNextAtOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, remote, p, sub := remoteQueueRoom(t)
+		r.do(func() { r.upcoming[0].Track.Source = "local" })
+		st := stateOf(t, r)
+		remote.blocked, remote.away = away, true
+		failAway(p, st.head)
+		stateOf(t, r)
+		r.do(func() {
+			if _, _, err := r.removeEntry(t.Context(), r.head, nil); err != nil {
+				t.Error(err)
+			}
+			r.recue()
+		})
+		if got := p.lastCue(); got != st.upcoming[0] {
+			t.Fatalf("cued %q, want %s", got, st.upcoming[0])
+		}
+		if got := sub.held(); !slices.Equal(got, []string{away, ""}) {
+			t.Fatalf("held events %q", got)
+		}
+	})
+}
+
+func TestHoldEndsInAPausedRoom(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, remote, p, sub := remoteQueueRoom(t)
+		remote.blocked, remote.away = away, true
+		failAway(p, stateOf(t, r).head)
+		r.LibraryChanged()
+		stateOf(t, r)
+		if got := sub.held(); !slices.Equal(got, []string{away}) {
+			t.Fatalf("held events %q while still offline", got)
+		}
+		r.do(func() { r.paused = true })
+		remote.blocked, remote.away = "", false
+		r.LibraryChanged()
+		stateOf(t, r)
+		if got := sub.held(); !slices.Equal(got, []string{away, ""}) {
+			t.Fatalf("held events %q after the player came back", got)
+		}
+	})
+}

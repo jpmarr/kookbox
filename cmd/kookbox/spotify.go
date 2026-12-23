@@ -50,8 +50,7 @@ type spotifyService struct {
 	mu      sync.Mutex
 	players map[*spotifyPlayer]struct{}
 	// faults holds playback failures by device id until the device plays, comes back online or is saved again.
-	faults map[string]*room.UnavailableError
-	// devicePoll is how often an offline device is looked for.
+	faults     map[string]*room.UnavailableError
 	devicePoll time.Duration
 	quota      *time.Timer
 	onChange   func()
@@ -258,14 +257,14 @@ func (s *spotifyService) NewPlayer(slug, deviceID string, emit func(room.PlayerE
 }
 
 // notePlayback records failures the host must fix on the device or account, so requests stop until then.
-// It returns the event with the failure explained to the room.
+// The returned event carries the reason for the room.
 func (s *spotifyService) notePlayback(deviceID string, ev room.PlayerEvent) room.PlayerEvent {
 	var fault *room.UnavailableError
 	switch {
 	case ev.Kind == room.Started:
 	case errors.Is(ev.Err, spotify.ErrNoActiveDevice):
 		fault = &room.UnavailableError{Offline: true,
-			Reason: "the room's Spotify device is offline: open Spotify on it. If it doesn't come back, choose it again in the Spotify settings"}
+			Reason: "the room's Spotify device is offline: open Spotify on it"}
 	case errors.Is(ev.Err, spotify.ErrPremiumRequired):
 		fault = &room.UnavailableError{Reason: "the host's Spotify account needs Premium"}
 	default:
@@ -292,7 +291,6 @@ func (s *spotifyService) notePlayback(deviceID string, ev room.PlayerEvent) room
 	return ev
 }
 
-// awaitDevice clears fault once Spotify lists the device again.
 func (s *spotifyService) awaitDevice(deviceID string, fault *room.UnavailableError) {
 	time.AfterFunc(s.devicePoll, func() {
 		current := func() bool { return s.faults[deviceID] == fault }
