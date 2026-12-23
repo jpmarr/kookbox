@@ -138,7 +138,8 @@ func (m *memStore) TrackID(_ context.Context, source, ref string) (int64, error)
 }
 
 func (m *memStore) queued(id int64) bool {
-	return slices.ContainsFunc(m.queue, func(e *Entry) bool { return e.Track.ID == id })
+	song := itemOf(&Entry{Track: m.tracks[id]})
+	return slices.ContainsFunc(m.queue, func(e *Entry) bool { return itemOf(e).SameSong(song) })
 }
 
 func (m *memStore) setArtist(artist int64, ids ...int64) {
@@ -147,6 +148,16 @@ func (m *memStore) setArtist(artist int64, ids ...int64) {
 	for _, id := range ids {
 		t := m.tracks[id]
 		t.ArtistID = artist
+		m.tracks[id] = t
+	}
+}
+
+func (m *memStore) setISRC(isrc string, ids ...int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, id := range ids {
+		t := m.tracks[id]
+		t.ISRC = isrc
 		m.tracks[id] = t
 	}
 }

@@ -152,7 +152,7 @@ func (q *Queries) GetTrackView(ctx context.Context, id int64) (GetTrackViewRow, 
 }
 
 const listAlbumTrackViews = `-- name: ListAlbumTrackViews :many
-SELECT t.id, t.source, t.source_ref, t.title, t.artist_id, t.album_id, t.duration_ms, t.art_ref,
+SELECT t.id, t.source, t.source_ref, t.title, t.artist_id, t.album_id, t.duration_ms, t.isrc, t.art_ref,
     ar.name AS artist_name, al.title AS album_title, al.art_path AS album_art_path, al.art_rev AS album_art_rev
 FROM tracks t
 LEFT JOIN artists ar ON ar.id = t.artist_id
@@ -174,6 +174,7 @@ type ListAlbumTrackViewsRow struct {
 	ArtistID     sql.NullInt64
 	AlbumID      sql.NullInt64
 	DurationMs   int64
+	Isrc         sql.NullString
 	ArtRef       sql.NullString
 	ArtistName   sql.NullString
 	AlbumTitle   sql.NullString
@@ -198,6 +199,7 @@ func (q *Queries) ListAlbumTrackViews(ctx context.Context, arg ListAlbumTrackVie
 			&i.ArtistID,
 			&i.AlbumID,
 			&i.DurationMs,
+			&i.Isrc,
 			&i.ArtRef,
 			&i.ArtistName,
 			&i.AlbumTitle,

@@ -33,7 +33,8 @@ const countBag = `-- name: CountBag :one
 SELECT count(*) FROM shuffle_bag b
 JOIN tracks t ON t.id = b.track_id
 WHERE b.room_id = ?1 AND b.cycle = ?2 AND b.reserved_entry_id IS NULL
-    AND NOT EXISTS (SELECT 1 FROM queue_entries q WHERE q.room_id = b.room_id AND q.track_id = b.track_id)
+    AND NOT EXISTS (SELECT 1 FROM queue_entries q JOIN tracks u ON u.id = q.track_id
+        WHERE q.room_id = b.room_id AND (u.id = b.track_id OR u.isrc = t.isrc))
     AND t.autoplay = 1 AND t.removed_at IS NULL
     AND (CAST(?3 AS TEXT) = '[]' OR t.source IN (SELECT value FROM json_each(CAST(?3 AS TEXT))))
     AND t.source NOT IN (SELECT value FROM json_each(CAST(?4 AS TEXT)))
@@ -72,7 +73,8 @@ const countUndrawn = `-- name: CountUndrawn :one
 SELECT count(*) FROM shuffle_bag b
 JOIN tracks t ON t.id = b.track_id
 WHERE b.room_id = ?1 AND b.drawn_at IS NULL AND b.cycle = ?2 AND b.reserved_entry_id IS NULL
-    AND NOT EXISTS (SELECT 1 FROM queue_entries q WHERE q.room_id = b.room_id AND q.track_id = b.track_id)
+    AND NOT EXISTS (SELECT 1 FROM queue_entries q JOIN tracks u ON u.id = q.track_id
+        WHERE q.room_id = b.room_id AND (u.id = b.track_id OR u.isrc = t.isrc))
     AND t.autoplay = 1 AND t.removed_at IS NULL
     AND (CAST(?3 AS TEXT) = '[]' OR t.source IN (SELECT value FROM json_each(CAST(?3 AS TEXT))))
     AND t.source NOT IN (SELECT value FROM json_each(CAST(?4 AS TEXT)))
@@ -114,7 +116,8 @@ WHERE b.room_id = ?1 AND b.cycle = ?2 AND b.drawn_at IS NULL AND b.reserved_entr
     AND t.autoplay = 1 AND t.removed_at IS NULL
     AND (CAST(?3 AS TEXT) = '[]' OR t.source IN (SELECT value FROM json_each(CAST(?3 AS TEXT))))
     AND t.source NOT IN (SELECT value FROM json_each(CAST(?4 AS TEXT)))
-    AND NOT EXISTS (SELECT 1 FROM queue_entries q WHERE q.room_id = b.room_id AND q.track_id = b.track_id)
+    AND NOT EXISTS (SELECT 1 FROM queue_entries q JOIN tracks u ON u.id = q.track_id
+        WHERE q.room_id = b.room_id AND (u.id = b.track_id OR u.isrc = t.isrc))
     AND (CAST(?5 AS INTEGER) = 0 OR t.artist_id IS NOT ?5)
     AND b.track_id NOT IN (SELECT value FROM json_each(CAST(?6 AS TEXT)))
     AND NOT EXISTS (SELECT 1 FROM bans x WHERE x.room_id = b.room_id AND x.track_id = b.track_id
