@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -131,6 +132,8 @@ type Room struct {
 	log  *slog.Logger
 	mb   *mailbox
 	done chan struct{}
+	// limit is written by the actor before clients hear of it.
+	limit atomic.Pointer[theme.ActiveLimit]
 
 	player  Player
 	epoch   string
@@ -432,6 +435,9 @@ func (r *Room) resolve(ctx context.Context, ref *kookboxv1.TrackRef, request boo
 	id, err := r.trackID(ctx, ref)
 	fetch := errors.Is(err, ErrGone) && request && ref.GetSource() != library.Source && r.cfg.Remote != nil
 	if fetch {
+		if e := r.fetchAllowed(); e != nil {
+			return Track{}, e
+		}
 		id, err = r.cfg.Remote.Admit(ctx, r.cfg.ID, ref.GetSource(), ref.GetId())
 		if e := r.remoteError(err); e != nil {
 			return Track{}, e
@@ -446,6 +452,9 @@ func (r *Room) resolve(ctx context.Context, ref *kookboxv1.TrackRef, request boo
 	}
 	t, e := r.storedTrack(ctx, id, ref)
 	if e == nil && !fetch && request && t.Pending && r.cfg.Remote != nil {
+		if e = r.fetchAllowed(); e != nil {
+			return Track{}, e
+		}
 		if e = r.remoteError(r.cfg.Remote.Playable(ctx, r.cfg.ID, t.Source)); e == nil {
 			id, err = r.cfg.Remote.Admit(ctx, r.cfg.ID, ref.GetSource(), ref.GetId())
 			if e = r.remoteError(err); e == nil {
@@ -866,6 +875,9 @@ func (r *Room) request(ctx context.Context, m msgRequest) error {
 	charged := charges(by, requestPermission(m), w, now)
 	bypass := r.cfg.AllowConsecutiveArtists || r.cfg.Permissions.Allows(by, rules.RequestConsecutiveArtistTracks)
 	entries, e := r.unbannedTracks(m.entries)
+	if e == nil {
+		entries, e = r.withinLimit(m.ctx, entries)
+	}
 	if e != nil {
 		m.reply <- requestReply{err: e}
 		return nil

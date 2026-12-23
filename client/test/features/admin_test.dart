@@ -1,5 +1,6 @@
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kookbox_client/features/admin/events_tab.dart';
 import 'package:kookbox_client/platform/browser.dart';
 import 'package:kookbox_client/protocol/protocol.dart' as pb;
 import 'package:kookbox_client/skin/registry.dart';
@@ -918,6 +919,69 @@ void main() {
         find.text('Wins over Christmas while both are on'),
         findsOneWidget,
       );
+    });
+
+    test('an event says when another one decides the music tags', () {
+      final low = christmas()..onlyTags.add('christmas');
+      final high = party()
+        ..patchJson = ''
+        ..neverTags.add('slow');
+      final now = DateTime.utc(2026, 12, 1);
+      expect(overlapNotes(low, [low, high], now), [
+        ('Overridden by Party for music tags', false),
+      ]);
+      low.onlyTags.clear();
+      expect(overlapNotes(low, [low, high], now), [
+        ('Runs alongside Party', false),
+      ]);
+    });
+
+    testWidgets('limits music by tag, and the library once a tag is picked', (
+      tester,
+    ) async {
+      wide(tester);
+      final browser = await openAdmin(
+        tester,
+        at: '/admin/main?tab=events',
+        tags: [
+          pb.LibraryTag(name: 'christmas', seasonal: true, tracks: 3),
+          pb.LibraryTag(name: 'loud', tracks: 2),
+        ],
+      );
+      final t = browser.transports.single;
+      await answerList(tester, t, [party()]);
+      await tester.tap(find.byKey(const Key('event-edit-party')));
+      await tester.pumpAndSettle();
+      Switch limit() => tester.widget(
+        find.byKey(const Key('event-limit-library'), skipOffstage: false),
+      );
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('event-search-only')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(limit().onChanged, isNull);
+      await tester.ensureVisible(find.byKey(const Key('event-only-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('event-only-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('event-only-add-christmas')));
+      await tester.pumpAndSettle();
+      limit().onChanged!(true);
+      await tester.pump();
+      tester
+          .widget<Switch>(find.byKey(const Key('event-search-only')))
+          .onChanged!(true);
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('event-save')));
+      await tester.pump();
+      final e = sentOf(t, (c) => c.hasPutRoomEvent()).putRoomEvent.event;
+      expect(e.onlyTags, ['christmas']);
+      expect(e.neverTags, isEmpty);
+      expect(e.limitLibrary, isTrue);
+      expect(e.librarySearchOnly, isTrue);
+      expect(e.patchJson, '{"color.accent":"#66CCFF"}');
+      await finishPut(tester, t);
     });
 
     testWidgets('refetches when the room says events changed', (tester) async {

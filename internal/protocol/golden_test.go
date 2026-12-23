@@ -142,6 +142,7 @@ func goldens() map[string]*kookboxv1.Envelope {
 		},
 		Fx:            []string{"glow", "snow"},
 		ActiveEventId: "christmas",
+		LibraryLimit:  &kookboxv1.LibraryLimit{EventName: "Christmas", OnlyTags: []string{"christmas"}, NeverTags: []string{"loud"}, LibrarySearchOnly: true},
 	}}}
 
 	return map[string]*kookboxv1.Envelope{

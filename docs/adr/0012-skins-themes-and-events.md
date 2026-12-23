@@ -29,6 +29,6 @@ Three layers, resolved on the server and tweened on the client:
 The per-room, per-track seasons (`room_track_seasons`, a tag and/or a yearly window) are replaced by library-wide tags, so there is one tag vocabulary.
 - A library tag can be marked **seasonal**. A track carrying a seasonal tag is held back from filler unless an active event's season tags name one of its seasonal tags.
 - An event's `season_share` boosts every track carrying one of its season tags, seasonal or not, so an event can also boost an ordinary tag such as `party`.
-- Per-track yearly windows are gone; dates come only from events. Per-room restriction is the job of room tag filters.
+- Per-track yearly windows are gone; dates come only from events. Per-room restriction is the job of room tag filters, and an event may carry its own while it is active.
 - Renaming, merging or deleting a tag rewrites events' season tags to match.
 - `SetTrackSeasons` stays in the protocol, deprecated, and is always rejected.

@@ -416,7 +416,11 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                                 ),
                                 tags: session.serverOwner,
                               ),
-                              sources: (view.room.epoch, spotify?.available),
+                              sources: (
+                                view.room.epoch,
+                                spotify?.available,
+                                view.room.theme?.libraryLimit,
+                              ),
                               finder: _finder,
                               padding: const EdgeInsets.only(
                                 bottom: dockClearance,

@@ -1,3 +1,4 @@
+import 'package:fixnum/fixnum.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +13,69 @@ Track _track(String source, String id, String title, {List<String>? also}) =>
     );
 
 void main() {
+  testWidgets('an event limit says why and reruns the search, then lifts', (
+    tester,
+  ) async {
+    final browser = await pumpApp(tester);
+    await tester.pumpAndSettle();
+    final t = browser.transports.single;
+    await goLive(tester, t);
+    await openMusic(tester, t);
+    await tester.enterText(find.byKey(const Key('search')), 'blue');
+    await tester.pump(const Duration(milliseconds: 300));
+    int searches() => t.sent.where((c) => c.hasSearch()).length;
+    Future<void> answer(String source) async {
+      t.pushResult(
+        Result(
+          commandId: t.sent.lastWhere((c) => c.hasSearch()).id,
+          search: SearchResult(
+            groups: [
+              SearchGroup(
+                source: source,
+                label: source,
+                status: SearchGroupStatus.SEARCH_GROUP_STATUS_OK,
+                tracks: [_track(source, '1', 'Blue')],
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+    }
+
+    await answer('spotify');
+    expect(find.byKey(const Key('library-limit')), findsNothing);
+    var seq = 2;
+    Future<void> theme(ResolvedTheme theme) async {
+      t.pushEvent(
+        Event(
+          roomId: 'main',
+          seq: Int64(seq++),
+          themeChanged: ThemeChanged(theme: theme),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+    }
+
+    await theme(
+      ResolvedTheme(
+        libraryLimit: LibraryLimit(
+          eventName: 'Christmas',
+          librarySearchOnly: true,
+        ),
+      ),
+    );
+    expect(find.text('Christmas: library only'), findsOneWidget);
+    expect(searches(), 2);
+    await answer('library');
+    await theme(ResolvedTheme());
+    expect(find.byKey(const Key('library-limit')), findsNothing);
+    expect(searches(), 3);
+    await answer('library');
+  });
+
   testWidgets('merged search shows groups, pages one, and requests', (
     tester,
   ) async {

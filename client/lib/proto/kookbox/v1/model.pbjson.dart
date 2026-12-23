@@ -468,6 +468,14 @@ const ResolvedTheme$json = {
     {'1': 'fx', '3': 3, '4': 3, '5': 9, '10': 'fx'},
     {'1': 'active_event_id', '3': 4, '4': 1, '5': 9, '10': 'activeEventId'},
     {'1': 'room_tokens_json', '3': 5, '4': 1, '5': 9, '10': 'roomTokensJson'},
+    {
+      '1': 'library_limit',
+      '3': 6,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.LibraryLimit',
+      '10': 'libraryLimit'
+    },
   ],
   '3': [ResolvedTheme_TokensEntry$json],
 };
@@ -494,9 +502,33 @@ final $typed_data.Uint8List resolvedThemeDescriptor = $convert.base64Decode(
     'Cg1SZXNvbHZlZFRoZW1lEhcKB3NraW5faWQYASABKAlSBnNraW5JZBI9CgZ0b2tlbnMYAiADKA'
     'syJS5rb29rYm94LnYxLlJlc29sdmVkVGhlbWUuVG9rZW5zRW50cnlSBnRva2VucxIOCgJmeBgD'
     'IAMoCVICZngSJgoPYWN0aXZlX2V2ZW50X2lkGAQgASgJUg1hY3RpdmVFdmVudElkEigKEHJvb2'
-    '1fdG9rZW5zX2pzb24YBSABKAlSDnJvb21Ub2tlbnNKc29uGlEKC1Rva2Vuc0VudHJ5EhAKA2tl'
-    'eRgBIAEoCVIDa2V5EiwKBXZhbHVlGAIgASgLMhYua29va2JveC52MS5Ub2tlblZhbHVlUgV2YW'
-    'x1ZToCOAE=');
+    '1fdG9rZW5zX2pzb24YBSABKAlSDnJvb21Ub2tlbnNKc29uEj0KDWxpYnJhcnlfbGltaXQYBiAB'
+    'KAsyGC5rb29rYm94LnYxLkxpYnJhcnlMaW1pdFIMbGlicmFyeUxpbWl0GlEKC1Rva2Vuc0VudH'
+    'J5EhAKA2tleRgBIAEoCVIDa2V5EiwKBXZhbHVlGAIgASgLMhYua29va2JveC52MS5Ub2tlblZh'
+    'bHVlUgV2YWx1ZToCOAE=');
+
+@$core.Deprecated('Use libraryLimitDescriptor instead')
+const LibraryLimit$json = {
+  '1': 'LibraryLimit',
+  '2': [
+    {'1': 'event_name', '3': 1, '4': 1, '5': 9, '10': 'eventName'},
+    {'1': 'only_tags', '3': 2, '4': 3, '5': 9, '10': 'onlyTags'},
+    {'1': 'never_tags', '3': 3, '4': 3, '5': 9, '10': 'neverTags'},
+    {
+      '1': 'library_search_only',
+      '3': 4,
+      '4': 1,
+      '5': 8,
+      '10': 'librarySearchOnly'
+    },
+  ],
+};
+
+/// Descriptor for `LibraryLimit`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List libraryLimitDescriptor = $convert.base64Decode(
+    'CgxMaWJyYXJ5TGltaXQSHQoKZXZlbnRfbmFtZRgBIAEoCVIJZXZlbnROYW1lEhsKCW9ubHlfdG'
+    'FncxgCIAMoCVIIb25seVRhZ3MSHQoKbmV2ZXJfdGFncxgDIAMoCVIJbmV2ZXJUYWdzEi4KE2xp'
+    'YnJhcnlfc2VhcmNoX29ubHkYBCABKAhSEWxpYnJhcnlTZWFyY2hPbmx5');
 
 @$core.Deprecated('Use monthDayDescriptor instead')
 const MonthDay$json = {
@@ -586,6 +618,16 @@ const RoomEvent$json = {
       '9': 0,
       '10': 'yearly'
     },
+    {'1': 'only_tags', '3': 11, '4': 3, '5': 9, '10': 'onlyTags'},
+    {'1': 'never_tags', '3': 12, '4': 3, '5': 9, '10': 'neverTags'},
+    {'1': 'limit_library', '3': 13, '4': 1, '5': 8, '10': 'limitLibrary'},
+    {
+      '1': 'library_search_only',
+      '3': 14,
+      '4': 1,
+      '5': 8,
+      '10': 'librarySearchOnly'
+    },
   ],
   '8': [
     {'1': 'schedule'},
@@ -599,7 +641,10 @@ final $typed_data.Uint8List roomEventDescriptor = $convert.base64Decode(
     'anNvbhgFIAEoCVIJcGF0Y2hKc29uEg4KAmZ4GAYgAygJUgJmeBIfCgtzZWFzb25fdGFncxgHIA'
     'MoCVIKc2Vhc29uVGFncxIhCgxzZWFzb25fc2hhcmUYCCABKA1SC3NlYXNvblNoYXJlEisKBG9u'
     'Y2UYCSABKAsyFS5rb29rYm94LnYxLkV2ZW50U3BhbkgAUgRvbmNlEjIKBnllYXJseRgKIAEoCz'
-    'IYLmtvb2tib3gudjEuWWVhcmx5V2luZG93SABSBnllYXJseUIKCghzY2hlZHVsZQ==');
+    'IYLmtvb2tib3gudjEuWWVhcmx5V2luZG93SABSBnllYXJseRIbCglvbmx5X3RhZ3MYCyADKAlS'
+    'CG9ubHlUYWdzEh0KCm5ldmVyX3RhZ3MYDCADKAlSCW5ldmVyVGFncxIjCg1saW1pdF9saWJyYX'
+    'J5GA0gASgIUgxsaW1pdExpYnJhcnkSLgoTbGlicmFyeV9zZWFyY2hfb25seRgOIAEoCFIRbGli'
+    'cmFyeVNlYXJjaE9ubHlCCgoIc2NoZWR1bGU=');
 
 @$core.Deprecated('Use trackSeasonDescriptor instead')
 const TrackSeason$json = {

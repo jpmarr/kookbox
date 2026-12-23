@@ -99,13 +99,14 @@ type LibraryQuery struct {
 	AddedSince time.Time
 	Ratings    store.Ratings
 	Tag        string
+	Within     store.TagLimit
 }
 
 // SearchLibrary searches every source's tracks in the library. Local tracks are addressed by library id,
 // others by their source's own id.
 func (s *Source) SearchLibrary(ctx context.Context, q LibraryQuery, page source.Page) (source.Results, error) {
 	page = clampPage(page)
-	opts := store.SearchOpts{Query: q.Text, Sources: q.Sources, Ratings: q.Ratings, Tag: q.Tag, Limit: page.Limit + 1, Offset: page.Offset}
+	opts := store.SearchOpts{Query: q.Text, Sources: q.Sources, Ratings: q.Ratings, Tag: q.Tag, Within: q.Within, Limit: page.Limit + 1, Offset: page.Offset}
 	if !q.AddedSince.IsZero() {
 		opts.AddedSince = q.AddedSince.UnixMilli()
 	}

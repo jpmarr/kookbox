@@ -25,17 +25,16 @@ type DrawOpts struct {
 	Season        Season
 }
 
-// Season says which seasonal tracks are in play. Boost tries the active tags' tracks before the rest.
+// Season is what the active events do to filler. Tags, and Filter's Only tags, bring their seasonal tracks into play;
+// Boost tries the tracks of Tags before the rest. Filter's Only replaces the room's and its Never adds to the room's.
 type Season struct {
-	Tags  []string
-	Boost bool
+	Tags   []string
+	Boost  bool
+	Filter TagFilter
 }
 
-// TagFilter restricts filler: Only, when set, to tracks with any of its tags; Never excludes tracks with any of its tags.
-type TagFilter struct {
-	Only  []string
-	Never []string
-}
+// TagFilter restricts filler to the tracks it keeps.
+type TagFilter = theme.TagFilter
 
 // ErrUnknownTag names a filter tag that isn't a library tag.
 type ErrUnknownTag struct{ Tag string }
@@ -52,6 +51,7 @@ type StoredEvent struct {
 	Fx          []string
 	SeasonTags  []string
 	SeasonShare int
+	Limit       theme.Limit
 	Schedule    theme.Schedule
 	// Managed marks a pack's event the owner hasn't edited, which follows the room's skin.
 	Managed bool
@@ -149,7 +149,8 @@ type Store interface {
 	// SetTheme also rewrites the given managed pack events in the same transaction.
 	SetTheme(ctx context.Context, roomID int64, skin string, tokens []byte, by string, now time.Time, packs []StoredEvent) error
 	Events(ctx context.Context, roomID int64) ([]StoredEvent, error)
-	// PutEvent and DeleteEvent end a pack's management of the event.
+	// PutEvent and DeleteEvent end a pack's management of the event. PutEvent fails with ErrUnknownTag when a tag of
+	// the event's filter doesn't exist.
 	PutEvent(ctx context.Context, roomID int64, e StoredEvent, by string, now time.Time) error
 	// InstallPack adds a built-in, managed event the first time the room sees the pack; an event already using its id is kept.
 	InstallPack(ctx context.Context, roomID int64, e StoredEvent, now time.Time) error
@@ -157,8 +158,10 @@ type Store interface {
 	FollowPacks(ctx context.Context, roomID int64, events []StoredEvent, now time.Time) error
 	// DeleteEvent reports whether the event existed.
 	DeleteEvent(ctx context.Context, roomID int64, id string) (bool, error)
-	// Unfit splits off the tracks a seasonal tag holds back and those the room's tag filter keeps out.
+	// Unfit splits off the tracks a seasonal tag holds back and those the tag filters keep out.
 	Unfit(ctx context.Context, roomID int64, trackIDs []int64, s Season) (outOfSeason, filtered []int64, err error)
+	// Outside returns the tracks f keeps out.
+	Outside(ctx context.Context, trackIDs []int64, f TagFilter) ([]int64, error)
 	TagFilter(ctx context.Context, roomID int64) (TagFilter, error)
 	// SetTagFilter returns the filter it replaced and FilterMatches for the new one; it fails with ErrUnknownTag
 	// when a tag doesn't exist.

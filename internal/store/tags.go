@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -29,13 +30,17 @@ var (
 	ErrTagExists   = errors.New("store: tag exists")
 )
 
-// ErrTagInRoomFilter means the change would widen or invert a room's tag filter.
+// ErrTagInRoomFilter means the change would widen or invert a room's tag filter, or that of its event when Event is set.
 type ErrTagInRoomFilter struct {
-	Room string
-	Tag  string
+	Room  string
+	Event string
+	Tag   string
 }
 
 func (e ErrTagInRoomFilter) Error() string {
+	if e.Event != "" {
+		return "store: tag " + e.Tag + " is in the filter of event " + e.Event + " in room " + e.Room
+	}
 	return "store: tag " + e.Tag + " is in room " + e.Room + "'s filter"
 }
 
@@ -53,7 +58,23 @@ type TagCount struct {
 }
 
 const tagFilter = `(:tag = '' OR EXISTS (SELECT 1 FROM track_tags tt JOIN tags tg ON tg.id = tt.tag_id
-    WHERE tt.track_id = t.id AND tg.name = :tag))`
+    WHERE tt.track_id = t.id AND tg.name = :tag))
+    AND (:only = '[]' OR EXISTS (SELECT 1 FROM track_tags tt JOIN tags tg ON tg.id = tt.tag_id
+    WHERE tt.track_id = t.id AND tg.name IN (SELECT value FROM json_each(:only))))
+    AND (:never = '[]' OR NOT EXISTS (SELECT 1 FROM track_tags tt JOIN tags tg ON tg.id = tt.tag_id
+    WHERE tt.track_id = t.id AND tg.name IN (SELECT value FROM json_each(:never))))`
+
+// TagLimit keeps tracks with any of the Only tags, when there are some, and none of the Never tags.
+type TagLimit struct {
+	Only  []string
+	Never []string
+}
+
+func (l TagLimit) args() []any {
+	only, _ := json.Marshal(append([]string{}, l.Only...))
+	never, _ := json.Marshal(append([]string{}, l.Never...))
+	return []any{sql.Named("only", string(only)), sql.Named("never", string(never))}
+}
 
 // Tags lists every tag by name.
 func (s *Store) Tags(ctx context.Context) ([]Tag, error) {
@@ -107,8 +128,8 @@ func cmpErr(err, fallback error) error {
 	return fallback
 }
 
-// DeleteTag removes a tag from every track, room filter and room event's season tags.
-// It fails with ErrTagInRoomFilter when the tag is the last one a room's filter keeps tracks to.
+// DeleteTag removes a tag from every track, room filter and room event.
+// It fails with ErrTagInRoomFilter when the tag is the last one a room's or event's filter keeps tracks to.
 func (s *Store) DeleteTag(ctx context.Context, name string) error {
 	return s.tagTx(ctx, func(tx *sql.Tx, q *db.Queries) error {
 		var room string
@@ -133,7 +154,7 @@ ORDER BY r.name LIMIT 1`, name).Scan(&room); {
 }
 
 // RenameTag renames a tag, merging it into to when that tag exists; to keeps its seasonal flag.
-// Room events' season tags follow the rename.
+// Room events' tags follow the rename.
 func (s *Store) RenameTag(ctx context.Context, from, to string) (merged bool, err error) {
 	err = s.tagTx(ctx, func(tx *sql.Tx, q *db.Queries) error {
 		var fromID int64
@@ -188,34 +209,63 @@ SELECT room_id, ?, exclude FROM room_tag_filters WHERE tag_id = ?`, toID, fromID
 	return err
 }
 
-// rewriteEventTags replaces from with to (or drops it when to is empty) in every room event's season tags.
+// rewriteEventTags replaces from with to (or drops it when to is empty) in every room event's tags, refusing to empty an
+// event's Only tags or to put a tag in both its Only and Never tags.
 func rewriteEventTags(ctx context.Context, q *db.Queries, from, to string) error {
 	rows, err := q.ListAllRoomEventTags(ctx)
 	if err != nil {
 		return err
 	}
 	for _, r := range rows {
-		var tags []string
-		if err := json.Unmarshal([]byte(r.SeasonTags), &tags); err != nil {
-			return err
-		}
-		if !slices.Contains(tags, from) {
-			continue
-		}
-		tags = slices.DeleteFunc(tags, func(t string) bool { return t == from })
-		if to != "" {
-			tags = append(tags, to)
-		}
-		slices.Sort(tags)
-		b, err := json.Marshal(slices.Compact(append([]string{}, tags...)))
+		season, inSeason, err := rewriteTags(r.SeasonTags, from, to)
 		if err != nil {
 			return err
 		}
-		if err := q.SetRoomEventTags(ctx, db.SetRoomEventTagsParams{SeasonTags: string(b), RoomID: r.RoomID, ID: r.ID}); err != nil {
+		only, inOnly, err := rewriteTags(r.OnlyTags, from, to)
+		if err != nil {
+			return err
+		}
+		never, inNever, err := rewriteTags(r.NeverTags, from, to)
+		if err != nil {
+			return err
+		}
+		if !inSeason && !inOnly && !inNever {
+			continue
+		}
+		both := slices.ContainsFunc(only, func(t string) bool { return slices.Contains(never, t) })
+		if both || (inOnly && len(only) == 0) {
+			return ErrTagInRoomFilter{Room: r.Room, Event: cmp.Or(r.Name, r.ID), Tag: from}
+		}
+		p := db.SetRoomEventTagsParams{RoomID: r.RoomID, ID: r.ID}
+		for dst, tags := range map[*string][]string{&p.SeasonTags: season, &p.OnlyTags: only, &p.NeverTags: never} {
+			b, err := json.Marshal(tags)
+			if err != nil {
+				return err
+			}
+			*dst = string(b)
+		}
+		if err := q.SetRoomEventTags(ctx, p); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func rewriteTags(list, from, to string) (tags []string, found bool, err error) {
+	tags = []string{}
+	if err := json.Unmarshal([]byte(list), &tags); err != nil {
+		return nil, false, err
+	}
+	i := slices.Index(tags, from)
+	if i < 0 {
+		return tags, false, nil
+	}
+	tags = slices.Delete(tags, i, i+1)
+	if to != "" {
+		tags = append(tags, to)
+	}
+	slices.Sort(tags)
+	return slices.Compact(tags), true, nil
 }
 
 func (s *Store) tagTx(ctx context.Context, fn func(*sql.Tx, *db.Queries) error) error {

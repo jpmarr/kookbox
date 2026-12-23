@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"slices"
 	"time"
 
 	"github.com/jpmarr/kookbox/internal/store/db"
@@ -56,6 +58,13 @@ func (s *SQLStore) Events(ctx context.Context, roomID int64) ([]StoredEvent, err
 		if err := json.Unmarshal([]byte(row.SeasonTags), &e.SeasonTags); err != nil {
 			return nil, err
 		}
+		if err := json.Unmarshal([]byte(row.OnlyTags), &e.Limit.Filter.Only); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(row.NeverTags), &e.Limit.Filter.Never); err != nil {
+			return nil, err
+		}
+		e.Limit.Library, e.Limit.SearchOnly = row.LimitLibrary != 0, row.LibrarySearchOnly != 0
 		if w := window(row.StartMd, row.EndMd); w != nil {
 			e.Schedule.Yearly = w
 		} else {
@@ -68,7 +77,16 @@ func (s *SQLStore) Events(ctx context.Context, roomID int64) ([]StoredEvent, err
 
 // PutEvent implements Store.
 func (s *SQLStore) PutEvent(ctx context.Context, roomID int64, e StoredEvent, by string, now time.Time) error {
-	return s.tx(ctx, func(q *db.Queries) error {
+	return s.txExec(ctx, func(tx *sql.Tx, q *db.Queries) error {
+		var unknown string
+		err := tx.QueryRowContext(ctx, `SELECT value FROM json_each(?) WHERE value NOT IN (SELECT name FROM tags) LIMIT 1`,
+			jsonList(slices.Concat(e.Limit.Filter.Only, e.Limit.Filter.Never))).Scan(&unknown)
+		if err == nil {
+			return ErrUnknownTag{Tag: unknown}
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
 		if err := q.UpsertRoomEvent(ctx, eventParams(roomID, e, by, now)); err != nil {
 			return err
 		}
@@ -109,6 +127,8 @@ func eventParams(roomID int64, e StoredEvent, by string, now time.Time) db.Upser
 	p := db.UpsertRoomEventParams{
 		RoomID: roomID, ID: e.ID, Name: e.Name, Priority: int64(e.Priority), Enabled: boolInt(e.Enabled),
 		Patch: string(e.Patch), Fx: jsonList(e.Fx), SeasonTags: jsonList(e.SeasonTags), SeasonShare: int64(e.SeasonShare),
+		OnlyTags: jsonList(e.Limit.Filter.Only), NeverTags: jsonList(e.Limit.Filter.Never),
+		LimitLibrary: boolInt(e.Limit.Library), LibrarySearchOnly: boolInt(e.Limit.SearchOnly),
 		UpdatedAt: now.UnixMilli(), UpdatedBy: sql.NullString{String: by, Valid: by != ""},
 	}
 	if e.Schedule.Yearly != nil {
@@ -138,7 +158,11 @@ func (s *SQLStore) Unfit(ctx context.Context, roomID int64, trackIDs []int64, se
 	if len(trackIDs) == 0 {
 		return nil, nil, nil
 	}
-	rows, err := s.st.Unfit(ctx, db.UnfitParams{RoomID: roomID, Tracks: jsonIDs(trackIDs), SeasonTags: jsonList(season.Tags)})
+	tags, err := fillerTagsFor(ctx, s.st.Queries, roomID, season)
+	if err != nil {
+		return nil, nil, err
+	}
+	rows, err := s.st.Unfit(ctx, db.UnfitParams{Tracks: jsonIDs(trackIDs), SeasonTags: tags.season, OnlyTags: tags.only, NeverTags: tags.never})
 	for _, r := range rows {
 		if r.OutOfSeason != 0 {
 			outOfSeason = append(outOfSeason, r.TrackID)
@@ -148,6 +172,20 @@ func (s *SQLStore) Unfit(ctx context.Context, roomID int64, trackIDs []int64, se
 		}
 	}
 	return outOfSeason, filtered, err
+}
+
+// Outside implements Store.
+func (s *SQLStore) Outside(ctx context.Context, trackIDs []int64, f TagFilter) ([]int64, error) {
+	rows, err := s.st.Unfit(ctx, db.UnfitParams{
+		Tracks: jsonIDs(trackIDs), SeasonTags: "[]", OnlyTags: jsonList(f.Only), NeverTags: jsonList(f.Never),
+	})
+	var out []int64
+	for _, r := range rows {
+		if r.Filtered != 0 {
+			out = append(out, r.TrackID)
+		}
+	}
+	return out, err
 }
 
 // TagFilter implements Store.
@@ -201,8 +239,13 @@ func (s *SQLStore) FilterMatches(ctx context.Context, roomID int64, season Seaso
 }
 
 func (s *SQLStore) filterMatches(ctx context.Context, q *db.Queries, roomID int64, season Season, skipSources []string, now time.Time) (int, error) {
+	tags, err := fillerTagsFor(ctx, q, roomID, season)
+	if err != nil {
+		return 0, err
+	}
 	n, err := q.CountRoomFilterMatches(ctx, db.CountRoomFilterMatchesParams{
-		RoomID: roomID, Now: now.UnixMilli(), Sources: s.sources(), SkipSources: jsonList(skipSources), SeasonTags: jsonList(season.Tags),
+		RoomID: roomID, Now: now.UnixMilli(), Sources: s.sources(), SkipSources: jsonList(skipSources),
+		SeasonTags: tags.season, OnlyTags: tags.only, NeverTags: tags.never,
 	})
 	return int(n), err
 }

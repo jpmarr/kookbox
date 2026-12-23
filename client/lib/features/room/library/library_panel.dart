@@ -5,6 +5,7 @@ import 'package:fixnum/fixnum.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/library_limit.dart';
 import '../../../domain/library_location.dart';
 import '../../../domain/library_marks.dart';
 import '../../../domain/library_tree.dart';
@@ -1087,6 +1088,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
     final searching = _searching;
     final error = _search.error;
     final extent = _extent;
+    final limitText = libraryLimitText(widget.view.room.theme?.libraryLimit);
     final Widget body;
     if (searching) {
       _shownRows = null;
@@ -1104,6 +1106,8 @@ class _LibraryPanelState extends State<LibraryPanel> {
       body = Center(
         child: Text(switch (_listing.filter) {
           _ when _listing.tag.isNotEmpty => 'No tracks tagged ${_listing.tag}',
+          LibraryFilter.all when limitText != null =>
+            'Nothing in the library fits the event',
           LibraryFilter.all => 'The library is empty',
           LibraryFilter.recent => 'Nothing added in the last week',
           _ when _listing.ratedBy.isNotEmpty => 'No tracks rated like that',
@@ -1191,6 +1195,24 @@ class _LibraryPanelState extends State<LibraryPanel> {
             ],
           ),
         ),
+        if (limitText != null)
+          Padding(
+            key: const Key('library-limit'),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            child: Row(
+              children: [
+                const Icon(Icons.celebration_outlined, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    limitText,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
         if (_listing != const ListingFilter()) _activeFilters(),
         if (_selection case final selection?) _selectionBar(selection),
         if (error != null && searching)

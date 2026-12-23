@@ -19,4 +19,7 @@ WHERE t.autoplay = 1 AND t.admitted = 1 AND t.removed_at IS NULL
     AND (NOT EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id WHERE s.track_id = t.id AND g.seasonal = 1)
         OR EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id WHERE s.track_id = t.id AND g.seasonal = 1
             AND g.name IN (SELECT value FROM json_each(CAST(@season_tags AS TEXT)))))
-    AND NOT EXISTS (SELECT 1 FROM room_filtered_tracks v WHERE v.room_id = @room_id AND v.track_id = t.id);
+    AND (CAST(@only_tags AS TEXT) = '[]' OR EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id
+        WHERE s.track_id = t.id AND g.name IN (SELECT value FROM json_each(CAST(@only_tags AS TEXT)))))
+    AND (CAST(@never_tags AS TEXT) = '[]' OR NOT EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id
+        WHERE s.track_id = t.id AND g.name IN (SELECT value FROM json_each(CAST(@never_tags AS TEXT)))));

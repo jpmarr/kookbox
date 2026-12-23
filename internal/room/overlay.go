@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"slices"
@@ -69,6 +70,7 @@ type overlays struct {
 	all    []theme.Event
 	tags   []string
 	share  int
+	filter TagFilter
 	timer  *time.Timer
 	gen    int
 	// changed: the events were edited since RoomEventsChanged was last sent.
@@ -156,10 +158,20 @@ func storedEvent(pe *kookboxv1.RoomEvent) (StoredEvent, *[2]string, *kookboxv1.E
 	case len(pe.GetSeasonTags()) > theme.MaxEventTags || !tagsValid(pe.GetSeasonTags()):
 		return StoredEvent{}, nil, invalidErr("season tags are up to 16 lowercase slugs")
 	}
+	limit := theme.Limit{
+		Filter:  TagFilter{Only: slices.Sorted(slices.Values(pe.GetOnlyTags())), Never: slices.Sorted(slices.Values(pe.GetNeverTags()))},
+		Library: pe.GetLimitLibrary(), SearchOnly: pe.GetLibrarySearchOnly(),
+	}
+	if e := validFilter(limit.Filter); e != nil {
+		return StoredEvent{}, nil, e
+	}
+	if limit.Library && limit.Filter.Empty() {
+		return StoredEvent{}, nil, invalidErr("pick the tags to limit the library to")
+	}
 	ev := StoredEvent{
 		ID: pe.GetId(), Name: pe.GetName(), Priority: int(pe.GetPriority()), Enabled: pe.GetEnabled(),
 		Patch: []byte(cmp.Or(strings.TrimSpace(pe.GetPatchJson()), "{}")), Fx: slices.Compact(slices.Sorted(slices.Values(pe.GetFx()))),
-		SeasonTags: slices.Compact(slices.Sorted(slices.Values(pe.GetSeasonTags()))), SeasonShare: int(pe.GetSeasonShare()),
+		SeasonTags: slices.Compact(slices.Sorted(slices.Values(pe.GetSeasonTags()))), SeasonShare: int(pe.GetSeasonShare()), Limit: limit,
 	}
 	var local *[2]string
 	switch s := pe.GetSchedule().(type) {
@@ -211,6 +223,7 @@ func protoEvent(e StoredEvent, loc *time.Location) *kookboxv1.RoomEvent {
 	out := &kookboxv1.RoomEvent{
 		Id: e.ID, Name: e.Name, Priority: int32(e.Priority), Enabled: e.Enabled, PatchJson: string(e.Patch),
 		Fx: e.Fx, SeasonTags: e.SeasonTags, SeasonShare: uint32(e.SeasonShare),
+		OnlyTags: e.Limit.Filter.Only, NeverTags: e.Limit.Filter.Never, LimitLibrary: e.Limit.Library, LibrarySearchOnly: e.Limit.SearchOnly,
 	}
 	if w := e.Schedule.Yearly; w != nil {
 		out.Schedule = &kookboxv1.RoomEvent_Yearly{Yearly: protoWindow(w)}
@@ -234,7 +247,7 @@ func (r *Room) compile(skin *theme.Schema, stored []StoredEvent, warn bool) []th
 		}
 		out = append(out, theme.Event{
 			ID: se.ID, Name: se.Name, Priority: se.Priority, Enabled: se.Enabled, Patch: patch, Fx: se.Fx,
-			SeasonTags: se.SeasonTags, SeasonShare: se.SeasonShare, Schedule: se.Schedule,
+			SeasonTags: se.SeasonTags, SeasonShare: se.SeasonShare, Limit: se.Limit, Schedule: se.Schedule,
 		})
 	}
 	return out
@@ -345,6 +358,9 @@ func (r *Room) observeEvents(how resync) (changed, gained bool) {
 	active, next := theme.ActiveSet(r.ov.all, now, r.q.loc)
 	tags, share := seasonOf(active)
 	gained = slices.ContainsFunc(tags, func(t string) bool { return !slices.Contains(r.ov.tags, t) })
+	limit := theme.CombineLimits(active)
+	r.limit.Store(&limit)
+	gained = gained || !limit.Filter.Equal(r.ov.filter)
 	changed = how != resyncChanged || gained || !slices.Equal(tags, r.ov.tags)
 	if r.ov.changed || !slices.EqualFunc(active, r.theme.events, func(a, b theme.Event) bool { return a.ID == b.ID }) {
 		r.ov.changed = false
@@ -352,7 +368,7 @@ func (r *Room) observeEvents(how resync) (changed, gained bool) {
 	}
 	r.theme.events = active
 	r.publishTheme()
-	r.ov.tags, r.ov.share = tags, share
+	r.ov.tags, r.ov.share, r.ov.filter = tags, share, limit.Filter
 	r.armEventTimer(now, next)
 	return changed, gained
 }
@@ -384,8 +400,9 @@ func (r *Room) eventTick(ctx context.Context, m msgEventTick) error {
 // Each call rolls the boost afresh.
 func (r *Room) season() Season {
 	return Season{
-		Tags:  r.ov.tags,
-		Boost: r.ov.share > 0 && rand.IntN(theme.MaxSeasonShare) < r.ov.share,
+		Tags:   r.ov.tags,
+		Boost:  r.ov.share > 0 && rand.IntN(theme.MaxSeasonShare) < r.ov.share,
+		Filter: r.ov.filter,
 	}
 }
 
@@ -623,7 +640,13 @@ func (r *Room) putEvent(ctx context.Context, m msgPutEvent) error {
 			return nil
 		}
 	}
-	if err := r.cfg.Store.PutEvent(m.ctx, r.cfg.ID, m.event, m.by, time.Now()); err != nil {
+	err := r.cfg.Store.PutEvent(m.ctx, r.cfg.ID, m.event, m.by, time.Now())
+	var unknown ErrUnknownTag
+	switch {
+	case errors.As(err, &unknown):
+		m.reply <- invalidErr("there is no library tag " + unknown.Tag)
+		return nil
+	case err != nil:
 		r.log.Error("saving an event", "err", err)
 		m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
 		return nil
@@ -678,7 +701,7 @@ func (r *Room) listEvents(m msgListEvents) {
 // TagsChanged tells the room the library's tags changed.
 func (r *Room) TagsChanged() { r.mb.post(msgTagsChanged{}) }
 
-// tagsChanged reloads events, whose season tags a rename or delete may have rewritten, and reseasons the queue.
+// tagsChanged reloads events, whose tags a rename or delete may have rewritten, and reseasons the queue.
 func (r *Room) tagsChanged(ctx context.Context) error {
 	stored, err := r.cfg.Store.Events(ctx, r.cfg.ID)
 	if err != nil {

@@ -216,7 +216,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	go func() { defer close(artDone); cat.art.run(artCtx) }()
 	defer func() { stopArt(); <-artDone }()
 	opts.hub = reg
-	searcher := &sourceSearcher{lib: local.New(st, ""), cat: cat, access: authn.Access(), roomID: authn.RoomID, users: st, cache: newSearchCache()}
+	searcher := &sourceSearcher{lib: local.New(st, ""), cat: cat, access: authn.Access(), roomID: authn.RoomID, users: st, cache: newSearchCache(), limits: reg.Limit}
 	opts.searcher, opts.browser = searcher, searcher
 	opts.rater = &rater{st: st, access: authn.Access(), roomID: authn.RoomID, log: logger, now: time.Now}
 	opts.charter = &charter{st: st, access: authn.Access(), log: logger}
