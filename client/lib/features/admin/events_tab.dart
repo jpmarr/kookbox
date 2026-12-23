@@ -296,12 +296,17 @@ List<(String, bool)> overlapNotes(
   Set<String> keys(pb.RoomEvent x) => x.patchJson.trim().isEmpty
       ? const {}
       : (jsonDecode(x.patchJson) as Map).keys.cast<String>().toSet();
+  bool filters(pb.RoomEvent x) =>
+      x.onlyTags.isNotEmpty || x.neverTags.isNotEmpty;
   final mine = keys(e);
   final out = <(String, bool)>[];
   for (final o in all) {
     if (o.id == e.id || !o.enabled || !overlaps(e, o, now)) continue;
     final name = o.name.isEmpty ? o.id : o.name;
-    final shared = mine.intersection(keys(o)).map(tokenLabel).toList()..sort();
+    final shared = [
+      ...mine.intersection(keys(o)).map(tokenLabel),
+      if (filters(e) && filters(o)) 'music tags',
+    ]..sort();
     if (winsOver(e, o)) {
       out.add(('Wins over $name while both are on', true));
     } else if (shared.isEmpty) {

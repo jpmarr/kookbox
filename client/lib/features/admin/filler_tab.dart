@@ -11,6 +11,7 @@ import '../../skin/skin_scope.dart';
 import '../../state/providers.dart';
 import '../../theme/core_tokens.dart';
 import 'admin_ui.dart';
+import 'tag_filter_lists.dart';
 import 'tags_tab.dart';
 
 final roomTagFilterProvider = FutureProvider.autoDispose
@@ -37,8 +38,6 @@ final roomTagFilterProvider = FutureProvider.autoDispose
           .send(pb.Command(getRoomTagFilter: pb.GetRoomTagFilter()))
           .then((r) => r.getRoomTagFilter);
     });
-
-enum FilterList { only, never }
 
 class FillerTab extends ConsumerStatefulWidget {
   const FillerTab({super.key, required this.roomId, required this.dirty});
@@ -74,18 +73,6 @@ class _FillerTabState extends ConsumerState<FillerTab> {
     setState(change);
     widget.dirty.value = _isDirty;
   }
-
-  void _add(FilterList list, String tag) => _edit(() {
-    final into = list == FilterList.only ? _only : _never;
-    into
-      ..add(tag)
-      ..sort();
-  });
-
-  void _remove(String tag) => _edit(() {
-    _only.remove(tag);
-    _never.remove(tag);
-  });
 
   void _revert() => _edit(() {
     _only = [..._saved!.only];
@@ -170,14 +157,6 @@ class _FillerTabState extends ConsumerState<FillerTab> {
 
   Widget _body(List<pb.LibraryTag> known, {required bool tagsFailed}) {
     final muted = context.tokens.color(Tk.onSurface).withValues(alpha: .65);
-    final seasonal = {
-      for (final t in known)
-        if (t.seasonal) t.name,
-    };
-    final free = [
-      for (final t in known)
-        if (!_only.contains(t.name) && !_never.contains(t.name)) t.name,
-    ];
     final matching = _saved!.matching;
     return ListView(
       key: const Key('filler-tab'),
@@ -185,7 +164,7 @@ class _FillerTabState extends ConsumerState<FillerTab> {
       children: [
         Text(
           'Background play draws from the library. Tags here narrow what it '
-          'draws; requests are never filtered.',
+          'draws; it never filters requests.',
           style: TextStyle(color: muted),
         ),
         if (tagsFailed)
@@ -204,28 +183,22 @@ class _FillerTabState extends ConsumerState<FillerTab> {
             ),
           ),
         const SizedBox(height: 16),
-        _list(
-          FilterList.only,
-          'Only play tracks tagged',
-          _only.isEmpty
-              ? 'Empty: any track can play'
-              : 'A track needs at least one of these tags',
-          free,
-          seasonal,
-        ),
-        const SizedBox(height: 12),
-        _list(
-          FilterList.never,
-          'Never play tracks tagged',
-          'A track with any of these tags is skipped',
-          free,
-          seasonal,
+        TagFilterLists(
+          keyPrefix: 'filler',
+          only: _only,
+          never: _never,
+          known: known,
+          enabled: !_saving,
+          onChanged: (only, never) => _edit(() {
+            _only = only;
+            _never = never;
+          }),
         ),
         const SizedBox(height: 12),
         Text(
-          'Events only bring in tracks this filter allows, and Never always '
-          "wins. When Only play is in use, add a seasonal event's tag to it "
-          'to let its tracks play while the event is on.',
+          'While an event with its own Only list is on, that list replaces '
+          "this one. The event's Never tags add to these. For other seasonal "
+          "events, add the event's tag to Only play to let its tracks in.",
           style: TextStyle(color: muted, fontSize: 13),
         ),
         const SizedBox(height: 16),
@@ -262,68 +235,6 @@ class _FillerTabState extends ConsumerState<FillerTab> {
           ],
         ),
       ],
-    );
-  }
-
-  Widget _list(
-    FilterList list,
-    String title,
-    String hint,
-    List<String> free,
-    Set<String> seasonal,
-  ) {
-    final tags = list == FilterList.only ? _only : _never;
-    return AdminPanel(
-      key: Key('filler-${list.name}'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SectionTitle(
-            title,
-            trailing: PopupMenuButton<String>(
-              key: Key('filler-${list.name}-add'),
-              enabled: free.isNotEmpty && !_saving,
-              tooltip: 'Add a tag',
-              icon: const Icon(Icons.add),
-              onSelected: (t) => _add(list, t),
-              itemBuilder: (_) => [
-                for (final t in free)
-                  PopupMenuItem(
-                    key: Key('filler-${list.name}-add-$t'),
-                    value: t,
-                    child: Text(t),
-                  ),
-              ],
-            ),
-          ),
-          if (tags.isNotEmpty)
-            Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              children: [
-                for (final t in tags)
-                  InputChip(
-                    key: Key('filler-${list.name}-$t'),
-                    avatar: seasonal.contains(t)
-                        ? const Icon(Icons.celebration_outlined, size: 16)
-                        : null,
-                    label: Text(t),
-                    onDeleted: _saving ? null : () => _remove(t),
-                  ),
-              ],
-            ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
-            child: Text(
-              hint,
-              style: TextStyle(
-                fontSize: 12,
-                color: context.tokens.color(Tk.onSurface).withValues(alpha: .6),
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

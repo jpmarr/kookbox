@@ -18,6 +18,7 @@ import '../../theme/resolver.dart';
 import 'admin_ui.dart';
 import 'contrast_panel.dart';
 import 'events_tab.dart';
+import 'tag_filter_lists.dart';
 import 'tags_tab.dart';
 import 'theme_preview.dart';
 import 'theme_tab.dart' show encodeOverrides;
@@ -115,6 +116,8 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
   late DateTime _from, _until;
   late pb.MonthDay _yearFrom, _yearTo;
   late Set<String> _fx;
+  late List<String> _only, _never;
+  late bool _limitLibrary, _searchOnly;
   late Map<String, Object?> _patch;
   final _dropped = <String>[];
   late final List<int> _savedBytes;
@@ -139,6 +142,10 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
     _enabled = e.enabled;
     _priority = e.priority;
     _share = e.seasonShare;
+    _only = [...e.onlyTags];
+    _never = [...e.neverTags];
+    _limitLibrary = e.limitLibrary;
+    _searchOnly = e.librarySearchOnly;
     final supported = _base.skin.supportedFx.map((f) => f.name).toSet();
     _fx = {...e.fx.where(supported.contains)};
     _dropped.addAll(e.fx.where((f) => !supported.contains(f)));
@@ -185,6 +192,8 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       .toSet()
       .toList();
 
+  bool get _filters => _only.isNotEmpty || _never.isNotEmpty;
+
   pb.RoomEvent _build() {
     final e = pb.RoomEvent(
       id: _id.text.trim(),
@@ -195,6 +204,10 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       fx: _fx.toList()..sort(),
       seasonTags: _tagList,
       seasonShare: _tagList.isEmpty ? 0 : _share,
+      onlyTags: _only,
+      neverTags: _never,
+      limitLibrary: _filters && _limitLibrary,
+      librarySearchOnly: _searchOnly,
     );
     if (_kind == _Kind.once) {
       e.once = pb.EventSpan(
@@ -578,6 +591,45 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
             ],
           ),
       ]),
+      _section('Limit the music', [
+        Text(
+          'Background play follows these tags while the event is on. An Only '
+          "list replaces the room's own; Never adds to it.",
+          style: _hint(context),
+        ),
+        const SizedBox(height: 10),
+        TagFilterLists(
+          keyPrefix: 'event',
+          only: _only,
+          never: _never,
+          known:
+              ref.watch(libraryTagsProvider(widget.roomId)).value ?? const [],
+          emptyHint: "Empty: the room's own filler tags apply",
+          enabled: !_saving,
+          onChanged: (only, never) => _edit(() {
+            _only = only;
+            _never = never;
+          }),
+        ),
+        const SizedBox(height: 10),
+        _switchRow(
+          'event-limit-library',
+          'Limit the library to these tags',
+          _filters
+              ? 'Guests see and request only tracks that fit'
+              : 'Pick a tag first',
+          _filters && _limitLibrary,
+          _filters ? (v) => _limitLibrary = v : null,
+        ),
+        _switchRow(
+          'event-search-only',
+          'Library search only',
+          'No Spotify or other sources; only songs already in the library '
+              'can be requested',
+          _searchOnly,
+          (v) => _searchOnly = v,
+        ),
+      ]),
       _section('Theme changes', [
         Text(
           'Only the tokens you change here are applied over the room theme.',
@@ -749,6 +801,34 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
       ],
     );
   }
+
+  Widget _switchRow(
+    String key,
+    String title,
+    String hint,
+    bool value,
+    ValueChanged<bool>? set,
+  ) => Padding(
+    padding: const EdgeInsets.only(top: 4),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title),
+              Text(hint, style: _hint(context)),
+            ],
+          ),
+        ),
+        Switch(
+          key: Key(key),
+          value: value,
+          onChanged: _saving || set == null ? null : (v) => _edit(() => set(v)),
+        ),
+      ],
+    ),
+  );
 
   Widget _timeRow(String label, String key, DateTime at, VoidCallback onTap) =>
       Padding(

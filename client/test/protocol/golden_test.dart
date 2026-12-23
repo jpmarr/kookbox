@@ -139,6 +139,12 @@ Map<String, Envelope> goldens() => {
           }.entries,
           fx: ['glow', 'snow'],
           activeEventId: 'christmas',
+          libraryLimit: LibraryLimit(
+            eventName: 'Christmas',
+            onlyTags: ['christmas'],
+            neverTags: ['loud'],
+            librarySearchOnly: true,
+          ),
         ),
       ),
   ),

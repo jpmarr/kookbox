@@ -142,10 +142,10 @@ func TestSQLEventsRoundTrip(t *testing.T) {
 	from := time.UnixMilli(time.Now().UnixMilli())
 	once := StoredEvent{
 		ID: "party", Name: "Party", Priority: -3, Enabled: true, Patch: []byte(`{"color.accent":"#FF112233"}`),
-		Fx: []string{"snow"}, SeasonTags: []string{"xmas"}, SeasonShare: 40,
+		Fx: []string{"snow"}, SeasonTags: []string{"xmas"}, SeasonShare: 40, Limit: theme.Limit{Filter: TagFilter{Only: []string{}, Never: []string{}}},
 		Schedule: theme.Schedule{From: from, Until: from.Add(time.Hour)},
 	}
-	yearly := StoredEvent{ID: "xmas", Patch: []byte(`{}`), Fx: []string{}, SeasonTags: []string{},
+	yearly := StoredEvent{ID: "xmas", Patch: []byte(`{}`), Fx: []string{}, SeasonTags: []string{}, Limit: theme.Limit{Filter: TagFilter{Only: []string{}, Never: []string{}}},
 		Schedule: theme.Schedule{Yearly: &theme.Window{Start: md(time.December, 1), End: md(time.December, 26)}}}
 	for _, e := range []StoredEvent{once, yearly} {
 		if err := s.PutEvent(ctx, roomID, e, "", time.Now()); err != nil {
@@ -208,7 +208,7 @@ func TestSQLInstallPackOnce(t *testing.T) {
 	s := NewSQLStore(st)
 	ctx := context.Background()
 	pack := StoredEvent{ID: "xmas", Name: "Xmas", Priority: 10, Enabled: true, Patch: []byte(`{}`), Fx: []string{"snow"},
-		SeasonTags: []string{"xmas"}, SeasonShare: 40,
+		SeasonTags: []string{"xmas"}, SeasonShare: 40, Limit: theme.Limit{Filter: TagFilter{Only: []string{}, Never: []string{}}},
 		Schedule: theme.Schedule{Yearly: &theme.Window{Start: md(time.December, 1), End: md(time.January, 1)}}}
 
 	broken := pack
