@@ -130,6 +130,27 @@ func TestInputReopensAfterFailure(t *testing.T) {
 	})
 }
 
+func TestInputRidesOutLateBlocks(t *testing.T) {
+	in := &input{deck: &deck{ring: newRing(inputRingFrames)}, priming: true}
+	block := slices.Repeat([]int16{5}, SampleRate*85/1000*channels)
+	for i := range 3 {
+		if err := in.ring.push(t.Context(), block); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			if l, _ := in.next(); l != 0 {
+				t.Fatal("started on a single block")
+			}
+			continue
+		}
+		for f := range SampleRate / 10 {
+			if l, _ := in.next(); l != 5 {
+				t.Fatalf("block %d: ran dry after %d frames", i, f)
+			}
+		}
+	}
+}
+
 func TestInputTrimBoundsLatency(t *testing.T) {
 	in := &input{deck: &deck{ring: newRing(inputRingFrames)}}
 	if err := in.ring.push(context.Background(), make([]int16, 2*SampleRate*4/10)); err != nil {

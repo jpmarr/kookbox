@@ -9,7 +9,7 @@ import (
 
 const (
 	inputRingFrames = SampleRate / 2
-	inputPrime      = SampleRate * 6 / 100
+	inputPrime      = SampleRate / 10
 	inputHigh       = SampleRate * 20 / 100
 	inputTrimTo     = SampleRate / 10
 	inputRetry      = 2 * time.Second
