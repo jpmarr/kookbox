@@ -98,6 +98,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(browser.audio.stops, 1);
+    expect(tester.widget<IconButton>(listen).onPressed, isNull);
     await tester.pump(const Duration(seconds: 11));
   });
 

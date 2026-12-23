@@ -14,7 +14,8 @@ class ListenButton extends StatelessWidget {
   });
 
   final ValueListenable<SpeakerStatus> status;
-  final VoidCallback onStart, onStop;
+  final VoidCallback? onStart;
+  final VoidCallback onStop;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(

@@ -135,6 +135,9 @@ class _RoomViewState extends ConsumerState<_RoomView> {
     _finder.find(query);
   }
 
+  bool _gone(LinkStatus s) =>
+      s == LinkStatus.roomNotFound || s == LinkStatus.notMember;
+
   void _openDisplay() {
     _speaker.stop();
     ref
@@ -186,7 +189,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
       if (next == LinkStatus.live && prev != LinkStatus.live) {
         ref.invalidate(roomSpotifyProvider(roomId));
       }
-      if (next == LinkStatus.roomNotFound || next == LinkStatus.notMember) {
+      if (_gone(next)) {
         _speaker.stop();
       }
     });
@@ -255,7 +258,9 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                   ),
                   listen: ListenButton(
                     status: _speaker,
-                    onStart: _speaker.startFromGesture,
+                    onStart: _gone(view.status)
+                        ? null
+                        : _speaker.startFromGesture,
                     onStop: _speaker.stop,
                   ),
                   menu: RoomMenu(

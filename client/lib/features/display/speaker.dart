@@ -35,8 +35,6 @@ class Speaker extends ValueNotifier<SpeakerStatus> {
   final Duration anchorRetryMax;
   final Duration driftCheck;
   final int maxLagMs;
-
-  /// Whether a pause from outside the app, such as the lock screen, stops playback.
   final bool stopOnPause;
   final AudioOutput _audio;
   final AnchorFetch _fetch;
