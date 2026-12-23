@@ -21,12 +21,14 @@ class RoomStatusStrip extends StatefulWidget {
     this.self,
     this.personal = true,
     this.floating = false,
+    this.listening = false,
   });
 
   final RoomView view;
   final String? self;
   final bool personal;
   final bool floating;
+  final bool listening;
   final VoidCallback onRetry;
   final VoidCallback onReload;
 
@@ -69,6 +71,7 @@ class _RoomStatusStripState extends State<RoomStatusStrip> {
         retryAtLocalMs: view.retryAtLocalMs,
         self: widget.self,
         personal: widget.personal,
+        listening: widget.listening,
         wallClock: _wallClock,
       ),
     );

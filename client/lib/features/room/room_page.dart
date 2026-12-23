@@ -206,6 +206,12 @@ class _RoomViewState extends ConsumerState<_RoomView> {
       }
     });
     ref.listen(roomJoinsProvider(roomId), (_, _) => setState(() => _tagsGen++));
+    ref.listen(roomProvider(roomId).select((v) => v.room.noAudioStream), (
+      _,
+      silent,
+    ) {
+      if (silent) _speaker.stop();
+    });
     ref.listen(roomProvider(roomId).select((v) => v.status), (prev, next) {
       if (next == LinkStatus.live && prev != LinkStatus.live) {
         ref.invalidate(roomSpotifyProvider(roomId));
@@ -243,12 +249,16 @@ class _RoomViewState extends ConsumerState<_RoomView> {
             (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
           ));
     final live = view.status == LinkStatus.live;
-    final strip = RoomStatusStrip(
-      view: view,
-      self: session.userId,
-      floating: !live,
-      onRetry: room.retryNow,
-      onReload: () => ref.read(browserProvider).reload(),
+    final strip = ValueListenableBuilder(
+      valueListenable: _speaker,
+      builder: (context, status, _) => RoomStatusStrip(
+        view: view,
+        self: session.userId,
+        floating: !live,
+        listening: status.listening,
+        onRetry: room.retryNow,
+        onReload: () => ref.read(browserProvider).reload(),
+      ),
     );
     return RoomThemeSync(
       roomId: roomId,
@@ -278,13 +288,15 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                       replace: true,
                     ),
                   ),
-                  listen: ListenButton(
-                    status: _speaker,
-                    onStart: _gone(view.status)
-                        ? null
-                        : _speaker.startFromGesture,
-                    onStop: _speaker.stop,
-                  ),
+                  listen: view.room.noAudioStream
+                      ? null
+                      : ListenButton(
+                          status: _speaker,
+                          onStart: _gone(view.status)
+                              ? null
+                              : _speaker.startFromGesture,
+                          onStop: _speaker.stop,
+                        ),
                   menu: RoomMenu(
                     key: _menuKey,
                     roomId: roomId,

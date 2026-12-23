@@ -5,7 +5,7 @@ import '../protocol/protocol.dart';
 import '../state/room_state.dart';
 import 'notices.dart';
 
-enum StripIcon { offline, banned, timer, open, closed }
+enum StripIcon { offline, banned, timer, open, closed, speaker }
 
 enum StripTone { normal, warning, danger }
 
@@ -66,6 +66,7 @@ class StripInput {
     this.retryAtLocalMs,
     this.self,
     this.personal = true,
+    this.listening = false,
   });
 
   final LinkStatus status;
@@ -80,6 +81,7 @@ class StripInput {
 
   /// Whether to include this user's own ban and quota.
   final bool personal;
+  final bool listening;
 
   /// Formats a server instant as a wall-clock time, with the day when it isn't today.
   final String Function(int serverMs) wallClock;
@@ -91,7 +93,9 @@ StripState stripState(StripInput i) {
     return link ?? (line: null, wakeInMs: null);
   }
   final ban = i.personal ? _ban(i) : null;
-  if (ban == null) return (line: _held(i.room.held), wakeInMs: null);
+  if (ban == null) {
+    return (line: _held(i.room.held) ?? _offStream(i), wakeInMs: null);
+  }
   if (!ban.hasUntilUnixMs()) {
     return (
       line: const StripLine(StripIcon.banned, [
@@ -115,6 +119,12 @@ StripLine? _held(String reason) => reason.isEmpty
     : StripLine(StripIcon.offline, [
         TextRun(reason[0].toUpperCase() + reason.substring(1)),
       ], tone: StripTone.warning);
+
+StripLine? _offStream(StripInput i) => i.listening && playingOffStream(i.room)
+    ? const StripLine(StripIcon.speaker, [
+        TextRun("This track is playing on the room's speakers only"),
+      ])
+    : null;
 
 BanInfo? _ban(StripInput i) {
   final self = i.self;

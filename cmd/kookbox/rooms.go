@@ -46,7 +46,8 @@ func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, strea
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	players := room.TimerPlayers
-	if ffmpeg := lookBinary(logger, "KOOKBOX_FFMPEG", "ffmpeg"); ffmpeg != "" {
+	ffmpeg := lookBinary(logger, "KOOKBOX_FFMPEG", "ffmpeg")
+	if ffmpeg != "" {
 		set := newSourceSet(st, append([]source.MusicSource{local.New(st, ffmpeg)}, cat.Remote()...)...)
 		players = mixerPlayers(ctx, logger, streams, set.open, ffmpeg, crossfade, sinks, captures)
 	} else {
@@ -60,7 +61,7 @@ func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, strea
 	}
 	cfg := room.RegistryConfig{Rooms: st, Store: room.NewSQLStore(st).WithSourcesFunc(cat.Configured), Players: players, Logger: logger,
 		PermissionsFor: access.ForRoom, Names: access.Name, Avatars: access.Avatar, UserBanned: onBan, Remote: cat,
-		Packs: roomPacks()}
+		Packs: roomPacks(), NoAudioStream: ffmpeg == ""}
 	if cat.art != nil {
 		cfg.MissingArt = cat.art.wake
 	}

@@ -600,6 +600,7 @@ class Snapshot extends $pb.GeneratedMessage {
     $core.Iterable<PresentUser>? present,
     IdleBoundary? idle,
     $core.String? held,
+    $core.bool? noAudioStream,
   }) {
     final result = Snapshot._();
     if (epoch != null) result.epoch = epoch;
@@ -619,6 +620,7 @@ class Snapshot extends $pb.GeneratedMessage {
     if (present != null) result.present.addAll(present);
     if (idle != null) result.idle = idle;
     if (held != null) result.held = held;
+    if (noAudioStream != null) result.noAudioStream = noAudioStream;
     return result;
   }
 
@@ -661,6 +663,7 @@ class Snapshot extends $pb.GeneratedMessage {
     ..aOM<IdleBoundary>(13, _omitFieldNames ? '' : 'idle',
         subBuilder: IdleBoundary.$_createMessage)
     ..aOS(14, _omitFieldNames ? '' : 'held')
+    ..aOB(15, _omitFieldNames ? '' : 'noAudioStream')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -803,6 +806,15 @@ class Snapshot extends $pb.GeneratedMessage {
   $core.bool hasHeld() => $_has(13);
   @$pb.TagNumber(14)
   void clearHeld() => $_clearField(14);
+
+  @$pb.TagNumber(15)
+  $core.bool get noAudioStream => $_getBF(14);
+  @$pb.TagNumber(15)
+  set noAudioStream($core.bool value) => $_setBool(14, value);
+  @$pb.TagNumber(15)
+  $core.bool hasNoAudioStream() => $_has(14);
+  @$pb.TagNumber(15)
+  void clearNoAudioStream() => $_clearField(15);
 }
 
 /// Where the stream went idle and how its last entry left, for listeners who hear it late.

@@ -62,8 +62,8 @@ class RoomHeader extends StatelessWidget {
   const RoomHeader({
     super.key,
     required this.tabs,
-    required this.listen,
     required this.menu,
+    this.listen,
     this.name,
     this.avatar,
     this.userId,
@@ -71,7 +71,8 @@ class RoomHeader extends StatelessWidget {
   });
 
   final TabBarData tabs;
-  final Widget listen, menu;
+  final Widget? listen;
+  final Widget menu;
   final String? name, avatar, userId;
   final VoidCallback? onProfile;
 
@@ -103,7 +104,7 @@ class RoomHeader extends StatelessWidget {
     final actions = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        listen,
+        ?listen,
         menu,
         if (name != null)
           _ProfileButton(

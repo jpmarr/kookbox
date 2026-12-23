@@ -123,7 +123,7 @@ func (r *Room) snapshot() *kookboxv1.Event {
 	}
 	vol := uint32(r.volume)
 	s := &kookboxv1.Snapshot{Epoch: r.epoch, NowPlaying: r.render(now), Queue: make([]*kookboxv1.QueueEntry, 0, len(r.upcoming)),
-		Paused: r.paused, Volume: &vol, Stalled: r.stalled, Held: r.held, Bans: r.activeBans(), Theme: r.theme.out, Present: r.presentUsers()}
+		Paused: r.paused, Volume: &vol, Stalled: r.stalled, Held: r.held, Bans: r.activeBans(), Theme: r.theme.out, Present: r.presentUsers(), NoAudioStream: r.cfg.NoAudioStream}
 	if now != nil {
 		s.NowPlayingStartsAtStreamPosMs = pos
 		if r.progress != nil && now.key() == r.progressOf {

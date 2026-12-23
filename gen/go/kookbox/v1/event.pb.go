@@ -569,6 +569,7 @@ type Snapshot struct {
 	Idle *IdleBoundary `protobuf:"bytes,13,opt,name=idle,proto3" json:"idle,omitempty"`
 	// Why the next track is waiting for its player to come back; empty when it isn't.
 	Held          string `protobuf:"bytes,14,opt,name=held,proto3" json:"held,omitempty"`
+	NoAudioStream bool   `protobuf:"varint,15,opt,name=no_audio_stream,json=noAudioStream,proto3" json:"no_audio_stream,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -699,6 +700,13 @@ func (x *Snapshot) GetHeld() string {
 		return x.Held
 	}
 	return ""
+}
+
+func (x *Snapshot) GetNoAudioStream() bool {
+	if x != nil {
+		return x.NoAudioStream
+	}
+	return false
 }
 
 // Where the stream went idle and how its last entry left, for listeners who hear it late.
@@ -2615,7 +2623,7 @@ const file_kookbox_v1_event_proto_rawDesc = "" +
 	"musicAdded\x12<\n" +
 	"\ftags_changed\x18\x1f \x01(\v2\x17.kookbox.v1.TagsChangedH\x00R\vtagsChanged\x12<\n" +
 	"\fheld_changed\x18  \x01(\v2\x17.kookbox.v1.HeldChangedH\x00R\vheldChangedB\x06\n" +
-	"\x04body\"\xe1\x05\n" +
+	"\x04body\"\x89\x06\n" +
 	"\bSnapshot\x12\x14\n" +
 	"\x05epoch\x18\x01 \x01(\tR\x05epoch\x127\n" +
 	"\vnow_playing\x18\x02 \x01(\v2\x16.kookbox.v1.QueueEntryR\n" +
@@ -2632,7 +2640,8 @@ const file_kookbox_v1_event_proto_rawDesc = "" +
 	"\x05theme\x18\v \x01(\v2\x19.kookbox.v1.ResolvedThemeR\x05theme\x121\n" +
 	"\apresent\x18\f \x03(\v2\x17.kookbox.v1.PresentUserR\apresent\x12,\n" +
 	"\x04idle\x18\r \x01(\v2\x18.kookbox.v1.IdleBoundaryR\x04idle\x12\x12\n" +
-	"\x04held\x18\x0e \x01(\tR\x04heldB&\n" +
+	"\x04held\x18\x0e \x01(\tR\x04held\x12&\n" +
+	"\x0fno_audio_stream\x18\x0f \x01(\bR\rnoAudioStreamB&\n" +
 	"$_now_playing_starts_at_stream_pos_msB\x18\n" +
 	"\x16_now_playing_my_ratingB\t\n" +
 	"\a_volumeB\x17\n" +

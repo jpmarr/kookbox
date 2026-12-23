@@ -206,6 +206,8 @@ class _DisplayStageState extends ConsumerState<DisplayStage> {
     return KeyEventResult.ignored;
   }
 
+  bool get _silent => widget.view.room.noAudioStream;
+
   bool get _gone =>
       widget.view.status == LinkStatus.roomNotFound ||
       widget.view.status == LinkStatus.notMember;
@@ -441,13 +443,15 @@ class _DisplayStageState extends ConsumerState<DisplayStage> {
               alignment: Alignment.centerRight,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: ValueListenableBuilder(
-                  valueListenable: widget.speaker,
-                  builder: (context, status, _) => SpeakerPill(
-                    status: status,
-                    onStart: widget.onStartSpeaker,
-                  ),
-                ),
+                child: _silent
+                    ? null
+                    : ValueListenableBuilder(
+                        valueListenable: widget.speaker,
+                        builder: (context, status, _) => SpeakerPill(
+                          status: status,
+                          onStart: widget.onStartSpeaker,
+                        ),
+                      ),
               ),
             ),
           ),
@@ -472,7 +476,7 @@ class _DisplayStageState extends ConsumerState<DisplayStage> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (!_gone)
+                    if (!_gone && !_silent)
                       ValueListenableBuilder(
                         valueListenable: widget.speaker,
                         builder: (context, status, _) => _speakerButton(status),

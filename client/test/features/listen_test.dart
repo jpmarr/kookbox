@@ -104,6 +104,74 @@ void main() {
     await tester.pump(const Duration(seconds: 11));
   });
 
+  testWidgets('a room with no audio stream has no Listen button', (
+    tester,
+  ) async {
+    final browser = await room(tester);
+    await start(tester, browser);
+    browser.transports.single.pushEvent(
+      snapshotEvent('main', 2)..snapshot.noAudioStream = true,
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(listen, findsNothing);
+    expect(browser.audio.stops, 1);
+    await tester.pump(const Duration(minutes: 1));
+    expect(browser.audio.played, hasLength(1));
+  });
+
+  testWidgets('a listener is told when a track is not on the stream', (
+    tester,
+  ) async {
+    final note = find.textContaining('speakers only', findRichText: true);
+    final browser = await room(tester);
+    final t = browser.transports.single;
+    Future<void> play(int seq, String id, {int? startsAt}) async {
+      t.pushEvent(
+        Event(
+          roomId: 'main',
+          seq: Int64(seq),
+          trackChanged: TrackChanged(
+            entry: entry(id),
+            startsAtStreamPosMs: startsAt == null ? null : Int64(startsAt),
+          ),
+        ),
+      );
+      t.pushEvent(
+        Event(
+          roomId: 'main',
+          progressChanged: ProgressChanged(
+            entryId: id,
+            progress: Progress(
+              running: true,
+              atStreamPosMs: Int64(startsAt ?? 0),
+              atUnixMs: Int64(1),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    await play(2, 'device');
+    expect(note, findsNothing);
+    await start(tester, browser);
+    await tester.pump(const Duration(seconds: 1));
+    expect(note, findsOneWidget);
+
+    await play(3, 'library', startsAt: 5000);
+    expect(note, findsNothing);
+    await play(4, 'device2');
+    expect(note, findsOneWidget);
+
+    await tester.tap(listen);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(note, findsNothing);
+  });
+
   testWidgets('leaving the room ends the sound', (tester) async {
     final browser = await room(tester);
     await start(tester, browser);

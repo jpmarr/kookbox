@@ -67,6 +67,7 @@ class RoomState {
     this.volume,
     this.stalled = false,
     this.held = '',
+    this.noAudioStream = false,
     List<BanInfo> bans = const [],
     Map<String, PermissionWindow> policy = const {},
     List<ProgressPoint> timeline = const [],
@@ -99,6 +100,7 @@ class RoomState {
 
   /// Why the next track is waiting for its player, or empty.
   final String held;
+  final bool noAudioStream;
   final List<BanInfo> bans;
 
   /// The user's quota windows by permission name; empty until the server sends them.
@@ -164,6 +166,7 @@ class RoomState {
     volume: volume ?? this.volume,
     stalled: stalled ?? this.stalled,
     held: held ?? this.held,
+    noAudioStream: noAudioStream,
     bans: bans ?? this.bans,
     policy: policy ?? this.policy,
     timeline: timeline ?? this.timeline,
@@ -191,6 +194,10 @@ bool progressRunning(RoomState state) {
   if (now == null || state.paused || state.stalled) return false;
   return _currentProgress(state)?.running ?? false;
 }
+
+/// Whether a track is playing that listeners to the room stream can't hear.
+bool playingOffStream(RoomState state) =>
+    state.nowPlayingStartsAtStreamPosMs == null && progressRunning(state);
 
 ProgressPoint? _currentProgress(RoomState state) {
   final p = state.progress;
@@ -377,6 +384,7 @@ RoomState applyEvent(RoomState state, Event event) {
       volume: s.hasVolume() ? s.volume : null,
       stalled: s.stalled,
       held: s.held,
+      noAudioStream: s.noAudioStream,
       bans: s.bans,
       policy: state.policy,
       timeline: _seedTimeline(state, s),

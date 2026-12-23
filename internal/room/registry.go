@@ -43,6 +43,7 @@ type RegistryConfig struct {
 	Remote                  RemoteTracks
 	MissingArt              func()
 	Packs                   []theme.Pack
+	NoAudioStream           bool
 }
 
 // Registry runs every room and finds them by slug for the gateway.
@@ -89,7 +90,7 @@ func (g *Registry) start(ctx context.Context, row db.Room) {
 		Upcoming: g.cfg.Upcoming, Logger: g.cfg.Logger,
 		Permissions: g.permissions(row.ID), Names: g.cfg.Names, Avatars: g.cfg.Avatars, AllowConsecutiveArtists: g.cfg.AllowConsecutiveArtists,
 		PollDuration: g.cfg.PollDuration, CueGrace: g.cfg.CueGrace, UserBanned: g.cfg.UserBanned, Remote: g.cfg.Remote, LibraryChanged: g.LibraryChanged,
-		MissingArt: g.cfg.MissingArt, Packs: g.cfg.Packs,
+		MissingArt: g.cfg.MissingArt, Packs: g.cfg.Packs, NoAudioStream: g.cfg.NoAudioStream,
 	})
 	g.mu.Lock()
 	g.rooms[row.Slug] = r

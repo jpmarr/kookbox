@@ -67,6 +67,7 @@ type Config struct {
 	Themes *theme.Catalog
 	// Packs are installed once into the room on load; none when nil.
 	Packs []theme.Pack
+	NoAudioStream bool
 
 	Upcoming   int
 	ReplayRing int

@@ -267,6 +267,7 @@ IconData stripIconData(StripIcon i) => switch (i) {
   StripIcon.timer => Icons.timer_outlined,
   StripIcon.open => Icons.all_inclusive,
   StripIcon.closed => Icons.lock_clock,
+  StripIcon.speaker => Icons.speaker,
 };
 
 TextSpan runsSpan(List<TextRun> runs, TextStyle base, TextStyle strong) =>

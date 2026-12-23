@@ -49,6 +49,7 @@ StripInput input(
   int since = -100000,
   int? retryAt,
   bool personal = true,
+  bool listening = false,
 }) => StripInput(
   status: status,
   room: r ?? room(),
@@ -58,6 +59,7 @@ StripInput input(
   retryAtLocalMs: retryAt,
   self: me,
   personal: personal,
+  listening: listening,
   wallClock: (ms) => '@${(ms - t0) ~/ minute}m',
 );
 
@@ -69,6 +71,7 @@ StripState at(
   int since = -100000,
   int? retryAt,
   bool personal = true,
+  bool listening = false,
 }) => stripState(
   input(
     serverNow,
@@ -78,6 +81,7 @@ StripState at(
     since: since,
     retryAt: retryAt,
     personal: personal,
+    listening: listening,
   ),
 );
 
@@ -335,6 +339,58 @@ void main() {
         expect(text(s), 'The device is offline');
         expect(s.line!.tone, StripTone.warning);
       }
+    });
+
+    group('a track off the stream', () {
+      RoomState playing({
+        bool onStream = false,
+        bool paused = false,
+        String held = '',
+        List<BanInfo> bans = const [],
+      }) {
+        final now = QueueEntry(id: 'np');
+        return RoomState(
+          roomId: 'main',
+          epoch: 'e1',
+          nowPlaying: now,
+          nowPlayingStartsAtStreamPosMs: onStream ? Int64(0) : null,
+          progress: ProgressPoint(entry: now, atStreamPosMs: 0, atUnixMs: t0),
+          paused: paused,
+          held: held,
+          bans: bans,
+        );
+      }
+
+      const note = "This track is playing on the room's speakers only";
+
+      test('is noted for a listener', () {
+        expect(text(at(t0, r: playing(), listening: true)), note);
+        expect(at(t0, r: playing()).line, isNull);
+      });
+
+      test('is not noted on the stream, while paused or before it starts', () {
+        for (final r in [
+          playing(onStream: true),
+          playing(paused: true),
+          RoomState(
+            roomId: 'main',
+            nowPlaying: QueueEntry(id: 'np'),
+          ),
+        ]) {
+          expect(at(t0, r: r, listening: true).line, isNull);
+        }
+      });
+
+      test('gives way to a held queue and a ban', () {
+        expect(
+          text(at(t0, r: playing(held: 'offline'), listening: true)),
+          'Offline',
+        );
+        final banned = playing(
+          bans: [BanInfo(target: BanTarget(userId: me))],
+        );
+        expect(text(at(t0, r: banned, listening: true)), "You're banned");
+      });
     });
 
     test("the display leaves out the user's own ban", () {

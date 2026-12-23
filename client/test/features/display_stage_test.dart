@@ -2,6 +2,7 @@ import 'package:fixnum/fixnum.dart';
 import 'package:kookbox_client/platform/browser.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kookbox_client/features/display/display_page.dart';
 import 'package:kookbox_client/features/display/display_queue.dart';
 import 'package:kookbox_client/features/display/display_stage.dart';
 import 'package:kookbox_client/features/display/heard.dart';
@@ -90,6 +91,26 @@ double barOpacity(WidgetTester tester) => tester
     .opacity;
 
 void main() {
+  testWidgets('no speaker controls in a room with no audio stream', (
+    tester,
+  ) async {
+    final browser = await pumpDisplay(tester, now: song('np'));
+    expect(find.byType(SpeakerPill), findsOneWidget);
+    browser.transports.last.pushEvent(
+      snapshotEvent('main', 2, now: song('np'))..snapshot.noAudioStream = true,
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(SpeakerPill), findsNothing);
+    expect(find.text('Stop speaker'), findsNothing);
+    expect(find.text('Start speaker'), findsNothing);
+    final tries = browser.audio.played.length;
+    await tester.pump(const Duration(minutes: 1));
+    expect(browser.audio.played, hasLength(tries));
+    expect(browser.settings[speakerSetting], isNull);
+    await settle(tester);
+  });
+
   const sizes = {
     '1080p': Size(1920, 1080),
     '720p': Size(1280, 720),

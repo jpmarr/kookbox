@@ -66,6 +66,7 @@ message Snapshot {
   IdleBoundary idle = 13;
   // Why the next track is waiting for its player to come back; empty when it isn't.
   string held = 14;
+  bool no_audio_stream = 15;
 }
 
 // Where the stream went idle and how its last entry left, for listeners who hear it late.

@@ -391,6 +391,7 @@ const Snapshot$json = {
       '10': 'idle'
     },
     {'1': 'held', '3': 14, '4': 1, '5': 9, '10': 'held'},
+    {'1': 'no_audio_stream', '3': 15, '4': 1, '5': 8, '10': 'noAudioStream'},
   ],
   '8': [
     {'1': '_now_playing_starts_at_stream_pos_ms'},
@@ -413,9 +414,9 @@ final $typed_data.Uint8List snapshotDescriptor = $convert.base64Decode(
     'SANSEm5vd1BsYXlpbmdQcm9ncmVzc4gBARIvCgV0aGVtZRgLIAEoCzIZLmtvb2tib3gudjEuUm'
     'Vzb2x2ZWRUaGVtZVIFdGhlbWUSMQoHcHJlc2VudBgMIAMoCzIXLmtvb2tib3gudjEuUHJlc2Vu'
     'dFVzZXJSB3ByZXNlbnQSLAoEaWRsZRgNIAEoCzIYLmtvb2tib3gudjEuSWRsZUJvdW5kYXJ5Ug'
-    'RpZGxlEhIKBGhlbGQYDiABKAlSBGhlbGRCJgokX25vd19wbGF5aW5nX3N0YXJ0c19hdF9zdHJl'
-    'YW1fcG9zX21zQhgKFl9ub3dfcGxheWluZ19teV9yYXRpbmdCCQoHX3ZvbHVtZUIXChVfbm93X3'
-    'BsYXlpbmdfcHJvZ3Jlc3M=');
+    'RpZGxlEhIKBGhlbGQYDiABKAlSBGhlbGQSJgoPbm9fYXVkaW9fc3RyZWFtGA8gASgIUg1ub0F1'
+    'ZGlvU3RyZWFtQiYKJF9ub3dfcGxheWluZ19zdGFydHNfYXRfc3RyZWFtX3Bvc19tc0IYChZfbm'
+    '93X3BsYXlpbmdfbXlfcmF0aW5nQgkKB192b2x1bWVCFwoVX25vd19wbGF5aW5nX3Byb2dyZXNz');
 
 @$core.Deprecated('Use idleBoundaryDescriptor instead')
 const IdleBoundary$json = {

@@ -135,6 +135,9 @@ func TestRoomOverWebSocket(t *testing.T) {
 		t.Fatalf("join result %v", res)
 	}
 	snap := receive(t, conn).GetEvent().GetSnapshot()
+	if !snap.GetNoAudioStream() {
+		t.Error("snapshot without ffmpeg does not say there is no audio stream")
+	}
 	queued := len(snap.GetQueue())
 	if snap.GetNowPlaying() != nil {
 		queued++
