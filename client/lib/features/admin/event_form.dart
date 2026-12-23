@@ -616,7 +616,8 @@ class _EventFormPageState extends ConsumerState<EventFormPage> {
           'event-limit-library',
           'Limit the library to these tags',
           _filters
-              ? 'Guests see and request only tracks that fit'
+              ? 'The library shows only tracks that fit. Spotify and other '
+                    'sources stay open unless you also turn on the next switch'
               : 'Pick a tag first',
           _filters && _limitLibrary,
           _filters ? (v) => _limitLibrary = v : null,

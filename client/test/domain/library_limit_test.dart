@@ -20,6 +20,12 @@ void main() {
     );
     expect(
       libraryLimitText(
+        LibraryLimit(eventName: 'Christmas', onlyTags: ['christmas']),
+      ),
+      'Christmas: the library shows only tracks tagged christmas',
+    );
+    expect(
+      libraryLimitText(
         LibraryLimit(eventName: 'Quiz', librarySearchOnly: true),
       ),
       'Quiz: library only',

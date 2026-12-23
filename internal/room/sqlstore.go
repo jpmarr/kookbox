@@ -200,7 +200,7 @@ type drawer struct {
 	tags    fillerTags
 }
 
-// fillerTags are the JSON tag lists that decide which tracks may be filler.
+// fillerTags holds JSON lists.
 type fillerTags struct{ season, only, never string }
 
 func fillerTagsFor(ctx context.Context, q *db.Queries, roomID int64, s Season) (fillerTags, error) {

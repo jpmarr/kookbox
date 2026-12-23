@@ -15,7 +15,7 @@ type TagFilter struct {
 // Empty reports whether the filter keeps every track.
 func (f TagFilter) Empty() bool { return len(f.Only) == 0 && len(f.Never) == 0 }
 
-// Equal reports whether both filters list the same tags in the same order.
+// Equal compares the lists in order.
 func (f TagFilter) Equal(o TagFilter) bool {
 	return slices.Equal(f.Only, o.Only) && slices.Equal(f.Never, o.Never)
 }

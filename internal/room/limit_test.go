@@ -112,7 +112,7 @@ func TestLibraryLimitRefusesRequestsUntilTheEventEnds(t *testing.T) {
 		if l := f.lastTheme(t).GetLibraryLimit(); l.GetEventName() != "xmas" || !slices.Equal(l.GetOnlyTags(), []string{"xmas"}) {
 			t.Fatalf("limit %v", l)
 		}
-		if e := f.ask("2"); code(e) != denied || e.GetDetail() != "xmas is on: only tracks tagged xmas can be requested" {
+		if e := f.ask("2"); code(e) != denied || e.GetDetail() != "xmas is on: the library is limited to tracks tagged xmas" {
 			t.Fatalf("untagged request: %v", e)
 		}
 		own := auth.Principal{UserID: "own"}

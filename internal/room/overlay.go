@@ -359,6 +359,7 @@ func (r *Room) observeEvents(how resync) (changed, gained bool) {
 	tags, share := seasonOf(active)
 	gained = slices.ContainsFunc(tags, func(t string) bool { return !slices.Contains(r.ov.tags, t) })
 	limit := theme.CombineLimits(active)
+	r.limit.Store(&limit)
 	gained = gained || !limit.Filter.Equal(r.ov.filter)
 	changed = how != resyncChanged || gained || !slices.Equal(tags, r.ov.tags)
 	if r.ov.changed || !slices.EqualFunc(active, r.theme.events, func(a, b theme.Event) bool { return a.ID == b.ID }) {
@@ -366,7 +367,6 @@ func (r *Room) observeEvents(how resync) (changed, gained bool) {
 		r.broadcastEventsChanged()
 	}
 	r.theme.events = active
-	r.limit.Store(&limit)
 	r.publishTheme()
 	r.ov.tags, r.ov.share, r.ov.filter = tags, share, limit.Filter
 	r.armEventTimer(now, next)

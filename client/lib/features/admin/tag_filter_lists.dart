@@ -5,7 +5,6 @@ import '../../skin/skin_scope.dart';
 import '../../theme/core_tokens.dart';
 import 'admin_ui.dart';
 
-/// Edits a tag filter: the tags a track needs one of, and those it must not have. A tag goes in one list.
 class TagFilterLists extends StatelessWidget {
   const TagFilterLists({
     super.key,
@@ -23,7 +22,6 @@ class TagFilterLists extends StatelessWidget {
   final List<pb.LibraryTag> known;
   final void Function(List<String> only, List<String> never) onChanged;
 
-  /// Says what an empty Only list means.
   final String emptyHint;
   final bool enabled;
 

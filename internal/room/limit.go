@@ -18,7 +18,6 @@ func (r *Room) Limit() theme.ActiveLimit {
 	return theme.ActiveLimit{}
 }
 
-// fetchAllowed refuses to bring a track into the library while events keep requests to it.
 func (r *Room) fetchAllowed() *kookboxv1.Error {
 	l := r.Limit()
 	if !l.SearchOnly {
@@ -27,8 +26,7 @@ func (r *Room) fetchAllowed() *kookboxv1.Error {
 	return rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, l.SearchEvent+" is on: only songs already in the library can be requested")
 }
 
-// withinLimit drops the tracks events keep from being requested, failing when none is left. A remote source's tracks
-// pass the library limit while that source can be searched.
+// withinLimit lets a remote source's tracks past the library limit while that source can be searched.
 func (r *Room) withinLimit(ctx context.Context, entries []*Entry) ([]*Entry, *kookboxv1.Error) {
 	l := r.Limit()
 	if l.SearchOnly {
@@ -54,7 +52,7 @@ func (r *Room) withinLimit(ctx context.Context, entries []*Entry) ([]*Entry, *ko
 	}
 	entries = slices.DeleteFunc(slices.Clone(entries), func(e *Entry) bool { return slices.Contains(out, e.Track.ID) })
 	if len(entries) == 0 {
-		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, l.FilterEvent+" is on: only tracks "+describeFilter(f)+" can be requested")
+		return nil, rpcError(kookboxv1.ErrorCode_ERROR_CODE_DENIED, l.FilterEvent+" is on: the library is limited to tracks "+describeFilter(f))
 	}
 	return entries, nil
 }

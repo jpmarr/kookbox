@@ -1224,7 +1224,13 @@ class _LibraryPanelState extends State<LibraryPanel> {
               children: [
                 const Icon(Icons.celebration_outlined, size: 18),
                 const SizedBox(width: 8),
-                Expanded(child: Text(limitText)),
+                Expanded(
+                  child: Text(
+                    limitText,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ],
             ),
           ),
