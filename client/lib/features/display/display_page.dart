@@ -140,9 +140,8 @@ class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
       fetch: (path) => browser.api('GET', path),
     )..addListener(_speakerChanged);
     _wakeups = browser.wakeups.listen((_) => _speaker.wake());
-    if (_readSetting(browser, speakerSetting) != 'off' &&
-        !ref.read(roomProvider(widget.roomId)).room.noAudioStream) {
-      unawaited(_speaker.start());
+    if (!ref.read(roomProvider(widget.roomId)).room.noAudioStream) {
+      _autoStart();
     }
     final query = browser.base.queryParameters;
     _cuePlayer = SoundCuePlayer(
@@ -188,6 +187,12 @@ class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
     try {
       ref.read(browserProvider).writeSetting(key, value);
     } catch (_) {}
+  }
+
+  void _autoStart() {
+    if (_readSetting(ref.read(browserProvider), speakerSetting) != 'off') {
+      unawaited(_speaker.start());
+    }
   }
 
   void _startSpeaker() {
@@ -263,9 +268,7 @@ class _DisplayRoomViewState extends ConsumerState<DisplayRoomView> {
     ref.listen(roomProvider(widget.roomId), _roomChanged);
     ref.listen(
       roomProvider(widget.roomId).select((v) => v.room.noAudioStream),
-      (_, silent) {
-        if (silent) _speaker.stop();
-      },
+      (_, silent) => silent ? _speaker.stop() : _autoStart(),
     );
     ref.listen(roomProvider(widget.roomId).select((v) => v.status), (_, s) {
       if (s == LinkStatus.roomNotFound || s == LinkStatus.notMember) {

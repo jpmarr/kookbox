@@ -108,6 +108,14 @@ void main() {
     await tester.pump(const Duration(minutes: 1));
     expect(browser.audio.played, hasLength(tries));
     expect(browser.settings[speakerSetting], isNull);
+
+    browser.transports.last.pushEvent(
+      snapshotEvent('main', 3, now: song('np')),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(SpeakerPill), findsOneWidget);
+    expect(browser.audio.played, hasLength(tries + 1));
     await settle(tester);
   });
 

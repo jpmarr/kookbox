@@ -66,7 +66,7 @@ type Config struct {
 	// Themes defaults to the skins built into the client.
 	Themes *theme.Catalog
 	// Packs are installed once into the room on load; none when nil.
-	Packs []theme.Pack
+	Packs         []theme.Pack
 	NoAudioStream bool
 
 	Upcoming   int
