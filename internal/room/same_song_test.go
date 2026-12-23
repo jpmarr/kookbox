@@ -224,3 +224,17 @@ func TestSQLDrawRollsPastAnotherReleaseOfAQueuedSong(t *testing.T) {
 		t.Fatalf("cycle %d -> %d, want one roll", before, after)
 	}
 }
+
+func TestSQLDrawSkipsAnotherReleaseOfAnExcludedTrack(t *testing.T) {
+	st := openStore(t)
+	roomID := createRoom(t, st, "r")
+	ids := addTracks(t, st, 3, song)
+	setISRC(t, st, ids[1], ids[2])
+	s := NewSQLStore(st)
+	for range 20 {
+		tr, ok, err := s.Draw(context.Background(), roomID, DrawOpts{ExcludeTracks: ids[1:2]}, time.Now())
+		if err != nil || !ok || tr.ID != ids[0] {
+			t.Fatalf("drew %d ok=%v err=%v, want %d", tr.ID, ok, err, ids[0])
+		}
+	}
+}

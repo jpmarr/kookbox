@@ -33,8 +33,9 @@ const countBag = `-- name: CountBag :one
 SELECT count(*) FROM shuffle_bag b
 JOIN tracks t ON t.id = b.track_id
 WHERE b.room_id = ?1 AND b.cycle = ?2 AND b.reserved_entry_id IS NULL
-    AND NOT EXISTS (SELECT 1 FROM queue_entries q JOIN tracks u ON u.id = q.track_id
-        WHERE q.room_id = b.room_id AND (u.id = b.track_id OR u.isrc = t.isrc))
+    AND NOT EXISTS (SELECT 1 FROM queue_entries q WHERE q.room_id = b.room_id AND q.track_id = b.track_id)
+    AND (t.isrc IS NULL OR t.isrc NOT IN (SELECT u.isrc FROM tracks u WHERE u.isrc IS NOT NULL
+        AND u.id IN (SELECT q.track_id FROM queue_entries q WHERE q.room_id = ?1)))
     AND t.autoplay = 1 AND t.removed_at IS NULL
     AND (CAST(?3 AS TEXT) = '[]' OR t.source IN (SELECT value FROM json_each(CAST(?3 AS TEXT))))
     AND t.source NOT IN (SELECT value FROM json_each(CAST(?4 AS TEXT)))
@@ -73,8 +74,9 @@ const countUndrawn = `-- name: CountUndrawn :one
 SELECT count(*) FROM shuffle_bag b
 JOIN tracks t ON t.id = b.track_id
 WHERE b.room_id = ?1 AND b.drawn_at IS NULL AND b.cycle = ?2 AND b.reserved_entry_id IS NULL
-    AND NOT EXISTS (SELECT 1 FROM queue_entries q JOIN tracks u ON u.id = q.track_id
-        WHERE q.room_id = b.room_id AND (u.id = b.track_id OR u.isrc = t.isrc))
+    AND NOT EXISTS (SELECT 1 FROM queue_entries q WHERE q.room_id = b.room_id AND q.track_id = b.track_id)
+    AND (t.isrc IS NULL OR t.isrc NOT IN (SELECT u.isrc FROM tracks u WHERE u.isrc IS NOT NULL
+        AND u.id IN (SELECT q.track_id FROM queue_entries q WHERE q.room_id = ?1)))
     AND t.autoplay = 1 AND t.removed_at IS NULL
     AND (CAST(?3 AS TEXT) = '[]' OR t.source IN (SELECT value FROM json_each(CAST(?3 AS TEXT))))
     AND t.source NOT IN (SELECT value FROM json_each(CAST(?4 AS TEXT)))
@@ -116,10 +118,12 @@ WHERE b.room_id = ?1 AND b.cycle = ?2 AND b.drawn_at IS NULL AND b.reserved_entr
     AND t.autoplay = 1 AND t.removed_at IS NULL
     AND (CAST(?3 AS TEXT) = '[]' OR t.source IN (SELECT value FROM json_each(CAST(?3 AS TEXT))))
     AND t.source NOT IN (SELECT value FROM json_each(CAST(?4 AS TEXT)))
-    AND NOT EXISTS (SELECT 1 FROM queue_entries q JOIN tracks u ON u.id = q.track_id
-        WHERE q.room_id = b.room_id AND (u.id = b.track_id OR u.isrc = t.isrc))
-    AND (CAST(?5 AS INTEGER) = 0 OR t.artist_id IS NOT ?5)
-    AND b.track_id NOT IN (SELECT value FROM json_each(CAST(?6 AS TEXT)))
+    AND NOT EXISTS (SELECT 1 FROM queue_entries q WHERE q.room_id = b.room_id AND q.track_id = b.track_id)
+    AND (t.isrc IS NULL OR t.isrc NOT IN (SELECT u.isrc FROM tracks u WHERE u.isrc IS NOT NULL
+        AND u.id IN (SELECT q.track_id FROM queue_entries q WHERE q.room_id = ?1
+            UNION SELECT value FROM json_each(CAST(?5 AS TEXT)))))
+    AND (CAST(?6 AS INTEGER) = 0 OR t.artist_id IS NOT ?6)
+    AND b.track_id NOT IN (SELECT value FROM json_each(CAST(?5 AS TEXT)))
     AND NOT EXISTS (SELECT 1 FROM bans x WHERE x.room_id = b.room_id AND x.track_id = b.track_id
         AND (x.until IS NULL OR x.until > CAST(?7 AS INTEGER)))
     AND (NOT EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id WHERE s.track_id = b.track_id AND g.seasonal = 1)
@@ -139,8 +143,8 @@ type DrawFillerParams struct {
 	Cycle         int64
 	Sources       string
 	SkipSources   string
-	ExcludeArtist int64
 	ExcludeTracks string
+	ExcludeArtist int64
 	Now           int64
 	SeasonTags    string
 	OnlyTags      string
@@ -153,8 +157,8 @@ func (q *Queries) DrawFiller(ctx context.Context, arg DrawFillerParams) (int64, 
 		arg.Cycle,
 		arg.Sources,
 		arg.SkipSources,
-		arg.ExcludeArtist,
 		arg.ExcludeTracks,
+		arg.ExcludeArtist,
 		arg.Now,
 		arg.SeasonTags,
 		arg.OnlyTags,
