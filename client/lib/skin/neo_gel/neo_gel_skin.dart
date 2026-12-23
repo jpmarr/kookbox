@@ -359,6 +359,14 @@ class NeoGelSkin extends Skin {
   );
 
   @override
+  Widget litIcon(BuildContext context, Widget child) => GelSurface(
+    kind: GelKind.candy,
+    radius: 17,
+    tint: context.tokens.color(Tk.accent),
+    child: child,
+  );
+
+  @override
   Widget fx(BuildContext context, FxSlot slot, {required bool animate}) {
     final t = context.tokens;
     return switch (slot) {

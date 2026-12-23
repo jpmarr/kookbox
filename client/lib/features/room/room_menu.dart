@@ -101,7 +101,7 @@ class _RoomMenuState extends ConsumerState<RoomMenu> {
       key: const Key('room-menu'),
       tooltip: 'More',
       style: IconButton.styleFrom(
-        fixedSize: const Size.square(40),
+        fixedSize: const Size(34, 40),
         minimumSize: Size.zero,
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,

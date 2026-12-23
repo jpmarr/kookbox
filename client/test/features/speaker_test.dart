@@ -73,6 +73,18 @@ void main() {
     });
   });
 
+  test('an outside pause reconnects a speaker', () {
+    fakeAsync((async) {
+      final audio = FakeAudio();
+      make(audio).start();
+      async.flushMicrotasks();
+      audio.emit(AudioEvent.playing);
+      audio.emit(AudioEvent.paused);
+      async.elapse(const Duration(seconds: 1));
+      expect(audio.played, hasLength(2));
+    });
+  });
+
   test('a stall longer than the limit reconnects; a short one does not', () {
     fakeAsync((async) {
       final audio = FakeAudio();

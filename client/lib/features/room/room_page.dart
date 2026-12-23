@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,10 +9,12 @@ import '../../protocol/protocol.dart' show Event_Body;
 import '../../state/api.dart';
 import '../../state/providers.dart';
 import '../admin/admin_page.dart';
+import '../display/speaker.dart';
 import '../signin/join_waiting.dart';
 import '../signin/signed_out.dart';
 import 'devices_sheet.dart';
 import 'handoff_sheet.dart';
+import 'listen_button.dart';
 import 'member_sheet.dart';
 import 'room_dock.dart';
 import 'room_menu.dart';
@@ -65,10 +69,28 @@ class _RoomViewState extends ConsumerState<_RoomView> {
   final _finder = LibraryFinder();
   final _menuKey = GlobalKey();
   late QueueChoreographer _queue = _newQueue();
+  late Speaker _speaker = _newSpeaker();
+  late final StreamSubscription<void> _wakeups;
 
   QueueChoreographer _newQueue() => QueueChoreographer(
     QueueView.of(ref.read(roomProvider(widget.roomId)).room),
   );
+
+  Speaker _newSpeaker() {
+    final browser = ref.read(browserProvider);
+    return Speaker(
+      roomId: widget.roomId,
+      audio: browser.createAudio(),
+      fetch: (path) => browser.api('GET', path),
+      stopOnPause: true,
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _wakeups = ref.read(browserProvider).wakeups.listen((_) => _speaker.wake());
+  }
 
   @override
   void didUpdateWidget(_RoomView old) {
@@ -76,11 +98,15 @@ class _RoomViewState extends ConsumerState<_RoomView> {
     if (old.roomId != widget.roomId) {
       _queue.dispose();
       _queue = _newQueue();
+      _speaker.dispose();
+      _speaker = _newSpeaker();
     }
   }
 
   @override
   void dispose() {
+    unawaited(_wakeups.cancel());
+    _speaker.dispose();
     _finder.dispose();
     _queue.dispose();
     super.dispose();
@@ -107,6 +133,15 @@ class _RoomViewState extends ConsumerState<_RoomView> {
   void _find(String query) {
     _navigate(LibraryLocation(music: true, query: query));
     _finder.find(query);
+  }
+
+  void _openDisplay() {
+    _speaker.stop();
+    ref
+        .read(browserProvider)
+        .openExternal(
+          '/display?room=${Uri.encodeQueryComponent(widget.roomId)}',
+        );
   }
 
   Future<void> _signOut() async {
@@ -150,6 +185,9 @@ class _RoomViewState extends ConsumerState<_RoomView> {
     ref.listen(roomProvider(roomId).select((v) => v.status), (prev, next) {
       if (next == LinkStatus.live && prev != LinkStatus.live) {
         ref.invalidate(roomSpotifyProvider(roomId));
+      }
+      if (next == LinkStatus.roomNotFound || next == LinkStatus.notMember) {
+        _speaker.stop();
       }
     });
     final location = _location;
@@ -215,6 +253,11 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                       ),
                     ),
                   ),
+                  listen: ListenButton(
+                    status: _speaker,
+                    onStart: _speaker.startFromGesture,
+                    onStop: _speaker.stop,
+                  ),
                   menu: RoomMenu(
                     key: _menuKey,
                     roomId: roomId,
@@ -232,12 +275,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                     },
                     onSelected: (item) => switch (item) {
                       RoomMenuItem.joinRequests => null,
-                      RoomMenuItem.openDisplay =>
-                        ref
-                            .read(browserProvider)
-                            .openExternal(
-                              '/display?room=${Uri.encodeQueryComponent(roomId)}',
-                            ),
+                      RoomMenuItem.openDisplay => _openDisplay(),
                       RoomMenuItem.handoff => showHandoff(context),
                       RoomMenuItem.devices => showDevices(context),
                       RoomMenuItem.admin =>

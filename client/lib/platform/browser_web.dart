@@ -422,13 +422,15 @@ class _WebAudio implements AudioOutput {
       ('playing', AudioEvent.playing),
       ('waiting', AudioEvent.stalled),
       ('ended', AudioEvent.ended),
-      ('pause', AudioEvent.ended),
+      ('pause', AudioEvent.paused),
       ('error', AudioEvent.error),
     ]) {
       _el.addEventListener(
         name,
         ((web.Event _) {
-          if (_el.src.isNotEmpty) _events.add(event);
+          if (_el.src.isEmpty) return;
+          if (event == AudioEvent.paused && _el.ended) return;
+          _events.add(event);
         }).toJS,
       );
     }

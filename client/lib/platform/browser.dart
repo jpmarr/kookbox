@@ -13,7 +13,7 @@ abstract interface class Transport {
   void close([int code = 1000, String reason = '']);
 }
 
-enum AudioEvent { playing, stalled, ended, error }
+enum AudioEvent { playing, stalled, paused, ended, error }
 
 class PlaybackBlocked implements Exception {}
 
