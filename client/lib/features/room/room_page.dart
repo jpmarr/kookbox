@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../net/room_connection.dart';
+import '../../platform/browser.dart';
 import '../../protocol/protocol.dart' show Event_Body;
 import '../../state/api.dart';
 import '../../state/providers.dart';
@@ -53,6 +54,8 @@ class RoomPage extends ConsumerWidget {
   }
 }
 
+const listenLevelSetting = 'kookbox.listenLevel';
+
 class _RoomView extends ConsumerStatefulWidget {
   const _RoomView({required this.roomId, required this.query});
 
@@ -82,8 +85,26 @@ class _RoomViewState extends ConsumerState<_RoomView> {
       roomId: widget.roomId,
       audio: browser.createAudio(),
       fetch: (path) => browser.api('GET', path),
-      stopOnPause: true,
+      local: true,
+      level: _savedLevel(browser),
     );
+  }
+
+  int _savedLevel(Browser browser) {
+    try {
+      final saved = int.tryParse(browser.readSetting(listenLevelSetting) ?? '');
+      return (saved ?? 100).clamp(1, 100);
+    } catch (_) {
+      return 100;
+    }
+  }
+
+  // A saved 0 would leave a guest without a slider silent for good.
+  void _saveLevel(int level) {
+    if (level == 0) return;
+    try {
+      ref.read(browserProvider).writeSetting(listenLevelSetting, '$level');
+    } catch (_) {}
   }
 
   @override
@@ -439,16 +460,21 @@ class _RoomViewState extends ConsumerState<_RoomView> {
               ],
             ),
           ),
-          bottomNavigationBar: RoomDock(
-            key: ValueKey('dock-$roomId'),
-            view: view,
-            send: room.send,
-            self: session.userId,
-            actorOf: (id) => _actor(id, members, view, session),
-            canTransport: session.may(roomId, 'transport'),
-            canVolume: session.may(roomId, 'volume'),
-            canSkip: session.may(roomId, 'skip'),
-            onRequest: () => _navigate(location.copyWith(music: true)),
+          bottomNavigationBar: ValueListenableBuilder(
+            valueListenable: _speaker,
+            builder: (context, status, _) => RoomDock(
+              key: ValueKey('dock-$roomId'),
+              listening: status.listening ? _speaker : null,
+              onLevelChosen: _saveLevel,
+              view: view,
+              send: room.send,
+              self: session.userId,
+              actorOf: (id) => _actor(id, members, view, session),
+              canTransport: session.may(roomId, 'transport'),
+              canVolume: session.may(roomId, 'volume'),
+              canSkip: session.may(roomId, 'skip'),
+              onRequest: () => _navigate(location.copyWith(music: true)),
+            ),
           ),
           extendBody: true,
         ),

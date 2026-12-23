@@ -449,6 +449,16 @@ class _WebAudio implements AudioOutput {
   @override
   set volume(double value) => _el.volume = value.clamp(0, 1);
 
+  // iPadOS reports itself as a Mac with a touch screen.
+  @override
+  bool get canSetVolume {
+    final nav = web.window.navigator;
+    final ua = nav.userAgent;
+    return !ua.contains('iPhone') &&
+        !ua.contains('iPad') &&
+        !(ua.contains('Mac OS') && nav.maxTouchPoints > 1);
+  }
+
   @override
   void prime(String url) {
     if (!_el.isConnected) web.document.body?.append(_el);

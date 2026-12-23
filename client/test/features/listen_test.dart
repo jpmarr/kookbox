@@ -1,4 +1,6 @@
+import 'package:fixnum/fixnum.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kookbox_client/features/room/room_page.dart';
 import 'package:kookbox_client/platform/browser.dart';
 import 'package:kookbox_client/protocol/protocol.dart';
 import 'package:material_ui/material_ui.dart';
@@ -107,5 +109,167 @@ void main() {
     await start(tester, browser);
     await tester.pumpWidget(const SizedBox());
     expect(browser.audio.disposed, isTrue);
+  });
+
+  group('the volume slider while listening', () {
+    final slider = find.byKey(const Key('volume-slider'));
+    final value = find.byKey(const Key('volume-value'));
+    var seq = 1;
+
+    Iterable<int> sent(FakeBrowser b) => b.transports.last.sent
+        .where((c) => c.hasSetVolume())
+        .map((c) => c.setVolume.volume);
+
+    String shown(WidgetTester tester) => tester.widget<Text>(value).data!;
+
+    Future<void> roomVolume(WidgetTester tester, FakeBrowser b, int v) async {
+      b.transports.last.pushEvent(
+        Event(
+          roomId: 'main',
+          seq: Int64(++seq),
+          volumeChanged: VolumeChanged(volume: v),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+    }
+
+    Future<FakeBrowser> open(
+      WidgetTester tester, {
+      String? skin,
+      List<String> may = const ['volume', 'transport'],
+      void Function(FakeBrowser)? setUp,
+    }) async {
+      seq = 1;
+      final b = await pumpApp(
+        tester,
+        skin: skin,
+        setUp: (b) {
+          b.member('main', may);
+          setUp?.call(b);
+        },
+      );
+      await tester.pumpAndSettle();
+      await goLive(tester, b.transports.single);
+      b.transports.single.answer = (_) => Result();
+      await roomVolume(tester, b, 40);
+      return b;
+    }
+
+    Future<void> stop(WidgetTester tester) async {
+      await tester.tap(listen);
+      await tester.pump(const Duration(seconds: 3));
+    }
+
+    for (final skin in skinIds) {
+      testWidgets('$skin: sets this device only, then the room again', (
+        tester,
+      ) async {
+        final b = await open(tester, skin: skin);
+        expect(shown(tester), '40');
+        await start(tester, b);
+        expect(shown(tester), '100');
+        expect(find.byIcon(Icons.headphones), findsNWidgets(2));
+        final label = tester.widget<Slider>(slider).semanticFormatterCallback!;
+        expect(label(30), 'This device’s volume 30');
+
+        await tester.tapAt(tester.getCenter(slider));
+        await tester.pump(const Duration(seconds: 1));
+        final level = int.parse(shown(tester));
+        expect(level, inInclusiveRange(40, 60));
+        expect(b.audio.volumes.last, closeTo(level * level / 10000, 1e-9));
+        expect(b.settings[listenLevelSetting], '$level');
+        await roomVolume(tester, b, 0);
+        expect(shown(tester), '$level');
+        expect(sent(b), isEmpty);
+
+        await stop(tester);
+        expect(shown(tester), '0');
+        expect(
+          tester.widget<Slider>(slider).semanticFormatterCallback!(0),
+          'Room volume 0',
+        );
+        await tester.tapAt(tester.getCenter(slider));
+        await tester.pump(const Duration(seconds: 3));
+        expect(sent(b), isNotEmpty);
+        expect(b.settings[listenLevelSetting], '$level');
+      });
+    }
+
+    testWidgets('switching in mid-drag sends the room nothing more', (
+      tester,
+    ) async {
+      final b = await open(tester);
+      final g = await tester.startGesture(tester.getCenter(slider));
+      await g.moveBy(const Offset(30, 0));
+      await g.moveBy(const Offset(10, 0));
+      await tester.pump();
+      final before = sent(b).length;
+      expect(before, greaterThan(0));
+      await start(tester, b);
+      await g.moveBy(const Offset(20, 0));
+      await g.up();
+      await tester.pump(const Duration(seconds: 3));
+      expect(sent(b), hasLength(before));
+      expect(shown(tester), '100');
+
+      final back = await tester.startGesture(tester.getCenter(slider));
+      await back.moveBy(const Offset(30, 0));
+      await tester.pump();
+      b.audio.emit(AudioEvent.paused);
+      await tester.pump();
+      await back.moveBy(const Offset(20, 0));
+      await back.up();
+      await tester.pump(const Duration(seconds: 3));
+      expect(sent(b), hasLength(before));
+      expect(shown(tester), '40');
+    });
+
+    testWidgets('needs a dock bar but not the volume permission', (
+      tester,
+    ) async {
+      final b = await open(tester, may: ['skip']);
+      expect(slider, findsNothing);
+      await start(tester, b);
+      expect(slider, findsOneWidget);
+      await stop(tester);
+      expect(slider, findsNothing);
+    });
+
+    testWidgets('gives no bar to a guest without one', (tester) async {
+      final b = await open(tester, may: ['request_track']);
+      await start(tester, b);
+      expect(find.byKey(const Key('transport-bar')), findsNothing);
+      await stop(tester);
+    });
+
+    testWidgets('hides where the page cannot set the volume', (tester) async {
+      final b = await open(
+        tester,
+        may: ['volume'],
+        setUp: (b) => b.audio.canSetVolume = false,
+      );
+      expect(slider, findsOneWidget);
+      await start(tester, b);
+      expect(find.byKey(const Key('transport-bar')), findsNothing);
+      await stop(tester);
+      expect(slider, findsOneWidget);
+    });
+
+    testWidgets('starts at the remembered level, never at 0', (tester) async {
+      final b = await open(
+        tester,
+        setUp: (b) => b.settings[listenLevelSetting] = '30',
+      );
+      await start(tester, b);
+      expect(shown(tester), '30');
+      final box = tester.getRect(slider);
+      await tester.dragFrom(box.center, Offset(-box.width, 0));
+      await tester.pump(const Duration(seconds: 1));
+      expect(shown(tester), '0');
+      expect(b.audio.volumes.last, 0);
+      expect(b.settings[listenLevelSetting], '30');
+      await stop(tester);
+    });
   });
 }

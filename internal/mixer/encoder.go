@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os/exec"
 	"strconv"
 	"sync"
@@ -124,54 +125,89 @@ func validFrame(b []byte) bool {
 		b[2]>>4 == 0xE && (b[2]>>2)&3 == 1 && b[2]&2 == 0
 }
 
-func (m *Mixer) superviseEncoder(ctx context.Context) {
-	if m.cfg.Encoder == nil {
-		m.setEncoderErr(ErrEncoderUnavailable)
-		m.discardPCM(ctx, -1)
+// mp3Output encodes paced PCM and fans the MP3 out to its listeners.
+type mp3Output struct {
+	encoder   EncoderFactory
+	log       *slog.Logger
+	pcm       chan PCMBlock
+	stall     chan struct{}
+	fan       *fanout
+	restarts  atomic.Int64
+	overflows atomic.Int64
+	encErr    atomic.Pointer[error]
+}
+
+func newMP3Output(encoder EncoderFactory, log *slog.Logger) *mp3Output {
+	return &mp3Output{encoder: encoder, log: log, pcm: make(chan PCMBlock, 50), stall: make(chan struct{}, 1), fan: newFanout()}
+}
+
+// EncoderErr reports why the room stream's encoder is not running, or nil while it is.
+func (m *Mixer) EncoderErr() error { return m.out.err() }
+
+func (m *Mixer) closeStreams() {
+	m.out.fan.close()
+	m.full.fan.close()
+}
+
+func (o *mp3Output) send(b PCMBlock) {
+	select {
+	case o.pcm <- b:
+	default:
+		o.overflows.Add(1)
+		select {
+		case o.stall <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (o *mp3Output) supervise(ctx context.Context) {
+	if o.encoder == nil {
+		o.setErr(ErrEncoderUnavailable)
+		o.discard(ctx, -1)
 		return
 	}
 	failures := 0
 	for ctx.Err() == nil {
-		enc, err := m.cfg.Encoder(ctx)
+		enc, err := o.encoder(ctx)
 		if err == nil {
-			m.setEncoderErr(nil)
+			o.setErr(nil)
 			began := time.Now()
-			err = m.runEncoder(ctx, enc, failures > 0)
-			m.fan.reset()
+			err = o.run(ctx, enc, failures > 0)
+			o.fan.reset()
 			if ctx.Err() != nil {
 				return
 			}
-			m.stats.restarts.Add(1)
+			o.restarts.Add(1)
 			if time.Since(began) > healthyRun {
 				failures = 0
 			}
 		}
 		failures++
-		m.setEncoderErr(fmt.Errorf("%w: %w", ErrEncoderUnavailable, err))
+		o.setErr(fmt.Errorf("%w: %w", ErrEncoderUnavailable, err))
 		if failures == 1 || failures%60 == 0 {
-			m.log.Error("mixer: encoder failed; restarting", "err", err, "failures", failures)
+			o.log.Error("mixer: encoder failed; restarting", "err", err, "failures", failures)
 		}
-		m.discardPCM(ctx, min(time.Duration(failures)*250*time.Millisecond, 5*time.Second))
+		o.discard(ctx, min(time.Duration(failures)*250*time.Millisecond, 5*time.Second))
 	}
 }
 
-func (m *Mixer) setEncoderErr(err error) {
+func (o *mp3Output) setErr(err error) {
 	if err == nil {
-		m.stats.encErr.Store(nil)
+		o.encErr.Store(nil)
 		return
 	}
-	m.stats.encErr.Store(&err)
+	o.encErr.Store(&err)
 }
 
-// EncoderErr reports why the encoder is not running, or nil while it is.
-func (m *Mixer) EncoderErr() error {
-	if p := m.stats.encErr.Load(); p != nil {
+func (o *mp3Output) err() error {
+	if p := o.encErr.Load(); p != nil {
 		return *p
 	}
 	return nil
 }
 
-func (m *Mixer) discardPCM(ctx context.Context, d time.Duration) {
+func (o *mp3Output) discard(ctx context.Context, d time.Duration) {
 	var timeout <-chan time.Time
 	if d >= 0 {
 		t := time.NewTimer(d)
@@ -184,26 +220,26 @@ func (m *Mixer) discardPCM(ctx context.Context, d time.Duration) {
 			return
 		case <-timeout:
 			return
-		case <-m.pcm:
-		case <-m.stall:
+		case <-o.pcm:
+		case <-o.stall:
 		}
 	}
 }
 
-func (m *Mixer) runEncoder(ctx context.Context, enc Encoder, recovering bool) error {
+func (o *mp3Output) run(ctx context.Context, enc Encoder, recovering bool) error {
 	ectx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	for (recovering || len(m.stall) > 0) && len(m.pcm) > 0 {
-		<-m.pcm
+	for (recovering || len(o.stall) > 0) && len(o.pcm) > 0 {
+		<-o.pcm
 	}
-	for len(m.stall) > 0 {
-		<-m.stall
+	for len(o.stall) > 0 {
+		<-o.stall
 	}
 	run := &encoderRun{enc: enc, origin: time.Now(), started: make(chan struct{}), errc: make(chan error, 2)}
 	run.lastOutput.Store(int64(encoderStartup))
 	var wg sync.WaitGroup
-	wg.Go(func() { run.write(ectx, m.pcm) })
-	wg.Go(func() { run.read(ectx, m.fan) })
+	wg.Go(func() { run.write(ectx, o.pcm) })
+	wg.Go(func() { run.read(ectx, o.fan) })
 	watchdog := time.NewTicker(time.Second)
 	defer watchdog.Stop()
 	var err error
@@ -214,7 +250,7 @@ wait:
 			break wait
 		case err = <-run.errc:
 			break wait
-		case <-m.stall:
+		case <-o.stall:
 			err = errEncoderStalled
 			break wait
 		case <-watchdog.C:

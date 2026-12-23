@@ -101,6 +101,9 @@ class FakeAudio implements AudioOutput {
   @override
   set volume(double value) => volumes.add(value);
 
+  @override
+  bool canSetVolume = true;
+
   final primed = <String>[];
   @override
   void prime(String url) => primed.add(url);

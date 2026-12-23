@@ -51,7 +51,7 @@ class NeoGelTransportBar extends StatelessWidget {
                   children: [
                     if (!compact) ...[
                       Icon(
-                        volumeIcon(v),
+                        volumeIcon(v, local: d.localVolume),
                         size: 18 * scale,
                         color: glassWhite(t, .7),
                       ),

@@ -118,11 +118,12 @@ The mixer never calls back into the room for work. The room cues the next item a
 - One goroutine produces 20 ms blocks against the monotonic clock. After a stall it catches up rather than dropping time, so the stream clock (`StreamPos`: 48 kHz sample frames since start) tracks wall time.
 - Transitions are gapless or an equal-power crossfade. The crossfade starts when the outgoing item has reached EOF and has no more than the crossfade length buffered, so durations are never trusted. A skip fades out over 10 ms.
 - Idle, paused or external segments are silence (or a room's capture input), and the encoder never stops.
-- Encoding uses one ffmpeg libmp3lame process per room (320 kbps CBR, 48 kHz, no bit reservoir). Every frame is 960 bytes and 1152 samples, and the encoder delay is 1105 samples. If the encoder stalls or dies, it is restarted, every listener is disconnected, and the stream **epoch** is bumped.
+- `level=full` is the same stream before the room volume (pause still silences it), for someone listening on their own device. It has its own encoder, listeners and epoch.
+- Encoding uses two ffmpeg libmp3lame processes per room, one at the room volume and one at full level (320 kbps CBR, 48 kHz, no bit reservoir). Every frame is 960 bytes and 1152 samples, and the encoder delay is 1105 samples. If the encoder stalls or dies, it is restarted, every listener is disconnected, and the stream **epoch** is bumped.
 
 **HTTP**
-- `GET /rooms/{id}/stream.mp3[?sid=…]` sends an `audio/mpeg` stream with no ICY metadata and no Content-Length. A new listener gets about 1 s of burst, then live frames.
-- A listener whose 5 s buffer fills, or whose write blocks for 5 s, is dropped. There are at most 32 listeners per room.
+- `GET /rooms/{id}/stream.mp3[?sid=…][&level=full]` sends an `audio/mpeg` stream with no ICY metadata and no Content-Length. A new listener gets about 1 s of burst, then live frames.
+- A listener whose 5 s buffer fills, or whose write blocks for 5 s, is dropped. There are at most 32 listeners per stream.
 - Response headers: `X-Kookbox-Stream-Pos` (ms) is the stream position of the first byte, and `X-Kookbox-Stream-Epoch` is the stream epoch.
 - An `<audio>` element can't read headers, so `/display` passes a random `sid` and reads `GET /rooms/{id}/stream/anchor?sid=…` → `{firstFrameStreamPosMs, epoch, liveStreamPosMs, liveEpoch}`.
   - The heard position is `firstFrameStreamPosMs` + `audio.currentTime`. Frame positions already exclude the encoder delay, and Chrome's `currentTime` already allows for output latency, so no other correction is applied.

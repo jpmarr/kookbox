@@ -6,7 +6,15 @@ import 'package:flutter/foundation.dart';
 import '../../net/backoff.dart';
 import '../../platform/browser.dart';
 
-enum SpeakerStatus { off, connecting, playing, retrying, blocked }
+enum SpeakerStatus {
+  off,
+  connecting,
+  playing,
+  retrying,
+  blocked;
+
+  bool get listening => this != off && this != blocked;
+}
 
 typedef AnchorFetch = Future<ApiResponse> Function(String path);
 
@@ -22,11 +30,14 @@ class Speaker extends ValueNotifier<SpeakerStatus> {
     this.anchorRetryMax = const Duration(seconds: 30),
     this.driftCheck = const Duration(seconds: 30),
     this.maxLagMs = 4000,
-    this.stopOnPause = false,
-  }) : _backoff = backoff ?? Backoff(),
+    this.local = false,
+    int level = 100,
+  }) : level = ValueNotifier(level),
+       _backoff = backoff ?? Backoff(),
        _random = random ?? Random(),
        super(SpeakerStatus.off) {
     _events = _audio.events.listen(_onEvent);
+    if (local) setLevel(level);
   }
 
   final String roomId;
@@ -35,7 +46,11 @@ class Speaker extends ValueNotifier<SpeakerStatus> {
   final Duration anchorRetryMax;
   final Duration driftCheck;
   final int maxLagMs;
-  final bool stopOnPause;
+
+  /// Plays for this device alone: at its own [level] whatever the room volume,
+  /// and stopping when paused from outside.
+  final bool local;
+  final ValueNotifier<int> level;
   final AudioOutput _audio;
   final AnchorFetch _fetch;
   final Backoff _backoff;
@@ -51,6 +66,14 @@ class Speaker extends ValueNotifier<SpeakerStatus> {
   int? _epoch;
   bool _disposed = false;
   String? sid;
+
+  bool get canSetLevel => _audio.canSetVolume;
+
+  /// Sets this device's level, 0 to 100, on the server's square-law curve.
+  void setLevel(int value) {
+    level.value = value;
+    _audio.volume = value * value / 10000;
+  }
 
   /// The room stream position being played out now, or null before the anchor is known.
   int? heardPosMs() {
@@ -73,7 +96,7 @@ class Speaker extends ValueNotifier<SpeakerStatus> {
     value = SpeakerStatus.connecting;
     try {
       await _audio.play(
-        '/rooms/${Uri.encodeComponent(roomId)}/stream.mp3?sid=$sid',
+        '/rooms/${Uri.encodeComponent(roomId)}/stream.mp3?sid=$sid${local ? '&level=full' : ''}',
       );
     } on PlaybackBlocked {
       if (attempt == _attempt && !_disposed) {
@@ -133,7 +156,7 @@ class Speaker extends ValueNotifier<SpeakerStatus> {
         }
       case AudioEvent.stalled:
         _stall ??= Timer(stallLimit, _reconnect);
-      case AudioEvent.paused when stopOnPause:
+      case AudioEvent.paused when local:
         stop();
       case AudioEvent.paused:
       case AudioEvent.ended:
@@ -207,6 +230,7 @@ class Speaker extends ValueNotifier<SpeakerStatus> {
     unawaited(_events.cancel());
     _audio.dispose();
     anchored.dispose();
+    level.dispose();
     super.dispose();
   }
 }

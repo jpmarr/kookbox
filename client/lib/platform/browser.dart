@@ -27,6 +27,9 @@ abstract interface class AudioOutput {
   void stop();
   set volume(double value);
 
+  /// False where only the hardware buttons set the volume, as on iPhones.
+  bool get canSetVolume;
+
   /// Starts and stops [url] silently; call inside a user gesture.
   void prime(String url);
 

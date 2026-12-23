@@ -54,6 +54,30 @@ void main() {
     });
   });
 
+  test('a local speaker plays the full-level stream at its own level', () {
+    fakeAsync((async) {
+      final audio = FakeAudio();
+      final s = Speaker(
+        roomId: 'main',
+        audio: audio,
+        fetch: anchors.fetch,
+        local: true,
+        level: 50,
+      )..start();
+      async.flushMicrotasks();
+      expect(audio.played.single, endsWith('&level=full'));
+      expect(audio.volumes, [.25]);
+      s.setLevel(100);
+      expect(audio.volumes.last, 1);
+      s.dispose();
+
+      final roomAudio = FakeAudio();
+      make(roomAudio).start();
+      expect(roomAudio.played.single, isNot(contains('level')));
+      expect(roomAudio.volumes, isEmpty);
+    });
+  });
+
   test('reconnects with a new sid when the stream ends or errors', () {
     fakeAsync((async) {
       final audio = FakeAudio();

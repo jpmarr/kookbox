@@ -72,7 +72,12 @@ func startStream(t *testing.T, factory EncoderFactory) (*Mixer, *httptest.Server
 
 func startStreamWith(t *testing.T, factory EncoderFactory, connState func(net.Conn, http.ConnState)) (*Mixer, *httptest.Server) {
 	t.Helper()
-	m := New(Config{Encoder: factory})
+	return startStreamConfig(t, Config{Encoder: factory}, connState)
+}
+
+func startStreamConfig(t *testing.T, cfg Config, connState func(net.Conn, http.ConnState)) (*Mixer, *httptest.Server) {
+	t.Helper()
+	m := New(cfg)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
@@ -208,15 +213,15 @@ func TestClosedStreamsRefuseListeners(t *testing.T) {
 	streams := NewStreams()
 	streams.Add("r", m)
 	streams.Remove("r")
-	if _, _, _, err := m.fan.subscribe(); err == nil {
+	if _, _, _, err := m.out.fan.subscribe(); err == nil {
 		t.Fatal("subscribe to removed room")
 	}
 }
 
 func TestAnchorReleaseKeepsNewerRegistration(t *testing.T) {
 	var a anchors
-	old := a.set("s", Anchor{FirstFrameStreamPosMs: 1})
-	a.set("s", Anchor{FirstFrameStreamPosMs: 2})
+	old := a.set("s", Anchor{FirstFrameStreamPosMs: 1}, nil)
+	a.set("s", Anchor{FirstFrameStreamPosMs: 2}, nil)
 	a.release("s", old)
 	a.mu.Lock()
 	e := a.m["s"]
@@ -238,7 +243,7 @@ func TestEncoderRestartDisconnects(t *testing.T) {
 		t.Logf("body ended with %v", err)
 	}
 	deadline := time.Now().Add(5 * time.Second)
-	for m.stats.restarts.Load() == 0 || m.EncoderErr() != nil {
+	for m.out.restarts.Load() == 0 || m.EncoderErr() != nil {
 		if time.Now().After(deadline) {
 			t.Fatal("encoder not restarted")
 		}
@@ -313,10 +318,10 @@ func TestStalledClientIsDropped(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := time.Now()
-	for m.fan.count() == 0 {
+	for m.out.fan.count() == 0 {
 		time.Sleep(10 * time.Millisecond)
 	}
-	for m.fan.count() != 0 {
+	for m.out.fan.count() != 0 {
 		if time.Since(start) > 30*time.Second {
 			t.Fatal("stalled client still subscribed")
 		}
@@ -350,7 +355,7 @@ func TestSilentEncoderIsRestarted(t *testing.T) {
 		return &silentEncoder{closed: make(chan struct{})}, nil
 	})
 	deadline := time.Now().Add(15 * time.Second)
-	for m.stats.restarts.Load() == 0 {
+	for m.out.restarts.Load() == 0 {
 		if time.Now().After(deadline) {
 			t.Fatal("silent encoder never restarted")
 		}

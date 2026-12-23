@@ -294,7 +294,7 @@ func TestSoak(t *testing.T) {
 			runtime.ReadMemStats(&ms)
 			t.Logf("t=%v drift=%v maxDrift=%v goroutines=%d heapInuse=%dKiB fds=%d ffmpeg=%d underruns=%d restarts=%d overflows=%d listeners=%d",
 				time.Since(start).Round(time.Second), drift-*firstDrift, maxDrift, runtime.NumGoroutine(), ms.HeapInuse>>10,
-				openFDs(), ffmpegChildren(), m.stats.underruns.Load(), m.stats.restarts.Load(), m.stats.overflows.Load(), m.fan.count())
+				openFDs(), ffmpegChildren(), m.stats.underruns.Load(), m.out.restarts.Load(), m.out.overflows.Load(), m.out.fan.count())
 			nextSample = time.Now().Add(sample)
 		}
 		if c := ffmpegChildren(); c > 1+maxDecoders {
@@ -320,7 +320,7 @@ func TestSoak(t *testing.T) {
 	if rate < 39000 || rate > 41000 {
 		t.Errorf("listener rate %.0f B/s, want ≈40000", rate)
 	}
-	if n := m.stats.restarts.Load(); n != 0 {
+	if n := m.out.restarts.Load(); n != 0 {
 		t.Errorf("%d encoder restarts", n)
 	}
 	if v, ok := counts.Load(Started); !ok || v.(*atomic.Int64).Load() < 3 {
