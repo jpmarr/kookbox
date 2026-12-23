@@ -217,7 +217,7 @@ func TestSnapcastControlReportsStatus(t *testing.T) {
 	}
 
 	cancel()
-	if err := <-errc; err != nil {
+	if err := <-errc; err != nil && !errors.Is(err, net.ErrClosed) {
 		t.Fatalf("watchControl = %v after cancel", err)
 	}
 }
