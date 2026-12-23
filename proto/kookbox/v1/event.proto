@@ -42,6 +42,7 @@ message Event {
     MusicAdded music_added = 30;
     // Zero seq, not replayed; only for clients that set JoinRoom.tags: refetch tags and tagged listings.
     TagsChanged tags_changed = 31;
+    HeldChanged held_changed = 32;
   }
 }
 
@@ -63,6 +64,8 @@ message Snapshot {
   repeated PresentUser present = 12;
   // Nothing is playing and the stream went idle.
   IdleBoundary idle = 13;
+  // Why the next track is waiting for its player to come back; empty when it isn't.
+  string held = 14;
 }
 
 // Where the stream went idle and how its last entry left, for listeners who hear it late.
@@ -220,6 +223,11 @@ message StallChanged {
   string entry_id = 1;
   bool stalled = 2;
   optional uint64 at_stream_pos_ms = 3;
+}
+
+// Empty reason: the queue no longer waits.
+message HeldChanged {
+  string reason = 1;
 }
 
 // At stream position at_stream_pos_ms the item had played elapsed_ms, and advances with the stream while running.

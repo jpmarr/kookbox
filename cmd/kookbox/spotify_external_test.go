@@ -1,13 +1,17 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	kookboxv1 "github.com/jpmarr/kookbox/gen/go/kookbox/v1"
+	"github.com/jpmarr/kookbox/internal/auth"
 	"github.com/jpmarr/kookbox/internal/room"
+	"github.com/jpmarr/kookbox/internal/source/spotify"
 )
 
 // spotifyClock is the device's playback position as the user moves it in the Spotify app.
@@ -175,4 +179,72 @@ func TestSpotifyAppTakeoverHoldsTheRoomsNextTrack(t *testing.T) {
 			return
 		}
 	}
+}
+
+func TestSpotifyPausedSongOutlivesItsSessionAndDevice(t *testing.T) {
+	f := newSpotifyFixture(t)
+	f.link()
+	f.enable()
+	id, err := f.svc.Admit(t.Context(), f.room, "spotify", testTrackID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rs := room.NewSQLStore(f.st)
+	song := &room.Entry{Track: room.Track{ID: id, Source: "spotify"}, Kind: room.Request, RequestedBy: "guest"}
+	if err := rs.Commit(t.Context(), f.room, room.Change{Order: []*room.Entry{song}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.devicePoll, f.svc.timings.PausedPoll = 20*time.Millisecond, 20*time.Millisecond
+	r := room.New(room.Config{ID: f.room, Slug: "main", Store: rs, Players: segmentPlayers(room.TimerPlayers, f.svc, 0),
+		Permissions: testPerms{}, Logger: discard(), Remote: newCatalog(f.st, discard(), nil, nil, f.svc)})
+	f.svc.onChange = r.LibraryChanged
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() { _ = r.Run(ctx) }()
+	t.Cleanup(func() {
+		cancel()
+		<-r.Done()
+	})
+	device := func(fn func()) {
+		f.dev.mu.Lock()
+		defer f.dev.mu.Unlock()
+		fn()
+	}
+	playing := func() (on bool) {
+		device(func() { on = f.dev.playing && f.dev.uri == spotify.URI(testTrackID) })
+		return on
+	}
+	transport := func(paused bool) {
+		if _, e := r.SetTransport(t.Context(), auth.Principal{UserID: "host"}, &kookboxv1.SetTransport{Paused: paused}); e != nil {
+			t.Fatal(e)
+		}
+	}
+	available := func() bool {
+		_, out, _ := f.call("guest", "GET", "/api/rooms/main/spotify", nil)
+		return out["available"] == true
+	}
+	eventually(t, "the song", playing)
+	eventually(t, "the start to be noticed", func() bool { _, err := f.svc.Device(t.Context(), "main"); return err == nil })
+	time.Sleep(300 * time.Millisecond)
+	transport(true)
+	eventually(t, "the pause", func() bool { return !playing() })
+	time.Sleep(100 * time.Millisecond)
+	device(func() { f.dev.uri = "" })
+	f.dev.setOffline(true)
+
+	transport(false)
+	eventually(t, "the device to be missed", func() bool { return !available() })
+	f.dev.setOffline(false)
+	eventually(t, "the device to be found", available)
+	if playing() {
+		t.Fatal("started without anyone pressing play")
+	}
+	eventually(t, "the same song", func() bool {
+		transport(false)
+		return playing()
+	})
+	device(func() {
+		if f.dev.from != 1000 {
+			t.Errorf("played from %d ms, want where it was paused", f.dev.from)
+		}
+	})
 }

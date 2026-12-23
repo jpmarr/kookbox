@@ -252,6 +252,15 @@ const Event$json = {
       '9': 0,
       '10': 'tagsChanged'
     },
+    {
+      '1': 'held_changed',
+      '3': 32,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.HeldChanged',
+      '9': 0,
+      '10': 'heldChanged'
+    },
   ],
   '8': [
     {'1': 'body'},
@@ -286,7 +295,8 @@ final $typed_data.Uint8List eventDescriptor = $convert.base64Decode(
     'hhbmdlZBIzCglteV9yYXRpbmcYHSABKAsyFC5rb29rYm94LnYxLk15UmF0aW5nSABSCG15UmF0'
     'aW5nEjkKC211c2ljX2FkZGVkGB4gASgLMhYua29va2JveC52MS5NdXNpY0FkZGVkSABSCm11c2'
     'ljQWRkZWQSPAoMdGFnc19jaGFuZ2VkGB8gASgLMhcua29va2JveC52MS5UYWdzQ2hhbmdlZEgA'
-    'Ugt0YWdzQ2hhbmdlZEIGCgRib2R5');
+    'Ugt0YWdzQ2hhbmdlZBI8CgxoZWxkX2NoYW5nZWQYICABKAsyFy5rb29rYm94LnYxLkhlbGRDaG'
+    'FuZ2VkSABSC2hlbGRDaGFuZ2VkQgYKBGJvZHk=');
 
 @$core.Deprecated('Use snapshotDescriptor instead')
 const Snapshot$json = {
@@ -380,6 +390,7 @@ const Snapshot$json = {
       '6': '.kookbox.v1.IdleBoundary',
       '10': 'idle'
     },
+    {'1': 'held', '3': 14, '4': 1, '5': 9, '10': 'held'},
   ],
   '8': [
     {'1': '_now_playing_starts_at_stream_pos_ms'},
@@ -402,8 +413,9 @@ final $typed_data.Uint8List snapshotDescriptor = $convert.base64Decode(
     'SANSEm5vd1BsYXlpbmdQcm9ncmVzc4gBARIvCgV0aGVtZRgLIAEoCzIZLmtvb2tib3gudjEuUm'
     'Vzb2x2ZWRUaGVtZVIFdGhlbWUSMQoHcHJlc2VudBgMIAMoCzIXLmtvb2tib3gudjEuUHJlc2Vu'
     'dFVzZXJSB3ByZXNlbnQSLAoEaWRsZRgNIAEoCzIYLmtvb2tib3gudjEuSWRsZUJvdW5kYXJ5Ug'
-    'RpZGxlQiYKJF9ub3dfcGxheWluZ19zdGFydHNfYXRfc3RyZWFtX3Bvc19tc0IYChZfbm93X3Bs'
-    'YXlpbmdfbXlfcmF0aW5nQgkKB192b2x1bWVCFwoVX25vd19wbGF5aW5nX3Byb2dyZXNz');
+    'RpZGxlEhIKBGhlbGQYDiABKAlSBGhlbGRCJgokX25vd19wbGF5aW5nX3N0YXJ0c19hdF9zdHJl'
+    'YW1fcG9zX21zQhgKFl9ub3dfcGxheWluZ19teV9yYXRpbmdCCQoHX3ZvbHVtZUIXChVfbm93X3'
+    'BsYXlpbmdfcHJvZ3Jlc3M=');
 
 @$core.Deprecated('Use idleBoundaryDescriptor instead')
 const IdleBoundary$json = {
@@ -934,6 +946,18 @@ final $typed_data.Uint8List stallChangedDescriptor = $convert.base64Decode(
     'CgxTdGFsbENoYW5nZWQSGQoIZW50cnlfaWQYASABKAlSB2VudHJ5SWQSGAoHc3RhbGxlZBgCIA'
     'EoCFIHc3RhbGxlZBIsChBhdF9zdHJlYW1fcG9zX21zGAMgASgESABSDWF0U3RyZWFtUG9zTXOI'
     'AQFCEwoRX2F0X3N0cmVhbV9wb3NfbXM=');
+
+@$core.Deprecated('Use heldChangedDescriptor instead')
+const HeldChanged$json = {
+  '1': 'HeldChanged',
+  '2': [
+    {'1': 'reason', '3': 1, '4': 1, '5': 9, '10': 'reason'},
+  ],
+};
+
+/// Descriptor for `HeldChanged`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List heldChangedDescriptor = $convert
+    .base64Decode('CgtIZWxkQ2hhbmdlZBIWCgZyZWFzb24YASABKAlSBnJlYXNvbg==');
 
 @$core.Deprecated('Use progressDescriptor instead')
 const Progress$json = {

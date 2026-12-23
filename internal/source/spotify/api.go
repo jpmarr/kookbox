@@ -102,7 +102,7 @@ func (a *Account) once(ctx context.Context, method, path string, query url.Value
 			continue
 		}
 		if resp.StatusCode >= 300 {
-			err := a.apiError(ctx, generation, resp.StatusCode, raw)
+			err := a.apiError(ctx, generation, resp.StatusCode, query.Has("device_id"), raw)
 			wait := a.retryAfter(resp.Header.Get("Retry-After"))
 			if ae := (*APIError)(nil); errors.As(err, &ae) && resp.StatusCode == http.StatusTooManyRequests {
 				ae.RetryAfter = max(wait, retryAfterHeader(resp.Header.Get("Retry-After")))
@@ -118,7 +118,7 @@ func (a *Account) once(ctx context.Context, method, path string, query url.Value
 	}
 }
 
-func (a *Account) apiError(ctx context.Context, generation int64, status int, raw []byte) error {
+func (a *Account) apiError(ctx context.Context, generation int64, status int, onDevice bool, raw []byte) error {
 	var body struct {
 		Error struct {
 			Reason  string `json:"reason"`
@@ -135,6 +135,8 @@ func (a *Account) apiError(ctx context.Context, generation int64, status int, ra
 		return ErrPremiumRequired
 	case reason == "NO_ACTIVE_DEVICE":
 		return ErrNoActiveDevice
+	case status == http.StatusNotFound && onDevice:
+		return fmt.Errorf("%w: %w", ErrNoActiveDevice, &APIError{Status: status, Reason: reason, Message: safeMessage(body.Error.Message)})
 	case status == http.StatusNotFound:
 		return source.ErrNotFound
 	}
@@ -247,9 +249,13 @@ func (a *Account) State(ctx context.Context) (*PlayerState, error) {
 	return &st, nil
 }
 
-// Play starts one track on a device.
-func (a *Account) Play(ctx context.Context, deviceID, uri string) error {
-	_, err := a.call(ctx, http.MethodPut, "/me/player/play", url.Values{"device_id": {deviceID}}, map[string]any{"uris": []string{uri}}, nil)
+// Play starts one track on a device, from the given position.
+func (a *Account) Play(ctx context.Context, deviceID, uri string, from time.Duration) error {
+	body := map[string]any{"uris": []string{uri}}
+	if from > 0 {
+		body["position_ms"] = from.Milliseconds()
+	}
+	_, err := a.call(ctx, http.MethodPut, "/me/player/play", url.Values{"device_id": {deviceID}}, body, nil)
 	return err
 }
 

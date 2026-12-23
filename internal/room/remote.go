@@ -1,6 +1,9 @@
 package room
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
 // RemoteTracks admits tracks from sources that are searched live rather than scanned into the library.
 type RemoteTracks interface {
@@ -16,6 +19,16 @@ type RemoteTracks interface {
 // UnavailableError explains to a requester why a source cannot be used right now.
 type UnavailableError struct {
 	Reason string
+	// Offline: the source's player is away for now, so queued tracks wait for it.
+	Offline bool
 }
 
 func (e *UnavailableError) Error() string { return e.Reason }
+
+func offline(err error) *UnavailableError {
+	var ue *UnavailableError
+	if errors.As(err, &ue) && ue.Offline {
+		return ue
+	}
+	return nil
+}

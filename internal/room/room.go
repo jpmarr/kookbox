@@ -170,11 +170,15 @@ type Room struct {
 	graceUntil   time.Time
 	failures     int
 	backoff      bool
-	skipping     bool
-	skipBy       string
-	skipEntry    string
-	skipReason   kookboxv1.QueueChangeReason
-	panics       []time.Time
+	backoffTimer *time.Timer
+	// held is why heldEntry, playing or next to play, waits for its player, or "".
+	held       string
+	heldEntry  string
+	skipping   bool
+	skipBy     string
+	skipEntry  string
+	skipReason kookboxv1.QueueChangeReason
+	panics     []time.Time
 
 	polls   map[string]*poll
 	pollSeq uint64
@@ -1025,10 +1029,8 @@ func (r *Room) refill(ctx context.Context) error {
 	return nil
 }
 
-func (r *Room) desired() *Entry {
+func (r *Room) next() *Entry {
 	switch {
-	case r.backoff:
-		return nil
 	case r.head != nil && !r.headStarted:
 		return r.head
 	case len(r.upcoming) > 0:
@@ -1038,7 +1040,13 @@ func (r *Room) desired() *Entry {
 }
 
 func (r *Room) recue() {
-	d := r.desired()
+	d := r.next()
+	if r.heldEntry != r.playing && (d == nil || d.key() != r.heldEntry) {
+		r.release()
+	}
+	if r.backoff {
+		d = nil
+	}
 	key := ""
 	if d != nil {
 		key = d.key()
@@ -1066,6 +1074,7 @@ func (r *Room) started(ctx context.Context, ev PlayerEvent) error {
 	if ev.EntryID == r.cued {
 		r.cued = ""
 	}
+	r.release()
 	if r.playing != ev.EntryID {
 		r.clearStall(r.playing)
 	}
@@ -1172,8 +1181,6 @@ func (r *Room) failed(ctx context.Context, ev PlayerEvent) error {
 	if ev.EntryID == r.cued {
 		r.cued = ""
 	}
-	r.failures++
-	r.log.Warn("track failed to start", "entry", ev.EntryID, "err", ev.Err)
 	var e *Entry
 	wasHead := r.head != nil && !r.headStarted && r.head.key() == ev.EntryID
 	if wasHead {
@@ -1181,6 +1188,13 @@ func (r *Room) failed(ctx context.Context, ev PlayerEvent) error {
 	} else if i := indexOf(r.upcoming, ev.EntryID); i >= 0 {
 		e = r.upcoming[i]
 	}
+	if ue := offline(ev.Err); ue != nil && e != nil {
+		r.hold(ue.Reason, ev)
+		return nil
+	}
+	r.release()
+	r.failures++
+	r.log.Warn("track failed to start", "entry", ev.EntryID, "err", ev.Err)
 	if e != nil {
 		_, ops, err := r.removeEntry(ctx, e, nil)
 		if err != nil {
@@ -1202,13 +1216,53 @@ func (r *Room) failed(ctx context.Context, ev PlayerEvent) error {
 	return nil
 }
 
+func (r *Room) hold(reason string, ev PlayerEvent) {
+	if r.held != reason {
+		r.log.Warn("player offline; holding the queue", "entry", ev.EntryID, "err", ev.Err)
+	}
+	if r.playing == "" || r.heldEntry != r.playing {
+		r.heldEntry = ev.EntryID
+	}
+	r.setHeld(reason)
+	r.backOff()
+	r.recue()
+}
+
+func (r *Room) release() {
+	if r.held == "" {
+		return
+	}
+	if r.backoffTimer != nil {
+		r.backoffTimer.Stop()
+	}
+	r.backoff, r.heldEntry = false, ""
+	r.setHeld("")
+}
+
+func (r *Room) setHeld(reason string) {
+	if r.held == reason {
+		return
+	}
+	r.held = reason
+	r.publish(func(ev *kookboxv1.Event) {
+		ev.Body = &kookboxv1.Event_HeldChanged{HeldChanged: &kookboxv1.HeldChanged{Reason: reason}}
+	})
+}
+
 func (r *Room) checkFailures() {
 	if r.backoff || r.failures < r.cfg.MaxFailures {
 		return
 	}
-	r.backoff = true
 	r.log.Warn("tracks keep failing; pausing playback", "failures", r.failures, "retry_in", r.cfg.FailureBackoff)
-	time.AfterFunc(r.cfg.FailureBackoff, func() { r.mb.post(msgBackoff{}) })
+	r.backOff()
+}
+
+func (r *Room) backOff() {
+	if r.backoff {
+		return
+	}
+	r.backoff = true
+	r.backoffTimer = time.AfterFunc(r.cfg.FailureBackoff, func() { r.mb.post(msgBackoff{}) })
 }
 
 func (r *Room) libraryChanged(ctx context.Context) error {
@@ -1236,6 +1290,9 @@ func (r *Room) libraryChanged(ctx context.Context) error {
 	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UNSPECIFIED, "", ops)
 	if err := r.refill(ctx); err != nil {
 		return err
+	}
+	if e := r.entry(r.heldEntry); r.held != "" && e != nil && offline(r.playable(ctx, e.Track.Source)) == nil {
+		r.release()
 	}
 	r.recue()
 	return nil
@@ -1273,7 +1330,10 @@ func (r *Room) dropUnstarted(ctx context.Context, drop func(*Entry) bool) ([]*ko
 }
 
 func (r *Room) unplayableFiller(ctx context.Context) func(*Entry) bool {
-	skip := r.unplayable(ctx)
+	skip := slices.DeleteFunc(r.unplayable(ctx), func(src string) bool {
+		err := r.playable(ctx, src)
+		return err == nil || offline(err) != nil
+	})
 	return func(e *Entry) bool { return e.Kind == Filler && slices.Contains(skip, e.Track.Source) }
 }
 
@@ -1287,6 +1347,13 @@ func (r *Room) dropLoaded(ctx context.Context) error {
 	})
 	r.publishQueue(kookboxv1.QueueChangeReason_QUEUE_CHANGE_REASON_UNSPECIFIED, "", ops)
 	return err
+}
+
+func (r *Room) playable(ctx context.Context, src string) error {
+	if r.cfg.Remote == nil {
+		return nil
+	}
+	return r.cfg.Remote.Playable(ctx, r.cfg.ID, src)
 }
 
 func (r *Room) unplayable(ctx context.Context) []string {

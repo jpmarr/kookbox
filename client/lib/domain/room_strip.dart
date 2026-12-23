@@ -90,9 +90,8 @@ StripState stripState(StripInput i) {
   if (link != null || i.status != LinkStatus.live) {
     return link ?? (line: null, wakeInMs: null);
   }
-  if (!i.personal) return (line: null, wakeInMs: null);
-  final ban = _ban(i);
-  if (ban == null) return (line: null, wakeInMs: null);
+  final ban = i.personal ? _ban(i) : null;
+  if (ban == null) return (line: _held(i.room.held), wakeInMs: null);
   if (!ban.hasUntilUnixMs()) {
     return (
       line: const StripLine(StripIcon.banned, [
@@ -110,6 +109,12 @@ StripState stripState(StripInput i) {
     wakeInMs: until - i.serverNowMs,
   );
 }
+
+StripLine? _held(String reason) => reason.isEmpty
+    ? null
+    : StripLine(StripIcon.offline, [
+        TextRun(reason[0].toUpperCase() + reason.substring(1)),
+      ], tone: StripTone.warning);
 
 BanInfo? _ban(StripInput i) {
   final self = i.self;
