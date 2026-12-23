@@ -46,7 +46,7 @@ func newCapture(stall time.Duration) *capture {
 	}
 }
 
-// Open starts capturing from the input device called name, or failing that the first whose name starts with it.
+// Open starts capturing from the input device called name.
 func Open(name string) (io.ReadCloser, error) {
 	lib, err := load()
 	if err != nil {
@@ -71,9 +71,6 @@ func Open(name string) (io.ReadCloser, error) {
 
 func pick(inputs []device, name string) (device, error) {
 	i := slices.IndexFunc(inputs, func(d device) bool { return d.name == name })
-	if i < 0 && name != "" {
-		i = slices.IndexFunc(inputs, func(d device) bool { return strings.HasPrefix(d.name, name) })
-	}
 	if i < 0 {
 		names := make([]string, len(inputs))
 		for i, d := range inputs {

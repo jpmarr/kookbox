@@ -8,15 +8,13 @@ import (
 	"time"
 )
 
-func TestPickPrefersTheExactName(t *testing.T) {
-	inputs := []device{{1, "BlackHole 2ch Extra"}, {2, "BlackHole 2ch"}, {3, "Microphone"}}
-	for name, want := range map[string]uint32{"BlackHole 2ch": 2, "BlackHole": 1, "Micro": 3} {
-		if got, err := pick(inputs, name); err != nil || got.id != want {
-			t.Errorf("%q: got %+v %v, want id %d", name, got, err, want)
-		}
+func TestPickNeedsTheExactName(t *testing.T) {
+	inputs := []device{{1, "BlackHole 2ch Extra"}, {2, "BlackHole 2ch"}, {3, "1080p Camera"}}
+	if got, err := pick(inputs, "BlackHole 2ch"); err != nil || got.id != 2 {
+		t.Fatalf("got %+v %v", got, err)
 	}
-	for _, name := range []string{"", "1"} {
-		if _, err := pick(inputs, name); err == nil || !strings.Contains(err.Error(), "BlackHole 2ch, Microphone") {
+	for _, name := range []string{"", "1", "BlackHole"} {
+		if _, err := pick(inputs, name); err == nil || !strings.Contains(err.Error(), "BlackHole 2ch, 1080p Camera") {
 			t.Errorf("%q: want an error listing the inputs, got %v", name, err)
 		}
 	}
