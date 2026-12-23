@@ -192,11 +192,12 @@ func admitPending(ctx context.Context, st *store.Store, t source.Track) (int64, 
 			}
 			album = sql.NullInt64{Int64: id, Valid: true}
 		}
+		isrc := library.NormaliseISRC(t.ISRC)
 		var err error
 		trackID, err = q.UpsertPendingTrack(ctx, db.UpsertPendingTrackParams{
 			Source: t.Ref.Source, SourceRef: t.Ref.ID, Title: t.Title, ArtistID: artist, AlbumID: album,
 			DiscNo: nullInt(t.DiscNo), TrackNo: nullInt(t.TrackNo), DurationMs: t.Duration.Milliseconds(),
-			Isrc: sql.NullString{String: t.ISRC, Valid: t.ISRC != ""}, ArtRef: artRef(t), Now: time.Now().UnixMilli(),
+			Isrc: sql.NullString{String: isrc, Valid: isrc != ""}, ArtRef: artRef(t), Now: time.Now().UnixMilli(),
 		})
 		return err
 	})

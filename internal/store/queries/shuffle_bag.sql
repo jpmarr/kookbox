@@ -23,6 +23,8 @@ SELECT count(*) FROM shuffle_bag b
 JOIN tracks t ON t.id = b.track_id
 WHERE b.room_id = @room_id AND b.drawn_at IS NULL AND b.cycle = @cycle AND b.reserved_entry_id IS NULL
     AND NOT EXISTS (SELECT 1 FROM queue_entries q WHERE q.room_id = b.room_id AND q.track_id = b.track_id)
+    AND (t.isrc IS NULL OR t.isrc NOT IN (SELECT u.isrc FROM tracks u WHERE u.isrc IS NOT NULL
+        AND u.id IN (SELECT q.track_id FROM queue_entries q WHERE q.room_id = @room_id)))
     AND t.autoplay = 1 AND t.removed_at IS NULL
     AND (CAST(@sources AS TEXT) = '[]' OR t.source IN (SELECT value FROM json_each(CAST(@sources AS TEXT))))
     AND t.source NOT IN (SELECT value FROM json_each(CAST(@skip_sources AS TEXT)))
@@ -41,6 +43,9 @@ WHERE b.room_id = @room_id AND b.cycle = @cycle AND b.drawn_at IS NULL AND b.res
     AND (CAST(@sources AS TEXT) = '[]' OR t.source IN (SELECT value FROM json_each(CAST(@sources AS TEXT))))
     AND t.source NOT IN (SELECT value FROM json_each(CAST(@skip_sources AS TEXT)))
     AND NOT EXISTS (SELECT 1 FROM queue_entries q WHERE q.room_id = b.room_id AND q.track_id = b.track_id)
+    AND (t.isrc IS NULL OR t.isrc NOT IN (SELECT u.isrc FROM tracks u WHERE u.isrc IS NOT NULL
+        AND u.id IN (SELECT q.track_id FROM queue_entries q WHERE q.room_id = @room_id
+            UNION SELECT value FROM json_each(CAST(@exclude_tracks AS TEXT)))))
     AND (CAST(@exclude_artist AS INTEGER) = 0 OR t.artist_id IS NOT @exclude_artist)
     AND b.track_id NOT IN (SELECT value FROM json_each(CAST(@exclude_tracks AS TEXT)))
     AND NOT EXISTS (SELECT 1 FROM bans x WHERE x.room_id = b.room_id AND x.track_id = b.track_id
@@ -76,6 +81,8 @@ SELECT count(*) FROM shuffle_bag b
 JOIN tracks t ON t.id = b.track_id
 WHERE b.room_id = @room_id AND b.cycle = @cycle AND b.reserved_entry_id IS NULL
     AND NOT EXISTS (SELECT 1 FROM queue_entries q WHERE q.room_id = b.room_id AND q.track_id = b.track_id)
+    AND (t.isrc IS NULL OR t.isrc NOT IN (SELECT u.isrc FROM tracks u WHERE u.isrc IS NOT NULL
+        AND u.id IN (SELECT q.track_id FROM queue_entries q WHERE q.room_id = @room_id)))
     AND t.autoplay = 1 AND t.removed_at IS NULL
     AND (CAST(@sources AS TEXT) = '[]' OR t.source IN (SELECT value FROM json_each(CAST(@sources AS TEXT))))
     AND t.source NOT IN (SELECT value FROM json_each(CAST(@skip_sources AS TEXT)))

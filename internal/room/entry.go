@@ -15,6 +15,7 @@ type Track struct {
 	ID        int64
 	Source    string
 	SourceRef string
+	ISRC      string
 	Title     string
 	ArtistID  int64
 	Artist    string

@@ -95,7 +95,7 @@ func (s *SQLStore) Load(ctx context.Context, roomID int64) ([]*Entry, []int64, e
 			out = append(out, &Entry{
 				ID: r.ID,
 				Track: Track{
-					ID: r.TrackID, Source: r.Source, SourceRef: canonicalRef(r.Source, r.SourceRef), Title: r.Title,
+					ID: r.TrackID, Source: r.Source, SourceRef: canonicalRef(r.Source, r.SourceRef), ISRC: r.Isrc.String, Title: r.Title,
 					ArtistID: r.ArtistID.Int64, Artist: r.ArtistName.String, Album: r.AlbumTitle.String,
 					Duration: time.Duration(r.DurationMs) * time.Millisecond, Link: store.SourceLink(r.Source, r.SourceRef),
 					ArtID: store.TrackArtID(r.Source, r.ArtRef, r.AlbumID, r.AlbumArtPath), ArtRev: store.TrackArtRev(r.Source, r.AlbumArtRev),
@@ -128,7 +128,7 @@ func track(ctx context.Context, q *db.Queries, id int64) (Track, error) {
 		return Track{}, err
 	}
 	return Track{
-		ID: v.ID, Source: v.Source, SourceRef: canonicalRef(v.Source, v.SourceRef), Title: v.Title,
+		ID: v.ID, Source: v.Source, SourceRef: canonicalRef(v.Source, v.SourceRef), ISRC: v.Isrc.String, Title: v.Title,
 		ArtistID: v.ArtistID.Int64, Artist: v.ArtistName.String, Album: v.AlbumTitle.String,
 		Duration: time.Duration(v.DurationMs) * time.Millisecond, Link: store.SourceLink(v.Source, v.SourceRef),
 		ArtID: store.TrackArtID(v.Source, v.ArtRef, v.AlbumID, v.AlbumArtPath), ArtRev: store.TrackArtRev(v.Source, v.AlbumArtRev),
@@ -283,7 +283,7 @@ func (s *SQLStore) AlbumTracks(ctx context.Context, source string, albumID int64
 	out := make([]Track, len(rows))
 	for i, r := range rows {
 		out[i] = Track{
-			ID: r.ID, Source: r.Source, SourceRef: canonicalRef(r.Source, r.SourceRef), Title: r.Title,
+			ID: r.ID, Source: r.Source, SourceRef: canonicalRef(r.Source, r.SourceRef), ISRC: r.Isrc.String, Title: r.Title,
 			ArtistID: r.ArtistID.Int64, Artist: r.ArtistName.String, Album: r.AlbumTitle.String,
 			Duration: time.Duration(r.DurationMs) * time.Millisecond, Link: store.SourceLink(r.Source, r.SourceRef),
 			ArtID: store.TrackArtID(r.Source, r.ArtRef, r.AlbumID, r.AlbumArtPath), ArtRev: store.TrackArtRev(r.Source, r.AlbumArtRev),

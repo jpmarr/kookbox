@@ -884,7 +884,7 @@ func (r *Room) request(ctx context.Context, m msgRequest) error {
 		if err == nil {
 			admitted = r.admissions(p.added)
 			err = r.commit(m.ctx, Change{
-				Removed: p.trimmed, Requested: p.requested, Order: withHead(r.head, p.up), Charges: charged, Admitted: admitted,
+				Removed: slices.Concat(p.replaced, p.trimmed), Requested: p.requested, Order: withHead(r.head, p.up), Charges: charged, Admitted: admitted,
 				Events: requestedEvents(p.added),
 			})
 		}
