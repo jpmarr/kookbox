@@ -14,7 +14,7 @@ const (
 	writeTimeout   = 5 * time.Second
 	firstFrameWait = 5 * time.Second
 	anchorTTL      = time.Minute
-	maxAnchors     = 64
+	maxAnchors     = 4 * maxListeners
 )
 
 var sidPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)

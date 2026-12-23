@@ -49,7 +49,7 @@ class NeoGelTransportBar extends StatelessWidget {
                 valueListenable: volume,
                 builder: (context, v, _) => Row(
                   children: [
-                    if (!compact) ...[
+                    if (!compact || d.localVolume) ...[
                       Icon(
                         volumeIcon(v, local: d.localVolume),
                         size: 18 * scale,

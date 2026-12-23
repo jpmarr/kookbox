@@ -196,6 +196,33 @@ void main() {
       });
     }
 
+    for (final skin in skinIds) {
+      testWidgets('$skin: a 320 px dock still marks the slider', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final b = await open(
+          tester,
+          skin: skin,
+          may: ['volume', 'transport', 'skip'],
+        );
+        await start(tester, b);
+        expect(value, findsNothing);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('transport-bar')),
+            matching: find.byIcon(Icons.headphones),
+          ),
+          findsOneWidget,
+        );
+        expect(tester.getSize(slider).width, greaterThanOrEqualTo(48));
+        expect(tester.takeException(), isNull);
+        await stop(tester);
+      });
+    }
+
     testWidgets('switching in mid-drag sends the room nothing more', (
       tester,
     ) async {

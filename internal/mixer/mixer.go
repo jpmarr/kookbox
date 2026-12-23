@@ -149,7 +149,7 @@ func New(cfg Config) *Mixer {
 		slots:  make(chan struct{}, maxDecoders),
 		events: newEventQueue(),
 		out:    newMP3Output(cfg.Encoder, cfg.Logger),
-		full:   newMP3Output(cfg.FullEncoder, cfg.Logger.With("level", "full")),
+		full:   newMP3Output(cfg.FullEncoder, cfg.Logger.With("stream", "full")),
 		gain:   1,
 	}
 	m.target.Store(math.Float32bits(1))

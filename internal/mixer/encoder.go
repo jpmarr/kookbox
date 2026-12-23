@@ -125,7 +125,6 @@ func validFrame(b []byte) bool {
 		b[2]>>4 == 0xE && (b[2]>>2)&3 == 1 && b[2]&2 == 0
 }
 
-// mp3Output encodes paced PCM and fans the MP3 out to its listeners.
 type mp3Output struct {
 	encoder   EncoderFactory
 	log       *slog.Logger
