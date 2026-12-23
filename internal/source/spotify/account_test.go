@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/jpmarr/kookbox/internal/source"
 )
 
 func TestBeginLinkURL(t *testing.T) {
@@ -357,5 +359,27 @@ func TestRateLimitLongerThanTheCallReturnsItsWait(t *testing.T) {
 	var ae *APIError
 	if !errors.As(err, &ae) || ae.Status != 429 || ae.RetryAfter != 120*time.Second || calls != 1 {
 		t.Fatalf("err = %v, attempts %d", err, calls)
+	}
+}
+
+func TestPlayerCallsToAMissingDevice(t *testing.T) {
+	fx := newFixture(t)
+	fx.link(t)
+	for _, path := range []string{"play", "pause", "repeat", "volume"} {
+		fx.f.handle("PUT /me/player/"+path, func(w http.ResponseWriter, _ *http.Request) {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": map[string]any{"status": 404, "message": "Device not found"}})
+		})
+	}
+	ctx := context.Background()
+	for name, err := range map[string]error{
+		"play":   fx.a.Play(ctx, "dev", URI("0123456789abcdefghijkl")),
+		"resume": fx.a.Resume(ctx, "dev"),
+		"pause":  fx.a.Pause(ctx, "dev"),
+		"repeat": fx.a.RepeatOff(ctx, "dev"),
+		"volume": fx.a.SetVolume(ctx, "dev", 50),
+	} {
+		if !errors.Is(err, ErrNoActiveDevice) || errors.Is(err, source.ErrNotFound) || !strings.Contains(err.Error(), "Device not found") {
+			t.Errorf("%s: err = %v", name, err)
+		}
 	}
 }

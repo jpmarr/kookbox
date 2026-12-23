@@ -102,7 +102,7 @@ func (a *Account) once(ctx context.Context, method, path string, query url.Value
 			continue
 		}
 		if resp.StatusCode >= 300 {
-			err := a.apiError(ctx, generation, resp.StatusCode, raw)
+			err := a.apiError(ctx, generation, resp.StatusCode, query.Has("device_id"), raw)
 			wait := a.retryAfter(resp.Header.Get("Retry-After"))
 			if ae := (*APIError)(nil); errors.As(err, &ae) && resp.StatusCode == http.StatusTooManyRequests {
 				ae.RetryAfter = max(wait, retryAfterHeader(resp.Header.Get("Retry-After")))
@@ -118,7 +118,7 @@ func (a *Account) once(ctx context.Context, method, path string, query url.Value
 	}
 }
 
-func (a *Account) apiError(ctx context.Context, generation int64, status int, raw []byte) error {
+func (a *Account) apiError(ctx context.Context, generation int64, status int, onDevice bool, raw []byte) error {
 	var body struct {
 		Error struct {
 			Reason  string `json:"reason"`
@@ -135,6 +135,8 @@ func (a *Account) apiError(ctx context.Context, generation int64, status int, ra
 		return ErrPremiumRequired
 	case reason == "NO_ACTIVE_DEVICE":
 		return ErrNoActiveDevice
+	case status == http.StatusNotFound && onDevice:
+		return fmt.Errorf("%w: %w", ErrNoActiveDevice, &APIError{Status: status, Reason: reason, Message: safeMessage(body.Error.Message)})
 	case status == http.StatusNotFound:
 		return source.ErrNotFound
 	}

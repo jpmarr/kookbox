@@ -29,13 +29,17 @@ PermissionWindow window({
   retryAtUnixMs: retry == null ? null : Int64(retry),
 );
 
-RoomState room({PermissionWindow? w, List<BanInfo> bans = const []}) =>
-    RoomState(
-      roomId: 'main',
-      epoch: 'e1',
-      bans: bans,
-      policy: {'request_track': ?w},
-    );
+RoomState room({
+  PermissionWindow? w,
+  List<BanInfo> bans = const [],
+  String held = '',
+}) => RoomState(
+  held: held,
+  roomId: 'main',
+  epoch: 'e1',
+  bans: bans,
+  policy: {'request_track': ?w},
+);
 
 StripInput input(
   int serverNow, {
@@ -324,7 +328,16 @@ void main() {
       expect(text(at(t0, status: LinkStatus.roomNotFound)), 'No such room');
     });
 
-    test('the display shows only the connection', () {
+    test('a held queue says why, on the display too', () {
+      final r = room(held: 'the device is offline');
+      for (final personal in [true, false]) {
+        final s = at(t0, r: r, personal: personal);
+        expect(text(s), 'The device is offline');
+        expect(s.line!.tone, StripTone.warning);
+      }
+    });
+
+    test("the display leaves out the user's own ban", () {
       final r = room(
         bans: [BanInfo(target: BanTarget(userId: me))],
       );

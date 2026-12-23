@@ -2,6 +2,7 @@ package room
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -15,6 +16,7 @@ import (
 type fakeRemote struct {
 	store    *memStore
 	blocked  string
+	away     bool
 	gone     bool
 	relinked bool
 	admits   int
@@ -41,7 +43,7 @@ func (f *fakeRemote) Admit(_ context.Context, _ int64, source, id string) (int64
 
 func (f *fakeRemote) Playable(_ context.Context, _ int64, source string) error {
 	if source == "remote" && f.blocked != "" {
-		return &UnavailableError{Reason: f.blocked}
+		return &UnavailableError{Reason: f.blocked, Offline: f.away}
 	}
 	return nil
 }
@@ -272,6 +274,112 @@ func TestRestoredQueueDropsUnplayableFillers(t *testing.T) {
 		}
 		if got := upcoming(r); slices.Contains(got, "f2") {
 			t.Fatalf("queue %v kept the unplayable filler", got)
+		}
+	})
+}
+
+const away = "the device is offline"
+
+func (s *subscriber) held() (reasons []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, ev := range s.events {
+		if h := ev.GetHeldChanged(); h != nil {
+			reasons = append(reasons, h.GetReason())
+		}
+	}
+	return reasons
+}
+
+func failAway(p *scriptedPlayer, id string) {
+	p.send(PlayerEvent{Kind: Failed, EntryID: id, Err: errors.Join(errors.New("404"), &UnavailableError{Reason: away, Offline: true})})
+}
+
+func remoteQueueRoom(t *testing.T) (*Room, *fakeRemote, *scriptedPlayer, *subscriber) {
+	t.Helper()
+	store := newMemStore(4, song)
+	var order []*Entry
+	for id := int64(1); id <= 3; id++ {
+		store.add(Track{ID: id, Source: "remote", SourceRef: fmt.Sprint(id), Duration: song})
+		order = append(order, &Entry{Track: store.tracks[id], Kind: Filler})
+	}
+	order[1].Kind, order[1].RequestedBy = Request, "dev:amy"
+	if err := store.Commit(t.Context(), 1, Change{Order: order}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	remote, p, sub := &fakeRemote{store: store}, &scriptedPlayer{}, &subscriber{}
+	r, _ := startRoom(t, Config{Store: store, Players: p.factory(), Upcoming: 2, Remote: remote})
+	join(t, r, sub, "", 0)
+	return r, remote, p, sub
+}
+
+func TestOfflinePlayerHoldsTheQueue(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, remote, p, sub := remoteQueueRoom(t)
+		before := stateOf(t, r)
+		remote.blocked, remote.away = away, true
+		r.LibraryChanged()
+		for i := range 2 * DefaultMaxFailures {
+			if got := p.lastCue(); got != before.head {
+				t.Fatalf("try %d cued %q, want %s", i, got, before.head)
+			}
+			failAway(p, before.head)
+			if st := stateOf(t, r); st.head != before.head || !slices.Equal(st.upcoming, before.upcoming) {
+				t.Fatalf("try %d left %s %v, want %s %v", i, st.head, st.upcoming, before.head, before.upcoming)
+			}
+			if got := p.lastCue(); got != "" {
+				t.Fatalf("cued %s while waiting", got)
+			}
+			time.Sleep(DefaultFailureBackoff)
+			synctest.Wait()
+		}
+		late := &subscriber{}
+		join(t, r, late, "", 0)
+		if got := late.firstSnapshot().GetHeld(); got != away {
+			t.Fatalf("snapshot held %q", got)
+		}
+
+		failAway(p, before.head)
+		remote.blocked, remote.away = "", false
+		r.LibraryChanged()
+		if startCued(t, r, p) != before.head {
+			t.Fatal("a different entry started once the player was back")
+		}
+		if got := sub.held(); !slices.Equal(got, []string{away, ""}) {
+			t.Fatalf("held events %q", got)
+		}
+		checkModel(t, r, sub)
+	})
+}
+
+func TestHoldEndsWhenTheSourceIsTurnedOff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, p, sub := remoteQueueRoom(t)
+		head := stateOf(t, r).head
+		failAway(p, head)
+		r.LibraryChanged()
+		stateOf(t, r)
+		p.send(PlayerEvent{Kind: Failed, EntryID: head, Err: &UnavailableError{Reason: "turned off"}})
+		if st := stateOf(t, r); st.head == head {
+			t.Fatal("kept an entry whose source was turned off")
+		}
+		if got := sub.held(); !slices.Equal(got, []string{away, ""}) {
+			t.Fatalf("held events %q", got)
+		}
+	})
+}
+
+func TestHoldEndsWithAnEmptyQueue(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, remote, p, sub := remoteQueueRoom(t)
+		failAway(p, stateOf(t, r).head)
+		stateOf(t, r)
+		r.do(func() { r.head, r.upcoming, r.cfg.Upcoming = nil, nil, 0 })
+		remote.blocked = "turned off"
+		r.LibraryChanged()
+		stateOf(t, r)
+		if got := sub.held(); !slices.Equal(got, []string{away, ""}) {
+			t.Fatalf("held events %q", got)
 		}
 	})
 }

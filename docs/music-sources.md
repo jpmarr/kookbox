@@ -114,7 +114,8 @@ type Sink interface { Name() string; Run(ctx, subscribe Subscribe) error }
   - Every Spotify start and resume re-checks the room's settings. Changing them (venue use, disabling, enabling another room) stops Spotify playback. Linking again and unlinking stop it first and change the token only once it has stopped; otherwise they fail and the token is kept.
   - If the host plays something else on the device, the room carries on without pausing them, so their song can overlap the room's next streamed track.
   - A device that refuses volume changes is paused while the room is muted. Its first moments can still be heard if a track starts while muted.
-  - `NO_ACTIVE_DEVICE` and `PREMIUM_REQUIRED` during playback make Spotify unavailable in the room until the host chooses the device again.
+  - When Spotify can't find the room's device (a 404 from a player call, e.g. the app is closed), the room holds its queue and shows that the device is offline. The server looks for the device every 15 s and carries on with the same song once Spotify lists it again. Until then new Spotify requests are refused.
+  - `PREMIUM_REQUIRED` during playback makes Spotify unavailable in the room until the host saves its device or enabled setting again.
   - Requested Spotify tracks are fetched as pending rows. They join the library only when the request is accepted (see [Merged search](#merged-search-and-adding-to-the-library)).
   - Without a client ID, Spotify tracks already in the library can't be requested, and the room reports "Spotify isn't set up on this server".
 - **Risks the user accepted (2026-12-17); re-check after 7 Jan 2027:**
