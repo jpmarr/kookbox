@@ -24,12 +24,8 @@ class ResultGroup {
   final String label;
   final SearchGroupStatus status;
   final String detail;
-
-  /// Matching artists and albums, shown as covers.
   final List<LibraryNode> nodes;
   final List<Track> tracks;
-
-  /// What is under the open cover.
   LibraryTree? tree;
   bool more;
   int page = 0;

@@ -12,7 +12,6 @@ import 'search_results.dart';
 
 bool _isArtist(LibraryNode n) => n.ref.kind == BrowseKind.BROWSE_KIND_ARTIST;
 
-/// An artist's (round) or album's artwork.
 class NodeCover extends StatelessWidget {
   const NodeCover(this.node, {super.key, required this.size});
 
