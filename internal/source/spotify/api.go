@@ -249,9 +249,13 @@ func (a *Account) State(ctx context.Context) (*PlayerState, error) {
 	return &st, nil
 }
 
-// Play starts one track on a device.
-func (a *Account) Play(ctx context.Context, deviceID, uri string) error {
-	_, err := a.call(ctx, http.MethodPut, "/me/player/play", url.Values{"device_id": {deviceID}}, map[string]any{"uris": []string{uri}}, nil)
+// Play starts one track on a device, from the given position.
+func (a *Account) Play(ctx context.Context, deviceID, uri string, from time.Duration) error {
+	body := map[string]any{"uris": []string{uri}}
+	if from > 0 {
+		body["position_ms"] = from.Milliseconds()
+	}
+	_, err := a.call(ctx, http.MethodPut, "/me/player/play", url.Values{"device_id": {deviceID}}, body, nil)
 	return err
 }
 

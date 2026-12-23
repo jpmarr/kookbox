@@ -255,7 +255,7 @@ func (d *simConnect) State(context.Context) (*spotify.PlayerState, error) {
 	return st, nil
 }
 
-func (d *simConnect) Play(_ context.Context, _, uri string) error {
+func (d *simConnect) Play(_ context.Context, _, uri string, _ time.Duration) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.plays++

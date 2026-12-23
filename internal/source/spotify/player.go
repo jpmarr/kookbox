@@ -24,7 +24,7 @@ var (
 // Remote is the part of the Web API the player drives.
 type Remote interface {
 	State(ctx context.Context) (*PlayerState, error)
-	Play(ctx context.Context, deviceID, uri string) error
+	Play(ctx context.Context, deviceID, uri string, from time.Duration) error
 	Resume(ctx context.Context, deviceID string) error
 	Pause(ctx context.Context, deviceID string) error
 	RepeatOff(ctx context.Context, deviceID string) error
@@ -280,10 +280,15 @@ func (p *ConnectPlayer) Resume() {
 }
 
 // resume restarts our paused track. If the host has put something else on the device meanwhile, a play pressed in
-// kookbox moves on to the cue; otherwise the host keeps the device.
+// kookbox moves on to the cue; otherwise the host keeps the device. Spotify unloads a track left paused for long, so
+// it is played again from where it was.
 func (p *ConnectPlayer) resume(pressed bool) {
 	if err := p.allowed(); err != nil {
-		p.halt(p.event(err))
+		if deviceAway(err) {
+			p.hold(err)
+		} else {
+			p.halt(p.event(err))
+		}
 		return
 	}
 	var st *PlayerState
@@ -291,7 +296,8 @@ func (p *ConnectPlayer) resume(pressed bool) {
 		st, err = p.cfg.Remote.State(ctx)
 		return err
 	})
-	if err == nil && (st == nil || st.Item == nil || st.Item.URI != p.uri || st.Device.ID != p.cfg.DeviceID) {
+	replay := err == nil && (st == nil || st.Item == nil && !st.IsPlaying)
+	if err == nil && !replay && !p.ours(st) {
 		if pressed {
 			p.finish(p.event(nil))
 		} else {
@@ -302,14 +308,29 @@ func (p *ConnectPlayer) resume(pressed bool) {
 	p.frozen = 0
 	p.endAt = time.Now().Add(p.duration - p.progress)
 	p.resumeBy = time.Now().Add(p.t.StartTimeout)
-	err = p.callErr(func(ctx context.Context) error { return p.cfg.Remote.Resume(ctx, p.cfg.DeviceID) })
+	err = p.callErr(func(ctx context.Context) error {
+		if replay {
+			p.log.Info("spotify unloaded the paused track; playing it again", "uri", p.uri, "from", p.progress)
+			return p.cfg.Remote.Play(ctx, p.cfg.DeviceID, p.uri, p.progress)
+		}
+		return p.cfg.Remote.Resume(ctx, p.cfg.DeviceID)
+	})
 	p.kickedAt = time.Now()
 	switch {
+	case deviceAway(err):
+		p.hold(err)
 	case err != nil && !isTransient(err):
 		p.halt(p.event(err))
 	case err != nil:
 		p.log.Warn("spotify resume failed", "err", err)
 	}
+}
+
+// hold keeps our track paused because its device is offline.
+func (p *ConnectPlayer) hold(err error) {
+	p.paused, p.pauseSure, p.pausedAt, p.resumeBy = true, true, time.Now(), time.Time{}
+	p.believe(p.progress, false)
+	p.cfg.Emit(room.PlayerEvent{Kind: room.HeldExternally, EntryID: p.cur.EntryID, Elapsed: p.progress, Err: err})
 }
 
 // SetVolume implements room.Player.
@@ -470,7 +491,7 @@ func (p *ConnectPlayer) start(ctx context.Context) {
 	p.deadline = time.Now().Add(p.t.StartTimeout)
 	// Until Spotify reports otherwise, assume the track may play out in full.
 	p.endAt = time.Now().Add(it.Track.Duration)
-	err = p.callErr(func(ctx context.Context) error { return p.cfg.Remote.Play(ctx, p.cfg.DeviceID, p.uri) })
+	err = p.callErr(func(ctx context.Context) error { return p.cfg.Remote.Play(ctx, p.cfg.DeviceID, p.uri, 0) })
 	p.kickedAt = time.Now()
 	if err != nil {
 		if isTransient(err) {
@@ -512,6 +533,8 @@ func (p *ConnectPlayer) poll(ctx context.Context) {
 	}
 	near := p.duration-p.progress <= p.t.FinalWindow || time.Until(p.endAt) <= p.t.FinalWindow
 	switch {
+	case (st == nil || st.Item == nil) && time.Now().Before(p.resumeBy):
+		return
 	case !ours && near:
 		p.halt(p.event(nil))
 		return
@@ -610,7 +633,7 @@ func (p *ConnectPlayer) release(ctx context.Context, st *PlayerState, progress t
 		p.pause(ctx)
 		return
 	}
-	if err := p.allowed(); err != nil {
+	if err := p.allowed(); err != nil && !deviceAway(err) {
 		p.halt(p.event(err))
 		return
 	}
@@ -635,6 +658,11 @@ func (p *ConnectPlayer) wrapped(progress time.Duration) bool {
 
 func (p *ConnectPlayer) ours(st *PlayerState) bool {
 	return st != nil && st.Device.ID == p.cfg.DeviceID && st.Item != nil && st.Item.URI == p.uri
+}
+
+func deviceAway(err error) bool {
+	var ue *room.UnavailableError
+	return errors.Is(err, ErrNoActiveDevice) || errors.As(err, &ue) && ue.Offline
 }
 
 func (p *ConnectPlayer) rebase(progress time.Duration) {

@@ -94,6 +94,8 @@ type fakeConnect struct {
 	volume   *int
 	// scope, if set, replaces the playback-only grant.
 	scope string
+	// from is the position the last play asked for.
+	from int64
 }
 
 func (d *fakeConnect) record(s string) {
@@ -148,7 +150,8 @@ func (d *fakeConnect) routes(mux *http.ServeMux) {
 			return
 		}
 		var body struct {
-			URIs []string `json:"uris"`
+			URIs       []string `json:"uris"`
+			PositionMS int64    `json:"position_ms"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		d.mu.Lock()
@@ -158,7 +161,7 @@ func (d *fakeConnect) routes(mux *http.ServeMux) {
 			return
 		}
 		if len(body.URIs) > 0 {
-			d.uri = body.URIs[0]
+			d.uri, d.from = body.URIs[0], body.PositionMS
 		}
 		d.playing = true
 		w.WriteHeader(http.StatusNoContent)

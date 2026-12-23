@@ -171,7 +171,7 @@ type Room struct {
 	failures     int
 	backoff      bool
 	backoffTimer *time.Timer
-	// held is why heldEntry, next to play, waits for its player, or "".
+	// held is why heldEntry, playing or next to play, waits for its player, or "".
 	held       string
 	heldEntry  string
 	skipping   bool
@@ -1041,7 +1041,7 @@ func (r *Room) next() *Entry {
 
 func (r *Room) recue() {
 	d := r.next()
-	if d == nil || d.key() != r.heldEntry {
+	if r.heldEntry != r.playing && (d == nil || d.key() != r.heldEntry) {
 		r.release()
 	}
 	if r.backoff {
@@ -1220,7 +1220,9 @@ func (r *Room) hold(reason string, ev PlayerEvent) {
 	if r.held != reason {
 		r.log.Warn("player offline; holding the queue", "entry", ev.EntryID, "err", ev.Err)
 	}
-	r.heldEntry = ev.EntryID
+	if r.playing == "" || r.heldEntry != r.playing {
+		r.heldEntry = ev.EntryID
+	}
 	r.setHeld(reason)
 	r.backOff()
 	r.recue()
@@ -1230,7 +1232,9 @@ func (r *Room) release() {
 	if r.held == "" {
 		return
 	}
-	r.backoffTimer.Stop()
+	if r.backoffTimer != nil {
+		r.backoffTimer.Stop()
+	}
 	r.backoff, r.heldEntry = false, ""
 	r.setHeld("")
 }
@@ -1287,7 +1291,7 @@ func (r *Room) libraryChanged(ctx context.Context) error {
 	if err := r.refill(ctx); err != nil {
 		return err
 	}
-	if next := r.next(); r.held != "" && next != nil && offline(r.playable(ctx, next.Track.Source)) == nil {
+	if e := r.entry(r.heldEntry); r.held != "" && e != nil && offline(r.playable(ctx, e.Track.Source)) == nil {
 		r.release()
 	}
 	r.recue()

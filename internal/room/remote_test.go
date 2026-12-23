@@ -308,7 +308,7 @@ func remoteQueueRoom(t *testing.T) (*Room, *fakeRemote, *scriptedPlayer, *subscr
 		t.Fatal(err)
 	}
 	remote, p, sub := &fakeRemote{store: store}, &scriptedPlayer{}, &subscriber{}
-	r, _ := startRoom(t, Config{Store: store, Players: p.factory(), Upcoming: 2, Remote: remote})
+	r, _ := startRoom(t, Config{Store: store, Players: p.factory(), Upcoming: 2, Remote: remote, Permissions: ctrlPerms})
 	join(t, r, sub, "", 0)
 	return r, remote, p, sub
 }
@@ -425,4 +425,73 @@ func TestHoldEndsInAPausedRoom(t *testing.T) {
 			t.Fatalf("held events %q after the player came back", got)
 		}
 	})
+}
+
+func TestOfflineDeviceHoldsThePlayingEntry(t *testing.T) {
+	setup := func(t *testing.T) (*Room, *fakeRemote, *scriptedPlayer, *subscriber, string) {
+		r, remote, p, sub := remoteQueueRoom(t)
+		head := startCued(t, r, p)
+		play := func(paused bool) {
+			if _, e := r.SetTransport(t.Context(), auth.Principal{UserID: "amy"}, &kookboxv1.SetTransport{Paused: paused}); e != nil {
+				t.Fatal(e)
+			}
+		}
+		play(true)
+		time.Sleep(time.Hour)
+		play(false)
+		p.takeCalls()
+		remote.blocked, remote.away = away, true
+		p.send(PlayerEvent{Kind: HeldExternally, EntryID: head, Elapsed: time.Second, Err: &UnavailableError{Reason: away, Offline: true}})
+		r.LibraryChanged()
+		failAway(p, stateOf(t, r).upcoming[0])
+		if st := stateOf(t, r); st.head != head {
+			t.Fatalf("head %s, want %s kept", st.head, head)
+		}
+		late := &subscriber{}
+		join(t, r, late, "", 0)
+		if s := late.firstSnapshot(); !s.GetPaused() || s.GetHeld() != away {
+			t.Fatalf("paused %v held %q", s.GetPaused(), s.GetHeld())
+		}
+		if got := p.takeCalls(); !slices.Equal(got, []string{"follow true"}) {
+			t.Fatalf("player calls %v", got)
+		}
+		return r, remote, p, sub, head
+	}
+	ends := map[string]func(*testing.T, *Room, *fakeRemote, *scriptedPlayer, string){
+		"device back": func(t *testing.T, r *Room, remote *fakeRemote, _ *scriptedPlayer, head string) {
+			remote.blocked, remote.away = "", false
+			r.LibraryChanged()
+			if st := stateOf(t, r); st.head != head {
+				t.Fatalf("head %s, want %s", st.head, head)
+			}
+			r.do(func() {
+				if !r.paused {
+					t.Error("playing without anyone pressing play")
+				}
+			})
+		},
+		"play": func(t *testing.T, r *Room, _ *fakeRemote, p *scriptedPlayer, _ string) {
+			if _, e := r.SetTransport(t.Context(), auth.Principal{UserID: "amy"}, &kookboxv1.SetTransport{Paused: false}); e != nil {
+				t.Fatal(e)
+			}
+			if p.lastCue() == "" {
+				t.Fatal("nothing cued after the hold")
+			}
+		},
+		"song over": func(_ *testing.T, _ *Room, _ *fakeRemote, p *scriptedPlayer, head string) {
+			p.send(PlayerEvent{Kind: Ended, EntryID: head})
+		},
+	}
+	for name, end := range ends {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r, remote, p, sub, head := setup(t)
+				end(t, r, remote, p, head)
+				stateOf(t, r)
+				if got := sub.held(); !slices.Equal(got, []string{away, ""}) {
+					t.Fatalf("held events %q", got)
+				}
+			})
+		})
+	}
 }
