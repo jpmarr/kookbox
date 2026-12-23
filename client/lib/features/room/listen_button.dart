@@ -34,6 +34,7 @@ class ListenButton extends StatelessWidget {
           fixedSize: const Size(36, 40),
           minimumSize: Size.zero,
           padding: EdgeInsets.zero,
+          hoverColor: on ? Colors.transparent : null,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
         icon: const Icon(Icons.headphones),
@@ -42,15 +43,13 @@ class ListenButton extends StatelessWidget {
           SizedBox.square(
             dimension: 34,
             child: Center(
-              child: status == SpeakerStatus.playing
-                  ? Icon(Icons.headphones, size: 20, color: ink)
-                  : SizedBox.square(
-                      dimension: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: ink,
-                      ),
-                    ),
+              child: Icon(
+                Icons.headphones,
+                size: 20,
+                color: status == SpeakerStatus.playing
+                    ? ink
+                    : ink.withValues(alpha: .45),
+              ),
             ),
           ),
         ),
