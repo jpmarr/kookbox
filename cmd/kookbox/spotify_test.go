@@ -84,6 +84,8 @@ type fakeConnect struct {
 	uri     string
 	playing bool
 	playErr string
+	// offline drops the device: it isn't listed, and calls to it answer 404 without a reason.
+	offline bool
 	stuck   bool
 	log     []string
 	onPause func()
@@ -92,6 +94,7 @@ type fakeConnect struct {
 	volume   *int
 	// scope, if set, replaces the playback-only grant.
 	scope string
+	from  int64
 }
 
 func (d *fakeConnect) record(s string) {
@@ -104,6 +107,21 @@ func (d *fakeConnect) calls() []string {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return append([]string(nil), d.log...)
+}
+
+func (d *fakeConnect) setOffline(on bool) {
+	d.mu.Lock()
+	d.offline = on
+	d.mu.Unlock()
+}
+
+func (d *fakeConnect) missing(w http.ResponseWriter) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.offline {
+		writeAPI(w, http.StatusNotFound, map[string]any{"error": map[string]any{"status": 404, "message": "Device not found"}})
+	}
+	return d.offline
 }
 
 func (d *fakeConnect) routes(mux *http.ServeMux) {
@@ -127,8 +145,12 @@ func (d *fakeConnect) routes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("PUT /v1/me/player/play", func(w http.ResponseWriter, r *http.Request) {
 		d.record("play")
+		if d.missing(w) {
+			return
+		}
 		var body struct {
-			URIs []string `json:"uris"`
+			URIs       []string `json:"uris"`
+			PositionMS int64    `json:"position_ms"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		d.mu.Lock()
@@ -138,13 +160,16 @@ func (d *fakeConnect) routes(mux *http.ServeMux) {
 			return
 		}
 		if len(body.URIs) > 0 {
-			d.uri = body.URIs[0]
+			d.uri, d.from = body.URIs[0], body.PositionMS
 		}
 		d.playing = true
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("PUT /v1/me/player/pause", func(w http.ResponseWriter, _ *http.Request) {
 		d.record("pause")
+		if d.missing(w) {
+			return
+		}
 		if d.onPause != nil {
 			d.onPause()
 		}
@@ -154,7 +179,11 @@ func (d *fakeConnect) routes(mux *http.ServeMux) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	for _, path := range []string{"PUT /v1/me/player/repeat", "PUT /v1/me/player/volume"} {
-		mux.HandleFunc(path, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+		mux.HandleFunc(path, func(w http.ResponseWriter, _ *http.Request) {
+			if !d.missing(w) {
+				w.WriteHeader(http.StatusNoContent)
+			}
+		})
 	}
 }
 
@@ -183,7 +212,13 @@ func fakeSpotifyAPI(t *testing.T, dev *fakeConnect) *httptest.Server {
 		writeAPI(w, http.StatusOK, map[string]any{"tracks": map[string]any{"items": []any{track}}})
 	})
 	mux.HandleFunc("GET /v1/me/player/devices", func(w http.ResponseWriter, _ *http.Request) {
-		writeAPI(w, http.StatusOK, map[string]any{"devices": []any{map[string]any{"id": "dev-1", "name": "Mac", "type": "Computer"}}})
+		devices := []any{map[string]any{"id": "dev-1", "name": "Mac", "type": "Computer"}}
+		dev.mu.Lock()
+		if dev.offline {
+			devices = nil
+		}
+		dev.mu.Unlock()
+		writeAPI(w, http.StatusOK, map[string]any{"devices": devices})
 	})
 	mux.HandleFunc("GET /v1/albums/{id}/tracks", func(w http.ResponseWriter, r *http.Request) {
 		if r.PathValue("id") != testAlbumID {
@@ -706,6 +741,80 @@ func TestSpotifyPlaybackFaultsBlockRequestsUntilReselected(t *testing.T) {
 	f.enable()
 	if _, out, _ := f.call("guest", "GET", "/api/rooms/main/spotify", nil); out["available"] != true {
 		t.Fatalf("after reselecting: %v", out)
+	}
+}
+
+func TestSpotifyQueueSurvivesAnOfflineDevice(t *testing.T) {
+	f := newSpotifyFixture(t)
+	f.link()
+	f.enable()
+	f.dev.setOffline(true)
+	rs := room.NewSQLStore(f.st)
+	var order []*room.Entry
+	for i, by := range []string{"guest", "", "guest"} {
+		id, err := f.st.UpsertTrack(t.Context(), db.UpsertTrackParams{Source: spotify.ID, SourceRef: importTrackID(i), Title: fmt.Sprint(i), DurationMs: 213560, Now: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e := &room.Entry{Track: room.Track{ID: id, Source: spotify.ID}, Kind: room.Filler, RequestedBy: by}
+		if by != "" {
+			e.Kind = room.Request
+		}
+		order = append(order, e)
+	}
+	if err := rs.Commit(t.Context(), f.room, room.Change{Order: order}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	queued := func() (ids []int64) {
+		entries, _, err := rs.Load(t.Context(), f.room)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range entries {
+			ids = append(ids, e.ID)
+		}
+		return ids
+	}
+	before := queued()
+
+	f.svc.devicePoll = 20 * time.Millisecond
+	r := room.New(room.Config{ID: f.room, Slug: "main", Store: rs, Players: segmentPlayers(room.TimerPlayers, f.svc, 0),
+		Permissions: testPerms{}, Logger: discard(), Upcoming: 2, Remote: newCatalog(f.st, discard(), nil, nil, f.svc), FailureBackoff: 20 * time.Millisecond})
+	f.svc.onChange = r.LibraryChanged
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() { _ = r.Run(ctx) }()
+	t.Cleanup(func() {
+		cancel()
+		<-r.Done()
+	})
+
+	reason := func() string {
+		_, out, _ := f.call("guest", "GET", "/api/rooms/main/spotify", nil)
+		return fmt.Sprint(out["reason"])
+	}
+	eventually(t, "the offline reason", func() bool { return strings.Contains(reason(), "offline") })
+	time.Sleep(200 * time.Millisecond)
+	if after := queued(); !slices.Equal(after, before) {
+		t.Fatalf("queue %v while offline, want %v", after, before)
+	}
+
+	f.dev.setOffline(false)
+	eventually(t, "the first song", func() bool {
+		f.dev.mu.Lock()
+		defer f.dev.mu.Unlock()
+		return f.dev.playing && f.dev.uri == spotify.URI(importTrackID(0))
+	})
+	if got := reason(); got != "<nil>" {
+		t.Fatalf("still unavailable: %s", got)
+	}
+}
+
+func eventually(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for end := time.Now().Add(5 * time.Second); !ok(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
 	}
 }
 

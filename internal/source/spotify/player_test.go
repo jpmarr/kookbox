@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -43,6 +44,7 @@ type fakeDevice struct {
 	vol        *int
 	states     int
 	noProgress bool
+	blank      bool
 }
 
 func newFakeDevice() *fakeDevice {
@@ -62,6 +64,9 @@ func (d *fakeDevice) State(context.Context) (*PlayerState, error) {
 	d.states++
 	if d.stateErr != nil {
 		return nil, d.stateErr
+	}
+	if d.blank {
+		return &PlayerState{Device: Device{ID: d.device}, IsPlaying: d.playing}, nil
 	}
 	if d.uri == "" {
 		return nil, nil
@@ -85,7 +90,7 @@ func (d *fakeDevice) State(context.Context) (*PlayerState, error) {
 	return st, nil
 }
 
-func (d *fakeDevice) Play(_ context.Context, device, uri string) error {
+func (d *fakeDevice) Play(_ context.Context, device, uri string, from time.Duration) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.playErr != nil {
@@ -102,11 +107,11 @@ func (d *fakeDevice) Play(_ context.Context, device, uri string) error {
 		time.AfterFunc(d.playDelay, func() {
 			d.mu.Lock()
 			defer d.mu.Unlock()
-			d.device, d.uri, d.playing, d.base, d.since = device, uri, true, 0, time.Now()
+			d.device, d.uri, d.playing, d.base, d.since = device, uri, true, from, time.Now()
 		})
 		return nil
 	}
-	d.device, d.uri, d.playing, d.base, d.since = device, uri, true, d.startAt, time.Now()
+	d.device, d.uri, d.playing, d.base, d.since = device, uri, true, max(from, d.startAt), time.Now()
 	return nil
 }
 
@@ -507,7 +512,7 @@ func TestTakeoverEndsWithError(t *testing.T) {
 	p.Cue(item(1))
 	expect(t, ev.next(t, time.Second), room.Started, "e1", nil)
 	p.Cue(item(2))
-	_ = dev.Play(context.Background(), testDevice, URI(spotifyID(50)))
+	_ = dev.Play(context.Background(), testDevice, URI(spotifyID(50)), 0)
 	pauses := dev.pauseCount()
 	end := ev.next(t, 2*time.Second)
 	expect(t, end, room.Ended, "e1", ErrInterrupted)
@@ -961,7 +966,7 @@ func TestRecheckRetiresTheLateGuard(t *testing.T) {
 	dev.mu.Lock()
 	dev.playDelay = 0
 	dev.mu.Unlock()
-	_ = dev.Play(context.Background(), testDevice, URI(spotifyID(1)))
+	_ = dev.Play(context.Background(), testDevice, URI(spotifyID(1)), 0)
 	time.Sleep(200 * time.Millisecond)
 	if dev.playingURI() == "" {
 		t.Fatal("a retired guard paused another room's playback")
@@ -1039,7 +1044,7 @@ func TestHostTakeoverWhilePausedIsLetGo(t *testing.T) {
 	startLong(t, dev, p, ev)
 	_ = dev.Pause(context.Background(), testDevice)
 	expect(t, ev.next(t, time.Second), room.HeldExternally, "e1", nil)
-	_ = dev.Play(context.Background(), testDevice, URI(spotifyID(50)))
+	_ = dev.Play(context.Background(), testDevice, URI(spotifyID(50)), 0)
 	_, pauses, _ := dev.counts()
 	expect(t, ev.next(t, time.Second), room.Ended, "e1", ErrInterrupted)
 	p.Stop()
@@ -1056,4 +1061,136 @@ func TestPermanentFailureWhilePausedStops(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	dev.set(func(d *fakeDevice) { d.stateErr = ErrNoActiveDevice })
 	expect(t, ev.next(t, 6*time.Second), room.Ended, "e1", ErrNoActiveDevice)
+}
+
+func pausedThenUnloaded(t *testing.T, dev *fakeDevice, p *ConnectPlayer, ev *events) {
+	t.Helper()
+	startLong(t, dev, p, ev)
+	p.Cue(item(2))
+	time.Sleep(400 * time.Millisecond)
+	p.Pause()
+	time.Sleep(150 * time.Millisecond)
+	dev.set(func(d *fakeDevice) { d.uri, d.playing, d.base = "", false, 0 })
+	time.Sleep(100 * time.Millisecond)
+}
+
+func wantPlayingFrom(t *testing.T, dev *fakeDevice, from time.Duration) {
+	t.Helper()
+	dev.mu.Lock()
+	defer dev.mu.Unlock()
+	if !dev.playing || dev.uri != URI(spotifyID(1)) {
+		t.Fatalf("playing %v %q, want the paused track", dev.playing, dev.uri)
+	}
+	near(t, dev.progress(), from)
+}
+
+func TestResumeReplaysAnUnloadedTrack(t *testing.T) {
+	for name, tune := range map[string]func(*fakeDevice){
+		"at once": func(*fakeDevice) {},
+		"slowly":  func(d *fakeDevice) { d.playDelay = 150 * time.Millisecond },
+		"null item": func(d *fakeDevice) {
+			d.blank = true
+			time.AfterFunc(100*time.Millisecond, func() { d.set(func(d *fakeDevice) { d.blank = false }) })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dev := newFakeDevice()
+			p, ev := newTestPlayer(t, dev)
+			pausedThenUnloaded(t, dev, p, ev)
+			dev.set(tune)
+			p.Resume()
+			ev.none(t, 300*time.Millisecond)
+			wantPlayingFrom(t, dev, 600*time.Millisecond)
+		})
+	}
+}
+
+func TestResumeLeavesSomethingWithoutAnItemPlaying(t *testing.T) {
+	dev := newFakeDevice()
+	p, ev := newTestPlayer(t, dev)
+	startLong(t, dev, p, ev)
+	p.Pause()
+	time.Sleep(20 * time.Millisecond)
+	dev.set(func(d *fakeDevice) { d.blank, d.playing = true, true })
+	p.Resume()
+	if end := ev.next(t, time.Second); end.Kind != room.Ended || end.EntryID != "e1" {
+		t.Fatalf("event %+v", end)
+	}
+}
+
+func TestUnmuteReplaysAnUnloadedTrack(t *testing.T) {
+	dev := newFakeDevice()
+	p, ev := newTestPlayer(t, dev)
+	startLong(t, dev, p, ev)
+	dev.set(func(d *fakeDevice) { d.volumeErr = &APIError{Status: 403, Reason: "VOLUME_CONTROL_DISALLOW"} })
+	p.SetVolume(0)
+	time.Sleep(150 * time.Millisecond)
+	dev.set(func(d *fakeDevice) { d.uri, d.playing, d.base = "", false, 0 })
+	p.SetVolume(50)
+	ev.none(t, 150*time.Millisecond)
+	wantPlayingFrom(t, dev, 150*time.Millisecond)
+}
+
+func TestResumeOnAnOfflineDeviceKeepsTheTrackPaused(t *testing.T) {
+	away := &room.UnavailableError{Reason: "offline", Offline: true}
+	for name, c := range map[string]struct{ play, allowed, want error }{
+		"play refused":  {play: ErrNoActiveDevice, want: ErrNoActiveDevice},
+		"known offline": {allowed: away, want: away},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dev := newFakeDevice()
+			var mu sync.Mutex
+			var deny error
+			p, ev := newAllowedPlayer(t, dev, func(context.Context) error {
+				mu.Lock()
+				defer mu.Unlock()
+				return deny
+			})
+			set := func(play, allowed error) {
+				dev.set(func(d *fakeDevice) { d.playErr = play })
+				mu.Lock()
+				defer mu.Unlock()
+				deny = allowed
+			}
+			pausedThenUnloaded(t, dev, p, ev)
+			set(c.play, c.allowed)
+			for range 2 {
+				p.Resume()
+				held := ev.next(t, time.Second)
+				expect(t, held, room.HeldExternally, "e1", c.want)
+				near(t, held.Elapsed, 400*time.Millisecond)
+			}
+			<-p.Recheck()
+			dev.set(func(d *fakeDevice) { d.volumeErr = ErrNoActiveDevice })
+			p.SetVolume(30)
+			ev.none(t, 200*time.Millisecond)
+			set(nil, nil)
+			dev.set(func(d *fakeDevice) { d.volumeErr = nil })
+			p.Resume()
+			ev.none(t, 200*time.Millisecond)
+			wantPlayingFrom(t, dev, 600*time.Millisecond)
+			dev.mu.Lock()
+			defer dev.mu.Unlock()
+			if !slices.Equal(dev.volumes, []int{30}) {
+				t.Fatalf("volumes sent %v", dev.volumes)
+			}
+		})
+	}
+}
+
+func TestPlayInSpotifyIsFollowedWhileTheDeviceIsThoughtOffline(t *testing.T) {
+	dev := newFakeDevice()
+	var offline atomic.Bool
+	p, ev := newAllowedPlayer(t, dev, func(context.Context) error {
+		if offline.Load() {
+			return &room.UnavailableError{Reason: "offline", Offline: true}
+		}
+		return nil
+	})
+	startLong(t, dev, p, ev)
+	p.Pause()
+	time.Sleep(150 * time.Millisecond)
+	offline.Store(true)
+	_ = dev.Resume(context.Background(), testDevice)
+	expect(t, ev.next(t, time.Second), room.ReleasedExternally, "e1", nil)
 }

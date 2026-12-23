@@ -243,6 +243,7 @@ func (r *Room) transport(m msgTransport) *kookboxv1.Error {
 	r.assertTransport()
 	r.publishTransport(m.by, "")
 	r.progressed(PlayerEvent{})
+	r.releasePlaying()
 	return nil
 }
 
@@ -266,6 +267,14 @@ func (r *Room) followTransport(ev PlayerEvent) {
 	if ev.EntryID != r.playing {
 		return
 	}
+	if ue := offline(ev.Err); ue != nil {
+		r.clearStall(ev.EntryID)
+		r.yieldTransport(ev.Via)
+		r.heldEntry = ev.EntryID
+		r.setHeld(ue.Reason)
+		r.progressed(ev)
+		return
+	}
 	if time.Since(r.transportAt) < r.cfg.ExternalSettle {
 		r.assertTransport()
 		return
@@ -279,6 +288,15 @@ func (r *Room) followTransport(ev PlayerEvent) {
 		r.publishTransport("", ev.Via)
 	}
 	r.progressed(ev)
+	r.releasePlaying()
+}
+
+func (r *Room) releasePlaying() {
+	if r.paused || r.held == "" || r.heldEntry != r.playing {
+		return
+	}
+	r.release()
+	r.recue()
 }
 
 // yieldTransport pauses the room for a device that has been given something else to play and is already holding.

@@ -66,6 +66,7 @@ class RoomState {
     this.pausedByName,
     this.volume,
     this.stalled = false,
+    this.held = '',
     List<BanInfo> bans = const [],
     Map<String, PermissionWindow> policy = const {},
     List<ProgressPoint> timeline = const [],
@@ -95,6 +96,9 @@ class RoomState {
   final String? pausedByName;
   final int? volume;
   final bool stalled;
+
+  /// Why the next track is waiting for its player, or empty.
+  final String held;
   final List<BanInfo> bans;
 
   /// The user's quota windows by permission name; empty until the server sends them.
@@ -136,6 +140,7 @@ class RoomState {
     String? Function()? pausedByName,
     int? volume,
     bool? stalled,
+    String? held,
     List<BanInfo>? bans,
     Map<String, PermissionWindow>? policy,
     List<ProgressPoint>? timeline,
@@ -158,6 +163,7 @@ class RoomState {
     pausedByName: pausedByName != null ? pausedByName() : this.pausedByName,
     volume: volume ?? this.volume,
     stalled: stalled ?? this.stalled,
+    held: held ?? this.held,
     bans: bans ?? this.bans,
     policy: policy ?? this.policy,
     timeline: timeline ?? this.timeline,
@@ -370,6 +376,7 @@ RoomState applyEvent(RoomState state, Event event) {
       paused: s.paused,
       volume: s.hasVolume() ? s.volume : null,
       stalled: s.stalled,
+      held: s.held,
       bans: s.bans,
       policy: state.policy,
       timeline: _seedTimeline(state, s),
@@ -478,6 +485,8 @@ RoomState applyEvent(RoomState state, Event event) {
       return state._with(seq: event.seq, present: present);
     case Event_Body.stallChanged:
       return state._with(seq: event.seq, stalled: event.stallChanged.stalled);
+    case Event_Body.heldChanged:
+      return state._with(seq: event.seq, held: event.heldChanged.reason);
     case Event_Body.banned:
       final ban = event.banned.ban;
       return state._with(

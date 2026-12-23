@@ -45,6 +45,7 @@ enum Event_Body {
   myRating,
   musicAdded,
   tagsChanged,
+  heldChanged,
   notSet
 }
 
@@ -75,6 +76,7 @@ class Event extends $pb.GeneratedMessage {
     MyRating? myRating,
     MusicAdded? musicAdded,
     TagsChanged? tagsChanged,
+    HeldChanged? heldChanged,
   }) {
     final result = Event._();
     if (roomId != null) result.roomId = roomId;
@@ -102,6 +104,7 @@ class Event extends $pb.GeneratedMessage {
     if (myRating != null) result.myRating = myRating;
     if (musicAdded != null) result.musicAdded = musicAdded;
     if (tagsChanged != null) result.tagsChanged = tagsChanged;
+    if (heldChanged != null) result.heldChanged = heldChanged;
     return result;
   }
 
@@ -137,6 +140,7 @@ class Event extends $pb.GeneratedMessage {
     29: Event_Body.myRating,
     30: Event_Body.musicAdded,
     31: Event_Body.tagsChanged,
+    32: Event_Body.heldChanged,
     0: Event_Body.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -165,7 +169,8 @@ class Event extends $pb.GeneratedMessage {
       28,
       29,
       30,
-      31
+      31,
+      32
     ])
     ..aOS(1, _omitFieldNames ? '' : 'roomId')
     ..a<$fixnum.Int64>(2, _omitFieldNames ? '' : 'seq', $pb.PbFieldType.OU6,
@@ -215,6 +220,8 @@ class Event extends $pb.GeneratedMessage {
         subBuilder: MusicAdded.$_createMessage)
     ..aOM<TagsChanged>(31, _omitFieldNames ? '' : 'tagsChanged',
         subBuilder: TagsChanged.$_createMessage)
+    ..aOM<HeldChanged>(32, _omitFieldNames ? '' : 'heldChanged',
+        subBuilder: HeldChanged.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -259,6 +266,7 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(29)
   @$pb.TagNumber(30)
   @$pb.TagNumber(31)
+  @$pb.TagNumber(32)
   Event_Body whichBody() => _Event_BodyByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -282,6 +290,7 @@ class Event extends $pb.GeneratedMessage {
   @$pb.TagNumber(29)
   @$pb.TagNumber(30)
   @$pb.TagNumber(31)
+  @$pb.TagNumber(32)
   void clearBody() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -561,6 +570,17 @@ class Event extends $pb.GeneratedMessage {
   void clearTagsChanged() => $_clearField(31);
   @$pb.TagNumber(31)
   TagsChanged ensureTagsChanged() => $_ensure(24);
+
+  @$pb.TagNumber(32)
+  HeldChanged get heldChanged => $_getN(25);
+  @$pb.TagNumber(32)
+  set heldChanged(HeldChanged value) => $_setField(32, value);
+  @$pb.TagNumber(32)
+  $core.bool hasHeldChanged() => $_has(25);
+  @$pb.TagNumber(32)
+  void clearHeldChanged() => $_clearField(32);
+  @$pb.TagNumber(32)
+  HeldChanged ensureHeldChanged() => $_ensure(25);
 }
 
 /// The enclosing Event's seq is the boundary: the next event is seq + 1.
@@ -579,6 +599,7 @@ class Snapshot extends $pb.GeneratedMessage {
     $0.ResolvedTheme? theme,
     $core.Iterable<PresentUser>? present,
     IdleBoundary? idle,
+    $core.String? held,
   }) {
     final result = Snapshot._();
     if (epoch != null) result.epoch = epoch;
@@ -597,6 +618,7 @@ class Snapshot extends $pb.GeneratedMessage {
     if (theme != null) result.theme = theme;
     if (present != null) result.present.addAll(present);
     if (idle != null) result.idle = idle;
+    if (held != null) result.held = held;
     return result;
   }
 
@@ -638,6 +660,7 @@ class Snapshot extends $pb.GeneratedMessage {
         subBuilder: PresentUser.$_createMessage)
     ..aOM<IdleBoundary>(13, _omitFieldNames ? '' : 'idle',
         subBuilder: IdleBoundary.$_createMessage)
+    ..aOS(14, _omitFieldNames ? '' : 'held')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -770,6 +793,16 @@ class Snapshot extends $pb.GeneratedMessage {
   void clearIdle() => $_clearField(13);
   @$pb.TagNumber(13)
   IdleBoundary ensureIdle() => $_ensure(12);
+
+  /// Why the next track is waiting for its player to come back; empty when it isn't.
+  @$pb.TagNumber(14)
+  $core.String get held => $_getSZ(13);
+  @$pb.TagNumber(14)
+  set held($core.String value) => $_setString(13, value);
+  @$pb.TagNumber(14)
+  $core.bool hasHeld() => $_has(13);
+  @$pb.TagNumber(14)
+  void clearHeld() => $_clearField(14);
 }
 
 /// Where the stream went idle and how its last entry left, for listeners who hear it late.
@@ -2599,6 +2632,64 @@ class StallChanged extends $pb.GeneratedMessage {
   $core.bool hasAtStreamPosMs() => $_has(2);
   @$pb.TagNumber(3)
   void clearAtStreamPosMs() => $_clearField(3);
+}
+
+/// Empty reason: the queue no longer waits.
+class HeldChanged extends $pb.GeneratedMessage {
+  factory HeldChanged({
+    $core.String? reason,
+  }) {
+    final result = HeldChanged._();
+    if (reason != null) result.reason = reason;
+    return result;
+  }
+
+  HeldChanged._();
+
+  factory HeldChanged.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      HeldChanged()..mergeFromBuffer(data, registry);
+  factory HeldChanged.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      HeldChanged()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'HeldChanged',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: HeldChanged.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'reason')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  HeldChanged clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  HeldChanged copyWith(void Function(HeldChanged) updates) =>
+      super.copyWith((message) => updates(message as HeldChanged))
+          as HeldChanged;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use HeldChanged() / HeldChanged.new instead')
+  static HeldChanged create() => HeldChanged._();
+  static $pb.GeneratedMessage $_createMessage() => HeldChanged._();
+  @$core.override
+  HeldChanged createEmptyInstance() => HeldChanged._();
+  @$core.pragma('dart2js:noInline')
+  static HeldChanged getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<HeldChanged>(
+          HeldChanged.$_createMessage);
+  static HeldChanged? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get reason => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set reason($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasReason() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearReason() => $_clearField(1);
 }
 
 /// At stream position at_stream_pos_ms the item had played elapsed_ms, and advances with the stream while running.

@@ -383,6 +383,7 @@ void main() {
             paused: true,
             volume: 0,
             stalled: true,
+            held: 'device offline',
             bans: [BanInfo(target: user('bob'))],
           ),
         ),
@@ -390,6 +391,7 @@ void main() {
       expect(s.paused, isTrue);
       expect(s.volume, 0);
       expect(s.stalled, isTrue);
+      expect(s.held, 'device offline');
       expect(s.bans.single.target.userId, 'bob');
       final legacy = applyEvent(
         RoomState(roomId: room),
@@ -435,6 +437,18 @@ void main() {
       expect(s.bans.single.untilUnixMs, Int64(99));
       expect(s.seq, Int64(12));
       expect(s.pausedBy, 'amy');
+    });
+
+    test('a hold is shown until it ends', () {
+      Event held(int seq, String reason) => Event(
+        roomId: room,
+        seq: Int64(seq),
+        heldChanged: HeldChanged(reason: reason),
+      );
+      var s = applyEvent(seeded([]), held(6, 'device offline'));
+      expect(s.held, 'device offline');
+      s = applyEvent(s, held(7, ''));
+      expect(s.held, isEmpty);
     });
 
     test('pausedBy follows the live pause and a snapshot clears it', () {
