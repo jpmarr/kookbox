@@ -44,6 +44,7 @@ func (s *sourceSearcher) Browse(ctx context.Context, p auth.Principal, roomSlug 
 	if filter == kookboxv1.SearchFilter_SEARCH_FILTER_RECENTLY_ADDED {
 		req.AddedSince = s.clock().Add(-recentlyAdded)
 	}
+	req.Within = libraryWithin(s.limit(roomSlug))
 	size := clampSize(int(q.GetLimit()), defaultBrowsePage, maxBrowsePage)
 	res, err := s.lib.BrowseLibrary(ctx, req, source.Page{Offset: int(q.GetOffset()), Limit: size})
 	if err != nil {

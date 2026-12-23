@@ -182,7 +182,7 @@ func (m *memStore) inSeason(id int64, s Season) bool {
 	held := false
 	for _, t := range m.tags[id] {
 		if m.seasonal[t] {
-			if slices.Contains(s.Tags, t) {
+			if slices.Contains(s.Tags, t) || slices.Contains(s.Filter.Only, t) {
 				return true
 			}
 			held = true
@@ -210,7 +210,7 @@ func (m *memStore) pick(opts DrawOpts, now time.Time, only []string) (int64, boo
 		if c == m.cycle && !m.drawn[id] && m.reserve[id] == 0 && m.live(id) && !m.queued(id) && !m.banned(id, now) &&
 			(opts.ExcludeArtist == 0 || m.tracks[id].ArtistID != opts.ExcludeArtist) && !slices.Contains(opts.ExcludeTracks, id) && !slices.Contains(opts.Avoid, id) &&
 			!slices.Contains(opts.SkipSources, m.tracks[id].Source) &&
-			m.inSeason(id, opts.Season) && m.passes(id) && (only == nil || m.tagged(id, only)) {
+			m.inSeason(id, opts.Season) && m.passes(id, opts.Season) && (only == nil || m.tagged(id, only)) {
 			ids = append(ids, id)
 		}
 	}
@@ -237,7 +237,7 @@ func (m *memStore) Draw(_ context.Context, _ int64, opts DrawOpts, now time.Time
 	}
 	live := false
 	for id, c := range m.bag {
-		if c == m.cycle && m.live(id) && !m.banned(id, now) && m.inSeason(id, opts.Season) && m.passes(id) &&
+		if c == m.cycle && m.live(id) && !m.banned(id, now) && m.inSeason(id, opts.Season) && m.passes(id, opts.Season) &&
 			!slices.Contains(opts.SkipSources, m.tracks[id].Source) {
 			if m.reserve[id] != 0 || m.queued(id) {
 				continue
@@ -938,6 +938,11 @@ func (m *memStore) PutEvent(_ context.Context, _ int64, e StoredEvent, _ string,
 	if m.eventErr != nil {
 		return m.eventErr
 	}
+	for _, t := range slices.Concat(e.Limit.Filter.Only, e.Limit.Filter.Never) {
+		if m.known != nil && !m.known[t] {
+			return ErrUnknownTag{Tag: t}
+		}
+	}
 	e.Managed = false
 	m.events = slices.DeleteFunc(m.events, func(x StoredEvent) bool { return x.ID == e.ID })
 	m.events = append(m.events, e)
@@ -979,15 +984,29 @@ func (m *memStore) Unfit(_ context.Context, _ int64, ids []int64, s Season) (out
 		if !m.inSeason(id, s) {
 			out = append(out, id)
 		}
-		if !m.passes(id) {
+		if !m.passes(id, s) {
 			filtered = append(filtered, id)
 		}
 	}
 	return out, filtered, nil
 }
 
-func (m *memStore) passes(id int64) bool {
-	return (len(m.filter.Only) == 0 || m.tagged(id, m.filter.Only)) && !m.tagged(id, m.filter.Never)
+func (m *memStore) passes(id int64, s Season) bool {
+	f := m.filter
+	if len(s.Filter.Only) > 0 {
+		f.Only = s.Filter.Only
+	}
+	return m.fits(id, f) && !m.tagged(id, s.Filter.Never)
+}
+
+func (m *memStore) fits(id int64, f TagFilter) bool {
+	return (len(f.Only) == 0 || m.tagged(id, f.Only)) && !m.tagged(id, f.Never)
+}
+
+func (m *memStore) Outside(_ context.Context, ids []int64, f TagFilter) ([]int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.DeleteFunc(slices.Clone(ids), func(id int64) bool { return m.fits(id, f) }), nil
 }
 
 func (m *memStore) TagFilter(context.Context, int64) (TagFilter, error) {
@@ -1019,7 +1038,7 @@ func (m *memStore) FilterMatches(_ context.Context, _ int64, s Season, skip []st
 	defer m.mu.Unlock()
 	n := 0
 	for id, t := range m.tracks {
-		if m.live(id) && !m.banned(id, now) && m.inSeason(id, s) && m.passes(id) && !slices.Contains(skip, t.Source) {
+		if m.live(id) && !m.banned(id, now) && m.inSeason(id, s) && m.passes(id, s) && !slices.Contains(skip, t.Source) {
 			n++
 		}
 	}

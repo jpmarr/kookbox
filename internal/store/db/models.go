@@ -211,26 +211,25 @@ type Room struct {
 }
 
 type RoomEvent struct {
-	RoomID      int64
-	ID          string
-	Name        string
-	Priority    int64
-	Enabled     int64
-	Patch       string
-	Fx          string
-	SeasonTags  string
-	SeasonShare int64
-	StartsAt    sql.NullInt64
-	EndsAt      sql.NullInt64
-	StartMd     sql.NullInt64
-	EndMd       sql.NullInt64
-	UpdatedAt   int64
-	UpdatedBy   sql.NullString
-}
-
-type RoomFilteredTrack struct {
-	RoomID  int64
-	TrackID int64
+	RoomID            int64
+	ID                string
+	Name              string
+	Priority          int64
+	Enabled           int64
+	Patch             string
+	Fx                string
+	SeasonTags        string
+	SeasonShare       int64
+	StartsAt          sql.NullInt64
+	EndsAt            sql.NullInt64
+	StartMd           sql.NullInt64
+	EndMd             sql.NullInt64
+	UpdatedAt         int64
+	UpdatedBy         sql.NullString
+	OnlyTags          string
+	NeverTags         string
+	LimitLibrary      int64
+	LibrarySearchOnly int64
 }
 
 type RoomJoinSetting struct {

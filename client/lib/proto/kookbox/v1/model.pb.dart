@@ -1119,6 +1119,7 @@ class ResolvedTheme extends $pb.GeneratedMessage {
     $core.Iterable<$core.String>? fx,
     $core.String? activeEventId,
     $core.String? roomTokensJson,
+    LibraryLimit? libraryLimit,
   }) {
     final result = ResolvedTheme._();
     if (skinId != null) result.skinId = skinId;
@@ -1126,6 +1127,7 @@ class ResolvedTheme extends $pb.GeneratedMessage {
     if (fx != null) result.fx.addAll(fx);
     if (activeEventId != null) result.activeEventId = activeEventId;
     if (roomTokensJson != null) result.roomTokensJson = roomTokensJson;
+    if (libraryLimit != null) result.libraryLimit = libraryLimit;
     return result;
   }
 
@@ -1153,6 +1155,8 @@ class ResolvedTheme extends $pb.GeneratedMessage {
     ..pPS(3, _omitFieldNames ? '' : 'fx')
     ..aOS(4, _omitFieldNames ? '' : 'activeEventId')
     ..aOS(5, _omitFieldNames ? '' : 'roomTokensJson')
+    ..aOM<LibraryLimit>(6, _omitFieldNames ? '' : 'libraryLimit',
+        subBuilder: LibraryLimit.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1209,6 +1213,101 @@ class ResolvedTheme extends $pb.GeneratedMessage {
   $core.bool hasRoomTokensJson() => $_has(4);
   @$pb.TagNumber(5)
   void clearRoomTokensJson() => $_clearField(5);
+
+  /// How active events limit what may be requested; unset: no limit.
+  @$pb.TagNumber(6)
+  LibraryLimit get libraryLimit => $_getN(5);
+  @$pb.TagNumber(6)
+  set libraryLimit(LibraryLimit value) => $_setField(6, value);
+  @$pb.TagNumber(6)
+  $core.bool hasLibraryLimit() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearLibraryLimit() => $_clearField(6);
+  @$pb.TagNumber(6)
+  LibraryLimit ensureLibraryLimit() => $_ensure(5);
+}
+
+/// Tags are set when the library is limited to them: any of only_tags (when set) and none of never_tags.
+class LibraryLimit extends $pb.GeneratedMessage {
+  factory LibraryLimit({
+    $core.String? eventName,
+    $core.Iterable<$core.String>? onlyTags,
+    $core.Iterable<$core.String>? neverTags,
+    $core.bool? librarySearchOnly,
+  }) {
+    final result = LibraryLimit._();
+    if (eventName != null) result.eventName = eventName;
+    if (onlyTags != null) result.onlyTags.addAll(onlyTags);
+    if (neverTags != null) result.neverTags.addAll(neverTags);
+    if (librarySearchOnly != null) result.librarySearchOnly = librarySearchOnly;
+    return result;
+  }
+
+  LibraryLimit._();
+
+  factory LibraryLimit.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      LibraryLimit()..mergeFromBuffer(data, registry);
+  factory LibraryLimit.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      LibraryLimit()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'LibraryLimit',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: LibraryLimit.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'eventName')
+    ..pPS(2, _omitFieldNames ? '' : 'onlyTags')
+    ..pPS(3, _omitFieldNames ? '' : 'neverTags')
+    ..aOB(4, _omitFieldNames ? '' : 'librarySearchOnly')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LibraryLimit clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LibraryLimit copyWith(void Function(LibraryLimit) updates) =>
+      super.copyWith((message) => updates(message as LibraryLimit))
+          as LibraryLimit;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use LibraryLimit() / LibraryLimit.new instead')
+  static LibraryLimit create() => LibraryLimit._();
+  static $pb.GeneratedMessage $_createMessage() => LibraryLimit._();
+  @$core.override
+  LibraryLimit createEmptyInstance() => LibraryLimit._();
+  @$core.pragma('dart2js:noInline')
+  static LibraryLimit getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<LibraryLimit>(
+          LibraryLimit.$_createMessage);
+  static LibraryLimit? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get eventName => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set eventName($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasEventName() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearEventName() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $pb.PbList<$core.String> get onlyTags => $_getList(1);
+
+  @$pb.TagNumber(3)
+  $pb.PbList<$core.String> get neverTags => $_getList(2);
+
+  /// Only the library is searched, and tracks outside it can't be requested.
+  @$pb.TagNumber(4)
+  $core.bool get librarySearchOnly => $_getBF(3);
+  @$pb.TagNumber(4)
+  set librarySearchOnly($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasLibrarySearchOnly() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearLibrarySearchOnly() => $_clearField(4);
 }
 
 /// A day each year; February 29 is not allowed.
@@ -1452,7 +1551,10 @@ enum RoomEvent_Schedule { once, yearly, notSet }
 
 /// An event overlay. While active, patch_json overrides room tokens (higher priority wins), fx are added, and
 /// tracks held back by a seasonal library tag join the filler when season_tags names it; season_share (0-100) is how
-/// often a filler draw prefers tracks carrying any of season_tags.
+/// often a filler draw prefers tracks carrying any of season_tags. only_tags, when set, replaces the room's own Only
+/// filler tags and never_tags adds to its Never tags; limit_library applies both lists to the library and requests too.
+/// The highest-priority active event with either list supplies both and limit_library; library_search_only holds while
+/// any active event sets it.
 class RoomEvent extends $pb.GeneratedMessage {
   factory RoomEvent({
     $core.String? id,
@@ -1465,6 +1567,10 @@ class RoomEvent extends $pb.GeneratedMessage {
     $core.int? seasonShare,
     EventSpan? once,
     YearlyWindow? yearly,
+    $core.Iterable<$core.String>? onlyTags,
+    $core.Iterable<$core.String>? neverTags,
+    $core.bool? limitLibrary,
+    $core.bool? librarySearchOnly,
   }) {
     final result = RoomEvent._();
     if (id != null) result.id = id;
@@ -1477,6 +1583,10 @@ class RoomEvent extends $pb.GeneratedMessage {
     if (seasonShare != null) result.seasonShare = seasonShare;
     if (once != null) result.once = once;
     if (yearly != null) result.yearly = yearly;
+    if (onlyTags != null) result.onlyTags.addAll(onlyTags);
+    if (neverTags != null) result.neverTags.addAll(neverTags);
+    if (limitLibrary != null) result.limitLibrary = limitLibrary;
+    if (librarySearchOnly != null) result.librarySearchOnly = librarySearchOnly;
     return result;
   }
 
@@ -1513,6 +1623,10 @@ class RoomEvent extends $pb.GeneratedMessage {
         subBuilder: EventSpan.$_createMessage)
     ..aOM<YearlyWindow>(10, _omitFieldNames ? '' : 'yearly',
         subBuilder: YearlyWindow.$_createMessage)
+    ..pPS(11, _omitFieldNames ? '' : 'onlyTags')
+    ..pPS(12, _omitFieldNames ? '' : 'neverTags')
+    ..aOB(13, _omitFieldNames ? '' : 'limitLibrary')
+    ..aOB(14, _omitFieldNames ? '' : 'librarySearchOnly')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1624,6 +1738,30 @@ class RoomEvent extends $pb.GeneratedMessage {
   void clearYearly() => $_clearField(10);
   @$pb.TagNumber(10)
   YearlyWindow ensureYearly() => $_ensure(9);
+
+  @$pb.TagNumber(11)
+  $pb.PbList<$core.String> get onlyTags => $_getList(10);
+
+  @$pb.TagNumber(12)
+  $pb.PbList<$core.String> get neverTags => $_getList(11);
+
+  @$pb.TagNumber(13)
+  $core.bool get limitLibrary => $_getBF(12);
+  @$pb.TagNumber(13)
+  set limitLibrary($core.bool value) => $_setBool(12, value);
+  @$pb.TagNumber(13)
+  $core.bool hasLimitLibrary() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearLimitLibrary() => $_clearField(13);
+
+  @$pb.TagNumber(14)
+  $core.bool get librarySearchOnly => $_getBF(13);
+  @$pb.TagNumber(14)
+  set librarySearchOnly($core.bool value) => $_setBool(13, value);
+  @$pb.TagNumber(14)
+  $core.bool hasLibrarySearchOnly() => $_has(13);
+  @$pb.TagNumber(14)
+  void clearLibrarySearchOnly() => $_clearField(14);
 }
 
 /// Deprecated: seasonal tracks are library tags marked seasonal; SetTrackSeasons is rejected.

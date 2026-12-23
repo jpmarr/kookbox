@@ -1060,8 +1060,10 @@ type ResolvedTheme struct {
 	Fx             []string               `protobuf:"bytes,3,rep,name=fx,proto3" json:"fx,omitempty"`
 	ActiveEventId  string                 `protobuf:"bytes,4,opt,name=active_event_id,json=activeEventId,proto3" json:"active_event_id,omitempty"`
 	RoomTokensJson string                 `protobuf:"bytes,5,opt,name=room_tokens_json,json=roomTokensJson,proto3" json:"room_tokens_json,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// How active events limit what may be requested; unset: no limit.
+	LibraryLimit  *LibraryLimit `protobuf:"bytes,6,opt,name=library_limit,json=libraryLimit,proto3" json:"library_limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ResolvedTheme) Reset() {
@@ -1129,6 +1131,83 @@ func (x *ResolvedTheme) GetRoomTokensJson() string {
 	return ""
 }
 
+func (x *ResolvedTheme) GetLibraryLimit() *LibraryLimit {
+	if x != nil {
+		return x.LibraryLimit
+	}
+	return nil
+}
+
+// Tags are set when the library is limited to them: any of only_tags (when set) and none of never_tags.
+type LibraryLimit struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	EventName string                 `protobuf:"bytes,1,opt,name=event_name,json=eventName,proto3" json:"event_name,omitempty"`
+	OnlyTags  []string               `protobuf:"bytes,2,rep,name=only_tags,json=onlyTags,proto3" json:"only_tags,omitempty"`
+	NeverTags []string               `protobuf:"bytes,3,rep,name=never_tags,json=neverTags,proto3" json:"never_tags,omitempty"`
+	// Only the library is searched, and tracks outside it can't be requested.
+	LibrarySearchOnly bool `protobuf:"varint,4,opt,name=library_search_only,json=librarySearchOnly,proto3" json:"library_search_only,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *LibraryLimit) Reset() {
+	*x = LibraryLimit{}
+	mi := &file_kookbox_v1_model_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LibraryLimit) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LibraryLimit) ProtoMessage() {}
+
+func (x *LibraryLimit) ProtoReflect() protoreflect.Message {
+	mi := &file_kookbox_v1_model_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LibraryLimit.ProtoReflect.Descriptor instead.
+func (*LibraryLimit) Descriptor() ([]byte, []int) {
+	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *LibraryLimit) GetEventName() string {
+	if x != nil {
+		return x.EventName
+	}
+	return ""
+}
+
+func (x *LibraryLimit) GetOnlyTags() []string {
+	if x != nil {
+		return x.OnlyTags
+	}
+	return nil
+}
+
+func (x *LibraryLimit) GetNeverTags() []string {
+	if x != nil {
+		return x.NeverTags
+	}
+	return nil
+}
+
+func (x *LibraryLimit) GetLibrarySearchOnly() bool {
+	if x != nil {
+		return x.LibrarySearchOnly
+	}
+	return false
+}
+
 // A day each year; February 29 is not allowed.
 type MonthDay struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1140,7 +1219,7 @@ type MonthDay struct {
 
 func (x *MonthDay) Reset() {
 	*x = MonthDay{}
-	mi := &file_kookbox_v1_model_proto_msgTypes[11]
+	mi := &file_kookbox_v1_model_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1152,7 +1231,7 @@ func (x *MonthDay) String() string {
 func (*MonthDay) ProtoMessage() {}
 
 func (x *MonthDay) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_model_proto_msgTypes[11]
+	mi := &file_kookbox_v1_model_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1165,7 +1244,7 @@ func (x *MonthDay) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MonthDay.ProtoReflect.Descriptor instead.
 func (*MonthDay) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{11}
+	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *MonthDay) GetMonth() uint32 {
@@ -1193,7 +1272,7 @@ type YearlyWindow struct {
 
 func (x *YearlyWindow) Reset() {
 	*x = YearlyWindow{}
-	mi := &file_kookbox_v1_model_proto_msgTypes[12]
+	mi := &file_kookbox_v1_model_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1205,7 +1284,7 @@ func (x *YearlyWindow) String() string {
 func (*YearlyWindow) ProtoMessage() {}
 
 func (x *YearlyWindow) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_model_proto_msgTypes[12]
+	mi := &file_kookbox_v1_model_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1218,7 +1297,7 @@ func (x *YearlyWindow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use YearlyWindow.ProtoReflect.Descriptor instead.
 func (*YearlyWindow) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{12}
+	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *YearlyWindow) GetStart() *MonthDay {
@@ -1249,7 +1328,7 @@ type EventSpan struct {
 
 func (x *EventSpan) Reset() {
 	*x = EventSpan{}
-	mi := &file_kookbox_v1_model_proto_msgTypes[13]
+	mi := &file_kookbox_v1_model_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1261,7 +1340,7 @@ func (x *EventSpan) String() string {
 func (*EventSpan) ProtoMessage() {}
 
 func (x *EventSpan) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_model_proto_msgTypes[13]
+	mi := &file_kookbox_v1_model_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1274,7 +1353,7 @@ func (x *EventSpan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EventSpan.ProtoReflect.Descriptor instead.
 func (*EventSpan) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{13}
+	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *EventSpan) GetStartsAtUnixMs() int64 {
@@ -1307,7 +1386,10 @@ func (x *EventSpan) GetEndsLocal() string {
 
 // An event overlay. While active, patch_json overrides room tokens (higher priority wins), fx are added, and
 // tracks held back by a seasonal library tag join the filler when season_tags names it; season_share (0-100) is how
-// often a filler draw prefers tracks carrying any of season_tags.
+// often a filler draw prefers tracks carrying any of season_tags. only_tags, when set, replaces the room's own Only
+// filler tags and never_tags adds to its Never tags; limit_library applies both lists to the library and requests too.
+// The highest-priority active event with either list supplies both and limit_library; library_search_only holds while
+// any active event sets it.
 type RoomEvent struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	Id          string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -1322,14 +1404,18 @@ type RoomEvent struct {
 	//
 	//	*RoomEvent_Once
 	//	*RoomEvent_Yearly
-	Schedule      isRoomEvent_Schedule `protobuf_oneof:"schedule"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Schedule          isRoomEvent_Schedule `protobuf_oneof:"schedule"`
+	OnlyTags          []string             `protobuf:"bytes,11,rep,name=only_tags,json=onlyTags,proto3" json:"only_tags,omitempty"`
+	NeverTags         []string             `protobuf:"bytes,12,rep,name=never_tags,json=neverTags,proto3" json:"never_tags,omitempty"`
+	LimitLibrary      bool                 `protobuf:"varint,13,opt,name=limit_library,json=limitLibrary,proto3" json:"limit_library,omitempty"`
+	LibrarySearchOnly bool                 `protobuf:"varint,14,opt,name=library_search_only,json=librarySearchOnly,proto3" json:"library_search_only,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *RoomEvent) Reset() {
 	*x = RoomEvent{}
-	mi := &file_kookbox_v1_model_proto_msgTypes[14]
+	mi := &file_kookbox_v1_model_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1341,7 +1427,7 @@ func (x *RoomEvent) String() string {
 func (*RoomEvent) ProtoMessage() {}
 
 func (x *RoomEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_model_proto_msgTypes[14]
+	mi := &file_kookbox_v1_model_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1354,7 +1440,7 @@ func (x *RoomEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoomEvent.ProtoReflect.Descriptor instead.
 func (*RoomEvent) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{14}
+	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *RoomEvent) GetId() string {
@@ -1438,6 +1524,34 @@ func (x *RoomEvent) GetYearly() *YearlyWindow {
 	return nil
 }
 
+func (x *RoomEvent) GetOnlyTags() []string {
+	if x != nil {
+		return x.OnlyTags
+	}
+	return nil
+}
+
+func (x *RoomEvent) GetNeverTags() []string {
+	if x != nil {
+		return x.NeverTags
+	}
+	return nil
+}
+
+func (x *RoomEvent) GetLimitLibrary() bool {
+	if x != nil {
+		return x.LimitLibrary
+	}
+	return false
+}
+
+func (x *RoomEvent) GetLibrarySearchOnly() bool {
+	if x != nil {
+		return x.LibrarySearchOnly
+	}
+	return false
+}
+
 type isRoomEvent_Schedule interface {
 	isRoomEvent_Schedule()
 }
@@ -1465,7 +1579,7 @@ type TrackSeason struct {
 
 func (x *TrackSeason) Reset() {
 	*x = TrackSeason{}
-	mi := &file_kookbox_v1_model_proto_msgTypes[15]
+	mi := &file_kookbox_v1_model_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1477,7 +1591,7 @@ func (x *TrackSeason) String() string {
 func (*TrackSeason) ProtoMessage() {}
 
 func (x *TrackSeason) ProtoReflect() protoreflect.Message {
-	mi := &file_kookbox_v1_model_proto_msgTypes[15]
+	mi := &file_kookbox_v1_model_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1490,7 +1604,7 @@ func (x *TrackSeason) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrackSeason.ProtoReflect.Descriptor instead.
 func (*TrackSeason) Descriptor() ([]byte, []int) {
-	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{15}
+	return file_kookbox_v1_model_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *TrackSeason) GetTag() string {
@@ -1602,16 +1716,24 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"\x06number\x18\x02 \x01(\x01H\x00R\x06number\x12\x18\n" +
 	"\x06choice\x18\x03 \x01(\tH\x00R\x06choice\x12\x14\n" +
 	"\x04flag\x18\x04 \x01(\bH\x00R\x04flagB\a\n" +
-	"\x05value\"\x9c\x02\n" +
+	"\x05value\"\xdb\x02\n" +
 	"\rResolvedTheme\x12\x17\n" +
 	"\askin_id\x18\x01 \x01(\tR\x06skinId\x12=\n" +
 	"\x06tokens\x18\x02 \x03(\v2%.kookbox.v1.ResolvedTheme.TokensEntryR\x06tokens\x12\x0e\n" +
 	"\x02fx\x18\x03 \x03(\tR\x02fx\x12&\n" +
 	"\x0factive_event_id\x18\x04 \x01(\tR\ractiveEventId\x12(\n" +
-	"\x10room_tokens_json\x18\x05 \x01(\tR\x0eroomTokensJson\x1aQ\n" +
+	"\x10room_tokens_json\x18\x05 \x01(\tR\x0eroomTokensJson\x12=\n" +
+	"\rlibrary_limit\x18\x06 \x01(\v2\x18.kookbox.v1.LibraryLimitR\flibraryLimit\x1aQ\n" +
 	"\vTokensEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
-	"\x05value\x18\x02 \x01(\v2\x16.kookbox.v1.TokenValueR\x05value:\x028\x01\"2\n" +
+	"\x05value\x18\x02 \x01(\v2\x16.kookbox.v1.TokenValueR\x05value:\x028\x01\"\x99\x01\n" +
+	"\fLibraryLimit\x12\x1d\n" +
+	"\n" +
+	"event_name\x18\x01 \x01(\tR\teventName\x12\x1b\n" +
+	"\tonly_tags\x18\x02 \x03(\tR\bonlyTags\x12\x1d\n" +
+	"\n" +
+	"never_tags\x18\x03 \x03(\tR\tneverTags\x12.\n" +
+	"\x13library_search_only\x18\x04 \x01(\bR\x11librarySearchOnly\"2\n" +
 	"\bMonthDay\x12\x14\n" +
 	"\x05month\x18\x01 \x01(\rR\x05month\x12\x10\n" +
 	"\x03day\x18\x02 \x01(\rR\x03day\"b\n" +
@@ -1623,7 +1745,7 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"\x0fends_at_unix_ms\x18\x02 \x01(\x03R\fendsAtUnixMs\x12!\n" +
 	"\fstarts_local\x18\x03 \x01(\tR\vstartsLocal\x12\x1d\n" +
 	"\n" +
-	"ends_local\x18\x04 \x01(\tR\tendsLocal\"\xc5\x02\n" +
+	"ends_local\x18\x04 \x01(\tR\tendsLocal\"\xd6\x03\n" +
 	"\tRoomEvent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
@@ -1637,7 +1759,12 @@ const file_kookbox_v1_model_proto_rawDesc = "" +
 	"\fseason_share\x18\b \x01(\rR\vseasonShare\x12+\n" +
 	"\x04once\x18\t \x01(\v2\x15.kookbox.v1.EventSpanH\x00R\x04once\x122\n" +
 	"\x06yearly\x18\n" +
-	" \x01(\v2\x18.kookbox.v1.YearlyWindowH\x00R\x06yearlyB\n" +
+	" \x01(\v2\x18.kookbox.v1.YearlyWindowH\x00R\x06yearly\x12\x1b\n" +
+	"\tonly_tags\x18\v \x03(\tR\bonlyTags\x12\x1d\n" +
+	"\n" +
+	"never_tags\x18\f \x03(\tR\tneverTags\x12#\n" +
+	"\rlimit_library\x18\r \x01(\bR\flimitLibrary\x12.\n" +
+	"\x13library_search_only\x18\x0e \x01(\bR\x11librarySearchOnlyB\n" +
 	"\n" +
 	"\bschedule\"Q\n" +
 	"\vTrackSeason\x12\x10\n" +
@@ -1676,7 +1803,7 @@ func file_kookbox_v1_model_proto_rawDescGZIP() []byte {
 }
 
 var file_kookbox_v1_model_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_kookbox_v1_model_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_kookbox_v1_model_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_kookbox_v1_model_proto_goTypes = []any{
 	(VoteChoice)(0),       // 0: kookbox.v1.VoteChoice
 	(PollOutcome)(0),      // 1: kookbox.v1.PollOutcome
@@ -1692,12 +1819,13 @@ var file_kookbox_v1_model_proto_goTypes = []any{
 	(*PolicyRule)(nil),    // 11: kookbox.v1.PolicyRule
 	(*TokenValue)(nil),    // 12: kookbox.v1.TokenValue
 	(*ResolvedTheme)(nil), // 13: kookbox.v1.ResolvedTheme
-	(*MonthDay)(nil),      // 14: kookbox.v1.MonthDay
-	(*YearlyWindow)(nil),  // 15: kookbox.v1.YearlyWindow
-	(*EventSpan)(nil),     // 16: kookbox.v1.EventSpan
-	(*RoomEvent)(nil),     // 17: kookbox.v1.RoomEvent
-	(*TrackSeason)(nil),   // 18: kookbox.v1.TrackSeason
-	nil,                   // 19: kookbox.v1.ResolvedTheme.TokensEntry
+	(*LibraryLimit)(nil),  // 14: kookbox.v1.LibraryLimit
+	(*MonthDay)(nil),      // 15: kookbox.v1.MonthDay
+	(*YearlyWindow)(nil),  // 16: kookbox.v1.YearlyWindow
+	(*EventSpan)(nil),     // 17: kookbox.v1.EventSpan
+	(*RoomEvent)(nil),     // 18: kookbox.v1.RoomEvent
+	(*TrackSeason)(nil),   // 19: kookbox.v1.TrackSeason
+	nil,                   // 20: kookbox.v1.ResolvedTheme.TokensEntry
 }
 var file_kookbox_v1_model_proto_depIdxs = []int32{
 	3,  // 0: kookbox.v1.Track.ref:type_name -> kookbox.v1.TrackRef
@@ -1708,18 +1836,19 @@ var file_kookbox_v1_model_proto_depIdxs = []int32{
 	8,  // 5: kookbox.v1.BanInfo.target:type_name -> kookbox.v1.BanTarget
 	11, // 6: kookbox.v1.PolicySpec.rules:type_name -> kookbox.v1.PolicyRule
 	2,  // 7: kookbox.v1.PolicyRule.days:type_name -> kookbox.v1.Weekday
-	19, // 8: kookbox.v1.ResolvedTheme.tokens:type_name -> kookbox.v1.ResolvedTheme.TokensEntry
-	14, // 9: kookbox.v1.YearlyWindow.start:type_name -> kookbox.v1.MonthDay
-	14, // 10: kookbox.v1.YearlyWindow.end:type_name -> kookbox.v1.MonthDay
-	16, // 11: kookbox.v1.RoomEvent.once:type_name -> kookbox.v1.EventSpan
-	15, // 12: kookbox.v1.RoomEvent.yearly:type_name -> kookbox.v1.YearlyWindow
-	15, // 13: kookbox.v1.TrackSeason.window:type_name -> kookbox.v1.YearlyWindow
-	12, // 14: kookbox.v1.ResolvedTheme.TokensEntry.value:type_name -> kookbox.v1.TokenValue
-	15, // [15:15] is the sub-list for method output_type
-	15, // [15:15] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	20, // 8: kookbox.v1.ResolvedTheme.tokens:type_name -> kookbox.v1.ResolvedTheme.TokensEntry
+	14, // 9: kookbox.v1.ResolvedTheme.library_limit:type_name -> kookbox.v1.LibraryLimit
+	15, // 10: kookbox.v1.YearlyWindow.start:type_name -> kookbox.v1.MonthDay
+	15, // 11: kookbox.v1.YearlyWindow.end:type_name -> kookbox.v1.MonthDay
+	17, // 12: kookbox.v1.RoomEvent.once:type_name -> kookbox.v1.EventSpan
+	16, // 13: kookbox.v1.RoomEvent.yearly:type_name -> kookbox.v1.YearlyWindow
+	16, // 14: kookbox.v1.TrackSeason.window:type_name -> kookbox.v1.YearlyWindow
+	12, // 15: kookbox.v1.ResolvedTheme.TokensEntry.value:type_name -> kookbox.v1.TokenValue
+	16, // [16:16] is the sub-list for method output_type
+	16, // [16:16] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_kookbox_v1_model_proto_init() }
@@ -1741,7 +1870,7 @@ func file_kookbox_v1_model_proto_init() {
 		(*TokenValue_Choice)(nil),
 		(*TokenValue_Flag)(nil),
 	}
-	file_kookbox_v1_model_proto_msgTypes[14].OneofWrappers = []any{
+	file_kookbox_v1_model_proto_msgTypes[15].OneofWrappers = []any{
 		(*RoomEvent_Once)(nil),
 		(*RoomEvent_Yearly)(nil),
 	}
@@ -1751,7 +1880,7 @@ func file_kookbox_v1_model_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kookbox_v1_model_proto_rawDesc), len(file_kookbox_v1_model_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   17,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

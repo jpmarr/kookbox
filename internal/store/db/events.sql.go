@@ -30,30 +30,36 @@ func (q *Queries) DeleteRoomEvent(ctx context.Context, arg DeleteRoomEventParams
 const insertRoomEventIfAbsent = `-- name: InsertRoomEventIfAbsent :execrows
 INSERT INTO room_events (
     room_id, id, name, priority, enabled, patch, fx, season_tags, season_share,
+    only_tags, never_tags, limit_library, library_search_only,
     starts_at, ends_at, start_md, end_md, updated_at, updated_by
 ) VALUES (
     ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9,
-    ?10, ?11, ?12, ?13, ?14, ?15
+    ?10, ?11, ?12, ?13,
+    ?14, ?15, ?16, ?17, ?18, ?19
 )
 ON CONFLICT (room_id, id) DO NOTHING
 `
 
 type InsertRoomEventIfAbsentParams struct {
-	RoomID      int64
-	ID          string
-	Name        string
-	Priority    int64
-	Enabled     int64
-	Patch       string
-	Fx          string
-	SeasonTags  string
-	SeasonShare int64
-	StartsAt    sql.NullInt64
-	EndsAt      sql.NullInt64
-	StartMd     sql.NullInt64
-	EndMd       sql.NullInt64
-	UpdatedAt   int64
-	UpdatedBy   sql.NullString
+	RoomID            int64
+	ID                string
+	Name              string
+	Priority          int64
+	Enabled           int64
+	Patch             string
+	Fx                string
+	SeasonTags        string
+	SeasonShare       int64
+	OnlyTags          string
+	NeverTags         string
+	LimitLibrary      int64
+	LibrarySearchOnly int64
+	StartsAt          sql.NullInt64
+	EndsAt            sql.NullInt64
+	StartMd           sql.NullInt64
+	EndMd             sql.NullInt64
+	UpdatedAt         int64
+	UpdatedBy         sql.NullString
 }
 
 func (q *Queries) InsertRoomEventIfAbsent(ctx context.Context, arg InsertRoomEventIfAbsentParams) (int64, error) {
@@ -67,6 +73,10 @@ func (q *Queries) InsertRoomEventIfAbsent(ctx context.Context, arg InsertRoomEve
 		arg.Fx,
 		arg.SeasonTags,
 		arg.SeasonShare,
+		arg.OnlyTags,
+		arg.NeverTags,
+		arg.LimitLibrary,
+		arg.LibrarySearchOnly,
 		arg.StartsAt,
 		arg.EndsAt,
 		arg.StartMd,
@@ -81,13 +91,20 @@ func (q *Queries) InsertRoomEventIfAbsent(ctx context.Context, arg InsertRoomEve
 }
 
 const listAllRoomEventTags = `-- name: ListAllRoomEventTags :many
-SELECT room_id, id, season_tags FROM room_events WHERE season_tags <> '[]'
+SELECT e.room_id, r.name AS room, e.id, e.name, e.season_tags, e.only_tags, e.never_tags
+FROM room_events e JOIN rooms r ON r.id = e.room_id
+WHERE e.season_tags <> '[]' OR e.only_tags <> '[]' OR e.never_tags <> '[]'
+ORDER BY r.name, e.id
 `
 
 type ListAllRoomEventTagsRow struct {
 	RoomID     int64
+	Room       string
 	ID         string
+	Name       string
 	SeasonTags string
+	OnlyTags   string
+	NeverTags  string
 }
 
 func (q *Queries) ListAllRoomEventTags(ctx context.Context) ([]ListAllRoomEventTagsRow, error) {
@@ -99,7 +116,15 @@ func (q *Queries) ListAllRoomEventTags(ctx context.Context) ([]ListAllRoomEventT
 	items := []ListAllRoomEventTagsRow{}
 	for rows.Next() {
 		var i ListAllRoomEventTagsRow
-		if err := rows.Scan(&i.RoomID, &i.ID, &i.SeasonTags); err != nil {
+		if err := rows.Scan(
+			&i.RoomID,
+			&i.Room,
+			&i.ID,
+			&i.Name,
+			&i.SeasonTags,
+			&i.OnlyTags,
+			&i.NeverTags,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -115,25 +140,30 @@ func (q *Queries) ListAllRoomEventTags(ctx context.Context) ([]ListAllRoomEventT
 
 const listRoomEvents = `-- name: ListRoomEvents :many
 SELECT e.id, e.name, e.priority, e.enabled, e.patch, e.fx, e.season_tags, e.season_share,
+    e.only_tags, e.never_tags, e.limit_library, e.library_search_only,
     e.starts_at, e.ends_at, e.start_md, e.end_md, CAST(COALESCE(p.managed, 0) AS INTEGER) AS managed
 FROM room_events e LEFT JOIN room_packs p ON p.room_id = e.room_id AND p.pack = e.id
 WHERE e.room_id = ? ORDER BY e.id
 `
 
 type ListRoomEventsRow struct {
-	ID          string
-	Name        string
-	Priority    int64
-	Enabled     int64
-	Patch       string
-	Fx          string
-	SeasonTags  string
-	SeasonShare int64
-	StartsAt    sql.NullInt64
-	EndsAt      sql.NullInt64
-	StartMd     sql.NullInt64
-	EndMd       sql.NullInt64
-	Managed     int64
+	ID                string
+	Name              string
+	Priority          int64
+	Enabled           int64
+	Patch             string
+	Fx                string
+	SeasonTags        string
+	SeasonShare       int64
+	OnlyTags          string
+	NeverTags         string
+	LimitLibrary      int64
+	LibrarySearchOnly int64
+	StartsAt          sql.NullInt64
+	EndsAt            sql.NullInt64
+	StartMd           sql.NullInt64
+	EndMd             sql.NullInt64
+	Managed           int64
 }
 
 func (q *Queries) ListRoomEvents(ctx context.Context, roomID int64) ([]ListRoomEventsRow, error) {
@@ -154,6 +184,10 @@ func (q *Queries) ListRoomEvents(ctx context.Context, roomID int64) ([]ListRoomE
 			&i.Fx,
 			&i.SeasonTags,
 			&i.SeasonShare,
+			&i.OnlyTags,
+			&i.NeverTags,
+			&i.LimitLibrary,
+			&i.LibrarySearchOnly,
 			&i.StartsAt,
 			&i.EndsAt,
 			&i.StartMd,
@@ -210,18 +244,29 @@ func (q *Queries) SetPackManaged(ctx context.Context, arg SetPackManagedParams) 
 const setRoomEventTags = `-- name: SetRoomEventTags :exec
 UPDATE room_events
 SET season_tags = ?1,
-    season_share = CASE WHEN ?1 = '[]' THEN 0 ELSE season_share END
-WHERE room_id = ?2 AND id = ?3
+    season_share = CASE WHEN ?1 = '[]' THEN 0 ELSE season_share END,
+    only_tags = ?2,
+    never_tags = ?3,
+    limit_library = CASE WHEN ?2 = '[]' AND ?3 = '[]' THEN 0 ELSE limit_library END
+WHERE room_id = ?4 AND id = ?5
 `
 
 type SetRoomEventTagsParams struct {
 	SeasonTags string
+	OnlyTags   string
+	NeverTags  string
 	RoomID     int64
 	ID         string
 }
 
 func (q *Queries) SetRoomEventTags(ctx context.Context, arg SetRoomEventTagsParams) error {
-	_, err := q.db.ExecContext(ctx, setRoomEventTags, arg.SeasonTags, arg.RoomID, arg.ID)
+	_, err := q.db.ExecContext(ctx, setRoomEventTags,
+		arg.SeasonTags,
+		arg.OnlyTags,
+		arg.NeverTags,
+		arg.RoomID,
+		arg.ID,
+	)
 	return err
 }
 
@@ -230,13 +275,17 @@ SELECT CAST(j.value AS INTEGER) AS track_id,
     CAST(EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id WHERE s.track_id = j.value AND g.seasonal = 1)
         AND NOT EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id WHERE s.track_id = j.value AND g.seasonal = 1
             AND g.name IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))) AS INTEGER) AS out_of_season,
-    CAST(EXISTS (SELECT 1 FROM room_filtered_tracks v WHERE v.room_id = ?2 AND v.track_id = j.value) AS INTEGER) AS filtered
-FROM json_each(CAST(?3 AS TEXT)) j
+    CAST((CAST(?2 AS TEXT) <> '[]' AND NOT EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id
+            WHERE s.track_id = j.value AND g.name IN (SELECT value FROM json_each(CAST(?2 AS TEXT)))))
+        OR EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id
+            WHERE s.track_id = j.value AND g.name IN (SELECT value FROM json_each(CAST(?3 AS TEXT)))) AS INTEGER) AS filtered
+FROM json_each(CAST(?4 AS TEXT)) j
 `
 
 type UnfitParams struct {
 	SeasonTags string
-	RoomID     int64
+	OnlyTags   string
+	NeverTags  string
 	Tracks     string
 }
 
@@ -247,7 +296,12 @@ type UnfitRow struct {
 }
 
 func (q *Queries) Unfit(ctx context.Context, arg UnfitParams) ([]UnfitRow, error) {
-	rows, err := q.db.QueryContext(ctx, unfit, arg.SeasonTags, arg.RoomID, arg.Tracks)
+	rows, err := q.db.QueryContext(ctx, unfit,
+		arg.SeasonTags,
+		arg.OnlyTags,
+		arg.NeverTags,
+		arg.Tracks,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -272,34 +326,42 @@ func (q *Queries) Unfit(ctx context.Context, arg UnfitParams) ([]UnfitRow, error
 const upsertRoomEvent = `-- name: UpsertRoomEvent :exec
 INSERT INTO room_events (
     room_id, id, name, priority, enabled, patch, fx, season_tags, season_share,
+    only_tags, never_tags, limit_library, library_search_only,
     starts_at, ends_at, start_md, end_md, updated_at, updated_by
 ) VALUES (
     ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9,
-    ?10, ?11, ?12, ?13, ?14, ?15
+    ?10, ?11, ?12, ?13,
+    ?14, ?15, ?16, ?17, ?18, ?19
 )
 ON CONFLICT (room_id, id) DO UPDATE SET
     name = excluded.name, priority = excluded.priority, enabled = excluded.enabled, patch = excluded.patch,
     fx = excluded.fx, season_tags = excluded.season_tags, season_share = excluded.season_share,
+    only_tags = excluded.only_tags, never_tags = excluded.never_tags, limit_library = excluded.limit_library,
+    library_search_only = excluded.library_search_only,
     starts_at = excluded.starts_at, ends_at = excluded.ends_at, start_md = excluded.start_md, end_md = excluded.end_md,
     updated_at = excluded.updated_at, updated_by = excluded.updated_by
 `
 
 type UpsertRoomEventParams struct {
-	RoomID      int64
-	ID          string
-	Name        string
-	Priority    int64
-	Enabled     int64
-	Patch       string
-	Fx          string
-	SeasonTags  string
-	SeasonShare int64
-	StartsAt    sql.NullInt64
-	EndsAt      sql.NullInt64
-	StartMd     sql.NullInt64
-	EndMd       sql.NullInt64
-	UpdatedAt   int64
-	UpdatedBy   sql.NullString
+	RoomID            int64
+	ID                string
+	Name              string
+	Priority          int64
+	Enabled           int64
+	Patch             string
+	Fx                string
+	SeasonTags        string
+	SeasonShare       int64
+	OnlyTags          string
+	NeverTags         string
+	LimitLibrary      int64
+	LibrarySearchOnly int64
+	StartsAt          sql.NullInt64
+	EndsAt            sql.NullInt64
+	StartMd           sql.NullInt64
+	EndMd             sql.NullInt64
+	UpdatedAt         int64
+	UpdatedBy         sql.NullString
 }
 
 func (q *Queries) UpsertRoomEvent(ctx context.Context, arg UpsertRoomEventParams) error {
@@ -313,6 +375,10 @@ func (q *Queries) UpsertRoomEvent(ctx context.Context, arg UpsertRoomEventParams
 		arg.Fx,
 		arg.SeasonTags,
 		arg.SeasonShare,
+		arg.OnlyTags,
+		arg.NeverTags,
+		arg.LimitLibrary,
+		arg.LibrarySearchOnly,
 		arg.StartsAt,
 		arg.EndsAt,
 		arg.StartMd,

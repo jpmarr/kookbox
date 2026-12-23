@@ -39,6 +39,7 @@ type sourceSearcher struct {
 	access *auth.Access
 	roomID func(ctx context.Context, slug string) (int64, error)
 	users  userLookup
+	limits func(slug string) theme.ActiveLimit
 	cache  *searchCache
 	budget time.Duration
 	now    func() time.Time
@@ -55,11 +56,12 @@ type group struct {
 	offset int
 }
 
-// libFilter narrows a library listing; any part of it keeps the listing to the library.
+// libFilter narrows a library listing; any part of it but within keeps the listing to the library.
 type libFilter struct {
 	filter  kookboxv1.SearchFilter
 	ratings store.Ratings
 	tag     string
+	within  store.TagLimit
 }
 
 func (f libFilter) set() bool {
@@ -94,8 +96,13 @@ func (s *sourceSearcher) Search(ctx context.Context, p auth.Principal, roomSlug 
 	if f.ratings, e = s.ratings(ctx, p, f.filter, q.GetRatedBy()); e != nil {
 		return nil, e
 	}
+	limit := s.limit(roomSlug)
+	f.within = libraryWithin(limit)
 	if merged {
-		return s.merged(ctx, roomSlug, text, f), nil
+		return s.merged(ctx, roomSlug, text, f, limit.SearchOnly), nil
+	}
+	if src := q.GetSource(); limit.SearchOnly && src != "" && src != libraryGroup && src != library.Source {
+		return nil, searchErr(kookboxv1.ErrorCode_ERROR_CODE_DENIED, limit.SearchEvent+" is on: only the library can be searched")
 	}
 	return s.single(ctx, roomSlug, text, f, q)
 }
@@ -170,11 +177,11 @@ func (s *sourceSearcher) playable(ctx context.Context, roomID int64) map[string]
 	return out
 }
 
-func (s *sourceSearcher) merged(ctx context.Context, roomSlug, text string, f libFilter) *kookboxv1.SearchResult {
+func (s *sourceSearcher) merged(ctx context.Context, roomSlug, text string, f libFilter, libraryOnly bool) *kookboxv1.SearchResult {
 	roomID, _ := s.room(ctx, roomSlug, libraryGroup)
 	playable := s.playable(ctx, roomID)
 	order := []string{libraryGroup}
-	if !f.set() && roomID != 0 {
+	if !f.set() && !libraryOnly && roomID != 0 {
 		for _, src := range s.cat.Remote() {
 			if playable[src.ID()] == "" {
 				order = append(order, src.ID())
@@ -232,7 +239,7 @@ func (s *sourceSearcher) search(ctx context.Context, src, text string, f libFilt
 	if src == libraryGroup {
 		size = clampSize(size, defaultSearchPage, maxSearchPage)
 		g.offset = page * size
-		q := local.LibraryQuery{Text: text, Sources: playableSources(playable), Ratings: f.ratings, Tag: f.tag}
+		q := local.LibraryQuery{Text: text, Sources: playableSources(playable), Ratings: f.ratings, Tag: f.tag, Within: f.within}
 		if f.filter == kookboxv1.SearchFilter_SEARCH_FILTER_RECENTLY_ADDED {
 			q.AddedSince = s.clock().Add(-recentlyAdded)
 		}
@@ -261,6 +268,18 @@ func (s *sourceSearcher) search(ctx context.Context, src, text string, f libFilt
 		}
 	}
 	return g
+}
+
+func (s *sourceSearcher) limit(slug string) theme.ActiveLimit {
+	if s.limits == nil {
+		return theme.ActiveLimit{}
+	}
+	return s.limits(slug)
+}
+
+func libraryWithin(l theme.ActiveLimit) store.TagLimit {
+	f := l.LibraryFilter()
+	return store.TagLimit{Only: f.Only, Never: f.Never}
 }
 
 func (s *sourceSearcher) clock() time.Time {

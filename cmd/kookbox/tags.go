@@ -78,6 +78,9 @@ func (t *tagger) done(err error, what string) *kookboxv1.Error {
 func (t *tagger) storeErr(err error, what string) *kookboxv1.Error {
 	var inFilter store.ErrTagInRoomFilter
 	switch {
+	case errors.As(err, &inFilter) && inFilter.Event != "":
+		return searchErr(kookboxv1.ErrorCode_ERROR_CODE_CONFLICT,
+			fmt.Sprintf("the event %q in room %q filters on %q; change that event's music tags first", inFilter.Event, inFilter.Room, inFilter.Tag))
 	case errors.As(err, &inFilter):
 		return searchErr(kookboxv1.ErrorCode_ERROR_CODE_CONFLICT,
 			fmt.Sprintf("room %q filters on %q; change that room's filler tags first", inFilter.Room, inFilter.Tag))

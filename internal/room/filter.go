@@ -13,7 +13,7 @@ import (
 	"github.com/jpmarr/kookbox/internal/theme"
 )
 
-// MaxFilterTags is the most tags each list of a room's tag filter may hold.
+// MaxFilterTags is the most tags each list of a room's or an event's tag filter may hold.
 const MaxFilterTags = 32
 
 const filterDenied = "you can't change this room's filler tags"
@@ -67,7 +67,7 @@ func (r *Room) SetRoomTagFilter(ctx context.Context, p auth.Principal, req *kook
 
 func validFilter(f TagFilter) *kookboxv1.Error {
 	if len(f.Only) > MaxFilterTags || len(f.Never) > MaxFilterTags {
-		return invalidErr("a filler tag list holds at most 32 tags")
+		return invalidErr("a tag list holds at most 32 tags")
 	}
 	all := slices.Concat(f.Only, f.Never)
 	for i, t := range all {
@@ -92,7 +92,7 @@ func (r *Room) getTagFilter(m msgGetTagFilter) {
 		m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
 		return
 	}
-	n, err := r.cfg.Store.FilterMatches(m.ctx, r.cfg.ID, Season{Tags: r.ov.tags}, r.unplayable(m.ctx), time.Now())
+	n, err := r.cfg.Store.FilterMatches(m.ctx, r.cfg.ID, r.season(), r.unplayable(m.ctx), time.Now())
 	if err != nil {
 		r.log.Error("counting tag filter matches", "err", err)
 		m.reply <- rpcError(kookboxv1.ErrorCode_ERROR_CODE_UNAVAILABLE, "room did not answer")
@@ -112,7 +112,7 @@ func (r *Room) setTagFilter(ctx context.Context, m msgSetTagFilter) error {
 		return nil
 	}
 	var unknown ErrUnknownTag
-	old, matching, err := r.cfg.Store.SetTagFilter(m.ctx, r.cfg.ID, m.filter, Season{Tags: r.ov.tags}, r.unplayable(ctx), time.Now())
+	old, matching, err := r.cfg.Store.SetTagFilter(m.ctx, r.cfg.ID, m.filter, r.season(), r.unplayable(ctx), time.Now())
 	switch {
 	case errors.As(err, &unknown):
 		m.reply <- invalidErr("there is no library tag " + unknown.Tag)

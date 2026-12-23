@@ -129,6 +129,16 @@ func (g *Registry) Room(slug string) (gateway.Room, error) {
 	return nil, gateway.ErrNoRoom
 }
 
+// Limit is how active events limit the room's music; an unknown room has none.
+func (g *Registry) Limit(slug string) theme.ActiveLimit {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	if r, ok := g.rooms[slug]; ok {
+		return r.Limit()
+	}
+	return theme.ActiveLimit{}
+}
+
 // LibraryChanged tells every room the library changed.
 func (g *Registry) LibraryChanged() {
 	g.mu.RLock()

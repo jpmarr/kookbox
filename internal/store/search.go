@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -27,7 +28,8 @@ type SearchHit struct {
 	Rating     int
 }
 
-// SearchOpts selects a page of library tracks. Source or Sources narrow it to some sources.
+// SearchOpts selects a page of library tracks. Source or Sources narrow it to some sources,
+// and Within to some tags.
 // With AddedSince set the query may be empty, and hits come newest first. With a rating filter it may also be
 // empty, and hits come most stars first. With a Tag it may be empty too, and hits come by title.
 type SearchOpts struct {
@@ -37,6 +39,7 @@ type SearchOpts struct {
 	AddedSince int64
 	Ratings    Ratings
 	Tag        string
+	Within     TagLimit
 	Limit      int
 	Offset     int
 }
@@ -86,7 +89,7 @@ WHERE t.removed_at IS NULL AND t.admitted = 1
 	}
 	q.WriteString(" LIMIT :limit OFFSET :offset")
 	args := append([]any{sql.Named("match", match), sql.Named("sources", string(srcJSON)), sql.Named("since", opts.AddedSince),
-		sql.Named("limit", opts.Limit), sql.Named("offset", opts.Offset), sql.Named("tag", opts.Tag)}, opts.Ratings.args()...)
+		sql.Named("limit", opts.Limit), sql.Named("offset", opts.Offset), sql.Named("tag", opts.Tag)}, slices.Concat(opts.Within.args(), opts.Ratings.args())...)
 	rows, err := s.DB.QueryContext(ctx, q.String(), args...)
 	if err != nil {
 		return nil, err

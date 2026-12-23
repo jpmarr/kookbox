@@ -135,6 +135,17 @@ message ResolvedTheme {
   repeated string fx = 3;
   string active_event_id = 4;
   string room_tokens_json = 5;
+  // How active events limit what may be requested; unset: no limit.
+  LibraryLimit library_limit = 6;
+}
+
+// Tags are set when the library is limited to them: any of only_tags (when set) and none of never_tags.
+message LibraryLimit {
+  string event_name = 1;
+  repeated string only_tags = 2;
+  repeated string never_tags = 3;
+  // Only the library is searched, and tracks outside it can't be requested.
+  bool library_search_only = 4;
 }
 
 // A day each year; February 29 is not allowed.
@@ -160,7 +171,10 @@ message EventSpan {
 
 // An event overlay. While active, patch_json overrides room tokens (higher priority wins), fx are added, and
 // tracks held back by a seasonal library tag join the filler when season_tags names it; season_share (0-100) is how
-// often a filler draw prefers tracks carrying any of season_tags.
+// often a filler draw prefers tracks carrying any of season_tags. only_tags, when set, replaces the room's own Only
+// filler tags and never_tags adds to its Never tags; limit_library applies both lists to the library and requests too.
+// The highest-priority active event with either list supplies both and limit_library; library_search_only holds while
+// any active event sets it.
 message RoomEvent {
   string id = 1;
   string name = 2;
@@ -174,6 +188,10 @@ message RoomEvent {
     EventSpan once = 9;
     YearlyWindow yearly = 10;
   }
+  repeated string only_tags = 11;
+  repeated string never_tags = 12;
+  bool limit_library = 13;
+  bool library_search_only = 14;
 }
 
 // Deprecated: seasonal tracks are library tags marked seasonal; SetTrackSeasons is rejected.

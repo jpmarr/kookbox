@@ -47,7 +47,10 @@ WHERE t.autoplay = 1 AND t.admitted = 1 AND t.removed_at IS NULL
     AND (NOT EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id WHERE s.track_id = t.id AND g.seasonal = 1)
         OR EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id WHERE s.track_id = t.id AND g.seasonal = 1
             AND g.name IN (SELECT value FROM json_each(CAST(?5 AS TEXT)))))
-    AND NOT EXISTS (SELECT 1 FROM room_filtered_tracks v WHERE v.room_id = ?3 AND v.track_id = t.id)
+    AND (CAST(?6 AS TEXT) = '[]' OR EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id
+        WHERE s.track_id = t.id AND g.name IN (SELECT value FROM json_each(CAST(?6 AS TEXT)))))
+    AND (CAST(?7 AS TEXT) = '[]' OR NOT EXISTS (SELECT 1 FROM track_tags s JOIN tags g ON g.id = s.tag_id
+        WHERE s.track_id = t.id AND g.name IN (SELECT value FROM json_each(CAST(?7 AS TEXT)))))
 `
 
 type CountRoomFilterMatchesParams struct {
@@ -56,6 +59,8 @@ type CountRoomFilterMatchesParams struct {
 	RoomID      int64
 	Now         int64
 	SeasonTags  string
+	OnlyTags    string
+	NeverTags   string
 }
 
 func (q *Queries) CountRoomFilterMatches(ctx context.Context, arg CountRoomFilterMatchesParams) (int64, error) {
@@ -65,6 +70,8 @@ func (q *Queries) CountRoomFilterMatches(ctx context.Context, arg CountRoomFilte
 		arg.RoomID,
 		arg.Now,
 		arg.SeasonTags,
+		arg.OnlyTags,
+		arg.NeverTags,
 	)
 	var count int64
 	err := row.Scan(&count)

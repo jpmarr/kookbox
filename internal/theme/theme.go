@@ -197,6 +197,7 @@ type Event struct {
 	Fx          []string
 	SeasonTags  []string
 	SeasonShare int
+	Limit       Limit
 	Schedule    Schedule
 }
 
@@ -231,7 +232,7 @@ func (s *Schema) Merge(room Tokens, events []Event) Tokens {
 	return tokens
 }
 
-// Resolve is Merge plus the events' supported FX and the winning event.
+// Resolve is Merge plus the events' supported FX, library limit and the winning event.
 func Resolve(s *Schema, room Tokens, events []Event) *kookboxv1.ResolvedTheme {
 	tokens := s.Merge(room, events)
 	ordered := byPriority(events)
@@ -243,7 +244,8 @@ func Resolve(s *Schema, room Tokens, events []Event) *kookboxv1.ResolvedTheme {
 			}
 		}
 	}
-	out := &kookboxv1.ResolvedTheme{SkinId: s.ID, Tokens: make(map[string]*kookboxv1.TokenValue, len(tokens))}
+	out := &kookboxv1.ResolvedTheme{SkinId: s.ID, Tokens: make(map[string]*kookboxv1.TokenValue, len(tokens)),
+		LibraryLimit: CombineLimits(events).proto()}
 	for k, v := range tokens {
 		out.Tokens[k] = toProto(v)
 	}

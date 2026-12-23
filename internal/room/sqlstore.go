@@ -157,10 +157,13 @@ func canonicalRef(source, ref string) string {
 func (s *SQLStore) Draw(ctx context.Context, roomID int64, opts DrawOpts, now time.Time) (t Track, ok bool, err error) {
 	d := drawer{
 		roomID: roomID, opts: opts, exclude: jsonIDs(slices.Concat(opts.ExcludeTracks, opts.Avoid)), now: now, sources: s.sources(), skip: jsonList(opts.SkipSources),
-		tags: jsonList(opts.Season.Tags),
 	}
 	narrowed := opts.ExcludeArtist != 0 || len(opts.ExcludeTracks) > 0
 	err = s.txExec(ctx, func(tx *sql.Tx, q *db.Queries) error {
+		var err error
+		if d.tags, err = fillerTagsFor(ctx, q, roomID, opts.Season); err != nil {
+			return err
+		}
 		cycle, err := q.GetRoomCycle(ctx, roomID)
 		if err != nil {
 			return err
@@ -194,7 +197,20 @@ type drawer struct {
 	now     time.Time
 	sources string
 	skip    string
-	tags    string
+	tags    fillerTags
+}
+
+// fillerTags are the JSON tag lists that decide which tracks may be filler.
+type fillerTags struct{ season, only, never string }
+
+func fillerTagsFor(ctx context.Context, q *db.Queries, roomID int64, s Season) (fillerTags, error) {
+	f, err := tagFilter(ctx, q, roomID)
+	if len(s.Filter.Only) > 0 {
+		f.Only = s.Filter.Only
+	}
+	return fillerTags{
+		season: jsonList(slices.Concat(s.Tags, s.Filter.Only)), only: jsonList(f.Only), never: jsonList(slices.Concat(f.Never, s.Filter.Never)),
+	}, err
 }
 
 func (d drawer) fill(ctx context.Context, q *db.Queries, cycle int64) error {
@@ -204,7 +220,7 @@ func (d drawer) fill(ctx context.Context, q *db.Queries, cycle int64) error {
 // choose tries the active seasonal tracks first when the draw is boosted.
 func (d drawer) choose(ctx context.Context, q *db.Queries, cycle int64) (int64, bool, error) {
 	if d.opts.Season.Boost && len(d.opts.Season.Tags) > 0 {
-		if id, found, err := d.pick(ctx, q, cycle, d.tags); err != nil || found {
+		if id, found, err := d.pick(ctx, q, cycle, jsonList(d.opts.Season.Tags)); err != nil || found {
 			return id, found, err
 		}
 	}
@@ -212,11 +228,12 @@ func (d drawer) choose(ctx context.Context, q *db.Queries, cycle int64) (int64, 
 }
 
 // pick draws from cycle, marking tracks the Eligible hook rejects as played.
-func (d drawer) pick(ctx context.Context, q *db.Queries, cycle int64, only string) (int64, bool, error) {
+func (d drawer) pick(ctx context.Context, q *db.Queries, cycle int64, boost string) (int64, bool, error) {
 	for {
 		id, err := q.DrawFiller(ctx, db.DrawFillerParams{
 			RoomID: d.roomID, Cycle: cycle, ExcludeArtist: d.opts.ExcludeArtist, ExcludeTracks: d.exclude, Now: d.now.UnixMilli(),
-			Sources: d.sources, SkipSources: d.skip, SeasonTags: d.tags, OnlyTags: only,
+			Sources: d.sources, SkipSources: d.skip, SeasonTags: d.tags.season, OnlyTags: d.tags.only, NeverTags: d.tags.never,
+			BoostTags: boost,
 		})
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
@@ -235,13 +252,15 @@ func (d drawer) pick(ctx context.Context, q *db.Queries, cycle int64, only strin
 // roll starts the next cycle once the current one is used up, undoing it when nothing in the new cycle is eligible.
 func (d drawer) roll(ctx context.Context, tx *sql.Tx, q *db.Queries, cycle int64) (int64, bool, error) {
 	undrawn, err := q.CountUndrawn(ctx, db.CountUndrawnParams{
-		RoomID: d.roomID, Cycle: cycle, Now: d.now.UnixMilli(), Sources: d.sources, SkipSources: d.skip, SeasonTags: d.tags,
+		RoomID: d.roomID, Cycle: cycle, Now: d.now.UnixMilli(), Sources: d.sources, SkipSources: d.skip, SeasonTags: d.tags.season,
+		OnlyTags: d.tags.only, NeverTags: d.tags.never,
 	})
 	if err != nil || undrawn > 0 {
 		return 0, false, err
 	}
 	if live, err := q.CountBag(ctx, db.CountBagParams{
-		RoomID: d.roomID, Cycle: cycle, Now: d.now.UnixMilli(), Sources: d.sources, SkipSources: d.skip, SeasonTags: d.tags,
+		RoomID: d.roomID, Cycle: cycle, Now: d.now.UnixMilli(), Sources: d.sources, SkipSources: d.skip, SeasonTags: d.tags.season,
+		OnlyTags: d.tags.only, NeverTags: d.tags.never,
 	}); err != nil || live == 0 {
 		return 0, false, err
 	}

@@ -6,23 +6,25 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
 // BrowseOpts narrows library browsing to some sources (none: all), to tracks added at or after AddedSince, to
-// tracks the rating filter keeps, and to tracks carrying Tag.
+// tracks the rating filter keeps, and to tracks carrying Tag and Within the tag limit.
 type BrowseOpts struct {
 	Sources    []string
 	AddedSince int64
 	Ratings    Ratings
 	Tag        string
+	Within     TagLimit
 	Limit      int
 	Offset     int
 }
 
 func (o BrowseOpts) args(src string, extra ...any) []any {
 	args := append([]any{sql.Named("sources", src), sql.Named("since", o.AddedSince), sql.Named("limit", o.Limit),
-		sql.Named("offset", o.Offset), sql.Named("tag", o.Tag)}, o.Ratings.args()...)
+		sql.Named("offset", o.Offset), sql.Named("tag", o.Tag)}, slices.Concat(o.Within.args(), o.Ratings.args())...)
 	return append(args, extra...)
 }
 
