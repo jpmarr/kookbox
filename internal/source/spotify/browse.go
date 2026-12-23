@@ -32,7 +32,7 @@ func (a apiAlbum) kind() string {
 	return ""
 }
 
-func (a apiAlbum) node(subtitle string) (source.Node, bool) {
+func (a apiAlbum) node(subtitle string) source.Node {
 	year := 0
 	if len(a.ReleaseDate) >= 4 {
 		year, _ = strconv.Atoi(a.ReleaseDate[:4])
@@ -40,18 +40,17 @@ func (a apiAlbum) node(subtitle string) (source.Node, bool) {
 	return source.Node{
 		Ref:   source.NodeRef{Source: ID, Kind: source.NodeAlbum, ID: a.ID},
 		Title: a.Name, Year: year, Subtitle: subtitle, Art: artOf(a.Images),
-	}, idPattern.MatchString(a.ID)
+	}
 }
 
-func (a apiArtist) node() (source.Node, bool) {
+func (a apiArtist) node() source.Node {
 	return source.Node{
 		Ref:   source.NodeRef{Source: ID, Kind: source.NodeArtist, ID: a.ID},
 		Title: a.Name, Art: artOf(a.Images),
-	}, idPattern.MatchString(a.ID)
+	}
 }
 
-// Browse lists an artist's albums and singles a page at a time, or all of an album's playable tracks from
-// page.Offset. Spotify has no root to browse.
+// Browse lists an artist's albums and singles a page at a time, or an album's playable tracks all at once.
 func (s *Source) Browse(ctx context.Context, node source.NodeRef, page source.Page) (source.Results, error) {
 	if node.Source != ID || !idPattern.MatchString(node.ID) {
 		return source.Results{}, source.ErrNotFound
@@ -80,9 +79,7 @@ func (s *Source) artistAlbums(ctx context.Context, id string, page source.Page) 
 	}
 	out := source.Results{More: body.Next != nil && len(body.Items) > 0}
 	for _, al := range body.Items {
-		if n, ok := al.node(al.kind()); ok {
-			out.Nodes = append(out.Nodes, n)
-		}
+		out.Nodes = append(out.Nodes, al.node(al.kind()))
 	}
 	return out, nil
 }

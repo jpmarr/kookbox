@@ -86,14 +86,10 @@ func (s *Source) Search(ctx context.Context, q source.Query, page source.Page) (
 			return source.Results{}, err
 		}
 		for _, a := range body.Artists.Items {
-			if n, ok := a.node(); ok {
-				out.Nodes = append(out.Nodes, n)
-			}
+			out.Nodes = append(out.Nodes, a.node())
 		}
 		for _, al := range body.Albums.Items {
-			if n, ok := al.node(al.artist()); ok {
-				out.Nodes = append(out.Nodes, n)
-			}
+			out.Nodes = append(out.Nodes, al.node(al.artist()))
 		}
 		for _, t := range body.Tracks.Items {
 			if tr, ok := t.track(); ok {
