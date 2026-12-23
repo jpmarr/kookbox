@@ -59,6 +59,7 @@ void main() {
     expect(reports.single, (uri: '/room/main?tab=music', replace: true));
 
     reports.clear();
+    await tap(tester, find.byKey(const Key('library-filter')));
     await tap(tester, find.byKey(const Key('filter-recent')));
     expect(reports.single, (
       uri: '/room/main?tab=music&f=recent',

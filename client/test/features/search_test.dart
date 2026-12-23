@@ -89,15 +89,14 @@ void main() {
     expect(find.text('Blue Two'), findsOneWidget);
     expect(find.byKey(const Key('more-subsonic:home')), findsNothing);
 
-    await tester.tap(find.byKey(const Key('non-autoplay')));
+    await tester.longPress(find.text('Blue Navidrome'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('library-action-request')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('request-non-autoplay')));
     await tester.pump();
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('result-subsonic:home/n1')),
-        matching: find.text('Request'),
-      ),
-    );
-    await tester.pump();
+    await tester.tap(find.byKey(const Key('request-confirm')));
+    await tester.pumpAndSettle();
     final req = t.sent.last;
     expect(req.request.track.source, 'subsonic:home');
     expect(req.request.track.id, 'n1');
@@ -127,6 +126,8 @@ void main() {
       ],
     );
     expect(find.text('Abba'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('library-filter')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('filter-recent')));
     await tester.pump();
     await tester.pump();

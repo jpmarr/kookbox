@@ -14,11 +14,11 @@ import '../../../net/room_connection.dart';
 import '../../../protocol/protocol.dart';
 import '../../../skin/skin.dart';
 import '../../../skin/skin_scope.dart';
-import '../../../ui/avatar.dart';
 import '../../../ui/source_badge.dart';
 import '../../../ui/track_info.dart';
 import '../../../ui/wall_clock.dart';
 import '../queue_menu.dart';
+import 'filter_sheet.dart';
 import 'library_actions.dart';
 import 'search_results.dart';
 import 'tag_sheet.dart';
@@ -139,7 +139,6 @@ class _LibraryPanelState extends State<LibraryPanel> {
     onFailure: (m) => _toast(m, error: true),
   );
   final _requesting = <String>{};
-  var _nonAutoplay = false;
   Timer? _debounce;
   Timer? _typeAheadTimer;
   Timer? _expiry;
@@ -234,23 +233,28 @@ class _LibraryPanelState extends State<LibraryPanel> {
       if (!mounted) return;
       setState(() => _tags = res.listTags.tags);
       final tag = widget.location.tag;
-      if (tag.isNotEmpty && !_tags.any((t) => t.name == tag)) _setTag('');
+      if (tag.isNotEmpty && !_tags.any((t) => t.name == tag)) _clearTag();
     } catch (_) {
       _tagsStale = true;
     }
   }
 
-  void _setTag(String tag) {
-    if (tag == _listing.tag) return;
+  void _setListing(ListingFilter to) {
+    if (to == _listing) return;
     _debounce?.cancel();
     widget.onNavigate(
       widget.location.copyWith(
-        tag: tag,
+        filter: to.filter,
+        ratedBy: to.ratedBy,
+        tag: to.tag,
         query: _controller.text,
         artist: () => null,
       ),
     );
   }
+
+  void _clearTag() =>
+      _setListing(ListingFilter(_listing.filter, _listing.ratedBy));
 
   bool get _canTag => widget.permissions.tags && _live;
 
@@ -408,25 +412,6 @@ class _LibraryPanelState extends State<LibraryPanel> {
     );
     _runSearch(text);
   }
-
-  void _setFilter(LibraryFilter filter, {String? ratedBy}) {
-    final by = filter.byRating ? ratedBy ?? _listing.ratedBy : '';
-    if (ListingFilter(filter, by, _listing.tag) == _listing) return;
-    _debounce?.cancel();
-    widget.onNavigate(
-      widget.location.copyWith(
-        filter: filter,
-        ratedBy: by,
-        query: _controller.text,
-        artist: () => null,
-      ),
-    );
-  }
-
-  void _setRatedBy(String userId) => _setFilter(
-    _listing.filter.byRating ? _listing.filter : LibraryFilter.rated,
-    ratedBy: userId,
-  );
 
   bool get _canRate => widget.onRated != null && _live;
 
@@ -600,7 +585,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
               ? null
               : choice.dedicatedTo,
           locked: choice?.locked == true ? true : null,
-          nonAutoplay: (choice?.nonAutoplay ?? _nonAutoplay) ? true : null,
+          nonAutoplay: choice?.nonAutoplay == true ? true : null,
         ),
       ),
       what: 'request ${t.title}',
@@ -619,19 +604,13 @@ class _LibraryPanelState extends State<LibraryPanel> {
       context,
       track: t,
       canLock: widget.permissions.lock,
-      nonAutoplay: _nonAutoplay,
       recipients: widget.recipients,
     );
     if (choice != null) await _request(t, choice);
   }
 
   Future<void> _requestAlbum(LibraryNode album) => _send(
-    Command(
-      request: Request(
-        album: album.album,
-        nonAutoplay: _nonAutoplay ? true : null,
-      ),
-    ),
+    Command(request: Request(album: album.album)),
     what: 'request ${album.title}',
     ok: 'Requested ${album.title}',
   );
@@ -980,79 +959,69 @@ class _LibraryPanelState extends State<LibraryPanel> {
     }
   }
 
-  Widget _raterItem(ActorData? r, String label) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      if (r != null) ...[actorBadge(r, 24), const SizedBox(width: 10)],
-      Flexible(child: Text(label)),
-    ],
-  );
-
-  Widget _ratersChip() {
-    final by = _listing.ratedBy;
-    final rater = by.isEmpty
-        ? widget.me
-        : widget.raters?.where((r) => r.userId == by).firstOrNull;
-    final name = by.isEmpty ? null : rater?.name ?? 'Someone';
-    return PopupMenuButton<String>(
-      key: const Key('filter-rated-by'),
-      enabled: _live,
-      tooltip: 'Whose ratings',
-      onSelected: _setRatedBy,
-      itemBuilder: (_) => [
-        PopupMenuItem(
-          key: const Key('rated-by-me'),
-          value: '',
-          child: _raterItem(widget.me, 'My ratings'),
-        ),
-        for (final r in widget.raters ?? const <ActorData>[])
-          PopupMenuItem(
-            key: Key('rated-by-${r.userId}'),
-            value: r.userId,
-            child: _raterItem(r, "${r.name}'s ratings"),
-          ),
-      ],
-      child: Chip(
-        avatar: rater == null
-            ? const Icon(Icons.person_outline, size: 18)
-            : actorBadge(rater, 24),
-        label: Text(name == null ? 'My ratings' : "$name's ratings"),
-      ),
+  Widget _filterButton() {
+    final colors = Theme.of(context).colorScheme;
+    final on = _listing != const ListingFilter();
+    return IconButton(
+      key: const Key('library-filter'),
+      tooltip: 'Filter',
+      isSelected: on,
+      style: on
+          ? IconButton.styleFrom(
+              backgroundColor: colors.primary,
+              foregroundColor: colors.onPrimary,
+            )
+          : null,
+      icon: const Icon(Icons.filter_list),
+      onPressed: _live
+          ? () => showFilterSheet(
+              context,
+              listing: _listing,
+              onChanged: _setListing,
+              tags: _tags,
+              raters: widget.raters ?? const [],
+              me: widget.me,
+            )
+          : null,
     );
   }
 
-  Widget _tagRail() {
-    final names = [
-      for (final t in _tags) t.name,
-      if (_listing.tag.isNotEmpty && !_tags.any((t) => t.name == _listing.tag))
-        _listing.tag,
-    ];
-    final seasonal = {
-      for (final t in _tags)
-        if (t.seasonal) t.name,
-    };
-    return SizedBox(
-      height: 44,
-      child: ListView(
-        key: const Key('tag-rail'),
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+  Widget _activeFilters() {
+    final ListingFilter(:filter, :ratedBy, :tag) = _listing;
+    final rater = widget.raters?.where((r) => r.userId == ratedBy).firstOrNull;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      child: Row(
+        spacing: 8,
         children: [
-          for (final name in names)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: ChoiceChip(
-                key: Key('tag-$name'),
-                avatar: seasonal.contains(name)
-                    ? const Icon(Icons.celebration_outlined, size: 16)
-                    : null,
-                label: Text(name),
-                tooltip: seasonal.contains(name)
-                    ? 'Seasonal: plays only while an event names it'
-                    : null,
-                selected: _listing.tag == name,
-                onSelected: _live ? (on) => _setTag(on ? name : '') : null,
+          if (filter != LibraryFilter.all)
+            InputChip(
+              key: const Key('active-filter'),
+              selected: true,
+              showCheckmark: false,
+              label: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FilterLabel(filter),
+                  if (ratedBy.isNotEmpty)
+                    Text(" · ${rater?.name ?? 'Someone'}'s ratings"),
+                ],
               ),
+              deleteButtonTooltipMessage: 'Remove filter',
+              onDeleted: _live
+                  ? () => _setListing(ListingFilter(LibraryFilter.all, '', tag))
+                  : null,
+            ),
+          if (tag.isNotEmpty)
+            InputChip(
+              key: const Key('active-tag'),
+              selected: true,
+              showCheckmark: false,
+              avatar: const Icon(Icons.sell_outlined, size: 16),
+              label: Text(tag),
+              deleteButtonTooltipMessage: 'Remove tag filter',
+              onDeleted: _live ? _clearTag : null,
             ),
         ],
       ),
@@ -1152,7 +1121,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(8, 4, 16, 0),
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
           child: Row(
             children: [
               IconButton(
@@ -1209,48 +1178,12 @@ class _LibraryPanelState extends State<LibraryPanel> {
                   },
                 ),
               ),
+              const SizedBox(width: 4),
+              _filterButton(),
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              for (final f in LibraryFilter.values)
-                ChoiceChip(
-                  key: Key('filter-${f.code ?? 'all'}'),
-                  label: Text(switch (f) {
-                    LibraryFilter.all => 'All',
-                    LibraryFilter.recent => 'Recently added',
-                    LibraryFilter.rated => 'Rated',
-                    LibraryFilter.one => '★',
-                    LibraryFilter.two => '★★',
-                    LibraryFilter.three => '★★★',
-                  }),
-                  tooltip: switch (f) {
-                    LibraryFilter.one => 'Rated 1 star',
-                    LibraryFilter.two => 'Rated 2 stars',
-                    LibraryFilter.three => 'Rated 3 stars',
-                    _ => null,
-                  },
-                  selected: _listing.filter == f,
-                  onSelected: _live ? (_) => _setFilter(f) : null,
-                ),
-              if ((widget.raters?.isNotEmpty ?? false) ||
-                  _listing.ratedBy.isNotEmpty)
-                _ratersChip(),
-              FilterChip(
-                key: const Key('non-autoplay'),
-                label: const Text('Keep my requests out of background play'),
-                selected: _nonAutoplay,
-                onSelected: (v) => setState(() => _nonAutoplay = v),
-              ),
-            ],
-          ),
-        ),
-        if (_tags.isNotEmpty || _listing.tag.isNotEmpty) _tagRail(),
+        if (_listing != const ListingFilter()) _activeFilters(),
         if (_selection case final selection?) _selectionBar(selection),
         if (error != null && searching)
           ListTile(
