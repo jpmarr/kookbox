@@ -44,8 +44,7 @@ type fakeDevice struct {
 	vol        *int
 	states     int
 	noProgress bool
-	// blank answers with a device but no item.
-	blank bool
+	blank      bool
 }
 
 func newFakeDevice() *fakeDevice {
@@ -1064,7 +1063,6 @@ func TestPermanentFailureWhilePausedStops(t *testing.T) {
 	expect(t, ev.next(t, 6*time.Second), room.Ended, "e1", ErrNoActiveDevice)
 }
 
-// pausedThenUnloaded pauses e1 part way through, with e2 cued, and has Spotify unload it.
 func pausedThenUnloaded(t *testing.T, dev *fakeDevice, p *ConnectPlayer, ev *events) {
 	t.Helper()
 	startLong(t, dev, p, ev)
@@ -1162,11 +1160,20 @@ func TestResumeOnAnOfflineDeviceKeepsTheTrackPaused(t *testing.T) {
 				expect(t, held, room.HeldExternally, "e1", c.want)
 				near(t, held.Elapsed, 400*time.Millisecond)
 			}
+			<-p.Recheck()
+			dev.set(func(d *fakeDevice) { d.volumeErr = ErrNoActiveDevice })
+			p.SetVolume(30)
 			ev.none(t, 200*time.Millisecond)
 			set(nil, nil)
+			dev.set(func(d *fakeDevice) { d.volumeErr = nil })
 			p.Resume()
 			ev.none(t, 200*time.Millisecond)
 			wantPlayingFrom(t, dev, 600*time.Millisecond)
+			dev.mu.Lock()
+			defer dev.mu.Unlock()
+			if !slices.Equal(dev.volumes, []int{30}) {
+				t.Fatalf("volumes sent %v", dev.volumes)
+			}
 		})
 	}
 }

@@ -94,8 +94,7 @@ type fakeConnect struct {
 	volume   *int
 	// scope, if set, replaces the playback-only grant.
 	scope string
-	// from is the position the last play asked for.
-	from int64
+	from  int64
 }
 
 func (d *fakeConnect) record(s string) {

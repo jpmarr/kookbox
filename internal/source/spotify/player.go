@@ -218,7 +218,7 @@ func (p *ConnectPlayer) Recheck() <-chan struct{} {
 	done := make(chan struct{})
 	p.post(func() {
 		err := p.allowed()
-		if err == nil {
+		if err == nil || p.paused && deviceAway(err) {
 			close(done)
 			return
 		}
@@ -323,10 +323,11 @@ func (p *ConnectPlayer) resume(pressed bool) {
 		p.halt(p.event(err))
 	case err != nil:
 		p.log.Warn("spotify resume failed", "err", err)
+	case replay && p.volume >= 0:
+		_ = p.applyVolume()
 	}
 }
 
-// hold keeps our track paused because its device is offline.
 func (p *ConnectPlayer) hold(err error) {
 	p.paused, p.pauseSure, p.pausedAt, p.resumeBy = true, true, time.Now(), time.Time{}
 	p.believe(p.progress, false)

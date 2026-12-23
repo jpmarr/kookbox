@@ -291,7 +291,6 @@ func (r *Room) followTransport(ev PlayerEvent) {
 	r.releasePlaying()
 }
 
-// releasePlaying ends the playing entry's hold once the room plays again.
 func (r *Room) releasePlaying() {
 	if r.paused || r.held == "" || r.heldEntry != r.playing {
 		return
