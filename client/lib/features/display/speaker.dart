@@ -22,6 +22,7 @@ class Speaker extends ValueNotifier<SpeakerStatus> {
     this.anchorRetryMax = const Duration(seconds: 30),
     this.driftCheck = const Duration(seconds: 30),
     this.maxLagMs = 4000,
+    this.stopOnPause = false,
   }) : _backoff = backoff ?? Backoff(),
        _random = random ?? Random(),
        super(SpeakerStatus.off) {
@@ -34,6 +35,7 @@ class Speaker extends ValueNotifier<SpeakerStatus> {
   final Duration anchorRetryMax;
   final Duration driftCheck;
   final int maxLagMs;
+  final bool stopOnPause;
   final AudioOutput _audio;
   final AnchorFetch _fetch;
   final Backoff _backoff;
@@ -131,6 +133,9 @@ class Speaker extends ValueNotifier<SpeakerStatus> {
         }
       case AudioEvent.stalled:
         _stall ??= Timer(stallLimit, _reconnect);
+      case AudioEvent.paused when stopOnPause:
+        stop();
+      case AudioEvent.paused:
       case AudioEvent.ended:
       case AudioEvent.error:
         _reconnect();

@@ -1412,6 +1412,10 @@ class MinimalSkin extends Skin {
       );
 
   @override
+  Widget litIcon(BuildContext context, Widget child) =>
+      ColoredBox(color: context.tokens.color(Tk.accent), child: child);
+
+  @override
   Widget fx(BuildContext context, FxSlot slot, {required bool animate}) =>
       const SizedBox.shrink();
 }

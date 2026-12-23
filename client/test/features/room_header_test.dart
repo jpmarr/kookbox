@@ -212,6 +212,21 @@ void main() {
     );
   });
 
+  for (final skin in skinIds) {
+    testWidgets('$skin: every header button fits a 320 px phone', (
+      tester,
+    ) async {
+      size(tester, const Size(320, 700));
+      await room(tester, skin: skin);
+      expect(tester.takeException(), isNull);
+      final lead = tester.getRect(find.byType(Wordmark));
+      final listen = tester.getRect(find.byKey(const Key('listen')));
+      final avatar = tester.getRect(find.byKey(const Key('profile-button')));
+      expect(listen.left, greaterThanOrEqualTo(lead.right));
+      expect(avatar.right, lessThanOrEqualTo(320));
+    });
+  }
+
   testWidgets('a short landscape screen keeps the tabs on one row', (
     tester,
   ) async {

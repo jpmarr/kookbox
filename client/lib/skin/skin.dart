@@ -603,6 +603,8 @@ abstract class Skin {
   Widget displayHero(BuildContext context, HeroData d);
   Widget primaryAction(BuildContext context, ActionData d);
 
+  Widget litIcon(BuildContext context, Widget child);
+
   Widget dock(BuildContext context, DockData d);
   Widget fx(BuildContext context, FxSlot slot, {required bool animate});
 
