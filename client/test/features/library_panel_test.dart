@@ -213,6 +213,22 @@ Future<void> _settle(WidgetTester tester) async {
   await tester.pump();
 }
 
+Future<void> _openFilters(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('library-filter')));
+  await _frames(tester);
+}
+
+Future<void> _closeFilters(WidgetTester tester) async {
+  await tester.tapAt(const Offset(5, 5));
+  await _frames(tester);
+}
+
+Future<void> _pick(WidgetTester tester, String key) async {
+  await _openFilters(tester);
+  await tester.tap(find.byKey(Key(key)));
+  await _closeFilters(tester);
+}
+
 Future<_Server> _tree(
   WidgetTester tester,
   List<LibraryNode> artists, {
@@ -415,8 +431,7 @@ void main() {
 
     testWidgets('recently added filters the tree', (tester) async {
       final server = await _tree(tester, [_artist('1', 'Abba')]);
-      await tester.tap(find.byKey(const Key('filter-recent')));
-      await _settle(tester);
+      await _pick(tester, 'filter-recent');
       expect(_host.navigations.last.$1.recent, isTrue);
       expect(
         server.browses.last.browse.filter,
@@ -1185,14 +1200,12 @@ void main() {
       expect(server.pendingBrowses, 0);
     });
 
-    testWidgets('reselecting the active filter keeps the pending search', (
+    testWidgets('reselecting the active filter keeps the search', (
       tester,
     ) async {
       final server = await _pump(tester);
       await tester.enterText(find.byKey(const Key('search')), 'blu');
-      await tester.pump(const Duration(milliseconds: 100));
-      await tester.tap(find.byKey(const Key('filter-all')));
-      await tester.pump(const Duration(milliseconds: 300));
+      await _pick(tester, 'filter-all');
       expect(server.searches.single.search.query, 'blu');
       server.reply(SearchResult());
       await tester.pump();
@@ -1561,10 +1574,11 @@ void main() {
   });
 
   group('ratings', () {
-    testWidgets('rating chips filter the tree and the search', (tester) async {
+    testWidgets('rating filters apply to the tree and the search', (
+      tester,
+    ) async {
       final server = await _tree(tester, [_artist('1', 'Abba')]);
-      await tester.tap(find.byKey(const Key('filter-2')));
-      await _settle(tester);
+      await _pick(tester, 'filter-2');
       expect(_host.navigations.last.$1.filter, LibraryFilter.two);
       expect(
         server.browses.last.browse.filter,
@@ -1591,15 +1605,12 @@ void main() {
       );
       server.browse(BrowseResult(nodes: [_artist('1', 'Abba')]));
       await _settle(tester);
-      await tester.tap(find.byKey(const Key('filter-rated-by')));
-      await _frames(tester);
-      await tester.tap(find.byKey(const Key('rated-by-u2')));
-      await _frames(tester);
+      await _pick(tester, 'rated-by-u2');
       final loc = _host.navigations.last.$1;
       expect((loc.filter, loc.ratedBy), (LibraryFilter.rated, 'u2'));
       expect(loc.toQuery()['by'], 'u2');
       expect(server.browses.last.browse.ratedBy, 'u2');
-      expect(find.text("Ben's ratings"), findsOneWidget);
+      expect(find.textContaining("Ben's ratings"), findsOneWidget);
 
       await _type(tester, 'x');
       expect(server.searches.last.search.ratedBy, 'u2');
@@ -1616,18 +1627,14 @@ void main() {
       );
       expect((theirs.value, theirs.label), (2, 'Their rating'));
 
-      await tester.tap(find.byKey(const Key('filter-rated-by')));
-      await _frames(tester);
-      await tester.tap(find.byKey(const Key('rated-by-me')));
-      await _frames(tester);
+      await _pick(tester, 'rated-by-me');
       expect(
         find.byKey(const Key('row-stars')),
         findsNothing,
         reason: "Ben's results are not shown as mine",
       );
 
-      await tester.tap(find.byKey(const Key('filter-all')));
-      await _settle(tester);
+      await _pick(tester, 'filter-all');
       expect(_host.navigations.last.$1.ratedBy, isEmpty);
       expect(server.searches.last.search.hasRatedBy(), isFalse);
     });
@@ -1757,7 +1764,7 @@ void main() {
       _host.update(() => _host.raters = null);
       await _frames(tester);
       expect(_host.navigations, isEmpty, reason: 'members not known yet');
-      expect(find.byKey(const Key('filter-rated-by')), findsOneWidget);
+      expect(find.textContaining("Someone's ratings"), findsOneWidget);
       _host.update(() => _host.raters = const []);
       await _frames(tester);
       final (loc, replace) = _host.navigations.single;
@@ -1837,23 +1844,84 @@ void main() {
       return server;
     }
 
-    testWidgets('the rail filters the listing by a tag', (tester) async {
+    testWidgets('the sheet filters the listing by a tag', (tester) async {
       final server = await tagged_(tester);
       expect(server.sent.where((c) => c.hasListTags()), hasLength(1));
-      expect(find.byKey(const Key('tag-christmas')), findsOneWidget);
+      expect(find.byKey(const Key('tag-christmas')), findsNothing);
       expect(server.browses.single.browse.hasTag(), isFalse);
 
+      await _openFilters(tester);
+      expect(find.byKey(const Key('tag-christmas')), findsOneWidget);
       await tester.tap(find.byKey(const Key('tag-party')));
-      await _settle(tester);
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('filter-2')));
+      await tester.pump();
+      _host.update(() => _host.location = _host.location.copyWith(tag: ''));
+      await _frames(tester);
+      ChoiceChip chip(String key) => tester.widget(find.byKey(Key(key)));
+      expect(chip('tag-party').selected, isFalse);
+      expect(chip('filter-2').selected, isTrue);
+      await tester.tap(find.byKey(const Key('tag-party')));
+      await _closeFilters(tester);
+      expect(_host.location.listing.filter, LibraryFilter.two);
       expect(_host.location.tag, 'party');
       expect(server.browses.last.browse.tag, 'party');
 
       await _type(tester, 'abba');
       expect(server.searches.last.search.tag, 'party');
 
-      await tester.tap(find.byKey(const Key('tag-party')));
-      await _settle(tester);
+      await _pick(tester, 'tag-party');
       expect(_host.location.tag, '');
+      expect(_host.location.filter, LibraryFilter.two);
+    });
+
+    testWidgets('active filters show as chips that remove them', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = const Size(390, 844)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tagged_(tester);
+      final filter = find.byKey(const Key('active-filter'));
+      final tag = find.byKey(const Key('active-tag'));
+      expect(filter, findsNothing);
+      expect(tag, findsNothing);
+
+      _host.update(
+        () => _host
+          ..raters = [ActorData(userId: 'u2', name: 'Ben')]
+          ..location = LibraryLocation.fromQuery(const {
+            'tab': 'music',
+            'f': '2',
+            'by': 'u2',
+            't': 'party',
+          }),
+      );
+      await _frames(tester);
+      expect(find.bySemanticsLabel(RegExp('Rated 2 stars')), findsOneWidget);
+      expect(find.textContaining("Ben's ratings"), findsOneWidget);
+
+      Finder remove(Finder chip) =>
+          find.descendant(of: chip, matching: find.byIcon(Icons.clear));
+      await tester.tap(remove(filter));
+      await _frames(tester);
+      expect(filter, findsNothing);
+      expect(_host.location.toQuery(), {'tab': 'music', 't': 'party'});
+      await tester.tap(remove(tag));
+      await _frames(tester);
+      expect(tag, findsNothing);
+      expect(_host.location.toQuery(), {'tab': 'music'});
+    });
+
+    testWidgets('a narrow phone keeps room to read the search', (tester) async {
+      tester.view
+        ..physicalSize = const Size(360, 780)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tagged_(tester);
+      await _type(tester, 'fleetwood');
+      expect(tester.getSize(find.byType(EditableText)).width, greaterThan(85));
     });
 
     testWidgets('a tag that no longer exists drops from the listing', (

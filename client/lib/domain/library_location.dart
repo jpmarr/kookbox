@@ -1,6 +1,6 @@
 import '../protocol/protocol.dart';
 
-/// The Music tab's filter chips; the code is the room URL's `f`.
+/// The Music tab's filters; the code is the room URL's `f`.
 enum LibraryFilter {
   all(null, SearchFilter.SEARCH_FILTER_UNSPECIFIED),
   recent('recent', SearchFilter.SEARCH_FILTER_RECENTLY_ADDED),

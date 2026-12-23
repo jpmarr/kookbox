@@ -29,30 +29,24 @@ Future<RequestChoice?> showRequestSheet(
   BuildContext context, {
   required Track track,
   required bool canLock,
-  required bool nonAutoplay,
   List<Person> recipients = const [],
 }) => showModalBottomSheet<RequestChoice>(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
-  builder: (_) => _RequestSheet(
-    track: track,
-    canLock: canLock,
-    nonAutoplay: nonAutoplay,
-    recipients: recipients,
-  ),
+  builder: (_) =>
+      _RequestSheet(track: track, canLock: canLock, recipients: recipients),
 );
 
 class _RequestSheet extends StatefulWidget {
   const _RequestSheet({
     required this.track,
     required this.canLock,
-    required this.nonAutoplay,
     required this.recipients,
   });
 
   final Track track;
-  final bool canLock, nonAutoplay;
+  final bool canLock;
   final List<Person> recipients;
 
   @override
@@ -63,7 +57,7 @@ class _RequestSheetState extends State<_RequestSheet> {
   final _dedication = TextEditingController();
   var _locked = false;
   String? _to;
-  late var _nonAutoplay = widget.nonAutoplay;
+  var _nonAutoplay = false;
 
   /// Counted in code points, as the server counts them.
   int get _length => _dedication.text.trim().runes.length;
