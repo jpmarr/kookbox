@@ -35,6 +35,8 @@ class FakeTransport implements Transport {
 
   Result? Function(Command)? answer = (c) => c.hasListTags()
       ? Result(listTags: ListTagsResult())
+      : c.hasListSavedThemes()
+      ? Result(listSavedThemes: ListSavedThemesResult())
       : c.hasPing()
       ? Result(ping: PingResult())
       : null;

@@ -17,6 +17,7 @@ import '../../theme/resolver.dart';
 import '../../theme/server_theme.dart';
 import 'admin_ui.dart';
 import 'contrast_panel.dart';
+import 'saved_themes.dart';
 import 'theme_preview.dart';
 import 'token_controls.dart';
 
@@ -113,6 +114,90 @@ class _ThemeTabState extends ConsumerState<ThemeTab> {
     }
   }
 
+  void _pick(pb.SavedTheme t) => _edit(() {
+    _skinId = t.skinId;
+    _values = (jsonDecode(t.tokensJson) as Map).cast<String, Object?>();
+  });
+
+  Future<void> _changeSaved(
+    String what,
+    String done,
+    pb.Command command,
+  ) async {
+    String? error;
+    try {
+      await ref.read(roomProvider(widget.roomId).notifier).send(command);
+    } on CommandError catch (e) {
+      error = e.error.detail.isEmpty ? '$e' : e.error.detail;
+    } catch (_) {
+      error = 'Lost the connection';
+    }
+    if (!mounted) return;
+    ref.invalidate(savedThemesProvider(widget.roomId));
+    showToast(
+      context,
+      error == null
+          ? ToastData(done)
+          : ToastData('Could not $what: $error', kind: ToastKind.error),
+    );
+  }
+
+  List<String> _savedNames({String? except}) => [
+    for (final t
+        in ref.read(savedThemesProvider(widget.roomId)).value ??
+            const <pb.SavedTheme>[])
+      if (t.name != except) t.name,
+  ];
+
+  Future<void> _saveAs() async {
+    final draft = (_skinId, encodeOverrides(_values));
+    final answer = await showDialog<(ThemeNameAction, String)>(
+      context: context,
+      builder: (_) => ThemeNameDialog.saveAs(others: _savedNames()),
+    );
+    if (answer == null || !mounted) return;
+    final (_, name) = answer;
+    await _changeSaved(
+      'save $name',
+      'Saved as $name',
+      pb.Command(
+        saveTheme: pb.SaveTheme(
+          theme: pb.SavedTheme(
+            name: name,
+            skinId: draft.$1,
+            tokensJson: draft.$2,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _manage(pb.SavedTheme t) async {
+    final answer = await showDialog<(ThemeNameAction, String)>(
+      context: context,
+      builder: (_) => ThemeNameDialog.manage(
+        initial: t.name,
+        others: _savedNames(except: t.name),
+      ),
+    );
+    if (answer == null || !mounted) return;
+    final (action, name) = answer;
+    await switch (action) {
+      ThemeNameAction.save => _changeSaved(
+        'rename ${t.name}',
+        'Renamed to $name',
+        pb.Command(
+          renameSavedTheme: pb.RenameSavedTheme(from: t.name, to: name),
+        ),
+      ),
+      ThemeNameAction.delete => _changeSaved(
+        'delete ${t.name}',
+        'Deleted ${t.name}',
+        pb.Command(deleteSavedTheme: pb.DeleteSavedTheme(name: t.name)),
+      ),
+    };
+  }
+
   void _discard() => _edit(() {
     _skinId = _saved.$1;
     _values = _saved.$2.isEmpty
@@ -141,13 +226,12 @@ class _ThemeTabState extends ConsumerState<ThemeTab> {
     ];
     final errors = {for (final e in validation.errors) e.key ?? '': e.message};
     final live = view.status == LinkStatus.live;
-    final canSave =
+    final canSaveAs =
         live &&
         !_saving &&
         errors.isEmpty &&
         _unparsed.isEmpty &&
-        failing.isEmpty &&
-        widget.dirty.value;
+        failing.isEmpty;
 
     final editor = TokenEditor(
       skin: skin,
@@ -166,12 +250,15 @@ class _ThemeTabState extends ConsumerState<ThemeTab> {
       }),
     );
     final toolbar = _Toolbar(
+      roomId: widget.roomId,
       skins: skins,
       skinId: _skinId,
       values: _values,
       enabled: !_saving,
       onSkin: _setSkin,
       onValues: (v) => _edit(() => _values = v),
+      onPickSaved: _pick,
+      onManageSaved: _manage,
       onJsonInvalid: (bad) => _setUnparsed('json', bad),
     );
     final contrast = ContrastPanel(results: results);
@@ -194,8 +281,10 @@ class _ThemeTabState extends ConsumerState<ThemeTab> {
                     '${failing.length == 1 ? 'issue' : 'issues'} to save'),
       serverError: _serverError != null,
       saving: _saving,
-      canSave: canSave,
+      canSaveAs: canSaveAs,
+      canSave: canSaveAs && widget.dirty.value,
       canDiscard: widget.dirty.value && !_saving,
+      onSaveAs: _saveAs,
       onSave: _save,
       onDiscard: _discard,
     );
@@ -319,21 +408,26 @@ class _ThemeTabState extends ConsumerState<ThemeTab> {
 
 class _Toolbar extends StatelessWidget {
   const _Toolbar({
+    required this.roomId,
     required this.skins,
     required this.skinId,
     required this.values,
     required this.enabled,
     required this.onSkin,
     required this.onValues,
+    required this.onPickSaved,
+    required this.onManageSaved,
     required this.onJsonInvalid,
   });
 
+  final String roomId;
   final Map<String, Skin> skins;
   final String skinId;
   final Map<String, Object?> values;
   final bool enabled;
   final ValueChanged<String> onSkin;
   final ValueChanged<Map<String, Object?>> onValues;
+  final ValueChanged<pb.SavedTheme> onPickSaved, onManageSaved;
   final ValueChanged<bool> onJsonInvalid;
 
   @override
@@ -374,6 +468,14 @@ class _Toolbar extends StatelessWidget {
             onPressed: enabled && values.isNotEmpty ? () => onValues({}) : null,
           ),
         ],
+      ),
+      SavedThemeChips(
+        roomId: roomId,
+        skins: skins,
+        skinId: skinId,
+        enabled: enabled,
+        onPick: onPickSaved,
+        onManage: onManageSaved,
       ),
       _AdvancedJson(
         values: values,
@@ -608,15 +710,17 @@ class _SaveBar extends StatelessWidget {
     required this.problem,
     required this.serverError,
     required this.saving,
+    required this.canSaveAs,
     required this.canSave,
     required this.canDiscard,
+    required this.onSaveAs,
     required this.onSave,
     required this.onDiscard,
   });
 
   final String? problem;
-  final bool serverError, saving, canSave, canDiscard;
-  final VoidCallback onSave, onDiscard;
+  final bool serverError, saving, canSaveAs, canSave, canDiscard;
+  final VoidCallback onSaveAs, onSave, onDiscard;
 
   @override
   Widget build(BuildContext context) => Wrap(
@@ -640,6 +744,11 @@ class _SaveBar extends StatelessWidget {
         key: const Key('theme-discard'),
         onPressed: canDiscard ? onDiscard : null,
         child: const Text('Discard'),
+      ),
+      OutlinedButton(
+        key: const Key('theme-save-as'),
+        onPressed: canSaveAs ? onSaveAs : null,
+        child: const Text('Save as…'),
       ),
       FilledButton(
         key: const Key('theme-apply'),

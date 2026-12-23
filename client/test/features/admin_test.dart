@@ -25,6 +25,7 @@ void main() {
     String at = '/admin/main?section=theme',
     List<pb.LibraryTag> tags = const [],
     pb.RoomTagFilterResult? filter,
+    List<pb.SavedTheme> savedThemes = const [],
     void Function(FakeBrowser)? setUp,
   }) async {
     final browser = await pumpApp(
@@ -39,6 +40,16 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     browser.transports.single.answer = (c) => c.hasListTags()
         ? pb.Result(listTags: pb.ListTagsResult(tags: tags))
+        : c.hasListSavedThemes()
+        ? pb.Result(
+            listSavedThemes: pb.ListSavedThemesResult(themes: savedThemes),
+          )
+        : c.hasSaveTheme()
+        ? pb.Result(saveTheme: pb.SaveThemeResult())
+        : c.hasRenameSavedTheme()
+        ? pb.Result(renameSavedTheme: pb.RenameSavedThemeResult())
+        : c.hasDeleteSavedTheme()
+        ? pb.Result(deleteSavedTheme: pb.DeleteSavedThemeResult())
         : c.hasGetRoomTagFilter()
         ? pb.Result(getRoomTagFilter: filter ?? pb.RoomTagFilterResult())
         : null;
@@ -193,6 +204,145 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Saved to the room'), findsOneWidget);
     expect(save(tester, 'theme-apply').onPressed, isNull);
+  });
+
+  group('saved themes', () {
+    final cosy = pb.SavedTheme(
+      name: 'Cosy',
+      skinId: 'minimal',
+      tokensJson: '{"rule.width":3}',
+    );
+
+    OutlinedButton saveAs(WidgetTester tester) =>
+        tester.widget(find.byKey(const Key('theme-save-as')));
+
+    testWidgets('picking one switches skin, and only Save changes the room', (
+      tester,
+    ) async {
+      wide(tester);
+      final browser = await openAdmin(tester, savedThemes: [cosy]);
+      final t = browser.transports.single;
+      await tester.tap(find.text('Cosy · Minimal'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cosy'), findsOneWidget);
+      expect(t.sent.where((c) => c.hasUpdateRoomTheme()), isEmpty);
+
+      await tester.tap(find.byKey(const Key('theme-apply')));
+      await tester.pump();
+      final command = sentOf(t, (c) => c.hasUpdateRoomTheme());
+      final sent = command.updateRoomTheme;
+      expect((sent.skinId, sent.tokensJson), ('minimal', '{"rule.width":3}'));
+      t.pushResult(
+        pb.Result(
+          commandId: command.id,
+          updateRoomTheme: pb.UpdateRoomThemeResult(),
+        ),
+      );
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('Save as names the draft, or replaces a theme of that name', (
+      tester,
+    ) async {
+      wide(tester);
+      final browser = await openAdmin(tester, savedThemes: [cosy]);
+      final t = browser.transports.single;
+      await tester.tap(find.byKey(const Key('theme-preset-Sunset')));
+      await tester.pump();
+      final lists = t.sent.where((c) => c.hasListSavedThemes()).length;
+      await tester.tap(find.byKey(const Key('theme-save-as')));
+      await tester.pumpAndSettle();
+      expect(save(tester, 'theme-name-ok').onPressed, isNull);
+      await tester.enterText(find.byKey(const Key('theme-name')), 'cosy');
+      await tester.pump();
+      expect(find.text('Replace'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('theme-name')), ' Dusk ');
+      await tester.pump();
+      expect(find.text('Replace'), findsNothing);
+      await tester.tap(find.byKey(const Key('theme-name-ok')));
+      await tester.pumpAndSettle();
+
+      final sent = sentOf(t, (c) => c.hasSaveTheme()).saveTheme.theme;
+      expect((sent.name, sent.skinId), ('Dusk', defaultSkinId));
+      expect(sent.tokensJson, contains('#FF7A45'));
+      expect(find.text('Saved as Dusk'), findsOneWidget);
+      expect(t.sent.where((c) => c.hasListSavedThemes()).length, lists + 1);
+      expect(save(tester, 'theme-apply').onPressed, isNotNull);
+    });
+
+    testWidgets('Save as needs a valid draft, not an edited one', (
+      tester,
+    ) async {
+      wide(tester);
+      await openAdmin(tester);
+      expect(saveAs(tester).onPressed, isNotNull);
+      await typeJson(
+        tester,
+        '{"color.balloon": "#808080", "color.onBalloon": "#808080"}',
+      );
+      expect(saveAs(tester).onPressed, isNull);
+    });
+
+    testWidgets('one can be renamed to a free name or deleted', (tester) async {
+      wide(tester);
+      final browser = await openAdmin(
+        tester,
+        savedThemes: [
+          cosy,
+          pb.SavedTheme(name: 'Dusk', skinId: defaultSkinId, tokensJson: '{}'),
+        ],
+      );
+      final t = browser.transports.single;
+      Future<void> manage() async {
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const Key('saved-theme-Cosy')),
+            matching: find.byIcon(Icons.more_vert),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await manage();
+      await tester.enterText(find.byKey(const Key('theme-name')), 'dusk');
+      await tester.pump();
+      expect(find.text('Another theme has this name'), findsOneWidget);
+      expect(save(tester, 'theme-name-ok').onPressed, isNull);
+      await tester.enterText(find.byKey(const Key('theme-name')), 'Snug');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('theme-name-ok')));
+      await tester.pumpAndSettle();
+      final renamed = sentOf(t, (c) => c.hasRenameSavedTheme());
+      expect(renamed.renameSavedTheme.from, 'Cosy');
+      expect(renamed.renameSavedTheme.to, 'Snug');
+
+      await manage();
+      await tester.tap(find.byKey(const Key('theme-name-delete')));
+      await tester.pumpAndSettle();
+      expect(
+        sentOf(t, (c) => c.hasDeleteSavedTheme()).deleteSavedTheme.name,
+        'Cosy',
+      );
+    });
+
+    testWidgets('a failed list offers Retry', (tester) async {
+      wide(tester);
+      final browser = await openAdmin(tester, live: false);
+      final t = browser.transports.single;
+      final answer = t.answer!;
+      t.answer = (c) => c.hasListSavedThemes()
+          ? pb.Result(error: pb.Error(code: pb.ErrorCode.ERROR_CODE_INTERNAL))
+          : answer(c);
+      await goLive(tester, t);
+      await tester.pump(const Duration(seconds: 1));
+      t.answer = (c) => c.hasListSavedThemes()
+          ? pb.Result(listSavedThemes: pb.ListSavedThemesResult(themes: [cosy]))
+          : answer(c);
+      await tester.tap(find.byKey(const Key('saved-themes-retry')));
+      await tester.pumpAndSettle();
+      expect(find.text('Cosy · Minimal'), findsOneWidget);
+      expect(find.byKey(const Key('saved-themes-retry')), findsNothing);
+    });
   });
 
   testWidgets('a half-typed colour or broken JSON blocks Save', (tester) async {
