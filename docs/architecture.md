@@ -99,7 +99,7 @@ The room actor owns a **timeline of segments**. The current segment says which p
 
 - **Stream segment** (local and Subsonic tracks): the mixer decodes and crossfades consecutive stream tracks and encodes one continuous room stream at `/rooms/{id}/stream.mp3`. Browser speakers, Snapcast, and later Chromecast and Sonos all consume this one URL.
 - **Connect segment** (Spotify tracks): the Spotify Connect player tells the host's Spotify device to play the track via the Web API, and the mixer emits silence (or pauses). Boundaries are **hard cuts**: Spotify's terms forbid mixing its audio with other audio. See [music-sources.md](music-sources.md#spotify).
-- A room with a capture input (`KOOKBOX_CAPTURE`) mixes that input into its stream during device segments (`Mixer.SetInput`). Device events are then stamped with stream positions, so the heard timeline covers device tracks too.
+- A room with a capture input (`KOOKBOX_CAPTURE`) mixes that input into its stream during device segments (`Mixer.SetInput`). Device events are then stamped with stream positions, so the heard timeline covers device tracks too. macOS inputs are read through CoreAudio (`internal/source/coreaudio`, [ADR-0016](adr/0016-macos-capture-coreaudio.md)); other platforms use ffmpeg.
 
 Because a networked speaker buffers audio, "now playing" events carry the **stream position** at which a track starts. The `/display` speaker reports its playback offset, so on-screen progress and animations line up with what people actually hear.
 

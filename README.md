@@ -155,10 +155,10 @@ A link lasts 180 days, and Spotify account reminds you to link again before it e
 
 ## Capture input
 
-A room can take live audio from a loopback device, line-in or sound-card input. While the room plays a track on a device (a Spotify Connect device, for example), kookbox captures that input with ffmpeg and plays it into the room stream. Browser speakers, Snapcast and sound-card sinks then hear it, and the timing stays lined up as for any other track. The rest of the time the input is closed.
+A room can take live audio from a loopback device, line-in or sound-card input. While the room plays a track on a device (a Spotify Connect device, for example), kookbox captures that input and plays it into the room stream. Browser speakers, Snapcast and sound-card sinks then hear it, and the timing stays lined up as for any other track. The rest of the time the input is closed.
 
 ```sh
-KOOKBOX_CAPTURE="main=avfoundation::BlackHole 2ch"     # macOS: BlackHole, by name or index (ffmpeg -f avfoundation -list_devices true -i "")
+KOOKBOX_CAPTURE="main=avfoundation::BlackHole 2ch"     # macOS: BlackHole, by its name in Audio MIDI Setup
 KOOKBOX_CAPTURE="main=pulse:kookbox.monitor"            # Linux: a PulseAudio/PipeWire monitor source (pactl list short sources)
 KOOKBOX_CAPTURE="main=alsa:hw:Loopback,1"               # Linux: the ALSA loopback module
 KOOKBOX_CAPTURE="main=dshow:audio=CABLE Output (VB-Audio Virtual Cable)"   # Windows: ffmpeg -list_devices true -f dshow -i dummy
@@ -166,6 +166,7 @@ KOOKBOX_CAPTURE="main=dshow:audio=CABLE Output (VB-Audio Virtual Cable)"   # Win
 
 - Leave the device's own volume at 100%. The room's volume control sets the stream's level.
 - Everything that reaches the captured input is mixed in, so route only the app you mean to capture.
+- On macOS, kookbox reads the input through CoreAudio and needs microphone permission (System Settings → Privacy & Security → Microphone). Without it the input is silent. The other platforms capture with ffmpeg.
 - If the input fails, kookbox logs it and retries every 2 s.
 - You are responsible for having the right to capture and redistribute whatever you route into this input.
 
