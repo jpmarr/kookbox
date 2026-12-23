@@ -160,6 +160,22 @@ func (f *fakeRoom) UpdateRoomTheme(_ context.Context, _ auth.Principal, req *koo
 	return control(f, req, &kookboxv1.UpdateRoomThemeResult{})
 }
 
+func (f *fakeRoom) ListSavedThemes(_ context.Context, _ auth.Principal, req *kookboxv1.ListSavedThemes) (*kookboxv1.ListSavedThemesResult, *kookboxv1.Error) {
+	return control(f, req, &kookboxv1.ListSavedThemesResult{})
+}
+
+func (f *fakeRoom) SaveTheme(_ context.Context, _ auth.Principal, req *kookboxv1.SaveTheme) (*kookboxv1.SaveThemeResult, *kookboxv1.Error) {
+	return control(f, req, &kookboxv1.SaveThemeResult{})
+}
+
+func (f *fakeRoom) RenameSavedTheme(_ context.Context, _ auth.Principal, req *kookboxv1.RenameSavedTheme) (*kookboxv1.RenameSavedThemeResult, *kookboxv1.Error) {
+	return control(f, req, &kookboxv1.RenameSavedThemeResult{})
+}
+
+func (f *fakeRoom) DeleteSavedTheme(_ context.Context, _ auth.Principal, req *kookboxv1.DeleteSavedTheme) (*kookboxv1.DeleteSavedThemeResult, *kookboxv1.Error) {
+	return control(f, req, &kookboxv1.DeleteSavedThemeResult{})
+}
+
 func (f *fakeRoom) PutRoomEvent(_ context.Context, _ auth.Principal, req *kookboxv1.PutRoomEvent) (*kookboxv1.PutRoomEventResult, *kookboxv1.Error) {
 	return control(f, req, &kookboxv1.PutRoomEventResult{})
 }

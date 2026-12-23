@@ -47,6 +47,7 @@ type memStore struct {
 	themeSet    bool
 	themeErr    error
 	themeSaves  int
+	savedThemes []SavedTheme
 
 	events     []StoredEvent
 	eventErr   error
@@ -433,6 +434,50 @@ func (m *memStore) SetTheme(_ context.Context, _ int64, skin string, tokens []by
 	m.themeSkin, m.themeTokens, m.themeSet = skin, tokens, true
 	m.themeSaves++
 	m.putPackEvents(packs)
+	return nil
+}
+
+func (m *memStore) savedTheme(name string) int {
+	return slices.IndexFunc(m.savedThemes, func(t SavedTheme) bool { return strings.EqualFold(t.Name, name) })
+}
+
+func (m *memStore) SavedThemes(context.Context) ([]SavedTheme, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.savedThemes), m.themeErr
+}
+
+func (m *memStore) SaveTheme(_ context.Context, t SavedTheme) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if i := m.savedTheme(t.Name); i >= 0 {
+		m.savedThemes[i] = t
+	} else {
+		m.savedThemes = append(m.savedThemes, t)
+	}
+	return m.themeErr
+}
+
+func (m *memStore) RenameSavedTheme(_ context.Context, from, to string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	i, j := m.savedTheme(from), m.savedTheme(to)
+	if i < 0 {
+		return false, nil
+	}
+	if j >= 0 && j != i {
+		return false, ErrThemeNameTaken
+	}
+	m.savedThemes[i].Name = to
+	return true, nil
+}
+
+func (m *memStore) DeleteSavedTheme(_ context.Context, name string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if i := m.savedTheme(name); i >= 0 {
+		m.savedThemes = slices.Delete(m.savedThemes, i, i+1)
+	}
 	return nil
 }
 

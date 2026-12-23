@@ -57,6 +57,10 @@ enum Command_Kind {
   setRoomTagFilter,
   getPolicies,
   ping,
+  listSavedThemes,
+  saveTheme,
+  renameSavedTheme,
+  deleteSavedTheme,
   notSet
 }
 
@@ -96,6 +100,10 @@ class Command extends $pb.GeneratedMessage {
     SetRoomTagFilter? setRoomTagFilter,
     GetPolicies? getPolicies,
     Ping? ping,
+    ListSavedThemes? listSavedThemes,
+    SaveTheme? saveTheme,
+    RenameSavedTheme? renameSavedTheme,
+    DeleteSavedTheme? deleteSavedTheme,
   }) {
     final result = Command._();
     if (id != null) result.id = id;
@@ -132,6 +140,10 @@ class Command extends $pb.GeneratedMessage {
     if (setRoomTagFilter != null) result.setRoomTagFilter = setRoomTagFilter;
     if (getPolicies != null) result.getPolicies = getPolicies;
     if (ping != null) result.ping = ping;
+    if (listSavedThemes != null) result.listSavedThemes = listSavedThemes;
+    if (saveTheme != null) result.saveTheme = saveTheme;
+    if (renameSavedTheme != null) result.renameSavedTheme = renameSavedTheme;
+    if (deleteSavedTheme != null) result.deleteSavedTheme = deleteSavedTheme;
     return result;
   }
 
@@ -178,6 +190,10 @@ class Command extends $pb.GeneratedMessage {
     41: Command_Kind.setRoomTagFilter,
     42: Command_Kind.getPolicies,
     43: Command_Kind.ping,
+    44: Command_Kind.listSavedThemes,
+    45: Command_Kind.saveTheme,
+    46: Command_Kind.renameSavedTheme,
+    47: Command_Kind.deleteSavedTheme,
     0: Command_Kind.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -217,7 +233,11 @@ class Command extends $pb.GeneratedMessage {
       40,
       41,
       42,
-      43
+      43,
+      44,
+      45,
+      46,
+      47
     ])
     ..aOS(1, _omitFieldNames ? '' : 'id')
     ..aOM<JoinRoom>(10, _omitFieldNames ? '' : 'joinRoom',
@@ -286,6 +306,14 @@ class Command extends $pb.GeneratedMessage {
         subBuilder: GetPolicies.$_createMessage)
     ..aOM<Ping>(43, _omitFieldNames ? '' : 'ping',
         subBuilder: Ping.$_createMessage)
+    ..aOM<ListSavedThemes>(44, _omitFieldNames ? '' : 'listSavedThemes',
+        subBuilder: ListSavedThemes.$_createMessage)
+    ..aOM<SaveTheme>(45, _omitFieldNames ? '' : 'saveTheme',
+        subBuilder: SaveTheme.$_createMessage)
+    ..aOM<RenameSavedTheme>(46, _omitFieldNames ? '' : 'renameSavedTheme',
+        subBuilder: RenameSavedTheme.$_createMessage)
+    ..aOM<DeleteSavedTheme>(47, _omitFieldNames ? '' : 'deleteSavedTheme',
+        subBuilder: DeleteSavedTheme.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -341,6 +369,10 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(41)
   @$pb.TagNumber(42)
   @$pb.TagNumber(43)
+  @$pb.TagNumber(44)
+  @$pb.TagNumber(45)
+  @$pb.TagNumber(46)
+  @$pb.TagNumber(47)
   Command_Kind whichKind() => _Command_KindByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -375,6 +407,10 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(41)
   @$pb.TagNumber(42)
   @$pb.TagNumber(43)
+  @$pb.TagNumber(44)
+  @$pb.TagNumber(45)
+  @$pb.TagNumber(46)
+  @$pb.TagNumber(47)
   void clearKind() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -749,6 +785,50 @@ class Command extends $pb.GeneratedMessage {
   void clearPing() => $_clearField(43);
   @$pb.TagNumber(43)
   Ping ensurePing() => $_ensure(33);
+
+  @$pb.TagNumber(44)
+  ListSavedThemes get listSavedThemes => $_getN(34);
+  @$pb.TagNumber(44)
+  set listSavedThemes(ListSavedThemes value) => $_setField(44, value);
+  @$pb.TagNumber(44)
+  $core.bool hasListSavedThemes() => $_has(34);
+  @$pb.TagNumber(44)
+  void clearListSavedThemes() => $_clearField(44);
+  @$pb.TagNumber(44)
+  ListSavedThemes ensureListSavedThemes() => $_ensure(34);
+
+  @$pb.TagNumber(45)
+  SaveTheme get saveTheme => $_getN(35);
+  @$pb.TagNumber(45)
+  set saveTheme(SaveTheme value) => $_setField(45, value);
+  @$pb.TagNumber(45)
+  $core.bool hasSaveTheme() => $_has(35);
+  @$pb.TagNumber(45)
+  void clearSaveTheme() => $_clearField(45);
+  @$pb.TagNumber(45)
+  SaveTheme ensureSaveTheme() => $_ensure(35);
+
+  @$pb.TagNumber(46)
+  RenameSavedTheme get renameSavedTheme => $_getN(36);
+  @$pb.TagNumber(46)
+  set renameSavedTheme(RenameSavedTheme value) => $_setField(46, value);
+  @$pb.TagNumber(46)
+  $core.bool hasRenameSavedTheme() => $_has(36);
+  @$pb.TagNumber(46)
+  void clearRenameSavedTheme() => $_clearField(46);
+  @$pb.TagNumber(46)
+  RenameSavedTheme ensureRenameSavedTheme() => $_ensure(36);
+
+  @$pb.TagNumber(47)
+  DeleteSavedTheme get deleteSavedTheme => $_getN(37);
+  @$pb.TagNumber(47)
+  set deleteSavedTheme(DeleteSavedTheme value) => $_setField(47, value);
+  @$pb.TagNumber(47)
+  $core.bool hasDeleteSavedTheme() => $_has(37);
+  @$pb.TagNumber(47)
+  void clearDeleteSavedTheme() => $_clearField(47);
+  @$pb.TagNumber(47)
+  DeleteSavedTheme ensureDeleteSavedTheme() => $_ensure(37);
 }
 
 /// An empty epoch or a zero last_seq asks for a Snapshot.
@@ -3633,6 +3713,10 @@ enum Result_Outcome {
   setRoomTagFilter,
   getPolicies,
   ping,
+  listSavedThemes,
+  saveTheme,
+  renameSavedTheme,
+  deleteSavedTheme,
   notSet
 }
 
@@ -3673,6 +3757,10 @@ class Result extends $pb.GeneratedMessage {
     RoomTagFilterResult? setRoomTagFilter,
     GetPoliciesResult? getPolicies,
     PingResult? ping,
+    ListSavedThemesResult? listSavedThemes,
+    SaveThemeResult? saveTheme,
+    RenameSavedThemeResult? renameSavedTheme,
+    DeleteSavedThemeResult? deleteSavedTheme,
   }) {
     final result = Result._();
     if (commandId != null) result.commandId = commandId;
@@ -3710,6 +3798,10 @@ class Result extends $pb.GeneratedMessage {
     if (setRoomTagFilter != null) result.setRoomTagFilter = setRoomTagFilter;
     if (getPolicies != null) result.getPolicies = getPolicies;
     if (ping != null) result.ping = ping;
+    if (listSavedThemes != null) result.listSavedThemes = listSavedThemes;
+    if (saveTheme != null) result.saveTheme = saveTheme;
+    if (renameSavedTheme != null) result.renameSavedTheme = renameSavedTheme;
+    if (deleteSavedTheme != null) result.deleteSavedTheme = deleteSavedTheme;
     return result;
   }
 
@@ -3757,6 +3849,10 @@ class Result extends $pb.GeneratedMessage {
     42: Result_Outcome.setRoomTagFilter,
     43: Result_Outcome.getPolicies,
     44: Result_Outcome.ping,
+    45: Result_Outcome.listSavedThemes,
+    46: Result_Outcome.saveTheme,
+    47: Result_Outcome.renameSavedTheme,
+    48: Result_Outcome.deleteSavedTheme,
     0: Result_Outcome.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -3797,7 +3893,11 @@ class Result extends $pb.GeneratedMessage {
       41,
       42,
       43,
-      44
+      44,
+      45,
+      46,
+      47,
+      48
     ])
     ..aOS(1, _omitFieldNames ? '' : 'commandId')
     ..aOM<Error>(10, _omitFieldNames ? '' : 'error',
@@ -3868,6 +3968,14 @@ class Result extends $pb.GeneratedMessage {
         subBuilder: GetPoliciesResult.$_createMessage)
     ..aOM<PingResult>(44, _omitFieldNames ? '' : 'ping',
         subBuilder: PingResult.$_createMessage)
+    ..aOM<ListSavedThemesResult>(45, _omitFieldNames ? '' : 'listSavedThemes',
+        subBuilder: ListSavedThemesResult.$_createMessage)
+    ..aOM<SaveThemeResult>(46, _omitFieldNames ? '' : 'saveTheme',
+        subBuilder: SaveThemeResult.$_createMessage)
+    ..aOM<RenameSavedThemeResult>(47, _omitFieldNames ? '' : 'renameSavedTheme',
+        subBuilder: RenameSavedThemeResult.$_createMessage)
+    ..aOM<DeleteSavedThemeResult>(48, _omitFieldNames ? '' : 'deleteSavedTheme',
+        subBuilder: DeleteSavedThemeResult.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3924,6 +4032,10 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(42)
   @$pb.TagNumber(43)
   @$pb.TagNumber(44)
+  @$pb.TagNumber(45)
+  @$pb.TagNumber(46)
+  @$pb.TagNumber(47)
+  @$pb.TagNumber(48)
   Result_Outcome whichOutcome() => _Result_OutcomeByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -3959,6 +4071,10 @@ class Result extends $pb.GeneratedMessage {
   @$pb.TagNumber(42)
   @$pb.TagNumber(43)
   @$pb.TagNumber(44)
+  @$pb.TagNumber(45)
+  @$pb.TagNumber(46)
+  @$pb.TagNumber(47)
+  @$pb.TagNumber(48)
   void clearOutcome() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -4343,6 +4459,50 @@ class Result extends $pb.GeneratedMessage {
   void clearPing() => $_clearField(44);
   @$pb.TagNumber(44)
   PingResult ensurePing() => $_ensure(34);
+
+  @$pb.TagNumber(45)
+  ListSavedThemesResult get listSavedThemes => $_getN(35);
+  @$pb.TagNumber(45)
+  set listSavedThemes(ListSavedThemesResult value) => $_setField(45, value);
+  @$pb.TagNumber(45)
+  $core.bool hasListSavedThemes() => $_has(35);
+  @$pb.TagNumber(45)
+  void clearListSavedThemes() => $_clearField(45);
+  @$pb.TagNumber(45)
+  ListSavedThemesResult ensureListSavedThemes() => $_ensure(35);
+
+  @$pb.TagNumber(46)
+  SaveThemeResult get saveTheme => $_getN(36);
+  @$pb.TagNumber(46)
+  set saveTheme(SaveThemeResult value) => $_setField(46, value);
+  @$pb.TagNumber(46)
+  $core.bool hasSaveTheme() => $_has(36);
+  @$pb.TagNumber(46)
+  void clearSaveTheme() => $_clearField(46);
+  @$pb.TagNumber(46)
+  SaveThemeResult ensureSaveTheme() => $_ensure(36);
+
+  @$pb.TagNumber(47)
+  RenameSavedThemeResult get renameSavedTheme => $_getN(37);
+  @$pb.TagNumber(47)
+  set renameSavedTheme(RenameSavedThemeResult value) => $_setField(47, value);
+  @$pb.TagNumber(47)
+  $core.bool hasRenameSavedTheme() => $_has(37);
+  @$pb.TagNumber(47)
+  void clearRenameSavedTheme() => $_clearField(47);
+  @$pb.TagNumber(47)
+  RenameSavedThemeResult ensureRenameSavedTheme() => $_ensure(37);
+
+  @$pb.TagNumber(48)
+  DeleteSavedThemeResult get deleteSavedTheme => $_getN(38);
+  @$pb.TagNumber(48)
+  set deleteSavedTheme(DeleteSavedThemeResult value) => $_setField(48, value);
+  @$pb.TagNumber(48)
+  $core.bool hasDeleteSavedTheme() => $_has(38);
+  @$pb.TagNumber(48)
+  void clearDeleteSavedTheme() => $_clearField(48);
+  @$pb.TagNumber(48)
+  DeleteSavedThemeResult ensureDeleteSavedTheme() => $_ensure(38);
 }
 
 /// resumed: missed events follow; otherwise a Snapshot follows.
@@ -5044,6 +5204,495 @@ class UpdateRoomThemeResult extends $pb.GeneratedMessage {
       $pb.GeneratedMessage.$_defaultFor<UpdateRoomThemeResult>(
           UpdateRoomThemeResult.$_createMessage);
   static UpdateRoomThemeResult? _defaultInstance;
+}
+
+/// A named look every room can pick; rooms copy it with UpdateRoomTheme. Fields as in UpdateRoomTheme.
+/// Names ignore ASCII letter case. The saved-theme commands need manage_room.
+class SavedTheme extends $pb.GeneratedMessage {
+  factory SavedTheme({
+    $core.String? name,
+    $core.String? skinId,
+    $core.String? tokensJson,
+  }) {
+    final result = SavedTheme._();
+    if (name != null) result.name = name;
+    if (skinId != null) result.skinId = skinId;
+    if (tokensJson != null) result.tokensJson = tokensJson;
+    return result;
+  }
+
+  SavedTheme._();
+
+  factory SavedTheme.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SavedTheme()..mergeFromBuffer(data, registry);
+  factory SavedTheme.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SavedTheme()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SavedTheme',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: SavedTheme.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'name')
+    ..aOS(2, _omitFieldNames ? '' : 'skinId')
+    ..aOS(3, _omitFieldNames ? '' : 'tokensJson')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SavedTheme clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SavedTheme copyWith(void Function(SavedTheme) updates) =>
+      super.copyWith((message) => updates(message as SavedTheme)) as SavedTheme;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SavedTheme() / SavedTheme.new instead')
+  static SavedTheme create() => SavedTheme._();
+  static $pb.GeneratedMessage $_createMessage() => SavedTheme._();
+  @$core.override
+  SavedTheme createEmptyInstance() => SavedTheme._();
+  @$core.pragma('dart2js:noInline')
+  static SavedTheme getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SavedTheme>(SavedTheme.$_createMessage);
+  static SavedTheme? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get name => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set name($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasName() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearName() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get skinId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set skinId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasSkinId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearSkinId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get tokensJson => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set tokensJson($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasTokensJson() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearTokensJson() => $_clearField(3);
+}
+
+class ListSavedThemes extends $pb.GeneratedMessage {
+  factory ListSavedThemes() => ListSavedThemes._();
+
+  ListSavedThemes._();
+
+  factory ListSavedThemes.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListSavedThemes()..mergeFromBuffer(data, registry);
+  factory ListSavedThemes.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListSavedThemes()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ListSavedThemes',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: ListSavedThemes.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListSavedThemes clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListSavedThemes copyWith(void Function(ListSavedThemes) updates) =>
+      super.copyWith((message) => updates(message as ListSavedThemes))
+          as ListSavedThemes;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ListSavedThemes() / ListSavedThemes.new instead')
+  static ListSavedThemes create() => ListSavedThemes._();
+  static $pb.GeneratedMessage $_createMessage() => ListSavedThemes._();
+  @$core.override
+  ListSavedThemes createEmptyInstance() => ListSavedThemes._();
+  @$core.pragma('dart2js:noInline')
+  static ListSavedThemes getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ListSavedThemes>(
+          ListSavedThemes.$_createMessage);
+  static ListSavedThemes? _defaultInstance;
+}
+
+class ListSavedThemesResult extends $pb.GeneratedMessage {
+  factory ListSavedThemesResult({
+    $core.Iterable<SavedTheme>? themes,
+  }) {
+    final result = ListSavedThemesResult._();
+    if (themes != null) result.themes.addAll(themes);
+    return result;
+  }
+
+  ListSavedThemesResult._();
+
+  factory ListSavedThemesResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListSavedThemesResult()..mergeFromBuffer(data, registry);
+  factory ListSavedThemesResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ListSavedThemesResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ListSavedThemesResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: ListSavedThemesResult.$_createMessage)
+    ..pPM<SavedTheme>(1, _omitFieldNames ? '' : 'themes',
+        subBuilder: SavedTheme.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListSavedThemesResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ListSavedThemesResult copyWith(
+          void Function(ListSavedThemesResult) updates) =>
+      super.copyWith((message) => updates(message as ListSavedThemesResult))
+          as ListSavedThemesResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ListSavedThemesResult() / ListSavedThemesResult.new instead')
+  static ListSavedThemesResult create() => ListSavedThemesResult._();
+  static $pb.GeneratedMessage $_createMessage() => ListSavedThemesResult._();
+  @$core.override
+  ListSavedThemesResult createEmptyInstance() => ListSavedThemesResult._();
+  @$core.pragma('dart2js:noInline')
+  static ListSavedThemesResult getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ListSavedThemesResult>(
+          ListSavedThemesResult.$_createMessage);
+  static ListSavedThemesResult? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<SavedTheme> get themes => $_getList(0);
+}
+
+/// Creates the theme, or replaces the one with the same name.
+class SaveTheme extends $pb.GeneratedMessage {
+  factory SaveTheme({
+    SavedTheme? theme,
+  }) {
+    final result = SaveTheme._();
+    if (theme != null) result.theme = theme;
+    return result;
+  }
+
+  SaveTheme._();
+
+  factory SaveTheme.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SaveTheme()..mergeFromBuffer(data, registry);
+  factory SaveTheme.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SaveTheme()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SaveTheme',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: SaveTheme.$_createMessage)
+    ..aOM<SavedTheme>(1, _omitFieldNames ? '' : 'theme',
+        subBuilder: SavedTheme.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SaveTheme clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SaveTheme copyWith(void Function(SaveTheme) updates) =>
+      super.copyWith((message) => updates(message as SaveTheme)) as SaveTheme;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SaveTheme() / SaveTheme.new instead')
+  static SaveTheme create() => SaveTheme._();
+  static $pb.GeneratedMessage $_createMessage() => SaveTheme._();
+  @$core.override
+  SaveTheme createEmptyInstance() => SaveTheme._();
+  @$core.pragma('dart2js:noInline')
+  static SaveTheme getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SaveTheme>(SaveTheme.$_createMessage);
+  static SaveTheme? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  SavedTheme get theme => $_getN(0);
+  @$pb.TagNumber(1)
+  set theme(SavedTheme value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasTheme() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearTheme() => $_clearField(1);
+  @$pb.TagNumber(1)
+  SavedTheme ensureTheme() => $_ensure(0);
+}
+
+class SaveThemeResult extends $pb.GeneratedMessage {
+  factory SaveThemeResult() => SaveThemeResult._();
+
+  SaveThemeResult._();
+
+  factory SaveThemeResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SaveThemeResult()..mergeFromBuffer(data, registry);
+  factory SaveThemeResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SaveThemeResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SaveThemeResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: SaveThemeResult.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SaveThemeResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SaveThemeResult copyWith(void Function(SaveThemeResult) updates) =>
+      super.copyWith((message) => updates(message as SaveThemeResult))
+          as SaveThemeResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SaveThemeResult() / SaveThemeResult.new instead')
+  static SaveThemeResult create() => SaveThemeResult._();
+  static $pb.GeneratedMessage $_createMessage() => SaveThemeResult._();
+  @$core.override
+  SaveThemeResult createEmptyInstance() => SaveThemeResult._();
+  @$core.pragma('dart2js:noInline')
+  static SaveThemeResult getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SaveThemeResult>(
+          SaveThemeResult.$_createMessage);
+  static SaveThemeResult? _defaultInstance;
+}
+
+/// CONFLICT when another theme has the new name.
+class RenameSavedTheme extends $pb.GeneratedMessage {
+  factory RenameSavedTheme({
+    $core.String? from,
+    $core.String? to,
+  }) {
+    final result = RenameSavedTheme._();
+    if (from != null) result.from = from;
+    if (to != null) result.to = to;
+    return result;
+  }
+
+  RenameSavedTheme._();
+
+  factory RenameSavedTheme.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RenameSavedTheme()..mergeFromBuffer(data, registry);
+  factory RenameSavedTheme.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RenameSavedTheme()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'RenameSavedTheme',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: RenameSavedTheme.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'from')
+    ..aOS(2, _omitFieldNames ? '' : 'to')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RenameSavedTheme clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RenameSavedTheme copyWith(void Function(RenameSavedTheme) updates) =>
+      super.copyWith((message) => updates(message as RenameSavedTheme))
+          as RenameSavedTheme;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use RenameSavedTheme() / RenameSavedTheme.new instead')
+  static RenameSavedTheme create() => RenameSavedTheme._();
+  static $pb.GeneratedMessage $_createMessage() => RenameSavedTheme._();
+  @$core.override
+  RenameSavedTheme createEmptyInstance() => RenameSavedTheme._();
+  @$core.pragma('dart2js:noInline')
+  static RenameSavedTheme getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<RenameSavedTheme>(
+          RenameSavedTheme.$_createMessage);
+  static RenameSavedTheme? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get from => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set from($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasFrom() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearFrom() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get to => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set to($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasTo() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearTo() => $_clearField(2);
+}
+
+class RenameSavedThemeResult extends $pb.GeneratedMessage {
+  factory RenameSavedThemeResult() => RenameSavedThemeResult._();
+
+  RenameSavedThemeResult._();
+
+  factory RenameSavedThemeResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RenameSavedThemeResult()..mergeFromBuffer(data, registry);
+  factory RenameSavedThemeResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RenameSavedThemeResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'RenameSavedThemeResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: RenameSavedThemeResult.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RenameSavedThemeResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RenameSavedThemeResult copyWith(
+          void Function(RenameSavedThemeResult) updates) =>
+      super.copyWith((message) => updates(message as RenameSavedThemeResult))
+          as RenameSavedThemeResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use RenameSavedThemeResult() / RenameSavedThemeResult.new instead')
+  static RenameSavedThemeResult create() => RenameSavedThemeResult._();
+  static $pb.GeneratedMessage $_createMessage() => RenameSavedThemeResult._();
+  @$core.override
+  RenameSavedThemeResult createEmptyInstance() => RenameSavedThemeResult._();
+  @$core.pragma('dart2js:noInline')
+  static RenameSavedThemeResult getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<RenameSavedThemeResult>(
+          RenameSavedThemeResult.$_createMessage);
+  static RenameSavedThemeResult? _defaultInstance;
+}
+
+class DeleteSavedTheme extends $pb.GeneratedMessage {
+  factory DeleteSavedTheme({
+    $core.String? name,
+  }) {
+    final result = DeleteSavedTheme._();
+    if (name != null) result.name = name;
+    return result;
+  }
+
+  DeleteSavedTheme._();
+
+  factory DeleteSavedTheme.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DeleteSavedTheme()..mergeFromBuffer(data, registry);
+  factory DeleteSavedTheme.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DeleteSavedTheme()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DeleteSavedTheme',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: DeleteSavedTheme.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'name')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeleteSavedTheme clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeleteSavedTheme copyWith(void Function(DeleteSavedTheme) updates) =>
+      super.copyWith((message) => updates(message as DeleteSavedTheme))
+          as DeleteSavedTheme;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use DeleteSavedTheme() / DeleteSavedTheme.new instead')
+  static DeleteSavedTheme create() => DeleteSavedTheme._();
+  static $pb.GeneratedMessage $_createMessage() => DeleteSavedTheme._();
+  @$core.override
+  DeleteSavedTheme createEmptyInstance() => DeleteSavedTheme._();
+  @$core.pragma('dart2js:noInline')
+  static DeleteSavedTheme getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<DeleteSavedTheme>(
+          DeleteSavedTheme.$_createMessage);
+  static DeleteSavedTheme? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get name => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set name($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasName() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearName() => $_clearField(1);
+}
+
+class DeleteSavedThemeResult extends $pb.GeneratedMessage {
+  factory DeleteSavedThemeResult() => DeleteSavedThemeResult._();
+
+  DeleteSavedThemeResult._();
+
+  factory DeleteSavedThemeResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DeleteSavedThemeResult()..mergeFromBuffer(data, registry);
+  factory DeleteSavedThemeResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DeleteSavedThemeResult()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DeleteSavedThemeResult',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kookbox.v1'),
+      createEmptyInstance: DeleteSavedThemeResult.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeleteSavedThemeResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeleteSavedThemeResult copyWith(
+          void Function(DeleteSavedThemeResult) updates) =>
+      super.copyWith((message) => updates(message as DeleteSavedThemeResult))
+          as DeleteSavedThemeResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use DeleteSavedThemeResult() / DeleteSavedThemeResult.new instead')
+  static DeleteSavedThemeResult create() => DeleteSavedThemeResult._();
+  static $pb.GeneratedMessage $_createMessage() => DeleteSavedThemeResult._();
+  @$core.override
+  DeleteSavedThemeResult createEmptyInstance() => DeleteSavedThemeResult._();
+  @$core.pragma('dart2js:noInline')
+  static DeleteSavedThemeResult getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DeleteSavedThemeResult>(
+          DeleteSavedThemeResult.$_createMessage);
+  static DeleteSavedThemeResult? _defaultInstance;
 }
 
 /// Creates or replaces the event with the same id; patch_json is validated strictly against the room's skin.

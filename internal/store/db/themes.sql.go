@@ -10,6 +10,15 @@ import (
 	"database/sql"
 )
 
+const deleteSavedTheme = `-- name: DeleteSavedTheme :exec
+DELETE FROM saved_themes WHERE name = ?
+`
+
+func (q *Queries) DeleteSavedTheme(ctx context.Context, name string) error {
+	_, err := q.db.ExecContext(ctx, deleteSavedTheme, name)
+	return err
+}
+
 const getRoomTheme = `-- name: GetRoomTheme :one
 SELECT skin, tokens FROM room_themes WHERE room_id = ?
 `
@@ -24,6 +33,50 @@ func (q *Queries) GetRoomTheme(ctx context.Context, roomID int64) (GetRoomThemeR
 	var i GetRoomThemeRow
 	err := row.Scan(&i.Skin, &i.Tokens)
 	return i, err
+}
+
+const listSavedThemes = `-- name: ListSavedThemes :many
+SELECT name, skin, tokens FROM saved_themes ORDER BY name
+`
+
+func (q *Queries) ListSavedThemes(ctx context.Context) ([]SavedTheme, error) {
+	rows, err := q.db.QueryContext(ctx, listSavedThemes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SavedTheme{}
+	for rows.Next() {
+		var i SavedTheme
+		if err := rows.Scan(&i.Name, &i.Skin, &i.Tokens); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const renameSavedTheme = `-- name: RenameSavedTheme :execrows
+UPDATE saved_themes SET name = ?1 WHERE name = ?2
+`
+
+type RenameSavedThemeParams struct {
+	NewName string
+	OldName string
+}
+
+func (q *Queries) RenameSavedTheme(ctx context.Context, arg RenameSavedThemeParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, renameSavedTheme, arg.NewName, arg.OldName)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const upsertRoomTheme = `-- name: UpsertRoomTheme :exec
@@ -49,5 +102,21 @@ func (q *Queries) UpsertRoomTheme(ctx context.Context, arg UpsertRoomThemeParams
 		arg.UpdatedAt,
 		arg.UpdatedBy,
 	)
+	return err
+}
+
+const upsertSavedTheme = `-- name: UpsertSavedTheme :exec
+INSERT INTO saved_themes (name, skin, tokens) VALUES (?1, ?2, ?3)
+ON CONFLICT (name) DO UPDATE SET name = excluded.name, skin = excluded.skin, tokens = excluded.tokens
+`
+
+type UpsertSavedThemeParams struct {
+	Name   string
+	Skin   string
+	Tokens string
+}
+
+func (q *Queries) UpsertSavedTheme(ctx context.Context, arg UpsertSavedThemeParams) error {
+	_, err := q.db.ExecContext(ctx, upsertSavedTheme, arg.Name, arg.Skin, arg.Tokens)
 	return err
 }

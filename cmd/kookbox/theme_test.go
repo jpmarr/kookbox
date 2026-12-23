@@ -113,6 +113,41 @@ func TestRoomThemeReachesEveryClient(t *testing.T) {
 	}
 }
 
+func TestSavedThemesAreSharedByRooms(t *testing.T) {
+	s := startIdentityServer(t)
+	conn := s.owner.mustDial()
+	joinRoom(t, conn, "j", "main")
+	saved := &kookboxv1.SavedTheme{Name: "Cosy", SkinId: "minimal", TokensJson: `{"rule.width":2}`}
+	if res := command(t, conn, &kookboxv1.Command{Id: "s", Kind: &kookboxv1.Command_SaveTheme{
+		SaveTheme: &kookboxv1.SaveTheme{Theme: saved},
+	}}); res.GetSaveTheme() == nil {
+		t.Fatalf("save: %v", res)
+	}
+	joinRoom(t, conn, "j2", "other")
+	if res := command(t, conn, &kookboxv1.Command{Id: "r", Kind: &kookboxv1.Command_RenameSavedTheme{
+		RenameSavedTheme: &kookboxv1.RenameSavedTheme{From: "Cosy", To: "Snug"},
+	}}); res.GetRenameSavedTheme() == nil {
+		t.Fatalf("rename: %v", res)
+	}
+	list := func(id string) []*kookboxv1.SavedTheme {
+		return command(t, conn, &kookboxv1.Command{Id: id, Kind: &kookboxv1.Command_ListSavedThemes{
+			ListSavedThemes: &kookboxv1.ListSavedThemes{},
+		}}).GetListSavedThemes().GetThemes()
+	}
+	saved.Name = "Snug"
+	if got := list("l"); len(got) != 1 || !proto.Equal(got[0], saved) {
+		t.Fatalf("the other room lists %v", got)
+	}
+	if res := command(t, conn, &kookboxv1.Command{Id: "d", Kind: &kookboxv1.Command_DeleteSavedTheme{
+		DeleteSavedTheme: &kookboxv1.DeleteSavedTheme{Name: "Snug"},
+	}}); res.GetDeleteSavedTheme() == nil {
+		t.Fatalf("delete: %v", res)
+	}
+	if got := list("l2"); len(got) != 0 {
+		t.Fatalf("after deleting: %v", got)
+	}
+}
+
 func mainRoomID(t *testing.T, s *identityServer) int64 {
 	t.Helper()
 	r, err := s.st.GetRoomBySlug(t.Context(), "main")

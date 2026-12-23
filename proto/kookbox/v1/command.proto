@@ -44,6 +44,10 @@ message Command {
     SetRoomTagFilter set_room_tag_filter = 41;
     GetPolicies get_policies = 42;
     Ping ping = 43;
+    ListSavedThemes list_saved_themes = 44;
+    SaveTheme save_theme = 45;
+    RenameSavedTheme rename_saved_theme = 46;
+    DeleteSavedTheme delete_saved_theme = 47;
   }
 }
 
@@ -373,6 +377,10 @@ message Result {
     RoomTagFilterResult set_room_tag_filter = 42;
     GetPoliciesResult get_policies = 43;
     PingResult ping = 44;
+    ListSavedThemesResult list_saved_themes = 45;
+    SaveThemeResult save_theme = 46;
+    RenameSavedThemeResult rename_saved_theme = 47;
+    DeleteSavedThemeResult delete_saved_theme = 48;
   }
 }
 
@@ -421,6 +429,41 @@ message UpdateRoomTheme {
 }
 
 message UpdateRoomThemeResult {}
+
+// A named look every room can pick; rooms copy it with UpdateRoomTheme. Fields as in UpdateRoomTheme.
+// Names ignore ASCII letter case. The saved-theme commands need manage_room.
+message SavedTheme {
+  string name = 1;
+  string skin_id = 2;
+  string tokens_json = 3;
+}
+
+message ListSavedThemes {}
+
+message ListSavedThemesResult {
+  repeated SavedTheme themes = 1;
+}
+
+// Creates the theme, or replaces the one with the same name.
+message SaveTheme {
+  SavedTheme theme = 1;
+}
+
+message SaveThemeResult {}
+
+// CONFLICT when another theme has the new name.
+message RenameSavedTheme {
+  string from = 1;
+  string to = 2;
+}
+
+message RenameSavedThemeResult {}
+
+message DeleteSavedTheme {
+  string name = 1;
+}
+
+message DeleteSavedThemeResult {}
 
 // Creates or replaces the event with the same id; patch_json is validated strictly against the room's skin.
 message PutRoomEvent {
