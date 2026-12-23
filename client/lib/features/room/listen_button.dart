@@ -35,7 +35,7 @@ class ListenButton extends StatelessWidget {
           fixedSize: const Size(36, 40),
           minimumSize: Size.zero,
           padding: EdgeInsets.zero,
-          hoverColor: on ? Colors.transparent : null,
+          overlayColor: on ? Colors.transparent : null,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
         icon: const Icon(Icons.headphones),
