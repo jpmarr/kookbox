@@ -275,6 +275,7 @@ class _RoomViewState extends ConsumerState<_RoomView> {
                         users: i == 2,
                         charts: i == 3,
                       ),
+                      replace: true,
                     ),
                   ),
                   listen: ListenButton(
@@ -477,7 +478,8 @@ class _RoomViewState extends ConsumerState<_RoomView> {
               canTransport: session.may(roomId, 'transport'),
               canVolume: session.may(roomId, 'volume'),
               canSkip: session.may(roomId, 'skip'),
-              onRequest: () => _navigate(location.copyWith(music: true)),
+              onRequest: () =>
+                  _navigate(location.copyWith(music: true), replace: true),
             ),
           ),
           extendBody: true,
