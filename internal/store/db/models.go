@@ -282,6 +282,12 @@ type RoomTheme struct {
 	UpdatedBy sql.NullString
 }
 
+type SavedTheme struct {
+	Name   string
+	Skin   string
+	Tokens string
+}
+
 type ShuffleBag struct {
 	RoomID          int64
 	TrackID         int64

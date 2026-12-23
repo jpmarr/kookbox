@@ -41,23 +41,30 @@ func (r *Room) UpdateRoomTheme(ctx context.Context, p auth.Principal, req *kookb
 	if e := r.allowed(p, rules.ManageRoom, themeDenied); e != nil {
 		return nil, e
 	}
-	id := req.GetSkinId()
-	if id == "" {
-		id = theme.DefaultSkin
-	}
-	skin, ok := r.cfg.Themes.Skin(id)
-	if !ok {
-		return nil, invalidErr("unknown skin " + id)
-	}
-	tokens, errs := skin.Validate([]byte(req.GetTokensJson()))
-	if len(errs) > 0 {
-		return nil, invalidErr(theme.Errors(errs))
+	skin, tokens, e := r.validTheme(req.GetSkinId(), req.GetTokensJson())
+	if e != nil {
+		return nil, e
 	}
 	m := msgSetTheme{ctx: ctx, by: p.UserID, skin: skin, tokens: tokens, reply: make(chan *kookboxv1.Error, 1)}
 	if e := r.ask(ctx, m); e != nil {
 		return nil, e
 	}
 	return &kookboxv1.UpdateRoomThemeResult{}, nil
+}
+
+func (r *Room) validTheme(id, tokensJSON string) (*theme.Schema, theme.Tokens, *kookboxv1.Error) {
+	if id == "" {
+		id = theme.DefaultSkin
+	}
+	skin, ok := r.cfg.Themes.Skin(id)
+	if !ok {
+		return nil, nil, invalidErr("unknown skin " + id)
+	}
+	tokens, errs := skin.Validate([]byte(tokensJSON))
+	if len(errs) > 0 {
+		return nil, nil, invalidErr(theme.Errors(errs))
+	}
+	return skin, tokens, nil
 }
 
 func (r *Room) setTheme(m msgSetTheme) *kookboxv1.Error {

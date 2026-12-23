@@ -412,6 +412,42 @@ const Command$json = {
       '9': 0,
       '10': 'ping'
     },
+    {
+      '1': 'list_saved_themes',
+      '3': 44,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.ListSavedThemes',
+      '9': 0,
+      '10': 'listSavedThemes'
+    },
+    {
+      '1': 'save_theme',
+      '3': 45,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.SaveTheme',
+      '9': 0,
+      '10': 'saveTheme'
+    },
+    {
+      '1': 'rename_saved_theme',
+      '3': 46,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.RenameSavedTheme',
+      '9': 0,
+      '10': 'renameSavedTheme'
+    },
+    {
+      '1': 'delete_saved_theme',
+      '3': 47,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.DeleteSavedTheme',
+      '9': 0,
+      '10': 'deleteSavedTheme'
+    },
   ],
   '8': [
     {'1': 'kind'},
@@ -454,8 +490,13 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     'gudjEuR2V0Um9vbVRhZ0ZpbHRlckgAUhBnZXRSb29tVGFnRmlsdGVyEk0KE3NldF9yb29tX3Rh'
     'Z19maWx0ZXIYKSABKAsyHC5rb29rYm94LnYxLlNldFJvb21UYWdGaWx0ZXJIAFIQc2V0Um9vbV'
     'RhZ0ZpbHRlchI8CgxnZXRfcG9saWNpZXMYKiABKAsyFy5rb29rYm94LnYxLkdldFBvbGljaWVz'
-    'SABSC2dldFBvbGljaWVzEiYKBHBpbmcYKyABKAsyEC5rb29rYm94LnYxLlBpbmdIAFIEcGluZ0'
-    'IGCgRraW5k');
+    'SABSC2dldFBvbGljaWVzEiYKBHBpbmcYKyABKAsyEC5rb29rYm94LnYxLlBpbmdIAFIEcGluZx'
+    'JJChFsaXN0X3NhdmVkX3RoZW1lcxgsIAEoCzIbLmtvb2tib3gudjEuTGlzdFNhdmVkVGhlbWVz'
+    'SABSD2xpc3RTYXZlZFRoZW1lcxI2CgpzYXZlX3RoZW1lGC0gASgLMhUua29va2JveC52MS5TYX'
+    'ZlVGhlbWVIAFIJc2F2ZVRoZW1lEkwKEnJlbmFtZV9zYXZlZF90aGVtZRguIAEoCzIcLmtvb2ti'
+    'b3gudjEuUmVuYW1lU2F2ZWRUaGVtZUgAUhByZW5hbWVTYXZlZFRoZW1lEkwKEmRlbGV0ZV9zYX'
+    'ZlZF90aGVtZRgvIAEoCzIcLmtvb2tib3gudjEuRGVsZXRlU2F2ZWRUaGVtZUgAUhBkZWxldGVT'
+    'YXZlZFRoZW1lQgYKBGtpbmQ=');
 
 @$core.Deprecated('Use joinRoomDescriptor instead')
 const JoinRoom$json = {
@@ -1544,6 +1585,42 @@ const Result$json = {
       '9': 0,
       '10': 'ping'
     },
+    {
+      '1': 'list_saved_themes',
+      '3': 45,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.ListSavedThemesResult',
+      '9': 0,
+      '10': 'listSavedThemes'
+    },
+    {
+      '1': 'save_theme',
+      '3': 46,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.SaveThemeResult',
+      '9': 0,
+      '10': 'saveTheme'
+    },
+    {
+      '1': 'rename_saved_theme',
+      '3': 47,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.RenameSavedThemeResult',
+      '9': 0,
+      '10': 'renameSavedTheme'
+    },
+    {
+      '1': 'delete_saved_theme',
+      '3': 48,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.DeleteSavedThemeResult',
+      '9': 0,
+      '10': 'deleteSavedTheme'
+    },
   ],
   '8': [
     {'1': 'outcome'},
@@ -1591,7 +1668,13 @@ final $typed_data.Uint8List resultDescriptor = $convert.base64Decode(
     'E3NldF9yb29tX3RhZ19maWx0ZXIYKiABKAsyHy5rb29rYm94LnYxLlJvb21UYWdGaWx0ZXJSZX'
     'N1bHRIAFIQc2V0Um9vbVRhZ0ZpbHRlchJCCgxnZXRfcG9saWNpZXMYKyABKAsyHS5rb29rYm94'
     'LnYxLkdldFBvbGljaWVzUmVzdWx0SABSC2dldFBvbGljaWVzEiwKBHBpbmcYLCABKAsyFi5rb2'
-    '9rYm94LnYxLlBpbmdSZXN1bHRIAFIEcGluZ0IJCgdvdXRjb21l');
+    '9rYm94LnYxLlBpbmdSZXN1bHRIAFIEcGluZxJPChFsaXN0X3NhdmVkX3RoZW1lcxgtIAEoCzIh'
+    'Lmtvb2tib3gudjEuTGlzdFNhdmVkVGhlbWVzUmVzdWx0SABSD2xpc3RTYXZlZFRoZW1lcxI8Cg'
+    'pzYXZlX3RoZW1lGC4gASgLMhsua29va2JveC52MS5TYXZlVGhlbWVSZXN1bHRIAFIJc2F2ZVRo'
+    'ZW1lElIKEnJlbmFtZV9zYXZlZF90aGVtZRgvIAEoCzIiLmtvb2tib3gudjEuUmVuYW1lU2F2ZW'
+    'RUaGVtZVJlc3VsdEgAUhByZW5hbWVTYXZlZFRoZW1lElIKEmRlbGV0ZV9zYXZlZF90aGVtZRgw'
+    'IAEoCzIiLmtvb2tib3gudjEuRGVsZXRlU2F2ZWRUaGVtZVJlc3VsdEgAUhBkZWxldGVTYXZlZF'
+    'RoZW1lQgkKB291dGNvbWU=');
 
 @$core.Deprecated('Use joinRoomResultDescriptor instead')
 const JoinRoomResult$json = {
@@ -1739,6 +1822,122 @@ const UpdateRoomThemeResult$json = {
 /// Descriptor for `UpdateRoomThemeResult`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List updateRoomThemeResultDescriptor =
     $convert.base64Decode('ChVVcGRhdGVSb29tVGhlbWVSZXN1bHQ=');
+
+@$core.Deprecated('Use savedThemeDescriptor instead')
+const SavedTheme$json = {
+  '1': 'SavedTheme',
+  '2': [
+    {'1': 'name', '3': 1, '4': 1, '5': 9, '10': 'name'},
+    {'1': 'skin_id', '3': 2, '4': 1, '5': 9, '10': 'skinId'},
+    {'1': 'tokens_json', '3': 3, '4': 1, '5': 9, '10': 'tokensJson'},
+  ],
+};
+
+/// Descriptor for `SavedTheme`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List savedThemeDescriptor = $convert.base64Decode(
+    'CgpTYXZlZFRoZW1lEhIKBG5hbWUYASABKAlSBG5hbWUSFwoHc2tpbl9pZBgCIAEoCVIGc2tpbk'
+    'lkEh8KC3Rva2Vuc19qc29uGAMgASgJUgp0b2tlbnNKc29u');
+
+@$core.Deprecated('Use listSavedThemesDescriptor instead')
+const ListSavedThemes$json = {
+  '1': 'ListSavedThemes',
+};
+
+/// Descriptor for `ListSavedThemes`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List listSavedThemesDescriptor =
+    $convert.base64Decode('Cg9MaXN0U2F2ZWRUaGVtZXM=');
+
+@$core.Deprecated('Use listSavedThemesResultDescriptor instead')
+const ListSavedThemesResult$json = {
+  '1': 'ListSavedThemesResult',
+  '2': [
+    {
+      '1': 'themes',
+      '3': 1,
+      '4': 3,
+      '5': 11,
+      '6': '.kookbox.v1.SavedTheme',
+      '10': 'themes'
+    },
+  ],
+};
+
+/// Descriptor for `ListSavedThemesResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List listSavedThemesResultDescriptor = $convert.base64Decode(
+    'ChVMaXN0U2F2ZWRUaGVtZXNSZXN1bHQSLgoGdGhlbWVzGAEgAygLMhYua29va2JveC52MS5TYX'
+    'ZlZFRoZW1lUgZ0aGVtZXM=');
+
+@$core.Deprecated('Use saveThemeDescriptor instead')
+const SaveTheme$json = {
+  '1': 'SaveTheme',
+  '2': [
+    {
+      '1': 'theme',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.kookbox.v1.SavedTheme',
+      '10': 'theme'
+    },
+  ],
+};
+
+/// Descriptor for `SaveTheme`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List saveThemeDescriptor = $convert.base64Decode(
+    'CglTYXZlVGhlbWUSLAoFdGhlbWUYASABKAsyFi5rb29rYm94LnYxLlNhdmVkVGhlbWVSBXRoZW'
+    '1l');
+
+@$core.Deprecated('Use saveThemeResultDescriptor instead')
+const SaveThemeResult$json = {
+  '1': 'SaveThemeResult',
+};
+
+/// Descriptor for `SaveThemeResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List saveThemeResultDescriptor =
+    $convert.base64Decode('Cg9TYXZlVGhlbWVSZXN1bHQ=');
+
+@$core.Deprecated('Use renameSavedThemeDescriptor instead')
+const RenameSavedTheme$json = {
+  '1': 'RenameSavedTheme',
+  '2': [
+    {'1': 'from', '3': 1, '4': 1, '5': 9, '10': 'from'},
+    {'1': 'to', '3': 2, '4': 1, '5': 9, '10': 'to'},
+  ],
+};
+
+/// Descriptor for `RenameSavedTheme`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List renameSavedThemeDescriptor = $convert.base64Decode(
+    'ChBSZW5hbWVTYXZlZFRoZW1lEhIKBGZyb20YASABKAlSBGZyb20SDgoCdG8YAiABKAlSAnRv');
+
+@$core.Deprecated('Use renameSavedThemeResultDescriptor instead')
+const RenameSavedThemeResult$json = {
+  '1': 'RenameSavedThemeResult',
+};
+
+/// Descriptor for `RenameSavedThemeResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List renameSavedThemeResultDescriptor =
+    $convert.base64Decode('ChZSZW5hbWVTYXZlZFRoZW1lUmVzdWx0');
+
+@$core.Deprecated('Use deleteSavedThemeDescriptor instead')
+const DeleteSavedTheme$json = {
+  '1': 'DeleteSavedTheme',
+  '2': [
+    {'1': 'name', '3': 1, '4': 1, '5': 9, '10': 'name'},
+  ],
+};
+
+/// Descriptor for `DeleteSavedTheme`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List deleteSavedThemeDescriptor = $convert
+    .base64Decode('ChBEZWxldGVTYXZlZFRoZW1lEhIKBG5hbWUYASABKAlSBG5hbWU=');
+
+@$core.Deprecated('Use deleteSavedThemeResultDescriptor instead')
+const DeleteSavedThemeResult$json = {
+  '1': 'DeleteSavedThemeResult',
+};
+
+/// Descriptor for `DeleteSavedThemeResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List deleteSavedThemeResultDescriptor =
+    $convert.base64Decode('ChZEZWxldGVTYXZlZFRoZW1lUmVzdWx0');
 
 @$core.Deprecated('Use putRoomEventDescriptor instead')
 const PutRoomEvent$json = {

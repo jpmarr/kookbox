@@ -379,6 +379,22 @@ func (s *session) handle(cmd *kookboxv1.Command) {
 		roomCommand(s, id, kind.UpdateRoomTheme, Room.UpdateRoomTheme, func(ok *kookboxv1.UpdateRoomThemeResult) *kookboxv1.Result {
 			return &kookboxv1.Result{Outcome: &kookboxv1.Result_UpdateRoomTheme{UpdateRoomTheme: ok}}
 		})
+	case *kookboxv1.Command_ListSavedThemes:
+		roomCommand(s, id, kind.ListSavedThemes, Room.ListSavedThemes, func(ok *kookboxv1.ListSavedThemesResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_ListSavedThemes{ListSavedThemes: ok}}
+		})
+	case *kookboxv1.Command_SaveTheme:
+		roomCommand(s, id, kind.SaveTheme, Room.SaveTheme, func(ok *kookboxv1.SaveThemeResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_SaveTheme{SaveTheme: ok}}
+		})
+	case *kookboxv1.Command_RenameSavedTheme:
+		roomCommand(s, id, kind.RenameSavedTheme, Room.RenameSavedTheme, func(ok *kookboxv1.RenameSavedThemeResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_RenameSavedTheme{RenameSavedTheme: ok}}
+		})
+	case *kookboxv1.Command_DeleteSavedTheme:
+		roomCommand(s, id, kind.DeleteSavedTheme, Room.DeleteSavedTheme, func(ok *kookboxv1.DeleteSavedThemeResult) *kookboxv1.Result {
+			return &kookboxv1.Result{Outcome: &kookboxv1.Result_DeleteSavedTheme{DeleteSavedTheme: ok}}
+		})
 	case *kookboxv1.Command_PutRoomEvent:
 		roomCommand(s, id, kind.PutRoomEvent, Room.PutRoomEvent, func(ok *kookboxv1.PutRoomEventResult) *kookboxv1.Result {
 			return &kookboxv1.Result{Outcome: &kookboxv1.Result_PutRoomEvent{PutRoomEvent: ok}}

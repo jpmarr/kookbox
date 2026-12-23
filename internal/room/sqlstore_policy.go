@@ -173,6 +173,39 @@ func (s *SQLStore) SetTheme(ctx context.Context, roomID int64, skin string, toke
 	})
 }
 
+// SavedThemes implements Store.
+func (s *SQLStore) SavedThemes(ctx context.Context) ([]SavedTheme, error) {
+	rows, err := s.st.ListSavedThemes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]SavedTheme, len(rows))
+	for i, row := range rows {
+		out[i] = SavedTheme{Name: row.Name, Skin: row.Skin, Tokens: []byte(row.Tokens)}
+	}
+	return out, nil
+}
+
+// SaveTheme implements Store.
+func (s *SQLStore) SaveTheme(ctx context.Context, t SavedTheme) error {
+	return s.st.UpsertSavedTheme(ctx, db.UpsertSavedThemeParams{Name: t.Name, Skin: t.Skin, Tokens: string(t.Tokens)})
+}
+
+// RenameSavedTheme implements Store.
+func (s *SQLStore) RenameSavedTheme(ctx context.Context, from, to string) (bool, error) {
+	n, err := s.st.RenameSavedTheme(ctx, db.RenameSavedThemeParams{NewName: to, OldName: from})
+	var se *sqlite.Error
+	if errors.As(err, &se) && se.Code() == sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY {
+		return false, ErrThemeNameTaken
+	}
+	return n > 0, err
+}
+
+// DeleteSavedTheme implements Store.
+func (s *SQLStore) DeleteSavedTheme(ctx context.Context, name string) error {
+	return s.st.DeleteSavedTheme(ctx, name)
+}
+
 // QuotaUses implements Store.
 func (s *SQLStore) QuotaUses(ctx context.Context, roomID int64, since time.Time) ([]Charge, error) {
 	rows, err := s.st.ListQuotaUses(ctx, db.ListQuotaUsesParams{RoomID: roomID, Since: since.UnixMilli()})

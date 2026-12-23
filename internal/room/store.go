@@ -148,6 +148,12 @@ type Store interface {
 	Theme(ctx context.Context, roomID int64) (skin string, tokens []byte, ok bool, err error)
 	// SetTheme also rewrites the given managed pack events in the same transaction.
 	SetTheme(ctx context.Context, roomID int64, skin string, tokens []byte, by string, now time.Time, packs []StoredEvent) error
+	// SavedThemes returns the named themes shared by every room, by name; names ignore ASCII letter case.
+	SavedThemes(ctx context.Context) ([]SavedTheme, error)
+	SaveTheme(ctx context.Context, t SavedTheme) error
+	// RenameSavedTheme reports whether from existed; it fails with ErrThemeNameTaken when another theme is called to.
+	RenameSavedTheme(ctx context.Context, from, to string) (bool, error)
+	DeleteSavedTheme(ctx context.Context, name string) error
 	Events(ctx context.Context, roomID int64) ([]StoredEvent, error)
 	// PutEvent and DeleteEvent end a pack's management of the event. PutEvent fails with ErrUnknownTag when a tag of
 	// the event's filter doesn't exist.
