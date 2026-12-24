@@ -103,6 +103,8 @@ func (s *Sink) tick(ctx context.Context, claim bool) error {
 		if lead.play(ctx) == nil {
 			return nil
 		}
+	case active && uri == "":
+		return nil
 	case !ours && uri != "" && (s.held || active):
 		s.standDown("playing something else")
 		return nil
@@ -120,9 +122,6 @@ func (s *Sink) standDown(why string) {
 }
 
 func (s *Sink) release(ctx context.Context) {
-	if !s.held || s.away {
-		return
-	}
 	ctx, cancel := context.WithTimeout(ctx, stopLimit)
 	defer cancel()
 	want, err := s.url(ctx)

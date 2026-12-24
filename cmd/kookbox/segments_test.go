@@ -528,6 +528,8 @@ func TestSegmentsCaptureTimesDeviceEventsOnTheStream(t *testing.T) {
 	d.emit(room.PlayerEvent{Kind: room.Started, EntryID: "s", Elapsed: 2 * time.Second})
 	if ev := rec.next(t, room.Started, "s"); !ev.OnStream || ev.Pos != 8*time.Second || ev.Elapsed != 0 {
 		t.Fatalf("started %+v", ev)
+	} else if ago := time.Since(ev.At); ago < 2*time.Second || ago > 10*time.Second {
+		t.Fatalf("start stamped %v ago, want 2s", ago)
 	}
 	stream.at(12 * time.Second)
 	p.Pause()

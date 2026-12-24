@@ -312,7 +312,7 @@ func (p *segmentPlayer) fromDevice(ev room.PlayerEvent) {
 			case room.Started:
 				running = !p.paused
 				back := min(ev.Elapsed, ev.Pos)
-				ev.Pos, ev.Elapsed = ev.Pos-back, ev.Elapsed-back
+				ev.Pos, ev.Elapsed, ev.At = ev.Pos-back, ev.Elapsed-back, time.Now().Add(-back)
 			case room.HeldExternally, room.ReleasedExternally:
 				running = ev.Kind == room.ReleasedExternally
 			}

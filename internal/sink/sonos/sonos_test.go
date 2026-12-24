@@ -193,6 +193,14 @@ func TestRestartsAStoppedStream(t *testing.T) {
 	h.step(false, z, "SetAVTransportURI", "Play")
 }
 
+func TestWaitsWhileTheSourceIsUnknown(t *testing.T) {
+	z := newZonePlayer(t, "TRANSITIONING", "")
+	h := newHarness(t, z)
+	h.step(false, z)
+	z.set("STOPPED", "")
+	h.step(false, z, "SetAVTransportURI", "Play")
+}
+
 func TestReissuesWhenTheKeyOrAddressChanges(t *testing.T) {
 	z := newZonePlayer(t, "STOPPED", "")
 	h := newHarness(t, z)
