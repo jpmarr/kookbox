@@ -162,12 +162,14 @@ func TestStandsDownUntilReclaimed(t *testing.T) {
 		"another source":      {true, "PLAYING", "hls-radio://x"},
 		"another idle source": {true, "STOPPED", "hls-radio://x"},
 		"paused on speaker":   {true, "PAUSED_PLAYBACK", ours},
+		"stopped on speaker":  {true, "STOPPED", ours},
 	} {
 		t.Run(name, func(t *testing.T) {
 			z := newZonePlayer(t, "STOPPED", "")
 			h := newHarness(t, z)
 			if tc.played {
 				h.step(false, z, "SetAVTransportURI", "Play")
+				h.step(false, z)
 			}
 			z.set(tc.state, tc.uri)
 			h.step(false, z)
@@ -180,7 +182,7 @@ func TestStandsDownUntilReclaimed(t *testing.T) {
 	}
 }
 
-func TestRestartsAStoppedStream(t *testing.T) {
+func TestRestartsAStreamThatDidNotStart(t *testing.T) {
 	z := newZonePlayer(t, "STOPPED", "")
 	h := newHarness(t, z)
 	h.step(false, z, "SetAVTransportURI", "Play")
@@ -194,11 +196,15 @@ func TestRestartsAStoppedStream(t *testing.T) {
 }
 
 func TestWaitsWhileTheSourceIsUnknown(t *testing.T) {
-	z := newZonePlayer(t, "TRANSITIONING", "")
-	h := newHarness(t, z)
-	h.step(false, z)
-	z.set("STOPPED", "")
-	h.step(false, z, "SetAVTransportURI", "Play")
+	for state, uri := range map[string]string{"TRANSITIONING": "", "PLAYING": "x-rincon:LEAD"} {
+		z := newZonePlayer(t, "STOPPED", "")
+		h := newHarness(t, z)
+		h.step(false, z, "SetAVTransportURI", "Play")
+		z.set(state, uri)
+		h.step(false, z)
+		z.set("STOPPED", "")
+		h.step(false, z, "SetAVTransportURI", "Play")
+	}
 }
 
 func TestReissuesWhenTheKeyOrAddressChanges(t *testing.T) {
@@ -259,6 +265,32 @@ func (z *zonePlayer) waitFor(t *testing.T, state string) {
 		}
 		time.Sleep(time.Millisecond)
 	}
+}
+
+func TestRestartsAfterAnOutage(t *testing.T) {
+	z := newZonePlayer(t, "STOPPED", "")
+	h := newHarness(t, z)
+	h.poll = 5 * time.Millisecond
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = h.Run(ctx, nil)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+	z.waitFor(t, "PLAYING")
+	time.Sleep(30 * time.Millisecond)
+	z.mu.Lock()
+	z.down, z.state = true, "STOPPED"
+	z.mu.Unlock()
+	time.Sleep(30 * time.Millisecond)
+	z.mu.Lock()
+	z.down = false
+	z.mu.Unlock()
+	z.waitFor(t, "PLAYING")
 }
 
 func TestRun(t *testing.T) {

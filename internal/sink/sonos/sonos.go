@@ -27,9 +27,10 @@ type Sink struct {
 	poll    time.Duration
 	reclaim chan struct{}
 
-	held bool
-	away bool
-	said string
+	held  bool
+	heard bool
+	away  bool
+	said  string
 }
 
 var _ sink.Sink = (*Sink)(nil)
@@ -60,6 +61,7 @@ func (s *Sink) Run(ctx context.Context, _ sink.Subscribe) error {
 		if err := s.tick(ctx, claim); err == nil {
 			claim = false
 		} else if ctx.Err() == nil {
+			s.heard = false
 			s.say(slog.LevelWarn, "sonos: speaker not responding as expected; retrying", "err", err)
 		}
 		select {
@@ -90,20 +92,22 @@ func (s *Sink) tick(ctx context.Context, claim bool) error {
 	ours, current := sameStream(uri, want)
 	switch {
 	case current && active:
-		s.held, s.away = true, false
+		s.held, s.away, s.heard = true, false, state == "PLAYING"
 		s.say(slog.LevelInfo, "sonos: playing the room")
 		return nil
 	case claim:
 	case s.away:
 		return nil
-	case ours && state == "PAUSED_PLAYBACK":
+	case ours && (state == "PAUSED_PLAYBACK" || current && s.heard):
+		// Pausing a radio stream on the speaker reports STOPPED, as a lost stream does.
 		s.standDown("paused on the speaker")
 		return nil
 	case current:
 		if lead.play(ctx) == nil {
 			return nil
 		}
-	case active && uri == "":
+	case active && uri == "", strings.HasPrefix(uri, "x-rincon:"):
+		// Changing source, or joining a group the group list does not show yet.
 		return nil
 	case !ours && uri != "" && (s.held || active):
 		s.standDown("playing something else")
@@ -112,7 +116,7 @@ func (s *Sink) tick(ctx context.Context, claim bool) error {
 	if err := lead.load(ctx, want, s.title); err != nil {
 		return err
 	}
-	s.held, s.away = true, false
+	s.held, s.away, s.heard = true, false, false
 	return nil
 }
 
