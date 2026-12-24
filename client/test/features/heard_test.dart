@@ -471,4 +471,29 @@ void main() {
     expect((p.ending, p.byName, p.elapsedMs), (Ending.skipped, 'Sam', 12000));
     expect(heardAt(s.state, 40000).entry?.track.title, 'final');
   });
+
+  test('speakers that lag the stream are heard that far behind', () {
+    RoomState lagging(int latencyMs) => applyEvent(
+      RoomState(roomId: room),
+      snap(
+        now: song('a'),
+        startsAt: 1000,
+        progress: Progress(
+          atStreamPosMs: Int64(11000),
+          elapsedMs: 10000,
+          running: true,
+          atUnixMs: Int64(500000),
+        ),
+      )..snapshot.outputLatencyMs = latencyMs,
+    );
+    expect(speakersPosMs(lagging(4000), 502000), 9000);
+    expect(speakersPosMs(lagging(4000), null), isNull);
+    expect(speakersPosMs(lagging(0), 502000), isNull);
+
+    final s = Script(snap())..state = lagging(4000);
+    s.track(song('b'), 61000);
+    expect(s.state.outputLatencyMs, 4000);
+    expect(s.at(speakersPosMs(s.state, 551000)), ('a', 57000));
+    expect(s.at(speakersPosMs(s.state, 555000)), ('b', 1000));
+  });
 }

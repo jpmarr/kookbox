@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 	"github.com/jpmarr/kookbox/internal/mixer"
 	"github.com/jpmarr/kookbox/internal/room"
 	"github.com/jpmarr/kookbox/internal/rules"
+	"github.com/jpmarr/kookbox/internal/sink"
 	"github.com/jpmarr/kookbox/internal/source"
 	"github.com/jpmarr/kookbox/internal/source/local"
 	"github.com/jpmarr/kookbox/internal/source/spotify"
@@ -28,7 +30,7 @@ type roomAccess interface {
 
 var roomPacks = theme.BuiltinPacks
 
-func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, streams *mixer.Streams, access roomAccess, onBan func(roomID int64, userID string), cat *catalog, spot *spotifyService) (reg *room.Registry, stop func(), err error) {
+func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, streams *mixer.Streams, access roomAccess, onBan func(roomID int64, userID string), cat *catalog, spot *spotifyService, stream streamURL) (reg *room.Registry, stop func(), err error) {
 	crossfade, err := crossfadeFromEnv()
 	if err != nil {
 		return nil, nil, err
@@ -36,6 +38,9 @@ func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, strea
 	sinks, err := sinksFromEnv()
 	if err != nil {
 		return nil, nil, err
+	}
+	if stream == nil && sinks.has("sonos") {
+		return nil, nil, errors.New("KOOKBOX_SINKS: sonos needs an address the speaker can reach; set KOOKBOX_LAN_IP or KOOKBOX_LAN_URL")
 	}
 	captures, err := capturesFromEnv()
 	if err != nil {
@@ -49,7 +54,7 @@ func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, strea
 	ffmpeg := lookBinary(logger, "KOOKBOX_FFMPEG", "ffmpeg")
 	if ffmpeg != "" {
 		set := newSourceSet(st, append([]source.MusicSource{local.New(st, ffmpeg)}, cat.Remote()...)...)
-		players = mixerPlayers(ctx, logger, streams, set.open, ffmpeg, crossfade, sinks, captures)
+		players = mixerPlayers(ctx, logger, streams, set.open, ffmpeg, crossfade, sinks, captures, stream)
 	} else {
 		logger.Warn("ffmpeg not found on PATH (set KOOKBOX_FFMPEG to its path): rooms advance on a timer with no audio stream or sinks")
 		if len(sinks) > 0 {
@@ -62,6 +67,9 @@ func startRooms(ctx context.Context, logger *slog.Logger, st *store.Store, strea
 	cfg := room.RegistryConfig{Rooms: st, Store: room.NewSQLStore(st).WithSourcesFunc(cat.Configured), Players: players, Logger: logger,
 		PermissionsFor: access.ForRoom, Names: access.Name, Avatars: access.Avatar, UserBanned: onBan, Remote: cat,
 		Packs: roomPacks(), NoAudioStream: ffmpeg == ""}
+	if ffmpeg != "" {
+		cfg.OutputLatency = sinks.latency
+	}
 	if cat.art != nil {
 		cfg.MissingArt = cat.art.wake
 	}
@@ -97,14 +105,24 @@ func crossfadeFromEnv() (time.Duration, error) {
 
 type openFunc func(ctx context.Context, t room.Track, offset time.Duration) (io.ReadCloser, error)
 
-func mixerPlayers(ctx context.Context, logger *slog.Logger, streams *mixer.Streams, open openFunc, ffmpeg string, crossfade time.Duration, sinks roomSinks, captures roomCaptures) room.PlayerFactory {
+func mixerPlayers(ctx context.Context, logger *slog.Logger, streams *mixer.Streams, open openFunc, ffmpeg string, crossfade time.Duration, sinks roomSinks, captures roomCaptures, stream streamURL) room.PlayerFactory {
 	return func(slug string, emit func(room.PlayerEvent)) (room.Player, func(), error) {
+		log := logger.With("room", slug)
+		var outputs []sink.Sink
+		for _, spec := range sinks[slug] {
+			outputs = append(outputs, spec.build(slug, ffmpeg, stream, log))
+		}
 		m := mixer.New(mixer.Config{
 			Crossfade:   crossfade,
 			Encoder:     mixer.FFmpegEncoder(ffmpeg),
 			FullEncoder: mixer.FFmpegEncoder(ffmpeg),
-			Logger:      logger.With("room", slug),
-			OnEvent:     func(e mixer.Event) { forwardMixerEvent(e, emit) },
+			Logger:      log,
+			OnEvent: func(e mixer.Event) {
+				if e.Kind == mixer.Resumed {
+					reclaimSinks(outputs)
+				}
+				forwardMixerEvent(e, emit)
+			},
 		})
 		streams.Add(slug, m)
 		ctx, cancel := context.WithCancel(ctx)
@@ -113,7 +131,7 @@ func mixerPlayers(ctx context.Context, logger *slog.Logger, streams *mixer.Strea
 			defer close(done)
 			_ = m.Run(ctx)
 		}()
-		stopSinks := startSinks(ctx, sinks[slug], ffmpeg, m.SubscribePCM, logger.With("room", slug))
+		stopSinks := startSinks(ctx, outputs, m.SubscribePCM, log)
 		stop := func() {
 			stopSinks()
 			streams.Remove(slug)

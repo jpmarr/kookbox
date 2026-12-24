@@ -15,15 +15,19 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/jpmarr/kookbox/internal/mixer"
 	"github.com/jpmarr/kookbox/internal/sink"
+	"github.com/jpmarr/kookbox/internal/sink/sonos"
 	"github.com/jpmarr/kookbox/internal/store"
 )
 
 const (
 	snapcastPort        = "4953"
 	snapcastControlPort = "1705"
+	sonosPort           = "1400"
+	maxSonosLatency     = 30 * time.Second
 )
 
 type sinkSpec struct {
@@ -33,9 +37,34 @@ type sinkSpec struct {
 	stream  string
 	device  string
 	ffplay  string
+	latency time.Duration
 }
 
 type roomSinks map[string][]sinkSpec
+
+// streamURL returns the plain-http address of a room's stream, key included, for a speaker on the LAN.
+type streamURL func(ctx context.Context, slug string) (string, error)
+
+// latency is how far behind the stream the room is heard, when every one of its outputs is a speaker that lags.
+func (r roomSinks) latency(slug string) time.Duration {
+	var most time.Duration
+	for _, s := range r[slug] {
+		if s.kind != "sonos" {
+			return 0
+		}
+		most = max(most, s.latency)
+	}
+	return most
+}
+
+func (r roomSinks) has(kind string) bool {
+	for _, specs := range r {
+		if slices.ContainsFunc(specs, func(s sinkSpec) bool { return s.kind == kind }) {
+			return true
+		}
+	}
+	return false
+}
 
 func sinksFromEnv() (roomSinks, error) {
 	s, err := parseSinks(os.Getenv("KOOKBOX_SINKS"))
@@ -84,8 +113,8 @@ func parseSinks(v string) (roomSinks, error) {
 }
 
 func (s sinkSpec) output() string {
-	if s.kind == "snapcast" {
-		return "snapcast " + s.addr
+	if s.kind != "soundcard" {
+		return s.kind + " " + s.addr
 	}
 	_, args, _ := sink.Player(runtime.GOOS, s.device)
 	return "soundcard " + strings.Join(args, " ")
@@ -98,9 +127,12 @@ func parseSink(raw string) (sinkSpec, error) {
 		}
 		return sinkSpec{kind: "soundcard", device: device}, nil
 	}
+	if rest, ok := strings.CutPrefix(raw, "sonos:"); ok {
+		return parseSonos(rest)
+	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "snapcast" || u.Hostname() == "" || u.User != nil || (u.Path != "" && u.Path != "/") {
-		return sinkSpec{}, fmt.Errorf("want snapcast://host[:port][?control=host:port|off&stream=name] or soundcard:[device], got %q", raw)
+		return sinkSpec{}, fmt.Errorf("want snapcast://host[:port][?control=host:port|off&stream=name] soundcard:[device] or sonos:<ip>[?latency=4s], got %q", raw)
 	}
 	query, qerr := url.ParseQuery(u.RawQuery)
 	if qerr != nil {
@@ -133,6 +165,31 @@ func parseSink(raw string) (sinkSpec, error) {
 	return spec, nil
 }
 
+func parseSonos(raw string) (sinkSpec, error) {
+	host, query, _ := strings.Cut(raw, "?")
+	addr, err := hostPort(host, sonosPort)
+	if err != nil {
+		return sinkSpec{}, fmt.Errorf("sonos: %w", err)
+	}
+	if ap, err := netip.ParseAddrPort(addr); err != nil || !ap.Addr().Is4() {
+		return sinkSpec{}, fmt.Errorf("sonos: want the speaker's IPv4 address, got %q", host)
+	}
+	spec := sinkSpec{kind: "sonos", addr: addr, latency: sonos.DefaultLatency}
+	opts, err := url.ParseQuery(query)
+	if err != nil {
+		return sinkSpec{}, fmt.Errorf("sonos %q: %w", raw, err)
+	}
+	for k, vs := range opts {
+		if k != "latency" {
+			return sinkSpec{}, fmt.Errorf("sonos %q: unknown option %q", raw, k)
+		}
+		if spec.latency, err = time.ParseDuration(vs[len(vs)-1]); err != nil || spec.latency < 0 || spec.latency > maxSonosLatency {
+			return sinkSpec{}, fmt.Errorf("sonos %q: want a latency from 0s to %v", raw, maxSonosLatency)
+		}
+	}
+	return spec, nil
+}
+
 func hostPort(hp, defaultPort string) (string, error) {
 	host, port, err := net.SplitHostPort(hp)
 	if err != nil {
@@ -148,23 +205,33 @@ func hostPort(hp, defaultPort string) (string, error) {
 	return net.JoinHostPort(strings.ToLower(host), strconv.Itoa(n)), nil
 }
 
-func (s sinkSpec) build(ffmpeg string, log *slog.Logger) sink.Sink {
-	if s.kind == "soundcard" {
+func (s sinkSpec) build(slug, ffmpeg string, stream streamURL, log *slog.Logger) sink.Sink {
+	switch s.kind {
+	case "soundcard":
 		return &sink.SoundCard{FFmpeg: ffmpeg, FFplay: s.ffplay, Device: s.device, Log: log}
+	case "sonos":
+		return sonos.New(s.addr, "Kookbox", func(ctx context.Context) (string, error) { return stream(ctx, slug) }, log)
 	}
 	return &sink.Snapcast{Addr: s.addr, Control: s.control, Stream: s.stream, Log: log}
 }
 
-func startSinks(ctx context.Context, specs []sinkSpec, ffmpeg string, subscribe sink.Subscribe, log *slog.Logger) (stop func()) {
+func startSinks(ctx context.Context, sinks []sink.Sink, subscribe sink.Subscribe, log *slog.Logger) (stop func()) {
 	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
-	for _, spec := range specs {
-		s := spec.build(ffmpeg, log)
+	for _, s := range sinks {
 		wg.Go(func() { sink.Supervise(ctx, s, subscribe, log) })
 	}
 	return func() {
 		cancel()
 		wg.Wait()
+	}
+}
+
+func reclaimSinks(sinks []sink.Sink) {
+	for _, s := range sinks {
+		if r, ok := s.(interface{ Reclaim() }); ok {
+			r.Reclaim()
+		}
 	}
 }
 

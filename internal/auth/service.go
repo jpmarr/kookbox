@@ -67,6 +67,7 @@ type Service struct {
 
 	keysMu     sync.RWMutex
 	streamKeys map[int64][]byte
+	sinkKeys   map[int64]sinkKey
 
 	streamsMu sync.Mutex
 	streams   map[*streamConn]struct{}
@@ -94,7 +95,7 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 	}
 	s := &Service{
 		cfg: cfg, st: cfg.Store, access: newAccess(cfg.DevAuth),
-		subs: map[int]func(Revocation){}, memberSubs: map[int]func(int64, string){}, profileSubs: map[int]func(string){}, streamKeys: map[int64][]byte{}, streams: map[*streamConn]struct{}{},
+		subs: map[int]func(Revocation){}, memberSubs: map[int]func(int64, string){}, profileSubs: map[int]func(string){}, streamKeys: map[int64][]byte{}, sinkKeys: map[int64]sinkKey{}, streams: map[*streamConn]struct{}{},
 		joinCodes: map[int64]*joinCode{},
 		failures:  newLimiter(30, 10), joins: newLimiter(10, 5), actions: newLimiter(60, 20), claims: newLimiter(60, 30), handoffs: newLimiter(20, 10),
 		pictureSlot:   make(chan struct{}, 2),

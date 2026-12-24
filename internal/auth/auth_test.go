@@ -750,6 +750,28 @@ func TestStreamGate(t *testing.T) {
 	}
 }
 
+func TestSinkKeyOpensOnlyItsRoomUntilRotation(t *testing.T) {
+	f := newFixture(t)
+	owner, _ := f.owner()
+	key := f.svc.SinkKey(f.room)
+	hash, ok := hashToken(key)
+	if !ok || f.svc.SinkKey(f.room) != key {
+		t.Fatalf("sink key %q is malformed or not stable", key)
+	}
+	if !f.svc.streamKeyValid(f.room, hash) || f.svc.streamKeyValid(f.room+1, hash) {
+		t.Fatal("sink key does not open exactly its own room")
+	}
+	if f.svc.streamKeyValid(f.room, nil) {
+		t.Fatal("an empty key opens the room")
+	}
+	if _, err := f.svc.RotateStreamKey(t.Context(), owner, f.room); err != nil {
+		t.Fatal(err)
+	}
+	if f.svc.streamKeyValid(f.room, hash) || f.svc.SinkKey(f.room) == key {
+		t.Fatal("sink key survived rotation")
+	}
+}
+
 func TestStreamEndsOnRotateAndRevoke(t *testing.T) {
 	f := newFixture(t)
 	owner, _ := f.owner()

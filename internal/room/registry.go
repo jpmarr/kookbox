@@ -44,6 +44,7 @@ type RegistryConfig struct {
 	MissingArt              func()
 	Packs                   []theme.Pack
 	NoAudioStream           bool
+	OutputLatency           func(slug string) time.Duration
 }
 
 // Registry runs every room and finds them by slug for the gateway.
@@ -85,12 +86,16 @@ func (g *Registry) Start(ctx context.Context) error {
 }
 
 func (g *Registry) start(ctx context.Context, row db.Room) {
+	var latency time.Duration
+	if g.cfg.OutputLatency != nil {
+		latency = g.cfg.OutputLatency(row.Slug)
+	}
 	r := New(Config{
 		ID: row.ID, Slug: row.Slug, Store: g.cfg.Store, Players: g.cfg.Players, Eligible: g.cfg.Eligible,
 		Upcoming: g.cfg.Upcoming, Logger: g.cfg.Logger,
 		Permissions: g.permissions(row.ID), Names: g.cfg.Names, Avatars: g.cfg.Avatars, AllowConsecutiveArtists: g.cfg.AllowConsecutiveArtists,
 		PollDuration: g.cfg.PollDuration, CueGrace: g.cfg.CueGrace, UserBanned: g.cfg.UserBanned, Remote: g.cfg.Remote, LibraryChanged: g.LibraryChanged,
-		MissingArt: g.cfg.MissingArt, Packs: g.cfg.Packs, NoAudioStream: g.cfg.NoAudioStream,
+		MissingArt: g.cfg.MissingArt, Packs: g.cfg.Packs, NoAudioStream: g.cfg.NoAudioStream, OutputLatency: latency,
 	})
 	g.mu.Lock()
 	g.rooms[row.Slug] = r

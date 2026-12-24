@@ -601,6 +601,7 @@ class Snapshot extends $pb.GeneratedMessage {
     IdleBoundary? idle,
     $core.String? held,
     $core.bool? noAudioStream,
+    $core.int? outputLatencyMs,
   }) {
     final result = Snapshot._();
     if (epoch != null) result.epoch = epoch;
@@ -621,6 +622,7 @@ class Snapshot extends $pb.GeneratedMessage {
     if (idle != null) result.idle = idle;
     if (held != null) result.held = held;
     if (noAudioStream != null) result.noAudioStream = noAudioStream;
+    if (outputLatencyMs != null) result.outputLatencyMs = outputLatencyMs;
     return result;
   }
 
@@ -664,6 +666,8 @@ class Snapshot extends $pb.GeneratedMessage {
         subBuilder: IdleBoundary.$_createMessage)
     ..aOS(14, _omitFieldNames ? '' : 'held')
     ..aOB(15, _omitFieldNames ? '' : 'noAudioStream')
+    ..aI(16, _omitFieldNames ? '' : 'outputLatencyMs',
+        fieldType: $pb.PbFieldType.OU3)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -815,6 +819,16 @@ class Snapshot extends $pb.GeneratedMessage {
   $core.bool hasNoAudioStream() => $_has(14);
   @$pb.TagNumber(15)
   void clearNoAudioStream() => $_clearField(15);
+
+  /// How far the room's speakers run behind the stream, when all of them do.
+  @$pb.TagNumber(16)
+  $core.int get outputLatencyMs => $_getIZ(15);
+  @$pb.TagNumber(16)
+  set outputLatencyMs($core.int value) => $_setUnsignedInt32(15, value);
+  @$pb.TagNumber(16)
+  $core.bool hasOutputLatencyMs() => $_has(15);
+  @$pb.TagNumber(16)
+  void clearOutputLatencyMs() => $_clearField(16);
 }
 
 /// Where the stream went idle and how its last entry left, for listeners who hear it late.

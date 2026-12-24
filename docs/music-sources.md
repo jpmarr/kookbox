@@ -34,11 +34,11 @@ type Player interface {
 // Outputs that consume the room stream (they don't decide what plays):
 // PCM sinks (internal/sink: Snapcast, server sound card) take the mixer's paced PCM via Mixer.SubscribePCM.
 type Sink interface { Name() string; Run(ctx, subscribe Subscribe) error }
-// URL sinks (later: Chromecast, Sonos, OwnTone) will point the device at /rooms/{id}/stream.mp3.
+// URL sinks (Sonos; later Chromecast, OwnTone) point the device at /rooms/{id}/stream.mp3.
 ```
 
 - **Two playback models:**
-  1. **Room stream:** `AudioStream` sources feed the **mixer**, which crossfades and encodes one continuous stream per room. *Sinks* (browser speaker tab, Snapcast, later Chromecast/Sonos/AirPlay) consume it.
+  1. **Room stream:** `AudioStream` sources feed the **mixer**, which crossfades and encodes one continuous stream per room. *Sinks* (browser speaker tab, Snapcast, Sonos, later Chromecast/AirPlay) consume it.
   2. **External device:** `ExternalDevice` sources (Spotify) are played by a device player that remote-controls hardware we don't own the audio for.
 - The room's **timeline** switches between models per track, with hard cuts at model boundaries.
 - A source can be used for requests in a room only if that room has a player that accepts its delivery kind. For example, a room with no Spotify Connect device simply hides Spotify results.
@@ -187,7 +187,7 @@ Real libraries add disk reads that the freshly written fixture doesn't have (it 
 
 ## 4. Later
 
-- Jellyfin 12, Chromecast (go-chromecast `load` of the room stream URL), Sonos UPnP sink (see [spikes/sonos-upnp.md](spikes/sonos-upnp.md)), AirPlay via OwnTone, Audius.
+- Jellyfin 12, Chromecast (go-chromecast `load` of the room stream URL), AirPlay via OwnTone, Audius.
 - Spike: Apple MusicKit JS (only if the $99/yr and "user initiates playback" risk are accepted).
 - Re-test: Spotify Web Playback SDK once Personal-tier reports improve; TIDAL once full-length web playback ships.
 

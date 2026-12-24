@@ -64,7 +64,7 @@ internal/
   source/             MusicSource implementations: local, subsonic, spotify (+ later)
   player/             Player implementations: stream (mixer), snapcast, spotifyconnect
   mixer/              ffmpeg decode, PCM ring buffer, crossfade, encoders, HTTP fan-out, PCM tap
-  sink/               PCM sinks driven by the server: Snapcast, local sound card
+  sink/               PCM sinks driven by the server: Snapcast, local sound card, Sonos
   gateway/            WebSocket sessions, auth, per-connection projections, backpressure
   auth/               invites, device sessions, QR tokens, passkeys (go-webauthn)
   store/              SQLite, migrations, sqlc queries, event log, charts
@@ -97,7 +97,7 @@ internal/
 
 The room actor owns a **timeline of segments**. The current segment says which player is producing audio:
 
-- **Stream segment** (local and Subsonic tracks): the mixer decodes and crossfades consecutive stream tracks and encodes one continuous room stream at `/rooms/{id}/stream.mp3`. Browser speakers, Snapcast, and later Chromecast and Sonos all consume this one URL.
+- **Stream segment** (local and Subsonic tracks): the mixer decodes and crossfades consecutive stream tracks and encodes one continuous room stream at `/rooms/{id}/stream.mp3`. Browser speakers, Snapcast, Sonos, and later Chromecast all consume this one URL.
 - **Connect segment** (Spotify tracks): the Spotify Connect player tells the host's Spotify device to play the track via the Web API, and the mixer emits silence (or pauses). Boundaries are **hard cuts**: Spotify's terms forbid mixing its audio with other audio. See [music-sources.md](music-sources.md#spotify).
 - A room with a capture input (`KOOKBOX_CAPTURE`) mixes that input into its stream during device segments (`Mixer.SetInput`). Device events are then stamped with stream positions, so the heard timeline covers device tracks too. macOS inputs are read through CoreAudio (`internal/source/coreaudio`, [ADR-0016](adr/0016-macos-capture-coreaudio.md)); other platforms use ffmpeg.
 
@@ -136,7 +136,8 @@ The mixer never calls back into the room for work. The room cues the next item a
 - `sink.Supervise` runs each sink, restarting it with backoff (250 ms doubling to 5 s). Each attempt opens the output first, then subscribes fresh, so a sink never replays a stale backlog. A `StreamPos` gap counts as a failure.
 - **Snapcast** writes PCM to a snapserver `tcp://…?mode=server&sampleformat=48000:16:2` source. A write that blocks for 2 s fails. It polls `Server.GetStatus` on the control port every 10 s (and on notifications, coalesced to 1 s) and logs the stream's status and connected clients when they change.
 - **Sound card** pipes PCM into `ffmpeg -f audiotoolbox` (macOS) or `-f alsa` (Linux). This keeps the binary CGO-free. A write that blocks for 2 s kills ffmpeg.
-- Both outputs lag the stream clock: Snapcast by its buffer (1 s by default), and ffmpeg by about 85 ms plus the device buffer. Aligning now-playing for them is a follow-up; `/display` reports its own offset.
+- **Sonos** (`internal/sink/sonos`) takes no PCM. It points the speaker's group coordinator at `/rooms/{id}/stream.mp3?k=<sink key>` over UPnP and polls it every 5 s: it restarts a stopped stream, sends a new URL when the key or LAN address changes, and stands down when someone uses the speaker for something else, until the room is paused and resumed. The sink key lives in memory and is replaced when the room's stream key is rotated. When every sink of a room is a Sonos, the snapshot's `output_latency_ms` tells `/display` how far behind the stream to show now-playing.
+- The PCM outputs lag the stream clock: Snapcast by its buffer (1 s by default), and ffmpeg by about 85 ms plus the device buffer. Aligning now-playing for them is a follow-up; `/display` reports its own offset.
 - Config: `KOOKBOX_SINKS` (see the README). Two rooms may not share one output.
 
 **Auth:** the stream is **not authenticated yet**. Device sessions will gate it.

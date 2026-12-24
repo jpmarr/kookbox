@@ -188,6 +188,7 @@ func TestOptionsFromEnv(t *testing.T) {
 	t.Setenv("KOOKBOX_NAME_SERVICE", "off")
 	t.Setenv("KOOKBOX_HTTPS_ADDR", "")
 	t.Setenv("KOOKBOX_LAN_IP", "")
+	t.Setenv("KOOKBOX_LAN_URL", "")
 	opts, err := optionsFromEnv(":9090")
 	if err != nil || !opts.devAuth || opts.devProxy.Host != "localhost:5050" || len(opts.allowedOrigins) != 1 ||
 		opts.publicURL != "http://localhost:9090" || len(opts.trustedProxies) != 1 || opts.port != "9090" ||
@@ -250,6 +251,7 @@ func TestOptionsFromEnv(t *testing.T) {
 		"KOOKBOX_TRUSTED_PROXIES": "nope",
 		"KOOKBOX_NAME_SERVICE":    "http://names.example",
 		"KOOKBOX_LAN_IP":          "8.8.8.8",
+		"KOOKBOX_LAN_URL":         "https://box.example",
 	} {
 		t.Run(key, func(t *testing.T) {
 			t.Setenv(key, bad)

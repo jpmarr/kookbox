@@ -18,6 +18,11 @@ type streamConn struct {
 	cancel   context.CancelFunc
 }
 
+type sinkKey struct {
+	raw  string
+	hash []byte
+}
+
 func (s *Service) endStreams(match func(*streamConn) bool) {
 	s.streamsMu.Lock()
 	defer s.streamsMu.Unlock()
@@ -47,16 +52,30 @@ func (s *Service) RotateStreamKey(ctx context.Context, actor Principal, roomID i
 	}
 	s.keysMu.Lock()
 	s.streamKeys[roomID] = hash
+	delete(s.sinkKeys, roomID)
 	s.keysMu.Unlock()
 	s.endStreams(func(c *streamConn) bool { return c.key != nil && c.roomID == roomID })
 	return raw, nil
 }
 
+// SinkKey returns a key that opens the room's stream for the server's own outputs. It changes when the stream key is
+// rotated and when the server restarts.
+func (s *Service) SinkKey(roomID int64) string {
+	s.keysMu.Lock()
+	defer s.keysMu.Unlock()
+	k, ok := s.sinkKeys[roomID]
+	if !ok {
+		k.raw, k.hash = newToken()
+		s.sinkKeys[roomID] = k
+	}
+	return k.raw
+}
+
 func (s *Service) streamKeyValid(roomID int64, hash []byte) bool {
 	s.keysMu.RLock()
-	want := s.streamKeys[roomID]
-	s.keysMu.RUnlock()
-	return len(want) > 0 && subtle.ConstantTimeCompare(hash, want) == 1
+	defer s.keysMu.RUnlock()
+	return len(hash) > 0 && (subtle.ConstantTimeCompare(hash, s.streamKeys[roomID]) == 1 ||
+		subtle.ConstantTimeCompare(hash, s.sinkKeys[roomID].hash) == 1)
 }
 
 func (s *Service) streamStillValid(c *streamConn) bool {
@@ -66,7 +85,7 @@ func (s *Service) streamStillValid(c *streamConn) bool {
 	return (c.deviceID == "" || s.DeviceActive(c.deviceID)) && s.access.ForRoom(c.roomID).Allows(c.userID, rules.Join)
 }
 
-// StreamGate admits a room's stream to a signed-in member or to a holder of the room's stream key (?k=),
+// StreamGate admits a room's stream to a signed-in member or to a holder of the room's stream or sink key (?k=),
 // and ends the response when that access is revoked. roomID resolves the {id} path value.
 func (s *Service) StreamGate(roomID func(ctx context.Context, slug string) (int64, error)) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {

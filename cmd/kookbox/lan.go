@@ -4,16 +4,19 @@ import (
 	"cmp"
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/netip"
+	"net/url"
 	"os"
 	"os/exec"
 	"runtime"
 	"strings"
 	"sync"
 
+	"github.com/jpmarr/kookbox/internal/auth"
 	"github.com/jpmarr/kookbox/internal/httpsname"
 )
 
@@ -34,6 +37,28 @@ func (o options) join() string {
 		return o.publicURL
 	}
 	return "http://" + net.JoinHostPort(ip.String(), o.port)
+}
+
+// streamURL is nil when there is no way to know an address that speakers can reach.
+func (o options) streamURL(authn *auth.Service) streamURL {
+	if o.lanURL == "" && o.lanIP == nil {
+		return nil
+	}
+	return func(ctx context.Context, slug string) (string, error) {
+		base := o.lanURL
+		if base == "" {
+			ip, ok := o.lanIP()
+			if !ok {
+				return "", errors.New("no LAN address for speakers to reach; set KOOKBOX_LAN_URL")
+			}
+			base = "http://" + net.JoinHostPort(ip.String(), o.port)
+		}
+		id, err := authn.RoomID(ctx, slug)
+		if err != nil {
+			return "", err
+		}
+		return base + "/rooms/" + url.PathEscape(slug) + "/stream.mp3?k=" + authn.SinkKey(id), nil
+	}
 }
 
 // hostLANIP returns nil inside Docker, which only sees the container's address.
@@ -225,8 +250,8 @@ func savedHTTPSJoin(o *options, dataDir string) {
 		return
 	}
 	_, port, _ := net.SplitHostPort(o.httpsAddr)
-	url := "https://" + net.JoinHostPort(fqdn, port)
-	o.httpsJoin = func() string { return url }
+	saved := "https://" + net.JoinHostPort(fqdn, port)
+	o.httpsJoin = func() string { return saved }
 }
 
 func logJoin(log *slog.Logger, o options) {

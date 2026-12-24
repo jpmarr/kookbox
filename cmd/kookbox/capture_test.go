@@ -40,7 +40,7 @@ func TestCaptureReachesTheRoomStream(t *testing.T) {
 		t.Skip("ffmpeg not on PATH")
 	}
 	captures := roomCaptures{"r": {format: "lavfi", device: "sine=f=1000"}}
-	factory := mixerPlayers(t.Context(), discard(), mixer.NewStreams(), nil, ffmpeg, 0, nil, captures)
+	factory := mixerPlayers(t.Context(), discard(), mixer.NewStreams(), nil, ffmpeg, 0, nil, captures, nil)
 	p, stop, err := factory("r", func(room.PlayerEvent) {})
 	if err != nil {
 		t.Fatal(err)

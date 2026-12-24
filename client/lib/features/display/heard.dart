@@ -44,6 +44,17 @@ Heard heardAt(RoomState state, int? heardPosMs) {
   return Heard(shown, elapsedMs: elapsed, moving: advancing || pending);
 }
 
+/// Where the room's own speakers are in the stream at server time [nowMs], when they lag it.
+int? speakersPosMs(RoomState state, int? nowMs) {
+  if (nowMs == null || state.outputLatencyMs == 0) return null;
+  for (final p in state.timeline.reversed) {
+    if (p.atUnixMs > 0) {
+      return p.atStreamPosMs + nowMs - p.atUnixMs - state.outputLatencyMs;
+    }
+  }
+  return null;
+}
+
 /// The room as the speaker's listeners hear it: [heard] plays, and whatever
 /// the server has started since is still to come.
 QueueView heardView(RoomState state, QueueEntry? heard) {

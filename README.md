@@ -52,7 +52,8 @@ Configuration (environment):
 | `KOOKBOX_DEV_AUTH` | – | `1` enables name-only sign-in (`POST /api/dev/session`, or `/ws?dev_name=` for scripts); dev users own every room. Their sessions stop working when it is off. Development only |
 | `KOOKBOX_DEV_PROXY` | – | Serve the client from a `flutter run` web server instead of the embedded build |
 | `KOOKBOX_PPROF_ADDR` | – | Serve the goroutine and heap profiles (`/debug/pprof/goroutine`, `/debug/pprof/heap`) on this separate address, e.g. `127.0.0.1:6060`. No authentication: keep it on loopback |
-| `KOOKBOX_SINKS` | – | Extra outputs for room streams, `;`-separated `<room>=<sink>`: `snapcast://host[:4953][?control=host:1705\|off&stream=kookbox]` or `soundcard:[device]` (ALSA name on Linux, e.g. `plughw:1,0`; AudioToolbox device index on macOS; no device on Windows, see [Windows](#windows)). See [Snapcast](#snapcast) |
+| `KOOKBOX_SINKS` | – | Extra outputs for room streams, `;`-separated `<room>=<sink>`: `snapcast://host[:4953][?control=host:1705\|off&stream=kookbox]` or `soundcard:[device]` (ALSA name on Linux, e.g. `plughw:1,0`; AudioToolbox device index on macOS; no device on Windows, see [Windows](#windows)) or `sonos:<ip>[?latency=4s]`. See [Snapcast](#snapcast) and [Sonos](#sonos) |
+| `KOOKBOX_LAN_URL` | `http://<LAN IP>:<port>` | The plain-http address Sonos speakers fetch the room stream from. Set it when the detected one is wrong, e.g. a remapped Docker port |
 | `KOOKBOX_FFPLAY` | `ffplay` | Path to ffplay, which plays `soundcard:` on Windows |
 | `KOOKBOX_CAPTURE` | – | Live audio input per room, `;`-separated `<room>=<format>:<device>` (an ffmpeg input device). Mixed into the room stream while the room plays tracks on a device. See [Capture input](#capture-input) |
 | `KOOKBOX_SUBSONIC` | – | Navidrome/OpenSubsonic servers, comma-separated `<name>=<base URL>` (e.g. `home=http://nas.lan:4533`). Each becomes the source `subsonic:<name>` |
@@ -196,6 +197,21 @@ cd client && flutter run -d web-server --web-port 5050 --no-web-resources-cdn   
 cd client && flutter run -d web-server --web-port 5050 --no-web-resources-cdn --wasm   # wasm check, no hot reload
 KOOKBOX_DEV_AUTH=1 KOOKBOX_DEV_PROXY=http://localhost:5050 go run ./cmd/kookbox         # open http://localhost:8080
 ```
+
+## Sonos
+
+Kookbox can play a room on a Sonos speaker on the same network, without a Sonos account. Give the speaker a fixed address (a DHCP reservation on your router), then:
+
+```sh
+KOOKBOX_SINKS="main=sonos:192.168.1.30" bin/kookbox
+```
+
+- It works with S2 speakers (tested on a Sonos Move). S1 speakers are untested. If the speaker is grouped, the whole group plays, so configure one speaker per group.
+- The speaker must reach kookbox over plain http. The address is detected; in Docker, set `KOOKBOX_LAN_IP` or `KOOKBOX_LAN_URL`.
+- If the speaker is playing something else when kookbox starts, or someone picks another source or pauses it on the speaker, kookbox leaves it alone. Pause and play the room to take it back.
+- Sonos plays about 4 seconds behind. When Sonos speakers are a room's only outputs, `/display` shifts now-playing to match while its own speaker is off; `?latency=` adjusts that.
+- If the room also plays Spotify on a device, set `KOOKBOX_SPOTIFY_HANDOVER=5s` so the end of a track on Sonos doesn't overlap Spotify.
+- The speaker shows the address it plays from to anyone on your network, and that address includes a key to the room stream. Rotating the room's stream key replaces it.
 
 ## Soak testing
 

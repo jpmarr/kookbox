@@ -201,7 +201,7 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	}
 	cat := newCatalog(st, logger, local.New(st, ""), remoteSources, spot)
 	cat.art = newArtFiller(st, cat.playableIn, logger.With("component", "artwork"))
-	reg, stopRooms, err := startRooms(ctx, logger, st, streams, authn.Access(), authn.UserBanned, cat, spot)
+	reg, stopRooms, err := startRooms(ctx, logger, st, streams, authn.Access(), authn.UserBanned, cat, spot, opts.streamURL(authn))
 	if err != nil {
 		return err
 	}
@@ -295,6 +295,7 @@ type options struct {
 	disablePasskeys bool
 	publicURL       string
 	joinURL         string
+	lanURL          string
 	httpsJoin       func() string
 	nameService     string
 	httpsAddr       string
@@ -308,6 +309,7 @@ func optionsFromEnv(addr string) (options, error) {
 		disablePasskeys: os.Getenv("KOOKBOX_PASSKEYS") == "0",
 		publicURL:       os.Getenv("KOOKBOX_PUBLIC_URL"),
 		joinURL:         os.Getenv("KOOKBOX_JOIN_URL"),
+		lanURL:          strings.TrimSuffix(os.Getenv("KOOKBOX_LAN_URL"), "/"),
 		httpsAddr:       envOr("KOOKBOX_HTTPS_ADDR", ":8443"),
 	}
 	svc := os.Getenv("KOOKBOX_NAME_SERVICE")
@@ -333,6 +335,9 @@ func optionsFromEnv(addr string) (options, error) {
 		if !isOrigin(kv[1]) {
 			return opts, fmt.Errorf("%s: want http(s)://host[:port], got %q", kv[0], kv[1])
 		}
+	}
+	if opts.lanURL != "" && (!isOrigin(opts.lanURL) || !strings.HasPrefix(opts.lanURL, "http://")) {
+		return opts, fmt.Errorf("KOOKBOX_LAN_URL: want http://host[:port], got %q", opts.lanURL)
 	}
 	proxies, err := auth.ParseProxies(os.Getenv("KOOKBOX_TRUSTED_PROXIES"))
 	if err != nil {

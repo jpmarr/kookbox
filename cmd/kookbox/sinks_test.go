@@ -30,6 +30,10 @@ func TestParseSinks(t *testing.T) {
 			"main":  {snap("a:1", "b:2", "kookbox")},
 			"party": {snap("a:3", "a:1705", "kookbox"), {kind: "soundcard"}},
 		},
+		"main=sonos:10.0.0.5;b=sonos:10.0.0.6:1500?latency=2.5s": {
+			"main": {{kind: "sonos", addr: "10.0.0.5:1400", latency: 4 * time.Second}},
+			"b":    {{kind: "sonos", addr: "10.0.0.6:1500", latency: 2500 * time.Millisecond}},
+		},
 	} {
 		got, err := parseSinks(in)
 		if err != nil || !reflect.DeepEqual(got, want) {
@@ -57,6 +61,12 @@ func TestParseSinksErrors(t *testing.T) {
 		"main=snapcast://H a=snapcast://h:04953": "rooms main and a both use",
 		"main=snapcast://127.0.0.1 a=snapcast://[::ffff:127.0.0.1]": "rooms main and a both use",
 		"main=snapcast://h a=snapcast://h:4953":                     "rooms main and a both use",
+		"main=sonos:":                                               "bad address",
+		"main=sonos:kitchen":                                        "IPv4 address",
+		"main=sonos:10.0.0.5?latency=31s":                           "want a latency",
+		"main=sonos:10.0.0.5?latency=-1s":                           "want a latency",
+		"main=sonos:10.0.0.5?volume=3":                              "unknown option",
+		"main=sonos:10.0.0.5 b=sonos:10.0.0.5:1400":                 "rooms main and b both use",
 		"main=soundcard: b=soundcard:":                              "both use soundcard",
 	} {
 		_, err := parseSinks(in)
@@ -104,19 +114,54 @@ func TestSinksFromEnv(t *testing.T) {
 	if _, err := sinksFromEnv(); err == nil || !strings.HasPrefix(err.Error(), "KOOKBOX_SINKS: ") {
 		t.Fatalf("sinksFromEnv = %v", err)
 	}
-	if _, _, err := startRooms(t.Context(), discard(), nil, mixer.NewStreams(), listenerAccess{}, nil, nil, nil); err == nil {
+	if _, _, err := startRooms(t.Context(), discard(), nil, mixer.NewStreams(), listenerAccess{}, nil, nil, nil, nil); err == nil {
 		t.Fatal("bad sinks: want startRooms error")
 	}
 }
 
 func TestSinkSpecBuild(t *testing.T) {
-	s := sinkSpec{kind: "snapcast", addr: "a:1", control: "a:2", stream: "x"}.build("ffmpeg", discard())
+	s := sinkSpec{kind: "snapcast", addr: "a:1", control: "a:2", stream: "x"}.build("main", "ffmpeg", nil, discard())
 	if sc, ok := s.(*sink.Snapcast); !ok || sc.Addr != "a:1" || sc.Control != "a:2" || sc.Stream != "x" {
 		t.Fatalf("snapcast build = %#v", s)
 	}
-	s = sinkSpec{kind: "soundcard", device: "1"}.build("/bin/ffmpeg", discard())
+	s = sinkSpec{kind: "soundcard", device: "1"}.build("main", "/bin/ffmpeg", nil, discard())
 	if sc, ok := s.(*sink.SoundCard); !ok || sc.FFmpeg != "/bin/ffmpeg" || sc.Device != "1" {
 		t.Fatalf("soundcard build = %#v", s)
+	}
+}
+
+func TestSinkLatency(t *testing.T) {
+	sinks, err := parseSinks("a=sonos:10.0.0.5;a=sonos:10.0.0.6?latency=5s;b=sonos:10.0.0.7;b=snapcast://s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for slug, want := range map[string]time.Duration{"a": 5 * time.Second, "b": 0, "none": 0} {
+		if got := sinks.latency(slug); got != want {
+			t.Errorf("latency(%s) = %v, want %v", slug, got, want)
+		}
+	}
+}
+
+func TestSonosNeedsALANAddress(t *testing.T) {
+	t.Setenv("KOOKBOX_SINKS", "main=sonos:10.0.0.5")
+	_, _, err := startRooms(t.Context(), discard(), nil, mixer.NewStreams(), listenerAccess{}, nil, nil, nil, nil)
+	if err == nil || !strings.Contains(err.Error(), "KOOKBOX_LAN_IP") {
+		t.Fatalf("startRooms = %v", err)
+	}
+}
+
+type reclaimCounter struct {
+	sink.Sink
+	n int
+}
+
+func (r *reclaimCounter) Reclaim() { r.n++ }
+
+func TestReclaimSinks(t *testing.T) {
+	r := &reclaimCounter{}
+	reclaimSinks([]sink.Sink{&sink.SoundCard{}, r})
+	if r.n != 1 {
+		t.Fatalf("reclaimed %d times", r.n)
 	}
 }
 
@@ -141,7 +186,7 @@ func TestRoomPlayerFeedsSinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	factory := mixerPlayers(t.Context(), discard(), mixer.NewStreams(), nil, filepath.Join(t.TempDir(), "no-ffmpeg"), 0, sinks, nil)
+	factory := mixerPlayers(t.Context(), discard(), mixer.NewStreams(), nil, filepath.Join(t.TempDir(), "no-ffmpeg"), 0, sinks, nil, nil)
 	_, stop, err := factory("r", func(room.PlayerEvent) {})
 	if err != nil {
 		t.Fatal(err)

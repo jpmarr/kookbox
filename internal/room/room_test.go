@@ -745,6 +745,14 @@ func TestRecoveryKeepsStreamPositionAndCue(t *testing.T) {
 	})
 }
 
+func TestSnapshotCarriesOutputLatency(t *testing.T) {
+	r := New(Config{Slug: "x", Store: newMemStore(3, song), Players: (&scriptedPlayer{}).factory(),
+		Logger: slog.New(slog.DiscardHandler), OutputLatency: 4 * time.Second})
+	if got := r.snapshot().GetSnapshot().GetOutputLatencyMs(); got != 4000 {
+		t.Fatalf("output latency %d ms, want 4000", got)
+	}
+}
+
 func TestPanickingEligibleClosesRoomWithoutCrashing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := New(Config{Slug: "x", Store: newMemStore(3, song), Players: (&scriptedPlayer{}).factory(),

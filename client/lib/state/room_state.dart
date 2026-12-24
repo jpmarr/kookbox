@@ -68,6 +68,7 @@ class RoomState {
     this.stalled = false,
     this.held = '',
     this.noAudioStream = false,
+    this.outputLatencyMs = 0,
     List<BanInfo> bans = const [],
     Map<String, PermissionWindow> policy = const {},
     List<ProgressPoint> timeline = const [],
@@ -101,6 +102,9 @@ class RoomState {
   /// Why the next track is waiting for its player, or empty.
   final String held;
   final bool noAudioStream;
+
+  /// How far the room's speakers run behind the stream, or 0.
+  final int outputLatencyMs;
   final List<BanInfo> bans;
 
   /// The user's quota windows by permission name; empty until the server sends them.
@@ -167,6 +171,7 @@ class RoomState {
     stalled: stalled ?? this.stalled,
     held: held ?? this.held,
     noAudioStream: noAudioStream,
+    outputLatencyMs: outputLatencyMs,
     bans: bans ?? this.bans,
     policy: policy ?? this.policy,
     timeline: timeline ?? this.timeline,
@@ -385,6 +390,7 @@ RoomState applyEvent(RoomState state, Event event) {
       stalled: s.stalled,
       held: s.held,
       noAudioStream: s.noAudioStream,
+      outputLatencyMs: s.outputLatencyMs,
       bans: s.bans,
       policy: state.policy,
       timeline: _seedTimeline(state, s),

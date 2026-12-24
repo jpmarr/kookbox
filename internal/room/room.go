@@ -68,6 +68,7 @@ type Config struct {
 	// Packs are installed once into the room on load; none when nil.
 	Packs         []theme.Pack
 	NoAudioStream bool
+	OutputLatency time.Duration
 
 	Upcoming   int
 	ReplayRing int

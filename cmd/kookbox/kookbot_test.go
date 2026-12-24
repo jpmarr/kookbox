@@ -39,7 +39,7 @@ func TestKookbotAgainstRoomAndGateway(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rooms, stop, err := startRooms(t.Context(), discard(), st, mixer.NewStreams(), svc.Access(), nil, nil, nil)
+	rooms, stop, err := startRooms(t.Context(), discard(), st, mixer.NewStreams(), svc.Access(), nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

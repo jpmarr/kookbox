@@ -7,7 +7,44 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/jpmarr/kookbox/internal/auth"
+	"github.com/jpmarr/kookbox/internal/store"
 )
+
+func TestStreamURL(t *testing.T) {
+	st, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "k.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	row, err := st.EnsureRoom(t.Context(), "main", "Main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	authn, err := auth.New(t.Context(), auth.Config{Store: st, Logger: discard()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if (options{}).streamURL(authn) != nil {
+		t.Error("a stream address without a LAN address")
+	}
+	lan := func(ip string, ok bool) func() (netip.Addr, bool) {
+		return func() (netip.Addr, bool) { return netip.MustParseAddr(ip), ok }
+	}
+	path := "/rooms/main/stream.mp3?k=" + authn.SinkKey(row.ID)
+	for want, o := range map[string]options{
+		"http://192.168.1.20:9090" + path: {port: "9090", lanIP: lan("192.168.1.20", true)},
+		"http://10.0.0.9:8081" + path:     {port: "9090", lanIP: lan("192.168.1.20", true), lanURL: "http://10.0.0.9:8081"},
+	} {
+		if got, err := o.streamURL(authn)(t.Context(), "main"); err != nil || got != want {
+			t.Errorf("stream URL %q, %v; want %q", got, err, want)
+		}
+	}
+	if got, err := (options{lanIP: lan("127.0.0.1", false)}).streamURL(authn)(t.Context(), "main"); err == nil {
+		t.Errorf("stream URL %q on loopback only", got)
+	}
+}
 
 func TestJoin(t *testing.T) {
 	ip := netip.MustParseAddr("192.168.1.20")

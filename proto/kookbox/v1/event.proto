@@ -67,6 +67,8 @@ message Snapshot {
   // Why the next track is waiting for its player to come back; empty when it isn't.
   string held = 14;
   bool no_audio_stream = 15;
+  // How far the room's speakers run behind the stream, when all of them do.
+  uint32 output_latency_ms = 16;
 }
 
 // Where the stream went idle and how its last entry left, for listeners who hear it late.
