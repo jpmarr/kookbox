@@ -11,9 +11,14 @@ import 'admin_ui.dart';
 
 final roomSpeakerProvider = FutureProvider.autoDispose
     .family<RoomSpeaker, String>(retry: (_, _) => null, (ref, room) async {
-      final refresh = Timer(const Duration(seconds: 5), ref.invalidateSelf);
-      ref.onDispose(refresh.cancel);
-      return ref.read(apiProvider).roomSpeaker(room);
+      try {
+        return await ref.read(apiProvider).roomSpeaker(room);
+      } finally {
+        if (ref.mounted) {
+          final refresh = Timer(const Duration(seconds: 5), ref.invalidateSelf);
+          ref.onDispose(refresh.cancel);
+        }
+      }
     });
 
 const _none = '';
@@ -173,7 +178,7 @@ class _SpeakerSectionState extends ConsumerState<SpeakerSection> {
                 row(
                   s.uuid,
                   s.name,
-                  _detail(s),
+                  _detail(s, fixed: value.fixed),
                   chip: _chip(s),
                   enabled: !locked && s.room.isEmpty,
                   again: s.chosen && s.state != SpeakerState.playing,
@@ -206,14 +211,15 @@ Widget? _chip(SonosSpeaker s) => switch (s.state) {
   _ => null,
 };
 
-String _detail(SonosSpeaker s) {
+String _detail(SonosSpeaker s, {required bool fixed}) {
   if (s.room.isNotEmpty) return 'Chosen for ${s.room}';
   if (s.chosen) {
+    final back = fixed ? 'Pause and play the room' : 'Tap';
     switch (s.state) {
       case SpeakerState.busy || SpeakerState.tv:
-        return 'Playing something else. Tap to take it back.';
+        return 'Playing something else. $back to take it back.';
       case SpeakerState.paused:
-        return 'Paused on the speaker. Tap to play the room again.';
+        return 'Paused on the speaker. $back to start it again.';
       case SpeakerState.starting:
         return 'Starting…';
       case _:

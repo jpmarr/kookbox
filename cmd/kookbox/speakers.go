@@ -28,7 +28,6 @@ var (
 	errSpeakerFixed = errors.New("this room's speaker is set by KOOKBOX_SINKS on the server")
 )
 
-// speakers plays rooms on the Sonos speakers chosen for them in Admin.
 type speakers struct {
 	auth       spotifyAuth
 	st         *store.Store
@@ -46,9 +45,9 @@ type speakers struct {
 	rooms  map[string]*roomSpeaker
 	chosen map[string]db.ListRoomSpeakersRow
 	known  []sonos.Group
+	looked bool
 }
 
-// roomSpeaker is a running room's chosen speaker, if it has one.
 type roomSpeaker struct {
 	ctx  context.Context
 	log  *slog.Logger
@@ -72,12 +71,12 @@ func (r *roomSpeaker) end() {
 
 func (o options) speakerCandidates() []string {
 	if o.lanIP != nil {
-		if ip, ok := o.lanIP(); ok {
+		if ip, ok := o.lanIP(); ok && ip.IsPrivate() {
 			return sonos.Neighbours(ip)
 		}
 	}
 	if u, err := url.Parse(o.lanURL); err == nil {
-		if ip, err := netip.ParseAddr(u.Hostname()); err == nil {
+		if ip, err := netip.ParseAddr(u.Hostname()); err == nil && (ip.IsPrivate() || ip.IsLoopback()) {
 			return sonos.Neighbours(ip)
 		}
 	}
@@ -91,12 +90,13 @@ func (s *speakers) load(ctx context.Context, env roomSinks) error {
 	}
 	s.env, s.rooms, s.chosen = env, map[string]*roomSpeaker{}, map[string]db.ListRoomSpeakersRow{}
 	for _, r := range rows {
-		s.chosen[r.Slug] = r
+		if s.fixedAddr(r.Slug) == "" && s.envRoom(func(addr string) bool { return addr == r.Addr }) == "" {
+			s.chosen[r.Slug] = r
+		}
 	}
 	return nil
 }
 
-// attach starts the room's chosen speaker and keeps up with changes to it until detach.
 func (s *speakers) attach(ctx context.Context, slug string, log *slog.Logger) (reclaim, detach func()) {
 	s.switching.Lock()
 	defer s.switching.Unlock()
@@ -105,7 +105,7 @@ func (s *speakers) attach(ctx context.Context, slug string, log *slog.Logger) (r
 	s.rooms[slug] = r
 	row, ok := s.chosen[slug]
 	s.mu.Unlock()
-	if ok && s.fixedAddr(slug) == "" && s.envRoom(func(addr string) bool { return addr == row.Addr }) == "" {
+	if ok {
 		s.play(r, row, false)
 	}
 	return r.reclaim, func() {
@@ -129,7 +129,6 @@ func (s *speakers) play(r *roomSpeaker, row db.ListRoomSpeakersRow, claim bool) 
 	r.stop = startSinks(r.ctx, []sink.Sink{k}, nil, r.log)
 }
 
-// fixedAddr is the address of the Sonos speaker KOOKBOX_SINKS gives the room.
 func (s *speakers) fixedAddr(slug string) string {
 	for _, spec := range s.env[slug] {
 		if spec.kind == "sonos" {
@@ -148,7 +147,6 @@ func (s *speakers) envRoom(match func(addr string) bool) string {
 	return ""
 }
 
-// latency is how far behind the stream the room is heard; see roomSinks.latency.
 func (s *speakers) latency(slug string) time.Duration {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -158,30 +156,43 @@ func (s *speakers) latency(slug string) time.Duration {
 	return s.env.latency(slug)
 }
 
+// addrs includes the speakers in KOOKBOX_SINKS, which may be on another network.
+func (s *speakers) addrs() []string {
+	addrs := s.candidates()
+	for slug := range s.env {
+		if a := s.fixedAddr(slug); a != "" {
+			addrs = append(addrs, a)
+		}
+	}
+	return addrs
+}
+
 func (s *speakers) search(ctx context.Context) []sonos.Group {
-	groups := sonos.Discover(ctx, s.candidates())
+	groups := sonos.Discover(ctx, s.addrs())
 	s.mu.Lock()
-	s.known = groups
+	s.known, s.looked = groups, true
 	s.mu.Unlock()
 	return groups
 }
 
 func (s *speakers) groups(ctx context.Context, look bool) []sonos.Group {
-	if !look {
-		s.mu.Lock()
-		var addrs []string
-		for _, g := range s.known {
-			addrs = append(addrs, g.Addr)
-		}
-		s.mu.Unlock()
-		if groups := sonos.Discover(ctx, addrs); len(groups) > 0 {
-			s.mu.Lock()
-			s.known = groups
-			s.mu.Unlock()
-			return groups
-		}
+	s.mu.Lock()
+	look = look || !s.looked
+	var addrs []string
+	for _, g := range s.known {
+		addrs = append(addrs, g.Addr)
 	}
-	return s.search(ctx)
+	s.mu.Unlock()
+	if look {
+		return s.search(ctx)
+	}
+	groups := sonos.Discover(ctx, addrs)
+	if len(groups) > 0 {
+		s.mu.Lock()
+		s.known = groups
+		s.mu.Unlock()
+	}
+	return groups
 }
 
 // usedBy is the slug of another room that plays on one of the group's speakers.
@@ -194,7 +205,7 @@ func (s *speakers) usedBy(g sonos.Group, slug string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for other, row := range s.chosen {
-		if other != slug && s.fixedAddr(other) == "" && g.Has(func(m sonos.Member) bool { return m.UUID == row.Uuid }) {
+		if other != slug && g.Has(func(m sonos.Member) bool { return m.UUID == row.Uuid }) {
 			return other
 		}
 	}
@@ -208,28 +219,31 @@ func (s *speakers) choose(ctx context.Context, slug string, roomID int64, uuid s
 	if s.fixedAddr(slug) != "" {
 		return errSpeakerFixed
 	}
-	row := db.ListRoomSpeakersRow{Slug: slug, Uuid: uuid}
+	s.mu.Lock()
+	r, was := s.rooms[slug], s.chosen[slug]
+	g, addr, found := sonos.Find(s.known, uuid)
+	if g.Has(func(m sonos.Member) bool { return m.UUID == was.Uuid }) {
+		uuid = was.Uuid
+		_, addr, _ = sonos.Find(s.known, uuid)
+	}
+	s.mu.Unlock()
+	row := db.ListRoomSpeakersRow{Slug: slug, Uuid: uuid, Name: g.Name(), Addr: addr}
 	if uuid == "" {
 		if err := s.st.ClearRoomSpeaker(ctx, roomID); err != nil {
 			return err
 		}
 	} else {
-		s.mu.Lock()
-		g, addr, ok := sonos.Find(s.known, uuid)
-		s.mu.Unlock()
-		if !ok {
+		if !found {
 			return errSpeakerGone
 		}
 		if s.usedBy(g, slug) != "" {
 			return errSpeakerTaken
 		}
-		row.Name, row.Addr = g.Name(), addr
 		if err := s.st.SetRoomSpeaker(ctx, db.SetRoomSpeakerParams{RoomID: roomID, Uuid: uuid, Name: row.Name, Addr: addr}); err != nil {
 			return err
 		}
 	}
 	s.mu.Lock()
-	r, was := s.rooms[slug], s.chosen[slug]
 	if uuid == "" {
 		delete(s.chosen, slug)
 	} else {
@@ -240,7 +254,7 @@ func (s *speakers) choose(ctx context.Context, slug string, roomID int64, uuid s
 	case r == nil:
 	case uuid == "":
 		r.end()
-	case was.Uuid == uuid && r.sink.Load() != nil:
+	case was.Uuid == uuid && was.Addr == addr && r.sink.Load() != nil:
 		r.reclaim()
 	default:
 		s.play(r, row, true)
@@ -297,7 +311,7 @@ func (s *speakers) problem() string {
 	switch {
 	case s.noStream:
 		return "Playing on a speaker needs ffmpeg on the server."
-	case s.stream == nil || len(s.candidates()) == 0:
+	case s.stream == nil || len(s.addrs()) == 0:
 		return "The server doesn't know its own network address. Set KOOKBOX_LAN_IP and restart it."
 	}
 	return ""

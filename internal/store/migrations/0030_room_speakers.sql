@@ -1,6 +1,6 @@
 CREATE TABLE room_speakers (
     room_id INTEGER PRIMARY KEY REFERENCES rooms (id) ON DELETE CASCADE,
-    uuid TEXT NOT NULL UNIQUE,
+    uuid TEXT NOT NULL,
     name TEXT NOT NULL,
     addr TEXT NOT NULL
 ) STRICT;

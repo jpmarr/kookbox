@@ -7,15 +7,16 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/jpmarr/kookbox/internal/sink/sonos"
+	"github.com/jpmarr/kookbox/internal/store/db"
 )
 
-// fakeSonos is a household of lone speakers, each named after its UUID.
 type fakeSonos struct {
 	mu       sync.Mutex
 	speakers map[string]*fakeSpeaker
@@ -87,7 +88,7 @@ func newSpeakerHarness(t *testing.T, env roomSinks) *speakerHarness {
 	h := &speakerHarness{t: t, sonos: &fakeSonos{speakers: map[string]*fakeSpeaker{}}, latency: map[string]time.Duration{}}
 	rooms := map[string]int64{}
 	for slug, name := range map[string]string{"main": "Main", "garage": "Garage"} {
-		row, err := st.EnsureRoom(t.Context(), slug, name)
+		row, err := st.CreateRoom(t.Context(), db.CreateRoomParams{Slug: slug, Name: name, CreatedAt: 1})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -277,8 +278,77 @@ func TestMissingSpeakerIsNamed(t *testing.T) {
 	h.sonos.mu.Lock()
 	delete(h.sonos.speakers, "Kitchen")
 	h.sonos.mu.Unlock()
-	h.known = nil
+	h.known, h.looked = nil, false
 	if got := h.get("main"); got.Missing != "Kitchen" || len(got.Speakers) != 1 {
 		t.Fatalf("main = %+v", got)
+	}
+}
+
+func TestSpeakerOverriddenByEnvIsFree(t *testing.T) {
+	h := newSpeakerHarness(t, nil)
+	h.sonos.add(t, "Kitchen", "STOPPED", "")
+	h.sonos.add(t, "Dining", "STOPPED", "")
+	h.get("main")
+	h.pick("main", "Kitchen", http.StatusNoContent)
+
+	h.reload(roomSinks{"main": {{kind: "sonos", addr: h.sonos.speakers["Dining"].addr}}})
+	h.get("garage")
+	h.pick("garage", "Kitchen", http.StatusNoContent)
+
+	h.reload(roomSinks{"main": {{kind: "sonos", addr: h.sonos.speakers["Kitchen"].addr}}})
+	if d := h.speakers.latency("garage"); d != 0 || h.speaker("garage", "Kitchen").Room != "Main" {
+		t.Fatalf("garage has latency %v and %+v", d, h.get("garage"))
+	}
+}
+
+func TestFixedSpeakerOnAnotherNetworkIsFound(t *testing.T) {
+	h := newSpeakerHarness(t, nil)
+	h.sonos.add(t, "Kitchen", "STOPPED", "")
+	h.candidates = func() []string { return nil }
+	h.reload(roomSinks{"main": {{kind: "sonos", addr: h.sonos.speakers["Kitchen"].addr}}})
+	if !h.speaker("main", "Kitchen").Chosen {
+		t.Fatal("not found at its configured address")
+	}
+}
+
+func TestTakingBackAGroupKeepsTheChosenSpeaker(t *testing.T) {
+	h := newSpeakerHarness(t, nil)
+	h.sonos.add(t, "Kitchen", "STOPPED", "")
+	h.get("main")
+	h.pick("main", "Kitchen", http.StatusNoContent)
+	kitchen := h.known[0].Members[0]
+	h.known = []sonos.Group{{UUID: "Dining", Addr: "10.0.0.9:1400", Names: []string{"Dining", "Kitchen"},
+		Members: []sonos.Member{{UUID: "Dining", Addr: "10.0.0.9:1400"}, kitchen}}}
+	h.pick("main", "Dining", http.StatusNoContent)
+	if got := h.chosen["main"]; got.Uuid != "Kitchen" || got.Addr != kitchen.Addr {
+		t.Fatalf("saved %+v", got)
+	}
+}
+
+func TestSearchesTheNetworkOnlyWhenAsked(t *testing.T) {
+	h := newSpeakerHarness(t, nil)
+	scans := 0
+	h.candidates = func() []string { scans++; return []string{"127.0.0.1:1"} }
+	h.get("main")
+	first := scans
+	h.get("main")
+	if after := scans - first; after != 1 {
+		t.Fatalf("a refresh asked for candidates %d times, want only the problem check", after)
+	}
+}
+
+func TestSpeakerCandidatesStayOnPrivateNetworks(t *testing.T) {
+	at := func(s string) func() (netip.Addr, bool) {
+		return func() (netip.Addr, bool) { return netip.MustParseAddr(s), true }
+	}
+	for want, opts := range map[int][]options{
+		254: {{lanIP: at("192.168.1.20")}, {lanURL: "http://10.0.0.5:8080"}},
+		0:   {{lanIP: at("8.8.8.8")}, {lanURL: "http://8.8.8.8"}, {lanURL: "http://kookbox.lan"}, {}},
+	} {
+		for _, o := range opts {
+			if got := len(o.speakerCandidates()); got != want {
+				t.Errorf("%q: %d candidates, want %d", o.lanURL, got, want)
+			}
+		}
 	}
 }

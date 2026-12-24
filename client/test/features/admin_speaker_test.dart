@@ -146,12 +146,13 @@ void main() {
       () => {
         'fixed': true,
         'speakers': [
-          _speaker('Dining Room', 'playing', chosen: true),
+          _speaker('Dining Room', 'paused', chosen: true),
           _speaker('Kitchen Move', 'free'),
         ],
       },
     );
     expect(find.byKey(const Key('speaker-fixed')), findsOneWidget);
+    expect(find.textContaining('Pause and play the room'), findsOneWidget);
     await tester.tap(row('Kitchen Move'));
     await settle(tester);
     expect(browser.count(_put), 0);

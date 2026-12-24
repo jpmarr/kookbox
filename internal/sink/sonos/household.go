@@ -24,7 +24,7 @@ const (
 
 // Group is one or more speakers playing together: a lone speaker, a stereo pair, or a group made in the Sonos app.
 type Group struct {
-	UUID    string // the coordinator, which takes the group's commands
+	UUID    string // the coordinator's
 	Addr    string
 	Names   []string
 	Pair    bool
@@ -61,7 +61,7 @@ const (
 	Free    State = "free"
 	Busy    State = "busy"
 	TV      State = "tv"
-	Playing State = "playing" // the room stream asked about
+	Playing State = "playing"
 )
 
 // State asks the group what it is doing.
