@@ -909,6 +909,52 @@ void main() {
     });
   });
 
+  group('typing', () {
+    TextEditingValue box(WidgetTester tester) => tester
+        .widget<TextField>(find.byKey(const Key('search')))
+        .controller!
+        .value;
+
+    testWidgets('a letter typed before the location catches up stays', (
+      tester,
+    ) async {
+      final server = await _pump(tester);
+      await tester.enterText(find.byKey(const Key('search')), 'bl');
+      await tester.binding.delayed(const Duration(milliseconds: 300));
+      expect(_host.navigations.single.$1.query, 'bl');
+      tester.testTextInput.enterText('blu');
+      await tester.pump();
+      expect(box(tester).text, 'blu');
+      expect(box(tester).selection, const TextSelection.collapsed(offset: 3));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(_host.location.query, 'blu');
+      server.reply(SearchResult());
+      await tester.pump();
+      server.reply(SearchResult());
+    });
+
+    testWidgets('back and forward set the focused box without selecting it', (
+      tester,
+    ) async {
+      final server = await _pump(tester);
+      await _type(tester, 'blue');
+      for (final query in ['', 'blue', 'red']) {
+        _host.update(
+          () => _host.location = LibraryLocation(music: true, query: query),
+        );
+        await _settle(tester);
+        expect(box(tester).text, query);
+        expect(
+          box(tester).selection,
+          TextSelection.collapsed(offset: query.length),
+        );
+      }
+      server.reply(SearchResult());
+      await tester.pump();
+      server.reply(SearchResult());
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  });
+
   group('covers', () {
     final artist = _artist('ar', 'Abba'), album = _album('al', 'Gold');
     SearchResult found({List<Track> tracks = const []}) => SearchResult(

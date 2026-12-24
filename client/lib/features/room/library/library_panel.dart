@@ -142,6 +142,9 @@ class _LibraryPanelState extends State<LibraryPanel> {
   );
   final _requesting = <String>{};
   Timer? _debounce;
+
+  /// The query last committed, until the location shows it.
+  String? _committed;
   Timer? _typeAheadTimer;
   Timer? _expiry;
   var _typeAhead = '';
@@ -192,10 +195,14 @@ class _LibraryPanelState extends State<LibraryPanel> {
       _pendingReveal = true;
       if (_searching) _pendingSearch = true;
     }
-    if (loc.query != was.query && loc.query != _controller.text) {
-      _debounce?.cancel();
-      _controller.text = loc.query;
-      _pendingSearch = true;
+    if (loc.query != was.query) {
+      final own = loc.query == _committed;
+      _committed = null;
+      if (!own && loc.query != _controller.text) {
+        _debounce?.cancel();
+        _setText(loc.query);
+        _pendingSearch = true;
+      }
     }
     if (loc.artistId != was.artistId) {
       if ((was.artistId, loc.artistId) case (final id?, null)) {
@@ -404,11 +411,17 @@ class _LibraryPanelState extends State<LibraryPanel> {
 
   void _find() {
     _debounce?.cancel();
-    _controller.text = widget.finder!.query;
+    _setText(widget.finder!.query);
     _pendingSearch = true;
     _catchUp();
     _redraw();
   }
+
+  /// Places the caret, as a focused box without one selects all its text.
+  void _setText(String text) => _controller.value = TextEditingValue(
+    text: text,
+    selection: TextSelection.collapsed(offset: text.length),
+  );
 
   void _onChanged(String text) {
     _search.typing();
@@ -418,6 +431,7 @@ class _LibraryPanelState extends State<LibraryPanel> {
 
   void _commit(String text) {
     final loc = widget.location;
+    _committed = text;
     widget.onNavigate(
       loc.copyWith(query: text, artist: () => null),
       replace: loc.query.isNotEmpty && text.isNotEmpty,
