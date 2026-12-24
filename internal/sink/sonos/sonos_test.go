@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -31,6 +32,9 @@ type zonePlayer struct {
 	failPlay bool
 	fault    int
 	down     bool
+	volume   int
+	noVolume bool
+	volumes  []string
 }
 
 func newZonePlayer(t *testing.T, state, uri string) *zonePlayer {
@@ -92,6 +96,20 @@ func (z *zonePlayer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fields = "<CurrentTransportState>" + z.state + "</CurrentTransportState>"
 	case "GetPositionInfo":
 		fields = "<TrackURI>" + escape(z.uri) + "</TrackURI>"
+	case "GetGroupVolume", "SnapshotGroupVolume", "SetGroupVolume":
+		if z.noVolume || r.URL.Path != "/MediaRenderer/GroupRenderingControl/Control" || args["InstanceID"] != "0" {
+			http.Error(w, "no", http.StatusInternalServerError)
+			return
+		}
+		switch action {
+		case "GetGroupVolume":
+			fields = fmt.Sprintf("<CurrentVolume>%d</CurrentVolume>", z.volume)
+		case "SnapshotGroupVolume":
+			z.volumes = append(z.volumes, "snapshot")
+		default:
+			z.volumes = append(z.volumes, args["DesiredVolume"])
+			z.volume, _ = strconv.Atoi(args["DesiredVolume"])
+		}
 	default:
 		z.calls = append(z.calls, action)
 		if z.fault != 0 || action == "Play" && z.failPlay {
@@ -330,4 +348,139 @@ func TestRun(t *testing.T) {
 	z.waitFor(t, "PLAYING")
 	stop()
 	z.waitFor(t, "STOPPED")
+}
+
+func (z *zonePlayer) setVolume(v int) {
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	z.volume = v
+}
+
+func (z *zonePlayer) wantVolumes(t *testing.T, want ...string) {
+	t.Helper()
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	if !slices.Equal(z.volumes, want) {
+		t.Fatalf("speaker was sent volumes %v, want %v", z.volumes, want)
+	}
+	z.volumes = nil
+}
+
+func newVolumeHarness(t *testing.T, z *zonePlayer) (h *harness, reports func() []int) {
+	h = newHarness(t, z)
+	var got []int
+	h.OnVolume = func(v int) { got = append(got, v) }
+	return h, func() []int {
+		out := got
+		got = nil
+		return out
+	}
+}
+
+func TestTakesOnTheSpeakersVolume(t *testing.T) {
+	z := newZonePlayer(t, "STOPPED", "")
+	z.volume = 20
+	h, reports := newVolumeHarness(t, z)
+	h.SetVolume(90)
+	h.step(false, z, "SetAVTransportURI", "Play")
+	if got := reports(); !slices.Equal(got, []int{20}) || len(h.volume) != 0 {
+		t.Fatalf("reported %v with %d waiting, want 20 alone", got, len(h.volume))
+	}
+	h.applyVolume(t.Context(), 20)
+	z.wantVolumes(t)
+
+	h.applyVolume(t.Context(), 30)
+	h.applyVolume(t.Context(), 0)
+	h.applyVolume(t.Context(), 30)
+	z.wantVolumes(t, "snapshot", "30", "0", "30")
+
+	for speaker, room := range map[int]int{29: 30, 31: 30, 32: 32, 0: 0} {
+		z.setVolume(speaker)
+		h.step(false, z)
+		if got := reports(); !slices.Equal(got, []int{room}) {
+			t.Fatalf("speaker at %d reported %v, want %d", speaker, got, room)
+		}
+	}
+
+	z.setVolume(0)
+	h.step(false, z)
+	h.applyVolume(t.Context(), 10)
+	z.wantVolumes(t, "10")
+}
+
+func TestLeavesTheVolumeOfAnotherSourceAlone(t *testing.T) {
+	z := newZonePlayer(t, "STOPPED", "")
+	z.volume = 20
+	h, reports := newVolumeHarness(t, z)
+	h.step(false, z, "SetAVTransportURI", "Play")
+	reports()
+	z.set("PLAYING", "x-sonosapi-stream:radio2")
+	h.applyVolume(t.Context(), 60)
+	h.step(false, z)
+	h.applyVolume(t.Context(), 70)
+	z.wantVolumes(t)
+	if got := reports(); len(got) != 0 {
+		t.Fatalf("reported %v", got)
+	}
+	z.setVolume(15)
+	h.step(true, z, "SetAVTransportURI", "Play")
+	z.wantVolumes(t)
+	if got := reports(); !slices.Equal(got, []int{15}) {
+		t.Fatalf("reported %v, want 15", got)
+	}
+}
+
+func TestVolumeFaultsDoNotDisturbTheStream(t *testing.T) {
+	z := newZonePlayer(t, "STOPPED", "")
+	z.volume = 20
+	h, reports := newVolumeHarness(t, z)
+	h.step(false, z, "SetAVTransportURI", "Play")
+	reports()
+	z.noVolume = true
+	h.applyVolume(t.Context(), 40)
+	h.step(false, z)
+	z.noVolume = false
+	h.step(false, z)
+	if got := reports(); !slices.Equal(got, []int{20}) {
+		t.Fatalf("reported %v, want the speaker's 20", got)
+	}
+}
+
+func TestSetsTheCoordinatorsVolumeWithoutWaitingForThePoll(t *testing.T) {
+	lead := newZonePlayer(t, "STOPPED", "")
+	lead.volume = 20
+	member := newZonePlayer(t, "PLAYING", "x-rincon:LEAD")
+	member.lead = lead
+	h := newHarness(t, member)
+	h.poll = time.Hour
+	adopted := make(chan int, 1)
+	h.OnVolume = func(v int) { adopted <- v }
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = h.Run(ctx, nil)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+	<-adopted
+	for v := 21; v <= 60; v++ {
+		h.SetVolume(v)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		lead.mu.Lock()
+		got := lead.volume
+		lead.mu.Unlock()
+		if got == 60 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("volume %d, want 60", got)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	member.wantVolumes(t)
 }

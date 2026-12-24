@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
 
 const (
 	avTransport   = "AVTransport"
+	groupVolume   = "GroupRenderingControl"
 	zoneTopology  = "ZoneGroupTopology"
 	radioScheme   = "x-rincon-mp3radio://"
 	requestLimit  = 5 * time.Second
@@ -38,7 +40,7 @@ type arg struct{ name, value string }
 
 func (p player) call(ctx context.Context, service, action string, args ...arg) (map[string]string, error) {
 	path := "/" + service + "/Control"
-	if service == avTransport {
+	if service != zoneTopology {
 		path = "/MediaRenderer" + path
 		args = append([]arg{{"InstanceID", "0"}}, args...)
 	}
@@ -155,6 +157,25 @@ func (p player) status(ctx context.Context) (state, uri string, err error) {
 		return "", "", err
 	}
 	return info["CurrentTransportState"], pos["TrackURI"], nil
+}
+
+func (p player) volume(ctx context.Context) (int, error) {
+	resp, err := p.call(ctx, groupVolume, "GetGroupVolume")
+	if err != nil {
+		return 0, err
+	}
+	return strconv.Atoi(resp["CurrentVolume"])
+}
+
+func (p player) setVolume(ctx context.Context, v int) error {
+	_, err := p.call(ctx, groupVolume, "SetGroupVolume", arg{"DesiredVolume", strconv.Itoa(v)})
+	return err
+}
+
+// keepBalance fixes the ratio between the group's speakers that later setVolume calls keep.
+func (p player) keepBalance(ctx context.Context) error {
+	_, err := p.call(ctx, groupVolume, "SnapshotGroupVolume")
+	return err
 }
 
 // coordinator returns the player that takes transport commands for p's group.

@@ -8,11 +8,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/jpmarr/kookbox/internal/mixer"
+	"github.com/jpmarr/kookbox/internal/room"
 	"github.com/jpmarr/kookbox/internal/sink/sonos"
 	"github.com/jpmarr/kookbox/internal/store/db"
 )
@@ -22,7 +25,10 @@ type fakeSonos struct {
 	speakers map[string]*fakeSpeaker
 }
 
-type fakeSpeaker struct{ addr, state, uri string }
+type fakeSpeaker struct {
+	addr, state, uri string
+	volume           string
+}
 
 func (f *fakeSonos) add(t *testing.T, uuid, state, uri string) {
 	t.Helper()
@@ -30,7 +36,7 @@ func (f *fakeSonos) add(t *testing.T, uuid, state, uri string) {
 	t.Cleanup(srv.Close)
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.speakers[uuid] = &fakeSpeaker{strings.TrimPrefix(srv.URL, "http://"), state, uri}
+	f.speakers[uuid] = &fakeSpeaker{strings.TrimPrefix(srv.URL, "http://"), state, uri, "20"}
 }
 
 func (f *fakeSonos) addrs() (out []string) {
@@ -67,6 +73,11 @@ func (f *fakeSonos) serve(w http.ResponseWriter, r *http.Request, uuid string) {
 	case "SetAVTransportURI":
 		_, rest, _ := strings.Cut(string(raw), "<CurrentURI>")
 		me.uri, _, _ = strings.Cut(rest, "</CurrentURI>")
+	case "GetGroupVolume":
+		out = "<CurrentVolume>" + me.volume + "</CurrentVolume>"
+	case "SetGroupVolume":
+		_, rest, _ := strings.Cut(string(raw), "<DesiredVolume>")
+		me.volume, _, _ = strings.Cut(rest, "</DesiredVolume>")
 	case "Play":
 		me.state = "PLAYING"
 	case "Stop":
@@ -172,7 +183,7 @@ func TestChooseSpeakerWhileTheRoomRuns(t *testing.T) {
 	h := newSpeakerHarness(t, nil)
 	h.sonos.add(t, "Kitchen", "PLAYING", "x-sonosapi-stream:radio2")
 	h.sonos.add(t, "Dining", "STOPPED", "")
-	_, detach := h.attach(t.Context(), "main", discard())
+	_, detach := h.attach(t.Context(), "main", nil, discard())
 	defer func() { detach() }()
 
 	if s := h.speaker("main", "Kitchen"); s.State != "busy" || s.Chosen {
@@ -213,13 +224,13 @@ func TestRestartKeepsTheSpeakerButNeverInterrupts(t *testing.T) {
 	if h.speakers.latency("main") != sonos.DefaultLatency {
 		t.Fatal("the choice was not saved")
 	}
-	_, detach := h.attach(t.Context(), "main", discard())
+	_, detach := h.attach(t.Context(), "main", nil, discard())
 	h.waitFor("Kitchen", "PLAYING", "/rooms/main/")
 	detach()
 	h.waitFor("Kitchen", "STOPPED", "")
 
 	h.sonos.set("Kitchen", "PLAYING", "x-sonosapi-stream:radio2")
-	_, detach = h.attach(t.Context(), "main", discard())
+	_, detach = h.attach(t.Context(), "main", nil, discard())
 	defer detach()
 	time.Sleep(100 * time.Millisecond)
 	h.waitFor("Kitchen", "PLAYING", "radio2")
@@ -350,5 +361,57 @@ func TestSpeakerCandidatesStayOnPrivateNetworks(t *testing.T) {
 				t.Errorf("%q: %d candidates, want %d", o.lanURL, got, want)
 			}
 		}
+	}
+}
+
+func TestRoomVolumeIsTheSpeakersVolume(t *testing.T) {
+	for name, fixed := range map[string]bool{"chosen": false, "KOOKBOX_SINKS": true} {
+		t.Run(name, func(t *testing.T) {
+			h := newSpeakerHarness(t, nil)
+			h.sonos.add(t, "Kitchen", "STOPPED", "")
+			var env roomSinks
+			if fixed {
+				env = roomSinks{"main": {{kind: "sonos", addr: h.sonos.speakers["Kitchen"].addr}}}
+				h.reload(env)
+			}
+			reports := make(chan room.PlayerEvent, 16)
+			factory := mixerPlayers(t.Context(), discard(), mixer.NewStreams(), nil, filepath.Join(t.TempDir(), "no-ffmpeg"), 0, env, nil, h.speakers)
+			p, stop, err := factory("main", func(ev room.PlayerEvent) {
+				if ev.Kind == room.VolumeReported {
+					reports <- ev
+				}
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer stop()
+			p.SetVolume(90)
+			if !fixed {
+				h.get("main")
+				h.pick("main", "Kitchen", http.StatusNoContent)
+			}
+			select {
+			case ev := <-reports:
+				if ev.Volume != 20 || ev.Via != "sonos" || ev.EntryID != "" {
+					t.Fatalf("report %+v, want the speaker's 20", ev)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the speaker's volume was not reported")
+			}
+			p.SetVolume(35)
+			deadline := time.Now().Add(3 * time.Second)
+			for {
+				h.sonos.mu.Lock()
+				got := h.sonos.speakers["Kitchen"].volume
+				h.sonos.mu.Unlock()
+				if got == "35" {
+					return
+				}
+				if got != "20" || time.Now().After(deadline) {
+					t.Fatalf("speaker volume %s, want 35", got)
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+		})
 	}
 }

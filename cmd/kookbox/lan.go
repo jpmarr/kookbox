@@ -57,7 +57,7 @@ func (o options) streamURL(authn *auth.Service) streamURL {
 		if err != nil {
 			return "", err
 		}
-		return base + "/rooms/" + url.PathEscape(slug) + "/stream.mp3?k=" + authn.SinkKey(id), nil
+		return base + "/rooms/" + url.PathEscape(slug) + "/stream.mp3?k=" + authn.SinkKey(id) + "&level=full", nil
 	}
 }
 

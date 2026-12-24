@@ -47,7 +47,8 @@ const (
 	ReleasedExternally
 	// Seeked reports that the item's progress jumped to Elapsed.
 	Seeked
-	// VolumeReported reports a volume set on the device outside kookbox.
+	// VolumeReported reports a volume set on the device outside kookbox. With no EntryID it is the volume of the
+	// speaker the room plays on, which the room always takes on.
 	VolumeReported
 )
 

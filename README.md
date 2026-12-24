@@ -211,6 +211,7 @@ KOOKBOX_SINKS="main=sonos:192.168.1.30" bin/kookbox
 - It works with S2 speakers (tested on a Sonos Move). S1 speakers are untested. If the speaker is grouped, the whole group plays, so give a group to one room only.
 - The speaker must reach kookbox over plain http. The address is detected; in Docker, set `KOOKBOX_LAN_IP` or `KOOKBOX_LAN_URL`.
 - If the speaker is playing something else when kookbox starts, or someone picks another source or pauses it on the speaker, kookbox leaves it alone. To take it back, tap it again under Admin > Speaker, pause and play the room in kookbox, or press play on the speaker if it was only paused.
+- The room's volume control sets the speaker's own volume, or the group's, and changes made on the speaker or in the Sonos app show in kookbox within a few seconds. Starting to play on a speaker keeps the volume it had. A Sonos with a fixed line-out volume can only be turned up or down on the amplifier.
 - Sonos plays about 4 seconds behind. When Sonos speakers are a room's only outputs, `/display` shifts now-playing to match while its own speaker is off; `?latency=` in `KOOKBOX_SINKS` adjusts that.
 - If the room also plays Spotify on a device, set `KOOKBOX_SPOTIFY_HANDOVER=5s` so the end of a track on Sonos doesn't overlap Spotify.
 - The speaker shows the address it plays from to anyone on your network, and that address includes a key to the room stream. Rotating the room's stream key replaces it.

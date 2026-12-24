@@ -53,11 +53,19 @@ type roomSpeaker struct {
 	log  *slog.Logger
 	sink atomic.Pointer[sonos.Sink]
 	stop func()
+
+	onVolume func(int)
 }
 
 func (r *roomSpeaker) reclaim() {
 	if s := r.sink.Load(); s != nil {
 		s.Reclaim()
+	}
+}
+
+func (r *roomSpeaker) setVolume(v int) {
+	if s := r.sink.Load(); s != nil {
+		s.SetVolume(v)
 	}
 }
 
@@ -97,10 +105,10 @@ func (s *speakers) load(ctx context.Context, env roomSinks) error {
 	return nil
 }
 
-func (s *speakers) attach(ctx context.Context, slug string, log *slog.Logger) (reclaim, detach func()) {
+func (s *speakers) attach(ctx context.Context, slug string, onVolume func(int), log *slog.Logger) (r *roomSpeaker, detach func()) {
 	s.switching.Lock()
 	defer s.switching.Unlock()
-	r := &roomSpeaker{ctx: ctx, log: log}
+	r = &roomSpeaker{ctx: ctx, log: log, onVolume: onVolume}
 	s.mu.Lock()
 	s.rooms[slug] = r
 	row, ok := s.chosen[slug]
@@ -108,7 +116,7 @@ func (s *speakers) attach(ctx context.Context, slug string, log *slog.Logger) (r
 	if ok {
 		s.play(r, row, false)
 	}
-	return r.reclaim, func() {
+	return r, func() {
 		s.switching.Lock()
 		defer s.switching.Unlock()
 		s.mu.Lock()
@@ -122,6 +130,7 @@ func (s *speakers) play(r *roomSpeaker, row db.ListRoomSpeakersRow, claim bool) 
 	r.end()
 	stream := func(ctx context.Context) (string, error) { return s.stream(ctx, row.Slug) }
 	k := sonos.Follow(row.Uuid, row.Addr, sinkTitle, stream, s.search, r.log)
+	k.OnVolume = r.onVolume
 	if claim {
 		k.Reclaim()
 	}

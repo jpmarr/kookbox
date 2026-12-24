@@ -41,7 +41,7 @@ The first **URL sink** (ADR-0008). Chromecast and OwnTone will share its shape.
 - **Stop:** `Stop` on ctx end and when the sink is removed.
 - **Key rotation:** the sink subscribes to the room's stream key and re-issues the full URI when it changes. The old key gets 401, and the speaker goes STOPPED about 6 s after the rotation.
 - **Display offset:** a per-sink `latencyMs`, default **4000**, shifts now-playing for rooms whose only speaker is Sonos.
-- **Volume:** left to the Sonos app at first. `RenderingControl` volume is a later nicety.
+- **Volume:** the room volume sets the group's volume (`GroupRenderingControl`), and the speaker plays the `level=full` stream.
 - **Not in scope:** UPnP event subscriptions (polling is enough for one stream), S1 support, and the cloud API.
 
 ## Live test

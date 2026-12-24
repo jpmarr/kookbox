@@ -235,6 +235,14 @@ func reclaimSinks(sinks []sink.Sink) {
 	}
 }
 
+func setSinkVolumes(sinks []sink.Sink, v int) {
+	for _, s := range sinks {
+		if k, ok := s.(*sonos.Sink); ok {
+			k.SetVolume(v)
+		}
+	}
+}
+
 func warnUnknownRooms(ctx context.Context, logger *slog.Logger, st *store.Store, env string, slugs iter.Seq[string]) {
 	named := slices.Collect(slugs)
 	if len(named) == 0 {

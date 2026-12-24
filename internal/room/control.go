@@ -314,10 +314,11 @@ func (r *Room) yieldTransport(via string) {
 }
 
 func (r *Room) followVolume(ctx context.Context, ev PlayerEvent) error {
-	if ev.EntryID != r.playing {
+	output := ev.EntryID == ""
+	if !output && ev.EntryID != r.playing {
 		return nil
 	}
-	if time.Since(r.volumeAt) < r.cfg.ExternalSettle {
+	if !output && time.Since(r.volumeAt) < r.cfg.ExternalSettle {
 		r.player.SetVolume(r.volume)
 		return nil
 	}
@@ -329,8 +330,10 @@ func (r *Room) followVolume(ctx context.Context, ev PlayerEvent) error {
 		return err
 	}
 	r.volume = v
-	if f, ok := r.player.(Follower); ok {
+	if f, ok := r.player.(Follower); ok && !output {
 		f.FollowVolume(v)
+	} else {
+		r.player.SetVolume(v)
 	}
 	r.publish(func(e *kookboxv1.Event) {
 		e.Body = &kookboxv1.Event_VolumeChanged{VolumeChanged: &kookboxv1.VolumeChanged{Volume: uint32(v), Via: ev.Via}}

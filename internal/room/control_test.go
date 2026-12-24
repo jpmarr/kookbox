@@ -741,3 +741,23 @@ func TestDeviceVolumeIsFollowedAndPersisted(t *testing.T) {
 		}
 	})
 }
+
+func TestSpeakerVolumeIsAlwaysTakenOn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := newMemStore(8, song)
+		f := ctrlRoom(t, store)
+		if _, e := f.r.SetVolume(context.Background(), auth.Principal{UserID: "amy"}, &kookboxv1.SetVolume{Volume: 80}); e != nil {
+			t.Fatal(e)
+		}
+		f.p.takeCalls()
+		for range 2 {
+			f.p.send(PlayerEvent{Kind: VolumeReported, Volume: 20, Via: "sonos"})
+		}
+		if s := f.snapshot(t); s.GetVolume() != 20 || store.volume != 20 {
+			t.Fatalf("snapshot volume %d store %d, want the speaker's 20", s.GetVolume(), store.volume)
+		}
+		if got := f.p.takeCalls(); !slices.Equal(got, []string{"volume 20"}) {
+			t.Fatalf("player calls %v", got)
+		}
+	})
+}

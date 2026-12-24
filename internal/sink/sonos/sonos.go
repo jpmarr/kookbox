@@ -23,6 +23,9 @@ const (
 
 // Sink keeps a speaker, or the group it is in, on the room stream until someone picks something else on it.
 type Sink struct {
+	// OnVolume, if set before Run, is told the speaker's volume at every poll while it plays the room.
+	OnVolume func(volume int)
+
 	speaker player
 	uuid    string
 	search  func(context.Context) []Group
@@ -37,14 +40,24 @@ type Sink struct {
 	away     atomic.Bool
 	said     string
 	searched time.Time
+
+	volume chan int
+	group  player
+	level  int // unknownLevel until read from the speaker
+	sent   int
+	ready  bool
 }
+
+const unknownLevel = -1
+
+var errOtherSource = errors.New("speaker is playing something else")
 
 var _ sink.Sink = (*Sink)(nil)
 
 // New returns a sink for the speaker at addr (ip:port). streamURL gives the room stream's current plain-http URL.
 func New(addr, title string, streamURL func(context.Context) (string, error), log *slog.Logger) *Sink {
 	return &Sink{speaker: player(addr), title: title, url: streamURL, log: log.With("speaker", addr), poll: pollEvery,
-		reclaim: make(chan struct{}, 1)}
+		reclaim: make(chan struct{}, 1), volume: make(chan int, 1), level: unknownLevel}
 }
 
 // Follow returns a sink for the speaker uuid, last seen at addr. When it is no longer there, search looks for it.
@@ -68,6 +81,21 @@ func (s *Sink) Reclaim() {
 	}
 }
 
+// SetVolume sets the speaker's volume, 0 to 100, if it is playing the room. Only the latest of several waiting calls counts.
+func (s *Sink) SetVolume(v int) {
+	for {
+		select {
+		case s.volume <- v:
+			return
+		default:
+		}
+		select {
+		case <-s.volume:
+		default:
+		}
+	}
+}
+
 // Run implements sink.Sink. It leaves the room's PCM alone.
 func (s *Sink) Run(ctx context.Context, _ sink.Subscribe) error {
 	t := time.NewTicker(s.poll)
@@ -80,13 +108,18 @@ func (s *Sink) Run(ctx context.Context, _ sink.Subscribe) error {
 			s.heard = false
 			s.say(slog.LevelWarn, "sonos: speaker not responding as expected; retrying", "err", err)
 		}
-		select {
-		case <-ctx.Done():
-			s.release(context.WithoutCancel(ctx))
-			return nil
-		case <-s.reclaim:
-			claim = true
-		case <-t.C:
+		for waiting := true; waiting; {
+			select {
+			case <-ctx.Done():
+				s.release(context.WithoutCancel(ctx))
+				return nil
+			case v := <-s.volume:
+				s.applyVolume(ctx, v)
+			case <-s.reclaim:
+				claim, waiting = true, false
+			case <-t.C:
+				waiting = false
+			}
 		}
 	}
 }
@@ -111,6 +144,7 @@ func (s *Sink) tick(ctx context.Context, claim bool) error {
 		s.held, s.heard = true, state == "PLAYING"
 		s.away.Store(false)
 		s.say(slog.LevelInfo, "sonos: playing the room")
+		s.readVolume(ctx, lead)
 		return nil
 	case claim:
 	case s.away.Load():
@@ -135,7 +169,68 @@ func (s *Sink) tick(ctx context.Context, claim bool) error {
 	}
 	s.held, s.heard = true, false
 	s.away.Store(false)
+	s.readVolume(ctx, lead)
 	return nil
+}
+
+func (s *Sink) readVolume(ctx context.Context, lead player) {
+	v, err := lead.volume(ctx)
+	if err != nil {
+		s.level = unknownLevel
+		s.log.Debug("sonos: volume not read", "err", err)
+		return
+	}
+	if s.level == unknownLevel {
+		s.sent = unknownLevel
+		select {
+		case <-s.volume:
+		default:
+		}
+	}
+	// A group's volume is an average, so it can read back one off.
+	if v > 0 && s.sent > 0 && max(v-s.sent, s.sent-v) == 1 {
+		v = s.sent
+	}
+	s.group, s.level, s.ready = lead, v, false
+	if s.OnVolume != nil && len(s.volume) == 0 {
+		s.OnVolume(v)
+	}
+}
+
+func (s *Sink) applyVolume(ctx context.Context, v int) {
+	if s.level == unknownLevel || v == s.level {
+		return
+	}
+	if err := s.sendVolume(ctx, v); err != nil {
+		s.level = unknownLevel
+		s.log.Debug("sonos: volume not set", "err", err)
+		return
+	}
+	s.level, s.sent = v, v
+}
+
+func (s *Sink) sendVolume(ctx context.Context, v int) error {
+	if !s.ready {
+		want, err := s.url(ctx)
+		if err != nil {
+			return err
+		}
+		_, uri, err := s.group.status(ctx)
+		if err != nil {
+			return err
+		}
+		if ours, _ := sameStream(uri, want); !ours {
+			return errOtherSource
+		}
+		// At 0 the speakers have no ratio left to keep.
+		if s.level > 0 {
+			if err := s.group.keepBalance(ctx); err != nil {
+				return err
+			}
+		}
+		s.ready = true
+	}
+	return s.group.setVolume(ctx, v)
 }
 
 func (s *Sink) lead(ctx context.Context) (player, error) {
@@ -162,6 +257,7 @@ func isActive(state string) bool { return state == "PLAYING" || state == "TRANSI
 
 func (s *Sink) standDown(why string) {
 	s.away.Store(true)
+	s.level = unknownLevel
 	s.say(slog.LevelInfo, "sonos: left alone until the room is paused and played again", "why", why)
 }
 

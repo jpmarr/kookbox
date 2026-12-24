@@ -14,6 +14,7 @@ import (
 	"github.com/jpmarr/kookbox/internal/room"
 	"github.com/jpmarr/kookbox/internal/rules"
 	"github.com/jpmarr/kookbox/internal/sink"
+	"github.com/jpmarr/kookbox/internal/sink/sonos"
 	"github.com/jpmarr/kookbox/internal/source"
 	"github.com/jpmarr/kookbox/internal/source/local"
 	"github.com/jpmarr/kookbox/internal/source/spotify"
@@ -125,13 +126,18 @@ func mixerPlayers(ctx context.Context, logger *slog.Logger, streams *mixer.Strea
 		if sp != nil {
 			stream = sp.stream
 		}
-		reclaimSpeaker, detachSpeaker := func() {}, func() {}
+		onVolume := func(v int) { emit(room.PlayerEvent{Kind: room.VolumeReported, Volume: v, Via: "sonos"}) }
 		for _, spec := range sinks[slug] {
-			outputs = append(outputs, spec.build(slug, ffmpeg, stream, log))
+			out := spec.build(slug, ffmpeg, stream, log)
+			if k, ok := out.(*sonos.Sink); ok {
+				k.OnVolume = onVolume
+			}
+			outputs = append(outputs, out)
 		}
+		speaker, detachSpeaker := &roomSpeaker{}, func() {}
 		ctx, cancel := context.WithCancel(ctx)
 		if sp != nil && sp.stream != nil {
-			reclaimSpeaker, detachSpeaker = sp.attach(ctx, slug, log)
+			speaker, detachSpeaker = sp.attach(ctx, slug, onVolume, log)
 		}
 		m := mixer.New(mixer.Config{
 			Crossfade:   crossfade,
@@ -141,7 +147,7 @@ func mixerPlayers(ctx context.Context, logger *slog.Logger, streams *mixer.Strea
 			OnEvent: func(e mixer.Event) {
 				if e.Kind == mixer.Resumed {
 					reclaimSinks(outputs)
-					reclaimSpeaker()
+					speaker.reclaim()
 				}
 				forwardMixerEvent(e, emit)
 			},
@@ -160,7 +166,10 @@ func mixerPlayers(ctx context.Context, logger *slog.Logger, streams *mixer.Strea
 			cancel()
 			<-done
 		}
-		p := &mixerPlayer{m: m, open: open}
+		p := &mixerPlayer{m: m, open: open, setSpeakers: func(v int) {
+			setSinkVolumes(outputs, v)
+			speaker.setVolume(v)
+		}}
 		if c, ok := captures[slug]; ok {
 			return &liveMixerPlayer{mixerPlayer: p, input: c.item(ffmpeg)}, stop, nil
 		}
@@ -192,8 +201,10 @@ func forwardMixerEvent(e mixer.Event, emit func(room.PlayerEvent)) {
 }
 
 type mixerPlayer struct {
-	m    *mixer.Mixer
-	open openFunc
+	m           *mixer.Mixer
+	open        openFunc
+	setSpeakers func(volume int)
+	loaded      bool
 }
 
 func (p *mixerPlayer) Cue(it *room.Item) {
@@ -213,7 +224,14 @@ func (p *mixerPlayer) Pause() { p.m.Pause() }
 
 func (p *mixerPlayer) Resume() { p.m.Resume() }
 
-func (p *mixerPlayer) SetVolume(v int) { p.m.SetVolume(v) }
+// SetVolume implements room.Player. The first call is the room's saved level, which must not override a speaker's own.
+func (p *mixerPlayer) SetVolume(v int) {
+	p.m.SetVolume(v)
+	if p.loaded && p.setSpeakers != nil {
+		p.setSpeakers(v)
+	}
+	p.loaded = true
+}
 
 type liveMixerPlayer struct {
 	*mixerPlayer

@@ -32,7 +32,7 @@ func TestStreamURL(t *testing.T) {
 	lan := func(ip string, ok bool) func() (netip.Addr, bool) {
 		return func() (netip.Addr, bool) { return netip.MustParseAddr(ip), ok }
 	}
-	path := "/rooms/main/stream.mp3?k=" + authn.SinkKey(row.ID)
+	path := "/rooms/main/stream.mp3?k=" + authn.SinkKey(row.ID) + "&level=full"
 	for want, o := range map[string]options{
 		"http://192.168.1.20:9090" + path: {port: "9090", lanIP: lan("192.168.1.20", true)},
 		"http://10.0.0.9:8081" + path:     {port: "9090", lanIP: lan("192.168.1.20", true), lanURL: "http://10.0.0.9:8081"},
