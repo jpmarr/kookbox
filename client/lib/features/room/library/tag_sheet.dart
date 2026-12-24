@@ -97,6 +97,7 @@ class _TagSheetState extends State<TagSheet> {
   }
 
   Future<void> _apply() async {
+    _create();
     final edit = _edit!;
     setState(() {
       _saving = true;

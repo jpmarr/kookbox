@@ -2143,11 +2143,12 @@ void main() {
       await tester.enterText(find.byKey(const Key('tag-new')), 'Road Trip!');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pump();
+      await tester.enterText(find.byKey(const Key('tag-new')), 'Summer');
       await tester.tap(find.byKey(const Key('tag-apply')));
       await tester.pumpAndSettle();
 
       final apply = server.sent.lastWhere((c) => c.hasApplyTags()).applyTags;
-      expect(apply.add, ['christmas', 'party', 'road-trip']);
+      expect(apply.add, ['christmas', 'party', 'road-trip', 'summer']);
       expect(apply.remove, isEmpty);
       expect(apply.targets, hasLength(2));
       expect(find.text('0 tracks selected'), findsNothing);

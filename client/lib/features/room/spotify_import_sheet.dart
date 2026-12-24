@@ -188,6 +188,7 @@ class _SpotifyImportSheetState extends ConsumerState<SpotifyImportSheet> {
   }
 
   Future<void> _importNow() => _run(() async {
+    _addTag();
     final tags = _tags.toList()..sort();
     final started = await _api.importSpotifyPlaylist(_target!, tags);
     if (mounted) _track(started);

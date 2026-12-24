@@ -721,13 +721,17 @@ void main() {
         find.byKey(const Key('spotify-import-tag-summer')),
         findsOneWidget,
       );
+      await tester.enterText(
+        find.byKey(const Key('spotify-import-new-tag')),
+        'Christmas',
+      );
       await tester.ensureVisible(find.byKey(const Key('spotify-import-start')));
       await tester.tap(find.byKey(const Key('spotify-import-start')));
       await tester.pumpAndSettle();
       expect(browser.bodies['POST /api/spotify/imports'], [
         {
           'playlist': 'mine',
-          'tags': ['party', 'summer'],
+          'tags': ['christmas', 'party', 'summer'],
         },
       ]);
       expect(find.text('Read 0 of 150 tracks'), findsOneWidget);
