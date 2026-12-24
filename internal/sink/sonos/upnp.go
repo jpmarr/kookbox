@@ -4,11 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/xml"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 )
@@ -161,54 +159,22 @@ func (p player) status(ctx context.Context) (state, uri string, err error) {
 
 // coordinator returns the player that takes transport commands for p's group.
 func (p player) coordinator(ctx context.Context) (player, error) {
-	resp, err := p.call(ctx, zoneTopology, "GetZoneGroupState")
+	groups, err := p.groups(ctx)
 	if err != nil {
 		return "", err
 	}
-	return findCoordinator(resp["ZoneGroupState"], p)
+	return findCoordinator(groups, p)
 }
 
-func findCoordinator(topology string, p player) (player, error) {
-	d := xml.NewDecoder(strings.NewReader(topology))
-	var lead string
-	hosts := map[string]player{}
-	found := false
-	for {
-		tok, err := d.Token()
-		if errors.Is(err, io.EOF) {
-			return "", fmt.Errorf("speaker %s is not in its own group list", p)
+func findCoordinator(groups []Group, p player) (player, error) {
+	for _, g := range groups {
+		if !g.Has(func(m Member) bool { return m.Addr == string(p) }) {
+			continue
 		}
-		if err != nil {
-			return "", fmt.Errorf("group list: %w", err)
+		if g.Addr == "" {
+			return "", fmt.Errorf("speaker %s: its group has no coordinator", p)
 		}
-		switch t := tok.(type) {
-		case xml.StartElement:
-			switch t.Name.Local {
-			case "ZoneGroup":
-				lead, found = attr(t, "Coordinator"), false
-				clear(hosts)
-			case "ZoneGroupMember", "Satellite":
-				if u, err := url.Parse(attr(t, "Location")); err == nil {
-					hosts[attr(t, "UUID")] = player(u.Host)
-					found = found || u.Host == string(p)
-				}
-			}
-		case xml.EndElement:
-			if t.Name.Local == "ZoneGroup" && found {
-				if c := hosts[lead]; c != "" {
-					return c, nil
-				}
-				return "", fmt.Errorf("speaker %s: its group has no coordinator", p)
-			}
-		}
+		return player(g.Addr), nil
 	}
-}
-
-func attr(e xml.StartElement, name string) string {
-	for _, a := range e.Attr {
-		if a.Name.Local == name {
-			return a.Value
-		}
-	}
-	return ""
+	return "", fmt.Errorf("speaker %s is not in its own group list", p)
 }

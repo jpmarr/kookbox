@@ -154,6 +154,15 @@ func (g *Registry) LibraryChanged() {
 	}
 }
 
+// SetOutputLatency tells a room how far its speakers run behind the stream.
+func (g *Registry) SetOutputLatency(slug string, d time.Duration) {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	if r, ok := g.rooms[slug]; ok {
+		r.SetOutputLatency(d)
+	}
+}
+
 // MusicAdded tells every room new music arrived.
 func (g *Registry) MusicAdded(added *kookboxv1.MusicAdded) {
 	g.mu.RLock()

@@ -210,7 +210,7 @@ func (s sinkSpec) build(slug, ffmpeg string, stream streamURL, log *slog.Logger)
 	case "soundcard":
 		return &sink.SoundCard{FFmpeg: ffmpeg, FFplay: s.ffplay, Device: s.device, Log: log}
 	case "sonos":
-		return sonos.New(s.addr, "Kookbox", func(ctx context.Context) (string, error) { return stream(ctx, slug) }, log)
+		return sonos.New(s.addr, sinkTitle, func(ctx context.Context) (string, error) { return stream(ctx, slug) }, log)
 	}
 	return &sink.Snapcast{Addr: s.addr, Control: s.control, Stream: s.stream, Log: log}
 }

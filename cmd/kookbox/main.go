@@ -201,7 +201,9 @@ func run(ctx context.Context, logger *slog.Logger, addr, dataDir string) (err er
 	}
 	cat := newCatalog(st, logger, local.New(st, ""), remoteSources, spot)
 	cat.art = newArtFiller(st, cat.playableIn, logger.With("component", "artwork"))
-	reg, stopRooms, err := startRooms(ctx, logger, st, streams, authn.Access(), authn.UserBanned, cat, spot, opts.streamURL(authn))
+	speaker := &speakers{auth: authn, st: st, stream: opts.streamURL(authn), candidates: opts.speakerCandidates, log: logger.With("component", "speakers")}
+	opts.speakers = speaker.handler()
+	reg, stopRooms, err := startRooms(ctx, logger, st, streams, authn.Access(), authn.UserBanned, cat, spot, speaker)
 	if err != nil {
 		return err
 	}
@@ -283,6 +285,7 @@ type options struct {
 	pictures        http.Handler
 	spotify         http.Handler
 	sources         http.Handler
+	speakers        http.Handler
 	auth            *auth.Service
 	ping            func(context.Context) error
 	devAuth         bool
@@ -395,6 +398,9 @@ func newMux(files fs.FS, version string, opts options) (*http.ServeMux, *gateway
 		for _, pattern := range []string{"/api/spotify", "/api/spotify/", "/api/rooms/{room}/spotify", "/api/rooms/{room}/spotify/devices"} {
 			mux.Handle(pattern, opts.spotify)
 		}
+	}
+	if opts.speakers != nil {
+		mux.Handle("/api/rooms/{room}/speaker", opts.speakers)
 	}
 	if opts.sources != nil {
 		mux.Handle("GET /api/sources", opts.sources)

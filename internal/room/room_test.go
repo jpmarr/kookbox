@@ -753,6 +753,27 @@ func TestSnapshotCarriesOutputLatency(t *testing.T) {
 	}
 }
 
+func TestOutputLatencyChangesReachListeners(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, _, sub := scripted(t, 10, 3)
+		snapshots := func() (n int, last uint32) {
+			stateOf(t, r)
+			for _, ev := range sub.events {
+				if s := ev.GetSnapshot(); s != nil {
+					n, last = n+1, s.GetOutputLatencyMs()
+				}
+			}
+			return n, last
+		}
+		before, _ := snapshots()
+		r.SetOutputLatency(4 * time.Second)
+		r.SetOutputLatency(4 * time.Second)
+		if n, ms := snapshots(); n != before+1 || ms != 4000 {
+			t.Fatalf("%d new snapshots, latency %d ms; want 1 and 4000", n-before, ms)
+		}
+	})
+}
+
 func TestPanickingEligibleClosesRoomWithoutCrashing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := New(Config{Slug: "x", Store: newMemStore(3, song), Players: (&scriptedPlayer{}).factory(),

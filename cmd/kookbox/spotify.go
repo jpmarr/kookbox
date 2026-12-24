@@ -391,6 +391,10 @@ func (s *spotifyService) handler() http.Handler {
 	mux.HandleFunc("GET /api/rooms/{room}/spotify", s.inRoom(s.serveRoom))
 	mux.HandleFunc("GET /api/rooms/{room}/spotify/devices", s.inRoom(s.serveDevices))
 	mux.HandleFunc("PUT /api/rooms/{room}/spotify", s.inRoom(s.serveSetRoom))
+	return jsonAPI(mux)
+}
+
+func jsonAPI(mux http.Handler) http.Handler {
 	return http.NewCrossOriginProtection().Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if (r.Method == http.MethodPost || r.Method == http.MethodPut) && !isJSONRequest(r) {

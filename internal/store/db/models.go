@@ -254,6 +254,13 @@ type RoomPolicy struct {
 	Policy     string
 }
 
+type RoomSpeaker struct {
+	RoomID int64
+	Uuid   string
+	Name   string
+	Addr   string
+}
+
 type RoomSpotify struct {
 	RoomID     int64
 	DeviceID   string

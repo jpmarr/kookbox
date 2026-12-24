@@ -225,6 +225,7 @@ type (
 	}
 	msgPlayer  struct{ ev PlayerEvent }
 	msgLibrary struct{}
+	msgLatency struct{ d time.Duration }
 	msgArt     struct{}
 	msgMusic   struct{ added *kookboxv1.MusicAdded }
 	msgGrace   struct{ gen int }
@@ -530,6 +531,9 @@ func (r *Room) Next(ctx context.Context, by string) error {
 	}
 }
 
+// SetOutputLatency changes how far the room's speakers run behind the stream.
+func (r *Room) SetOutputLatency(d time.Duration) { r.mb.post(msgLatency{d}) }
+
 // LibraryChanged tells the room the library changed.
 func (r *Room) LibraryChanged() { r.mb.post(msgLibrary{}) }
 
@@ -764,6 +768,11 @@ func (r *Room) handle(ctx context.Context, m msg) error {
 			r.progressed(m.ev)
 		case VolumeReported:
 			return r.followVolume(ctx, m.ev)
+		}
+	case msgLatency:
+		if r.cfg.OutputLatency != m.d {
+			r.cfg.OutputLatency = m.d
+			r.resync()
 		}
 	case msgLibrary:
 		return r.libraryChanged(ctx)

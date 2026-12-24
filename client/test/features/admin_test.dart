@@ -844,6 +844,7 @@ void main() {
       await tester.pump();
       expect(find.byKey(const Key('admin-section-rooms')), findsNothing);
       expect(find.byKey(const Key('admin-section-sources')), findsNothing);
+      expect(find.byKey(const Key('admin-section-speaker')), findsNothing);
       expect(browser.count('GET /api/sources'), 0);
     });
   });

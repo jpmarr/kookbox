@@ -3,16 +3,19 @@ package sonos
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/jpmarr/kookbox/internal/sink"
 )
 
 const (
-	pollEvery = 5 * time.Second
-	stopLimit = 2 * time.Second
+	pollEvery   = 5 * time.Second
+	stopLimit   = 2 * time.Second
+	searchEvery = time.Minute
 
 	// DefaultLatency is how far a Sonos Move was heard to run behind the room stream.
 	DefaultLatency = 4 * time.Second
@@ -21,16 +24,19 @@ const (
 // Sink keeps a speaker, or the group it is in, on the room stream until someone picks something else on it.
 type Sink struct {
 	speaker player
+	uuid    string
+	search  func(context.Context) []Group
 	title   string
 	url     func(context.Context) (string, error)
 	log     *slog.Logger
 	poll    time.Duration
 	reclaim chan struct{}
 
-	held  bool
-	heard bool
-	away  bool
-	said  string
+	held     bool
+	heard    bool
+	away     atomic.Bool
+	said     string
+	searched time.Time
 }
 
 var _ sink.Sink = (*Sink)(nil)
@@ -40,6 +46,16 @@ func New(addr, title string, streamURL func(context.Context) (string, error), lo
 	return &Sink{speaker: player(addr), title: title, url: streamURL, log: log.With("speaker", addr), poll: pollEvery,
 		reclaim: make(chan struct{}, 1)}
 }
+
+// Follow returns a sink for the speaker uuid, last seen at addr. When it is no longer there, search looks for it.
+func Follow(uuid, addr, title string, streamURL func(context.Context) (string, error), search func(context.Context) []Group, log *slog.Logger) *Sink {
+	s := New(addr, title, streamURL, log)
+	s.uuid, s.search = uuid, search
+	return s
+}
+
+// Away reports whether the sink is leaving the speaker alone until it is reclaimed.
+func (s *Sink) Away() bool { return s.away.Load() }
 
 // Name implements sink.Sink.
 func (s *Sink) Name() string { return "sonos " + string(s.speaker) }
@@ -80,7 +96,7 @@ func (s *Sink) tick(ctx context.Context, claim bool) error {
 	if err != nil {
 		return err
 	}
-	lead, err := s.speaker.coordinator(ctx)
+	lead, err := s.lead(ctx)
 	if err != nil {
 		return err
 	}
@@ -88,15 +104,16 @@ func (s *Sink) tick(ctx context.Context, claim bool) error {
 	if err != nil {
 		return err
 	}
-	active := state == "PLAYING" || state == "TRANSITIONING"
+	active := isActive(state)
 	ours, current := sameStream(uri, want)
 	switch {
 	case current && active:
-		s.held, s.away, s.heard = true, false, state == "PLAYING"
+		s.held, s.heard = true, state == "PLAYING"
+		s.away.Store(false)
 		s.say(slog.LevelInfo, "sonos: playing the room")
 		return nil
 	case claim:
-	case s.away:
+	case s.away.Load():
 		return nil
 	case ours && (state == "PAUSED_PLAYBACK" || current && s.heard):
 		// Pausing a radio stream on the speaker reports STOPPED, as a lost stream does.
@@ -116,12 +133,35 @@ func (s *Sink) tick(ctx context.Context, claim bool) error {
 	if err := lead.load(ctx, want, s.title); err != nil {
 		return err
 	}
-	s.held, s.away, s.heard = true, false, false
+	s.held, s.heard = true, false
+	s.away.Store(false)
 	return nil
 }
 
+func (s *Sink) lead(ctx context.Context) (player, error) {
+	if s.uuid == "" {
+		return s.speaker.coordinator(ctx)
+	}
+	groups, err := s.speaker.groups(ctx)
+	g, addr, ok := Find(groups, s.uuid)
+	if !ok && time.Since(s.searched) >= searchEvery {
+		s.searched = time.Now()
+		g, addr, ok = Find(s.search(ctx), s.uuid)
+	}
+	switch {
+	case ok && g.Addr != "":
+		s.speaker = player(addr)
+		return player(g.Addr), nil
+	case err != nil:
+		return "", err
+	}
+	return "", errors.New("speaker not found on the network")
+}
+
+func isActive(state string) bool { return state == "PLAYING" || state == "TRANSITIONING" }
+
 func (s *Sink) standDown(why string) {
-	s.away = true
+	s.away.Store(true)
 	s.say(slog.LevelInfo, "sonos: left alone until the room is paused and played again", "why", why)
 }
 
@@ -132,7 +172,8 @@ func (s *Sink) release(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	lead, err := s.speaker.coordinator(ctx)
+	s.searched = time.Now()
+	lead, err := s.lead(ctx)
 	if err != nil {
 		return
 	}

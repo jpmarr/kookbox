@@ -17,6 +17,7 @@ import 'join_requests_section.dart';
 import 'members_section.dart';
 import 'policy_section.dart';
 import 'server_sections.dart';
+import 'speaker_section.dart';
 import 'spotify_section.dart';
 import 'tags_tab.dart';
 import 'theme_tab.dart';
@@ -32,6 +33,7 @@ enum AdminGroup {
 
 enum AdminSection {
   general('General & joining', Icons.tune, AdminGroup.room),
+  speaker('Speaker', Icons.speaker, AdminGroup.room),
   theme('Theme', Icons.palette, AdminGroup.room),
   events('Events', Icons.event, AdminGroup.room),
   filler('Filler', Icons.queue_music, AdminGroup.room),
@@ -77,6 +79,7 @@ List<AdminSection> adminSections(
   return [
     if (may('manage_room')) ...[
       AdminSection.general,
+      if (session.serverOwner) AdminSection.speaker,
       AdminSection.theme,
       AdminSection.events,
       AdminSection.filler,
@@ -309,6 +312,7 @@ class _AdminPageState extends ConsumerState<AdminPage> {
           if (!_opened.contains(s) ||
               s != section &&
                   (s == AdminSection.joinRequests ||
+                      s == AdminSection.speaker ||
                       s == AdminSection.spotifyRoom ||
                       s == AdminSection.spotifyAccount))
             const SizedBox.shrink()
@@ -316,6 +320,10 @@ class _AdminPageState extends ConsumerState<AdminPage> {
             switch (s) {
               AdminSection.general => GeneralSection(
                 key: ValueKey(roomId),
+                roomId: roomId,
+              ),
+              AdminSection.speaker => SpeakerSection(
+                key: ValueKey('speaker-$roomId'),
                 roomId: roomId,
               ),
               AdminSection.theme => ThemeTab(roomId: roomId, dirty: _dirty),

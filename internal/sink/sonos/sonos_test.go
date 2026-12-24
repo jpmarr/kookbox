@@ -244,7 +244,11 @@ func TestReportsUPnPFaults(t *testing.T) {
 func TestFindCoordinatorErrors(t *testing.T) {
 	for _, topology := range []string{"", "<ZoneGroups/>", "<ZoneGroups><broken",
 		`<ZoneGroup Coordinator="GONE"><ZoneGroupMember UUID="ME" Location="http://1.2.3.4:1400/x"/></ZoneGroup>`} {
-		if c, err := findCoordinator(topology, "1.2.3.4:1400"); err == nil {
+		groups, err := parseTopology(topology)
+		if err != nil {
+			continue
+		}
+		if c, err := findCoordinator(groups, "1.2.3.4:1400"); err == nil {
 			t.Errorf("findCoordinator(%q) = %q", topology, c)
 		}
 	}

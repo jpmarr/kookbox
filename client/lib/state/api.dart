@@ -183,6 +183,46 @@ class MusicSourceStatus {
   final String detail;
 }
 
+enum SpeakerState { free, busy, tv, playing, starting, paused, unknown }
+
+class SonosSpeaker {
+  const SonosSpeaker({
+    required this.uuid,
+    required this.name,
+    this.size = 1,
+    this.pair = false,
+    this.state = SpeakerState.unknown,
+    this.chosen = false,
+    this.room = '',
+  });
+
+  final String uuid;
+  final String name;
+  final int size;
+  final bool pair;
+  final SpeakerState state;
+  final bool chosen;
+
+  /// The other room that plays on it.
+  final String room;
+}
+
+class RoomSpeaker {
+  const RoomSpeaker({
+    this.problem = '',
+    this.fixed = false,
+    this.missing = '',
+    this.speakers = const [],
+  });
+
+  final String problem;
+  final bool fixed;
+
+  /// The chosen speaker's name when it can't be found.
+  final String missing;
+  final List<SonosSpeaker> speakers;
+}
+
 class SpotifyStatus {
   const SpotifyStatus({
     this.configured = true,
@@ -821,6 +861,36 @@ class KookboxApi {
       _call('PUT', '/api/spotify/client', {'clientId': id}, const {204});
 
   /// Null when the server has Spotify switched off.
+  Future<RoomSpeaker> roomSpeaker(String room, {bool look = false}) async {
+    final b = (await _call(
+      'GET',
+      '${_room(room)}/speaker${look ? '?look=1' : ''}',
+    )).body;
+    return RoomSpeaker(
+      problem: b['problem'] as String? ?? '',
+      fixed: b['fixed'] == true,
+      missing: b['missing'] as String? ?? '',
+      speakers: [
+        for (final s in b['speakers'] as List? ?? const [])
+          if (s is Map)
+            SonosSpeaker(
+              uuid: s['uuid'] as String? ?? '',
+              name: s['name'] as String? ?? '',
+              size: (s['size'] as num?)?.toInt() ?? 1,
+              pair: s['pair'] == true,
+              state:
+                  SpeakerState.values.asNameMap()[s['state']] ??
+                  SpeakerState.unknown,
+              chosen: s['chosen'] == true,
+              room: s['room'] as String? ?? '',
+            ),
+      ],
+    );
+  }
+
+  Future<void> setRoomSpeaker(String room, String uuid) =>
+      _call('PUT', '${_room(room)}/speaker', {'uuid': uuid}, const {204});
+
   Future<RoomSpotify?> roomSpotify(String room) async {
     final res = await _call('GET', '${_room(room)}/spotify', null, const {
       200,
