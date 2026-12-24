@@ -394,11 +394,11 @@ func TestTakesOnTheSpeakersVolume(t *testing.T) {
 	h.applyVolume(t.Context(), 30)
 	z.wantVolumes(t, "snapshot", "30", "0", "30")
 
-	for speaker, room := range map[int]int{29: 30, 31: 30, 32: 32, 0: 0} {
-		z.setVolume(speaker)
+	for _, tc := range []struct{ speaker, room int }{{29, 30}, {31, 30}, {50, 50}, {31, 31}, {0, 0}} {
+		z.setVolume(tc.speaker)
 		h.step(false, z)
-		if got := reports(); !slices.Equal(got, []int{room}) {
-			t.Fatalf("speaker at %d reported %v, want %d", speaker, got, room)
+		if got := reports(); !slices.Equal(got, []int{tc.room}) {
+			t.Fatalf("speaker at %d reported %v, want %d", tc.speaker, got, tc.room)
 		}
 	}
 
@@ -414,6 +414,8 @@ func TestLeavesTheVolumeOfAnotherSourceAlone(t *testing.T) {
 	h, reports := newVolumeHarness(t, z)
 	h.step(false, z, "SetAVTransportURI", "Play")
 	reports()
+	h.applyVolume(t.Context(), 25)
+	z.wantVolumes(t, "snapshot", "25")
 	z.set("PLAYING", "x-sonosapi-stream:radio2")
 	h.applyVolume(t.Context(), 60)
 	h.step(false, z)
@@ -436,13 +438,23 @@ func TestVolumeFaultsDoNotDisturbTheStream(t *testing.T) {
 	h, reports := newVolumeHarness(t, z)
 	h.step(false, z, "SetAVTransportURI", "Play")
 	reports()
-	z.noVolume = true
+	broken := func(b bool) {
+		z.mu.Lock()
+		defer z.mu.Unlock()
+		z.noVolume = b
+	}
+	broken(true)
+	h.step(false, z)
+	broken(false)
 	h.applyVolume(t.Context(), 40)
+	z.wantVolumes(t, "snapshot", "40")
+
+	broken(true)
+	h.applyVolume(t.Context(), 50)
+	broken(false)
 	h.step(false, z)
-	z.noVolume = false
-	h.step(false, z)
-	if got := reports(); !slices.Equal(got, []int{20}) {
-		t.Fatalf("reported %v, want the speaker's 20", got)
+	if got := reports(); !slices.Equal(got, []int{40}) {
+		t.Fatalf("reported %v, want the speaker's 40", got)
 	}
 }
 

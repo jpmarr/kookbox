@@ -41,11 +41,11 @@ type Sink struct {
 	said     string
 	searched time.Time
 
-	volume chan int
-	group  player
-	level  int // unknownLevel until read from the speaker
-	sent   int
-	ready  bool
+	volume   chan int
+	group    player
+	level    int // unknownLevel until read from the speaker
+	sent     int
+	balanced bool
 }
 
 const unknownLevel = -1
@@ -176,7 +176,6 @@ func (s *Sink) tick(ctx context.Context, claim bool) error {
 func (s *Sink) readVolume(ctx context.Context, lead player) {
 	v, err := lead.volume(ctx)
 	if err != nil {
-		s.level = unknownLevel
 		s.log.Debug("sonos: volume not read", "err", err)
 		return
 	}
@@ -191,7 +190,10 @@ func (s *Sink) readVolume(ctx context.Context, lead player) {
 	if v > 0 && s.sent > 0 && max(v-s.sent, s.sent-v) == 1 {
 		v = s.sent
 	}
-	s.group, s.level, s.ready = lead, v, false
+	if v != s.sent {
+		s.sent = unknownLevel
+	}
+	s.group, s.level, s.balanced = lead, v, false
 	if s.OnVolume != nil && len(s.volume) == 0 {
 		s.OnVolume(v)
 	}
@@ -210,26 +212,24 @@ func (s *Sink) applyVolume(ctx context.Context, v int) {
 }
 
 func (s *Sink) sendVolume(ctx context.Context, v int) error {
-	if !s.ready {
-		want, err := s.url(ctx)
-		if err != nil {
-			return err
-		}
-		_, uri, err := s.group.status(ctx)
-		if err != nil {
-			return err
-		}
-		if ours, _ := sameStream(uri, want); !ours {
-			return errOtherSource
-		}
-		// At 0 the speakers have no ratio left to keep.
-		if s.level > 0 {
-			if err := s.group.keepBalance(ctx); err != nil {
-				return err
-			}
-		}
-		s.ready = true
+	want, err := s.url(ctx)
+	if err != nil {
+		return err
 	}
+	_, uri, err := s.group.status(ctx)
+	if err != nil {
+		return err
+	}
+	if ours, _ := sameStream(uri, want); !ours {
+		return errOtherSource
+	}
+	// At 0 the speakers have no ratio left to keep.
+	if !s.balanced && s.level > 0 {
+		if err := s.group.keepBalance(ctx); err != nil {
+			return err
+		}
+	}
+	s.balanced = true
 	return s.group.setVolume(ctx, v)
 }
 
